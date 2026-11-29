@@ -98,7 +98,12 @@ import { join } from 'node:path'
  * the host names it. It took react to 69.9, so 70 would have left the 0.1 the notes above call red on
  * the next commit.
  */
-const BUDGETS = { core: 16, react: 72, css: 22, fx: 5 }
+/*
+ * Raised core 16 → 20 for preferred sizes (3.2 KiB): where a window opens among the others, and placing
+ * one once the desk is measured, both core because a desk opens windows without React. It took core to
+ * 18.8, and 19 would have left the 0.2 the notes above call red on the next commit.
+ */
+const BUDGETS = { core: 20, react: 72, css: 22, fx: 5 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

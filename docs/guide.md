@@ -55,7 +55,8 @@ Three things follow from this:
 
 ## 3. How windows arrange themselves
 
-Every window opens filling the stage, layered over the ones before it. Arrange (⌥⌘A in the sample's Window
+Every window opens filling the stage, layered over the ones before it, unless it declares a preferred size
+(`limits`): then it opens free at that size, where it covers no other window if there is such a place. Arrange (⌥⌘A in the sample's Window
 menu) lays them out once — two side by side, three one tall and two stacked, four a grid — and after that each
 is an ordinary window: move or resize one and only that one changes. Drag a window to free it, drop it against
 an edge to give it that half, double-click a title bar to fill the desk and back. Nobody has to arrange

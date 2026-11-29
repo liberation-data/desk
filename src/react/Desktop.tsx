@@ -5,6 +5,7 @@ import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { Look } from '../core/look.js'
 import type { DeskWindow, Frame, WindowId, WindowLimits } from '../core/types.js'
+import { MIN } from '../core/placement.js'
 import { arrangement } from './arrange.js'
 import { InfoTip } from './infoTip.js'
 import { useDesk, useDeskState, useLook, WindowContext } from './context.js'
@@ -28,7 +29,8 @@ export interface DesktopProps {
    * How big this window may be. Most windows want the whole desk when filled and whatever they are
    * dragged to when free, which is what `null` says. A window whose content has a natural size —
    * an About box, a small form — says so, and is never stretched past it, however it is filled,
-   * arranged or dragged.
+   * arranged or dragged. `preferredWidth` and `preferredHeight` are what it likes to open at instead, free
+   * and in unused space, and limit nothing. Leave this out when the desk was created with `limits`.
    */
   readonly limits?: (id: WindowId) => WindowLimits | null
   /**
@@ -72,8 +74,7 @@ function useMediaQuery(query: string): boolean {
   )
 }
 
-const MIN_WIDTH = 240
-const MIN_HEIGHT = 160
+const { width: MIN_WIDTH, height: MIN_HEIGHT } = MIN
 /** How close to the edge a dragged window has to get before it takes that half. */
 const SNAP_MARGIN = 56
 
@@ -101,8 +102,15 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
 
+  // Before the stage: a window already open is placed as soon as the desk has both.
+  useLayoutEffect(() => desk.setLimits(limits), [desk, limits])
+
   useLayoutEffect(() => {
-    desk.setStage(() => ({ width: stage.current?.clientWidth ?? 1024, height: stage.current?.clientHeight ?? 768 }))
+    desk.setStage(() => {
+      const element = stage.current
+      if (!element) return { width: 1024, height: 768, guess: true }
+      return { width: element.clientWidth, height: element.clientHeight, area: arrangementArea(element) }
+    })
   }, [desk])
 
   /*
@@ -204,7 +212,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
           title={title(window.id)}
           note={note?.(window.id)}
           info={info?.(window.id)}
-          limits={limits?.(window.id) ?? null}
+          limits={limits ? limits(window.id) : desk.limits(window.id)}
           actions={actions?.(window.id)}
         >
           {/* Memoised on the id and the render function: moving or focusing a window

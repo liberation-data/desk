@@ -54,7 +54,8 @@ Rules that are easy to get wrong:
 
 ```ts
 createDesk(options?: DeskOptions): Desk
-interface DeskOptions { cascade?: Partial<CascadeOptions>; stage?: () => Size; initial?: DeskState; layouts?: LayoutStore }
+interface DeskOptions { cascade?: Partial<CascadeOptions>; stage?: () => Stage; limits?: (id) => WindowLimits | null; initial?: DeskState; layouts?: LayoutStore }
+interface Stage extends Size { area?: Frame; guess?: boolean }   // area: inside padding, clear of a dock; guess: not measured
 // layouts: remembers each window type's last mode/frame (saved by float/fill/zoom, not placeAll or open frames);
 // open() without mode/frame restores it, fitted to the stage (fills if too small); more instances step +x,+y.
 localLayoutStore(key): LayoutStore   // localStorage 'desk.layouts.<key>'
@@ -64,7 +65,8 @@ fitFrame(frame, stage, min?): Frame | null; stepFrom(frame, open: Frame[], stage
 interface Desk {
   getState(): DeskState
   subscribe(listener: (state: DeskState) => void): () => void
-  open(id: string, options?: { mode?: 'filled' | 'floating'; frame?: Frame; route?: string }): void   // default fills; a frame floats;
+  open(id: string, options?: { mode?: 'filled' | 'floating'; frame?: Frame; route?: string }): void   // default fills, or opens at its
+                                                  // preferred size in unused space; a frame floats;
                                                   // a route moves it there, open already or not
   openInstance(type: string, options?): string    // 'query', then 'query#2' — returns the id it opened
   close(id: string): void
@@ -80,8 +82,11 @@ interface Desk {
                                                   // them when the room returns; <Desktop> calls it
   // FitResult { moved, squeezed, restored }: >1 squeezed means the layout is gone, and <Desktop>
   // then arranges for the screen there is now. Frames from the bigger screen still come back.
-  restore(state: DeskState): void                 // e.g. from a URL; normalised, not trusted
-  setStage(stage: () => Size): void
+  restore(state: DeskState, options?: { place?: boolean }): void   // normalised, not trusted. place: frames are a guess
+                                                  // (a URL's): windows with a preferred size keep theirs or are placed
+  setStage(stage: () => Stage): void
+  setLimits(limits?: (id) => WindowLimits | null): void   // <Desktop> calls it; none given: back to the options'
+  limits(id: string): WindowLimits | null
 }
 
 interface DeskState {
@@ -103,9 +108,16 @@ cascadeFrame(slot, stage, options?): Frame
 cascadeSlot(frame, stage, options?): number
 nextCascadeFrame(windows, stage, options?): Frame
 EMPTY: DeskState
+preferredSize(limits, room: Size): Size | null    // what it opens at, or null: none declared, or too little room
+openFrame({ room, size, windows: Frame[], focused?, gap, step }): Frame   // the placement, pure
 ```
 
-Every window opens filled, layered over the others; a filled window follows the stage's size. Arrange
+A window opens filled, layered over the others; a filled window follows the stage's size. One whose limits say
+`preferredWidth`/`preferredHeight` opens free at that size (held between min and max; one dimension only: the room's
+other), where it covers no visible window, nearest the middle, deterministically; with no such place, a step down and
+right of the focused window, whole on the desk; filled if the desk is too small for it. Order: a frame or mode given
+to `open`, then the saved layout, then this. Minimized windows use no space, filled ones all of it. Opened before the
+desk is measured, it fills and is placed once it is. Opening never moves another window. Arrange
 lays windows out once as free windows (`placeAll`); moving or resizing one changes only that one. Dragging a
 filled window frees it where it sits. Edge drops take a half; double-click or the green control zooms. State is immutable; every mutator returns void and notifies
 subscribers only when something actually changed.
@@ -269,8 +281,10 @@ useWindowInfo(info: ReactNode): boolean             // this view's (i) in place 
   title={(id) => ReactNode}
   note?={(id) => ReactNode}                         // quiet text in the title bar: what this window is looking at
   info?={(id) => ReactNode}                         // an (i) at the end of the title bar (start on gnome/windows): what this window IS
-  limits?={(id) => ({ maxWidth?, maxHeight?, minWidth?, minHeight? } | null)}  // a window with a natural
-                                                    // size is never stretched past it; filled, it centres
+  limits?={(id) => WindowLimits | null}             // { maxWidth?, maxHeight?, minWidth?, minHeight? }: a window with a
+                                                    // natural size is never stretched past it; filled, it centres.
+                                                    // { preferredWidth?, preferredHeight? }: no limit, the size it opens
+                                                    // at, free. Replaces createDesk({ limits }) while given
   actions?={(id) => ReactNode}                      // window-wide controls in the title bar
   loading?={(id) => ReactNode}                      // inside a window while its code loads
   failed?={(id, error, reload) => ReactNode}        // inside a window that could not open

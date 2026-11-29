@@ -131,7 +131,7 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
   const keys = [options.key ?? 'w', options.focusKey ?? 'f']
   const read = () => new URLSearchParams(target.location.hash.replace(/^#/, ''))
 
-  const fromUrl = () => desk.restore(parse(read(), stage(), options))
+  const fromUrl = () => desk.restore(parse(read(), stage(), options), { place: true })
 
   const toUrl = (state: DeskState, previous: DeskState) => {
     const params = read()

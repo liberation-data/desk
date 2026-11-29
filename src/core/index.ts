@@ -38,6 +38,8 @@ export { deviceLook, lookFor, resolveLook } from './look.js'
 export type { Look, LookChoice } from './look.js'
 export { parse, serialize, syncWithLocation } from './location.js'
 export { isTitleCase, titleCase } from './titles.js'
+export { openFrame, preferredSize } from './placement.js'
+export type { Placement } from './placement.js'
 export { fitFrame, localLayoutStore, stepFrom } from './layouts.js'
 export type { LayoutStore, SavedLayout } from './layouts.js'
 export type { LocationEnv, LocationOptions } from './location.js'
@@ -48,7 +50,9 @@ export type {
   DeskWindow,
   Frame,
   OpenOptions,
+  RestoreOptions,
   Size,
+  Stage,
   WindowId,
   WindowLimits,
   WindowMode,
