@@ -13,10 +13,8 @@ npm run build     # dist/
 `.github/workflows/website.yml` builds it on every pull request that touches it and publishes it to GitHub
 Pages from `main` (the repository's Pages source must be set to GitHub Actions).
 
-A project's Pages site takes the custom domain of its organization's `liberation-data.github.io` repository.
-liberation-data.com is served from `liberation-data/website` instead, so until that repository is renamed
-`liberation-data.github.io` the site is at [liberation-data.github.io/desk](https://liberation-data.github.io/desk/),
-and its canonical and Open Graph links, which name liberation-data.com, point at a page that is not there yet.
+A project's Pages site takes the custom domain of its organization's `liberation-data.github.io` repository, so
+the site is served under liberation-data.com with no domain of its own to set here.
 
 - **Screenshots** are the README's own, imported from `../docs/screenshots`. Retake them there
   (`npm run screenshots` at the repository root) and the site follows on its next build.

@@ -1,7 +1,7 @@
 {
   "name": "@liberation-data/desk",
   "version": "0.40.1",
-  "description": "A desktop for the web, for React: windows, a dock, menus and commands, controls, tours and setup assistants.",
+  "description": "A desktop environment for React apps: windows, a dock, menus and commands, controls, tours and setup assistants.",
   "keywords": [
     "react",
     "desktop",

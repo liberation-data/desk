@@ -1,6 +1,6 @@
 # desk
 
-A desktop for the web, in React: windows that fill the desk, layered, and arrange when asked.
+A desktop environment for React apps: windows that fill the desk, layered, and arrange when asked.
 
 ![Four windows arranged on the desk, with a menu bar and a dock](https://raw.githubusercontent.com/liberation-data/desk/main/docs/screenshots/arrange.png)
 
