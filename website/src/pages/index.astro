@@ -20,31 +20,31 @@ import light from '../../../docs/screenshots/light.png';
 const REPO = 'https://github.com/liberation-data/desk';
 const NPM = 'https://www.npmjs.com/package/@liberation-data/desk';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const title = 'Desk: a desktop for the web, for React';
-const description = 'Windows, a dock, menus and commands, controls, tours and setup assistants, for React apps where people need two things side by side.';
+const title = 'Desk: a desktop environment for React apps';
+const description = 'Build React apps with windows, a dock, a menu bar and keyboard shortcuts.';
 
 const skyLarge = await getImage({ src: sky, width: 1536, format: 'webp', quality: 80 });
 const skySmall = await getImage({ src: sky, width: 768, format: 'webp', quality: 78 });
 const ogImage = await getImage({ src: sky, width: 1200, height: 630, fit: 'cover', format: 'jpg' });
 
 const SHOTS = [
-    { src: menus, alt: 'The Window menu open over a filled window, with the dock beside it', title: 'Dock and menu bar', text: 'A dock with badges and stacks, a menu bar with real menus, and a Window menu that lists what is open.' },
-    { src: search, alt: 'A search palette over the desk, showing matching windows', title: 'Search', text: 'A keyboard-driven palette, grouped. Your app supplies the results; windows come for free.' },
-    { src: setup, alt: 'A setup assistant on its welcome step', title: 'Setup assistant', text: 'First run as one question at a time, with the steps named along the bottom.' },
-    { src: chat, alt: 'A chat window with a thread of messages and a composer', title: 'Conversation', text: 'A thread and a composer, with no opinion about who, or what, is answering.' },
-    { src: lookGnome, alt: 'Four arranged windows in the GNOME look', title: 'Looks', text: 'The same desk in the GNOME look, or the Windows look, or the Mac one, as the platform it is on suits.' },
-    { src: light, alt: 'The same four arranged windows in the light theme', title: 'Light and dark', text: 'Every value reads a --desk-* token. Redefine the tokens, not the selectors.' }
+    { src: menus, alt: 'The Window menu open over a filled window, with the dock beside it', title: 'Dock and menu bar', text: 'A dock with badges and stacks, application menus and a Window menu for switching between open windows.' },
+    { src: search, alt: 'A search palette over the desk, showing matching windows', title: 'Search', text: 'Keyboard-driven search across open windows and results supplied by your application.' },
+    { src: setup, alt: 'A setup assistant on its welcome step', title: 'Setup assistant', text: 'A multi-step setup wizard with progress indicators.' },
+    { src: chat, alt: 'A chat window with a thread of messages and a composer', title: 'Conversation', text: 'A chat interface with a message history and composer. Connect it to a person or an AI backend.' },
+    { src: lookGnome, alt: 'Four arranged windows in the GNOME look', title: 'Platform styles', text: 'Choose from GNOME, Windows and macOS styles, or let Desk match the device it’s running on.' },
+    { src: light, alt: 'The same four arranged windows in the light theme', title: 'Light and dark', text: 'Customise the appearance through --desk-* CSS variables rather than overriding component styles.' }
 ];
 
 const MORE = [
-    ['Tours', 'Walk people through the real windows, waiting for them to try each step.'],
-    ['Commands', 'Copy, Close and Find go to whoever is responsible, as AppKit’s responder chain does.'],
-    ['Generated apps', 'A page an assistant wrote runs in a window and takes part like any other.'],
-    ['Dragging between windows', 'Drag a ride from a list onto a map, with typed payloads.'],
-    ['Services', 'Work that outlives a window: the request still running when it closes.'],
-    ['Links and Back', 'Links open windows, and Back goes back, on the desk and in the tab.'],
-    ['Touch', 'On a phone or tablet, one window at a time, every other one still alive.'],
-    ['No React in the core', 'createDesk() is a plain object: a router, a test or a tour can drive it.']
+    ['Tours', 'Build interactive tutorials that guide users through the application itself.'],
+    ['Commands', 'Route commands such as Copy, Close and Find to the appropriate component, using a pattern inspired by AppKit’s responder chain.'],
+    ['Generated apps', 'Display AI-generated interfaces in sandboxed windows alongside your application’s own content.'],
+    ['Dragging between windows', 'Drag and drop typed data between windows, such as a bike ride from a list onto a map.'],
+    ['Services', 'Run background tasks independently of the lifetime of a window.'],
+    ['Links and Back', 'Open windows through links, share a link to the windows you have open, and close them with the browser’s Back button.'],
+    ['Touch', 'On touchscreens, display one window at a time while preserving the state of the others.'],
+    ['No React in the core', 'The core window manager is framework-independent. createDesk() returns a plain object that can be controlled directly by your application, tests or tutorials.']
 ];
 
 const SAMPLE = `import { createDesk } from '@liberation-data/desk'
@@ -261,10 +261,10 @@ export function App() {
                     </ul>
                 </nav>
                 <div class="hero-text">
-                    <h1>A desktop for the web, for React.</h1>
+                    <h1>A desktop environment for React apps.</h1>
                     <p class="lede">
-                        Windows that fill the desk, layer and arrange when asked. A dock, a menu bar, and commands that find
-                        whoever should handle them. Your content in every window, never owned by the desk.
+                        Build web apps with windows, a dock, a menu bar and keyboard shortcuts. Desk handles window management
+                        and command routing while you supply the content.
                     </p>
                     <div class="actions">
                         <a class="button primary" href="#start">Get started</a>
@@ -284,25 +284,24 @@ export function App() {
                 <div class="wrap">
                     <div>
                         <p class="eyebrow">SYSTEMS</p>
-                        <h2>A place for everything, and everything in reach.</h2>
+                        <h2>When one page isn’t enough</h2>
                         <p>
-                            Modern apps are rarely one page. They are systems: records and the map they sit on, a query and
-                            its results, a document and the conversation about it, an agent at work and what it is working on.
+                            Some applications work better when you can see several things at once. A map alongside a list of
+                            records. A query and its results. An AI agent and the document it’s working on.
                         </p>
                         <p>
-                            Desk gives them the shape people already know for working in a system: windows, a dock and a menu
-                            bar. Like a well-organised kitchen, what you are using is out on the bench, the rest is a reach
-                            away, and nothing is piled on top of anything else.
+                            Desk brings familiar desktop conventions to these applications without making you build a window
+                            manager from scratch.
                         </p>
-                        <p>A page with one task at a time is better as a page.</p>
+                        <p>If your app works well as a conventional web page, keep it that way.</p>
                     </div>
                     <ul>
-                        <li>Every window opens filling the desk, and keeps filling it as the browser resizes. Nothing is laid out behind anyone’s back.</li>
-                        <li><strong>Window → Arrange</strong> (<kbd>⌥⌘A</kbd>) lays them out once: two side by side, three as one tall and two stacked, four as a grid.</li>
-                        <li>Drag a title bar to free a window. Drop it on the left or right edge and it takes that half.</li>
-                        <li>Minimize keeps a window loaded: the half-written message, the paused video, the request still running.</li>
-                        <li>Unplug a display and its windows come back onto the laptop. Plug it in and they go out again, exactly as they were.</li>
-                        <li>Each window loads and fails on its own, and keeps its DOM when focus moves, so carets, scroll and iframes survive.</li>
+                        <li>Windows open at full size by default and adapt as the browser resizes.</li>
+                        <li><strong>Window → Arrange</strong> (<kbd>⌥⌘A</kbd>) tiles the open windows: two side by side, three as one tall and two stacked, four as a grid.</li>
+                        <li>Drag windows freely or snap them to either side of the desktop.</li>
+                        <li>Minimised windows remain mounted, preserving their state.</li>
+                        <li>Disconnect an external monitor and windows move back into view. Reconnect it and they return to where they were.</li>
+                        <li>Windows load independently. Switching between them preserves scroll positions, input state and embedded content.</li>
                     </ul>
                 </div>
             </section>
@@ -310,9 +309,9 @@ export function App() {
             <section class="tour" id="tour">
                 <div class="wrap">
                     <div class="head">
-                        <p class="eyebrow">A LOOK AROUND</p>
-                        <h2>Everything a desktop has.</h2>
-                        <p>Every screenshot is the same sample app, <code>examples/garage</code>, a bike garage on the desk.</p>
+                        <p class="eyebrow">TOUR</p>
+                        <h2>Take a look around</h2>
+                        <p>These screenshots come from the included bike garage example, <code>examples/garage</code>.</p>
                     </div>
                     <div class="grid">
                         {SHOTS.map((s) => (
@@ -327,12 +326,12 @@ export function App() {
 
             <section class="more">
                 <div class="wrap">
-                    <p class="eyebrow">AND</p>
-                    <h2>The parts you would otherwise write.</h2>
+                    <p class="eyebrow">FEATURES</p>
+                    <h2>More built-in features</h2>
                     <ul>
                         {MORE.map(([name, text]) => (<li><h3>{name}</h3><p>{text}</p></li>))}
                     </ul>
-                    <p class="see">Controls, panes and splits, status lamps, page dots, overlays, icon views and sounds too: see the <a href={`${REPO}#readme`}>README</a>.</p>
+                    <p class="see">Desk also includes controls, split panes, overlays, status indicators, icon views and sounds. See the <a href={`${REPO}#readme`}>README</a> for the full list.</p>
                 </div>
             </section>
 
@@ -340,9 +339,9 @@ export function App() {
                 <div class="wrap">
                     <div>
                         <p class="eyebrow">START</p>
-                        <h2>The smallest desk.</h2>
-                        <p>Install it, give it a title and a body for each window, and open one. <code>renderWindow</code> is called with a window’s id; the desk never owns what it renders.</p>
-                        <p>Two windows onto the same thing are one kind with different ids: <code>desk.openInstance('query')</code> gives <code>query</code>, then <code>query#2</code>.</p>
+                        <h2>Getting started</h2>
+                        <p>Install Desk and define a title and content for each window. Your application’s <code>renderWindow</code> callback provides the content for a given window ID.</p>
+                        <p>To open multiple instances of a window, use <code>desk.openInstance('query')</code>. Each instance gets a unique ID, such as <code>query</code> or <code>query#2</code>.</p>
                         <div class="links">
                             <a href={`${REPO}/blob/main/docs/guide.md`}>The guide</a>
                             <a href={`${REPO}/blob/main/HIG.md`}>Interface guidelines</a>
@@ -359,8 +358,7 @@ export function App() {
             <div class="wrap">
                 <div class="about">
                     <p>
-                        Desk is a community project by Liberation Data, the home of <a href="https://drivine.org">Drivine</a> and <a href="https://fornax4j.org">Fornax</a>.
-                        By Jasper Blues, creator of Typhoon. Apache 2.0.
+                        Desk is an open-source project from <a href="https://liberation-data.com">Liberation Data</a>, created by Jasper Blues. Licensed under Apache 2.0.
                     </p>
                 </div>
                 <nav aria-label="Footer">
