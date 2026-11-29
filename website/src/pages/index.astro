@@ -29,7 +29,7 @@ const ogImage = await getImage({ src: sky, width: 1200, height: 630, fit: 'cover
 
 const SHOTS = [
     { src: menus, alt: 'The Window menu open over a filled window, with the dock beside it', title: 'Dock and menu bar', text: 'A dock with badges and stacks, application menus and a Window menu for switching between open windows.' },
-    { src: search, alt: 'A search palette over the desk, showing matching windows', title: 'Search', text: 'Keyboard-driven search across open windows and results supplied by your application.' },
+    { src: search, alt: 'A search palette over the desk, showing matching windows', title: 'Search', text: 'Keyboard-driven search across results supplied by your application, which can include its open windows.' },
     { src: setup, alt: 'A setup assistant on its welcome step', title: 'Setup assistant', text: 'A multi-step setup wizard with progress indicators.' },
     { src: chat, alt: 'A chat window with a thread of messages and a composer', title: 'Conversation', text: 'A chat interface with a message history and composer. Connect it to a person or an AI backend.' },
     { src: lookGnome, alt: 'Four arranged windows in the GNOME look', title: 'Platform styles', text: 'Choose from GNOME, Windows and macOS styles, or let Desk match the device it’s running on.' },
@@ -42,7 +42,7 @@ const MORE = [
     ['Generated apps', 'Display AI-generated interfaces in sandboxed windows alongside your application’s own content.'],
     ['Dragging between windows', 'Drag and drop typed data between windows, such as a bike ride from a list onto a map.'],
     ['Services', 'Run background tasks independently of the lifetime of a window.'],
-    ['Links and Back', 'Open windows through links, share a link to the windows you have open, and close them with the browser’s Back button.'],
+    ['Links and Back', 'Open windows through links. Sync the desk with the URL and users can share the windows they have open, or close one with the browser’s Back button.'],
     ['Touch', 'On touchscreens, display one window at a time while preserving the state of the others.'],
     ['No React in the core', 'The core window manager is framework-independent. createDesk() returns a plain object that can be controlled directly by your application, tests or tutorials.']
 ];
@@ -301,7 +301,7 @@ export function App() {
                         <li>Drag windows freely or snap them to either side of the desktop.</li>
                         <li>Minimised windows remain mounted, preserving their state.</li>
                         <li>Disconnect an external monitor and windows move back into view. Reconnect it and they return to where they were.</li>
-                        <li>Windows load independently. Switching between them preserves scroll positions, input state and embedded content.</li>
+                        <li>Windows can load independently. Switching between them preserves scroll positions, input state and embedded content.</li>
                     </ul>
                 </div>
             </section>
