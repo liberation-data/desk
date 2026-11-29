@@ -21,6 +21,8 @@ and its canonical and Open Graph links, which name liberation-data.com, point at
 - **Screenshots** are the README's own, imported from `../docs/screenshots`. Retake them there
   (`npm run screenshots` at the repository root) and the site follows on its next build.
 - **The sky** (`src/assets/sky.png`) was generated for the site.
+- **The crumb** in the top bar, home to liberation-data.com, is the same on fornax4j.org and drivine.org. Keep the
+  three in step, apart from the width its name needs.
 - **The elements strip** at the foot of the page — Liberation Data's projects as the four elements of
   Embabel Worlds — is shared with [fornax4j.org](https://fornax4j.org) and [drivine.org](https://drivine.org).
   Keep the three in step, apart from the colours and which element is lit.
