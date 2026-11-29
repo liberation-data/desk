@@ -14,6 +14,14 @@ export interface Size {
   readonly height: number
 }
 
+/** The desk's size, and the part of it windows are laid out in: inside its padding, clear of a dock over it. */
+export interface Stage extends Size {
+  /** Default: all of it. */
+  readonly area?: Frame
+  /** Nothing has been measured: a window that declares a preferred size waits to be placed. */
+  readonly guess?: boolean
+}
+
 export type DeskWindow =
   /** Fills the desk, at whatever size the desk is. */
   | { readonly id: WindowId; readonly mode: 'filled' }
@@ -52,7 +60,12 @@ export interface CascadeOptions {
 export interface DeskOptions {
   readonly cascade?: Partial<CascadeOptions>
   /** Reports the stage's size, so floating windows open inside it. */
-  readonly stage?: () => Size
+  readonly stage?: () => Stage
+  /**
+   * How big each window may be, and likes to be. `<Desktop limits>` replaces it while it is given; said
+   * here, the desk knows it without React, and before `<Desktop>` mounts.
+   */
+  readonly limits?: (id: WindowId) => WindowLimits | null
   readonly initial?: DeskState
   /** Remembers how each kind of window was left, and opens it that way again. */
   readonly layouts?: LayoutStore
@@ -66,10 +79,27 @@ export interface OpenOptions {
   readonly route?: string
 }
 
-/** How big a window may be. Everything is optional; a window with no limits takes what it is given. */
+export interface RestoreOptions {
+  /**
+   * The free windows' frames are a guess, as a URL's are. A window that declares a preferred size stays where
+   * it is if it is open, and is otherwise placed as opening it would; the rest take the frames given.
+   */
+  readonly place?: boolean
+}
+
+/** How big a window may be, and likes to be. Everything is optional; a window with no limits takes what it is given. */
 export interface WindowLimits {
   readonly minWidth?: number
   readonly minHeight?: number
   readonly maxWidth?: number
   readonly maxHeight?: number
+  /**
+   * How wide the window likes to open. No limit: it can be dragged bigger, zoomed, filled and arranged as
+   * any other. A window that says either of these opens free, where it covers no visible window if there
+   * is such a place, and filling the desk when the desk is too small for it. Held between the minimum and the
+   * maximum. Said in one dimension only, it opens as big as the desk allows in the other.
+   */
+  readonly preferredWidth?: number
+  /** How tall the window likes to open. See `preferredWidth`. */
+  readonly preferredHeight?: number
 }

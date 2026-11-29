@@ -1,3 +1,4 @@
+import { MIN } from './placement.js'
 import type { Frame, Size } from './types.js'
 
 /*
@@ -19,8 +20,6 @@ export interface LayoutStore {
   load(type: string): SavedLayout | undefined
   save(type: string, layout: SavedLayout): void
 }
-
-const MIN: Size = { width: 240, height: 160 }
 
 /** Keeps layouts in this browser, under `desk.layouts.<key>`. */
 export function localLayoutStore(key: string): LayoutStore {
