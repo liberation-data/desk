@@ -125,6 +125,14 @@ export function App() {
             .brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 700; font-size: 20px; letter-spacing: 0.04em; }
             .brand:hover, .brand:focus-visible { color: #fff; }
             .brand .mark { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #ffb066, var(--accent)); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); }
+            /* The way home: Liberation Data's mark before this site's brand, its name too where there's room. The same on
+               fornax4j.org, drivine.org and Desk, apart from the width its name needs; keep them in step. */
+            .crumbs { display: flex; align-items: center; gap: 12px; }
+            .nav .home { display: flex; align-items: center; gap: 9px; min-height: 36px; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.88); text-decoration: none; white-space: nowrap; }
+            .nav .home:hover, .nav .home:focus-visible { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+            .home svg { width: 28px; height: 28px; flex: none; }
+            .crumbs .slash { color: rgba(255, 255, 255, 0.45); }
+            @media (max-width: 700px) { .home span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
             .nav ul { display: flex; gap: 24px; margin: 0; padding: 0; list-style: none; }
             .nav ul a { color: rgba(255, 255, 255, 0.88); text-decoration: none; font-weight: 500; }
             .nav ul a:hover, .nav ul a:focus-visible { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
@@ -240,7 +248,11 @@ export function App() {
             </div>
             <div class="wrap">
                 <nav class="nav" aria-label="Main">
-                    <a class="brand" href={base}><span class="mark" aria-hidden="true"></span>desk</a>
+                    <div class="crumbs">
+                        <a class="home" href="https://liberation-data.com"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M7 8 L21 6 L19 21 L6 19 Z M7 8 L19 21" fill="none" stroke="rgba(255, 255, 255, 0.55)" stroke-width="1.4" /><circle cx="7" cy="8" r="3.4" fill="#f39a3d" /><circle cx="21" cy="6" r="3.4" fill="#9fd0ff" /><circle cx="19" cy="21" r="3.4" fill="#4cc4d4" /><circle cx="6" cy="19" r="3.4" fill="#a5c97f" /></svg><span>Liberation Data</span></a>
+                        <span class="slash" aria-hidden="true">/</span>
+                        <a class="brand" href={base}><span class="mark" aria-hidden="true"></span>desk</a>
+                    </div>
                     <ul>
                         <li class="wide"><a href="#systems">Systems</a></li>
                         <li class="wide"><a href="#tour">Tour</a></li>
