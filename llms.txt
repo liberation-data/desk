@@ -1,6 +1,6 @@
 # @liberation-data/desk
 
-A desktop for the web, in React: windows that fill the desk, layered, and arrange when asked, with a dock, a menu bar,
+A desktop environment for React apps: windows that fill the desk, layered, and arrange when asked, with a dock, a menu bar,
 commands routed to whoever is responsible, and the controls to fill the windows. Apache-2.0.
 
 This file is the whole public surface in one place, for a coding agent. Prose for people:
