@@ -322,6 +322,25 @@ the stage.
 - The dock is one tab stop. Arrow keys move along it; Enter opens; Escape folds a stack away.
 - Magnification on hover is for pointer devices only.
 
+### Applets
+
+A small live piece on the desk itself, in a corner, under the windows.
+
+- An applet is for **state that is always there**: what is loaded, a job's progress, a connection. A list
+  to work through is a window; a count waiting for the person is a badge; something that just happened is a
+  toast.
+- **Two or three, a line or two each.** More is a window trying to happen.
+- **It is never the only place.** A filled window covers it, and a touch or small desk shows none. What a
+  click opens says the same, in full.
+- A click **opens what it is about**, and nothing else. An applet with nothing to open is not clickable,
+  and looks it.
+- It stays **under every window** and takes no room from them. The one exception is the keyboard: while it
+  is on an applet they come in front, because focus has to be seen. Escape puts them
+  back, and so does pressing one, until the keyboard moves again: what it opens may be the window in front already.
+- It changes **in place, quietly**: no motion to catch the eye, no sound. Nothing is read out unless it is
+  worth interrupting a sentence for, and then politely: that a job finished, not each step of it.
+- Words with a lamp or a colour, never the lamp or the colour alone.
+
 ---
 
 ## 5. Menus and commands

@@ -77,6 +77,21 @@ Two rules worth knowing:
   focusing, filling, arranging, dragging and minimizing. Closing a window unmounts it; if state has to
   outlive that, keep it above the desk.
 
+### Applets: what is on the desk when no window is in the way
+
+A small live piece of state, such as what is loaded or how far a job has got, can sit on the desk itself:
+
+```tsx
+<Desktop
+  …
+  applets={[{ id: 'due', label: 'Service', content: '2 jobs due', onSelect: () => desk.open('service') }]}
+/>
+```
+
+The desk stacks them in a corner (`appletCorner`, top right by default), clear of the dock and under every
+window. `label` names the applet for a screen reader and is not drawn. Changes are not read out; `announce`
+is, politely, for the few worth hearing.
+
 ## 4. Links, history and reloads
 
 ```ts
@@ -175,6 +190,7 @@ value without being the thing that keeps the service running.
 | Rows people sort and choose from | `<Table>` |
 | The places inside a window | `<Sidebar>` |
 | Two sections of one app, such as a picker beside its canvas | `<Split>` (one window, a draggable edge) |
+| A little state, always there, on the desk itself | `<Desktop applets>` |
 | What a window is, for whoever asks | `<Desktop info>` (an (i) in the title bar) |
 | What a view would explain if asked | `<InfoTip>` |
 | Controls that stay while content scrolls | `<Pane>` and `<Toolbar>` |
@@ -270,6 +286,8 @@ when a test cares where a floating window lands.
 
 ## 10. Things that catch people out
 
+- **Applets are not always on screen.** A filled window covers them, and a small or touch desk shows none. Say
+  the same thing somewhere else too: the window an applet opens, a dock badge.
 - **The stage needs a height.** It fills its parent; give that parent one.
 - **An overlay dock covers the bottom of the stage.** Set `--desk-inset-bottom` so windows stop above it.
 - **`renderWindow` is called for every open window,** including the ones offstage on a touch layout. That is

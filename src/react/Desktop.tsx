@@ -5,6 +5,8 @@ import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { Look } from '../core/look.js'
 import type { DeskWindow, Frame, WindowId, WindowLimits } from '../core/types.js'
+import { Applets } from './applets.js'
+import type { Applet, AppletCorner } from './applets.js'
 import { arrangement } from './arrange.js'
 import { InfoTip } from './infoTip.js'
 import { useDesk, useDeskState, useLook, WindowContext } from './context.js'
@@ -50,8 +52,17 @@ export interface DesktopProps {
    * window at a time; anything with a pointer gets the layered `desktop`.
    */
   readonly layout?: DeskLayout | 'auto'
+  /**
+   * Small live pieces stacked in a corner of the desk, under every window and clear of the dock. Not
+   * shown in the fullscreen layout, or on a desk too small to spare the room.
+   */
+  readonly applets?: readonly Applet[]
+  /** The corner they stand in: `top-right` unless said. */
+  readonly appletCorner?: AppletCorner
   readonly className?: string
 }
+
+const NO_APPLETS: readonly Applet[] = []
 
 /** Touch-first: a coarse pointer that cannot hover. A tablet with a trackpad reports otherwise. */
 const TOUCH = '(pointer: coarse) and (hover: none)'
@@ -94,7 +105,7 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
   return { x: side === 'start' ? area.x : area.x + width + area.gap, y: area.y, width, height: area.height }
 }
 
-export function Desktop({ renderWindow, title, note, info, actions, limits, empty, loading, failed, layout = 'auto', className }: DesktopProps) {
+export function Desktop({ renderWindow, title, note, info, actions, limits, empty, loading, failed, layout = 'auto', applets = NO_APPLETS, appletCorner = 'top-right', className }: DesktopProps) {
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
@@ -189,6 +200,8 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
       data-layout={mode}
       {...{ [STAGE_ATTRIBUTE]: '' }}
     >
+      {/* Still there with none to draw, so one taken away while it had the keyboard can hand it on. */}
+      <Applets applets={mode === 'desktop' ? applets : NO_APPLETS} corner={appletCorner} />
       {onDesk(state).length === 0 && empty}
       {state.windows.map(window => (
         <WindowView

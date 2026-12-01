@@ -71,7 +71,7 @@ import {
   windowResults,
   Wizard,
 } from '../../src/react/index.js'
-import type { Column, DockEntry, DockItem, DockSide, Menu, Message as MessageT, SearchResult, SegmentedOption, SetupProgress, Sort, Tour, WizardStep } from '../../src/react/index.js'
+import type { Applet, Column, DockEntry, DockItem, DockSide, Menu, Message as MessageT, SearchResult, SegmentedOption, SetupProgress, Sort, Tour, WizardStep } from '../../src/react/index.js'
 import '../../src/css/tokens.css'
 import '../../src/css/windows.css'
 import '../../src/css/dock.css'
@@ -1192,6 +1192,33 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
     dockItem(item('notes')),
   ]
 
+  // What is always true, on the desk itself: one that opens what it is about, and one that only shows.
+  const applets: Applet[] = [
+    {
+      id: 'due',
+      label: 'Service',
+      content: (
+        <span className="applet-row">
+          <Led color={due ? 'amber' : 'green'} />
+          <b>{due ? `${due} ${due === 1 ? 'job' : 'jobs'} due` : 'Nothing due'}</b>
+        </span>
+      ),
+      onSelect: () => desk.open('service'),
+      // Said when the last job is done, and not for every one on the way.
+      ...(due ? {} : { announce: 'Every service job is done.' }),
+    },
+    {
+      id: 'distance',
+      label: 'This fortnight',
+      content: (
+        <>
+          <b>{RIDES.reduce((sum, r) => sum + r.km, 0).toFixed(0)} km</b>
+          <div className="small">of 300 this fortnight</div>
+        </>
+      ),
+    },
+  ]
+
   // Everything this world holds, in one list: windows, rides, parts and what needs doing.
   const search = (query: string): SearchResult[] => {
     const text = query.trim().toLowerCase()
@@ -1285,6 +1312,7 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
           <Desktop
             title={windowTitle}
             renderWindow={id => (isKnown(id) ? body(id) : null)}
+            applets={applets}
             empty={<div className="empty"><h2>Nothing open</h2><p>Pick something from the dock.</p></div>}
           />
           {touring && (

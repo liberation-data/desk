@@ -230,6 +230,42 @@ a menu stays reachable, so something that can no longer open can still be remove
 A stack can be kept the same way: `dockStack({ …, movable: true, contextMenu })` takes drops, is carried
 along the dock, and offers its own right-click menu.
 
+## Applets
+
+Small live pieces on the desk itself, for state that is always there and is not worth a window: what is
+loaded, a job's progress, a connection.
+
+```tsx
+<Desktop
+  title={id => TITLES[id]}
+  renderWindow={renderWindow}
+  applets={[
+    {
+      id: 'due',
+      label: 'Service',
+      content: <><Led color="amber" /> 2 jobs due</>,
+      onSelect: () => desk.open('service'),
+    },
+    { id: 'distance', label: 'This fortnight', content: <b>231 km</b> },
+  ]}
+/>
+```
+
+They stack in a corner of the desk, `top-right` unless `appletCorner` says `top-left`, `bottom-left` or
+`bottom-right`, in the order given. They stand clear of the dock wherever `<Desktop>` does, and under every
+window. Each is as tall as its content and `--desk-applet-width` (200px) wide; more than the desk is tall
+scroll. A desk narrower than 640px or shorter than 400px, and the one-window-at-a-time layout, show none.
+
+With `onSelect` an applet is a button, so its `content` holds no controls of its own; without it, it only
+shows. `label` says what it is: it is read before the content and not drawn, so don't repeat it there. The
+applets that can be clicked are one tab stop, with the arrow keys along them. While the keyboard is on one
+they come in front of the windows, so the focus can be seen; Escape goes back to the key window. Pressing one drops
+them behind again, keeping focus, until an arrow key is pressed or focus moves. An applet
+taken away while it has the keyboard hands it to the next one, or to the key window.
+
+Nothing is read out as content changes. `announce` is said, politely, when it changes: give it for what
+somebody would want to hear, such as "Backup finished", and not for every percent of the way there.
+
 ## Inside a window: a pane
 
 ```tsx
@@ -1045,7 +1081,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the gzipped budget: core 16 KiB, react 62, css 20, fx 5
+npm run size        # the gzipped budget: core 16 KiB, react 72, css 22, fx 5
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run build       # dist/

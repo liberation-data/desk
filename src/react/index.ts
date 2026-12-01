@@ -17,6 +17,7 @@ export { DeskProvider, useDesk, useDeskState, useLook, useWindowId, useWindowRou
 export type { DeskProviderProps } from './context.js'
 export { useCanPerform, useCommand, usePerform, useShortcuts } from './commands.js'
 export type { UseCommandOptions } from './commands.js'
+export type { Applet, AppletCorner } from './applets.js'
 export { Desktop } from './Desktop.js'
 export type { DeskLayout, DesktopProps } from './Desktop.js'
 export { useService, useServiceValue } from './services.js'

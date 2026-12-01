@@ -276,9 +276,24 @@ useWindowInfo(info: ReactNode): boolean             // this view's (i) in place 
   failed?={(id, error, reload) => ReactNode}        // inside a window that could not open
   empty?={ReactNode}
   layout?={'auto' | 'desktop' | 'fullscreen'}       // auto: touch screens get one window at a time
+  applets?={Applet[]}                               // small live pieces in a corner of the desk, under every window
+  appletCorner?={'top-right' | 'top-left' | 'bottom-right' | 'bottom-left'}   // default top-right
   className?={string}
 />
 ```
+
+### Applets
+
+```ts
+interface Applet { id: string; label: string; content: ReactNode; onSelect?: () => void; announce?: string }
+```
+
+`<Desktop applets>` stacks them in order, clear of the dock and of each other. `onSelect` makes one a button
+(so no controls in `content`); without it, it only shows. `label` is read before the content and not drawn:
+don't repeat it in the content. Content changes are not announced; `announce` is said politely when it changes.
+The buttons are one tab stop (Up/Down, Home/End; Escape to the key window) and come in front of the windows only
+while the keyboard is on one, and until it is pressed. Not shown in the fullscreen layout, or when the stage is at most 640px wide or 400px
+tall, so never the only place something is said. Width: `--desk-applet-width`. Too many for the height scroll.
 
 ### Loading and failing, per window
 
@@ -598,7 +613,7 @@ Every value reads a `--desk-*` token; redefine tokens, never override selectors.
 `--desk-ok|warn|bad`, `--desk-on-accent`. Spacing `--desk-space-1..7` = 4, 8, 12, 16, 24, 32, 48 px. Also
 `--desk-radius`, `--desk-control-height`, `--desk-control-radius`, `--desk-font`, `--desk-font-mono`,
 `--desk-ease`, `--desk-dock-size`, `--desk-dock-glass`, `--desk-dock-offset`, `--desk-dock-room`,
-`--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`. Code colours (`CodeBlock`, on `--desk-page`):
+`--desk-applet-width`, `--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`. Code colours (`CodeBlock`, on `--desk-page`):
 `--desk-code-comment|string|keyword|number|key`, 4.5:1 in light and dark.
 
 Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on the root wins. The look is
@@ -644,7 +659,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a gzipped budget: core 16 KiB, react 62 KiB, css 20 KiB, fx 5 KiB.
+- `npm run size` enforces a gzipped budget: core 16 KiB, react 72 KiB, css 22 KiB, fx 5 KiB.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM only, with `"sideEffects": ["**/*.css"]`.

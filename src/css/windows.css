@@ -425,6 +425,119 @@
   right: var(--desk-padding);
 }
 
+/* ── Applets: small pieces in a corner of the stage, under every window ── */
+
+/* As big as the stage, so it can ask how big that is. Only an applet takes the pointer; the desk between them is the desk. */
+.desk-applets {
+  container: desk-applets / size;
+  position: absolute;
+  inset: 0;
+  /* Over what the app draws on an empty desk, which comes after them; windows start at 10. */
+  z-index: 1;
+  pointer-events: none;
+}
+
+/*
+ * Windows fill the desk, so an applet is usually behind one, and focus nobody can see is no use. While the
+ * keyboard is on one they come in front; a click never brings them, and a press puts them back.
+ */
+.desk-applets:has(:focus-visible:not([data-pressed])) {
+  z-index: 800;
+}
+
+/* A margin of padding for the focus ring, which a list that scrolls would clip. Too many for the desk, and it scrolls. */
+.desk-applet-list {
+  position: absolute;
+  box-sizing: border-box;
+  width: calc(var(--desk-applet-width) + 2 * var(--desk-space-1));
+  max-height: calc(100% - 2 * (var(--desk-padding) - var(--desk-space-1)) - var(--desk-inset-bottom));
+  padding: var(--desk-space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--desk-space-2);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+
+.desk-applets[data-corner^="top"] > .desk-applet-list {
+  top: calc(var(--desk-padding) - var(--desk-space-1));
+}
+
+.desk-applets[data-corner^="bottom"] > .desk-applet-list {
+  bottom: calc(var(--desk-padding) - var(--desk-space-1) + var(--desk-inset-bottom));
+}
+
+.desk-applets[data-corner$="left"] > .desk-applet-list {
+  left: calc(var(--desk-padding) - var(--desk-space-1));
+}
+
+.desk-applets[data-corner$="right"] > .desk-applet-list {
+  right: calc(var(--desk-padding) - var(--desk-space-1));
+}
+
+.desk-applet {
+  flex: none;
+  box-sizing: border-box;
+  position: relative;
+  min-height: 44px;
+  padding: var(--desk-space-2) var(--desk-space-3);
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-radius);
+  background: var(--desk-surface);
+  color: var(--desk-ink);
+  font-family: var(--desk-font);
+  font-size: var(--desk-text-body);
+  text-align: start;
+  overflow: clip;
+  overflow-wrap: anywhere;
+  user-select: none;
+  pointer-events: auto;
+}
+
+button.desk-applet {
+  cursor: pointer;
+  transition: border-color .12s var(--desk-ease);
+}
+
+button.desk-applet:hover {
+  border-color: color-mix(in srgb, var(--desk-accent) 45%, var(--desk-rule));
+}
+
+.desk-applet:focus-visible {
+  outline: 2px solid var(--desk-accent);
+  outline-offset: 2px;
+}
+
+/* A tour pointing at them moves nothing, and its ring fits in that margin too. */
+.desk-applet-list[data-desk-tour-pointed] {
+  position: absolute;
+}
+
+.desk-applet[data-desk-tour-pointed] {
+  outline-offset: 2px;
+}
+
+.desk-applet-unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A desk this small belongs to the windows. */
+@container desk-applets (max-width: 640px) or (max-height: 400px) {
+  .desk-applet-list,
+  .desk-applets > .desk-applet-unseen {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  button.desk-applet:hover { border-color: Highlight; }
+}
+
 /* ── The inside of a window: controls that stay, content that scrolls ── */
 
 /* Two panels in one window, and the edge between them that moves. */
