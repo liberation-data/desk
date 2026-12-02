@@ -199,4 +199,20 @@ describe('the running dot', () => {
     expect(rule('.desk-dock[data-side="left"] .desk-dock-item[data-running]::after {')).toMatch(/left: -3px;/)
     expect(rule('.desk-dock[data-side="right"] .desk-dock-item[data-running]::after {')).toMatch(/right: -3px;/)
   })
+
+  // GNOME's tiles are transparent, so its dot stands by the glyph: 46% of the item (a stack's 72%), centred, so 27%
+  // (14%) in; 4px off it, and 4px wide.
+  it('sits 4px off the glyph in the GNOME look, where no tile shows', () => {
+    const css = readFileSync('src/css/looks.css', 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
+    expect(rule('[data-look="gnome"] .desk-dock {\n  --desk-dock-dot-glyph')).toMatch(/--desk-dock-dot-glyph: calc\(27% - 8px\)/)
+    expect(rule('[data-look="gnome"] .desk-dock .desk-dock-item[data-stack] {')).toMatch(/--desk-dock-dot-glyph: calc\(14% - 8px\)/)
+    for (const [side, edge] of [['bottom', 'bottom'], ['left', 'left'], ['right', 'right']])
+      expect(rule(`[data-look="gnome"] .desk-dock[data-side="${side}"] .desk-dock-item[data-running]::after {`))
+        .toMatch(new RegExp(`${edge}: var\\(--desk-dock-dot-glyph\\)`))
+    // the glyph's share of its item, which the 27% and 14% come from
+    const dock = readFileSync('src/css/dock.css', 'utf8')
+    expect(dock.slice(dock.indexOf('.desk-dock-icon {'), dock.indexOf('}', dock.indexOf('.desk-dock-icon {')))).toMatch(/width: 46%;/)
+    expect(dock).toMatch(/\.desk-dock-item\[data-stack\] \.desk-dock-icon \{\s*width: 72%;/)
+  })
 })
