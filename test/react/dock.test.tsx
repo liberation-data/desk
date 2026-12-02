@@ -190,14 +190,14 @@ describe('Dock', () => {
   })
 })
 
-// The running dot belongs to its tile: 3px off it, under a bottom dock and beside a side one alike.
+// The running dot belongs to its tile: a 4px dot 2px off it, under a bottom dock and beside a side one alike.
 describe('the running dot', () => {
-  it('sits 3px off its item on every side', () => {
+  it('sits 2px off its tile on every side', () => {
     const css = readFileSync('src/css/dock.css', 'utf8')
     const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
-    expect(rule('.desk-dock-item[data-running]::after {')).toMatch(/bottom: -3px;/)
-    expect(rule('.desk-dock[data-side="left"] .desk-dock-item[data-running]::after {')).toMatch(/left: -3px;/)
-    expect(rule('.desk-dock[data-side="right"] .desk-dock-item[data-running]::after {')).toMatch(/right: -3px;/)
+    expect(rule('.desk-dock-item[data-running]::after {')).toMatch(/bottom: -6px;/)
+    expect(rule('.desk-dock[data-side="left"] .desk-dock-item[data-running]::after {')).toMatch(/left: -6px;/)
+    expect(rule('.desk-dock[data-side="right"] .desk-dock-item[data-running]::after {')).toMatch(/right: -6px;/)
   })
 
   // GNOME's tiles are transparent, so its dot stands by the glyph: 46% of the item (a stack's 72%), centred, so 27%
