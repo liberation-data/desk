@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
@@ -86,6 +87,14 @@ describe('applets', () => {
   it('give way to one window at a time', () => {
     mount({ applets: THREE, layout: 'fullscreen' })
     expect(box()).toBeNull()
+  })
+
+  // A scroller that does not take the pointer is passed over by the wheel: too many could not be scrolled to.
+  it('scroll when there are too many, by the wheel too', () => {
+    const css = readFileSync('src/css/windows.css', 'utf8')
+    const rule = css.slice(css.indexOf('.desk-applet-list {'), css.indexOf('}', css.indexOf('.desk-applet-list {')))
+    expect(rule).toMatch(/overflow: hidden auto/)
+    expect(rule).toMatch(/pointer-events: auto/)
   })
 
   it('render on a server', () => {

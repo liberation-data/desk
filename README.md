@@ -254,7 +254,7 @@ loaded, a job's progress, a connection.
 They stack in a corner of the desk, `top-right` unless `appletCorner` says `top-left`, `bottom-left` or
 `bottom-right`, in the order given. They stand clear of the dock wherever `<Desktop>` does, and under every
 window. Each is as tall as its content and `--desk-applet-width` (200px) wide; more than the desk is tall
-scroll. A desk narrower than 640px or shorter than 400px, and the one-window-at-a-time layout, show none.
+scroll. A desk 640px wide or less, or 400px tall or less, and the one-window-at-a-time layout, show none.
 
 With `onSelect` an applet is a button, so its `content` holds no controls of its own; without it, it only
 shows. `label` says what it is: it is read before the content and not drawn, so don't repeat it there. The

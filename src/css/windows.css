@@ -427,7 +427,7 @@
 
 /* ── Applets: small pieces in a corner of the stage, under every window ── */
 
-/* As big as the stage, so it can ask how big that is. Only an applet takes the pointer; the desk between them is the desk. */
+/* As big as the stage, so it can ask how big that is. Only the stack takes the pointer; the rest is the desk. */
 .desk-applets {
   container: desk-applets / size;
   position: absolute;
@@ -445,9 +445,13 @@
   z-index: 800;
 }
 
-/* A margin of padding for the focus ring, which a list that scrolls would clip. Too many for the desk, and it scrolls. */
+/*
+ * A margin of padding for the focus ring, which a list that scrolls would clip. Too many for the desk, and it
+ * scrolls: it takes the pointer, as a scroller without it is passed over by the wheel, a finger and its scrollbar.
+ */
 .desk-applet-list {
   position: absolute;
+  pointer-events: auto;
   box-sizing: border-box;
   width: calc(var(--desk-applet-width) + 2 * var(--desk-space-1));
   max-height: calc(100% - 2 * (var(--desk-padding) - var(--desk-space-1)) - var(--desk-inset-bottom));
@@ -491,7 +495,6 @@
   overflow: clip;
   overflow-wrap: anywhere;
   user-select: none;
-  pointer-events: auto;
 }
 
 button.desk-applet {
