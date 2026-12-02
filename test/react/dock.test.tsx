@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import { Dock, DeskProvider, dockItem, dockSeparator, dockStack } from '../../src/react/index.js'
@@ -186,5 +187,16 @@ describe('Dock', () => {
     // Null rather than zero: an icon that always carries a badge is one people stop reading.
     mount([dockStack({ id: 's', label: 'Stack', items: [{ id: 'a', label: 'A', icon }] })])
     expect(screen.getByRole('button', { name: 'Stack' }).querySelector('.desk-dock-badge')).toBeNull()
+  })
+})
+
+// The running dot belongs to its tile: 3px off it, under a bottom dock and beside a side one alike.
+describe('the running dot', () => {
+  it('sits 3px off its item on every side', () => {
+    const css = readFileSync('src/css/dock.css', 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
+    expect(rule('.desk-dock-item[data-running]::after {')).toMatch(/bottom: -3px;/)
+    expect(rule('.desk-dock[data-side="left"] .desk-dock-item[data-running]::after {')).toMatch(/left: -3px;/)
+    expect(rule('.desk-dock[data-side="right"] .desk-dock-item[data-running]::after {')).toMatch(/right: -3px;/)
   })
 })

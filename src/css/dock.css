@@ -220,12 +220,12 @@
   height: 100%;
 }
 
-/* A dot for "a window is open", brighter when it has focus. */
+/* A dot for "a window is open", brighter when it has focus: 3px off the tile, as near it as macOS's is to its icon. */
 .desk-dock-item[data-running]::after {
   content: "";
   position: absolute;
   left: 50%;
-  bottom: -6px;
+  bottom: -3px;
   width: 4px;
   height: 4px;
   margin-left: -2px;
@@ -241,12 +241,12 @@
 }
 
 .desk-dock[data-side="left"] .desk-dock-item[data-running]::after {
-  left: -6px;
+  left: -3px;
 }
 
 .desk-dock[data-side="right"] .desk-dock-item[data-running]::after {
   left: auto;
-  right: -6px;
+  right: -3px;
 }
 
 .desk-dock-item[data-focused]::after {
