@@ -18,7 +18,13 @@ export interface Tab<T extends string> {
   readonly label: string
   /** A count or a state beside the label, e.g. the 3 in "Needs review 3". */
   readonly badge?: ReactNode
-  readonly disabled?: boolean
+  /**
+   * True when the view can't be chosen, or a string saying why, e.g. "Waiting for the aerial photo". With a
+   * reason the tab stays in the accessibility tree as unavailable (`aria-disabled`) and is described by the
+   * reason, so a screen reader hears why it is grey; a pointer shows it on hover. Either way the arrow keys
+   * pass it by and a click does nothing.
+   */
+  readonly disabled?: boolean | string
 }
 
 export interface TabsProps<T extends string> {
@@ -66,6 +72,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
         <div ref={strip} role="tablist" aria-label={label} className="desk-tablist" onKeyDown={move}>
           {tabs.map(tab => {
             const selected = tab.value === value
+            const why = typeof tab.disabled === 'string' && tab.disabled ? tab.disabled : undefined
             return (
               <button
                 key={tab.value}
@@ -77,11 +84,15 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
                 data-value={tab.value}
                 className="desk-tab"
                 tabIndex={selected ? 0 : -1}
-                disabled={tab.disabled}
-                onClick={() => onChange(tab.value)}
+                disabled={tab.disabled === true}
+                aria-disabled={why ? true : undefined}
+                aria-describedby={why ? `${tabId(tab.value)}-why` : undefined}
+                title={why}
+                onClick={() => { if (!tab.disabled) onChange(tab.value) }}
               >
                 {tab.label}
                 {tab.badge != null && <span className="desk-tab-badge">{tab.badge}</span>}
+                {why && <span id={`${tabId(tab.value)}-why`} className="desk-tab-why" aria-hidden="true">{why}</span>}
               </button>
             )
           })}

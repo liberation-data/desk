@@ -98,4 +98,52 @@ describe('Tabs', () => {
     render(<Garage />)
     expect(screen.getByRole('tab', { name: /Rides/ }).querySelector('.desk-tab-badge')?.textContent).toBe('12')
   })
+
+  describe('a tab unavailable for a reason', () => {
+    const WAITING = [
+      { value: 'steps', label: 'Steps' },
+      { value: 'photo', label: 'Photo', disabled: 'Waiting for the aerial photo' },
+      { value: 'terrain', label: 'Terrain' },
+    ] as const
+    type Run = 'steps' | 'photo' | 'terrain'
+    function Readout({ onChange = () => {} }: { onChange?: (v: Run) => void }) {
+      const [view, setView] = useState<Run>('steps')
+      return (
+        <Tabs<Run> label="Readout" tabs={WAITING} value={view} onChange={v => { setView(v); onChange(v) }}>
+          <p>Showing {view}</p>
+        </Tabs>
+      )
+    }
+
+    it('is described by its reason, and marked unavailable rather than removed', () => {
+      render(<Readout />)
+      const photo = screen.getByRole('tab', { name: 'Photo', description: 'Waiting for the aerial photo' })
+      expect(photo.getAttribute('aria-disabled')).toBe('true')
+      expect(photo.hasAttribute('disabled')).toBe(false)
+      expect(photo.getAttribute('title')).toBe('Waiting for the aerial photo')
+    })
+
+    it('does not select on click', async () => {
+      const onChange = vi.fn()
+      render(<Readout onChange={onChange} />)
+      await userEvent.click(screen.getByRole('tab', { name: 'Photo' }))
+      expect(onChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('tabpanel').textContent).toBe('Showing steps')
+    })
+
+    it('is passed by the arrow keys', async () => {
+      render(<Readout />)
+      screen.getByRole('tab', { name: 'Steps' }).focus()
+      await userEvent.keyboard('{ArrowRight}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Terrain' }))
+    })
+
+    it('keeps the plain disabled tab as it was: no description, no title', () => {
+      render(<Garage />)
+      const parts = screen.getByRole('tab', { name: 'Parts' })
+      expect(parts.hasAttribute('disabled')).toBe(true)
+      expect(parts.hasAttribute('aria-describedby')).toBe(false)
+      expect(parts.hasAttribute('title')).toBe(false)
+    })
+  })
 })

@@ -339,7 +339,9 @@ tab stop whose arrow keys move the selection past disabled options. Its selectio
 than the track on a dark ground and on a light one, which slides to the option chosen. Tabs look similar and are not the same
 thing: a segmented control chooses a value and what it governs stays on screen, while tabs switch the view
 beneath them, which sits in a panel the selected tab names. `actions` puts controls for the whole window,
-such as Refresh, at the end of the strip, so a window with tabs needs no header row above them. A toggle is a `switch` for settings that
+such as Refresh, at the end of the strip, so a window with tabs needs no header row above them. A tab that
+can't be chosen yet takes `disabled`, or a string saying why (`disabled: 'Waiting for the aerial photo'`),
+which a screen reader hears and a pointer sees on hover. A toggle is a `switch` for settings that
 apply at once — a checkbox is for one that waits for Save. A text field always has a label (`labelHidden`
 keeps it for screen readers), and an `error` marks it invalid and replaces the help text. A choice group
 is the handful of cards a setup step turns on — an icon, a label, a line of why — with native radios
