@@ -5,7 +5,9 @@ import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { Look } from '../core/look.js'
 import type { DeskWindow, Frame, WindowId, WindowLimits } from '../core/types.js'
-import { arrangement } from './arrange.js'
+import { Widgets, widgetsKeptClear } from './widgets.js'
+import type { Widget, WidgetCorner } from './widgets.js'
+import { arrangement, areaAround } from './arrange.js'
 import { InfoTip } from './infoTip.js'
 import { useDesk, useDeskState, useLook, WindowContext } from './context.js'
 import { WindowBoundary } from './windowBoundary.js'
@@ -50,8 +52,18 @@ export interface DesktopProps {
    * window at a time; anything with a pointer gets the layered `desktop`.
    */
   readonly layout?: DeskLayout | 'auto'
+  /**
+   * Glances stacked in a corner of the desk, clear of the dock: behind the windows, unless the person keeps
+   * one in front from the Window menu (`widgetMenuItems`). Not shown in the fullscreen layout, or on a desk
+   * too small to spare the room.
+   */
+  readonly widgets?: readonly Widget[]
+  /** The corner they stand in: `top-right` unless said. Keep it clear in the app's default layout. */
+  readonly widgetCorner?: WidgetCorner
   readonly className?: string
 }
+
+const NO_WIDGETS: readonly Widget[] = []
 
 /** Touch-first: a coarse pointer that cannot hover. A tablet with a trackpad reports otherwise. */
 const TOUCH = '(pointer: coarse) and (hover: none)'
@@ -94,7 +106,7 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
   return { x: side === 'start' ? area.x : area.x + width + area.gap, y: area.y, width, height: area.height }
 }
 
-export function Desktop({ renderWindow, title, note, info, actions, limits, empty, loading, failed, layout = 'auto', className }: DesktopProps) {
+export function Desktop({ renderWindow, title, note, info, actions, limits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className }: DesktopProps) {
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
@@ -189,6 +201,8 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
       data-layout={mode}
       {...{ [STAGE_ATTRIBUTE]: '' }}
     >
+      {/* Still there with none to draw, so one taken away while it had the keyboard can hand it on. */}
+      <Widgets widgets={mode === 'desktop' ? widgets : NO_WIDGETS} corner={widgetCorner} />
       {onDesk(state).length === 0 && empty}
       {state.windows.map(window => (
         <WindowView
@@ -328,7 +342,10 @@ function arrangeNow(desk: Desk, element: HTMLElement) {
   const windows = onDesk(state)
   const stack = state.stack.filter(id => !isMinimized(state, id))
   const [focused, previous] = [stack.at(-1), stack.at(-2)]
-  if (windows.length === 1) {
+  // Widgets kept in front have their corner; the windows are laid out in the rest.
+  const area = arrangementArea(element)
+  const clear = widgetsKeptClear(element, area.gap)
+  if (windows.length === 1 && !clear) {
     if (focused) desk.fill(focused)
     return
   }
@@ -336,7 +353,7 @@ function arrangeNow(desk: Desk, element: HTMLElement) {
     windows.map(w => w.id),
     focused ?? null,
     previous ?? null,
-    arrangementArea(element),
+    clear ? areaAround(area, clear) : area,
     { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT },
   )
   desk.placeAll(frames)

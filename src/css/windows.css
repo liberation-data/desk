@@ -425,6 +425,139 @@
   right: var(--desk-padding);
 }
 
+/* ── Widgets: glances in a corner of the stage, behind the windows unless the person keeps one in front ── */
+
+/* As big as the stage, to ask its size. No z-index, so each widget stands behind or in front on its own. */
+.desk-widgets {
+  container: desk-widgets / size;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/*
+ * A margin of padding for the focus ring, which a list that scrolls would clip. Too many for the desk, and it
+ * scrolls: it takes the pointer, as a scroller without it is passed over by the wheel, a finger and its scrollbar.
+ */
+.desk-widget-list {
+  position: absolute;
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: calc(var(--desk-widget-width) + 2 * var(--desk-space-1));
+  max-height: calc(100% - 2 * (var(--desk-padding) - var(--desk-space-1)) - var(--desk-inset-bottom));
+  padding: var(--desk-space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--desk-space-2);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+
+.desk-widgets[data-corner^="top"] > .desk-widget-list {
+  top: calc(var(--desk-padding) - var(--desk-space-1));
+}
+
+.desk-widgets[data-corner^="bottom"] > .desk-widget-list {
+  bottom: calc(var(--desk-padding) - var(--desk-space-1) + var(--desk-inset-bottom));
+}
+
+.desk-widgets[data-corner$="left"] > .desk-widget-list {
+  left: calc(var(--desk-padding) - var(--desk-space-1));
+}
+
+.desk-widgets[data-corner$="right"] > .desk-widget-list {
+  right: calc(var(--desk-padding) - var(--desk-space-1));
+}
+
+/* Behind: on the desk surface, over what the app draws on an empty desk; windows start at 10. */
+.desk-widget {
+  flex: none;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-radius);
+  background: var(--desk-surface);
+  color: var(--desk-ink);
+  font-family: var(--desk-font);
+  font-size: var(--desk-text-body);
+  text-align: start;
+  overflow: clip;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+
+/* Its words, on an opaque surface. */
+.desk-widget-surface {
+  display: block;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: var(--desk-space-2) var(--desk-space-3);
+}
+
+/* In front, by choice: a frame of the dock's glass round that surface, as a stack's panel. No shadow: the list clips it. */
+.desk-widget[data-front] {
+  z-index: 800;
+  padding: var(--desk-space-1);
+  background: var(--desk-dock-glass);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+}
+
+.desk-widget[data-front] > .desk-widget-surface {
+  /* The frame comes out of the padding: ticking one keeps its size. */
+  min-height: calc(42px - 2 * var(--desk-space-1));
+  padding: calc(var(--desk-space-2) - var(--desk-space-1)) calc(var(--desk-space-3) - var(--desk-space-1));
+  border-radius: max(0px, calc(var(--desk-radius) - var(--desk-space-1)));
+  background: var(--desk-surface);
+}
+
+button.desk-widget {
+  cursor: pointer;
+  transition: border-color .12s var(--desk-ease);
+}
+
+button.desk-widget:hover {
+  border-color: color-mix(in srgb, var(--desk-accent) 45%, var(--desk-rule));
+}
+
+.desk-widget:focus-visible {
+  outline: 2px solid var(--desk-accent);
+  outline-offset: 2px;
+}
+
+/* A tour pointing at them moves nothing, and its ring fits in that margin too. */
+.desk-widget-list[data-desk-tour-pointed] {
+  position: absolute;
+}
+
+.desk-widget[data-desk-tour-pointed] {
+  outline-offset: 2px;
+}
+
+.desk-widget-unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A desk this small belongs to the windows. */
+@container desk-widgets (max-width: 640px) or (max-height: 400px) {
+  .desk-widget-list,
+  .desk-widgets > .desk-widget-unseen {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  button.desk-widget:hover { border-color: Highlight; }
+}
+
 /* ── The inside of a window: controls that stay, content that scrolls ── */
 
 /* Two panels in one window, and the edge between them that moves. */

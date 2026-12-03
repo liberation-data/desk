@@ -84,6 +84,7 @@
   --desk-dock-icon: linear-gradient(160deg, #ffffff, #eceff5);
   --desk-badge: #ef4444;
   --desk-badge-ink: #ffffff;
+  --desk-widget-width: 200px;
   /* Room the stage leaves at the bottom for something of the app's own. An overlay dock makes its own. */
   --desk-inset-bottom: 0px;
 }

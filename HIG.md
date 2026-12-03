@@ -103,7 +103,7 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 ### Materials
 
 - **Translucent glass** (`--desk-dock-glass`, backdrop blur) is for things that float over content: the dock,
-  stacks, menus, popovers. It shows that the content is still there underneath.
+  a widget kept in front, stacks, menus, popovers. It shows that the content is still there underneath.
 - **Opaque surfaces** are for things people read and work in: window bodies, sheets, tables.
 - **A page** (`Page`, `--desk-page`) is for text read at length: a document's section, an answer, a report.
   It is a neutral sheet, a shade off the window in a light theme and a terminal's grey in a dark one,
@@ -215,7 +215,9 @@ Nobody has to arrange windows, and nobody is stopped from arranging them.
    always gives the same result: one fills the desk, two sit side by side, three go one tall and two stacked,
    four make a 2 × 2 grid, and more make a grid while every cell stays usable. Past that, the focused window
    and the one used before it share the desk and the rest cascade over the second half. The focused window
-   takes the first place. Arrange belongs in the Window menu with the shortcut ⌥⌘A.
+   takes the first place. Widgets kept in front keep their corner: the windows are laid out in the rest of
+   the desk, and a single window is freed into it rather than filling the desk. Arrange belongs in the Window
+   menu with the shortcut ⌥⌘A.
 3. **An arrangement is placed, not held.** After Arrange every window is an ordinary window; moving or
    resizing one changes that window and nothing else. Nothing reflows into the space — as on a Mac.
 4. Dragging a filled window by its title bar frees it where it sits, so it never jumps under the pointer.
@@ -321,6 +323,34 @@ the stage.
   contents. A stack holds 3–8 items; fewer is a pin, more needs rethinking.
 - The dock is one tab stop. Arrow keys move along it; Enter opens; Escape folds a stack away.
 - Magnification on hover is for pointer devices only.
+
+### Widgets
+
+A glance at something live, on the desk itself, in one corner. The desk surface is where it lives: **behind
+the windows**, seen when they leave room for it.
+
+- A widget is for **state that is always there**: what is loaded, a job's progress, a connection. A list
+  to work through is a window; a count waiting for the person is a badge; something that just happened is a
+  toast.
+- **A glance, about three lines at most.** More is a window trying to happen.
+- Its **only action opens the window it is about**. A widget with nothing to open is not clickable, and looks
+  it; it never holds controls of its own.
+- **It is never the only place.** Windows cover it, and a touch or small desk shows none, so what it says is
+  also in a window, or on a dock badge, in full.
+- **Behind by default. In front only by the person's choice**, one widget at a time, from **Window → Widgets
+  in front**, and remembered. The app never brings one forward itself: not for news, not for focus, not to be
+  noticed.
+- **In front, it is quiet.** It is a frame of the dock's glass around an opaque surface for its words, as a
+  stack's panel is, and nothing about it moves except its value changing. It stands nearest the corner, ahead
+  of the widgets behind, and Arrange leaves it that corner, so the windows tile around it and cover the rest whole.
+- Behind and covered, it is out of reach: Tab and a screen reader pass it by, as the eye does. Kept in front,
+  it is a tab stop again.
+- **One corner per app**, and the app's default layout keeps that corner clear: a Studio whose windows
+  open on the left keeps the top right for its widgets.
+- **Hidden on small stages**, and in the one-window-at-a-time layout. A desk that small belongs to the windows.
+- It changes **in place**: no motion to catch the eye, no sound. Nothing is read out unless it is worth
+  interrupting a sentence for, and then politely: that a job finished, not each step of it.
+- Words with a lamp or a colour, never the lamp or the colour alone.
 
 ---
 
