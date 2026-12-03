@@ -9,6 +9,8 @@ import type { Desk } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
 import { useDesk, useDeskState } from './context.js'
 import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
+import { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.js'
+import type { Widget } from './widgets.js'
 import type { HostMenu, MenuHost } from './hostMenu.js'
 
 /*
@@ -75,6 +77,21 @@ export function windowMenuItems(state: DeskState, focus: (id: WindowId) => void,
       ...(isMinimized(state, w.id) ? { detail: 'Minimized' } : {}),
     }),
   )
+}
+
+/**
+ * "Widgets in front", and an item for each widget, ticked while it is kept in front of the windows: the
+ * section a Window menu carries, after a separator. Nothing at all when the app has no widgets, so the
+ * section is not there either. Choosing one brings it in front or sends it back, and that is remembered.
+ */
+export function widgetMenuItems(widgets: readonly Widget[]): MenuItem[] {
+  if (!widgets.length) return []
+  return [
+    menuHeader('Widgets in front'),
+    ...widgets.map(({ id, label }) =>
+      menuAction(label, () => setWidgetInFront(id, !isWidgetInFront(id)), { checked: () => isWidgetInFront(id) }),
+    ),
+  ]
 }
 
 export interface MenuBarProps {
@@ -182,6 +199,7 @@ export function MenuBar(props: MenuBarProps) {
 function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarProps & { readonly host: MenuHost }) {
   const desk = useDesk()
   useDeskState() // a menu that lists the open windows changes when they do
+  useWidgetsInFront() // and one that ticks the widgets in front, when one is ticked
   const apple = useMemo(isApplePlatform, [])
   const model = hostMenuModel(menus, status, command => canPerform(desk, command))
 

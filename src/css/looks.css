@@ -205,7 +205,8 @@
  * inside them, come out dark too — as the shell's own menus do.
  */
 [data-look="gnome"] .desk-menubar,
-[data-look="gnome"] .desk-dock {
+[data-look="gnome"] .desk-dock,
+[data-look="gnome"] .desk-widget[data-front] {
   --desk-ink: #ffffff;
   --desk-muted: rgb(255 255 255 / 68%);
   --desk-surface: #2a2a2a;
@@ -240,8 +241,13 @@
   color: var(--desk-ink);
 }
 
-[data-look="gnome"] .desk-dock {
+/* A widget kept in front is the dash's material too. */
+[data-look="gnome"] .desk-dock,
+[data-look="gnome"] .desk-widget[data-front] {
   --desk-dock-glass: rgb(24 24 24 / 86%);
+}
+
+[data-look="gnome"] .desk-dock {
   border-radius: 20px;
 }
 

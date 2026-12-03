@@ -66,12 +66,13 @@ import {
   lazyWindow,
   Led,
   PageDots,
+  widgetMenuItems,
   windowMenuItems,
   withAppBridge,
   windowResults,
   Wizard,
 } from '../../src/react/index.js'
-import type { Applet, Column, DockEntry, DockItem, DockSide, Menu, Message as MessageT, SearchResult, SegmentedOption, SetupProgress, Sort, Tour, WizardStep } from '../../src/react/index.js'
+import type { Column, DockEntry, DockItem, DockSide, Menu, Message as MessageT, SearchResult, SegmentedOption, SetupProgress, Sort, Tour, Widget, WizardStep } from '../../src/react/index.js'
 import '../../src/css/tokens.css'
 import '../../src/css/windows.css'
 import '../../src/css/dock.css'
@@ -1192,13 +1193,13 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
     dockItem(item('notes')),
   ]
 
-  // What is always true, on the desk itself: one that opens what it is about, and one that only shows.
-  const applets: Applet[] = [
+  // Glances on the desk itself, each opening the window it is about, which says the same in full.
+  const widgets: Widget[] = [
     {
       id: 'due',
       label: 'Service',
       content: (
-        <span className="applet-row">
+        <span className="widget-row">
           <Led color={due ? 'amber' : 'green'} />
           <b>{due ? `${due} ${due === 1 ? 'job' : 'jobs'} due` : 'Nothing due'}</b>
         </span>
@@ -1216,6 +1217,7 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
           <div className="small">of 300 this fortnight</div>
         </>
       ),
+      onSelect: () => desk.open('rides'),
     },
   ]
 
@@ -1307,12 +1309,12 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
       <AppearanceContext.Provider value={{ appearance, change: changeAppearance }}>
       <div className="garage">
         <BrowserTitle />
-        <GarageMenuBar desk={desk} steps={steps} touring={touring} onTour={() => { setOffering(false); setTouring(true) }} onSetupAgain={onSetupAgain} />
+        <GarageMenuBar desk={desk} steps={steps} widgets={widgets} touring={touring} onTour={() => { setOffering(false); setTouring(true) }} onSetupAgain={onSetupAgain} />
         <main className="screen">
           <Desktop
             title={windowTitle}
             renderWindow={id => (isKnown(id) ? body(id) : null)}
-            applets={applets}
+            widgets={widgets}
             empty={<div className="empty"><h2>Nothing open</h2><p>Pick something from the dock.</p></div>}
           />
           {touring && (
@@ -1349,12 +1351,14 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
 function GarageMenuBar({
   desk,
   steps,
+  widgets,
   touring,
   onTour,
   onSetupAgain,
 }: {
   readonly desk: Desk
   readonly steps: readonly Step[]
+  readonly widgets: readonly Widget[]
   readonly touring: boolean
   readonly onTour: () => void
   readonly onSetupAgain: () => void
@@ -1416,6 +1420,7 @@ function GarageMenuBar({
         menuCommand('Next window', DeskCommands.nextWindow, { shortcut: 'alt+]' }),
         menuCommand('Previous window', DeskCommands.previousWindow, { shortcut: 'alt+[' }),
         menuCommand('Close window', DeskCommands.closeWindow, { shortcut: 'alt+w' }),
+        ...(widgets.length ? [menuSeparator(), ...widgetMenuItems(widgets)] : []),
         ...(desk.getState().windows.length ? [menuSeparator(), ...windowMenuItems(desk.getState(), desk.focus, titleOf)] : []),
       ],
     },

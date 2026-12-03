@@ -230,38 +230,51 @@ a menu stays reachable, so something that can no longer open can still be remove
 A stack can be kept the same way: `dockStack({ …, movable: true, contextMenu })` takes drops, is carried
 along the dock, and offers its own right-click menu.
 
-## Applets
+## Widgets
 
-Small live pieces on the desk itself, for state that is always there and is not worth a window: what is
-loaded, a job's progress, a connection.
+Glances on the desk itself, for state that is always there and is not worth a window: what is loaded, a
+job's progress, a connection. Each opens the window it is about, which says the same in full.
 
 ```tsx
-<Desktop
-  title={id => TITLES[id]}
-  renderWindow={renderWindow}
-  applets={[
-    {
-      id: 'due',
-      label: 'Service',
-      content: <><Led color="amber" /> 2 jobs due</>,
-      onSelect: () => desk.open('service'),
-    },
-    { id: 'distance', label: 'This fortnight', content: <b>231 km</b> },
-  ]}
-/>
+const widgets: Widget[] = [
+  {
+    id: 'due',
+    label: 'Service',
+    content: <><Led color="amber" /> 2 jobs due</>,
+    onSelect: () => desk.open('service'),
+  },
+  { id: 'distance', label: 'This fortnight', content: <b>231 km</b>, onSelect: () => desk.open('rides') },
+]
+
+<Desktop title={id => TITLES[id]} renderWindow={renderWindow} widgets={widgets} />
+
+// The Window menu: "Widgets in front", a tick for each.
+{ id: 'window', label: 'Window', items: () => [
+  menuCommand('Arrange', DeskCommands.arrange, { shortcut: 'mod+alt+a' }),
+  ...(widgets.length ? [menuSeparator(), ...widgetMenuItems(widgets)] : []),
+] }
 ```
 
-They stack in a corner of the desk, `top-right` unless `appletCorner` says `top-left`, `bottom-left` or
-`bottom-right`, in the order given. They stand clear of the dock wherever `<Desktop>` does, and under every
-window. Each is as tall as its content and `--desk-applet-width` (200px) wide; more than the desk is tall
-scroll. A desk 640px wide or less, or 400px tall or less, and the one-window-at-a-time layout, show none.
+They stack in a corner of the desk, `top-right` unless `widgetCorner` says `top-left`, `bottom-left` or
+`bottom-right`, in the order given, clear of the dock wherever `<Desktop>` does. Each is as tall as its content
+and `--desk-widget-width` (200px) wide; more than the desk is tall scroll. A desk 640px wide or less, or 400px
+tall or less, and the one-window-at-a-time layout, show none.
 
-With `onSelect` an applet is a button, so its `content` holds no controls of its own; without it, it only
-shows. `label` says what it is: it is read before the content and not drawn, so don't repeat it there. The
-applets that can be clicked are one tab stop, with the arrow keys along them. While the keyboard is on one
-they come in front of the windows, so the focus can be seen; Escape goes back to the key window. Pressing one drops
-them behind again, keeping focus, until an arrow key is pressed or focus moves. An applet
-taken away while it has the keyboard hands it to the next one, or to the key window.
+**Behind the windows** is where they are, on the desk surface. `widgetMenuItems(widgets)` gives the Window
+menu a "Widgets in front" header and a checkable item for each (`menuitemcheckbox`); a tick keeps that widget
+in front of the windows, on the dock's glass, and is remembered in this browser under `desk.widgets.<id>`.
+`isWidgetInFront(id)`, `setWidgetInFront(id, front)` and `useWidgetsInFront()` read and change the same choice.
+It returns nothing when there are no widgets, so the section goes with them. Window → Arrange leaves the corner of
+the widgets in front to them, taking a column or a strip along the edge, whichever leaves the windows more room;
+widgets behind take nothing.
+
+With `onSelect` a widget is a button, so its `content` holds no controls of its own; without it, it only
+shows. `label` says what it is: it is read before the content and not drawn, so don't repeat it there; it is
+also the widget's name in the Window menu. A widget behind the windows that a window covers is `inert`, so Tab
+and a screen reader pass it by; one with no window over it, or kept in front, can be reached. Those that can be
+clicked are one tab stop, with the arrow keys along them; Escape goes back to the key window. A widget taken
+away while it has the keyboard hands it to the next one, or to the key window, and so does one a window comes
+over.
 
 Nothing is read out as content changes. `announce` is said, politely, when it changes: give it for what
 somebody would want to hear, such as "Backup finished", and not for every percent of the way there.
@@ -789,7 +802,7 @@ it. All three overlays trap focus, give it back on close, and answer Escape topm
 ## Menu bar
 
 ```tsx
-import { MenuBar, menuAction, menuCommand, menuSeparator, windowMenuItems } from '@liberation-data/desk/react'
+import { MenuBar, menuAction, menuCommand, menuSeparator, widgetMenuItems, windowMenuItems } from '@liberation-data/desk/react'
 
 <MenuBar
   leading={<AppMark />}
@@ -798,6 +811,7 @@ import { MenuBar, menuAction, menuCommand, menuSeparator, windowMenuItems } from
                                            menuCommand('Settings…', 'app.settings', { shortcut: 'mod+comma' })] },
     { id: 'window', label: 'Window', items: () => [                // a function: re-read each time it opens
         menuCommand('Arrange', DeskCommands.arrange),
+        ...(widgets.length ? [menuSeparator(), ...widgetMenuItems(widgets)] : []),   // "Widgets in front"
         menuSeparator(),
         ...windowMenuItems(desk.getState(), desk.focus, titleOf),
     ] },
@@ -1081,7 +1095,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the gzipped budget: core 16 KiB, react 72, css 22, fx 5
+npm run size        # the gzipped budget: core 16 KiB, react 76, css 22, fx 5
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run build       # dist/

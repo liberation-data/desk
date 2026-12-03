@@ -106,7 +106,7 @@ textarea {
   background: linear-gradient(150deg, var(--desk-accent), #ffb347);
 }
 
-.applet-row {
+.widget-row {
   display: flex;
   align-items: center;
   gap: var(--desk-space-2);
