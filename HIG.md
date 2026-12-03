@@ -340,8 +340,9 @@ the windows**, seen when they leave room for it.
 - **Behind by default. In front only by the person's choice**, one widget at a time, from **Window → Widgets
   in front**, and remembered. The app never brings one forward itself: not for news, not for focus, not to be
   noticed.
-- **In front, it is quiet.** It wears the dock's glass, and nothing about it moves except its value changing.
-  Arrange leaves its corner free, so the windows tile around it.
+- **In front, it is quiet.** It is a frame of the dock's glass around an opaque surface for its words, as a
+  stack's panel is, and nothing about it moves except its value changing. It stands nearest the corner, ahead
+  of the widgets behind, and Arrange leaves it that corner, so the windows tile around it and cover the rest whole.
 - Behind and covered, it is out of reach: Tab and a screen reader pass it by, as the eye does. Kept in front,
   it is a tab stop again.
 - **One corner per app**, and the app's default layout keeps that corner clear: a Studio whose windows

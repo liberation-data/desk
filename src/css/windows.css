@@ -427,10 +427,7 @@
 
 /* ── Widgets: glances in a corner of the stage, behind the windows unless the person keeps one in front ── */
 
-/*
- * As big as the stage, so it can ask how big that is. Only the stack takes the pointer; the rest is the desk.
- * No z-index of its own, so each widget can stand behind the windows or in front of them on its own.
- */
+/* As big as the stage, to ask its size. No z-index, so each widget stands behind or in front on its own. */
 .desk-widgets {
   container: desk-widgets / size;
   position: absolute;
@@ -479,7 +476,7 @@
   position: relative;
   z-index: 1;
   min-height: 44px;
-  padding: var(--desk-space-2) var(--desk-space-3);
+  padding: 0;
   border: 1px solid var(--desk-rule);
   border-radius: var(--desk-radius);
   background: var(--desk-surface);
@@ -492,15 +489,29 @@
   user-select: none;
 }
 
-/*
- * In front, because the person asked: the dock's glass, and as quiet as the dock. No shadow: the stack
- * scrolls, so it would be clipped to a hard edge.
- */
+/* Its words, on an opaque surface. */
+.desk-widget-surface {
+  display: block;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: var(--desk-space-2) var(--desk-space-3);
+}
+
+/* In front, by choice: a frame of the dock's glass round that surface, as a stack's panel. No shadow: the list clips it. */
 .desk-widget[data-front] {
   z-index: 800;
+  padding: var(--desk-space-1);
   background: var(--desk-dock-glass);
   backdrop-filter: blur(28px) saturate(170%);
   -webkit-backdrop-filter: blur(28px) saturate(170%);
+}
+
+.desk-widget[data-front] > .desk-widget-surface {
+  /* The frame comes out of the padding: ticking one keeps its size. */
+  min-height: calc(42px - 2 * var(--desk-space-1));
+  padding: calc(var(--desk-space-2) - var(--desk-space-1)) calc(var(--desk-space-3) - var(--desk-space-1));
+  border-radius: max(0px, calc(var(--desk-radius) - var(--desk-space-1)));
+  background: var(--desk-surface);
 }
 
 button.desk-widget {

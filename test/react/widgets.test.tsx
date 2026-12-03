@@ -355,6 +355,33 @@ describe('widgets behind the windows', () => {
     expect(['one', 'two', 'three'].map(inert)).toEqual([false, true, true])
   })
 
+  it('are within reach again once the window over them is moved off', () => {
+    const desk = createDesk()
+    draw(desk, TOP_RIGHT)
+    mount({ widgets: THREE }, desk)
+    act(() => desk.float('rides', { x: 700, y: 0, width: 300, height: 700 }))
+    act(() => desk.open('rides'))
+    act(() => desk.float('rides', { x: 700, y: 0, width: 300, height: 700 }))
+    expect(['one', 'two', 'three'].every(inert)).toBe(true)
+    act(() => desk.float('rides', { x: 40, y: 40, width: 400, height: 300 }))
+    expect(['one', 'two', 'three'].some(inert)).toBe(false)
+    act(() => button('two').focus())
+    expect(document.activeElement).toBe(button('two'))
+  })
+
+  it('stand with those in front nearest the corner, in the order given otherwise, and Tab follows', () => {
+    setWidgetInFront('three', true)
+    const order = () => [...document.querySelectorAll<HTMLElement>('[data-widget]')].map(w => w.dataset.widget)
+    const { update } = mount({ widgets: THREE })
+    expect(order()).toEqual(['three', 'one', 'two'])
+    expect(button('three').tabIndex).toBe(0)
+    // A corner at the bottom is nearest the end of the stack.
+    update({ widgets: THREE, widgetCorner: 'bottom-left' })
+    setWidgetInFront('one', true)
+    act(() => setWidgetInFront('three', true))
+    expect(order()).toEqual(['two', 'one', 'three'])
+  })
+
   it('hand the keyboard to the key window when one comes over the widget that had it', () => {
     const desk = createDesk()
     draw(desk, TOP_RIGHT)
@@ -490,6 +517,19 @@ describe('Arrange, with widgets in front', () => {
     setWidgetInFront('one', true)
     setWidgetInFront('two', true)
     expect(arrange(THREE)).toEqual({ a: { x: 390, y: 0, width: 390, height: 700 }, b: { x: 0, y: 0, width: 390, height: 700 } })
+  })
+
+  // Windows start where the widgets behind do, never a gap below them, so none is left half out from under one.
+  it('lays the windows over the widgets behind whole, however wide the gap', () => {
+    const real = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+      element.hasAttribute('data-desk-stage') ? ({ ...real(element, pseudo), columnGap: '12px' } as CSSStyleDeclaration) : real(element, pseudo),
+    )
+    setWidgetInFront('two', true)
+    // Drawn as they stand: two in front at the top, one behind it after the stack's 8px gap.
+    const frames = arrange(THREE, { two: rect(780, 16, 200, 60), one: rect(780, 84, 200, 60), three: rect(780, 152, 200, 60) })
+    expect(frames.b).toMatchObject({ y: 84, height: 616 })
+    expect(frames.a).toMatchObject({ y: 84, height: 616 })
   })
 
   it('frees a single window into the rest of the desk rather than filling it', () => {

@@ -99,7 +99,14 @@ export function Widgets({ widgets, corner }: WidgetsProps) {
   const reachable = (id: string) => inFront(id) || !covered.has(id)
   // One tab stop: the widget last focused while it is there to press, else the first that can be.
   const [current, setCurrent] = useState<string | null>(null)
-  const stops = widgets.filter(w => w.onSelect && reachable(w.id)).map(w => w.id)
+  /*
+   * Those kept in front stand nearest the corner, the rest beyond them, in the order given otherwise: so
+   * the room Arrange leaves the ones in front holds none behind, and a widget behind is never half out
+   * from under a window. The document follows the order drawn, so Tab and the arrows do too.
+   */
+  const top = !corner.startsWith('bottom')
+  const ordered = [...widgets.filter(w => inFront(w.id) === top), ...widgets.filter(w => inFront(w.id) !== top)]
+  const stops = ordered.filter(w => w.onSelect && reachable(w.id)).map(w => w.id)
   const stop = current !== null && stops.includes(current) ? current : stops[0]
 
   const focusWindow = () => {
@@ -138,7 +145,7 @@ export function Widgets({ widgets, corner }: WidgetsProps) {
 
   // Taken away while it had the keyboard, a widget hands it to the one after it, the one before, or the key window.
   const held = useRef<string | null>(null)
-  const order = widgets.map(w => w.id)
+  const order = ordered.map(w => w.id)
   const before = useRef(order)
   useLayoutEffect(() => {
     const was = before.current
@@ -192,7 +199,7 @@ export function Widgets({ widgets, corner }: WidgetsProps) {
         onKeyDown={onKeyDown}
         onBlur={onBlur}
       >
-        {widgets.map(({ id, label, content, onSelect }) => {
+        {ordered.map(({ id, label, content, onSelect }) => {
           const shared = {
             'data-widget': id,
             'data-front': inFront(id) || undefined,
@@ -213,11 +220,11 @@ export function Widgets({ widgets, corner }: WidgetsProps) {
             >
               {/* Before the content rather than an aria-label, which would hide what the widget is showing. */}
               <span className="desk-widget-unseen">{label}</span>{' '}
-              {content}
+              <span className="desk-widget-surface">{content}</span>
             </button>
           ) : (
             <div key={id} className="desk-widget" {...shared} role="group" aria-label={label} onFocus={() => (held.current = id)}>
-              {content}
+              <div className="desk-widget-surface">{content}</div>
             </div>
           )
         })}
@@ -236,16 +243,19 @@ export function Widgets({ widgets, corner }: WidgetsProps) {
  */
 export function widgetsKeptClear(stage: HTMLElement, gap: number): Frame | null {
   const box = stage.querySelector<HTMLElement>(':scope > .desk-widgets')
-  const front = [...(box?.querySelectorAll<HTMLElement>('.desk-widget[data-front]') ?? [])]
-    .map(w => w.getBoundingClientRect())
-    .filter(r => r.width > 0 && r.height > 0)
+  const drawn = (selector: string) =>
+    [...(box?.querySelectorAll<HTMLElement>(selector) ?? [])].map(w => w.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
+  const front = drawn('.desk-widget[data-front]')
+  const behind = drawn('.desk-widget:not([data-front])')
   if (!box || !front.length) return null
   const origin = stage.getBoundingClientRect()
   const corner = box.dataset.corner ?? 'top-right'
   const left = Math.min(...front.map(r => r.left)) - origin.left - gap
   const right = Math.max(...front.map(r => r.right)) - origin.left + gap
-  const top = Math.min(...front.map(r => r.top)) - origin.top - gap
-  const bottom = Math.max(...front.map(r => r.bottom)) - origin.top + gap
+  const [first, last] = [Math.min(...front.map(r => r.top)), Math.max(...front.map(r => r.bottom))]
+  // No further than the widgets behind, which stand beyond them: the windows then cover those whole.
+  const top = Math.max(first - gap, ...behind.map(r => r.bottom).filter(edge => edge <= first)) - origin.top
+  const bottom = Math.min(last + gap, ...behind.map(r => r.top).filter(edge => edge >= last)) - origin.top
   const [vertical, horizontal] = corner.split('-')
   const x = horizontal === 'left' ? 0 : Math.max(0, left)
   const y = vertical === 'top' ? 0 : Math.max(0, top)

@@ -262,11 +262,12 @@ tall or less, and the one-window-at-a-time layout, show none.
 
 **Behind the windows** is where they are, on the desk surface. `widgetMenuItems(widgets)` gives the Window
 menu a "Widgets in front" header and a checkable item for each (`menuitemcheckbox`); a tick keeps that widget
-in front of the windows, on the dock's glass, and is remembered in this browser under `desk.widgets.<id>`.
+in front of the windows, in a frame of the dock's glass around an opaque surface, and nearest the corner, ahead of
+those behind; it is remembered in this browser under `desk.widgets.<id>`.
 `isWidgetInFront(id)`, `setWidgetInFront(id, front)` and `useWidgetsInFront()` read and change the same choice.
 It returns nothing when there are no widgets, so the section goes with them. Window → Arrange leaves the corner of
-the widgets in front to them, taking a column or a strip along the edge, whichever leaves the windows more room;
-widgets behind take nothing.
+the widgets in front to them, taking a column or a strip along the edge, whichever leaves the windows more room,
+and the strip stops where the widgets behind begin, so the windows cover those whole; widgets behind take nothing.
 
 With `onSelect` a widget is a button, so its `content` holds no controls of its own; without it, it only
 shows. `label` says what it is: it is read before the content and not drawn, so don't repeat it there; it is

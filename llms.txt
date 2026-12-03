@@ -294,7 +294,8 @@ useWidgetsInFront(): (id) => boolean       // re-renders when a tick changes, he
 
 `<Desktop widgets>` stacks them in order, in one corner, clear of the dock and of each other, **behind the
 windows**. Only the person brings one in front: put `...(widgets.length ? [menuSeparator(), ...widgetMenuItems(widgets)] : [])`
-in the Window menu; a tick keeps that widget in front, on the dock's glass, and Arrange then lays the windows out
+in the Window menu; a tick keeps that widget in front (a dock-glass frame round an opaque surface; those in front stand nearest the
+corner, ahead of those behind, in DOM order too), and Arrange then lays the windows out
 around its corner (a column or a strip, whichever leaves more room). Widgets behind take no room from Arrange.
 A widget behind that a window covers is `inert`: out of Tab order and the accessibility tree. `onSelect` makes one
 a button (so no controls in `content`) and should open the window it is about; without it, it only shows. `label`
