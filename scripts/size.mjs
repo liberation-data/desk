@@ -105,7 +105,13 @@ import { join } from 'node:path'
  * hosted menu bar and the desk. It took react to 74.3, past 72 whatever was trimmed, and 75 would have
  * left the few tenths the notes above call red on the next commit.
  */
-const BUDGETS = { core: 16, react: 76, css: 22, fx: 5 }
+/*
+ * Raised css 22 → 24 for the GNOME dock dot (0.2 KiB): on a look with no tiles the dot sits a fixed
+ * distance from the glyph, not from the tile, single and stacked. Widgets had left css at 21.9 of 22,
+ * so any rule at all crossed it; 23 would have left the few tenths the notes above call red on the next
+ * commit.
+ */
+const BUDGETS = { core: 16, react: 76, css: 24, fx: 5 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
