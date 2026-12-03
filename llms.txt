@@ -670,7 +670,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a gzipped budget: core 16 KiB, react 76 KiB, css 22 KiB, fx 5 KiB.
+- `npm run size` enforces a gzipped budget: core 16 KiB, react 76 KiB, css 24 KiB, fx 5 KiB.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM only, with `"sideEffects": ["**/*.css"]`.

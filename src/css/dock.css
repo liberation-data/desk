@@ -220,7 +220,7 @@
   height: 100%;
 }
 
-/* A dot for "a window is open", brighter when it has focus. */
+/* A dot for "a window is open", brighter when it has focus: a 4px dot 2px off its tile. */
 .desk-dock-item[data-running]::after {
   content: "";
   position: absolute;
