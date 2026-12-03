@@ -131,11 +131,38 @@ describe('Tabs', () => {
       expect(screen.getByRole('tabpanel').textContent).toBe('Showing steps')
     })
 
-    it('is passed by the arrow keys', async () => {
-      render(<Readout />)
+    it('arrows stop on it, and Enter does not select it', async () => {
+      const onChange = vi.fn()
+      render(<Readout onChange={onChange} />)
       screen.getByRole('tab', { name: 'Steps' }).focus()
       await userEvent.keyboard('{ArrowRight}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Photo' }))
+      await userEvent.keyboard('{Enter}')
+      await userEvent.keyboard(' ')
+      expect(onChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('tabpanel').textContent).toBe('Showing steps')
+      await userEvent.keyboard('{ArrowRight}')
       expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Terrain' }))
+      expect(onChange).toHaveBeenCalledWith('terrain')
+      await userEvent.keyboard('{ArrowLeft}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Photo' }))
+      expect(onChange).toHaveBeenCalledTimes(1)
+    })
+
+    it('Home and End stop on it too', async () => {
+      const LAST = [
+        { value: 'steps', label: 'Steps' },
+        { value: 'photo', label: 'Photo', disabled: 'Waiting for the aerial photo' },
+      ] as const
+      const onChange = vi.fn()
+      render(<Tabs<'steps' | 'photo'> label="Readout" tabs={LAST} value="steps" onChange={onChange}><p /></Tabs>)
+      screen.getByRole('tab', { name: 'Steps' }).focus()
+      await userEvent.keyboard('{End}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Photo' }))
+      await userEvent.keyboard('{Home}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Steps' }))
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith('steps')
     })
 
     it('keeps the plain disabled tab as it was: no description, no title', () => {

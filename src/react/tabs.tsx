@@ -21,8 +21,8 @@ export interface Tab<T extends string> {
   /**
    * True when the view can't be chosen, or a string saying why, e.g. "Waiting for the aerial photo". With a
    * reason the tab stays in the accessibility tree as unavailable (`aria-disabled`) and is described by the
-   * reason, so a screen reader hears why it is grey; a pointer shows it on hover. Either way the arrow keys
-   * pass it by and a click does nothing.
+   * reason: the arrow keys stop on it, so a screen reader hears why it is grey, and a pointer sees it on hover.
+   * It is never selected. Plain `true` is passed by the arrow keys.
    */
   readonly disabled?: boolean | string
 }
@@ -54,15 +54,17 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const key = KEYS[event.key as keyof typeof KEYS]
-    const usable = tabs.filter(t => !t.disabled)
-    if (key === undefined || !usable.length) return
+    // A tab disabled with a reason is a stop, so the reason is heard; one disabled plainly is passed by.
+    const stops = tabs.filter(t => t.disabled !== true)
+    if (key === undefined || !stops.length) return
     event.preventDefault()
-    const at = usable.findIndex(t => t.value === value)
-    const next = key === 'first' ? usable[0]
-      : key === 'last' ? usable[usable.length - 1]
-      : usable[(at + key + usable.length) % usable.length]
+    const focused = (event.target as HTMLElement).closest<HTMLElement>('[role="tab"]')?.dataset.value ?? value
+    const at = stops.findIndex(t => t.value === focused)
+    const next = key === 'first' ? stops[0]
+      : key === 'last' ? stops[stops.length - 1]
+      : stops[(at + key + stops.length) % stops.length]
     if (!next) return
-    onChange(next.value)
+    if (!next.disabled) onChange(next.value)
     strip.current?.querySelector<HTMLButtonElement>(`[data-value="${CSS.escape(next.value)}"]`)?.focus()
   }
 
