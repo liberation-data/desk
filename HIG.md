@@ -268,6 +268,10 @@ the stage.
   clear of it however narrow the window.
 - A window with views — tabs, a sidebar — describes the view that is showing. Its note names what that view
   is looking at, and its (i) what that view is; a view with nothing of its own leaves the window's.
+- A view that isn't ready yet keeps its tab, greyed, and says why ("Waiting for the aerial photo"), and the
+  reason is visible in the window too, not only on hover. Never hidden, so the window's shape doesn't change
+  under people. When it becomes ready, the window moves to it only if the person is still where it started
+  them; a tab they chose is theirs.
 - An (i) is for explanation only, and always in the same corner, so somebody who wonders what they are
   looking at knows where to ask without hunting. A warning never goes behind one: put it in the window,
   where it will be read.

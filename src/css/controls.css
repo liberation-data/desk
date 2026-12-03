@@ -815,7 +815,7 @@
   transition: background .12s var(--desk-ease), color .12s var(--desk-ease);
 }
 
-.desk-tab:hover:not(:disabled):not([aria-selected="true"]) {
+.desk-tab:hover:not(:disabled):not([aria-disabled="true"]):not([aria-selected="true"]) {
   background: color-mix(in srgb, var(--desk-ink) 6%, transparent);
   color: var(--desk-ink);
 }
@@ -831,9 +831,28 @@
   outline-offset: -2px;
 }
 
-.desk-tab:disabled {
+.desk-tab:disabled,
+.desk-tab[aria-disabled="true"] {
   opacity: .45;
   cursor: default;
+}
+
+/* An unavailable tab the arrows stop on: the ring is drawn in full, the label stays dimmed. */
+.desk-tab[aria-disabled="true"]:focus-visible {
+  opacity: 1;
+  color: color-mix(in srgb, var(--desk-muted) 45%, transparent);
+}
+
+/* Why a tab is unavailable: read by a screen reader, shown to a pointer as the tab's title. */
+.desk-tab-why {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .desk-tab-badge {

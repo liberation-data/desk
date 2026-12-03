@@ -98,4 +98,79 @@ describe('Tabs', () => {
     render(<Garage />)
     expect(screen.getByRole('tab', { name: /Rides/ }).querySelector('.desk-tab-badge')?.textContent).toBe('12')
   })
+
+  describe('a tab unavailable for a reason', () => {
+    const WAITING = [
+      { value: 'steps', label: 'Steps' },
+      { value: 'photo', label: 'Photo', disabled: 'Waiting for the aerial photo' },
+      { value: 'terrain', label: 'Terrain' },
+    ] as const
+    type Run = 'steps' | 'photo' | 'terrain'
+    function Readout({ onChange = () => {} }: { onChange?: (v: Run) => void }) {
+      const [view, setView] = useState<Run>('steps')
+      return (
+        <Tabs<Run> label="Readout" tabs={WAITING} value={view} onChange={v => { setView(v); onChange(v) }}>
+          <p>Showing {view}</p>
+        </Tabs>
+      )
+    }
+
+    it('is described by its reason, and marked unavailable rather than removed', () => {
+      render(<Readout />)
+      const photo = screen.getByRole('tab', { name: 'Photo', description: 'Waiting for the aerial photo' })
+      expect(photo.getAttribute('aria-disabled')).toBe('true')
+      expect(photo.hasAttribute('disabled')).toBe(false)
+      expect(photo.getAttribute('title')).toBe('Waiting for the aerial photo')
+    })
+
+    it('does not select on click', async () => {
+      const onChange = vi.fn()
+      render(<Readout onChange={onChange} />)
+      await userEvent.click(screen.getByRole('tab', { name: 'Photo' }))
+      expect(onChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('tabpanel').textContent).toBe('Showing steps')
+    })
+
+    it('arrows stop on it, and Enter does not select it', async () => {
+      const onChange = vi.fn()
+      render(<Readout onChange={onChange} />)
+      screen.getByRole('tab', { name: 'Steps' }).focus()
+      await userEvent.keyboard('{ArrowRight}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Photo' }))
+      await userEvent.keyboard('{Enter}')
+      await userEvent.keyboard(' ')
+      expect(onChange).not.toHaveBeenCalled()
+      expect(screen.getByRole('tabpanel').textContent).toBe('Showing steps')
+      await userEvent.keyboard('{ArrowRight}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Terrain' }))
+      expect(onChange).toHaveBeenCalledWith('terrain')
+      await userEvent.keyboard('{ArrowLeft}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Photo' }))
+      expect(onChange).toHaveBeenCalledTimes(1)
+    })
+
+    it('Home and End stop on it too', async () => {
+      const LAST = [
+        { value: 'steps', label: 'Steps' },
+        { value: 'photo', label: 'Photo', disabled: 'Waiting for the aerial photo' },
+      ] as const
+      const onChange = vi.fn()
+      render(<Tabs<'steps' | 'photo'> label="Readout" tabs={LAST} value="steps" onChange={onChange}><p /></Tabs>)
+      screen.getByRole('tab', { name: 'Steps' }).focus()
+      await userEvent.keyboard('{End}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Photo' }))
+      await userEvent.keyboard('{Home}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Steps' }))
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith('steps')
+    })
+
+    it('keeps the plain disabled tab as it was: no description, no title', () => {
+      render(<Garage />)
+      const parts = screen.getByRole('tab', { name: 'Parts' })
+      expect(parts.hasAttribute('disabled')).toBe(true)
+      expect(parts.hasAttribute('aria-describedby')).toBe(false)
+      expect(parts.hasAttribute('title')).toBe(false)
+    })
+  })
 })

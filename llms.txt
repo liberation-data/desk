@@ -449,7 +449,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // on dark it is the surface lightened and tinted 14% with the accent;
                                                   // --desk-segment-thumb replaces its fill
                                                   // track is 32px tall (26 small), 4 more than a button
-<Tabs tabs={{value,label,badge?,disabled?}[]} value onChange label actions?>{selected view}</Tabs>
+<Tabs tabs={{value,label,badge?,disabled?: true | "why"}[]} value onChange label actions?>{selected view}</Tabs>
                                                   // switches the view below; a segmented control chooses
 <Toggle checked onChange label? description? disabled? aria-label? />        // applies at once
 <Checkbox checked indeterminate? onChange label? description? disabled? />   // waits for Save
