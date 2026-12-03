@@ -98,7 +98,14 @@ import { join } from 'node:path'
  * the host names it. It took react to 69.9, so 70 would have left the 0.1 the notes above call red on
  * the next commit.
  */
-const BUDGETS = { core: 16, react: 72, css: 22, fx: 5 }
+/*
+ * Raised react 72 → 76 for widgets and their Window menu section (2.5 KiB with the glances themselves):
+ * on the desk, which widgets a window covers, so those are inert, and the corner Arrange leaves the ones in
+ * front; in the menu, "Widgets in front", a tick per widget, remembered and shared between the menu, a
+ * hosted menu bar and the desk. It took react to 74.3, past 72 whatever was trimmed, and 75 would have
+ * left the few tenths the notes above call red on the next commit.
+ */
+const BUDGETS = { core: 16, react: 76, css: 22, fx: 5 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
