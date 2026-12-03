@@ -268,7 +268,7 @@ useWindowInfo(info: ReactNode): boolean             // this view's (i) in place 
   renderWindow={(id) => ReactNode}                  // memoised: chrome re-renders, content does not
   title={(id) => ReactNode}
   note?={(id) => ReactNode}                         // quiet text in the title bar: what this window is looking at
-  info?={(id) => ReactNode}                         // an (i) at the end of the title bar (start on gnome/windows): what this window IS
+  info?={(id) => ReactNode}                         // an (i) on the bar's far edge from the controls (end on mac, start on gnome/windows): what this window IS
   limits?={(id) => ({ maxWidth?, maxHeight?, minWidth?, minHeight? } | null)}  // a window with a natural
                                                     // size is never stretched past it; filled, it centres
   actions?={(id) => ReactNode}                      // window-wide controls in the title bar

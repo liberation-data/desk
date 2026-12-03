@@ -9,12 +9,15 @@
  * three seconds the same spinner says what it is waiting for instead.
  */
 import { useEffect, useState } from 'react'
-import { Loading } from '../../src/react/index.js'
+import { Loading, useWindowInfo, useWindowNote } from '../../src/react/index.js'
 
 const DAYS = [['Sat', '19°', 'Wind NW 22 km/h'], ['Sun', '23°', 'Calm'], ['Mon', '14°', 'Showers']]
 
 export default function Weather() {
   const [forecast, setForecast] = useState<string[][] | null>(null)
+  // What the window is looking at, in its title bar, and what it is, behind the (i) on the bar's far edge.
+  useWindowNote('Kew · next three days')
+  useWindowInfo(<p>A forecast from the weather service, for riding: temperature and wind, morning by morning.</p>)
 
   useEffect(() => {
     const timer = setTimeout(() => setForecast(DAYS), 4500)

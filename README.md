@@ -119,8 +119,8 @@ same way.
 />
 ```
 
-`info` puts an (i) at the end of the title bar — at the start on GNOME and Windows, whose end is the controls' — holding what this window is. Every window that has one
-keeps it in the same place, so somebody who wonders what they are looking at always knows where to ask;
+`info` puts an (i) on the far edge of the title bar, opposite the controls — at the end on a Mac, at the
+start on GNOME and Windows — holding what this window is. Every window that has one keeps it in the same place, so somebody who wonders what they are looking at always knows where to ask;
 a window with nothing to explain has none. Explanation only, as with `InfoTip` — a warning belongs in the
 window itself.
 

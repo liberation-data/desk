@@ -185,16 +185,18 @@
   color: var(--desk-muted);
 }
 
-/* The note gives up the spare room; the (i) keeps its place at the end of the bar. */
 /*
- * The (i) is the bar's last word, at its trailing end, with or without a note before it. It sits in its popover's
- * anchor, so the anchor is what the bar lays out: a margin on the button inside it would move nothing.
+ * The (i) is on the bar's far edge, opposite the controls: here, on a Mac, it is the bar's last word, after
+ * the note and the actions. Whatever comes before it takes the spare room, and it follows. It sits in its
+ * popover's anchor, so the anchor is what the bar lays out: a margin on the button inside it would move
+ * nothing. The other looks put it first, and say so in looks.css.
  */
 .desk-titlebar > .desk-popover-anchor:has(> .desk-window-info) {
   margin-left: auto;
 }
 
-.desk-window-note ~ .desk-popover-anchor:has(> .desk-window-info) {
+.desk-window-note ~ .desk-popover-anchor:has(> .desk-window-info),
+.desk-window-actions ~ .desk-popover-anchor:has(> .desk-window-info) {
   margin-left: var(--desk-space-2);
 }
 
@@ -243,6 +245,12 @@
     margin-left: var(--desk-space-3);
   }
 
+  /* The count has taken the spare room, so what follows it keeps to it rather than splitting the room. */
+  .desk-window-progress ~ .desk-window-actions,
+  .desk-window-progress ~ .desk-popover-anchor:has(> .desk-window-info) {
+    margin-left: var(--desk-space-2);
+  }
+
   .desk-titlebar[data-progress] .desk-title,
   .desk-titlebar[data-progress] .desk-window-note {
     max-width: none;
@@ -270,7 +278,13 @@
   .desk-window-progress-fill { transition: none; }
 }
 
-.desk-popover-anchor:has(> .desk-window-info) + .desk-window-actions,
+/* Narrower still, the count keeps its words and lets the track go, so the bar's far edge stays on the bar. */
+@container (max-width: 400px) {
+  .desk-window-progress-track {
+    display: none;
+  }
+}
+
 .desk-window-note + .desk-window-actions {
   margin-left: var(--desk-space-1);
 }

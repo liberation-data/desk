@@ -49,9 +49,18 @@
   font-size: var(--desk-text-small);
 }
 
-/* The end of the bar is the controls', so the (i) leads it. */
-[data-look="gnome"] .desk-titlebar > .desk-popover-anchor:first-child {
+/*
+ * The end of the bar is the controls', so the (i) is at its start, on the far edge (it is first in the
+ * document). It takes the spare room after it, and nothing else in the bar reaches for any: an auto
+ * margin on both sides of it would centre it in the room, under the heading.
+ */
+[data-look="gnome"] .desk-titlebar > .desk-popover-anchor:has(> .desk-window-info) {
+  margin-left: 0;
   margin-right: auto;
+}
+
+[data-look="gnome"] .desk-window-actions {
+  margin-left: 0;
 }
 
 /*
@@ -61,6 +70,7 @@
 [data-look="gnome"] .desk-window-progress {
   position: static;
   transform: none;
+  margin-left: 0;
 }
 
 [data-look="gnome"] .desk-titlebar[data-progress] .desk-titlebar-heading {
@@ -136,6 +146,11 @@
 [data-look="windows"] .desk-grip[data-corner="top-right"] {
   width: 5px;
   height: 5px;
+}
+
+/* The (i) is first in the document, at the start of the bar: the end is the controls'. */
+[data-look="windows"] .desk-titlebar > .desk-popover-anchor:has(> .desk-window-info) {
+  margin-left: 0;
 }
 
 [data-look="windows"] .desk-title {
