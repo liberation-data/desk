@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import type { Desk, Look } from '../../src/core/index.js'
-import { Desktop, DeskProvider } from '../../src/react/index.js'
+import { Desktop, DeskProvider, useWindowProgress } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -42,14 +43,54 @@ describe('title bar controls by look', () => {
     expect(sequence()).toEqual(['Rides', 'Share', 'Minimize', 'Restore', 'Close'])
   })
 
-  it('keeps the (i) at the end of a Mac bar, beside the note', () => {
+  it('ends a Mac bar with the (i), on the far edge from the controls: after the note and the actions', () => {
     mount('mac', 'desktop', true)
-    expect(sequence()).toEqual(['Close', 'Minimize', 'Zoom', 'Rides', 'About Rides', 'Share'])
+    expect(sequence()).toEqual(['Close', 'Minimize', 'Zoom', 'Rides', 'Share', 'About Rides'])
+    expect(titlebar().lastElementChild?.querySelector('.desk-window-info')).toBeTruthy()
   })
 
-  it.each(['gnome', 'windows'] as const)('leads the bar with the (i) on %s, whose end is the controls’', look => {
+  it.each(['gnome', 'windows'] as const)('leads the bar with the (i) on %s, on the far edge from the controls', look => {
     mount(look, 'desktop', true)
     expect(sequence()).toEqual(['About Rides', 'Rides', 'Share', 'Minimize', 'Restore', 'Close'])
+    expect(titlebar().firstElementChild?.querySelector('.desk-window-info')).toBeTruthy()
+    expect(titlebar().lastElementChild?.classList.contains('desk-controls')).toBe(true)
+  })
+
+  it.each(['mac', 'gnome', 'windows'] as const)('keeps the (i) on the far edge with a count running (%s)', look => {
+    function Counting() {
+      useWindowProgress({ value: 3, max: 12, label: 'Syncing' })
+      return <p>rides</p>
+    }
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk} look={look}>
+        <Desktop title={() => 'Rides'} note={() => 'Last 30 days'} info={() => <p>About rides</p>} renderWindow={() => <Counting />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('rides'))
+    expect(titlebar().querySelector('.desk-window-progress')).toBeTruthy()
+    const edge = look === 'mac' ? titlebar().lastElementChild : titlebar().firstElementChild
+    expect(edge?.querySelector('.desk-window-info')).toBeTruthy()
+  })
+
+  /*
+   * jsdom lays nothing out, so the boxes can't be measured here. What put the (i) under GNOME's centred
+   * heading (#68) was an auto margin on both its sides, which centred it in the free room: check that
+   * GNOME takes the leading one away, and that nothing after it in the bar reaches for the room too.
+   */
+  it('keeps the (i) at the start of a GNOME bar, clear of the centred heading', () => {
+    const css = readFileSync('src/css/looks.css', 'utf8')
+    const rule = (selector: string) => {
+      const at = css.indexOf(`${selector} {`)
+      expect(at, selector).toBeGreaterThanOrEqual(0)
+      return css.slice(at, css.indexOf('}', at))
+    }
+    const info = rule('[data-look="gnome"] .desk-titlebar > .desk-popover-anchor:has(> .desk-window-info)')
+    expect(info).toContain('margin-left: 0;')
+    expect(info).toContain('margin-right: auto;')
+    expect(rule('[data-look="gnome"] .desk-window-actions')).toContain('margin-left: 0;')
+    expect(rule('[data-look="gnome"] .desk-window-progress')).toContain('margin-left: 0;')
+    expect(css).not.toContain('.desk-popover-anchor:first-child')
   })
 
   it.each(['gnome', 'windows'] as const)('say Restore on a window filling the desk and Maximize on a free one (%s)', look => {

@@ -32,8 +32,8 @@ export interface DesktopProps {
    */
   readonly limits?: (id: WindowId) => WindowLimits | null
   /**
-   * What this window is, behind an (i) at the end of its title bar — the same place in every window,
-   * so a person who wonders what they are looking at always knows where to ask. Explanation only: a
+   * What this window is, behind an (i) on the far edge of its title bar, opposite the controls — the
+   * same place in every window, so a person who wonders what they are looking at always knows where to ask. Explanation only: a
    * warning, or anything that changes what someone is about to do, belongs in the window itself.
    */
   readonly info?: (id: WindowId) => ReactNode
@@ -490,7 +490,11 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   )
   const windowNote = note != null && note !== false && <p className="desk-window-note">{note}</p>
 
-  // At the end of a Mac bar, beside the note; at the start of the others, whose end is the controls'.
+  /*
+   * The (i) is on the bar's far edge, opposite the controls: last on a Mac bar, whose start is the
+   * controls', and first on the others, whose end is. It is put there in the document, not moved there
+   * by CSS, so Tab reaches it where it is seen, and it is in the same corner of every window of a look.
+   */
   const windowInfo = info != null && info !== false && (
     <InfoTip
       className="desk-window-info"
@@ -547,9 +551,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
               {windowNote}
             </>
           )}
-          {look === 'mac' && windowInfo}
           {actions && <div className="desk-window-actions">{actions}</div>}
-          {look !== 'mac' && controls}
+          {look === 'mac' ? windowInfo : controls}
         </header>
         <div className="desk-body">{children}</div>
         {layout === 'desktop' && (
