@@ -59,15 +59,25 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
     if (anchor && element) placePopover(anchor, element, placement, align)
   }, [placement, align])
 
-  // Measured once it exists, then kept beside its control while anything under it scrolls.
+  // Measured once it exists, then kept beside its control while anything under it scrolls, and placed again
+  // when what it shows changes size: content that grows after opening (a live note) still fits, or scrolls.
   useLayoutEffect(() => {
     if (!open) return
     place()
+    // Scrolling under it moves its control, so it follows. Its own scrolling doesn't: placing it again then would
+    // lose where it was scrolled to (see placePopover), so a popover that scrolls could never be scrolled.
+    const onScroll = (event: Event) => {
+      if (!panel.current?.contains(event.target as Node)) place()
+    }
     addEventListener('resize', place)
-    document.addEventListener('scroll', place, true)
+    document.addEventListener('scroll', onScroll, true)
+    const content = panel.current?.firstElementChild
+    const observer = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())
+    if (observer && content) observer.observe(content)
     return () => {
       removeEventListener('resize', place)
-      document.removeEventListener('scroll', place, true)
+      document.removeEventListener('scroll', onScroll, true)
+      observer?.disconnect()
     }
   }, [open, place])
 
@@ -75,8 +85,10 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
     <span className="desk-popover-anchor">
       {trigger({ ref: button, 'aria-haspopup': 'dialog', 'aria-expanded': open, onClick: () => onOpenChange(!open) })}
       {open && typeof document !== 'undefined' && createPortal(
-        <div ref={panel} role="dialog" aria-label={label} className="desk-popover" data-placement={placement} data-align={align}>
-          {children}
+        // Focusable, so the focus trap can land on it when it holds nothing to tab to, and the arrow and page
+        // keys then scroll it.
+        <div ref={panel} role="dialog" aria-label={label} className="desk-popover" data-placement={placement} data-align={align} tabIndex={-1}>
+          <div className="desk-popover-content">{children}</div>
         </div>,
         document.body,
       )}
@@ -91,18 +103,22 @@ const POPOVER_MARGIN = 8
  * A popover floats OVER its window rather than inside it. Drawn in the window's content it made that
  * content taller or wider, so opening an (i) grew a scrollbar or pushed the layout — the window
  * changed size to make room for a note about it. Here it is fixed to the viewport, kept inside the
- * window it belongs to, flipped to the other side when its side has no room, and scrolls within
- * itself when neither side has.
+ * window it belongs to and inside the viewport (a window can reach past the screen's foot), flipped to
+ * the other side when its side has no room, and held to the room its side has: what doesn't fit scrolls
+ * within it, never off the screen.
  */
 function placePopover(anchor: HTMLElement, element: HTMLElement, placement: 'below' | 'above', align: 'start' | 'end') {
   const box = anchor.getBoundingClientRect()
   const frame = anchor.closest(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
   const bounds = {
-    left: (frame?.left ?? 0) + POPOVER_MARGIN,
-    top: (frame?.top ?? 0) + POPOVER_MARGIN,
-    right: (frame?.right ?? innerWidth) - POPOVER_MARGIN,
-    bottom: (frame?.bottom ?? innerHeight) - POPOVER_MARGIN,
+    left: Math.max(frame?.left ?? 0, 0) + POPOVER_MARGIN,
+    top: Math.max(frame?.top ?? 0, 0) + POPOVER_MARGIN,
+    right: Math.min(frame?.right ?? innerWidth, innerWidth) - POPOVER_MARGIN,
+    bottom: Math.min(frame?.bottom ?? innerHeight, innerHeight) - POPOVER_MARGIN,
   }
+  // Measured at its full height, which means letting go of its limit for a moment: that would reset where it is
+  // scrolled to, so that is kept and given back.
+  const scrolled = element.scrollTop
   element.style.maxHeight = ''
   const { width, height } = element.getBoundingClientRect()
   const roomBelow = bounds.bottom - box.bottom - POPOVER_GAP
@@ -117,7 +133,9 @@ function placePopover(anchor: HTMLElement, element: HTMLElement, placement: 'bel
   const left = Math.max(bounds.left, Math.min(preferred, bounds.right - width))
   element.style.left = `${left}px`
   element.style.top = `${below ? box.bottom + POPOVER_GAP : box.top - POPOVER_GAP - shown}px`
-  if (height > room) element.style.maxHeight = `${room}px`
+  // Always held to its room, not only when it overflows now: content that grows later scrolls inside it.
+  element.style.maxHeight = `${room}px`
+  element.scrollTop = scrolled
   element.dataset.side = side
 }
 

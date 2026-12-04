@@ -92,6 +92,68 @@ describe('Popover placement', () => {
     expect(dialog.style.top).toBe(`${260 - 6 - 120}px`)
     expect(dialog.dataset.side).toBe('above')
   })
+
+  function Long({ lines = 40 }: { readonly lines?: number }) {
+    return (
+      <div data-desk-window="readout">
+        <Popover open onOpenChange={() => {}} label="About this readout" trigger={props => <Button {...props}>i</Button>}>
+          {Array.from({ length: lines }, (_, i) => <p key={i}>Paragraph {i + 1} of the notes.</p>)}
+        </Popover>
+      </div>
+    )
+  }
+
+  function placed(frameRect: DOMRect, height: number) {
+    const frame = document.querySelector<HTMLElement>('[data-desk-window]') as HTMLElement
+    const trigger = screen.getByRole('button', { name: 'i' })
+    const dialog = screen.getByRole('dialog')
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(frameRect)
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(rect(20, 40, 18, 18))
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 300, height))
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    return dialog
+  }
+
+  it('holds a tall popover to the room below its trigger, so the rest scrolls inside it', () => {
+    render(<Long />)
+    // A window the height of the viewport (jsdom's is 768), a popover of 2000 px under an (i) near its top.
+    const dialog = placed(rect(0, 0, 1024, 768), 2000)
+    expect(dialog.dataset.side).toBe('below')
+    expect(dialog.style.top).toBe(`${40 + 18 + 6}px`)
+    expect(dialog.style.maxHeight).toBe(`${768 - 8 - (40 + 18) - 6}px`)
+  })
+
+  it('stays on the screen when its window reaches past the screen\'s foot', () => {
+    render(<Long />)
+    // The window runs 600 px below the viewport: the room is the viewport's, not the window's.
+    const dialog = placed(rect(0, 0, 1024, 768 + 600), 2000)
+    expect(dialog.style.maxHeight).toBe(`${768 - 8 - (40 + 18) - 6}px`)
+  })
+
+  it('is held to its room even when it fits, so what grows later scrolls rather than running off', () => {
+    render(<Long lines={2} />)
+    const dialog = placed(rect(0, 0, 1024, 768), 100)
+    expect(dialog.style.maxHeight).toBe(`${768 - 8 - (40 + 18) - 6}px`)
+  })
+
+  it('keeps where it was scrolled to: its own scrolling never places it again, and placing it again keeps the place', () => {
+    render(<Long />)
+    const dialog = placed(rect(0, 0, 1024, 768), 2000)
+    const top = dialog.style.top
+    dialog.scrollTop = 500
+    act(() => { dialog.dispatchEvent(new Event('scroll')) })
+    expect(dialog.scrollTop).toBe(500)
+    expect(dialog.style.top).toBe(top)
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(dialog.scrollTop).toBe(500)
+  })
+
+  it('takes focus itself when it holds nothing to tab to, so its keys scroll it', () => {
+    render(<Long lines={3} />)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(dialog)
+  })
 })
 
 describe('Sheet', () => {

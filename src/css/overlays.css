@@ -20,6 +20,12 @@
   background: var(--desk-surface);
   box-shadow: var(--desk-shadow-floating);
   animation: desk-menu-in .14s var(--desk-ease);
+  overscroll-behavior: contain;
+}
+
+/* Focused only so its keys scroll it (see Popover); the open dialog is its own sign of where focus is. */
+.desk-popover:focus {
+  outline: none;
 }
 
 /* A sheet belongs to its window: the scrim covers that window and nothing else. */
