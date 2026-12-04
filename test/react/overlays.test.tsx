@@ -201,6 +201,16 @@ describe('Popover placement', () => {
     expect(dialog.getAttribute('tabindex')).toBe('-1')
     expect(document.activeElement).toBe(dialog)
   })
+
+  it('keeps Tab and Shift+Tab on itself when it holds nothing to tab to', async () => {
+    const user = userEvent.setup()
+    render(<><button type="button">Before</button><Long lines={3} /><button type="button">After</button></>)
+    const dialog = screen.getByRole('dialog')
+    await user.tab()
+    expect(document.activeElement).toBe(dialog)
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(dialog)
+  })
 })
 
 describe('Sheet', () => {
