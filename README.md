@@ -935,6 +935,31 @@ An app whose Settings window is its own code keeps it: `settings: { open: route 
 menu item and ⌘, call that instead, and Desk draws no window. `<SettingsContent />` draws the declared
 sections inside a window of the app's, if it wants them.
 
+### Appearance
+
+```tsx
+settings: { appearance: true }                                          // light, dark or the system's
+settings: { appearance: { scheme: true, look: true, sounds: fx, theme: <Palette /> }, sections }
+```
+
+Desk owns the theme and the look, so it can offer them as a ready-made first section of Settings, and a
+small app whose only setting is how it looks gets a Settings window with nothing written. The app chooses
+the rows: `scheme` (light, dark or follow the system), `look` (the window chrome: automatic, Mac, GNOME or
+Windows), `sounds` (the one `SoundsToggle` for its `createFx`), and `theme`, a slot for a picker of its own.
+An app whose named themes decide light or dark leaves `scheme` out.
+
+Both choices are remembered in this browser, under `desk.scheme` and `desk.look`. The scheme is `data-theme`
+on the root, which the stylesheet already reads, and the chosen look stands in for the one the app passes.
+`useColorScheme()` and `useLookChoice()` follow them, for an app that tells a native shell or themes
+something of its own. Put `COLOR_SCHEME_SCRIPT` in the page's `<head>` so a dark choice does not open light
+for a moment while the app loads.
+
+An app that **receives** its theme from a host, such as one in an `AppFrame` given a `theme`, does not
+choose it: the scheme, the look and the theme slot are neither offered nor applied, and only sounds stay.
+Desk finds this from the bridge once the first theme arrives; `themeFromHost` on the declaration says it
+outright. The app that is the theme's source keeps them all. If that leaves no section, the gear and the
+menu item go too.
+
 The window ids are `settings` and `about`, and Desk draws and names those two. A Window menu's title function
 can name them with `appWindowTitle(GARAGE, id)`; `useDocumentTitle` already does. With a `host`, About and
 Settings… are published with the other menus, and the host owns ⌘, as it owns every `mod` shortcut, so
@@ -1077,7 +1102,8 @@ import '@liberation-data/desk/css/search.css'
 import '@liberation-data/desk/css/setup.css'     // the wizard and tours
 import '@liberation-data/desk/css/apps.css'      // app frames, About and Settings, and dragging between windows
 import '@liberation-data/desk/css/looks.css'     // GNOME and Windows chrome: last, it restyles the rest
-``` Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins.
+``` Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins. [Appearance](#appearance) lets
+the person choose, and sets it.
 
 ## Looks
 
@@ -1100,7 +1126,8 @@ are drawn: that is the look. It is separate from the theme, so every look comes 
 `auto` reads the device: Macs, iPhones and iPads get `mac`, Windows gets `windows`, Linux and ChromeOS get
 `gnome`, and anything else gets `mac`. The look is set as `data-look` on the root, so menus and popovers
 portalled out of the desk get it too. The desk does not remember a choice: keep it where the app keeps its
-other preferences and pass it back in, as the garage sample's Settings does.
+other preferences and pass it back in, as the garage sample's Settings does, or offer the `look` row of
+[Appearance](#appearance), which remembers it for you.
 
 A look changes chrome, not brand: it never touches `--desk-accent` or `--desk-ground`. Nor the keyboard —
 somebody on a Mac who picks the GNOME look still presses ⌘, and menus still say so. An app drawing chrome
@@ -1149,7 +1176,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the gzipped budget: core 16 KiB, react 84, css 24, fx 5
+npm run size        # the gzipped budget: core 16 KiB, react 88, css 24, fx 5
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run build       # dist/

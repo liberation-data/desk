@@ -25,7 +25,17 @@ export {
 } from './app.js'
 export type { AboutFact, AboutSection, AppLink, AppSettings, DeskApp, SettingsSection } from './app.js'
 export { AboutContent, aboutText, SettingsContent } from './appPanels.js'
-export type { SettingsContentProps } from './appPanels.js'
+export {
+  AppearanceSettings,
+  COLOR_SCHEME_SCRIPT,
+  colorScheme,
+  lookChoice,
+  setColorScheme,
+  setLookChoice,
+  useColorScheme,
+  useLookChoice,
+} from './appearance.js'
+export type { AppearanceRows, AppearanceSettingsProps, ColorScheme } from './appearance.js'
 export type { DeskShellProps } from './shell.js'
 export { DeskProvider, useDesk, useDeskState, useLook, useWindowId, useWindowRoute } from './context.js'
 export type { DeskProviderProps } from './context.js'

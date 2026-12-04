@@ -112,20 +112,15 @@ export function settingsGroups(sections: readonly SettingsSection[]): SidebarSec
   }))
 }
 
-export interface SettingsContentProps {
-  /** Sections drawn before the app's: Desk's own Appearance, when it has one to show. */
-  readonly before?: readonly SettingsSection[]
-}
-
 /**
- * The app's settings sections, laid out as it declared: on one page, or a sidebar beside the chosen one.
+ * The app's settings sections, Appearance first when it has one, laid out as it declared: on one page, or a sidebar beside the chosen one.
  * Desk's Settings window is this; an app whose Settings window is its own can draw it there. The window's
  * route is the section: a link to `settings` with a route opens on it, and choosing one in the sidebar moves
  * the route, so the address says where Settings is.
  */
-export function SettingsContent({ before = [] }: SettingsContentProps) {
+export function SettingsContent() {
   const app = useDeskApp()
-  const sections = [...before, ...(app?.settings?.sections ?? [])]
+  const sections = app?.settings?.sections ?? []
   const [route, setRoute] = useWindowRoute()
   const page = useRef<HTMLDivElement>(null)
   const sidebar = app?.settings?.layout === 'sidebar'

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { isOpen } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { WindowId, WindowLimits } from '../core/types.js'
+import type { AppearanceRows } from './appearance.js'
 import type { DockEntry, DockItem } from './Dock.js'
 import type { Menu, MenuItem } from './MenuBar.js'
 
@@ -59,6 +60,12 @@ export interface SettingsSection {
 }
 
 export interface AppSettings {
+  /**
+   * Desk's own Appearance section, first: `true` for light, dark or the system's, or the rows the app wants
+   * (`scheme`, `look`, `sounds`, and `theme` for a picker of its own). It hides what comes from a host when
+   * the app receives its theme from one; with nothing left it goes, and with no other section so does Settings.
+   */
+  readonly appearance?: boolean | AppearanceRows
   /** The app's own sections, in order. They may change at runtime: a group that grows with plugins. */
   readonly sections?: readonly SettingsSection[]
   /**
@@ -96,6 +103,12 @@ export interface DeskApp {
   readonly facts?: () => readonly AboutSection[] | null
   /** Leave out for an app with no settings: then there is no gear, no menu item and no ⌘,. */
   readonly settings?: AppSettings
+  /**
+   * This app receives its theme from a host, which chose it: Appearance offers no scheme, look or theme of
+   * its own. Left out, Desk finds it from the bridge an `AppFrame` puts in the page, once a theme arrives.
+   * The app that is the theme's source keeps them.
+   */
+  readonly themeFromHost?: boolean
 }
 
 /** The window Desk opens for Settings, and the one for About. An app that declares itself gives these ids to Desk. */

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { addCommandHandler } from '../core/commands.js'
 import { createBus } from '../core/events.js'
@@ -9,7 +9,9 @@ import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
 import type { Look, LookChoice } from '../core/look.js'
 import { AppProvider, hasSettings, openSettings, SettingsCommand } from './app.js'
-import type { DeskApp } from './app.js'
+import { AppearanceSettings, hasRows, rowsOf, showColorScheme, shownRows, useColorScheme, useLookChoice, useThemeFromHost } from './appearance.js'
+import type { DeskApp, SettingsSection } from './app.js'
+import type { AppearanceRows } from './appearance.js'
 import { DragProvider } from './dragContext.js'
 import { missingProvider } from './missingProvider.js'
 import type { Desk } from '../core/desk.js'
@@ -47,12 +49,24 @@ export interface DeskProviderProps {
   readonly children: ReactNode
 }
 
-export function DeskProvider({ desk, options, look = 'auto', services, app, children }: DeskProviderProps) {
+export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, children }: DeskProviderProps) {
   const [value] = useState(() => desk ?? createDesk(options))
   const [bus] = useState(createBus)
   const [held] = useState(() => services ?? [])
   useEffect(() => holdAll(held), [held])
+  // Appearance: the rows the app asked for, less the theme's when a host chooses it.
+  const fromHost = useThemeFromHost(declared?.themeFromHost)
+  const rows = shownRows(rowsOf(declared?.settings?.appearance), fromHost)
+  const app = useMemo(() => withAppearance(declared, rows, appLook), [declared, rows.scheme, rows.look, rows.sounds, rows.theme, rows.soundsDescription, appLook])
+  const chosenLook = useLookChoice()
+  const scheme = useColorScheme()
+  const look = (rows.look && chosenLook) || appLook
   const resolved = resolveLook(look)
+  useLayoutEffect(() => {
+    if (!rows.scheme) return
+    showColorScheme(scheme)
+    return () => showColorScheme('system')
+  }, [rows.scheme, scheme])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
     document.documentElement.dataset.look = resolved
@@ -63,13 +77,13 @@ export function DeskProvider({ desk, options, look = 'auto', services, app, chil
   // "Settings…" and ⌘, perform this; it answers at the top of the chain, so a window can still take it.
   const latestApp = useRef(app ?? null)
   latestApp.current = app ?? null
-  const declared = app !== undefined
+  const hasApp = app !== undefined
   useEffect(() => {
-    if (!declared) return
+    if (!hasApp) return
     return addCommandHandler(document, SettingsCommand, (route?: unknown) => openSettings(value, latestApp.current, typeof route === 'string' ? route : undefined), {
       enabled: () => hasSettings(latestApp.current),
     })
-  }, [value, declared])
+  }, [value, hasApp])
   return (
     <DeskContext.Provider value={value}>
       <BusContext.Provider value={bus}>
@@ -81,6 +95,13 @@ export function DeskProvider({ desk, options, look = 'auto', services, app, chil
       </BusContext.Provider>
     </DeskContext.Provider>
   )
+}
+
+/** The app's declaration with Desk's Appearance as its first section, when it has rows to show. */
+function withAppearance(app: DeskApp | undefined, rows: AppearanceRows, look: LookChoice): DeskApp | undefined {
+  if (!app?.settings || !hasRows(rows)) return app
+  const appearance: SettingsSection = { id: 'appearance', title: 'Appearance', content: <AppearanceSettings rows={rows} look={look} /> }
+  return { ...app, settings: { ...app.settings, sections: [appearance, ...(app.settings.sections ?? [])] } }
 }
 
 /** The look the desk is wearing, for an app that draws chrome of its own. Outside a desk, the device's. */

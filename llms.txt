@@ -402,11 +402,17 @@ interface AboutSection { title?; facts: { name; value: string; note?: ReactNode;
 interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode;
                         open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
 interface SettingsSection { id; title; group?; icon?; badge?; content: ReactNode }   // id = the route of `settings`
+// AppSettings.appearance?: true | { scheme?; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode }  // Desk's first section
+// DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge
+useColorScheme(): 'system'|'light'|'dark'; colorScheme(); setColorScheme(s)   // localStorage desk.scheme; data-theme on the root
+useLookChoice(): LookChoice | null; lookChoice(); setLookChoice(l)             // localStorage desk.look; replaces the `look` prop
+COLOR_SCHEME_SCRIPT                // for <head>: the remembered scheme before first paint
+<AppearanceSettings rows look />   // the rows, for an app's own Settings window
 dockSettings(): DockEntry          // where the gear goes among the system items; default just before About
 SETTINGS_WINDOW = 'settings'; ABOUT_WINDOW = 'about'; SettingsCommand = 'desk.settings'; SYSTEM_GROUP = 'system'
 PANEL_LIMITS; SIDEBAR_LIMITS       // the windows' sizes; Desktop `limits` for those ids overrides
 appWindowTitle(app, id): string | null   // 'Settings' / 'About' for Desk's windows, for a Window menu's title function
-<AboutContent />; <SettingsContent before?={SettingsSection[]} />; aboutText(app, sections): string
+<AboutContent />; <SettingsContent />; aboutText(app, sections): string
 useDeskApp(): DeskApp | null
 ```
 
@@ -698,7 +704,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a gzipped budget: core 16 KiB, react 84 KiB, css 24 KiB, fx 5 KiB.
+- `npm run size` enforces a gzipped budget: core 16 KiB, react 88 KiB, css 24 KiB, fx 5 KiB.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM only, with `"sideEffects": ["**/*.css"]`.
