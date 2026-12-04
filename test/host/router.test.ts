@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { connectHost, DESK_PROTOCOL } from '../../src/core/index.js'
-import { createMemoryHost } from '../../src/host/index.js'
+import { createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
 import type { Broadcast } from '../../src/core/index.js'
 
 const theme = { mode: 'dark', look: 'mac', tokens: { '--desk-accent': '#ff8800' } }
@@ -97,6 +97,20 @@ describe('broadcasts through a host', () => {
     expect(ears.list.map(b => b.topic)).toEqual(['theme'])
   })
 
+  it("gives an app that starts while the primary is down the primary's last theme, then the theme it sends on coming back", () => {
+    const { host, main } = setUp()
+    main.publish('theme', theme)
+    host.router.unregister('main')
+    const late = connectHost(host.connect({ id: 'late', origin: 'http://127.0.0.1:4005' }))
+    const ears = heard()
+    late.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list.map(b => b.payload)).toEqual([theme])
+    const back = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] }))
+    const light = { ...theme, mode: 'light' }
+    back.publish('theme', light)
+    expect(ears.list.map(b => b.payload)).toEqual([theme, light])
+  })
+
   it('stops delivering after unsubscribe, and refuses payloads that are too large', () => {
     const host = createMemoryHost({ maxPayload: 100 })
     const a = connectHost(host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
@@ -169,6 +183,26 @@ describe('the chrome', () => {
     expect(host.chrome('app')).toEqual({ menus: [{ id: 'm', label: 'App', items: [] }], dock: [{ type: 'separator', id: 's' }], settings: [], about: null })
     app.close()
     expect(host.chrome('app')).toEqual({ menus: [], dock: [], settings: [], about: null })
+  })
+
+  it('stops being drawn when the app is unregistered, whatever it last sent', async () => {
+    const host = createMemoryHost()
+    const app = connectHost(host.connect({ id: 'app', origin: 'http://127.0.0.1:1' }))
+    app.setChrome({ menus: [{ id: 'm', label: 'App', items: [] }] })
+    await Promise.resolve()
+    expect(host.chrome('app')?.menus).toHaveLength(1)
+    host.router.unregister('app')
+    expect(host.chrome('app')).toBeUndefined()
+  })
+
+  it('tells the router\'s host to clear an unregistered app\'s chrome, and only for an app it knew', () => {
+    const chrome = vi.fn()
+    const router = createBroadcastRouter({ deliver: () => {}, chrome })
+    router.register({ id: 'app', origin: 'http://127.0.0.1:1' })
+    router.unregister('app')
+    router.unregister('app')
+    router.unregister('nobody')
+    expect(chrome.mock.calls).toEqual([['app', null]])
   })
 
   it("delivers the host's commands to the app's listeners", () => {

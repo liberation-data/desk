@@ -32,9 +32,10 @@ export interface BroadcastRouterOptions {
   readonly deliver: (appId: string, message: HostToApp) => void
   /**
    * An app's menus and dock changed: the host draws them. Checked first (`checkChrome`); chrome that
-   * fails is not passed on, and the app keeps what it last sent.
+   * fails is not passed on, and the app keeps what it last sent. Null when the app is unregistered:
+   * the host stops drawing its chrome.
    */
-  readonly chrome?: (appId: string, chrome: DeskChrome) => void
+  readonly chrome?: (appId: string, chrome: DeskChrome | null) => void
   /**
    * Checks a broadcast's payload on topics the host knows: return the payload to pass on, or
    * `undefined` to drop it. The theme is always checked as well, whatever this does.
@@ -51,7 +52,7 @@ export type Refusal = 'unknown app' | 'malformed' | 'not granted' | 'not the pri
 export interface BroadcastRouter {
   /** Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn. */
   register(app: HostedApp): void
-  /** Forgets an app: its subscriptions, and what it published, except its last theme. */
+  /** Forgets an app: its chrome (`chrome` is called with null), its subscriptions, and what it published, except its last theme. */
   unregister(appId: string): void
   /** Acts on a message an app sent. The app is identified by the transport, never by the message. */
   receive(appId: string, message: unknown): Refusal
@@ -72,6 +73,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const maxPayload = options.maxPayload ?? DEFAULT_MAX_PAYLOAD
   /** Fan-outs waiting their turn; the first is the one being delivered. */
   const pending: (() => void)[] = []
+  /** The primary last registered, kept while it is down so its theme still reaches apps that start meanwhile. */
+  let lastPrimary: string | null = null
 
   const primaryId = () => [...apps.values()].find(app => app.primary)?.id ?? null
   const senderOf = (app: HostedApp): BroadcastSender => (app.primary ? { id: app.id, role: 'primary' } : { id: app.id })
@@ -128,7 +131,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
 
   /** Replays to a new subscription what it would have heard: the last broadcast on each topic it covers. */
   const replay = (appId: string, publisher: Publisher, pattern: string) => {
-    const source = publisher === 'primary' ? primaryId() : publisher
+    const source = publisher === 'primary' ? (primaryId() ?? lastPrimary) : publisher
     if (source === null) return
     for (const [topic, { from, payload }] of kept.get(source) ?? []) {
       if (topicMatches(pattern, topic)) deliver(appId, from, topic, payload)
@@ -139,13 +142,15 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     register(app) {
       if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
       apps.set(app.id, app)
+      if (app.primary) lastPrimary = app.id
+      else if (lastPrimary === app.id) lastPrimary = null
       // A primary registered again after it went: what it kept still carries its role.
       const own = kept.get(app.id)
       if (own) for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
     },
 
     unregister(appId) {
-      apps.delete(appId)
+      if (apps.delete(appId)) options.chrome?.(appId, null)
       subscriptions.delete(appId)
       const own = kept.get(appId)
       if (!own) return
@@ -212,7 +217,7 @@ export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' |
   const send = (appId: string, message: HostToApp) => {
     for (const listener of [...(listeners.get(appId) ?? [])]) listener(structuredClone(message))
   }
-  const router = createBroadcastRouter({ ...options, deliver: send, chrome: (appId, chrome) => chromes.set(appId, chrome) })
+  const router = createBroadcastRouter({ ...options, deliver: send, chrome: (appId, chrome) => (chrome ? chromes.set(appId, chrome) : chromes.delete(appId)) })
   return {
     router,
     connect(app) {

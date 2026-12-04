@@ -121,6 +121,21 @@ describe('hosted mode', () => {
     expect(root.style.getPropertyValue('--desk-accent')).toBe('#ff8800')
   })
 
+  it('leaves nothing of the last theme behind when the next one drops a token or its wallpaper', async () => {
+    const { host } = hostWithApp(h => h.connect({ id: 'garage', origin: 'http://127.0.0.1:1' }))
+    const primary = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:2', primary: true, publishes: ['theme'] }))
+    act(() => primary.publish('theme', { ...theme, wallpaper: '#203040' }))
+    await flush()
+    const root = document.documentElement
+    expect(root.style.getPropertyValue('--desk-wallpaper')).toBe('#203040')
+    act(() => primary.publish('theme', { mode: 'light', look: 'mac', tokens: { '--desk-accent': '#0066cc' } }))
+    await flush()
+    expect(root.dataset.theme).toBe('light')
+    expect(root.style.getPropertyValue('--desk-accent')).toBe('#0066cc')
+    expect(root.style.getPropertyValue('--desk-ground')).toBe('')
+    expect(root.style.getPropertyValue('--desk-wallpaper')).toBe('')
+  })
+
   it('lets an app keep its own colours, but always takes light or dark and the look', async () => {
     const host = createMemoryHost()
     const primary = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:2', primary: true, publishes: ['theme'] }))

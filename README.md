@@ -872,7 +872,8 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
 - Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`,
   and `subscribe(publisher, topic, handler)` for another app's broadcasts, by its id or by `'primary'`.
   The host stamps who each broadcast came from and passes on only topics that app was granted. It keeps
-  the last broadcast of each publisher on each topic, so an app that starts late hears it at once.
+  the last broadcast of each publisher on each topic, so an app that starts late hears it at once. The
+  primary's theme outlives it: an app that starts while the primary is down still wears its last look.
 - One app, the primary, sets the look every app wears: it publishes a `DeskTheme` (`mode`, `look`,
   `tokens`, `fonts`, `wallpaper`) with `usePublishTheme(theme)`, and every app wears it through
   `applyTheme`. An app that keeps some looks of its own passes `onTheme`; light or dark and the look
@@ -894,7 +895,8 @@ loads, such as `url(…)`, and fonts and image wallpaper must come from the prim
 `data:` URIs. An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame:
 text and lists are bounded, links must be http(s) or on the app's origin, and dock images must be on the
 app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved against
-the app, and chrome that fails is not drawn. A host opens About links in the system browser, or in a new
+the app, and chrome that fails is not drawn. When the host unregisters an app, `chrome` is called with
+null for it, and the host stops drawing its menus and dock. A host opens About links in the system browser, or in a new
 window with `rel="noopener noreferrer"`, never in its own frame. Payloads over 64 KiB (`maxPayload`) are
 refused, and `check` lets a host vet the topics it knows. `createMemoryHost` is a whole host in one page, for tests. A page without React connects with
 `connectHost(bridge)`, from the core entry.
