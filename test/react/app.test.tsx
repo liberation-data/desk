@@ -340,6 +340,20 @@ describe('Settings', () => {
     expect(desk.getState().windows.find(w => w.id === 'settings')?.mode).toBe('floating')
   })
 
+  it('takes the size the Desktop gives About and Settings, where it gives one, over the panel’s', () => {
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const app: DeskApp = { ...GARAGE, settings: { sections: [UNITS] } }
+    render(
+      <DeskProvider desk={desk} app={app}>
+        <Desktop layout="desktop" title={id => id} renderWindow={id => <p>{id}</p>} limits={id => (id === 'settings' ? { maxWidth: 700 } : null)} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('settings', { mode: 'filled' }))
+    act(() => desk.open('about', { mode: 'filled' }))
+    expect(windowOf('settings')!.style.maxWidth).toBe('700px')
+    expect(windowOf('about')!.style.maxWidth).toBe(`${PANEL_LIMITS.maxWidth}px`)
+  })
+
   it('puts the gear where the app places it among its system items', () => {
     mount({
       app: { ...GARAGE, settings: { sections: [UNITS] } },

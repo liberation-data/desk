@@ -114,8 +114,9 @@ export interface DeskApp {
   readonly themeFromHost?: boolean
 }
 
-/** The window Desk opens for Settings, and the one for About. An app that declares itself gives these ids to Desk. */
+/** The window Desk opens for Settings. An app that declares settings without an `open` of its own gives this id to Desk. */
 export const SETTINGS_WINDOW = 'settings'
+/** The window Desk opens for About. An app that declares itself gives this id to Desk. */
 export const ABOUT_WINDOW = 'about'
 
 /** The command "Settings…" and ⌘, perform. It answers at the top of the chain while the app has settings. */
@@ -144,8 +145,9 @@ export function hostOwnsShortcuts(desk: Desk, owns: (shortcut: string) => boolea
   }
 }
 
-/** Panels have one size: the desk centres them, filled or not. The sidebar layout is bigger, for many sections. */
+/** Panels have one size: the desk centres them, filled or not. About is one, and Settings on one page. */
 export const PANEL_LIMITS: WindowLimits = { minWidth: 360, minHeight: 260, maxWidth: 560, maxHeight: 560 }
+/** The sidebar layout of Settings is bigger, for many sections and the list of them. */
 export const SIDEBAR_LIMITS: WindowLimits = { minWidth: 600, minHeight: 400, maxWidth: 880, maxHeight: 640 }
 
 const AppContext = createContext<DeskApp | null>(null)

@@ -12,6 +12,7 @@ import {
   dockItem,
   MenuBar,
   setColorScheme,
+  setLookChoice,
 } from '../../src/react/index.js'
 import type { DeskApp, Menu } from '../../src/react/index.js'
 
@@ -188,6 +189,15 @@ describe('when a host sets the theme', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
     act(() => send({ mode: 'dark' }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  })
+
+  it('takes the remembered look away with the scheme, and the app’s own look stands', () => {
+    setLookChoice('gnome')
+    const send = bridge(null)
+    mount({ ...BASE, settings: { appearance: { scheme: true, look: true } } }, 'mac')
+    expect(document.documentElement.dataset.look).toBe('gnome')
+    act(() => send({ mode: 'dark' }))
+    expect(document.documentElement.dataset.look).toBe('mac')
   })
 
   it('never puts the remembered scheme over a theme the host sent before the desk mounted', () => {

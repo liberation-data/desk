@@ -21,6 +21,7 @@ import { SoundsToggle } from './soundsToggle.js'
  * is the theme's source keeps them all.
  */
 
+/** Light, dark, or `system` to follow the device's `prefers-color-scheme`. */
 export type ColorScheme = 'system' | 'light' | 'dark'
 
 /** Which rows Appearance has. `true` is the colour scheme alone. */

@@ -254,7 +254,7 @@ watchAttention(desk, id, onAttended): () => void     // at once if attended, the
 
 ```tsx
 <DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]} app?={DeskApp}>  // app: see Settings and About
-<DeskProvider desk={desk} look?={'auto'} services?={Service[]}>  // or options={…} to make one
+<DeskProvider desk={desk} look?={'auto'} services?={Service[]} app?={DeskApp}>  // or options={…} to make one
 useDesk(): Desk
 useLook(): 'mac' | 'gnome' | 'windows'              // resolved; the device's outside a desk
 useDeskState(): DeskState
