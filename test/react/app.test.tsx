@@ -395,6 +395,22 @@ describe('Settings', () => {
     expect(within(settings).getByText('Kilometres')).toBeTruthy()
   })
 
+  it('opens on the section the Settings command names, and moves an open panel to another', () => {
+    const plugin: SettingsSection = { id: 'maps', title: 'Maps', group: 'Plugins', content: <p>Map tiles</p> }
+    const { desk } = mount({ app: { ...GARAGE, settings: { layout: 'sidebar', sections: [UNITS, plugin, REMINDERS] } } })
+    act(() => {
+      perform(desk, SettingsCommand, 'maps')
+    })
+    expect(within(windowOf('settings')!).getByText('Map tiles')).toBeTruthy()
+    act(() => desk.float('settings', { x: 10, y: 10, width: 700, height: 500 }))
+    act(() => {
+      perform(desk, SettingsCommand, 'reminders')
+    })
+    expect(within(windowOf('settings')!).getByText('Warn me')).toBeTruthy()
+    expect(desk.getState().routes?.settings).toBe('reminders')
+    expect(desk.getState().windows.find(w => w.id === 'settings')?.mode).toBe('floating')
+  })
+
   it('takes sections added while it runs, such as a group that grows with plugins', () => {
     const app: DeskApp = { ...GARAGE, settings: { layout: 'sidebar', sections: [UNITS] } }
     const { desk, update } = mount({ app })

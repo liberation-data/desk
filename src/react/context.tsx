@@ -33,6 +33,7 @@ export interface DeskProviderProps {
   /**
    * The platform chrome: `auto` (the default) matches the device, or the app passes the one its user
    * chose. The app keeps that choice where it keeps its other preferences; the desk does not store it.
+   * With Appearance's `look` row, the person's choice there, remembered by Desk, stands in for this one.
    */
   readonly look?: LookChoice
   /**
