@@ -18,6 +18,7 @@ import {
   menuAction,
   openAbout,
   PANEL_LIMITS,
+  setColorScheme,
   SettingsCommand,
   SIDEBAR_LIMITS,
   useDocumentTitle,
@@ -540,6 +541,57 @@ describe('for an app switching over', () => {
     expect(desk.getState().windows).toEqual([])
   })
 
+  it('useOpenSettings does nothing when a host themes the app and Appearance was all its Settings', () => {
+    let open: ((route?: string) => void) | null = null
+    function Link() {
+      open = useOpenSettings()
+      return null
+    }
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk} app={{ ...GARAGE, themeFromHost: true, settings: { appearance: { scheme: true } } }}>
+        <Link />
+      </DeskProvider>,
+    )
+    act(() => open?.())
+    expect(desk.getState().windows).toEqual([])
+  })
+
+  it('useOpenSettings opens the app’s own Settings window on the route, not Desk’s panel', () => {
+    let open: ((route?: string) => void) | null = null
+    function Link() {
+      open = useOpenSettings()
+      return null
+    }
+    const own = vi.fn()
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk} app={{ ...GARAGE, settings: { open: own } }}>
+        <Link />
+      </DeskProvider>,
+    )
+    act(() => open?.('plugins'))
+    expect(own).toHaveBeenCalledWith('plugins')
+    expect(desk.getState().windows).toEqual([])
+  })
+
+  it('the head script reads the scheme where Appearance writes it', () => {
+    const root = document.documentElement
+    try {
+      setColorScheme('dark')
+      root.removeAttribute('data-theme')
+      new Function(COLOR_SCHEME_SCRIPT)()
+      expect(root.getAttribute('data-theme')).toBe('dark')
+      setColorScheme('system')
+      root.removeAttribute('data-theme')
+      new Function(COLOR_SCHEME_SCRIPT)()
+      expect(root.hasAttribute('data-theme')).toBe(false)
+    } finally {
+      setColorScheme('system')
+      root.removeAttribute('data-theme')
+    }
+  })
+
   it('has the scheme’s and the look’s keys and the head script in the core entry, with no React', () => {
     expect(COLOR_SCHEME_KEY).toBe('desk.scheme')
     expect(LOOK_KEY).toBe('desk.look')
@@ -556,6 +608,24 @@ describe('About, as an app fills it', () => {
     expect(within(about).getByText('The desktop app reports what is running.')).toBeTruthy()
     expect(within(about).queryByRole('button', { name: 'Copy' })).toBeNull()
     expect(within(about).queryByText('Reading what is running')).toBeNull()
+  })
+
+  it('follows facts as they change: a wait while null, Copy with facts, none again at []', () => {
+    let current: readonly AboutSection[] | null = null
+    const app = (): DeskApp => ({ ...GARAGE, facts: () => current })
+    const { desk, update } = mount({ app: app() })
+    act(() => desk.open('about'))
+    const about = () => within(windowOf('about')!)
+    expect(about().getByText('Reading what is running')).toBeTruthy()
+    current = [{ facts: [{ name: 'Engine', value: 'Vulkan' }] }]
+    update({ app: app() })
+    expect(about().getByRole('button', { name: 'Copy' })).toBeTruthy()
+    expect(about().queryByText('Reading what is running')).toBeNull()
+    current = []
+    update({ app: app() })
+    expect(about().queryByRole('button', { name: 'Copy' })).toBeNull()
+    expect(about().queryByText('Reading what is running')).toBeNull()
+    expect(windowOf('about')!.querySelector('.desk-about-sections')).toBeNull()
   })
 
   it('with facts none of which may be copied: no Copy', () => {

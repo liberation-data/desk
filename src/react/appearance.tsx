@@ -23,8 +23,6 @@ import { SoundsToggle } from './soundsToggle.js'
  * is the theme's source keeps them all.
  */
 
-/** Light, dark, or `system` to follow the device's `prefers-color-scheme`. */
-
 /** Which rows Appearance has. `true` is the colour scheme alone. */
 export interface AppearanceRows {
   /** Light, dark or the system's. Leave out for an app whose named themes decide it. */
@@ -119,7 +117,6 @@ export function showColorScheme(next: ColorScheme, root: HTMLElement = document.
   if (next === 'system') root.removeAttribute('data-theme')
   else root.setAttribute('data-theme', next)
 }
-
 
 /*
  * Whether a host sends this app its theme. The bridge an `AppFrame` puts in the page says so when the first
