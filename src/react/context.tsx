@@ -4,6 +4,10 @@ import { addCommandHandler } from '../core/commands.js'
 import { createBus } from '../core/events.js'
 import type { Bus } from '../core/events.js'
 import { createDesk, routeOf } from '../core/desk.js'
+import { connectHost, findDeskHost, THEME_TOPIC } from '../core/hosted.js'
+import type { DeskHostBridge, HostClient } from '../core/hosted.js'
+import { applyTheme, applyThemeBasics } from '../core/theme.js'
+import type { DeskTheme } from '../core/theme.js'
 import { deviceLook, resolveLook } from '../core/look.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
@@ -13,6 +17,8 @@ import { AppearanceSettings, hasRows, hostThemed, rowsOf, showColorScheme, shown
 import type { DeskApp, SettingsSection } from './app.js'
 import type { AppearanceRows } from './appearance.js'
 import { DragProvider } from './dragContext.js'
+import { HostedApp } from './hostApp.js'
+import { HostContext } from './hosted.js'
 import { missingProvider } from './missingProvider.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskOptions, DeskState, WindowId } from '../core/types.js'
@@ -47,22 +53,69 @@ export interface DeskProviderProps {
    * standard places. Read on every render, so it may change.
    */
   readonly app?: DeskApp
+  /**
+   * Hosted mode: a host that draws one menu bar and dock for several apps. The app's `MenuBar` and
+   * `Dock` then draw nothing and send their contents to the host, and the app wears the theme the
+   * host passes on. Left out, the app is hosted when the page has a `globalThis.deskHost` that speaks
+   * this protocol; `null` keeps it unhosted whatever the page has. Read once.
+   */
+  readonly host?: DeskHostBridge | null
+  /**
+   * How a hosted app wears the theme it is sent, for one that keeps some looks of its own. Light or
+   * dark and the platform chrome apply whatever this does; the default, `applyTheme`, takes all of it.
+   */
+  readonly onTheme?: (theme: DeskTheme) => void
   readonly children: ReactNode
 }
 
-export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, children }: DeskProviderProps) {
+/**
+ * Connects to the host while mounted, and wears the theme it passes on unless `wears` is false: the
+ * primary, whose theme it is, keeps its own. Null client until connected.
+ */
+function useHostConnection(bridge: DeskHostBridge | null, wears: boolean, onTheme: ((theme: DeskTheme) => void) | undefined) {
+  const [client, setClient] = useState<HostClient | null>(null)
+  const [theme, setTheme] = useState<DeskTheme | null>(null)
+  const wear = useRef(onTheme)
+  wear.current = onTheme
+  useEffect(() => {
+    if (!bridge) return
+    const connected = connectHost(bridge)
+    const stop = !wears ? () => {} : connected.subscribe<DeskTheme>('primary', THEME_TOPIC, ({ payload }) => {
+      ;(wear.current ?? applyTheme)(payload)
+      // After the app's own handler, so light or dark and the look hold whatever it did.
+      applyThemeBasics(payload)
+      setTheme(payload)
+    })
+    setClient(connected)
+    return () => {
+      stop()
+      connected.close()
+      setClient(null)
+      setTheme(null)
+    }
+  }, [bridge, wears])
+  return { client, theme }
+}
+
+export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, host, onTheme, children }: DeskProviderProps) {
   const [value] = useState(() => desk ?? createDesk(options))
   const [bus] = useState(createBus)
   const [held] = useState(() => services ?? [])
   useEffect(() => holdAll(held), [held])
-  // Appearance: the rows the app asked for, less the theme's when a host chooses it.
-  const fromHost = useThemeFromHost(declared?.themeFromHost)
+  const [bridge] = useState(() => (host === undefined ? findDeskHost() : host))
+  // The primary declares `themeFromHost: false`: the theme is its own, so it keeps its Appearance.
+  const hosted = useHostConnection(bridge, declared?.themeFromHost !== false, onTheme)
+  const hosting = useMemo(() => (bridge ? { client: hosted.client } : null), [bridge, hosted.client])
+  // Appearance: the rows the app asked for, less the theme's when a host chooses it. A hosted app's
+  // host always does, so it offers no scheme, look or theme of its own.
+  const fromHost = useThemeFromHost(declared?.themeFromHost ?? (bridge ? true : undefined))
   const rows = shownRows(rowsOf(declared?.settings?.appearance), fromHost)
   const app = useMemo(() => withAppearance(declared, rows, appLook), [declared, rows.scheme, rows.look, rows.sounds, rows.theme, rows.soundsDescription, appLook])
   const chosenLook = useLookChoice()
   const scheme = useColorScheme()
   const look = (rows.look && chosenLook) || appLook
-  const resolved = resolveLook(look)
+  // A hosted app wears the look of the theme it was sent, once there is one.
+  const resolved = hosted.theme?.look ?? resolveLook(look)
   useLayoutEffect(() => {
     if (!rows.scheme) return
     showColorScheme(scheme)
@@ -99,7 +152,10 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
       <BusContext.Provider value={bus}>
         <LookContext.Provider value={resolved}>
           <AppProvider value={app ?? null}>
-            <DragProvider>{children}</DragProvider>
+            <HostContext.Provider value={hosting}>
+              {bridge && <HostedApp />}
+              <DragProvider>{children}</DragProvider>
+            </HostContext.Provider>
           </AppProvider>
         </LookContext.Provider>
       </BusContext.Provider>

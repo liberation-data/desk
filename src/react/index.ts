@@ -125,4 +125,7 @@ export type { HostMenu, HostMenuItem, HostMenuModel, MenuHost } from './hostMenu
 export { IconView } from './iconView.js'
 export type { IconViewItem, IconViewProps } from './iconView.js'
 export { Dock, DOCK_ITEM, dockItem, dockSeparator, dockStack } from './Dock.js'
+export { hostDockModel } from './hostDock.js'
+export type { HostDockModel } from './hostDock.js'
+export { useHost, useHostBroadcast, useHosted, usePublishTheme } from './hosted.js'
 export type { DockEntry, DockItem, DockPins, DockProps, DockSide, DockStack } from './Dock.js'

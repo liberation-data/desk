@@ -1,0 +1,212 @@
+import { topicMatches } from '../core/events.js'
+import { DESK_PROTOCOL, isAppToHost, THEME_TOPIC } from '../core/hosted.js'
+import type { BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostToApp, Publisher } from '../core/hosted.js'
+import { checkTheme } from './checkTheme.js'
+
+/*
+ * THE HOST'S HALF: WHO MAY SAY WHAT, AND WHO HEARS IT.
+ *
+ * A host passes every broadcast between its apps, so it is where the rules hold. It stamps each
+ * broadcast with the app it really came from; it passes on only topics that app was granted, and
+ * the theme only from the primary, checked; and it keeps the last broadcast of each publisher on each
+ * topic, so an app that starts late, or one listening while the publisher is down, hears the latest
+ * at once. A host builds its transport around this and hands it every message an app sends.
+ */
+
+/** An app as its host registers it. */
+export interface HostedApp {
+  /** Stable across runs. */
+  readonly id: string
+  /** Where the app is served: its theme's fonts and images must come from here. */
+  readonly origin: string
+  /** The app whose theme every app wears. At most one. */
+  readonly primary?: boolean
+  /** Topics it may publish (`ride.*` grants a branch). Granted by the host, never by the app. */
+  readonly publishes?: readonly string[]
+}
+
+export interface BroadcastRouterOptions {
+  /** Sends a message to an app, through the host's transport. */
+  readonly deliver: (appId: string, message: HostToApp) => void
+  /** An app's menus and dock changed: the host draws them. */
+  readonly chrome?: (appId: string, chrome: DeskChrome) => void
+  /**
+   * Checks a broadcast's payload on topics the host knows: return the payload to pass on, or
+   * `undefined` to drop it. The theme is always checked as well, whatever this does.
+   */
+  readonly check?: (topic: string, payload: unknown, from: HostedApp) => unknown
+  /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped. */
+  readonly maxPayload?: number
+}
+
+/** Why a message was not acted on, or null when it was. */
+export type Refusal = 'unknown app' | 'malformed' | 'not granted' | 'not the primary' | 'refused by check' | 'too large' | null
+
+export interface BroadcastRouter {
+  register(app: HostedApp): void
+  /** Forgets an app: its subscriptions, and what it published, except its last theme. */
+  unregister(appId: string): void
+  /** Acts on a message an app sent. The app is identified by the transport, never by the message. */
+  receive(appId: string, message: unknown): Refusal
+  /** The primary's id, or null while none is registered. */
+  primary(): string | null
+  /** The last broadcast `publisher` made on `topic`, if it is kept. */
+  kept(publisher: string, topic: string): unknown
+}
+
+const DEFAULT_MAX_PAYLOAD = 64 * 1024
+
+export function createBroadcastRouter(options: BroadcastRouterOptions): BroadcastRouter {
+  const apps = new Map<string, HostedApp>()
+  const subscriptions = new Map<string, Map<string, { publisher: Publisher; topic: string }>>()
+  /** Per publisher, its last broadcast on each topic. */
+  const kept = new Map<string, Map<string, { from: BroadcastSender; payload: unknown }>>()
+  const maxPayload = options.maxPayload ?? DEFAULT_MAX_PAYLOAD
+
+  const primaryId = () => [...apps.values()].find(app => app.primary)?.id ?? null
+  const senderOf = (app: HostedApp): BroadcastSender => (app.primary ? { id: app.id, role: 'primary' } : { id: app.id })
+  const hears = (publisher: Publisher, from: BroadcastSender) => (publisher === 'primary' ? from.role === 'primary' : publisher === from.id)
+
+  const deliver = (appId: string, from: BroadcastSender, topic: string, payload: unknown) =>
+    options.deliver(appId, { desk: DESK_PROTOCOL, kind: 'broadcast', from, topic, payload })
+
+  const sizeOf = (payload: unknown) => {
+    try {
+      return JSON.stringify(payload ?? null).length
+    } catch {
+      return Infinity
+    }
+  }
+
+  const publish = (app: HostedApp, topic: string, raw: unknown): Refusal => {
+    if (!(app.publishes ?? []).some(pattern => topicMatches(pattern, topic))) return 'not granted'
+    if (sizeOf(raw) > maxPayload) return 'too large'
+    let payload = raw
+    if (topic === THEME_TOPIC) {
+      if (!app.primary) return 'not the primary'
+      const checked = checkTheme(payload, app.origin)
+      if (!checked.ok) return 'refused by check'
+      payload = checked.theme
+    }
+    if (options.check) {
+      payload = options.check(topic, payload, app)
+      if (payload === undefined) return 'refused by check'
+    }
+    const from = senderOf(app)
+    const own = kept.get(app.id) ?? new Map()
+    own.set(topic, { from, payload })
+    kept.set(app.id, own)
+    for (const [appId, subs] of subscriptions) {
+      if ([...subs.values()].some(s => hears(s.publisher, from) && topicMatches(s.topic, topic))) deliver(appId, from, topic, payload)
+    }
+    return null
+  }
+
+  /** Replays to a new subscription what it would have heard: the last broadcast on each topic it covers. */
+  const replay = (appId: string, publisher: Publisher, pattern: string) => {
+    const source = publisher === 'primary' ? primaryId() : publisher
+    if (source === null) return
+    for (const [topic, { from, payload }] of kept.get(source) ?? []) {
+      if (topicMatches(pattern, topic)) deliver(appId, from, topic, payload)
+    }
+  }
+
+  return {
+    register(app) {
+      if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
+      apps.set(app.id, app)
+      // A primary registered again after it went: what it kept still carries its role.
+      const own = kept.get(app.id)
+      if (own) for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
+    },
+
+    unregister(appId) {
+      apps.delete(appId)
+      subscriptions.delete(appId)
+      const own = kept.get(appId)
+      if (!own) return
+      for (const topic of [...own.keys()]) if (topic !== THEME_TOPIC) own.delete(topic)
+      if (own.size === 0) kept.delete(appId)
+    },
+
+    receive(appId, message) {
+      const app = apps.get(appId)
+      if (!app) return 'unknown app'
+      if (!isAppToHost(message)) return 'malformed'
+      switch (message.kind) {
+        case 'chrome':
+          options.chrome?.(appId, message.chrome)
+          return null
+        case 'publish':
+          return publish(app, message.topic, message.payload)
+        case 'subscribe': {
+          const subs = subscriptions.get(appId) ?? new Map()
+          subs.set(`${message.publisher}\u0000${message.topic}`, { publisher: message.publisher, topic: message.topic })
+          subscriptions.set(appId, subs)
+          replay(appId, message.publisher, message.topic)
+          return null
+        }
+        case 'unsubscribe':
+          subscriptions.get(appId)?.delete(`${message.publisher}\u0000${message.topic}`)
+          return null
+      }
+    },
+
+    primary: primaryId,
+
+    kept(publisher, topic) {
+      return kept.get(publisher)?.get(topic)?.payload
+    },
+  }
+}
+
+/** A host that lives in one page: for tests, examples, and apps that host others in-process. */
+export interface MemoryHost {
+  readonly router: BroadcastRouter
+  /** Registers an app and gives it a bridge to this host. */
+  connect(app: HostedApp): DeskHostBridge
+  /** The chrome each app last sent. */
+  chrome(appId: string): DeskChrome | undefined
+  /** Sends an app a choice from its menus, its dock or its Settings, as a host's frame would. */
+  command(appId: string, target: CommandTarget, id: string): void
+  /** Every message an app sent and how it went, newest last. */
+  readonly log: readonly { readonly appId: string; readonly message: unknown; readonly refusal: Refusal }[]
+}
+
+/**
+ * A host in memory. Messages are copied with `structuredClone` each way, as a real boundary would,
+ * so an app that sends something that cannot cross fails here too.
+ */
+export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'maxPayload'> = {}): MemoryHost {
+  const listeners = new Map<string, Set<(message: HostToApp) => void>>()
+  const chromes = new Map<string, DeskChrome>()
+  const log: { appId: string; message: unknown; refusal: Refusal }[] = []
+  const send = (appId: string, message: HostToApp) => {
+    for (const listener of [...(listeners.get(appId) ?? [])]) listener(structuredClone(message))
+  }
+  const router = createBroadcastRouter({ ...options, deliver: send, chrome: (appId, chrome) => chromes.set(appId, chrome) })
+  return {
+    router,
+    connect(app) {
+      router.register(app)
+      return {
+        version: DESK_PROTOCOL,
+        send(message) {
+          const copy: unknown = structuredClone(message)
+          log.push({ appId: app.id, message: copy, refusal: router.receive(app.id, copy) })
+        },
+        onMessage(listener) {
+          const set = listeners.get(app.id) ?? new Set()
+          set.add(listener)
+          listeners.set(app.id, set)
+          return () => {
+            set.delete(listener)
+          }
+        },
+      }
+    },
+    chrome: appId => chromes.get(appId),
+    command: (appId, target, id) => send(appId, { desk: DESK_PROTOCOL, kind: 'command', target, id }),
+    log,
+  }
+}

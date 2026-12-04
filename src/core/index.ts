@@ -37,6 +37,29 @@ export type { Keymap, Shortcut, ShortcutOptions } from './shortcuts.js'
 export { deviceLook, lookFor, resolveLook } from './look.js'
 export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, LOOK_KEY } from './scheme.js'
 export type { ColorScheme } from './scheme.js'
+export { applyTheme, applyThemeBasics } from './theme.js'
+export type { AppTheme, DeskTheme, ThemeFont } from './theme.js'
+export { connectHost, DESK_PROTOCOL, findDeskHost, isAppToHost, isDeskHostBridge, isHostToApp, THEME_TOPIC } from './hosted.js'
+export type {
+  AppToHost,
+  Broadcast,
+  BroadcastSender,
+  CommandTarget,
+  DeskChrome,
+  DeskHostBridge,
+  HostAbout,
+  HostAboutFact,
+  HostAboutSection,
+  HostClient,
+  HostDockEntry,
+  HostDockItem,
+  HostDockStack,
+  HostMenu,
+  HostMenuItem,
+  HostSettingsSection,
+  HostToApp,
+  Publisher,
+} from './hosted.js'
 export type { Look, LookChoice } from './look.js'
 export { parse, serialize, syncWithLocation } from './location.js'
 export { isTitleCase, titleCase } from './titles.js'

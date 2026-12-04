@@ -1,0 +1,293 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { connectHost, createDesk, focusedId } from '../../src/core/index.js'
+import { createMemoryHost } from '../../src/host/index.js'
+import type { DeskHostBridge, DeskTheme, HostDockItem, HostDockStack } from '../../src/core/index.js'
+import { Dock, dockItem, dockSettings, dockStack, DeskShell, MenuBar, menuAction, SETTINGS_WINDOW, useCommand, usePublishTheme, useHost } from '../../src/react/index.js'
+import type { DeskApp, Menu } from '../../src/react/index.js'
+import { hostAbout } from '../../src/react/hostApp.js'
+
+afterEach(() => {
+  cleanup()
+  delete (globalThis as { deskHost?: unknown }).deskHost
+  const root = document.documentElement
+  delete root.dataset.theme
+  delete root.dataset.look
+  root.removeAttribute('style')
+})
+
+const flush = () => act(() => Promise.resolve())
+
+const theme: DeskTheme = { mode: 'dark', look: 'windows', tokens: { '--desk-accent': '#ff8800', '--desk-ground': '#101010' } }
+
+function App({ onExport }: { readonly onExport: () => void }) {
+  useCommand('rides.export', onExport)
+  const menus: Menu[] = [{ id: 'app', label: 'Garage', emphasis: true, items: [menuAction('Export', onExport, { shortcut: 'mod+e' })] }]
+  return (
+    <>
+      <MenuBar menus={menus} />
+      <Dock
+        entries={[
+          dockItem({ id: 'rides', label: 'Rides', icon: <svg />, image: '/rides.png', badge: 3 }),
+          dockStack({ id: 'more', label: 'More', items: [{ id: 'notes', label: 'Notes', icon: <svg />, badge: <b>!</b> }] }),
+        ]}
+      />
+      <p>desktop</p>
+    </>
+  )
+}
+
+function hostWithApp(bridgeFor: (host: ReturnType<typeof createMemoryHost>) => DeskHostBridge) {
+  const host = createMemoryHost()
+  const bridge = bridgeFor(host)
+  const desk = createDesk()
+  const onExport = vi.fn()
+  render(
+    <DeskShell desk={desk} host={bridge}>
+      <App onExport={onExport} />
+    </DeskShell>,
+  )
+  return { host, desk, onExport }
+}
+
+describe('hosted mode', () => {
+  it('draws no menu bar or dock, and sends them to the host as data', async () => {
+    const { host, desk } = hostWithApp(h => h.connect({ id: 'garage', origin: 'http://127.0.0.1:1' }))
+    await flush()
+    expect(screen.queryByRole('menubar')).toBeNull()
+    expect(screen.queryByRole('toolbar', { name: 'Dock' })).toBeNull()
+    expect(screen.getByText('desktop')).toBeTruthy()
+
+    const chrome = host.chrome('garage')
+    expect(chrome?.menus[0]).toMatchObject({ id: 'app', label: 'Garage', primary: true })
+    // The app binds its own shortcuts in hosted mode, so the host only shows them.
+    // As for any host's menu bar: an action's shortcut is the page's, so the host only shows it.
+    expect(chrome?.menus[0]?.items[0]).toEqual({ type: 'item', id: 'app:0:Export', label: 'Export', shortcut: 'mod+e', showOnly: true, enabled: true })
+    const [rides, more] = chrome?.dock ?? []
+    expect(rides).toEqual({ type: 'item', id: 'rides', label: 'Rides', image: '/rides.png', badge: '3', running: false, focused: false, minimized: false })
+    expect((more as HostDockStack).items[0]?.badge).toBe('')
+
+    act(() => desk.open('rides'))
+    await flush()
+    expect((host.chrome('garage')?.dock[0] as HostDockItem).running).toBe(true)
+  })
+
+  it("runs the menu items and dock items the host says were chosen", async () => {
+    const { host, desk, onExport } = hostWithApp(h => h.connect({ id: 'garage', origin: 'http://127.0.0.1:1' }))
+    await flush()
+    const exportId = host.chrome('garage')?.menus[0]?.items[0]?.id ?? ''
+    act(() => host.command('garage', 'menu', exportId))
+    expect(onExport).toHaveBeenCalledTimes(1)
+    act(() => host.command('garage', 'dock', 'notes'))
+    expect(focusedId(desk.getState())).toBe('notes')
+    // An id it never sent runs nothing.
+    act(() => host.command('garage', 'dock', 'nothing'))
+    expect(focusedId(desk.getState())).toBe('notes')
+  })
+
+  it('takes the host from globalThis.deskHost, and stays unhosted with host={null}', async () => {
+    const host = createMemoryHost()
+    ;(globalThis as { deskHost?: unknown }).deskHost = host.connect({ id: 'found', origin: 'http://127.0.0.1:1' })
+    const { unmount } = render(
+      <DeskShell>
+        <App onExport={() => {}} />
+      </DeskShell>,
+    )
+    await flush()
+    expect(screen.queryByRole('menubar')).toBeNull()
+    expect(host.chrome('found')?.menus).toHaveLength(1)
+    unmount()
+    // Leaving takes the chrome away, so the host never shows menus the app took down.
+    expect(host.chrome('found')).toEqual({ menus: [], dock: [], settings: [], about: null })
+
+    render(
+      <DeskShell host={null}>
+        <App onExport={() => {}} />
+      </DeskShell>,
+    )
+    expect(screen.getByRole('menubar')).toBeTruthy()
+  })
+
+  it("wears the primary's theme, and its look", async () => {
+    const { host } = hostWithApp(h => h.connect({ id: 'garage', origin: 'http://127.0.0.1:1' }))
+    const primary = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:2', primary: true, publishes: ['theme'] }))
+    act(() => primary.publish('theme', theme))
+    await flush()
+    const root = document.documentElement
+    expect(root.dataset.theme).toBe('dark')
+    expect(root.dataset.look).toBe('windows')
+    expect(root.style.getPropertyValue('--desk-accent')).toBe('#ff8800')
+  })
+
+  it('lets an app keep its own colours, but always takes light or dark and the look', async () => {
+    const host = createMemoryHost()
+    const primary = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:2', primary: true, publishes: ['theme'] }))
+    primary.publish('theme', theme)
+    const mine = vi.fn((t: DeskTheme) => {
+      // An app that keeps its own accent, and even tries to stay light.
+      document.documentElement.dataset.theme = 'light'
+      document.documentElement.style.setProperty('--desk-ground', t.tokens['--desk-ground'] ?? '')
+    })
+    render(
+      <DeskShell host={host.connect({ id: 'studio', origin: 'http://127.0.0.1:1' })} onTheme={mine}>
+        <p>studio</p>
+      </DeskShell>,
+    )
+    await flush()
+    const root = document.documentElement
+    expect(mine).toHaveBeenCalledWith(theme)
+    expect(root.dataset.theme).toBe('dark')
+    expect(root.dataset.look).toBe('windows')
+    expect(root.style.getPropertyValue('--desk-accent')).toBe('')
+    expect(root.style.getPropertyValue('--desk-ground')).toBe('#101010')
+  })
+
+  it('publishes the theme with usePublishTheme, again when it changes', async () => {
+    const host = createMemoryHost()
+    let setLook: (look: DeskTheme['look']) => void = () => {}
+    function Primary() {
+      const [look, set] = useState<DeskTheme['look']>('mac')
+      setLook = set
+      usePublishTheme({ ...theme, look })
+      return <p>{useHost() ? 'hosted' : 'alone'}</p>
+    }
+    render(
+      <DeskShell host={host.connect({ id: 'main', origin: 'http://127.0.0.1:2', primary: true, publishes: ['theme'] })}>
+        <Primary />
+      </DeskShell>,
+    )
+    await flush()
+    expect(screen.getByText('hosted')).toBeTruthy()
+    expect(host.router.kept('main', 'theme')).toMatchObject({ look: 'mac' })
+    act(() => setLook('gnome'))
+    await flush()
+    expect(host.router.kept('main', 'theme')).toMatchObject({ look: 'gnome' })
+  })
+
+  it("sends its Settings sections and About to the host, and draws no gear or About item of its own", async () => {
+    const host = createMemoryHost()
+    const desk = createDesk()
+    const app: DeskApp = {
+      name: 'Garage',
+      version: '1.2.0',
+      links: [{ label: 'Source', url: 'https://example.com/garage' }],
+      note: 'This build reports what it can see from a browser.',
+      facts: () => [
+        {
+          title: 'Runtime',
+          facts: [
+            { name: 'Engine', value: 'v8', note: <i>fast</i>, link: { label: 'Why it matters', url: 'https://example.com/engines' } },
+            { name: 'Home', value: '/home/someone', copy: false },
+          ],
+        },
+      ],
+      settings: {
+        appearance: true,
+        sections: [{ id: 'sync', title: 'Sync', group: 'Data', badge: 2, content: <p>sync controls</p> }],
+      },
+    }
+    render(
+      <DeskShell desk={desk} app={app} host={host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
+        <MenuBar menus={[{ id: 'app', label: 'Garage', emphasis: true, items: [menuAction('Export', () => {})] }]} />
+        <Dock entries={[dockItem({ id: 'rides', label: 'Rides', icon: <svg /> }), dockSettings()]} />
+      </DeskShell>,
+    )
+    await flush()
+    const chrome = host.chrome('garage')
+    // The host's frame owns About and Settings: none of the app's own reach its menus or dock.
+    expect(chrome?.menus[0]?.items.map(i => i.label)).toEqual(['Export'])
+    expect(chrome?.dock.map(e => e.id)).toEqual(['rides'])
+    // Appearance is the host's to choose, so only the app's own sections are listed.
+    expect(chrome?.settings).toEqual([{ id: 'sync', title: 'Sync', group: 'Data', badge: '2' }])
+    expect(chrome?.about).toEqual({
+      name: 'Garage',
+      version: '1.2.0',
+      links: [{ label: 'Source', url: 'https://example.com/garage' }],
+      note: 'This build reports what it can see from a browser.',
+      // A fact's note is React and stays behind; its link crosses.
+      facts: [
+        {
+          title: 'Runtime',
+          facts: [
+            { name: 'Engine', value: 'v8', link: { label: 'Why it matters', url: 'https://example.com/engines' } },
+            { name: 'Home', value: '/home/someone', copy: false },
+          ],
+        },
+      ],
+    })
+
+    act(() => host.command('garage', 'settings', 'sync'))
+    expect(focusedId(desk.getState())).toBe(SETTINGS_WINDOW)
+    expect(desk.getState().routes?.[SETTINGS_WINDOW]).toBe('sync')
+  })
+
+  it("leaves ⌘, to the host's frame, so it is bound once, and opens Settings when the host sends it", async () => {
+    const host = createMemoryHost()
+    const desk = createDesk()
+    const app: DeskApp = { name: 'Garage', settings: { sections: [{ id: 'sync', title: 'Sync', content: <p>sync</p> }] } }
+    render(
+      <DeskShell desk={desk} app={app} host={host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
+        <MenuBar menus={[{ id: 'app', label: 'Garage', emphasis: true, items: [menuAction('Export', () => {})] }]} />
+      </DeskShell>,
+    )
+    await flush()
+    // No Settings… of the app's own to show it: the host's frame has the one item.
+    expect(host.chrome('garage')?.menus.flatMap(m => m.items).some(i => i.shortcut === 'mod+comma')).toBe(false)
+    // The host owns ⌘, as it owns every `mod` shortcut, so Desk steps aside and the page binds nothing.
+    fireEvent.keyDown(document.body, { key: ',', ctrlKey: true })
+    expect(focusedId(desk.getState())).toBeNull()
+    // The host's Settings… sends the app its Settings, once.
+    act(() => host.command('garage', 'settings', ''))
+    expect(desk.getState().windows.map(w => w.id)).toEqual([SETTINGS_WINDOW])
+  })
+
+  it('lets the primary keep its own Appearance, declared with themeFromHost: false', async () => {
+    const host = createMemoryHost()
+    const app: DeskApp = { name: 'Main', themeFromHost: false, settings: { appearance: true } }
+    render(
+      <DeskShell app={app} host={host.connect({ id: 'main', origin: 'http://127.0.0.1:2', primary: true, publishes: ['theme'] })}>
+        <p>main</p>
+      </DeskShell>,
+    )
+    await flush()
+    expect(host.chrome('main')?.settings).toEqual([{ id: 'appearance', title: 'Appearance' }])
+  })
+})
+
+
+describe('hostSettings', () => {
+  it("lists an app whose Settings is its own window as one entry, which opens it", async () => {
+    const host = createMemoryHost()
+    const open = vi.fn()
+    render(
+      <DeskShell app={{ name: 'Own', settings: { open } }} host={host.connect({ id: 'own', origin: 'http://127.0.0.1:3' })}>
+        <p>own</p>
+      </DeskShell>,
+    )
+    await flush()
+    expect(host.chrome('own')?.settings).toEqual([{ id: '', title: 'Settings' }])
+    act(() => host.command('own', 'settings', ''))
+    expect(open).toHaveBeenCalledWith(undefined)
+  })
+})
+
+describe('hostAbout', () => {
+  it('tells nothing to report ([]) from facts still being read (null), and leaves out a note drawn with React', () => {
+    expect(hostAbout({ name: 'Plain' }, []).facts).toEqual([])
+    expect(hostAbout({ name: 'Reading' }, null).facts).toBeNull()
+    expect(hostAbout({ name: 'Drawn', note: <b>bold</b> }, [])).toEqual({ name: 'Drawn', links: [], facts: [] })
+  })
+
+  it('sends [] for an app that declares no facts at all', async () => {
+    const host = createMemoryHost()
+    render(
+      <DeskShell app={{ name: 'Plain' }} host={host.connect({ id: 'plain', origin: 'http://127.0.0.1:4' })}>
+        <p>plain</p>
+      </DeskShell>,
+    )
+    await flush()
+    expect(host.chrome('plain')?.about).toEqual({ name: 'Plain', links: [], facts: [] })
+  })
+})

@@ -13,6 +13,7 @@ import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
 import { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.js'
 import type { Widget } from './widgets.js'
 import type { HostMenu, MenuHost } from './hostMenu.js'
+import { useHosted, useHostMenu } from './hosted.js'
 
 /*
  * A menu bar in the AppKit manner. Menus never take keyboard focus from the
@@ -195,11 +196,20 @@ const ownedBy = (host: MenuHost) => (shortcut: string) => (host.ownsShortcut ? h
 export function MenuBar(given: MenuBarProps) {
   const desk = useDesk()
   const app = useDeskApp()
+  const hosted = useHosted()
+  const hostMenu = useHostMenu()
   // About and Settings at the top of the app menu, before either bar sees the menus: drawn or in a host's
-  // menu bar, they are there once. The item shows ⌘,; Desk binds it on the command, or the host owns it.
-  const menus = useMemo(() => placeAppMenuItems(given.menus, app, () => openPanel(desk, ABOUT_WINDOW)), [given.menus, app, desk])
-  const props = app ? { ...given, menus } : given
-  return props.host ? <HostedMenuBar {...props} host={props.host} /> : <DrawnMenuBar {...props} />
+  // menu bar, they are there once. The item shows ⌘,; Desk binds it on the command, or the host owns it. In
+  // hosted mode they are the host's, which has one About and one Settings for every app it runs.
+  const menus = useMemo(
+    () => (hosted ? given.menus : placeAppMenuItems(given.menus, app, () => openPanel(desk, ABOUT_WINDOW))),
+    [given.menus, app, desk, hosted],
+  )
+  const props = app && !hosted ? { ...given, menus } : given
+  // In hosted mode the host's menu bar is the default `host`: one given here still wins.
+  const host = props.host ?? hostMenu
+  if (host) return <HostedMenuBar {...props} host={host} />
+  return hosted ? null : <DrawnMenuBar {...props} />
 }
 
 /**

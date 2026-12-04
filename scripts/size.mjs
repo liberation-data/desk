@@ -127,7 +127,15 @@ import { join } from 'node:path'
  * React because a server-rendered layout puts the script in its page. 16 stood at 0.4 spare, so this is the
  * commit that was going to be red whatever it carried.
  */
-const BUDGETS = { core: 17, react: 88, css: 24, fx: 5 }
+/*
+ * Raised core 17 → 21 and react 88 → 92 for hosted mode (3.2 KiB core, 3.4 react): an app whose menu
+ * bar and dock a host draws for several apps at once. Core has the protocol, the app's client and
+ * the theme it wears; react has the dock as data and the provider connecting. Both stood within a
+ * KiB of their budgets, so neither fitted whatever was trimmed. The host's own half — routing
+ * broadcasts and checking themes — is an entry of its own, `host`, so no app loads it: 5 for its
+ * 4.1, for the reason the fx note gives.
+ */
+const BUDGETS = { core: 21, react: 92, css: 24, fx: 5, host: 5 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -143,6 +151,7 @@ const measured = {
   core: sizeOf(js.filter(path => path.includes('/core/'))),
   react: sizeOf(js.filter(path => path.includes('/react/'))),
   fx: sizeOf(js.filter(path => path.includes('/fx/'))),
+  host: sizeOf(js.filter(path => path.includes('/host/'))),
   css: sizeOf(['dist/desk.css']),
 }
 

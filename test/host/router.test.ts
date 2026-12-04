@@ -1,0 +1,149 @@
+import { describe, expect, it, vi } from 'vitest'
+import { connectHost, DESK_PROTOCOL } from '../../src/core/index.js'
+import { createMemoryHost } from '../../src/host/index.js'
+import type { Broadcast } from '../../src/core/index.js'
+
+const theme = { mode: 'dark', look: 'mac', tokens: { '--desk-accent': '#ff8800' } }
+
+/** A host with a primary that may publish the theme and notes, a second app that may publish notes, and a third that may publish nothing. */
+function setUp() {
+  const host = createMemoryHost()
+  const main = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme', 'note.*'] }))
+  const other = connectHost(host.connect({ id: 'other', origin: 'http://127.0.0.1:4001', publishes: ['note.*'] }))
+  const quiet = connectHost(host.connect({ id: 'quiet', origin: 'http://127.0.0.1:4002' }))
+  return { host, main, other, quiet }
+}
+
+const heard = () => {
+  const list: Broadcast[] = []
+  return { list, handler: (b: Broadcast) => list.push(b) }
+}
+
+describe('broadcasts through a host', () => {
+  it("stamps the sender the host knows, whatever the app's message says", () => {
+    const { host, other, quiet } = setUp()
+    const ears = heard()
+    quiet.subscribe('other', 'note.*', ears.handler)
+    const fromLiar = heard()
+    quiet.subscribe('liar', 'note.*', fromLiar.handler)
+    // A sender written into the message is not part of the protocol, and is never what is passed on.
+    host.connect({ id: 'liar', origin: 'http://127.0.0.1:4003', publishes: ['note.*'] }).send({
+      desk: DESK_PROTOCOL,
+      kind: 'publish',
+      topic: 'note.added',
+      payload: 'x',
+      from: { id: 'other' },
+    } as never)
+    other.publish('note.added', 'real')
+    expect(fromLiar.list).toEqual([{ from: { id: 'liar' }, topic: 'note.added', payload: 'x' }])
+    expect(ears.list).toEqual([{ from: { id: 'other' }, topic: 'note.added', payload: 'real' }])
+  })
+
+  it('passes on only granted topics', () => {
+    const { host, other, quiet } = setUp()
+    const ears = heard()
+    other.subscribe('quiet', '*', ears.handler)
+    quiet.publish('note.added', 'not mine to say')
+    expect(ears.list).toEqual([])
+    expect(host.log.at(-1)?.refusal).toBe('not granted')
+  })
+
+  it('takes the theme only from the primary, and only once checked', () => {
+    const { host, main, quiet } = setUp()
+    const ears = heard()
+    quiet.subscribe('primary', 'theme', ears.handler)
+    main.publish('theme', { ...theme, tokens: { '--desk-ground': 'url(https://elsewhere.example/t.png)' } })
+    expect(host.log.at(-1)?.refusal).toBe('refused by check')
+    // Even granted, an app that is not the primary cannot set everyone's look.
+    host.connect({ id: 'pretender', origin: 'http://127.0.0.1:4004', publishes: ['theme'] }).send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'theme', payload: theme })
+    expect(host.log.at(-1)?.refusal).toBe('not the primary')
+    main.publish('theme', theme)
+    expect(ears.list).toEqual([{ from: { id: 'main', role: 'primary' }, topic: 'theme', payload: theme }])
+  })
+
+  it('keeps the last broadcast per publisher and topic, and replays it to a late subscriber', () => {
+    const { main, other, quiet } = setUp()
+    main.publish('note.added', 'from main')
+    other.publish('note.added', 'from other, first')
+    other.publish('note.added', 'from other, last')
+    const fromMain = heard()
+    const fromOther = heard()
+    quiet.subscribe('main', 'note.added', fromMain.handler)
+    quiet.subscribe('other', 'note.added', fromOther.handler)
+    // Two publishers on one topic do not overwrite each other.
+    expect(fromMain.list.map(b => b.payload)).toEqual(['from main'])
+    expect(fromOther.list.map(b => b.payload)).toEqual(['from other, last'])
+  })
+
+  it("follows the primary role, and gives a second handler what the first heard", () => {
+    const { main, quiet } = setUp()
+    main.publish('theme', theme)
+    const first = heard()
+    const second = heard()
+    quiet.subscribe('primary', 'theme', first.handler)
+    quiet.subscribe('primary', 'theme', second.handler)
+    expect(first.list).toHaveLength(1)
+    expect(second.list).toHaveLength(1)
+  })
+
+  it('forgets what an app published when it goes, except its theme', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    main.publish('note.added', 'gone with it')
+    host.router.unregister('main')
+    expect(host.router.kept('main', 'note.added')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list.map(b => b.topic)).toEqual(['theme'])
+  })
+
+  it('stops delivering after unsubscribe, and refuses payloads that are too large', () => {
+    const host = createMemoryHost({ maxPayload: 100 })
+    const a = connectHost(host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
+    const b = connectHost(host.connect({ id: 'b', origin: 'http://127.0.0.1:2' }))
+    const ears = heard()
+    const stop = b.subscribe('a', 'x', ears.handler)
+    a.publish('x', 'y'.repeat(200))
+    expect(host.log.at(-1)?.refusal).toBe('too large')
+    a.publish('x', 1)
+    stop()
+    a.publish('x', 2)
+    expect(ears.list.map(e => e.payload)).toEqual([1])
+  })
+
+  it('refuses a second primary, a malformed message and an app it does not know', () => {
+    const host = createMemoryHost()
+    host.connect({ id: 'one', origin: 'http://127.0.0.1:1', primary: true })
+    expect(() => host.connect({ id: 'two', origin: 'http://127.0.0.1:2', primary: true })).toThrow(/already the primary/)
+    expect(host.router.receive('one', { desk: 2, kind: 'publish', topic: 'x' })).toBe('malformed')
+    expect(host.router.receive('nobody', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: 1 })).toBe('unknown app')
+  })
+})
+
+describe('the chrome', () => {
+  it('goes to the host as one message per task, and is taken away on close', async () => {
+    const host = createMemoryHost()
+    const bridge = host.connect({ id: 'app', origin: 'http://127.0.0.1:1' })
+    const send = vi.spyOn(bridge, 'send')
+    const app = connectHost(bridge)
+    app.setChrome({ menus: [{ id: 'm', label: 'App', items: [] }] })
+    app.setChrome({ dock: [{ type: 'separator', id: 's' }] })
+    await Promise.resolve()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(host.chrome('app')).toEqual({ menus: [{ id: 'm', label: 'App', items: [] }], dock: [{ type: 'separator', id: 's' }], settings: [], about: null })
+    app.close()
+    expect(host.chrome('app')).toEqual({ menus: [], dock: [], settings: [], about: null })
+  })
+
+  it("delivers the host's commands to the app's listeners", () => {
+    const host = createMemoryHost()
+    const app = connectHost(host.connect({ id: 'app', origin: 'http://127.0.0.1:1' }))
+    const menu = vi.fn()
+    const dock = vi.fn()
+    app.onCommand('menu', menu)
+    app.onCommand('dock', dock)
+    host.command('app', 'dock', 'notes')
+    expect(dock).toHaveBeenCalledWith('notes')
+    expect(menu).not.toHaveBeenCalled()
+  })
+})

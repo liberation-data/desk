@@ -849,6 +849,50 @@ const host: MenuHost = {
 <MenuBar menus={menus} status={status} host={window.inShell ? host : undefined} />
 ```
 
+### Hosted mode
+
+A host — a native shell, or a web page that frames several apps — can run more than one Desk app side by
+side and draw one menu bar and one dock above all of them, so that moving between apps changes only what
+fills the desktop. Each app is hosted when the page has a `globalThis.deskHost` (a `DeskHostBridge`, which
+the host provides: an Electron preload, or `postMessage` between frames), or when `DeskProvider` or
+`DeskShell` is given one as `host`. Nothing else in the app changes:
+
+- `MenuBar` and `Dock` draw nothing, and send their contents to the host as data (`DeskChrome`). The host
+  sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
+  bar: the host gives those with `mod` a key, as a native menu's key equivalents work whichever app has
+  focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the
+  host to draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
+- The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
+  About item. It sends what its `app` declares instead: its Settings sections by id, title, group and
+  badge (their controls stay in the app, which opens its own Settings at a section when the host asks),
+  and its name, version, links, note (when it is text) and facts, each fact's link and `copy: false` kept. Appearance offers no scheme, look or
+  theme of the app's own: the host chooses those. ⌘, is the host's too: Desk steps aside for it, as it
+  does for any host's menu bar, so it is bound once. The primary, whose theme it is, declares
+  `themeFromHost: false`, keeps its Appearance, and wears no theme but its own.
+- Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`,
+  and `subscribe(publisher, topic, handler)` for another app's broadcasts, by its id or by `'primary'`.
+  The host stamps who each broadcast came from and passes on only topics that app was granted. It keeps
+  the last broadcast of each publisher on each topic, so an app that starts late hears it at once.
+- One app, the primary, sets the look every app wears: it publishes a `DeskTheme` (`mode`, `look`,
+  `tokens`, `fonts`, `wallpaper`) with `usePublishTheme(theme)`, and every app wears it through
+  `applyTheme`. An app that keeps some looks of its own passes `onTheme`; light or dark and the look
+  apply whatever it does, since one desktop light and the next dark would look broken side by side.
+
+```tsx
+<DeskShell onTheme={theme => keepMyAccent(theme)}>   {/* hosted when the page has a deskHost */}
+  <MenuBar menus={menus} />
+  <Dock entries={[dockItem({ id: 'notes', label: 'Notes', icon: <NotesIcon />, image: '/notes.png' })]} />
+  <Desktop … />
+</DeskShell>
+```
+
+The host's half is `@liberation-data/desk/host`, which no app loads. `createBroadcastRouter` holds the
+rules above: a host registers each app (`id`, `origin`, `primary`, `publishes`) and hands it every message
+the app sends, identified by the transport, never by the message. A theme is checked before it is passed
+on (`checkTheme`): tokens must be plain values (colours, lengths, font names, gradients) with nothing that
+loads, such as `url(…)`, and fonts and image wallpaper must come from the primary's own origin or be
+`data:` URIs. `createMemoryHost` is a whole host in one page, for tests.
+
 
 ### Context menus
 
