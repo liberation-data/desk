@@ -382,7 +382,8 @@ useHosted(): boolean; useHostBroadcast(publisher, topic, handler); usePublishThe
 interface DeskTheme { mode: 'light'|'dark'; look: Look; tokens: Record<`--${string}`, string>; fonts?: { family; src; weight?; style? }[]; wallpaper?: string }
 <DeskShell onTheme={theme => …}>  // keep some looks of your own; mode and look always apply. Default: applyTheme(theme)
 hostDockModel(entries, state): { model: HostDockEntry[]; run: Map<id, DockItem> }  // the dock as data, as HostedDock sends it
-// '@liberation-data/desk/host' (the host's half): createBroadcastRouter({ deliver, chrome?, check?, maxPayload? }), checkTheme(theme, origin), createMemoryHost()
+// '@liberation-data/desk/host' (the host's half): createBroadcastRouter({ deliver, chrome?, check?, maxPayload? }), checkTheme(theme, origin), checkChrome(chrome, origin), createMemoryHost()
+// The router checks chrome before chrome() sees it: bounded text and lists, links http(s) or the app's origin, dock images from the app's origin or data: raster (no SVG). Open About links in the system browser, rel="noopener noreferrer".
 interface Menu { id: string; label: string; title?: ReactNode; emphasis?: boolean; items: MenuItem[] | (() => MenuItem[]) }
 // emphasis: the app's own menu, its name in bold, conventionally first
 menuCommand(label, command, { shortcut?, checked?, detail?, args? })

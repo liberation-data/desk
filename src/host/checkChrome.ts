@@ -1,0 +1,203 @@
+import type { DeskChrome, HostAbout, HostAboutFact, HostDockEntry, HostDockItem, HostMenu, HostMenuItem, HostSettingsSection } from '../core/hosted.js'
+import { fromOriginOrData, IMAGE_DATA, onOrigin } from './checkTheme.js'
+
+/*
+ * CHECKING CHROME BEFORE THE HOST DRAWS IT.
+ *
+ * An app's menus, dock, Settings sections and About are drawn in the host's own frame, so they are
+ * input the host must not trust. A link there could run script in that frame (`javascript:`), an image
+ * could make it fetch from anywhere, and a label could be a megabyte or a list a million long. So the
+ * host checks the chrome first and draws only a copy built from what passed, as it does a theme. The
+ * shape is the type's own: a stack holds items and nothing deeper, so no nesting goes further.
+ */
+
+/** Chrome fit to draw, as a fresh copy, or why it is not. */
+export type ChromeCheck = { readonly ok: true; readonly chrome: DeskChrome } | { readonly ok: false; readonly reason: string }
+
+/** The most the whole chrome may take as JSON: room for a dock of a few dozen `data:` icons. */
+const MAX_CHROME = 2 * 1024 * 1024
+const MAX_TEXT = 1000
+const MAX_URL = 2048
+/** One `data:` icon. */
+const MAX_IMAGE = 256 * 1024
+const MAX_MENUS = 50
+const MAX_ROWS = 500
+const MAX_SECTIONS = 200
+const MAX_LINKS = 50
+
+/** Thrown inside the check, caught at its top: the reason the chrome is refused. */
+class Refused extends Error {}
+const refuse = (reason: string): never => {
+  throw new Refused(reason)
+}
+
+type Fields = Record<string, unknown>
+
+const record = (value: unknown, what: string): Fields =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : refuse(`${what} is not an object`)
+
+const list = (value: unknown, max: number, what: string): unknown[] =>
+  Array.isArray(value) && value.length <= max ? value : refuse(`${what} must be a list of at most ${max}`)
+
+/** Text a host draws: a string, not too long, with no control or direction-overriding characters. */
+const text = (value: unknown, what: string): string =>
+  // eslint-disable-next-line no-control-regex
+  typeof value === 'string' && value.length <= MAX_TEXT && !/[\u0000-\u0008\u000b-\u001f\u007f‪-‮⁦-⁩]/.test(value)
+    ? value
+    : refuse(`${what} is not plain text`)
+
+/** The field when present, checked by `check`; nothing when absent. */
+const optional = <T,>(fields: Fields, key: string, check: (value: unknown, what: string) => T): { [k: string]: T } =>
+  fields[key] === undefined ? {} : { [key]: check(fields[key], key) }
+
+const flag = (value: unknown, what: string): boolean => (typeof value === 'boolean' ? value : refuse(`${what} is not true or false`))
+
+/**
+ * A link a host may open, in the system browser: http(s) anywhere, or the app's own origin. Resolved,
+ * so a relative one points at the app and not at the host.
+ */
+const link = (value: unknown, what: string, origin: string): string => {
+  if (typeof value !== 'string' || value.length > MAX_URL) return refuse(`${what} is not a link`)
+  try {
+    const url = new URL(value, origin)
+    if (url.protocol === 'http:' || url.protocol === 'https:' || onOrigin(url, origin)) return url.href
+  } catch {
+    // Refused below.
+  }
+  return refuse(`${what} is not an http(s) link`)
+}
+
+/** An image the host may load: from the app's origin, or a `data:` raster image. Never SVG, which can carry script. */
+const image = (value: unknown, what: string, origin: string): string =>
+  (typeof value === 'string' && value.length <= MAX_IMAGE && fromOriginOrData(value, origin, IMAGE_DATA)) || refuse(`${what} is not an image from the app`)
+
+const menuItem = (value: unknown): HostMenuItem => {
+  const item = record(value, 'a menu item')
+  if (item.type !== 'item' && item.type !== 'separator' && item.type !== 'header') return refuse('a menu item has no type')
+  return {
+    type: item.type,
+    ...optional(item, 'id', text),
+    ...optional(item, 'label', text),
+    ...optional(item, 'detail', text),
+    ...optional(item, 'shortcut', text),
+    ...optional(item, 'showOnly', flag),
+    ...optional(item, 'enabled', flag),
+    ...optional(item, 'checked', flag),
+  }
+}
+
+const menu = (value: unknown): HostMenu => {
+  const m = record(value, 'a menu')
+  return {
+    id: text(m.id, 'a menu id'),
+    label: text(m.label, 'a menu label'),
+    ...optional(m, 'primary', flag),
+    ...optional(m, 'status', flag),
+    items: list(m.items, MAX_ROWS, 'a menu').map(menuItem),
+  }
+}
+
+const dockItem = (value: unknown, origin: string): HostDockItem => {
+  const item = record(value, 'a dock item')
+  if (item.type !== 'item') return refuse('a dock item has no type')
+  return {
+    type: 'item',
+    id: text(item.id, 'a dock id'),
+    label: text(item.label, 'a dock label'),
+    ...optional(item, 'description', text),
+    ...optional(item, 'image', (v, what) => image(v, what, origin)),
+    ...optional(item, 'badge', text),
+    ...optional(item, 'disabled', flag),
+    running: flag(item.running, 'running'),
+    focused: flag(item.focused, 'focused'),
+    minimized: flag(item.minimized, 'minimized'),
+  }
+}
+
+const dockEntry = (value: unknown, origin: string): HostDockEntry => {
+  const entry = record(value, 'a dock entry')
+  if (entry.type === 'separator') return { type: 'separator', id: text(entry.id, 'a dock id') }
+  if (entry.type !== 'stack') return dockItem(entry, origin)
+  return {
+    type: 'stack',
+    id: text(entry.id, 'a dock id'),
+    label: text(entry.label, 'a dock label'),
+    ...optional(entry, 'image', (v, what) => image(v, what, origin)),
+    items: list(entry.items, MAX_ROWS, 'a stack').map(item => dockItem(item, origin)),
+  }
+}
+
+const settingsSection = (value: unknown): HostSettingsSection => {
+  const section = record(value, 'a settings section')
+  return {
+    id: text(section.id, 'a section id'),
+    title: text(section.title, 'a section title'),
+    ...optional(section, 'group', text),
+    ...optional(section, 'badge', text),
+  }
+}
+
+const labelledLink = (value: unknown, origin: string) => {
+  const l = record(value, 'a link')
+  return { label: text(l.label, 'a link label'), url: link(l.url, 'a link', origin) }
+}
+
+const fact = (value: unknown, origin: string): HostAboutFact => {
+  const f = record(value, 'a fact')
+  if (f.copy !== undefined && f.copy !== false) return refuse('a fact has a bad copy')
+  return {
+    name: text(f.name, 'a fact name'),
+    value: text(f.value, 'a fact value'),
+    ...(f.link === undefined ? {} : { link: labelledLink(f.link, origin) }),
+    ...(f.copy === false ? { copy: false as const } : {}),
+  }
+}
+
+const about = (value: unknown, origin: string): HostAbout | null => {
+  if (value === null) return null
+  const a = record(value, 'about')
+  return {
+    name: text(a.name, 'the name'),
+    ...optional(a, 'version', text),
+    links: list(a.links, MAX_LINKS, 'links').map(l => labelledLink(l, origin)),
+    ...optional(a, 'note', text),
+    facts:
+      a.facts === null
+        ? null
+        : list(a.facts, MAX_SECTIONS, 'facts').map(s => {
+            const section = record(s, 'a section of facts')
+            return { ...optional(section, 'title', text), facts: list(section.facts, MAX_ROWS, 'a section of facts').map(f => fact(f, origin)) }
+          }),
+  }
+}
+
+/**
+ * Checks the chrome an app at `origin` sent before the host draws it, and returns a copy with only the
+ * fields a `DeskChrome` has. Text must be strings of bounded length, lists bounded too, links http(s)
+ * or the app's own, and images from `origin` or `data:` PNG, JPEG, WebP, AVIF or GIF. Relative links
+ * and images come back resolved against `origin`, since the host's frame is elsewhere.
+ */
+export function checkChrome(value: unknown, origin: string): ChromeCheck {
+  let size: number
+  try {
+    size = JSON.stringify(value ?? null).length
+  } catch {
+    return { ok: false, reason: 'not data' }
+  }
+  if (size > MAX_CHROME) return { ok: false, reason: 'too large' }
+  try {
+    const chrome = record(value, 'chrome')
+    return {
+      ok: true,
+      chrome: {
+        menus: list(chrome.menus, MAX_MENUS, 'menus').map(menu),
+        dock: list(chrome.dock, MAX_ROWS, 'the dock').map(entry => dockEntry(entry, origin)),
+        settings: list(chrome.settings, MAX_SECTIONS, 'settings').map(settingsSection),
+        about: about(chrome.about, origin),
+      },
+    }
+  } catch (error) {
+    if (error instanceof Refused) return { ok: false, reason: error.message }
+    throw error
+  }
+}

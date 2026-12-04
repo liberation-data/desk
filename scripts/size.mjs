@@ -135,7 +135,13 @@ import { join } from 'node:path'
  * broadcasts and checking themes — is an entry of its own, `host`, so no app loads it: 5 for its
  * 4.1, for the reason the fx note gives.
  */
-const BUDGETS = { core: 21, react: 92, css: 24, fx: 5, host: 5 }
+/*
+ * Raised host 5 → 8 for checking chrome (2.8 KiB): the menus, dock, Settings and About an app sends are
+ * drawn in the host's own frame, so every field is checked as a theme is, links and images included.
+ * It is host-only, so no app loads a byte of it; 7 would have left the few tenths the notes above call
+ * red on the next commit.
+ */
+const BUDGETS = { core: 21, react: 92, css: 24, fx: 5, host: 8 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

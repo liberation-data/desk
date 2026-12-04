@@ -891,8 +891,12 @@ rules above: a host registers each app (`id`, `origin`, `primary`, `publishes`) 
 the app sends, identified by the transport, never by the message. A theme is checked before it is passed
 on (`checkTheme`): tokens must be plain values (colours, lengths, font names, gradients) with nothing that
 loads, such as `url(…)`, and fonts and image wallpaper must come from the primary's own origin or be
-`data:` URIs. Payloads over 64 KiB (`maxPayload`) are refused, and `check` lets a host vet the topics it
-knows. `createMemoryHost` is a whole host in one page, for tests. A page without React connects with
+`data:` URIs. An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame:
+text and lists are bounded, links must be http(s) or on the app's origin, and dock images must be on the
+app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved against
+the app, and chrome that fails is not drawn. A host opens About links in the system browser, or in a new
+window with `rel="noopener noreferrer"`, never in its own frame. Payloads over 64 KiB (`maxPayload`) are
+refused, and `check` lets a host vet the topics it knows. `createMemoryHost` is a whole host in one page, for tests. A page without React connects with
 `connectHost(bridge)`, from the core entry.
 
 

@@ -120,7 +120,11 @@ export interface HostAboutSection {
   readonly facts: readonly HostAboutFact[]
 }
 
-/** What the app says about itself, for its section of the host's one About. */
+/**
+ * What the app says about itself, for its section of the host's one About. Its links, and its facts',
+ * are http(s) or on the app's origin (`checkChrome`); a host opens them in the system browser, or in a
+ * new window with `rel="noopener noreferrer"`, never in its own frame.
+ */
 export interface HostAbout {
   readonly name: string
   readonly version?: string

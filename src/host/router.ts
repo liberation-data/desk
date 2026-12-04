@@ -1,6 +1,7 @@
 import { topicMatches } from '../core/events.js'
 import { DESK_PROTOCOL, isAppToHost, THEME_TOPIC } from '../core/hosted.js'
 import type { BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostToApp, Publisher } from '../core/hosted.js'
+import { checkChrome } from './checkChrome.js'
 import { checkTheme } from './checkTheme.js'
 
 /*
@@ -17,7 +18,7 @@ import { checkTheme } from './checkTheme.js'
 export interface HostedApp {
   /** Stable across runs. */
   readonly id: string
-  /** Where the app is served: its theme's fonts and images must come from here. */
+  /** Where the app is served: its theme's fonts and images, and its dock's images, must come from here. */
   readonly origin: string
   /** The app whose theme every app wears. At most one. */
   readonly primary?: boolean
@@ -29,7 +30,10 @@ export interface HostedApp {
 export interface BroadcastRouterOptions {
   /** Sends a message to an app, through the host's transport. */
   readonly deliver: (appId: string, message: HostToApp) => void
-  /** An app's menus and dock changed: the host draws them. */
+  /**
+   * An app's menus and dock changed: the host draws them. Checked first (`checkChrome`); chrome that
+   * fails is not passed on, and the app keeps what it last sent.
+   */
   readonly chrome?: (appId: string, chrome: DeskChrome) => void
   /**
    * Checks a broadcast's payload on topics the host knows: return the payload to pass on, or
@@ -154,9 +158,13 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       if (!app) return 'unknown app'
       if (!isAppToHost(message)) return 'malformed'
       switch (message.kind) {
-        case 'chrome':
-          options.chrome?.(appId, message.chrome)
+        case 'chrome': {
+          // Drawn in the host's own frame, so checked as a theme is, and only the checked copy drawn.
+          const checked = checkChrome(message.chrome, app.origin)
+          if (!checked.ok) return 'refused by check'
+          options.chrome?.(appId, checked.chrome)
           return null
+        }
         case 'publish':
           return publish(app, message.topic, message.payload)
         case 'subscribe': {

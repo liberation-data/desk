@@ -43,22 +43,31 @@ export function isPlainValue(value: string): boolean {
 }
 
 /**
- * `src` as a URL safe to put in CSS, when it is a `data:` URI of one of `kinds` or an http(s) URL on
- * `origin`; null otherwise. A URL comes back resolved and percent-encoded, so it holds no quote.
+ * Whether `url` is on `origin`: the same scheme and host. Compared by hand rather than by `URL.origin`,
+ * which is `'null'` for every scheme a browser does not know (an Electron app's `app://` among them,
+ * and `javascript:` too), so it would take any of them for any other. A URL with no host is on none.
  */
-function fromOriginOrData(src: string, origin: string, kinds: RegExp): string | null {
+export function onOrigin(url: URL, origin: string): boolean {
+  const own = new URL(origin)
+  return url.host !== '' && url.protocol === own.protocol && url.host === own.host
+}
+
+/**
+ * `src` as a URL safe to put in CSS, when it is a `data:` URI of one of `kinds` or a URL on `origin`;
+ * null otherwise. A URL comes back resolved and percent-encoded, so it holds no quote.
+ */
+export function fromOriginOrData(src: string, origin: string, kinds: RegExp): string | null {
   if (src.startsWith('data:')) return kinds.test(src.slice(5)) && !/["\\\s]/.test(src) ? src : null
   try {
     const url = new URL(src, origin)
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === new URL(origin).origin ? url.href : null
+    return onOrigin(url, origin) ? url.href : null
   } catch {
     return null
   }
 }
 
-
 const FONT_DATA = /^(font\/|application\/(font|x-font|octet-stream))/i
-const IMAGE_DATA = /^image\/(png|jpeg|webp|avif|gif)[;,]/i
+export const IMAGE_DATA = /^image\/(png|jpeg|webp|avif|gif)[;,]/i
 /** A font family as CSS names one: words, spaces and hyphens, nothing to quote or escape. */
 const FAMILY = /^[\w -]{1,80}$/
 

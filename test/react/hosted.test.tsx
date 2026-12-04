@@ -66,7 +66,7 @@ describe('hosted mode', () => {
     // As for any host's menu bar: an action's shortcut is the page's, so the host only shows it.
     expect(chrome?.menus[0]?.items[0]).toEqual({ type: 'item', id: 'app:0:Export', label: 'Export', shortcut: 'mod+e', showOnly: true, enabled: true })
     const [rides, more] = chrome?.dock ?? []
-    expect(rides).toEqual({ type: 'item', id: 'rides', label: 'Rides', image: '/rides.png', badge: '3', running: false, focused: false, minimized: false })
+    expect(rides).toEqual({ type: 'item', id: 'rides', label: 'Rides', image: 'http://127.0.0.1:1/rides.png', badge: '3', running: false, focused: false, minimized: false })
     expect((more as HostDockStack).items[0]?.badge).toBe('')
 
     act(() => desk.open('rides'))
