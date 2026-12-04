@@ -163,12 +163,20 @@ describe('Popover placement', () => {
   it('keeps where it was scrolled to: its own scrolling never places it again, and placing it again keeps the place', () => {
     render(<Long />)
     const dialog = placed(rect(0, 0, 1024, 768), 2000)
+    // As a browser does: measuring it with its limit let go puts it back at its top.
+    vi.spyOn(dialog, 'getBoundingClientRect').mockImplementation(() => {
+      dialog.scrollTop = 0
+      return rect(0, 0, 300, 2000)
+    })
     const top = dialog.style.top
+    // Its control has moved, so placing it now would show: its own scrolling must not.
+    vi.spyOn(screen.getByRole('button', { name: 'i' }), 'getBoundingClientRect').mockReturnValue(rect(20, 140, 18, 18))
     dialog.scrollTop = 500
     act(() => { dialog.dispatchEvent(new Event('scroll')) })
     expect(dialog.scrollTop).toBe(500)
     expect(dialog.style.top).toBe(top)
     act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(dialog.style.top).toBe(`${140 + 18 + 6}px`)
     expect(dialog.scrollTop).toBe(500)
   })
 
@@ -224,6 +232,14 @@ describe('Popover placement', () => {
     expect(document.activeElement).toBe(dialog)
     await user.tab({ shift: true })
     expect(document.activeElement).toBe(dialog)
+  })
+
+  it('leaves Tab alone once focus has been moved out of a popover that holds nothing to tab to', async () => {
+    const user = userEvent.setup()
+    render(<><button type="button">Before</button><Long lines={3} /><button type="button">After</button></>)
+    act(() => screen.getByRole('button', { name: 'Before' }).focus())
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'i' }))
   })
 })
 
