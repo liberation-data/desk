@@ -62,6 +62,16 @@ describe('Popover', () => {
     await user.tab()
     expect(document.activeElement).toBe(field)
   })
+
+  it('keeps Shift+Tab inside when the popover itself has focus, as after a press on its text', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const dialog = screen.getByRole('dialog')
+    act(() => dialog.focus())
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Longer than' }))
+  })
 })
 
 describe('Popover placement', () => {
@@ -146,6 +156,43 @@ describe('Popover placement', () => {
     expect(dialog.style.top).toBe(top)
     act(() => { window.dispatchEvent(new Event('resize')) })
     expect(dialog.scrollTop).toBe(500)
+  })
+
+  it('follows its control when what is under it scrolls', () => {
+    render(<Long />)
+    const dialog = placed(rect(0, 0, 1024, 768), 200)
+    const trigger = screen.getByRole('button', { name: 'i' })
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(rect(20, 140, 18, 18))
+    act(() => { document.dispatchEvent(new Event('scroll')) })
+    expect(dialog.style.top).toBe(`${140 + 18 + 6}px`)
+  })
+
+  it('is placed again when what it shows changes size', () => {
+    const observed: { callback: () => void, target: Element | null }[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      readonly entry: { callback: () => void, target: Element | null }
+      constructor(callback: () => void) {
+        this.entry = { callback, target: null }
+        observed.push(this.entry)
+      }
+      observe(target: Element) { this.entry.target = target }
+      disconnect() {}
+    })
+    try {
+      render(<Long lines={2} />)
+      const dialog = placed(rect(0, 0, 1024, 768), 100)
+      const watcher = observed.find(o => o.target?.classList.contains('desk-popover-content'))
+      expect(watcher?.target?.parentElement).toBe(dialog)
+      // Grown past the room below: it flips above, where there is more.
+      const trigger = screen.getByRole('button', { name: 'i' })
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(rect(20, 600, 18, 18))
+      vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 300, 400))
+      act(() => watcher?.callback())
+      expect(dialog.dataset.side).toBe('above')
+      expect(dialog.style.top).toBe(`${600 - 6 - 400}px`)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('takes focus itself when it holds nothing to tab to, so its keys scroll it', () => {
