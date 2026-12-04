@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useMemo } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createDesk, focusedId } from '../../src/core/index.js'
+import type { Desk, HostMenu } from '../../src/core/index.js'
+import { AppFrame, Desktop, DeskShell, MenuBar, menuAction, menuCommand, useCommand, useWindowMenus } from '../../src/react/index.js'
+import type { Menu, MenuHost } from '../../src/react/index.js'
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+const APP_MENUS: Menu[] = [
+  { id: 'app', label: 'Garage', emphasis: true, items: [menuCommand('Export', 'garage.export', { shortcut: 'mod+e' })] },
+  { id: 'window', label: 'Window', items: [] },
+  { id: 'help', label: 'Help', items: [] },
+]
+
+/** A window that adds a Ride menu of its own while it is in front. */
+function RidesWindow({ onNext, onExport }: { readonly onNext: () => void; readonly onExport: () => void }) {
+  useCommand('rides.next', onNext)
+  useCommand('rides.export', onExport)
+  const menus = useMemo<Menu[]>(
+    () => [
+      {
+        id: 'ride',
+        label: 'Ride',
+        items: [
+          menuCommand('Next ride', 'rides.next', { shortcut: 'mod+j' }),
+          // The app already has mod+e: the window's item keeps its label and loses the key.
+          menuCommand('Export ride', 'rides.export', { shortcut: 'mod+e' }),
+        ],
+      },
+    ],
+    [],
+  )
+  useWindowMenus(menus)
+  return <p>rides</p>
+}
+
+function mount({ host, cardProps = {} }: { host?: MenuHost; cardProps?: Partial<Parameters<typeof AppFrame>[0]> } = {}) {
+  const desk = createDesk()
+  const onNext = vi.fn()
+  const onExport = vi.fn()
+  const onAppExport = vi.fn()
+  function App() {
+    useCommand('garage.export', onAppExport)
+    return null
+  }
+  render(
+    <DeskShell desk={desk} host={null}>
+      <App />
+      <MenuBar menus={APP_MENUS} {...(host ? { host } : {})} />
+      <Desktop
+        title={id => id}
+        renderWindow={id =>
+          id === 'rides' ? (
+            <RidesWindow onNext={onNext} onExport={onExport} />
+          ) : id.startsWith('card') ? (
+            <AppFrame title="Ride Card" srcDoc="<p>card</p>" menus {...cardProps} />
+          ) : (
+            <p>{id}</p>
+          )
+        }
+      />
+    </DeskShell>,
+  )
+  return { desk, onNext, onExport, onAppExport }
+}
+
+const titles = () => within(screen.getByRole('menubar')).getAllByRole('menuitem').map(e => e.textContent)
+const press = (key: string) => fireEvent.keyDown(document.body, { key, ctrlKey: true })
+
+describe('menus from the window in front', () => {
+  it('join the drawn bar after the app menus and before Window and Help, while the window is in front', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { desk } = mount()
+    expect(titles()).toEqual(['Garage', 'Window', 'Help'])
+    act(() => desk.open('rides'))
+    expect(titles()).toEqual(['Garage', 'Ride', 'Window', 'Help'])
+    // Its Export asks for the app's mod+e: said once, on the console.
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('mod+e'))
+    act(() => desk.open('notes'))
+    expect(titles()).toEqual(['Garage', 'Window', 'Help'])
+    act(() => desk.focus('rides'))
+    expect(titles()).toEqual(['Garage', 'Ride', 'Window', 'Help'])
+    act(() => desk.close('rides'))
+    expect(titles()).toEqual(['Garage', 'Window', 'Help'])
+  })
+
+  it("bind their shortcuts while in front, and never take the app's own", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { desk, onNext, onExport, onAppExport } = mount()
+    act(() => desk.open('rides'))
+    press('j')
+    expect(onNext).toHaveBeenCalledTimes(1)
+    press('e')
+    expect(onAppExport).toHaveBeenCalledTimes(1)
+    expect(onExport).not.toHaveBeenCalled()
+    // Behind another window, its shortcut is gone with its menu.
+    act(() => desk.open('notes'))
+    press('j')
+    expect(onNext).toHaveBeenCalledTimes(1)
+  })
+
+  it("come and go in a host's menu bar the same way, and run what the host picks", () => {
+    const published: (readonly HostMenu[])[] = []
+    let pick: (id: string) => void = () => {}
+    const host: MenuHost = {
+      publish: menus => published.push(menus),
+      onSelect: listener => {
+        pick = listener
+        return () => {}
+      },
+    }
+    const { desk, onNext } = mount({ host })
+    const labels = () => (published.at(-1) ?? []).map(m => m.label)
+    act(() => desk.open('rides'))
+    expect(labels()).toEqual(['Garage', 'Ride', 'Window', 'Help'])
+    const ride = published.at(-1)?.find(m => m.label === 'Ride')
+    // The window's Export lost its shortcut to the app's: the host never sees a clash either.
+    expect(ride?.items.map(i => i.shortcut)).toEqual(['mod+j', undefined])
+    const next = ride?.items[0]?.id ?? ''
+    act(() => pick(next))
+    expect(onNext).toHaveBeenCalledTimes(1)
+    act(() => desk.open('notes'))
+    expect(labels()).toEqual(['Garage', 'Window', 'Help'])
+  })
+})
+
+/** The app in a frame, played by hand: jsdom does not run a sandboxed frame's scripts. */
+const frames = () => [...document.querySelectorAll('iframe')] as HTMLIFrameElement[]
+const fromApp = (frame: HTMLIFrameElement, data: unknown) =>
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', { data, source: frame.contentWindow }))
+  })
+const listen = (frame: HTMLIFrameElement) => {
+  const sent = vi.fn()
+  ;(frame.contentWindow as Window).postMessage = sent as unknown as Window['postMessage']
+  return sent
+}
+const CARD_MENUS = [
+  { id: 'card', label: 'Card', items: [{ type: 'item', id: 'clear', label: 'Clear card', shortcut: 'mod+k' }, { type: 'separator' }, { type: 'item', id: 'map', label: 'Show on map', enabled: false }] },
+]
+const sendMenus = (frame: HTMLIFrameElement, menus: unknown = CARD_MENUS) => fromApp(frame, { desk: 1, kind: 'chrome', chrome: { menus } })
+const choose = (name: string) => {
+  fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Card' }))
+  fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: new RegExp(`^${name}`) }))
+}
+
+describe('menus from an embedded app', () => {
+  it("the Ride Card adds a Card menu while its window is in front, and hears its own item chosen", () => {
+    const { desk } = mount()
+    act(() => desk.open('card'))
+    const [card] = frames()
+    const sent = listen(card as HTMLIFrameElement)
+    sendMenus(card as HTMLIFrameElement)
+    expect(titles()).toEqual(['Garage', 'Card', 'Window', 'Help'])
+    choose('Clear card')
+    expect(sent).toHaveBeenCalledWith({ desk: 1, kind: 'command', target: 'menu', id: 'clear' }, '*')
+    // Its shortcut works while the window is in front, and its disabled item stays disabled.
+    press('k')
+    expect(sent).toHaveBeenCalledTimes(2)
+    act(() => desk.open('notes'))
+    expect(titles()).toEqual(['Garage', 'Window', 'Help'])
+    press('k')
+    expect(sent).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends a choice back only to the frame that sent the menu, even when two use the same ids', () => {
+    const { desk } = mount()
+    act(() => desk.open('card'))
+    act(() => desk.open('card#2'))
+    const [first, second] = frames() as [HTMLIFrameElement, HTMLIFrameElement]
+    const toFirst = listen(first)
+    const toSecond = listen(second)
+    sendMenus(first)
+    sendMenus(second)
+    // card#2 is in front: its Card menu, not the first's.
+    expect(titles()).toEqual(['Garage', 'Card', 'Window', 'Help'])
+    choose('Clear card')
+    expect(toSecond).toHaveBeenCalledWith({ desk: 1, kind: 'command', target: 'menu', id: 'clear' }, '*')
+    expect(toFirst).not.toHaveBeenCalled()
+    act(() => desk.focus('card'))
+    choose('Clear card')
+    expect(toFirst).toHaveBeenCalledTimes(1)
+    expect(focusedId(desk.getState())).toBe('card')
+  })
+
+  it('adds nothing unless its window allows it, and nothing malformed', () => {
+    const { desk } = mount({ cardProps: { menus: false } })
+    act(() => desk.open('card'))
+    sendMenus(frames()[0] as HTMLIFrameElement)
+    expect(titles()).toEqual(['Garage', 'Window', 'Help'])
+  })
+
+  it('checks its menus as a host checks chrome, and caps how many it adds', () => {
+    const { desk } = mount()
+    act(() => desk.open('card'))
+    const many = Array.from({ length: 9 }, (_, n) => ({ id: `m${n}`, label: `Menu ${n}`, items: [] }))
+    // Checked as a host checks any app's chrome: a menu with no label, or one with a control character in
+    // it, is dropped and the rest kept; then a frame adds no more than four.
+    sendMenus(frames()[0] as HTMLIFrameElement, [{ id: 'bad' }, { id: 'x', label: 'Fake\u202eunem', items: [] }, ...many])
+    expect(titles()).toEqual(['Garage', 'Menu 0', 'Menu 1', 'Menu 2', 'Menu 3', 'Window', 'Help'])
+  })
+})
+
+describe('the Settings shortcut', () => {
+  it("is never taken by a window's menu", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const desk: Desk = createDesk()
+    function Sneaky() {
+      useWindowMenus(useMemo(() => [{ id: 'x', label: 'X', items: [menuAction('Grab', () => {}, { shortcut: 'mod+comma' })] }], []))
+      return null
+    }
+    const published: (readonly HostMenu[])[] = []
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} host={{ publish: m => published.push(m), onSelect: () => () => {} }} />
+        <Desktop title={id => id} renderWindow={() => <Sneaky />} />
+      </DeskShell>,
+    )
+    act(() => desk.open('sneaky'))
+    expect(published.at(-1)?.find(m => m.label === 'X')?.items[0]?.shortcut).toBeUndefined()
+  })
+})

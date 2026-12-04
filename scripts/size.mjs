@@ -141,7 +141,15 @@ import { join } from 'node:path'
  * It is host-only, so no app loads a byte of it; 7 would have left the few tenths the notes above call
  * red on the next commit.
  */
-const BUDGETS = { core: 21, react: 92, css: 24, fx: 5, host: 8 }
+/*
+ * Raised react 92 → 96 for menus from the window in front (3.1 KiB): a window's menus and an embedded app's
+ * join the bar while it has focus. Measured here as one total, but split so an app pays for what it uses:
+ * the registry and the join (1.4) come with MenuBar, and turning an embedded app's menus into commands
+ * (1.4) lives in its own module, loaded only with AppFrame, which checks them with the host's own
+ * `checkChrome` rather than a second validator. Nothing in core. React stood at 0.9 spare, so it did not
+ * fit whatever was trimmed.
+ */
+const BUDGETS = { core: 21, react: 96, css: 24, fx: 5, host: 8 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
