@@ -746,6 +746,27 @@ button.desk-widget:hover {
   overflow: hidden;
 }
 
+/*
+ * A centred window that fits its content (`fitContent`) is as tall as what is in it, up to its max-height.
+ * Its height comes from its content rather than the content from its height, so a pane in it is not 100% of
+ * anything: it takes its own height and gives way, with the middle scrolling, once the window is at its cap.
+ */
+.desk-window[data-fit] {
+  height: fit-content;
+}
+
+.desk-window[data-fit] > .desk-body {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.desk-window[data-fit] > .desk-body > * {
+  flex: 0 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
 .desk-toolbar {
   display: flex;
   align-items: center;

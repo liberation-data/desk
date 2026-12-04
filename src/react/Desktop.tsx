@@ -10,6 +10,9 @@ import type { Widget, WidgetCorner } from './widgets.js'
 import { arrangement, areaAround } from './arrange.js'
 import { InfoTip } from './infoTip.js'
 import { useDesk, useDeskState, useLook, WindowContext } from './context.js'
+import type { DeskApp } from './app.js'
+import { ABOUT_WINDOW, appWindowLimits, appWindowTitle, desksWindow, SETTINGS_WINDOW, useDeskApp } from './app.js'
+import { AboutContent, SettingsContent } from './appPanels.js'
 import { WindowBoundary } from './windowBoundary.js'
 import { TitleProgress } from './windowProgress.js'
 import type { WindowProgress } from './windowProgress.js'
@@ -100,6 +103,11 @@ function arrangementArea(stage: HTMLElement) {
   return { x: left, y: top, width: stage.clientWidth - left - right, height: stage.clientHeight - top - bottom, gap }
 }
 
+const systemLimits = (app: DeskApp | null, id: WindowId): WindowLimits | null => {
+  const which = desksWindow(app, id)
+  return which ? appWindowLimits(app, which) : null
+}
+
 const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
   const area = arrangementArea(stage)
   const width = (area.width - area.gap) / 2
@@ -112,6 +120,15 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
   const stage = useRef<HTMLDivElement>(null)
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
+  // About and Settings, when the app has declared itself: Desk draws them, unless the app's Settings is its own.
+  const app = useDeskApp()
+  const ownsAbout = app !== null
+  const ownsSettings = desksWindow(app, SETTINGS_WINDOW) !== null
+  const render = useCallback(
+    (id: WindowId): ReactNode =>
+      ownsAbout && id === ABOUT_WINDOW ? <AboutContent /> : ownsSettings && id === SETTINGS_WINDOW ? <SettingsContent /> : renderWindow(id),
+    [renderWindow, ownsAbout, ownsSettings],
+  )
 
   useLayoutEffect(() => {
     desk.setStage(() => ({ width: stage.current?.clientWidth ?? 1024, height: stage.current?.clientHeight ?? 768 }))
@@ -215,15 +232,15 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
           // touch, and minimizing, are the same thing to everything below this line.
           hidden={(mode === 'fullscreen' && window.id !== focused) || isMinimized(state, window.id)}
           minimized={isMinimized(state, window.id)}
-          title={title(window.id)}
+          title={appWindowTitle(app, window.id) ?? title(window.id)}
           note={note?.(window.id)}
           info={info?.(window.id)}
-          limits={limits?.(window.id) ?? null}
+          limits={limits?.(window.id) ?? systemLimits(app, window.id)}
           actions={actions?.(window.id)}
         >
           {/* Memoised on the id and the render function: moving or focusing a window
               re-renders its chrome, never the app's content inside it. */}
-          <WindowContent id={window.id} render={renderWindow} loading={loading} failed={failed} />
+          <WindowContent id={window.id} render={render} loading={loading} failed={failed} />
         </WindowView>
       ))}
     </div>
@@ -531,6 +548,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         className="desk-window"
         data-mode={layout === 'fullscreen' ? 'fullscreen' : live ? 'floating' : window.mode}
         data-centred={centred || undefined}
+        data-fit={(centred && limits?.fitContent) || undefined}
         data-hidden={hidden || undefined}
         data-minimized={minimized || undefined}
         inert={hidden || undefined}

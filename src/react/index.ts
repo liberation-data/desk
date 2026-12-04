@@ -12,6 +12,33 @@ export type {
   DropTargetResult,
 } from './dnd.js'
 export { DeskShell } from './shell.js'
+export {
+  ABOUT_WINDOW,
+  appWindowTitle,
+  dockSettings,
+  openAbout,
+  PANEL_LIMITS,
+  SETTINGS_WINDOW,
+  SettingsCommand,
+  SIDEBAR_LIMITS,
+  SYSTEM_GROUP,
+  useDeskApp,
+} from './app.js'
+export type { AboutFact, AboutSection, AppLink, AppSettings, DeskApp, SettingsSection } from './app.js'
+export { AboutContent, aboutText, SettingsContent, useOpenSettings } from './appPanels.js'
+export {
+  AppearanceSettings,
+  colorScheme,
+  lookChoice,
+  setColorScheme,
+  setLookChoice,
+  useColorScheme,
+  useLookChoice,
+} from './appearance.js'
+export type { AppearanceRows, AppearanceSettingsProps } from './appearance.js'
+// Also in the core entry, with no React, for a server-rendered <head> and for moving a choice kept elsewhere.
+export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, LOOK_KEY } from '../core/scheme.js'
+export type { ColorScheme } from '../core/scheme.js'
 export type { DeskShellProps } from './shell.js'
 export { DeskProvider, useDesk, useDeskState, useLook, useWindowId, useWindowRoute } from './context.js'
 export type { DeskProviderProps } from './context.js'

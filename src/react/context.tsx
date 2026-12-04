@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { addCommandHandler } from '../core/commands.js'
 import { createBus } from '../core/events.js'
 import type { Bus } from '../core/events.js'
 import { createDesk, routeOf } from '../core/desk.js'
@@ -7,6 +8,10 @@ import { deviceLook, resolveLook } from '../core/look.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
 import type { Look, LookChoice } from '../core/look.js'
+import { AppProvider, bindDeskShortcuts, hasSettings, openSettings, SettingsCommand } from './app.js'
+import { AppearanceSettings, hasRows, hostThemed, rowsOf, showColorScheme, shownRows, useColorScheme, useLookChoice, useThemeFromHost } from './appearance.js'
+import type { DeskApp, SettingsSection } from './app.js'
+import type { AppearanceRows } from './appearance.js'
 import { DragProvider } from './dragContext.js'
 import { missingProvider } from './missingProvider.js'
 import type { Desk } from '../core/desk.js'
@@ -28,6 +33,7 @@ export interface DeskProviderProps {
   /**
    * The platform chrome: `auto` (the default) matches the device, or the app passes the one its user
    * chose. The app keeps that choice where it keeps its other preferences; the desk does not store it.
+   * With Appearance's `look` row, the person's choice there, remembered by Desk, stands in for this one.
    */
   readonly look?: LookChoice
   /**
@@ -35,15 +41,36 @@ export interface DeskProviderProps {
    * so the array need not be stable.
    */
   readonly services?: readonly Holdable[]
+  /**
+   * What the app says about itself: its name, icon, version and links, which give it an About, and its
+   * settings, if it has any, which give it Settings. The dock, the menu bar and the desktop put both in their
+   * standard places. Read on every render, so it may change.
+   */
+  readonly app?: DeskApp
   readonly children: ReactNode
 }
 
-export function DeskProvider({ desk, options, look = 'auto', services, children }: DeskProviderProps) {
+export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, children }: DeskProviderProps) {
   const [value] = useState(() => desk ?? createDesk(options))
   const [bus] = useState(createBus)
   const [held] = useState(() => services ?? [])
   useEffect(() => holdAll(held), [held])
+  // Appearance: the rows the app asked for, less the theme's when a host chooses it.
+  const fromHost = useThemeFromHost(declared?.themeFromHost)
+  const rows = shownRows(rowsOf(declared?.settings?.appearance), fromHost)
+  const app = useMemo(() => withAppearance(declared, rows, appLook), [declared, rows.scheme, rows.look, rows.sounds, rows.theme, rows.soundsDescription, appLook])
+  const chosenLook = useLookChoice()
+  const scheme = useColorScheme()
+  const look = (rows.look && chosenLook) || appLook
   const resolved = resolveLook(look)
+  useLayoutEffect(() => {
+    if (!rows.scheme) return
+    showColorScheme(scheme)
+    // Hiding because a host's theme arrived: the attribute is the host's now, so it stays.
+    return () => {
+      if (!hostThemed()) showColorScheme('system')
+    }
+  }, [rows.scheme, scheme])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
     document.documentElement.dataset.look = resolved
@@ -51,15 +78,40 @@ export function DeskProvider({ desk, options, look = 'auto', services, children 
       delete document.documentElement.dataset.look
     }
   }, [resolved])
+  // "Settings…" and ⌘, perform this; it answers at the top of the chain, so a window can still take it.
+  const latestApp = useRef(app ?? null)
+  latestApp.current = app ?? null
+  const hasApp = app !== undefined
+  useEffect(() => {
+    if (!hasApp) return
+    const remove = addCommandHandler(document, SettingsCommand, (route?: unknown) => openSettings(value, latestApp.current, typeof route === 'string' ? route : undefined), {
+      enabled: () => hasSettings(latestApp.current),
+    })
+    // ⌘, here, not only in the menu bar's keymap, so it works in an app that has none.
+    const unbind = bindDeskShortcuts(value)
+    return () => {
+      remove()
+      unbind()
+    }
+  }, [value, hasApp])
   return (
     <DeskContext.Provider value={value}>
       <BusContext.Provider value={bus}>
         <LookContext.Provider value={resolved}>
-          <DragProvider>{children}</DragProvider>
+          <AppProvider value={app ?? null}>
+            <DragProvider>{children}</DragProvider>
+          </AppProvider>
         </LookContext.Provider>
       </BusContext.Provider>
     </DeskContext.Provider>
   )
+}
+
+/** The app's declaration with Desk's Appearance as its first section, when it has rows to show. */
+function withAppearance(app: DeskApp | undefined, rows: AppearanceRows, look: LookChoice): DeskApp | undefined {
+  if (!app?.settings || !hasRows(rows)) return app
+  const appearance: SettingsSection = { id: 'appearance', title: 'Appearance', content: <AppearanceSettings rows={rows} look={look} /> }
+  return { ...app, settings: { ...app.settings, sections: [appearance, ...(app.settings.sections ?? [])] } }
 }
 
 /** The look the desk is wearing, for an app that draws chrome of its own. Outside a desk, the device's. */

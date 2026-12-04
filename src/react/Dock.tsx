@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { focusedId, instancesOf, isMinimized, windowType } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
+import { ABOUT_WINDOW, openPanel, openSettings, placeAppDockItems, useDeskApp } from './app.js'
 import { useDesk, useDeskState } from './context.js'
 import { useContextMenu } from './contextMenu.js'
 import { useDragSource, useDropTarget } from './dnd.js'
@@ -59,6 +60,8 @@ export type DockEntry =
   | ({ readonly type: 'item' } & DockItem)
   | ({ readonly type: 'stack' } & DockStack)
   | { readonly type: 'separator'; readonly id: string }
+  /** Where the app wants its Settings item: see `dockSettings()`. */
+  | { readonly type: 'settings'; readonly id: string }
 
 export const dockItem = (item: DockItem): DockEntry => ({ type: 'item', ...item })
 export const dockStack = (stack: DockStack): DockEntry => ({ type: 'stack', ...stack })
@@ -119,8 +122,15 @@ function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; pr
   target.focus()
 }
 
-export function Dock({ entries, label = 'Dock', placement = 'overlay', side = 'left', className, pins }: DockProps) {
+export function Dock({ entries: given, label = 'Dock', placement = 'overlay', side = 'left', className, pins }: DockProps) {
   const vertical = side !== 'bottom'
+  const desk = useDesk()
+  const app = useDeskApp()
+  // Settings and About, where every Desk app has them, when the app has declared itself.
+  const entries = placeAppDockItems(given, app, {
+    settings: () => openSettings(desk, app),
+    about: () => openPanel(desk, ABOUT_WINDOW),
+  })
   const [openStack, setOpenStack] = useState<string | null>(null)
   const firstFocusable = entries.find(e => e.type !== 'separator')?.id
   const { dropProps } = useDropTarget({

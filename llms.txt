@@ -177,6 +177,7 @@ formatShortcut('mod+comma', apple?): string        // '⌘,' or 'Ctrl+,'
 isApplePlatform(): boolean                         // the KEYBOARD; the look is separate
 deviceLook(): Look                                 // 'mac' | 'gnome' | 'windows' for this device
 lookFor(platform, userAgent): Look                 // the same, pure; resolveLook('auto' | Look): Look
+COLOR_SCHEME_KEY; LOOK_KEY; COLOR_SCHEME_SCRIPT    // Appearance's storage keys and <head> script; see Settings and About
 isInstalledApp(): boolean                          // gate ⌘W / ⌘` on this; never take ⌘T or ⌘N
 titleCase('ride card'): string                    // 'Ride Card' — app and window names; a document keeps its own name
 isTitleCase(name): boolean                         // for a test over the names an app defines
@@ -253,8 +254,8 @@ watchAttention(desk, id, onAttended): () => void     // at once if attended, the
 ### Shell
 
 ```tsx
-<DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]}>
-<DeskProvider desk={desk} look?={'auto'} services?={Service[]}>  // or options={…} to make one
+<DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]} app?={DeskApp}>  // app: see Settings and About
+<DeskProvider desk={desk} look?={'auto'} services?={Service[]} app?={DeskApp}>  // or options={…} to make one
 useDesk(): Desk
 useLook(): 'mac' | 'gnome' | 'windows'              // resolved; the device's outside a desk
 useDeskState(): DeskState
@@ -269,8 +270,9 @@ useWindowInfo(info: ReactNode): boolean             // this view's (i) in place 
   title={(id) => ReactNode}
   note?={(id) => ReactNode}                         // quiet text in the title bar: what this window is looking at
   info?={(id) => ReactNode}                         // an (i) on the bar's far edge from the controls (end on mac, start on gnome/windows): what this window IS
-  limits?={(id) => ({ maxWidth?, maxHeight?, minWidth?, minHeight? } | null)}  // a window with a natural
-                                                    // size is never stretched past it; filled, it centres
+  limits?={(id) => ({ maxWidth?, maxHeight?, minWidth?, minHeight?, fitContent? } | null)}  // a window with a natural
+                                                    // size is never stretched past it; filled, it centres; fitContent:
+                                                    // centred, it is as tall as its content up to maxHeight
   actions?={(id) => ReactNode}                      // window-wide controls in the title bar
   loading?={(id) => ReactNode}                      // inside a window while its code loads
   failed?={(id, error, reload) => ReactNode}        // inside a window that could not open
@@ -390,6 +392,45 @@ const { target, menu, open } = useContextMenu({ label, items: () => MenuItem[], 
 Command items are enabled via `canPerform` as the menu opens, and menus bind their own shortcuts. Opening a
 menu does not take focus from the key window, so a chosen command reaches the same responder a shortcut
 would. `items` as a function is re-read on every open.
+
+### Settings and About
+
+```tsx
+<DeskShell app={DeskApp}>   // or DeskProvider app={…}; read on every render, so it may change
+interface DeskApp { name; icon?; version?; description?; links?: { label, url }[]; legal?;
+                    note?: ReactNode;                      // a line under the links, not copied
+                    facts?: () => AboutSection[] | null;   // a HOOK, called inside the About panel; null = still reading, [] = nothing, no Copy
+                    settings?: AppSettings }               // leave out: no gear, no "Settings…", no ⌘,
+interface AboutSection { title?; facts: { name; value: string; note?: ReactNode; link?: { label, url }; copy?: false }[] }  // copy:false = shown, not copied; note and link never copied
+interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode;
+                        open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
+interface SettingsSection { id; title; group?; icon?; badge?; content: ReactNode }   // id = the route of `settings`
+// AppSettings.appearance?: true | { scheme?; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode }  // Desk's first section
+// DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge
+useColorScheme(): 'system'|'light'|'dark'; colorScheme(); setColorScheme(s)   // localStorage desk.scheme; data-theme on the root
+useLookChoice(): LookChoice | null; lookChoice(); setLookChoice(l)             // localStorage desk.look; replaces the `look` prop
+COLOR_SCHEME_SCRIPT; COLOR_SCHEME_KEY = 'desk.scheme'; LOOK_KEY = 'desk.look'   // also from the core entry (no React)
+                                   // script: for <head>, the remembered scheme before first paint; keys: for migrations
+<AppearanceSettings rows look />   // the rows, for an app's own Settings window
+dockSettings(): DockEntry          // where the gear goes among the system items; default just before About
+SETTINGS_WINDOW = 'settings'; ABOUT_WINDOW = 'about'; SettingsCommand = 'desk.settings'; SYSTEM_GROUP = 'system'
+PANEL_LIMITS; SIDEBAR_LIMITS       // the windows' sizes (the panel fits its content); Desktop `limits` for those ids overrides
+openAbout(desk)                    // About as the dock opens it: a centred panel, or forward where it is
+useOpenSettings(): (route?) => void   // Settings as the gear opens it (the app's own `open` too); nothing without settings
+appWindowTitle(app, id): string | null   // 'Settings' / 'About' for Desk's windows, for a Window menu's title function
+<AboutContent />; <SettingsContent />; aboutText(app, sections): string
+useDeskApp(): DeskApp | null
+```
+
+Declared, Desk adds: in the Dock, the gear (when there are settings) and About as the last items of the system
+group (entries after `dockSeparator('system')`; a separator and group of their own when there is none); in the
+MenuBar's app menu (first with `emphasis`, else one is made, named `name`) "About <name>", separator,
+"Settings…" (mod+comma), separator, then the app's items; Desktop draws the `about` and (with `settings` and no `open`) `settings` windows as
+centred panels (sidebar layout: a bigger window with a Sidebar grouped by `group`). Gear, menu and ⌘, focus an
+open panel where it is. ⌘, is bound by the provider on the command, so it works with no MenuBar; the menu item only
+shows it. A `host` menu bar gets the same items through the same publish; the host owns ⌘, while it is up.
+With facts, About has Copy: name + version, then each section's copyable facts. Never put credentials in facts.
+Don't also add your own About/Settings dock or menu items: they would be there twice.
 
 ### Commands and input
 
@@ -670,7 +711,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a gzipped budget: core 16 KiB, react 76 KiB, css 24 KiB, fx 5 KiB.
+- `npm run size` enforces a gzipped budget: core 17 KiB, react 88 KiB, css 24 KiB, fx 5 KiB.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM only, with `"sideEffects": ["**/*.css"]`.
