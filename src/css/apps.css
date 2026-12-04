@@ -103,7 +103,9 @@
   gap: var(--desk-space-2) var(--desk-space-4);
 }
 
-.desk-about-links a {
+/* The app's links, and a fact's: one colour for every link on the panel. */
+.desk-about-links a,
+.desk-about-fact-note a {
   color: var(--desk-accent);
 }
 
