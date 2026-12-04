@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk, focusedId, perform } from '../../src/core/index.js'
+import { readFileSync } from 'node:fs'
+import { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, createDesk, focusedId, LOOK_KEY, perform } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 import {
   aboutText,
@@ -15,10 +16,12 @@ import {
   dockSettings,
   MenuBar,
   menuAction,
+  openAbout,
   PANEL_LIMITS,
   SettingsCommand,
   SIDEBAR_LIMITS,
   useDocumentTitle,
+  useOpenSettings,
 } from '../../src/react/index.js'
 import type { AboutSection, DeskApp, DockEntry, HostMenu, Menu, MenuHost, SettingsSection } from '../../src/react/index.js'
 
@@ -497,4 +500,129 @@ describe('in a native menu bar', () => {
     expect(own).toHaveBeenCalledTimes(1)
   })
 
+})
+
+describe('for an app switching over', () => {
+  it('opens About as a panel from a link, with openAbout, and Settings on a section with useOpenSettings', () => {
+    let open: ((route?: string) => void) | null = null
+    function Link() {
+      open = useOpenSettings()
+      return null
+    }
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    render(
+      <DeskProvider desk={desk} app={{ ...GARAGE, settings: { sections: [UNITS, REMINDERS] } }}>
+        <Link />
+        <Desktop layout="desktop" title={id => id} renderWindow={id => <p>{id}</p>} />
+      </DeskProvider>,
+    )
+    act(() => openAbout(desk))
+    expect(desk.getState().windows.find(w => w.id === 'about')?.mode).toBe('filled')
+    expect(windowOf('about')?.dataset.centred).toBeDefined()
+    act(() => open?.('reminders'))
+    expect(focusedId(desk.getState())).toBe('settings')
+    expect(desk.getState().routes?.settings).toBe('reminders')
+  })
+
+  it('useOpenSettings does nothing in an app with no Settings to show', () => {
+    let open: ((route?: string) => void) | null = null
+    function Link() {
+      open = useOpenSettings()
+      return null
+    }
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk} app={GARAGE}>
+        <Link />
+      </DeskProvider>,
+    )
+    act(() => open?.())
+    expect(desk.getState().windows).toEqual([])
+  })
+
+  it('has the scheme’s and the look’s keys and the head script in the core entry, with no React', () => {
+    expect(COLOR_SCHEME_KEY).toBe('desk.scheme')
+    expect(LOOK_KEY).toBe('desk.look')
+    expect(COLOR_SCHEME_SCRIPT).toContain(JSON.stringify(COLOR_SCHEME_KEY))
+    expect(readFileSync('src/core/scheme.ts', 'utf8')).not.toMatch(/from 'react'/)
+  })
+})
+
+describe('About, as an app fills it', () => {
+  it('with no facts to report: no Copy and no wait, and a note under the links that is not copied', () => {
+    const { desk } = mount({ app: { ...GARAGE, facts: () => [], note: 'The desktop app reports what is running.' } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(within(about).getByText('The desktop app reports what is running.')).toBeTruthy()
+    expect(within(about).queryByRole('button', { name: 'Copy' })).toBeNull()
+    expect(within(about).queryByText('Reading what is running')).toBeNull()
+  })
+
+  it('with facts none of which may be copied: no Copy', () => {
+    const { desk } = mount({ app: { ...GARAGE, facts: () => [{ facts: [{ name: 'Account', value: 'me', copy: false }] }] } })
+    act(() => desk.open('about'))
+    expect(within(windowOf('about')!).queryByRole('button', { name: 'Copy' })).toBeNull()
+  })
+
+  it('draws a fact’s link after its note, and copies neither', async () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    const facts = (): readonly AboutSection[] => [
+      { facts: [{ name: 'GPU engine', value: 'Vulkan', note: 'Another engine is faster here.', link: { label: 'How to set it up', url: 'https://example.com/guide' } }] },
+    ]
+    const { desk } = mount({ app: { ...GARAGE, facts, note: 'A browser build' } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    const link = within(about).getByRole('link', { name: 'How to set it up' })
+    expect(link.getAttribute('href')).toBe('https://example.com/guide')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    await act(async () => fireEvent.click(within(about).getByRole('button', { name: 'Copy' })))
+    expect(writeText).toHaveBeenCalledWith('Garage 2.1.0\n\nGPU engine: Vulkan')
+  })
+
+  it('lays every section’s facts in one grid, so the names are one column', () => {
+    const facts = (): readonly AboutSection[] => [
+      { facts: [{ name: 'Engine', value: 'Vulkan' }] },
+      { title: 'This machine', facts: [{ name: 'Display GPU', value: 'Radeon' }] },
+    ]
+    const { desk } = mount({ app: { ...GARAGE, facts } })
+    act(() => desk.open('about'))
+    const grid = windowOf('about')!.querySelector('.desk-about-sections')!
+    expect([...grid.children].map(c => c.querySelectorAll('dt').length)).toEqual([1, 1])
+    const css = readFileSync('src/css/apps.css', 'utf8')
+    expect(css).toMatch(/\.desk-about-facts \{[^}]*grid-template-columns: subgrid/)
+  })
+})
+
+describe('panel height', () => {
+  it('fits About and the one-page Settings to their content, up to the panel’s height; the sidebar layout keeps its size', () => {
+    const { desk, update } = mount({ app: { ...GARAGE, settings: { sections: [UNITS] } } })
+    act(() => desk.open('about'))
+    act(() => desk.open('settings'))
+    expect(windowOf('about')?.dataset.fit).toBeDefined()
+    expect(windowOf('settings')?.dataset.fit).toBeDefined()
+    expect(windowOf('settings')?.style.maxHeight).toBe(`${PANEL_LIMITS.maxHeight}px`)
+    update({ app: { ...GARAGE, settings: { sections: [UNITS], layout: 'sidebar' } } })
+    expect(windowOf('settings')?.dataset.fit).toBeUndefined()
+  })
+
+  it('fits only while centred: a panel dragged free takes the height it is given', () => {
+    const { desk } = mount({ app: { ...GARAGE, settings: { sections: [UNITS] } } })
+    act(() => desk.open('settings'))
+    act(() => desk.float('settings', { x: 10, y: 10, width: 400, height: 300 }))
+    expect(windowOf('settings')?.dataset.fit).toBeUndefined()
+  })
+
+  it('is any window’s to ask for, through its limits', () => {
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop layout="desktop" title={id => id} renderWindow={id => <p>{id}</p>} limits={() => ({ maxWidth: 500, maxHeight: 400, fitContent: true })} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('form'))
+    expect(windowOf('form')?.dataset.fit).toBeDefined()
+    const css = readFileSync('src/css/windows.css', 'utf8')
+    expect(css).toMatch(/\.desk-window\[data-fit\] \{\s*height: fit-content;/)
+  })
 })

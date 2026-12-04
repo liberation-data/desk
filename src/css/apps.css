@@ -107,12 +107,48 @@
   color: var(--desk-accent);
 }
 
-/* Name and value in two columns; a note sits under its value. */
+/*
+ * Name and value in two columns; a note sits under its value. Every section shares one grid, through
+ * subgrid, so the names are one column down the whole panel, as wide as the longest of them.
+ */
+.desk-about-sections {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--desk-space-3);
+  row-gap: var(--desk-space-4);
+}
+
+.desk-about-sections > section {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  /* normal: the panel's column gap, so a section's own gap does not shift its values off the column. */
+  column-gap: normal;
+  row-gap: var(--desk-space-2);
+}
+
+.desk-about-sections > section > * {
+  grid-column: 1 / -1;
+}
+
 .desk-about-facts {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--desk-space-1) var(--desk-space-3);
+  grid-template-columns: subgrid;
+  column-gap: normal;
+  row-gap: var(--desk-space-1);
   margin: 0;
+}
+
+/* A browser without subgrid: each section is its own grid, and a floor under the names keeps them close. */
+@supports not (grid-template-columns: subgrid) {
+  .desk-about-facts {
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: var(--desk-space-3);
+  }
+
+  .desk-about-facts dt {
+    min-width: 9rem;
+  }
 }
 
 .desk-about-facts > div {
@@ -129,8 +165,13 @@
   user-select: text;
 }
 
-.desk-about-note {
+.desk-about-fact-note {
   display: block;
+}
+
+.desk-about-note {
+  margin: 0;
+  text-align: center;
 }
 
 .desk-about-legal {

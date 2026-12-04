@@ -72,4 +72,10 @@ export interface WindowLimits {
   readonly minHeight?: number
   readonly maxWidth?: number
   readonly maxHeight?: number
+  /**
+   * As tall as its content, up to `maxHeight`, while it sits centred: a short form is not a tall window with
+   * room to spare under it. Taller content scrolls inside it as usual. A window dragged or resized free takes
+   * the height it is given.
+   */
+  readonly fitContent?: boolean
 }

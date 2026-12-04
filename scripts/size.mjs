@@ -122,7 +122,12 @@ import { join } from 'node:path'
  * found to be the host's when the app is themed through the bridge. 84 stood at 2.2 spare and this
  * takes 2.5, and the next commit should not be red whatever it does.
  */
-const BUDGETS = { core: 16, react: 88, css: 24, fx: 5 }
+/*
+ * Raised core 16 → 17 for Appearance's storage keys and its <head> script, which belong in the entry with no
+ * React because a server-rendered layout puts the script in its page. 16 stood at 0.4 spare, so this is the
+ * commit that was going to be red whatever it carried.
+ */
+const BUDGETS = { core: 17, react: 88, css: 24, fx: 5 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

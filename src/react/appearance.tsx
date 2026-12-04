@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { LookChoice } from '../core/look.js'
+import { COLOR_SCHEME_KEY, LOOK_KEY } from '../core/scheme.js'
+import type { ColorScheme } from '../core/scheme.js'
 import type { Fx } from '../fx/fx.js'
 import { RadioGroup, SegmentedControl } from './controls.js'
 import { SoundsToggle } from './soundsToggle.js'
@@ -22,7 +24,6 @@ import { SoundsToggle } from './soundsToggle.js'
  */
 
 /** Light, dark, or `system` to follow the device's `prefers-color-scheme`. */
-export type ColorScheme = 'system' | 'light' | 'dark'
 
 /** Which rows Appearance has. `true` is the colour scheme alone. */
 export interface AppearanceRows {
@@ -96,8 +97,8 @@ function storedChoice<T extends string>(key: string, values: readonly T[]) {
   return { now, write, subscribe }
 }
 
-const scheme = storedChoice<ColorScheme>('desk.scheme', ['system', 'light', 'dark'])
-const look = storedChoice<LookChoice>('desk.look', ['auto', 'mac', 'gnome', 'windows'])
+const scheme = storedChoice<ColorScheme>(COLOR_SCHEME_KEY, ['system', 'light', 'dark'])
+const look = storedChoice<LookChoice>(LOOK_KEY, ['auto', 'mac', 'gnome', 'windows'])
 
 /** The colour scheme chosen in Appearance: `system` until one is. */
 export const colorScheme = (): ColorScheme => scheme.now() ?? 'system'
@@ -119,12 +120,6 @@ export function showColorScheme(next: ColorScheme, root: HTMLElement = document.
   else root.setAttribute('data-theme', next)
 }
 
-/**
- * For the page's `<head>`, before anything paints: the remembered scheme on the root, so a dark choice does
- * not open light for a moment while the app loads.
- */
-export const COLOR_SCHEME_SCRIPT =
-  'try{var s=localStorage.getItem("desk.scheme");if(s=="light"||s=="dark")document.documentElement.setAttribute("data-theme",s)}catch(e){}'
 
 /*
  * Whether a host sends this app its theme. The bridge an `AppFrame` puts in the page says so when the first

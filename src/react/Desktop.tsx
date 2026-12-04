@@ -548,6 +548,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         className="desk-window"
         data-mode={layout === 'fullscreen' ? 'fullscreen' : live ? 'floating' : window.mode}
         data-centred={centred || undefined}
+        data-fit={(centred && limits?.fitContent) || undefined}
         data-hidden={hidden || undefined}
         data-minimized={minimized || undefined}
         inert={hidden || undefined}

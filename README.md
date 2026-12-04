@@ -107,7 +107,8 @@ Most windows want the whole desk when filled and whatever they are dragged to wh
 what `null` says. A window whose content has a natural size — an About box, a short form — says so
 and is never stretched past it, however it is filled, arranged or dragged; filled, it sits in the
 middle of the room it was given rather than in a corner of it. `minWidth` and `minHeight` work the
-same way.
+same way. `fitContent` makes such a window as tall as its content, up to `maxHeight`, while it sits in the
+middle, so a short form is not a tall window with room to spare under it; longer content scrolls inside it.
 
 ### What a window is looking at
 
@@ -919,14 +920,20 @@ preferences leaves the item out. About is always there, built from the name, ico
 `legal` adds the small print at its foot.
 
 `facts` is what is running, for a bug report: engines, versions, the machine. It is a hook, called inside
-the About panel, so it can read state and follow it; return `null` while it is still being read. With facts,
-About has **Copy**, which copies the name, the version and every fact as text. A fact with `copy: false` is
-shown and not copied: a path with someone's name in it, an account. Never put a key or a password in a fact.
+the About panel, so it can read state and follow it; return `null` while it is still being read, and `[]`
+when there is nothing to report. With facts, About has **Copy**, which copies the name, the version and every
+fact as text. A fact with `copy: false` is shown and not copied: a path with someone's name in it, an
+account. Never put a key or a password in a fact. A fact's `note` says what someone might want to know of it,
+and its `link` (`{ label, url }`, as the app's links are) where to read more; neither is copied. The names of
+every section line up in one column. `note` on the declaration is a short line under the links, also not
+copied, for what this build cannot say: that the desktop app reports what is running, and this is a browser.
 
 A handful of settings sit on one page. Many take `layout: 'sidebar'`: a list of sections, grouped by each
 section's `group`, beside the one chosen, in a bigger window. Sections may change while the app runs, such
 as a group that grows as plugins are installed. A section's `id` is its route, so
-`desk.open('settings', { route: 'plugins' })` opens Settings on it, and the address says where Settings is.
+`useOpenSettings()('plugins')` opens Settings on it, as the gear does, and the address says where Settings
+is. `openAbout(desk)` opens About as the dock does, for a link that names it. The one-page panel and About are
+as tall as their content, up to the panel's height.
 `badge` puts a count on the gear, as on any dock item.
 
 The gear goes just before About unless the app puts `dockSettings()` somewhere else among its system
@@ -949,11 +956,13 @@ the rows: `scheme` (light, dark or follow the system), `look` (the window chrome
 Windows), `sounds` (the one `SoundsToggle` for its `createFx`), and `theme`, a slot for a picker of its own.
 An app whose named themes decide light or dark leaves `scheme` out.
 
-Both choices are remembered in this browser, under `desk.scheme` and `desk.look`. The scheme is `data-theme`
+Both choices are remembered in this browser, under `desk.scheme` and `desk.look` (`COLOR_SCHEME_KEY` and
+`LOOK_KEY`, for an app moving a choice it kept under its own key). The scheme is `data-theme`
 on the root, which the stylesheet already reads, and the chosen look stands in for the one the app passes.
 `useColorScheme()` and `useLookChoice()` follow them, for an app that tells a native shell or themes
 something of its own. Put `COLOR_SCHEME_SCRIPT` in the page's `<head>` so a dark choice does not open light
-for a moment while the app loads.
+for a moment while the app loads. The keys and the script are in the core entry too, which has no React, for
+a layout rendered on a server.
 
 An app that **receives** its theme from a host, such as one in an `AppFrame` given a `theme`, does not
 choose it: the scheme, the look and the theme slot are neither offered nor applied, and only sounds stay.
@@ -1177,7 +1186,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the gzipped budget: core 16 KiB, react 88, css 24, fx 5
+npm run size        # the gzipped budget: core 17 KiB, react 88, css 24, fx 5
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run build       # dist/

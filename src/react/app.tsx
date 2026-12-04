@@ -35,6 +35,8 @@ export interface AboutFact {
   readonly value: string
   /** What the person might want to know of it. Shown under the value, never copied. */
   readonly note?: ReactNode
+  /** Where to read more, shown after the note as a link: the guide to a setup that could be faster. Never copied. */
+  readonly link?: AppLink
   /**
    * `false` keeps this fact out of what Copy copies: a path with a person's name in it, an account. It is
    * still shown. Facts are for a bug report, so never put a key or a password in one, copied or not.
@@ -99,9 +101,15 @@ export interface DeskApp {
   /** The small print at the foot of About: the licence, the copyright. */
   readonly legal?: ReactNode
   /**
+   * A short line under the links, never copied: what this build can and cannot say, such as that the desktop
+   * app reports what is running and this is a browser. For something that is not a fact about what runs.
+   */
+  readonly note?: ReactNode
+  /**
    * What is running, for a bug report: a hook, called inside the About panel, so it may read state and
-   * change. Return `null` while it is still being read, and the panel says so. With facts, About has a
-   * Copy button that copies the name, the version and every fact not marked `copy: false`, as text.
+   * change. Return `null` while it is still being read, and the panel says so; `[]` when there is nothing to
+   * report, and there is no Copy. With facts, About has a Copy button that copies the name, the version and
+   * every fact not marked `copy: false`, as text.
    */
   readonly facts?: () => readonly AboutSection[] | null
   /** Leave out for an app with no settings: then there is no gear, no menu item and no ⌘,. */
@@ -146,7 +154,7 @@ export function hostOwnsShortcuts(desk: Desk, owns: (shortcut: string) => boolea
 }
 
 /** Panels have one size: the desk centres them, filled or not. About is one, and Settings on one page. */
-export const PANEL_LIMITS: WindowLimits = { minWidth: 360, minHeight: 260, maxWidth: 560, maxHeight: 560 }
+export const PANEL_LIMITS: WindowLimits = { minWidth: 360, minHeight: 200, maxWidth: 560, maxHeight: 560, fitContent: true }
 /** The sidebar layout of Settings is bigger, for many sections and the list of them. */
 export const SIDEBAR_LIMITS: WindowLimits = { minWidth: 600, minHeight: 400, maxWidth: 880, maxHeight: 640 }
 
@@ -195,6 +203,12 @@ export function openPanel(desk: Desk, id: WindowId, route?: string): void {
   if (isOpen(desk.getState(), id)) desk.open(id, at)
   else desk.open(id, { mode: 'filled', ...at })
 }
+
+/**
+ * Opens About as the dock and the menu do: a centred panel, or brought forward where it is. For a link or a
+ * query string that names it, so the app need not know how a panel is opened.
+ */
+export const openAbout = (desk: Desk): void => openPanel(desk, ABOUT_WINDOW)
 
 /** Opens Settings, in the app's own window if it has one, on `route` if given. */
 export function openSettings(desk: Desk, app: DeskApp | null, route?: string): void {

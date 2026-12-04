@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { useDeskApp } from './app.js'
+import { openSettings, useDeskApp } from './app.js'
 import type { AboutSection, DeskApp, SettingsSection } from './app.js'
-import { useWindowRoute } from './context.js'
+import { useOptionalDesk, useWindowRoute } from './context.js'
 import { Button } from './controls.js'
 import { useCopy } from './copy.js'
 import { Pane, Section } from './pane.js'
@@ -26,6 +26,19 @@ export function aboutText(app: Pick<DeskApp, 'name' | 'version'>, sections: read
   return blocks.join('\n\n')
 }
 
+/**
+ * Opens Settings as the gear, the menu item and ⌘, do, on the section `route` names: Desk's panel, or the
+ * app's own window when it has one. Nothing, when the app has no Settings to show. Read inside the desk,
+ * because whether there are settings depends on what the desk knows: Appearance hides when a host themes it.
+ */
+export function useOpenSettings(): (route?: string) => void {
+  const app = useDeskApp()
+  const desk = useOptionalDesk()
+  return useCallback((route?: string) => {
+    if (desk) openSettings(desk, app, route)
+  }, [desk, app])
+}
+
 const NO_FACTS = () => undefined
 
 /** About the app: its icon, name, version and links, what is running if it says, and Copy for a bug report. */
@@ -44,13 +57,15 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
   const textRef = useRef<HTMLPreElement>(null)
   const copying = useCopy(text, textRef)
   const hasFacts = Boolean(app.facts)
+  // Copy is for something to copy: not while facts are read, and not when there are none to report.
+  const copyable = Boolean(sections?.some(section => section.facts.some(fact => fact.copy !== false)))
   return (
     <Pane
       padded
       label={`About ${app.name}`}
       className="desk-about"
       footer={
-        hasFacts && sections ? (
+        copyable ? (
           <div className="desk-about-foot">
             <pre ref={textRef} className="desk-about-copied" aria-hidden="true">{text}</pre>
             <Button onClick={() => void copying.copy()}>{copying.button}</Button>
@@ -73,10 +88,16 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
             ))}
           </nav>
         ) : null}
+        {app.note != null && <p className="desk-about-note desk-text-small desk-text-muted">{app.note}</p>}
         {hasFacts && !sections && <Loading label="Reading what is running" />}
-        {sections?.map((section, n) => (
-          <AboutFacts key={section.title ?? `facts-${n}`} section={section} />
-        ))}
+        {sections?.length ? (
+          // One grid for every section, so the names make one column down the panel, as wide as the longest.
+          <div className="desk-about-sections">
+            {sections.map((section, n) => (
+              <AboutFacts key={section.title ?? `facts-${n}`} section={section} />
+            ))}
+          </div>
+        ) : null}
       </div>
       {app.legal != null && <p className="desk-about-legal desk-text-small desk-text-muted">{app.legal}</p>}
     </Pane>
@@ -86,12 +107,18 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
 function AboutFacts({ section }: { readonly section: AboutSection }) {
   const list = (
     <dl className="desk-about-facts">
-      {section.facts.map(({ name, value, note }) => (
+      {section.facts.map(({ name, value, note, link }) => (
         <div key={name}>
           <dt>{name}</dt>
           <dd>
             {value}
-            {note != null && <span className="desk-about-note desk-text-small desk-text-muted">{note}</span>}
+            {(note != null || link) && (
+              <span className="desk-about-fact-note desk-text-small desk-text-muted">
+                {note}
+                {note != null && link && ' '}
+                {link && <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>}
+              </span>
+            )}
           </dd>
         </div>
       ))}
