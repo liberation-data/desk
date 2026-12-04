@@ -166,6 +166,17 @@ describe('About', () => {
     expect(within(about).getByRole('status').textContent).toBe('Copied, for a bug report')
   })
 
+  it('without a clipboard, selects what Copy would copy, leaving out what is not to be copied', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
+    Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true })
+    const facts = (): readonly AboutSection[] => [{ facts: [{ name: 'System', value: 'Linux 7.3' }, { name: 'Home', value: '/home/someone', copy: false }] }]
+    const { desk } = mount({ app: { ...GARAGE, facts } })
+    act(() => desk.open('about'))
+    await act(async () => fireEvent.click(within(windowOf('about')!).getByRole('button', { name: 'Copy' })))
+    expect(window.getSelection()?.toString()).toBe('Garage 2.1.0\n\nSystem: Linux 7.3')
+    Reflect.deleteProperty(document, 'execCommand')
+  })
+
   it('says the facts are still being read, with nothing to copy yet, then shows them as they come', () => {
     let ready = false
     const { desk, update } = mount({ app: { ...GARAGE, facts: () => (ready ? [{ facts: [{ name: 'Java', value: '25' }] }] : null) } })
@@ -187,6 +198,20 @@ describe('About', () => {
     const { desk } = mount({ app: { ...GARAGE, facts: useFacts } })
     act(() => desk.open('about'))
     expect(within(windowOf('about')!).getByText('3')).toBeTruthy()
+  })
+
+  it('takes facts added or taken away while it is open, though they are a hook', () => {
+    function useFacts(): readonly AboutSection[] {
+      const [count] = useState(3)
+      return [{ facts: [{ name: 'Models', value: String(count) }] }]
+    }
+    const { desk, update } = mount({ app: GARAGE })
+    act(() => desk.open('about'))
+    update({ app: { ...GARAGE, facts: useFacts } })
+    expect(within(windowOf('about')!).getByText('3')).toBeTruthy()
+    update({ app: GARAGE })
+    expect(within(windowOf('about')!).queryByText('3')).toBeNull()
+    expect(within(windowOf('about')!).getByRole('heading', { name: 'Garage' })).toBeTruthy()
   })
 
   it('as text: the name and version, then each section, leaving out what is not to be copied', () => {
@@ -222,6 +247,13 @@ describe('Settings', () => {
     expect(desk.getState().windows).toEqual([])
   })
 
+  it('without settings, leaves a window of the app’s own named settings to the app', () => {
+    const { desk } = mount({ app: GARAGE, render: id => <p>{id} drawn by the app</p> })
+    act(() => desk.open('settings'))
+    expect(within(windowOf('settings')!).getByText('settings drawn by the app')).toBeTruthy()
+    expect(within(windowOf('settings')!).getByRole('heading', { name: 'settings title' })).toBeTruthy()
+  })
+
   it('with an empty list of sections: none of it either', () => {
     mount({ app: { ...GARAGE, settings: { sections: [] } } })
     expect(dockNames()).toEqual(['Rides', 'Memory', 'About'])
@@ -252,6 +284,50 @@ describe('Settings', () => {
     fireEvent.click(dockButton(/^Settings/))
     expect(focusedId(desk.getState())).toBe('settings')
     expect(desk.getState().windows.filter(w => w.id === 'settings')).toHaveLength(1)
+  })
+
+  it('keeps an app menu that is read on opening read on opening, and adds no second separator', () => {
+    let label = 'Reload'
+    const menus: Menu[] = [{ id: 'garage', label: 'Garage', emphasis: true, items: () => [{ type: 'separator' }, menuAction(label, () => {})] }]
+    mount({ app: { ...GARAGE, settings: { sections: [UNITS] } }, menus })
+    label = 'Reload now'
+    openMenu('Garage')
+    expect(menuLabels()).toEqual(['About Garage', '—', 'Settings…', '—', 'Reload now'])
+  })
+
+  it('on one page, scrolls a section a link asks for into view', () => {
+    const scrolled: string[] = []
+    // jsdom has no scrolling: this records what would be scrolled to.
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        scrolled.push(this.dataset.settingsSection ?? '')
+      },
+    })
+    const { desk } = mount({ app: { ...GARAGE, settings: { sections: [UNITS, REMINDERS] } } })
+    act(() => desk.open('settings', { route: 'reminders' }))
+    expect(scrolled).toEqual(['reminders'])
+    delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  })
+
+  it('with a MenuBar, opens once for one press of Ctrl+,: the menu item shows the shortcut and Desk binds it', () => {
+    const own = vi.fn()
+    mount({ app: { ...GARAGE, settings: { open: own } } })
+    ctrlComma()
+    expect(own).toHaveBeenCalledTimes(1)
+    openMenu('Garage')
+    expect(screen.getByRole('menuitem', { name: /^Settings…/ }).textContent).toContain('Ctrl+,')
+  })
+
+  it('without a MenuBar, still opens on Ctrl+,', () => {
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    render(
+      <DeskProvider desk={desk} app={{ ...GARAGE, settings: { sections: [UNITS] } }}>
+        <Desktop layout="desktop" title={id => `${id} title`} renderWindow={id => <p>{id} window</p>} />
+      </DeskProvider>,
+    )
+    ctrlComma()
+    expect(focusedId(desk.getState())).toBe('settings')
   })
 
   it('brings an open panel forward where it is, rather than filling it again', () => {
@@ -291,6 +367,18 @@ describe('Settings', () => {
     fireEvent.click(within(list).getByRole('button', { name: 'Reminders' }))
     expect(within(settings).getByText('Warn me')).toBeTruthy()
     expect(desk.getState().routes?.settings).toBe('reminders')
+  })
+
+  it('in the sidebar layout, opens on the first section as listed, also for a link to one that has gone', () => {
+    const plugin: SettingsSection = { id: 'maps', title: 'Maps', group: 'Plugins', content: <p>Map tiles</p> }
+    const { desk } = mount({ app: { ...GARAGE, settings: { layout: 'sidebar', sections: [plugin, UNITS] } } })
+    act(() => desk.open('settings'))
+    const settings = windowOf('settings')!
+    const listed = within(within(settings).getByRole('navigation', { name: 'Settings' })).getAllByRole('button').map(b => b.textContent)
+    expect(listed[0]).toBe('Units')
+    expect(within(settings).getByText('Kilometres')).toBeTruthy()
+    act(() => desk.open('settings', { route: 'gone' }))
+    expect(within(settings).getByText('Kilometres')).toBeTruthy()
   })
 
   it('takes sections added while it runs, such as a group that grows with plugins', () => {
@@ -356,6 +444,27 @@ describe('in a native menu bar', () => {
     expect(focusedId(desk.getState())).toBe('settings')
     pick('About Garage')
     expect(focusedId(desk.getState())).toBe('about')
+  })
+
+  it('leaves Ctrl+, to the page, once, when the host gives it no key', async () => {
+    const { host } = fakeHost()
+    const own = vi.fn()
+    mount({ app: { ...GARAGE, settings: { open: own } }, host: { ...host, ownsShortcut: () => false } })
+    await act(async () => {})
+    ctrlComma()
+    expect(own).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes Ctrl+, back once the host’s menu bar is gone', () => {
+    const { host } = fakeHost()
+    const own = vi.fn()
+    const app: DeskApp = { ...GARAGE, settings: { open: own } }
+    const { update } = mount({ app, host })
+    ctrlComma()
+    expect(own).not.toHaveBeenCalled()
+    update({ app })
+    ctrlComma()
+    expect(own).toHaveBeenCalledTimes(1)
   })
 
 })

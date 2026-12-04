@@ -7,7 +7,7 @@ import { bindShortcuts, formatShortcut, isApplePlatform } from '../core/shortcut
 import type { Keymap } from '../core/shortcuts.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
-import { ABOUT_WINDOW, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
+import { ABOUT_WINDOW, boundByDesk, hostOwnsShortcuts, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
 import { useDesk, useDeskState } from './context.js'
 import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
 import { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.js'
@@ -178,19 +178,25 @@ export const typeAhead = (items: readonly Resolved[], from: number, letter: stri
   return -1
 }
 
-/** The shortcut of every command item in these menus, as `bindShortcuts` takes them; `keep` leaves some out. */
+/**
+ * The shortcut of every command item in these menus, as `bindShortcuts` takes them; `keep` leaves some out.
+ * So do those Desk binds on the command itself (⌘, for Settings): the item shows it, and binding it here too would be twice.
+ */
 const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean = () => true): Keymap =>
   Object.fromEntries(
     menus
       .flatMap(m => (typeof m.items === 'function' ? m.items() : m.items))
-      .flatMap(i => (i.type === 'command' && i.shortcut && keep(i.shortcut) ? [[i.shortcut, i.command] as const] : [])),
+      .flatMap(i => (i.type === 'command' && i.shortcut && !boundByDesk(i.shortcut, i.command) && keep(i.shortcut) ? [[i.shortcut, i.command] as const] : [])),
   )
+
+/** Whether a host gives this shortcut a key of its own: those it says, or else every one with `mod` in it. */
+const ownedBy = (host: MenuHost) => (shortcut: string) => (host.ownsShortcut ? host.ownsShortcut(shortcut) : hasModKey(shortcut))
 
 export function MenuBar(given: MenuBarProps) {
   const desk = useDesk()
   const app = useDeskApp()
   // About and Settings at the top of the app menu, before either bar sees the menus: drawn or in a host's
-  // menu bar, they are there once, and ⌘, travels with the item as every menu shortcut does.
+  // menu bar, they are there once. The item shows ⌘,; Desk binds it on the command, or the host owns it.
   const menus = useMemo(() => placeAppMenuItems(given.menus, app, () => openPanel(desk, ABOUT_WINDOW)), [given.menus, app, desk])
   const props = app ? { ...given, menus } : given
   return props.host ? <HostedMenuBar {...props} host={props.host} /> : <DrawnMenuBar {...props} />
@@ -267,10 +273,12 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
     }
   }, [desk, host, publish, refresh])
 
-  // The host gives its own shortcuts a key; the page binds the rest, read at each key press.
+  // The host gives its own shortcuts a key; the page binds the rest, read at each key press. Desk's own
+  // shortcuts (⌘,) step aside for the host's too, while it is up.
+  useEffect(() => hostOwnsShortcuts(desk, ownedBy(host)), [desk, host])
   useEffect(() => {
     if (!shortcuts) return undefined
-    const owns = (shortcut: string) => (host.ownsShortcut ? host.ownsShortcut(shortcut) : hasModKey(shortcut))
+    const owns = ownedBy(host)
     return bindShortcuts(desk, () => menuKeymap([...latest.current.menus, ...latest.current.status], shortcut => !owns(shortcut)), { apple })
   }, [desk, host, shortcuts, apple])
 

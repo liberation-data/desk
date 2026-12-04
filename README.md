@@ -911,7 +911,8 @@ menu item, ⌘, and a window of the right size. Declared once, Desk puts them wh
 them. The dock's system group (the entries after `dockSeparator('system')`, or a group of its own when
 there is none) ends with the gear and then About. The app menu, the first with `emphasis`, starts with
 "About Garage", a separator and "Settings…" with ⌘,. Each opens as a panel of one size, centred, and is
-brought forward if it is open already.
+brought forward if it is open already. ⌘, is bound on the Settings command itself, so it works in an app with
+no `MenuBar`; the menu item shows it and does not bind it again.
 
 **An app with no settings shows none of it**: no gear, no menu item and no ⌘,, as a Mac app without
 preferences leaves the item out. About is always there, built from the name, icon, version and links.
@@ -960,7 +961,7 @@ Desk finds this from the bridge once the first theme arrives; `themeFromHost` on
 outright. The app that is the theme's source keeps them all. If that leaves no section, the gear and the
 menu item go too.
 
-The window ids are `settings` and `about`, and Desk draws and names those two. A Window menu's title function
+The window ids are `settings` and `about`, and Desk draws and names those two (`settings` only for an app that declares settings without an `open` of its own). A Window menu's title function
 can name them with `appWindowTitle(GARAGE, id)`; `useDocumentTitle` already does. With a `host`, About and
 Settings… are published with the other menus, and the host owns ⌘, as it owns every `mod` shortcut, so
 they are in the native menu once and the key works once.

@@ -8,6 +8,7 @@ const COPIED_MS = 2000
 /** Where a copy has got to: nothing yet, done, or the text selected for the person to copy. */
 export type Copying = 'idle' | 'copied' | 'select'
 
+/** What `useCopy` gives a view: where the copy has got to, the action, and what to say about it. */
 export interface CopyState {
   readonly copying: Copying
   readonly copy: () => Promise<void>

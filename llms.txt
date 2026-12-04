@@ -419,9 +419,10 @@ useDeskApp(): DeskApp | null
 Declared, Desk adds: in the Dock, the gear (when there are settings) and About as the last items of the system
 group (entries after `dockSeparator('system')`; a separator and group of their own when there is none); in the
 MenuBar's app menu (first with `emphasis`, else one is made, named `name`) "About <name>", separator,
-"Settings…" (mod+comma), separator, then the app's items; Desktop draws the `about` and `settings` windows as
+"Settings…" (mod+comma), separator, then the app's items; Desktop draws the `about` and (with `settings` and no `open`) `settings` windows as
 centred panels (sidebar layout: a bigger window with a Sidebar grouped by `group`). Gear, menu and ⌘, focus an
-open panel where it is. A `host` menu bar gets the same items through the same publish; the host owns ⌘,.
+open panel where it is. ⌘, is bound by the provider on the command, so it works with no MenuBar; the menu item only
+shows it. A `host` menu bar gets the same items through the same publish; the host owns ⌘, while it is up.
 With facts, About has Copy: name + version, then each section's copyable facts. Never put credentials in facts.
 Don't also add your own About/Settings dock or menu items: they would be there twice.
 

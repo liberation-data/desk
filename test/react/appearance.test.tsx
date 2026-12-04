@@ -67,6 +67,27 @@ describe('Appearance', () => {
     expect(localStorage.getItem('desk.scheme')).toBeNull()
   })
 
+  it('where the browser will not keep it, still applies the choice until the page closes, the system’s too', () => {
+    localStorage.setItem('desk.scheme', 'light')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    const { desk } = mount({ ...BASE, settings: { appearance: true } })
+    act(() => desk.open('settings'))
+    fireEvent.click(within(settingsWindow()).getByRole('radio', { name: 'Dark' }))
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    fireEvent.click(within(settingsWindow()).getByRole('radio', { name: 'Follow the system' }))
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
+    expect(colorScheme()).toBe('system')
+  })
+
+  it('follows a scheme chosen in another tab', () => {
+    mount({ ...BASE, settings: { appearance: true } })
+    localStorage.setItem('desk.scheme', 'dark')
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'desk.scheme', newValue: 'dark' })))
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  })
+
   it('applies a remembered scheme as the desk mounts, and the head script does the same before it', () => {
     localStorage.setItem('desk.scheme', 'light')
     new Function(COLOR_SCHEME_SCRIPT)()
@@ -139,6 +160,42 @@ describe('when a host sets the theme', () => {
     mount({ ...BASE, settings: { appearance: true } })
     expect(dockNames()).toEqual(['Rides', 'Settings', 'About'])
     act(() => handlers.forEach(handler => handler({ mode: 'dark', tokens: {} })))
+    expect(dockNames()).toEqual(['Rides', 'About'])
+  })
+
+  // As the real bridge does: the host's mode on the root first, then the handlers.
+  const bridge = (theme: { mode: string } | null) => {
+    const handlers: ((theme: unknown) => void)[] = []
+    const desk = {
+      theme,
+      onTheme: (handler: (theme: unknown) => void) => {
+        handlers.push(handler)
+        if (desk.theme) handler(desk.theme)
+      },
+    }
+    ;(window as { desk?: unknown }).desk = desk
+    return (next: { mode: string }) => {
+      desk.theme = next
+      document.documentElement.setAttribute('data-theme', next.mode)
+      handlers.forEach(handler => handler(next))
+    }
+  }
+
+  it('leaves the host’s theme on the page as Appearance hides', () => {
+    setColorScheme('light')
+    const send = bridge(null)
+    mount({ ...BASE, settings: { appearance: true } })
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+    act(() => send({ mode: 'dark' }))
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  })
+
+  it('never puts the remembered scheme over a theme the host sent before the desk mounted', () => {
+    setColorScheme('light')
+    bridge({ mode: 'dark' })
+    document.documentElement.setAttribute('data-theme', 'dark')
+    mount({ ...BASE, settings: { appearance: true } })
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
     expect(dockNames()).toEqual(['Rides', 'About'])
   })
 })

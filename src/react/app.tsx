@@ -2,6 +2,8 @@ import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import { isOpen } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
+import { bindShortcuts } from '../core/shortcuts.js'
+import type { Keymap } from '../core/shortcuts.js'
 import type { WindowId, WindowLimits } from '../core/types.js'
 import type { AppearanceRows } from './appearance.js'
 import type { DockEntry, DockItem } from './Dock.js'
@@ -59,6 +61,7 @@ export interface SettingsSection {
   readonly content: ReactNode
 }
 
+/** What an app with settings declares: Desk's Appearance, its own sections, and how Settings is laid out and opened. */
 export interface AppSettings {
   /**
    * Desk's own Appearance section, first: `true` for light, dark or the system's, or the rows the app wants
@@ -118,11 +121,35 @@ export const ABOUT_WINDOW = 'about'
 /** The command "Settings…" and ⌘, perform. It answers at the top of the chain while the app has settings. */
 export const SettingsCommand = 'desk.settings'
 
+/*
+ * ⌘, is bound on the command itself, so it opens Settings in an app with no MenuBar. A menu item for one of
+ * these shows the shortcut and leaves the binding to this, so one press is one command. A host's native menu
+ * bar that gives the shortcut a key of its own takes it over while it is up, so the page does not do it too.
+ */
+const DESK_SHORTCUTS: Keymap = { 'mod+comma': SettingsCommand }
+const hostOwns = new WeakMap<Desk, (shortcut: string) => boolean>()
+
+/** Whether a menu item's shortcut is one Desk binds on the command already, so the menu only shows it. */
+export const boundByDesk = (shortcut: string, command: string): boolean => DESK_SHORTCUTS[shortcut] === command
+
+/** Binds Desk's own shortcuts on this desk, less those a host's menu bar owns. Returns a function that unbinds them. */
+export const bindDeskShortcuts = (desk: Desk): (() => void) =>
+  bindShortcuts(desk, () => Object.fromEntries(Object.entries(DESK_SHORTCUTS).filter(([shortcut]) => !hostOwns.get(desk)?.(shortcut))))
+
+/** While a host's menu bar is up, it gives these shortcuts their keys, so Desk leaves them alone. Returns a function that hands them back. */
+export function hostOwnsShortcuts(desk: Desk, owns: (shortcut: string) => boolean): () => void {
+  hostOwns.set(desk, owns)
+  return () => {
+    if (hostOwns.get(desk) === owns) hostOwns.delete(desk)
+  }
+}
+
 /** Panels have one size: the desk centres them, filled or not. The sidebar layout is bigger, for many sections. */
 export const PANEL_LIMITS: WindowLimits = { minWidth: 360, minHeight: 260, maxWidth: 560, maxHeight: 560 }
 export const SIDEBAR_LIMITS: WindowLimits = { minWidth: 600, minHeight: 400, maxWidth: 880, maxHeight: 640 }
 
 const AppContext = createContext<DeskApp | null>(null)
+/** Gives the declaration, with Appearance in place, to everything inside `DeskProvider`. */
 export const AppProvider = AppContext.Provider
 
 /** What the app declared about itself, or null when it declared nothing. */
@@ -133,13 +160,14 @@ export const hasSettings = (app: DeskApp | null): boolean =>
   Boolean(app?.settings && (app.settings.open || (app.settings.sections?.length ?? 0) > 0))
 
 /**
- * Which of Desk's own windows this is, for an app that declared itself: About always, and Settings unless the
- * app opens a window of its own for it. Null for every other window, which stays the app's.
+ * Which of Desk's own windows this is, for an app that declared itself: About always, and Settings when the
+ * app declared settings and does not open a window of its own for them. Null for every other window, which
+ * stays the app's, as `settings` does for an app that declared only its About.
  */
 export function desksWindow(app: DeskApp | null, id: WindowId): 'about' | 'settings' | null {
   if (!app) return null
   if (id === ABOUT_WINDOW) return 'about'
-  if (id === SETTINGS_WINDOW && !app.settings?.open) return 'settings'
+  if (id === SETTINGS_WINDOW && app.settings && !app.settings.open) return 'settings'
   return null
 }
 

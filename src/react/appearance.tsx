@@ -37,6 +37,7 @@ export interface AppearanceRows {
   readonly theme?: ReactNode
 }
 
+/** The rows an `appearance` declaration asks for: `true` is the scheme alone, left out is none. */
 export const rowsOf = (appearance: boolean | AppearanceRows | undefined): AppearanceRows =>
   appearance === true ? { scheme: true } : appearance || {}
 
@@ -47,6 +48,7 @@ export function shownRows(rows: AppearanceRows, fromHost: boolean): AppearanceRo
   return { ...(sounds ? { sounds } : {}), ...(soundsDescription != null ? { soundsDescription } : {}) }
 }
 
+/** Whether any row is left to show: with none, Appearance is no section at all. */
 export const hasRows = (rows: AppearanceRows): boolean => Boolean(rows.scheme || rows.look || rows.sounds || rows.theme != null)
 
 /* A choice kept in this browser, read by every part that shows it, here and in another tab. */
@@ -64,9 +66,16 @@ function storedChoice<T extends string>(key: string, values: readonly T[]) {
     try {
       if (value === null) globalThis.localStorage?.removeItem(key)
       else globalThis.localStorage?.setItem(key, value)
+      memory = null
     } catch {
-      // Private windows and full storage: it applies until the page is closed.
+      // Private windows and full storage: it applies until the page is closed. What storage still holds is
+      // the old choice, read before this one, so it goes.
       memory = value
+      try {
+        globalThis.localStorage?.removeItem(key)
+      } catch {
+        // Unreadable too: then it is never read.
+      }
     }
     listeners.forEach(listener => listener())
   }
@@ -98,7 +107,9 @@ export const useColorScheme = (): ColorScheme => useSyncExternalStore(scheme.sub
 
 /** The look chosen in Appearance, or null when the person has not chosen one and the app's own stands. */
 export const lookChoice = (): LookChoice | null => look.now()
+/** Chooses a look, remembers it, and puts it on the desk in place of the app's own. */
 export const setLookChoice = (next: LookChoice): void => look.write(next)
+/** The look chosen in Appearance, kept current, or null while the app's own stands. */
 export const useLookChoice = (): LookChoice | null => useSyncExternalStore(look.subscribe, lookChoice, () => null)
 
 /** Puts the scheme on the page: `data-theme`, or none to follow the system through the stylesheet's media query. */
@@ -122,18 +133,28 @@ interface Bridge {
   readonly theme?: unknown
   onTheme?(handler: (theme: unknown) => void): void
 }
+const bridge = (): Bridge | undefined => (typeof window === 'undefined' ? undefined : (window as unknown as { desk?: Bridge }).desk)
 const hostListeners = new Set<() => void>()
-let themed = false
-let watching = false
+let watched: Bridge | undefined
+let themed: Bridge | undefined
+
+/**
+ * Whether a host has sent this page its theme, through the bridge: then `data-theme` on the root is the
+ * host's, and Appearance must not take it away as it hides. Read from the bridge itself, not only from its
+ * handler, so a theme that came before the desk mounted is known on the first render, and the remembered
+ * scheme is never put over it, not even for a frame.
+ */
+export const hostThemed = (): boolean => {
+  const found = bridge()
+  return found !== undefined && (found.theme != null || themed === found)
+}
 
 function watchBridge() {
-  if (watching || typeof window === 'undefined') return
-  const bridge = (window as unknown as { desk?: Bridge }).desk
-  if (!bridge?.onTheme) return
-  watching = true
-  bridge.onTheme(() => {
-    if (themed) return
-    themed = true
+  const found = bridge()
+  if (!found?.onTheme || watched === found) return
+  watched = found
+  found.onTheme(() => {
+    themed = found
     hostListeners.forEach(listener => listener())
   })
 }
@@ -146,7 +167,7 @@ const subscribeHost = (listener: () => void) => {
 
 /** Whether this app takes its theme from a host: as declared, or else as the bridge has found. */
 export function useThemeFromHost(declared: boolean | undefined): boolean {
-  const found = useSyncExternalStore(subscribeHost, () => themed, () => false)
+  const found = useSyncExternalStore(subscribeHost, hostThemed, () => false)
   return declared ?? found
 }
 
@@ -163,6 +184,7 @@ const LOOKS = [
   { value: 'windows', label: 'Windows' },
 ] as const satisfies readonly { value: LookChoice; label: string }[]
 
+/** What `AppearanceSettings` draws: the rows, and the look to show as chosen when the person has chosen none. */
 export interface AppearanceSettingsProps {
   readonly rows: AppearanceRows
   /** The look the desk wears when the person has chosen none: the app's own. */

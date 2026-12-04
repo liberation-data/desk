@@ -31,11 +31,18 @@ const NO_FACTS = () => undefined
 /** About the app: its icon, name, version and links, what is running if it says, and Copy for a bug report. */
 export function AboutContent() {
   const app = useDeskApp()
+  // A declaration that gains or loses its facts calls one hook more or fewer: drawn afresh, not misordered.
+  return app ? <AboutPanel key={app.facts ? 'facts' : 'plain'} app={app} /> : null
+}
+
+function AboutPanel({ app }: { readonly app: DeskApp }) {
   // The app's hook, called on every render of this panel and only here, so its own hooks keep their order.
-  const sections = (app?.facts ?? NO_FACTS)()
-  const factsRef = useRef<HTMLDivElement>(null)
-  const copying = useCopy(app && sections ? aboutText(app, sections) : '', factsRef)
-  if (!app) return null
+  const sections = (app.facts ?? NO_FACTS)()
+  // Where there is no clipboard, the text is selected: this text, held out of sight, not the panel, which
+  // shows facts marked not to be copied.
+  const text = sections ? aboutText(app, sections) : ''
+  const textRef = useRef<HTMLPreElement>(null)
+  const copying = useCopy(text, textRef)
   const hasFacts = Boolean(app.facts)
   return (
     <Pane
@@ -45,13 +52,14 @@ export function AboutContent() {
       footer={
         hasFacts && sections ? (
           <div className="desk-about-foot">
+            <pre ref={textRef} className="desk-about-copied" aria-hidden="true">{text}</pre>
             <Button onClick={() => void copying.copy()}>{copying.button}</Button>
             <span className="desk-text-small desk-text-muted" role="status">{copying.copying === 'copied' ? 'Copied, for a bug report' : copying.status}</span>
           </div>
         ) : null
       }
     >
-      <div ref={factsRef} className="desk-about-body">
+      <div className="desk-about-body">
         <div className="desk-about-brand">
           {app.icon != null && <div className="desk-about-icon" aria-hidden="true">{app.icon}</div>}
           <h2 className="desk-about-name">{app.name}</h2>
@@ -145,9 +153,11 @@ export function SettingsContent() {
       </Pane>
     )
   }
-  const chosen = sections.find(s => s.id === route) ?? sections[0]!
+  // With no route, or one to a section that has gone, the first section as listed, not as declared.
+  const groups = settingsGroups(sections)
+  const chosen = sections.find(s => s.id === route) ?? sections.find(s => s.id === groups[0]?.items[0]?.id) ?? sections[0]!
   return (
-    <Split side={<Sidebar label="Settings" sections={settingsGroups(sections)} value={chosen.id} onChange={setRoute} />} size={220} min={180} label="Resize the list of settings">
+    <Split side={<Sidebar label="Settings" sections={groups} value={chosen.id} onChange={setRoute} />} size={220} min={180} label="Resize the list of settings">
       <Pane padded label={chosen.title} className="desk-settings">
         <SettingsSectionView section={chosen} />
       </Pane>

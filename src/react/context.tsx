@@ -8,8 +8,8 @@ import { deviceLook, resolveLook } from '../core/look.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
 import type { Look, LookChoice } from '../core/look.js'
-import { AppProvider, hasSettings, openSettings, SettingsCommand } from './app.js'
-import { AppearanceSettings, hasRows, rowsOf, showColorScheme, shownRows, useColorScheme, useLookChoice, useThemeFromHost } from './appearance.js'
+import { AppProvider, bindDeskShortcuts, hasSettings, openSettings, SettingsCommand } from './app.js'
+import { AppearanceSettings, hasRows, hostThemed, rowsOf, showColorScheme, shownRows, useColorScheme, useLookChoice, useThemeFromHost } from './appearance.js'
 import type { DeskApp, SettingsSection } from './app.js'
 import type { AppearanceRows } from './appearance.js'
 import { DragProvider } from './dragContext.js'
@@ -65,7 +65,10 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
   useLayoutEffect(() => {
     if (!rows.scheme) return
     showColorScheme(scheme)
-    return () => showColorScheme('system')
+    // Hiding because a host's theme arrived: the attribute is the host's now, so it stays.
+    return () => {
+      if (!hostThemed()) showColorScheme('system')
+    }
   }, [rows.scheme, scheme])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
@@ -80,9 +83,15 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
   const hasApp = app !== undefined
   useEffect(() => {
     if (!hasApp) return
-    return addCommandHandler(document, SettingsCommand, (route?: unknown) => openSettings(value, latestApp.current, typeof route === 'string' ? route : undefined), {
+    const remove = addCommandHandler(document, SettingsCommand, (route?: unknown) => openSettings(value, latestApp.current, typeof route === 'string' ? route : undefined), {
       enabled: () => hasSettings(latestApp.current),
     })
+    // ⌘, here, not only in the menu bar's keymap, so it works in an app that has none.
+    const unbind = bindDeskShortcuts(value)
+    return () => {
+      remove()
+      unbind()
+    }
   }, [value, hasApp])
   return (
     <DeskContext.Provider value={value}>
