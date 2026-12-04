@@ -79,6 +79,7 @@ export interface HostDockItem {
   readonly minimized: boolean
 }
 
+/** A dock stack as a host draws it: a folder of items that opens on the host's dock. */
 export interface HostDockStack {
   readonly type: 'stack'
   readonly id: string
@@ -87,6 +88,7 @@ export interface HostDockStack {
   readonly items: readonly HostDockItem[]
 }
 
+/** One place on the dock a host draws. */
 export type HostDockEntry = HostDockItem | HostDockStack | { readonly type: 'separator'; readonly id: string }
 
 /**
@@ -159,12 +161,14 @@ export type Publisher = 'primary' | (string & {})
 /** What a host's command is for: the app's menus, its dock, or its Settings. */
 export type CommandTarget = 'menu' | 'dock' | 'settings'
 
+/** What an app sends its host. Untrusted at the host's end: check it with `isAppToHost`. */
 export type AppToHost =
   | { readonly desk: 1; readonly kind: 'chrome'; readonly chrome: DeskChrome }
   | { readonly desk: 1; readonly kind: 'publish'; readonly topic: string; readonly payload: unknown }
   | { readonly desk: 1; readonly kind: 'subscribe'; readonly publisher: Publisher; readonly topic: string }
   | { readonly desk: 1; readonly kind: 'unsubscribe'; readonly publisher: Publisher; readonly topic: string }
 
+/** What a host sends an app: a choice from the chrome it draws, or another app's broadcast, stamped. */
 export type HostToApp =
   /** A menu item or dock item chosen by its id, or Settings opened at a section's id (`''` for the first). */
   | { readonly desk: 1; readonly kind: 'command'; readonly target: CommandTarget; readonly id: string }
@@ -184,6 +188,7 @@ export interface DeskHostBridge {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
+/** Whether `value` has a bridge's shape: `globalThis.deskHost` is set by code this page does not own. */
 export function isDeskHostBridge(value: unknown): value is DeskHostBridge {
   return isRecord(value) && typeof value.version === 'number' && typeof value.send === 'function' && typeof value.onMessage === 'function'
 }
@@ -255,6 +260,7 @@ export interface HostClient {
 
 const EMPTY_CHROME: DeskChrome = { menus: [], dock: [], settings: [], about: null }
 
+/** Connects an app to its host over `bridge`. `DeskProvider` does this for a React app; a page without React calls it itself. */
 export function connectHost(bridge: DeskHostBridge): HostClient {
   let chrome = EMPTY_CHROME
   let queued = false
@@ -268,7 +274,9 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return
     if (message.kind === 'command') {
-      for (const listener of [...commands[message.target]]) listener(message.id)
+      const listeners = commands[message.target]
+      // Copied, and each still checked: a listener may take another away while this one runs.
+      for (const listener of [...listeners]) if (listeners.has(listener)) listener(message.id)
       return
     }
     const { from, topic, payload } = message
@@ -277,7 +285,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       if (!fromThem || !topicMatches(pattern, topic)) continue
       const broadcast: Broadcast = { from, topic, payload }
       last.set(topic, broadcast)
-      for (const handler of [...handlers]) (handler as (b: Broadcast) => void)(broadcast)
+      for (const handler of [...handlers]) if (handlers.has(handler)) (handler as (b: Broadcast) => void)(broadcast)
     }
   })
 
@@ -328,6 +336,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
     close() {
       if (closed) return
       bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
+      // So the host stops sending what nobody here hears.
+      for (const { publisher, topic } of subscriptions.values()) bridge.send({ desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher, topic })
       closed = true
       stop()
       subscriptions.clear()

@@ -140,13 +140,14 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
     const remove = addCommandHandler(document, SettingsCommand, (route?: unknown) => openSettings(value, latestApp.current, typeof route === 'string' ? route : undefined), {
       enabled: () => hasSettings(latestApp.current),
     })
-    // ⌘, here, not only in the menu bar's keymap, so it works in an app that has none.
-    const unbind = bindDeskShortcuts(value)
+    // ⌘, here, not only in the menu bar's keymap, so it works in an app that has none. Not when hosted:
+    // the host's frame owns it, menu bar or not, connected yet or not.
+    const unbind = bridge ? () => {} : bindDeskShortcuts(value)
     return () => {
       remove()
       unbind()
     }
-  }, [value, hasApp])
+  }, [value, hasApp, bridge])
   return (
     <DeskContext.Provider value={value}>
       <BusContext.Provider value={bus}>

@@ -243,6 +243,22 @@ describe('hosted mode', () => {
     expect(desk.getState().windows.map(w => w.id)).toEqual([SETTINGS_WINDOW])
   })
 
+  it('binds no ⌘, of its own in a hosted app with no menu bar, or before it connects', async () => {
+    const host = createMemoryHost()
+    const desk = createDesk()
+    const app: DeskApp = { name: 'Garage', settings: { sections: [{ id: 'sync', title: 'Sync', content: <p>sync</p> }] } }
+    render(
+      <DeskShell desk={desk} app={app} host={host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
+        <p>desktop</p>
+      </DeskShell>,
+    )
+    // Before the client connects, and after: the host's frame owns ⌘, either way.
+    fireEvent.keyDown(document.body, { key: ',', ctrlKey: true })
+    await flush()
+    fireEvent.keyDown(document.body, { key: ',', ctrlKey: true })
+    expect(focusedId(desk.getState())).toBeNull()
+  })
+
   it('lets the primary keep its own Appearance, declared with themeFromHost: false', async () => {
     const host = createMemoryHost()
     const app: DeskApp = { name: 'Main', themeFromHost: false, settings: { appearance: true } }

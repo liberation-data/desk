@@ -25,6 +25,7 @@ export interface HostedApp {
   readonly publishes?: readonly string[]
 }
 
+/** What a router needs from its host: a way to reach each app, and the host's own rules. */
 export interface BroadcastRouterOptions {
   /** Sends a message to an app, through the host's transport. */
   readonly deliver: (appId: string, message: HostToApp) => void
@@ -42,7 +43,9 @@ export interface BroadcastRouterOptions {
 /** Why a message was not acted on, or null when it was. */
 export type Refusal = 'unknown app' | 'malformed' | 'not granted' | 'not the primary' | 'refused by check' | 'too large' | null
 
+/** The rules of a host's broadcasts, kept in one place so every transport keeps them alike. */
 export interface BroadcastRouter {
+  /** Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn. */
   register(app: HostedApp): void
   /** Forgets an app: its subscriptions, and what it published, except its last theme. */
   unregister(appId: string): void
@@ -56,12 +59,15 @@ export interface BroadcastRouter {
 
 const DEFAULT_MAX_PAYLOAD = 64 * 1024
 
+/** A router for a host to put behind its transport: see `BroadcastRouter`. */
 export function createBroadcastRouter(options: BroadcastRouterOptions): BroadcastRouter {
   const apps = new Map<string, HostedApp>()
   const subscriptions = new Map<string, Map<string, { publisher: Publisher; topic: string }>>()
   /** Per publisher, its last broadcast on each topic. */
   const kept = new Map<string, Map<string, { from: BroadcastSender; payload: unknown }>>()
   const maxPayload = options.maxPayload ?? DEFAULT_MAX_PAYLOAD
+  /** Fan-outs waiting their turn; the first is the one being delivered. */
+  const pending: (() => void)[] = []
 
   const primaryId = () => [...apps.values()].find(app => app.primary)?.id ?? null
   const senderOf = (app: HostedApp): BroadcastSender => (app.primary ? { id: app.id, role: 'primary' } : { id: app.id })
@@ -96,8 +102,22 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     const own = kept.get(app.id) ?? new Map()
     own.set(topic, { from, payload })
     kept.set(app.id, own)
-    for (const [appId, subs] of subscriptions) {
-      if ([...subs.values()].some(s => hears(s.publisher, from) && topicMatches(s.topic, topic))) deliver(appId, from, topic, payload)
+    // One broadcast reaches everyone before the next goes out, even one published by a handler while
+    // this one is delivered in-process; otherwise an app could hear the newer first and end on the older.
+    pending.push(() => {
+      for (const [appId, subs] of subscriptions) {
+        if ([...subs.values()].some(s => hears(s.publisher, from) && topicMatches(s.topic, topic))) deliver(appId, from, topic, payload)
+      }
+    })
+    if (pending.length === 1) {
+      try {
+        for (let next = pending[0]; next; next = pending[0]) {
+          next()
+          pending.shift()
+        }
+      } finally {
+        pending.length = 0
+      }
     }
     return null
   }

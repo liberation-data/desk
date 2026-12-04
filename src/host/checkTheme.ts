@@ -11,6 +11,7 @@ import type { Look } from '../core/look.js'
  * checks the theme first, and passes on only a copy built from what passed.
  */
 
+/** A theme fit to pass on, as a fresh copy, or why it is not. */
 export type ThemeCheck = { readonly ok: true; readonly theme: DeskTheme } | { readonly ok: false; readonly reason: string }
 
 const LOOKS: readonly string[] = ['mac', 'gnome', 'windows']

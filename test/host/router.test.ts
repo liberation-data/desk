@@ -111,6 +111,42 @@ describe('broadcasts through a host', () => {
     expect(ears.list.map(e => e.payload)).toEqual([1])
   })
 
+  it('calls no handler that an earlier one took away while a broadcast was being delivered', () => {
+    const { main, quiet } = setUp()
+    const second = heard()
+    let stopSecond = () => {}
+    quiet.subscribe('main', 'note.added', () => stopSecond())
+    stopSecond = quiet.subscribe('main', 'note.added', second.handler)
+    main.publish('note.added', 'x')
+    expect(second.list).toEqual([])
+  })
+
+  it('delivers a broadcast made while another is being delivered after it, so every app ends on the latest', () => {
+    const { main, other, quiet } = setUp()
+    // other answers each tick; main ticks again on the first answer, from inside the first delivery.
+    other.subscribe('main', 'note.tick', ({ payload }) => other.publish('note.ack', payload))
+    main.subscribe('other', 'note.ack', ({ payload }) => {
+      if (payload === 1) main.publish('note.tick', 2)
+    })
+    const ears = heard()
+    quiet.subscribe('main', 'note.tick', ears.handler)
+    main.publish('note.tick', 1)
+    expect(ears.list.map(b => b.payload)).toEqual([1, 2])
+  })
+
+  it('tells the host on close that it no longer listens', () => {
+    const host = createMemoryHost()
+    const a = connectHost(host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
+    const bridge = host.connect({ id: 'b', origin: 'http://127.0.0.1:2' })
+    const b = connectHost(bridge)
+    b.subscribe('a', 'x', () => {})
+    const deliver = vi.fn()
+    bridge.onMessage(deliver)
+    b.close()
+    a.publish('x', 1)
+    expect(deliver).not.toHaveBeenCalled()
+  })
+
   it('refuses a second primary, a malformed message and an app it does not know', () => {
     const host = createMemoryHost()
     host.connect({ id: 'one', origin: 'http://127.0.0.1:1', primary: true })

@@ -891,7 +891,9 @@ rules above: a host registers each app (`id`, `origin`, `primary`, `publishes`) 
 the app sends, identified by the transport, never by the message. A theme is checked before it is passed
 on (`checkTheme`): tokens must be plain values (colours, lengths, font names, gradients) with nothing that
 loads, such as `url(…)`, and fonts and image wallpaper must come from the primary's own origin or be
-`data:` URIs. `createMemoryHost` is a whole host in one page, for tests.
+`data:` URIs. Payloads over 64 KiB (`maxPayload`) are refused, and `check` lets a host vet the topics it
+knows. `createMemoryHost` is a whole host in one page, for tests. A page without React connects with
+`connectHost(bridge)`, from the core entry.
 
 
 ### Context menus
