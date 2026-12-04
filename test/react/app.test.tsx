@@ -1,0 +1,361 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createDesk, focusedId, perform } from '../../src/core/index.js'
+import type { Desk } from '../../src/core/index.js'
+import {
+  aboutText,
+  appWindowTitle,
+  Desktop,
+  DeskProvider,
+  Dock,
+  dockItem,
+  dockSeparator,
+  dockSettings,
+  MenuBar,
+  menuAction,
+  PANEL_LIMITS,
+  SettingsCommand,
+  SIDEBAR_LIMITS,
+  useDocumentTitle,
+} from '../../src/react/index.js'
+import type { AboutSection, DeskApp, DockEntry, HostMenu, Menu, MenuHost, SettingsSection } from '../../src/react/index.js'
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const UNITS: SettingsSection = { id: 'units', title: 'Units', content: <p>Kilometres</p> }
+const REMINDERS: SettingsSection = { id: 'reminders', title: 'Reminders', content: <p>Warn me</p> }
+
+const GARAGE: DeskApp = {
+  name: 'Garage',
+  icon: <svg data-testid="garage-icon" />,
+  version: '2.1.0',
+  description: 'Rides, bikes and what they need next.',
+  links: [
+    { label: 'Website', url: 'https://example.com' },
+    { label: 'Report an Issue', url: 'https://example.com/issues' },
+  ],
+}
+
+const ENTRIES: DockEntry[] = [
+  dockItem({ id: 'rides', label: 'Rides', icon: <i /> }),
+  dockSeparator('system'),
+  dockItem({ id: 'memory', label: 'Memory', icon: <i /> }),
+]
+
+const MENUS: Menu[] = [
+  { id: 'garage', label: 'Garage', emphasis: true, items: [menuAction('Reload', () => {})] },
+  { id: 'window', label: 'Window', items: [] },
+]
+
+interface Mount {
+  readonly app?: DeskApp
+  readonly entries?: readonly DockEntry[]
+  readonly menus?: readonly Menu[]
+  readonly host?: MenuHost
+  readonly render?: (id: string) => React.ReactNode
+}
+
+function tree(desk: Desk, { app, entries = ENTRIES, menus = MENUS, host, render: renderWindow = id => <p>{id} window</p> }: Mount) {
+  return (
+    <DeskProvider desk={desk} {...(app ? { app } : {})}>
+      <MenuBar menus={menus} {...(host ? { host } : {})} />
+      <Desktop layout="desktop" title={id => `${id} title`} renderWindow={renderWindow} />
+      <Dock entries={entries} />
+    </DeskProvider>
+  )
+}
+
+function mount(options: Mount = {}) {
+  const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+  const { rerender } = render(tree(desk, options))
+  return { desk, update: (next: Mount) => rerender(tree(desk, next)) }
+}
+
+const dockNames = () => within(screen.getByRole('toolbar', { name: 'Dock' })).getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent)
+const dockButton = (name: RegExp) => within(screen.getByRole('toolbar', { name: 'Dock' })).getByRole('button', { name })
+const separators = () => screen.getByRole('toolbar', { name: 'Dock' }).querySelectorAll('[role="separator"]').length
+const openMenu = (name: string) => fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name }))
+const menuLabels = () => [...screen.getByRole('menu').querySelectorAll('[role="menuitem"], [role="separator"]')].map(e => (e.getAttribute('role') === 'separator' ? '—' : (e.querySelector('.desk-menu-label')?.textContent ?? e.textContent)))
+const windowOf = (id: string) => document.querySelector<HTMLElement>(`[data-desk-window="${id}"]`)
+const ctrlComma = () => fireEvent.keyDown(document.body, { key: ',', ctrlKey: true })
+
+describe('an app that declares nothing', () => {
+  it('keeps its dock and menus as it gave them, and ⌘, does nothing', () => {
+    const { desk } = mount()
+    expect(dockNames()).toEqual(['Rides', 'Memory'])
+    openMenu('Garage')
+    expect(menuLabels()).toEqual(['Reload'])
+    expect(perform(desk, SettingsCommand)).toBe(false)
+  })
+
+  it('drops a Settings marker, having nothing to put there', () => {
+    mount({ entries: [...ENTRIES, dockSettings()] })
+    expect(dockNames()).toEqual(['Rides', 'Memory'])
+  })
+})
+
+describe('About', () => {
+  it('is the last dock item, in the system group, and the first item of the app menu', () => {
+    mount({ app: GARAGE })
+    expect(dockNames()).toEqual(['Rides', 'Memory', 'About'])
+    openMenu('Garage')
+    expect(menuLabels()).toEqual(['About Garage', '—', 'Reload'])
+  })
+
+  it('starts a system group of its own when the app has none', () => {
+    mount({ app: GARAGE, entries: [dockItem({ id: 'rides', label: 'Rides', icon: <i /> })] })
+    expect(dockNames()).toEqual(['Rides', 'About'])
+    expect(separators()).toBe(1)
+  })
+
+  it('ends the system group, not the dock, when other entries follow it', () => {
+    mount({ app: GARAGE, entries: [...ENTRIES, dockSeparator('kept'), dockItem({ id: 'notes', label: 'Notes', icon: <i /> })] })
+    expect(dockNames()).toEqual(['Rides', 'Memory', 'About', 'Notes'])
+  })
+
+  it('gives an app without an app menu one, named for it, in front', () => {
+    mount({ app: GARAGE, menus: [{ id: 'window', label: 'Window', items: [] }] })
+    const titles = within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)
+    expect(titles).toEqual(['Garage', 'Window'])
+    openMenu('Garage')
+    expect(menuLabels()).toEqual(['About Garage'])
+  })
+
+  it('opens as a panel of one size, with the name, icon, version and links', () => {
+    const { desk } = mount({ app: GARAGE })
+    fireEvent.click(dockButton(/^About/))
+    expect(focusedId(desk.getState())).toBe('about')
+    const about = windowOf('about')!
+    expect(about.style.maxWidth).toBe(`${PANEL_LIMITS.maxWidth}px`)
+    expect(within(about).getByRole('heading', { name: 'About' })).toBeTruthy()
+    expect(within(about).getByRole('heading', { name: 'Garage' })).toBeTruthy()
+    expect(within(about).getByText('Version 2.1.0')).toBeTruthy()
+    expect(within(about).getByTestId('garage-icon')).toBeTruthy()
+    const link = within(about).getByRole('link', { name: 'Report an Issue' })
+    expect(link.getAttribute('href')).toBe('https://example.com/issues')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('without facts, has no Copy', () => {
+    const { desk } = mount({ app: GARAGE })
+    act(() => desk.open('about'))
+    expect(within(windowOf('about')!).queryByRole('button', { name: 'Copy' })).toBeNull()
+  })
+
+  it('with facts, lists them and copies all but those marked not to be copied', async () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    const facts = (): readonly AboutSection[] => [
+      { facts: [{ name: 'Engine', value: 'Vulkan', note: 'The faster one' }] },
+      { title: 'This machine', facts: [{ name: 'System', value: 'Linux 7.3' }, { name: 'Home', value: '/home/someone', copy: false }] },
+    ]
+    const { desk } = mount({ app: { ...GARAGE, facts } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(within(about).getByText('The faster one')).toBeTruthy()
+    expect(within(about).getByText('/home/someone')).toBeTruthy()
+    expect(within(about).getByRole('heading', { name: 'This machine' })).toBeTruthy()
+    await act(async () => fireEvent.click(within(about).getByRole('button', { name: 'Copy' })))
+    expect(writeText).toHaveBeenCalledWith('Garage 2.1.0\n\nEngine: Vulkan\n\nThis machine\nSystem: Linux 7.3')
+    expect(within(about).getByRole('status').textContent).toBe('Copied, for a bug report')
+  })
+
+  it('says the facts are still being read, with nothing to copy yet, then shows them as they come', () => {
+    let ready = false
+    const { desk, update } = mount({ app: { ...GARAGE, facts: () => (ready ? [{ facts: [{ name: 'Java', value: '25' }] }] : null) } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(within(about).getByText('Reading what is running')).toBeTruthy()
+    expect(within(about).queryByRole('button', { name: 'Copy' })).toBeNull()
+    ready = true
+    update({ app: { ...GARAGE, facts: () => [{ facts: [{ name: 'Java', value: '25' }] }] } })
+    expect(within(about).getByText('25')).toBeTruthy()
+    expect(within(about).getByRole('button', { name: 'Copy' })).toBeTruthy()
+  })
+
+  it('takes facts from a hook, so they can follow state', () => {
+    function useFacts(): readonly AboutSection[] {
+      const [count] = useState(3)
+      return [{ facts: [{ name: 'Models', value: String(count) }] }]
+    }
+    const { desk } = mount({ app: { ...GARAGE, facts: useFacts } })
+    act(() => desk.open('about'))
+    expect(within(windowOf('about')!).getByText('3')).toBeTruthy()
+  })
+
+  it('as text: the name and version, then each section, leaving out what is not to be copied', () => {
+    expect(aboutText({ name: 'Garage' }, [])).toBe('Garage')
+    expect(aboutText(GARAGE, [{ title: 'Private', facts: [{ name: 'Account', value: 'me', copy: false }] }])).toBe('Garage 2.1.0')
+  })
+
+  it('names itself in the browser tab', () => {
+    function Title() {
+      useDocumentTitle(id => `${id} title`, { app: 'Garage' })
+      return null
+    }
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk} app={GARAGE}>
+        <Title />
+      </DeskProvider>,
+    )
+    act(() => desk.open('about'))
+    expect(document.title).toBe('About — Garage')
+    expect(appWindowTitle(GARAGE, 'about')).toBe('About')
+    expect(appWindowTitle(null, 'about')).toBeNull()
+  })
+})
+
+describe('Settings', () => {
+  it('without settings: no gear, no menu item and no ⌘,', () => {
+    const { desk } = mount({ app: GARAGE })
+    expect(dockNames()).not.toContain('Settings')
+    openMenu('Garage')
+    expect(menuLabels()).not.toContain('Settings…')
+    ctrlComma()
+    expect(desk.getState().windows).toEqual([])
+  })
+
+  it('with an empty list of sections: none of it either', () => {
+    mount({ app: { ...GARAGE, settings: { sections: [] } } })
+    expect(dockNames()).toEqual(['Rides', 'Memory', 'About'])
+  })
+
+  it('with sections: a gear just before About, and Settings… after About in the app menu', () => {
+    mount({ app: { ...GARAGE, settings: { sections: [UNITS] } } })
+    expect(dockNames()).toEqual(['Rides', 'Memory', 'Settings', 'About'])
+    openMenu('Garage')
+    expect(menuLabels()).toEqual(['About Garage', '—', 'Settings…', '—', 'Reload'])
+  })
+
+  it('opens from the gear, the menu and Ctrl+, as one panel with the sections on one page', () => {
+    const { desk } = mount({ app: { ...GARAGE, settings: { sections: [UNITS, REMINDERS] } } })
+    ctrlComma()
+    expect(focusedId(desk.getState())).toBe('settings')
+    const settings = windowOf('settings')!
+    expect(settings.style.maxWidth).toBe(`${PANEL_LIMITS.maxWidth}px`)
+    expect(within(settings).getByRole('heading', { name: 'Units' })).toBeTruthy()
+    expect(within(settings).getByRole('heading', { name: 'Reminders' })).toBeTruthy()
+
+    act(() => desk.open('rides'))
+    openMenu('Garage')
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Settings…/ }))
+    expect(focusedId(desk.getState())).toBe('settings')
+
+    act(() => desk.open('rides'))
+    fireEvent.click(dockButton(/^Settings/))
+    expect(focusedId(desk.getState())).toBe('settings')
+    expect(desk.getState().windows.filter(w => w.id === 'settings')).toHaveLength(1)
+  })
+
+  it('brings an open panel forward where it is, rather than filling it again', () => {
+    const { desk } = mount({ app: { ...GARAGE, settings: { sections: [UNITS] } } })
+    ctrlComma()
+    act(() => desk.float('settings', { x: 10, y: 10, width: 400, height: 300 }))
+    act(() => desk.open('rides'))
+    ctrlComma()
+    expect(focusedId(desk.getState())).toBe('settings')
+    expect(desk.getState().windows.find(w => w.id === 'settings')?.mode).toBe('floating')
+  })
+
+  it('puts the gear where the app places it among its system items', () => {
+    mount({
+      app: { ...GARAGE, settings: { sections: [UNITS] } },
+      entries: [dockSeparator('system'), dockSettings(), dockItem({ id: 'memory', label: 'Memory', icon: <i /> })],
+    })
+    expect(dockNames()).toEqual(['Settings', 'Memory', 'About'])
+  })
+
+  it('carries a badge on the gear', () => {
+    mount({ app: { ...GARAGE, settings: { sections: [UNITS], badge: 2 } } })
+    expect(dockButton(/^Settings/).textContent).toContain('2')
+  })
+
+  it('in the sidebar layout: a list of sections in groups, a bigger window, and a link to one section', () => {
+    const plugin: SettingsSection = { id: 'maps', title: 'Maps', group: 'Plugins', content: <p>Map tiles</p> }
+    const app: DeskApp = { ...GARAGE, settings: { layout: 'sidebar', sections: [UNITS, plugin, REMINDERS] } }
+    const { desk } = mount({ app })
+    act(() => desk.open('settings', { route: 'maps' }))
+    const settings = windowOf('settings')!
+    expect(settings.style.maxWidth).toBe(`${SIDEBAR_LIMITS.maxWidth}px`)
+    const list = within(settings).getByRole('navigation', { name: 'Settings' })
+    expect(within(list).getByText('Plugins')).toBeTruthy()
+    expect(within(settings).getByText('Map tiles')).toBeTruthy()
+    expect(within(settings).queryByText('Kilometres')).toBeNull()
+    fireEvent.click(within(list).getByRole('button', { name: 'Reminders' }))
+    expect(within(settings).getByText('Warn me')).toBeTruthy()
+    expect(desk.getState().routes?.settings).toBe('reminders')
+  })
+
+  it('takes sections added while it runs, such as a group that grows with plugins', () => {
+    const app: DeskApp = { ...GARAGE, settings: { layout: 'sidebar', sections: [UNITS] } }
+    const { desk, update } = mount({ app })
+    act(() => desk.open('settings'))
+    const added: SettingsSection = { id: 'weather', title: 'Weather', group: 'Plugins', content: <p>Weather key</p> }
+    update({ app: { ...app, settings: { layout: 'sidebar', sections: [UNITS, added] } } })
+    act(() => desk.open('settings', { route: 'weather' }))
+    expect(within(windowOf('settings')!).getByText('Weather key')).toBeTruthy()
+  })
+
+  it('opens through the app when its Settings window is its own, and leaves that window to the app', () => {
+    const own = vi.fn((route?: string) => route)
+    const { desk } = mount({
+      app: { ...GARAGE, settings: { open: own } },
+      render: id => <p>{id} drawn by the app</p>,
+    })
+    expect(dockNames()).toContain('Settings')
+    ctrlComma()
+    expect(own).toHaveBeenCalledWith(undefined)
+    fireEvent.click(dockButton(/^Settings/))
+    expect(own).toHaveBeenCalledTimes(2)
+    act(() => {
+      perform(desk, SettingsCommand, 'plugins')
+    })
+    expect(own).toHaveBeenLastCalledWith('plugins')
+    act(() => desk.open('settings'))
+    expect(within(windowOf('settings')!).getByText('settings drawn by the app')).toBeTruthy()
+    expect(within(windowOf('settings')!).getByRole('heading', { name: 'settings title' })).toBeTruthy()
+  })
+})
+
+describe('in a native menu bar', () => {
+  function fakeHost() {
+    const published: (readonly HostMenu[])[] = []
+    let listener: ((id: string) => void) | null = null
+    const host: MenuHost = {
+      publish: menus => published.push(menus),
+      onSelect: l => {
+        listener = l
+        return () => (listener = null)
+      },
+    }
+    const items = () => (published.at(-1) ?? []).flatMap(m => m.items)
+    const pick = (label: string) => act(() => listener?.(items().find(i => i.label === label)!.id!))
+    return { host, items, pick }
+  }
+
+  it('publishes About and Settings… once, with ⌘, for the host to own, and runs them when chosen', async () => {
+    const { host, items, pick } = fakeHost()
+    const { desk } = mount({ app: { ...GARAGE, settings: { sections: [UNITS] } }, host })
+    await act(async () => {})
+    expect(items().filter(i => i.label === 'About Garage')).toHaveLength(1)
+    const settings = items().filter(i => i.label === 'Settings…')
+    expect(settings).toHaveLength(1)
+    expect(settings[0]).toMatchObject({ shortcut: 'mod+comma', enabled: true })
+    expect(settings[0]?.showOnly).toBeFalsy()
+    // The host owns ⌘,: the page binds nothing of its own, so it is not done twice.
+    ctrlComma()
+    expect(desk.getState().windows).toEqual([])
+    pick('Settings…')
+    expect(focusedId(desk.getState())).toBe('settings')
+    pick('About Garage')
+    expect(focusedId(desk.getState())).toBe('about')
+  })
+
+})

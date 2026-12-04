@@ -253,7 +253,7 @@ watchAttention(desk, id, onAttended): () => void     // at once if attended, the
 ### Shell
 
 ```tsx
-<DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]}>
+<DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]} app?={DeskApp}>  // app: see Settings and About
 <DeskProvider desk={desk} look?={'auto'} services?={Service[]}>  // or options={…} to make one
 useDesk(): Desk
 useLook(): 'mac' | 'gnome' | 'windows'              // resolved; the device's outside a desk
@@ -390,6 +390,34 @@ const { target, menu, open } = useContextMenu({ label, items: () => MenuItem[], 
 Command items are enabled via `canPerform` as the menu opens, and menus bind their own shortcuts. Opening a
 menu does not take focus from the key window, so a chosen command reaches the same responder a shortcut
 would. `items` as a function is re-read on every open.
+
+### Settings and About
+
+```tsx
+<DeskShell app={DeskApp}>   // or DeskProvider app={…}; read on every render, so it may change
+interface DeskApp { name; icon?; version?; description?; links?: { label, url }[]; legal?;
+                    facts?: () => AboutSection[] | null;   // a HOOK, called inside the About panel; null = still reading
+                    settings?: AppSettings }               // leave out: no gear, no "Settings…", no ⌘,
+interface AboutSection { title?; facts: { name; value: string; note?: ReactNode; copy?: false }[] }  // copy:false = shown, not copied
+interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode;
+                        open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
+interface SettingsSection { id; title; group?; icon?; badge?; content: ReactNode }   // id = the route of `settings`
+dockSettings(): DockEntry          // where the gear goes among the system items; default just before About
+SETTINGS_WINDOW = 'settings'; ABOUT_WINDOW = 'about'; SettingsCommand = 'desk.settings'; SYSTEM_GROUP = 'system'
+PANEL_LIMITS; SIDEBAR_LIMITS       // the windows' sizes; Desktop `limits` for those ids overrides
+appWindowTitle(app, id): string | null   // 'Settings' / 'About' for Desk's windows, for a Window menu's title function
+<AboutContent />; <SettingsContent before?={SettingsSection[]} />; aboutText(app, sections): string
+useDeskApp(): DeskApp | null
+```
+
+Declared, Desk adds: in the Dock, the gear (when there are settings) and About as the last items of the system
+group (entries after `dockSeparator('system')`; a separator and group of their own when there is none); in the
+MenuBar's app menu (first with `emphasis`, else one is made, named `name`) "About <name>", separator,
+"Settings…" (mod+comma), separator, then the app's items; Desktop draws the `about` and `settings` windows as
+centred panels (sidebar layout: a bigger window with a Sidebar grouped by `group`). Gear, menu and ⌘, focus an
+open panel where it is. A `host` menu bar gets the same items through the same publish; the host owns ⌘,.
+With facts, About has Copy: name + version, then each section's copyable facts. Never put credentials in facts.
+Don't also add your own About/Settings dock or menu items: they would be there twice.
 
 ### Commands and input
 
@@ -670,7 +698,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a gzipped budget: core 16 KiB, react 76 KiB, css 24 KiB, fx 5 KiB.
+- `npm run size` enforces a gzipped budget: core 16 KiB, react 84 KiB, css 24 KiB, fx 5 KiB.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM only, with `"sideEffects": ["**/*.css"]`.

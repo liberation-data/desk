@@ -7,6 +7,7 @@ import { bindShortcuts, formatShortcut, isApplePlatform } from '../core/shortcut
 import type { Keymap } from '../core/shortcuts.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
+import { ABOUT_WINDOW, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
 import { useDesk, useDeskState } from './context.js'
 import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
 import { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.js'
@@ -185,7 +186,13 @@ const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean 
       .flatMap(i => (i.type === 'command' && i.shortcut && keep(i.shortcut) ? [[i.shortcut, i.command] as const] : [])),
   )
 
-export function MenuBar(props: MenuBarProps) {
+export function MenuBar(given: MenuBarProps) {
+  const desk = useDesk()
+  const app = useDeskApp()
+  // About and Settings at the top of the app menu, before either bar sees the menus: drawn or in a host's
+  // menu bar, they are there once, and ⌘, travels with the item as every menu shortcut does.
+  const menus = useMemo(() => placeAppMenuItems(given.menus, app, () => openPanel(desk, ABOUT_WINDOW)), [given.menus, app, desk])
+  const props = app ? { ...given, menus } : given
   return props.host ? <HostedMenuBar {...props} host={props.host} /> : <DrawnMenuBar {...props} />
 }
 

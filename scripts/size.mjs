@@ -111,7 +111,13 @@ import { join } from 'node:path'
  * so any rule at all crossed it; 23 would have left the few tenths the notes above call red on the next
  * commit.
  */
-const BUDGETS = { core: 16, react: 76, css: 24, fx: 5 }
+/*
+ * Raised react 76 → 84 for a standard Settings and About: the declaration, the dock's and the menu's
+ * placement of their items, both panels and their copy-for-a-bug-report text, and Settings in one page
+ * or a sidebar. Each app wrote its own before, so the bytes come out of every app that moves onto it.
+ * Copying is one hook now, shared with CodeBlock, so the two cost it once.
+ */
+const BUDGETS = { core: 16, react: 84, css: 24, fx: 5 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

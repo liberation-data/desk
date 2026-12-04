@@ -887,6 +887,59 @@ opens the item's context menu. With `drag`, an icon can be carried to a drop tar
 With `drag`, every icon can be picked up except one whose item says `draggable: false`: something no
 target would take stays where it is.
 
+## Settings and About
+
+```tsx
+const GARAGE: DeskApp = {
+  name: 'Garage',
+  icon: <GarageMark />,
+  version: '2.1.0',
+  description: 'Rides, bikes and what they need next.',
+  links: [{ label: 'Website', url: 'https://example.com' }, { label: 'Report an Issue…', url: 'https://example.com/issues' }],
+  facts: useRunningFacts,                     // optional: a hook returning AboutSection[], or null while reading
+  settings: { sections: [
+    { id: 'units', title: 'Units', content: <Units /> },
+    { id: 'reminders', title: 'Reminders', content: <Reminders /> },
+  ] },
+}
+
+<DeskShell desk={desk} app={GARAGE}>…</DeskShell>
+```
+
+Every app has an About and many have Settings, and each used to wire up its own: a gear in the dock, a
+menu item, ⌘, and a window of the right size. Declared once, Desk puts them where every Desk app has
+them. The dock's system group (the entries after `dockSeparator('system')`, or a group of its own when
+there is none) ends with the gear and then About. The app menu, the first with `emphasis`, starts with
+"About Garage", a separator and "Settings…" with ⌘,. Each opens as a panel of one size, centred, and is
+brought forward if it is open already.
+
+**An app with no settings shows none of it**: no gear, no menu item and no ⌘,, as a Mac app without
+preferences leaves the item out. About is always there, built from the name, icon, version and links.
+`legal` adds the small print at its foot.
+
+`facts` is what is running, for a bug report: engines, versions, the machine. It is a hook, called inside
+the About panel, so it can read state and follow it; return `null` while it is still being read. With facts,
+About has **Copy**, which copies the name, the version and every fact as text. A fact with `copy: false` is
+shown and not copied: a path with someone's name in it, an account. Never put a key or a password in a fact.
+
+A handful of settings sit on one page. Many take `layout: 'sidebar'`: a list of sections, grouped by each
+section's `group`, beside the one chosen, in a bigger window. Sections may change while the app runs, such
+as a group that grows as plugins are installed. A section's `id` is its route, so
+`desk.open('settings', { route: 'plugins' })` opens Settings on it, and the address says where Settings is.
+`badge` puts a count on the gear, as on any dock item.
+
+The gear goes just before About unless the app puts `dockSettings()` somewhere else among its system
+items. The app's own items keep their order.
+
+An app whose Settings window is its own code keeps it: `settings: { open: route => … }` and the gear, the
+menu item and ⌘, call that instead, and Desk draws no window. `<SettingsContent />` draws the declared
+sections inside a window of the app's, if it wants them.
+
+The window ids are `settings` and `about`, and Desk draws and names those two. A Window menu's title function
+can name them with `appWindowTitle(GARAGE, id)`; `useDocumentTitle` already does. With a `host`, About and
+Settings… are published with the other menus, and the host owns ⌘, as it owns every `mod` shortcut, so
+they are in the native menu once and the key works once.
+
 ## Commands and the responder chain
 
 Some commands name no target — Copy, Close, Find. They go to whoever is responsible, the way AppKit's
@@ -1022,7 +1075,7 @@ import '@liberation-data/desk/css/overlays.css'  // popovers, sheets, alerts, to
 import '@liberation-data/desk/css/conversation.css'
 import '@liberation-data/desk/css/search.css'
 import '@liberation-data/desk/css/setup.css'     // the wizard and tours
-import '@liberation-data/desk/css/apps.css'      // app frames and dragging between windows
+import '@liberation-data/desk/css/apps.css'      // app frames, About and Settings, and dragging between windows
 import '@liberation-data/desk/css/looks.css'     // GNOME and Windows chrome: last, it restyles the rest
 ``` Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins.
 
@@ -1096,7 +1149,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the gzipped budget: core 16 KiB, react 76, css 22, fx 5
+npm run size        # the gzipped budget: core 16 KiB, react 84, css 24, fx 5
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run build       # dist/

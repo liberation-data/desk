@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { addCommandHandler } from '../core/commands.js'
 import { createBus } from '../core/events.js'
 import type { Bus } from '../core/events.js'
 import { createDesk, routeOf } from '../core/desk.js'
@@ -7,6 +8,8 @@ import { deviceLook, resolveLook } from '../core/look.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
 import type { Look, LookChoice } from '../core/look.js'
+import { AppProvider, hasSettings, openSettings, SettingsCommand } from './app.js'
+import type { DeskApp } from './app.js'
 import { DragProvider } from './dragContext.js'
 import { missingProvider } from './missingProvider.js'
 import type { Desk } from '../core/desk.js'
@@ -35,10 +38,16 @@ export interface DeskProviderProps {
    * so the array need not be stable.
    */
   readonly services?: readonly Holdable[]
+  /**
+   * What the app says about itself: its name, icon, version and links, which give it an About, and its
+   * settings, if it has any, which give it Settings. The dock, the menu bar and the desktop put both in their
+   * standard places. Read on every render, so it may change.
+   */
+  readonly app?: DeskApp
   readonly children: ReactNode
 }
 
-export function DeskProvider({ desk, options, look = 'auto', services, children }: DeskProviderProps) {
+export function DeskProvider({ desk, options, look = 'auto', services, app, children }: DeskProviderProps) {
   const [value] = useState(() => desk ?? createDesk(options))
   const [bus] = useState(createBus)
   const [held] = useState(() => services ?? [])
@@ -51,11 +60,23 @@ export function DeskProvider({ desk, options, look = 'auto', services, children 
       delete document.documentElement.dataset.look
     }
   }, [resolved])
+  // "Settings…" and ⌘, perform this; it answers at the top of the chain, so a window can still take it.
+  const latestApp = useRef(app ?? null)
+  latestApp.current = app ?? null
+  const declared = app !== undefined
+  useEffect(() => {
+    if (!declared) return
+    return addCommandHandler(document, SettingsCommand, (route?: unknown) => openSettings(value, latestApp.current, typeof route === 'string' ? route : undefined), {
+      enabled: () => hasSettings(latestApp.current),
+    })
+  }, [value, declared])
   return (
     <DeskContext.Provider value={value}>
       <BusContext.Provider value={bus}>
         <LookContext.Provider value={resolved}>
-          <DragProvider>{children}</DragProvider>
+          <AppProvider value={app ?? null}>
+            <DragProvider>{children}</DragProvider>
+          </AppProvider>
         </LookContext.Provider>
       </BusContext.Provider>
     </DeskContext.Provider>
