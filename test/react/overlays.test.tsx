@@ -140,6 +140,20 @@ describe('Popover placement', () => {
     expect(dialog.style.maxHeight).toBe(`${768 - 8 - (40 + 18) - 6}px`)
   })
 
+  it('stays on the screen when its window reaches past the screen\'s top and right edge', () => {
+    render(<Long />)
+    // The window starts 300 px above the viewport and runs 400 px past its right edge; the (i) is near that edge.
+    const dialog = placed(rect(-100, -300, 1024 + 500, 768 + 600), 2000)
+    vi.spyOn(screen.getByRole('button', { name: 'i' }), 'getBoundingClientRect').mockReturnValue(rect(1000, 400, 18, 18))
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    // Above has the more room, counted from the viewport's top, not the window's.
+    expect(dialog.dataset.side).toBe('above')
+    expect(dialog.style.maxHeight).toBe(`${400 - 8 - 6}px`)
+    expect(dialog.style.top).toBe(`${8}px`)
+    // Pulled in from the viewport's right edge, not the window's.
+    expect(dialog.style.left).toBe(`${1024 - 8 - 300}px`)
+  })
+
   it('is held to its room even when it fits, so what grows later scrolls rather than running off', () => {
     render(<Long lines={2} />)
     const dialog = placed(rect(0, 0, 1024, 768), 100)
