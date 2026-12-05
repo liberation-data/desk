@@ -81,7 +81,10 @@ const optional = <T,>(fields: Fields, key: string, check: (value: unknown, what:
 
 const flag = (value: unknown, what: string): boolean => (typeof value === 'boolean' ? value : refuse(`${what} is not true or false`))
 
-/** A link a host may open: http(s) or `mailto:`, or the app's origin, resolved against the app. */
+/**
+ * A link a host may open, in the system browser or a mail app: http(s) or `mailto:` anywhere, or the
+ * app's own origin. Resolved, so a relative one points at the app and not at the host.
+ */
 const link = (value: unknown, what: string, origin: string): string => {
   if (typeof value !== 'string' || value.length > MAX_URL) return refuse(`${what} is not a link`)
   try {
@@ -93,7 +96,7 @@ const link = (value: unknown, what: string, origin: string): string => {
   return refuse(`${what} is not an http(s) or mailto: link`)
 }
 
-/** An image from the app's origin or a `data:` raster (never SVG: script), else dropped from its item. */
+/** An image the host may load, dropped from its item when it fails: from the app's origin, or a `data:` raster image. Never SVG, which can carry script. */
 const image = (c: Check, fields: Fields, what: string): { image?: string } =>
   orDrop(
     c,
@@ -218,9 +221,12 @@ const topList = <T,>(c: Check, value: unknown, max: number, what: string, check:
 }
 
 /**
- * Checks chrome from an app at `origin` and returns a copy of what passed: bounded text and lists, links
- * http(s), `mailto:` or the app's own, images from `origin` or `data:` rasters, relative ones resolved
- * against `origin`. A failing part is dropped, with its reason in `dropped`; the wrong shape is refused.
+ * Checks the chrome an app at `origin` sent before the host draws it, and returns a copy with only the
+ * fields a `DeskChrome` has. Text must be strings of bounded length, lists bounded too, links http(s),
+ * `mailto:` or the app's own, and images from `origin` or `data:` PNG, JPEG, WebP, AVIF or GIF.
+ * Relative links and images come back resolved against `origin`, since the host's frame is elsewhere.
+ * A part that fails is dropped and the rest kept, with a short reason in `dropped` for each; chrome
+ * of the wrong shape (see above) is refused whole.
  */
 export function checkChrome(value: unknown, origin: string): ChromeCheck {
   let size: number
