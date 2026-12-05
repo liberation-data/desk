@@ -773,7 +773,8 @@ arriving.
 
 A **table** renders what it is given — no paging, no fetching — and is one tab stop: arrow keys move the
 selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. A
-**sidebar** is navigation, so where you are is `aria-current` and stays put. An **outline** is a
+**sidebar** is navigation, so where you are is `aria-current` and stays put. Shown alone, where choosing
+takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. An **outline** is a
 hierarchy — a document's headings, a schema — given as a flat list in reading order with a `depth` on each
 row. It is a tree to the keyboard: up and down through the rows, left out to the parent, right in to the first
 child. Depth shows as weight, colour and a small indent, and stops changing at the fourth level, so a deep
