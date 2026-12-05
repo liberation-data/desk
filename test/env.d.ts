@@ -8,3 +8,23 @@ declare module 'node:fs' {
   export function readFileSync(path: string, encoding: 'utf8'): string
   export function readdirSync(path: string, options: { recursive: true }): string[]
 }
+
+/*
+ * And a second HMAC implementation, Node's own, for the backend entry's tests to check Web Crypto's
+ * against, with the bytes they compare.
+ */
+declare module 'node:crypto' {
+  interface Hmac {
+    update(text: string): Hmac
+    digest(encoding: 'base64url'): string
+  }
+  export function createHmac(algorithm: 'sha256', key: Uint8Array): Hmac
+  export function randomBytes(size: number): { toString(encoding: 'base64url'): string }
+}
+
+declare class Buffer extends Uint8Array {
+  static from(text: string, encoding?: 'base64url' | 'utf8'): Buffer
+  static from(bytes: readonly number[]): Buffer
+  static alloc(size: number, fill: number): Buffer
+  toString(encoding?: 'base64url'): string
+}

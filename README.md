@@ -953,6 +953,115 @@ rules above, so every transport keeps them alike:
 
 `createMemoryHost` is a whole host in one page, for tests.
 
+### A hosted app's backend
+
+A host that starts an app's backend on loopback and shows its page must know that each response came from
+the backend it started, not from another process that took the port after the backend died, or from a page
+of another site rebound to loopback. Every hosted backend proves it, on every response, with a MAC only it
+can make (attestation v1). There is no mode that trusts a backend without it.
+
+**The secret.** The host makes one per backend per launch: 32 random bytes, as unpadded base64url (43
+characters). It hands the secret over when it starts the backend, on a channel no other process can read,
+such as a pipe it opened for the launch: never an environment variable, the command line, a file others can
+read, or a log. The backend keeps it in memory only. A new launch means a new secret.
+
+**On every request.** The host sends one header on every request to the backend's origin: pages, frames,
+scripts, fetch and XHR, EventSource, WebSocket handshakes, CORS preflights, and its own probes.
+
+```
+X-Desk-Challenge: <nonce>.<mac>
+nonce = base64url(16 random bytes)                                    22 characters
+mac   = base64url(HMAC-SHA256(secret, "desk-challenge.v1." + nonce))  43 characters
+```
+
+The backend, in this order:
+
+1. **Checks Host.** It must be one of the backend's own authorities (`127.0.0.1:<port>`, and
+   `localhost:<port>` if it serves that). Otherwise it refuses the request, unanswered. This stops DNS
+   rebinding.
+2. **Checks Origin.** A request whose `Origin` is not the backend's own is refused, unanswered, unless its
+   method is GET, HEAD or OPTIONS.
+3. **Checks the challenge.** There must be exactly one challenge header, of the form `<nonce>.<mac>`, with
+   a 22-character nonce and a 43-character mac equal to the HMAC above, compared in constant time.
+   Anything else gets no answer, and the request is served as if it carried no challenge.
+4. **Answers,** before anything else writes the response, so that every response carries it: errors,
+   redirects, 304s, streams, and the framework's own refusals.
+
+   ```
+   X-Desk-Attestation: base64url(HMAC-SHA256(secret, "desk-attest.v1." + nonce))
+   ```
+
+The host accepts a response only if it carries exactly one attestation, and that is the answer to the
+nonce it sent on that request; any other response is cancelled before the page sees it. Each request has
+a fresh nonce, so an answer read from one response is worth nothing for the next.
+
+- base64url is unpadded everywhere, and MACs are compared as text, in constant time.
+- The labels (`desk-challenge.v1.`, `desk-attest.v1.`, and the token's `v1.` below) keep the three MACs
+  apart: never accept an answer as a challenge, or the reverse.
+- Don't cache an attested response for reuse; the host sends `Cache-Control: no-cache` on challenged
+  requests.
+- Register no service worker. The host refuses them, since a worker answers requests the host never sees.
+- Requests the HTTP server refuses before any of the backend's code runs (a malformed URL, oversized
+  headers) go unanswered, and the host cancels them. Keep that set small, for example by relaxing the
+  server's URL parsing and raising its header limit, so the backend's own checks refuse those requests,
+  answered.
+
+**Signing in.** A hosted page gets a one-time login token from the host (a `deskHost.token()` the host's
+bridge adds, which gives it once, then `null`; `DeskHostBridge` does not declare it) and trades it at its
+backend, on a path the backend chooses (`POST /desk/session`, say), for a session cookie.
+
+```
+v1.<payload>.<mac>
+payload = base64url(JSON { w: workspace id, o: origin, e: expiry in epoch ms, n: base64url(16 random bytes) })
+mac     = base64url(HMAC-SHA256(secret, "v1." + payload))
+```
+
+- Check the MAC over the exact payload string before reading any JSON.
+- Refuse a token over 1024 characters, one whose `w` or `o` is not this backend's, one carried by a request
+  whose `Origin` is not this backend's, one whose `e` has passed or is more than 60 seconds ahead (tokens
+  live 60 seconds), and one whose `n` was used before.
+- The cookie is host-only, `Path=/`, `HttpOnly`, `SameSite=Strict`, and a session cookie (no `Max-Age`).
+  The host removes any other cookie of that name before the first load. Accept a request if any copy of
+  the cookie is valid.
+
+**Test vector.** Check a backend against this, recomputed with three HMAC implementations:
+
+| | |
+|---|---|
+| secret | `BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc` (32 bytes of 0x07) |
+| nonce | `AAECAwQFBgcICQoLDA0ODw` (bytes 0x00–0x0f) |
+| challenge | `AAECAwQFBgcICQoLDA0ODw.zQw3csr8rrxwtjPoKo_8-sc6u8YnQhMmfNBtE2saLyQ` |
+| answer | `i9qQf_yXB0RtVttuXfjE1AiDBdYA39vQ2ZnLazHi2pM` |
+
+A backend's tests check that:
+
+- it answers that challenge with exactly that answer;
+- it gives no answer when the challenge's mac is wrong;
+- it gives no answer when the answer is offered as a challenge;
+- it gives no answer when two challenge headers are sent;
+- it gives no answer when the Host or Origin check fails.
+
+`@liberation-data/desk/backend` is the reference implementation of this section, for a backend in
+JavaScript: Web Crypto only, so it runs in Node, Deno, Bun and edge runtimes, with no dependency, and
+tested against the vector above. A backend in another language follows the section and checks itself
+against the same vector.
+
+```ts
+import { ATTESTATION_HEADER, answerChallenge, checkToken, requestAllowed, sessionCookie, SpentNonces } from '@liberation-data/desk/backend'
+
+const seen = new SpentNonces()
+// On every request, before anything else writes the response:
+if (!requestAllowed({ method: req.method, host: req.headers.host, origin: req.headers.origin }, ORIGIN)) return refuse(res, 403)
+const answer = await answerChallenge(secret, req.headers['x-desk-challenge'])
+if (answer) res.setHeader(ATTESTATION_HEADER, answer)
+// At POST /desk/session, with the token from the body:
+const refusal = await checkToken(token, { secret, workspace, origin: ORIGIN, requestOrigin: req.headers.origin, seen })
+if (refusal === null) res.setHeader('Set-Cookie', sessionCookie('studio-session', newSessionId()))
+```
+
+`checkToken` says why it refused (`'bad mac'`, `'expired'`, `'replayed'` and so on), for the backend's log,
+never for the page.
+
 ### The host's shell
 
 `@liberation-data/desk/shell` draws the chrome a host shares among its apps: one dock (the current app's,
