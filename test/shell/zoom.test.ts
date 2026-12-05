@@ -53,6 +53,11 @@ describe('poseAt', () => {
     expect(poseAt(plan, 650)).toEqual({ ...desktop(2), fog: 1 })
     expect(poseAt(plan, 9999)).toEqual({ ...desktop(2), fog: 1 })
   })
+
+  it('has a pose for a plan with nothing to do', () => {
+    expect(planZoom(desktop(1), desktop(1)).phases).toEqual([])
+    expect(poseAt(planZoom(desktop(1), desktop(1)), 0)).toEqual(desktop(1))
+  })
 })
 
 describe('overviewTiles', () => {

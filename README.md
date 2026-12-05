@@ -952,7 +952,8 @@ import '@liberation-data/desk/css/shell.css'
   current="notes"
   chrome={chromeByApp}            // each app's DeskChrome, as the router's `chrome` hands it over
   theme={primaryTheme}
-  onSwitch={(id, how) => …}       // how: 'slide' (or 'zoom', from the overview to come)
+  onSwitch={(id, how) => …}       // how: 'slide' (the keys), or 'zoom' (a click: through HostOverview)
+  onOverview={() => …}            // the overview key: open HostOverview
   onCommand={(appId, target, itemId) => …}
   onInsets={insets => …}          // bound the apps' views inside these
 />
@@ -971,6 +972,39 @@ import '@liberation-data/desk/css/shell.css'
   no gap. Mid-slide they reach past the desktop area, so the host clips them to it, or they cover the
   dock. `animate({ durationMs, step, clock: timerClock() })` steps them from a main process, and jumps to
   the end if frames stop, as they do for a hidden window.
+
+`HostOverview` is the overview, and the zoom between workspaces through it. A live view can't be scaled,
+so it is drawn with pictures, on an overlay over the apps' views: in an app host, a transparent view of its
+own on top; in a page, a layer over the desktop area (`insets`). The host asks for a move with `request`
+and does what the overlay says:
+
+```tsx
+<HostOverview
+  workspaces={workspaces}  current="notes"  theme={primaryTheme}  insets={insets}
+  snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its title ("Live" if awake)
+  request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open' }; a new object starts a new move, null clears
+  onWantCapture={id => …}                     // capture this workspace's view now, and pass it in `snapshots`
+  onCover={() => …}                           // the overlay covers the desktop: the live views may hide
+  onArrive={id => …}                          // a full-size picture of it shows: swap its view in, clear `request`
+/>
+```
+
+- Only the current workspace is captured, and waited for at most `CAPTURE_WAIT_MS` (100 ms): with no
+  picture by then it goes on with the one it holds, and a late one restarts nothing. The fog comes in from
+  the first frame. `onCover` and `onArrive` are each said once per move; a request that comes mid-flight
+  carries on from where the tiles are, with no new capture, and a move cut short by a cleared request or
+  an unmount arrives nowhere. The pictures stay the host's: revoke an object URL once its replacement is
+  passed in.
+- A click on another workspace is out, across and in, about 650 ms (`ZOOM_OUT_MS`, `ZOOM_ACROSS_MS`,
+  `ZOOM_IN_MS`); under reduced motion (`reducedMotion`, else the system's) a 120 ms fade in place
+  (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
+- Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
+  keys, Home and End move the focus (the row follows it), Enter or a click goes there, and Escape goes back
+  to the current workspace. The focus goes back where it was when the overlay clears.
+- The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion)` gives the
+  phases between two poses (`{ zoom, centre, fog, opacity }`), `poseAt(plan, ms)` where they stand, and
+  `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
+  gesture that drives the overview by hand or a still.
 
 ### Menus from the window in front
 

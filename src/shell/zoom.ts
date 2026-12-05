@@ -63,6 +63,8 @@ export interface ZoomPhase {
 export interface ZoomPlan {
   readonly phases: readonly ZoomPhase[]
   readonly durationMs: number
+  /** The pose asked for: what poseAt gives for a plan with nothing to do (no phases). */
+  readonly to: OverviewPose
 }
 
 /**
@@ -74,7 +76,7 @@ export interface ZoomPlan {
 export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = false): ZoomPlan {
   if (reducedMotion) {
     const phases = [{ name: 'fade' as const, durationMs: ZOOM_FADE_MS, from: { ...to, opacity: 0 }, to: { ...to, opacity: 1 }, ease: straight }]
-    return { phases, durationMs: ZOOM_FADE_MS }
+    return { phases, durationMs: ZOOM_FADE_MS, to }
   }
   const phases: ZoomPhase[] = []
   let at = from
@@ -86,7 +88,7 @@ export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = f
   if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, { zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1 })
   if (moves) go('across', ZOOM_ACROSS_MS, easeInOut, { ...at, centre: to.centre })
   if (to.zoom < at.zoom) go('in', ZOOM_IN_MS, easeIn, { ...to, centre: to.centre })
-  return { phases, durationMs: phases.reduce((total, p) => total + p.durationMs, 0) }
+  return { phases, durationMs: phases.reduce((total, p) => total + p.durationMs, 0), to }
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -106,9 +108,7 @@ export function poseAt(plan: ZoomPlan, elapsedMs: number): OverviewPose {
     }
     left -= phase.durationMs
   }
-  const last = plan.phases.at(-1)
-  if (!last) throw new Error('planZoom: an empty plan has no pose')
-  return last.to
+  return plan.phases.at(-1)?.to ?? plan.to
 }
 
 /** One tile as drawn: offsets in px from the desktop area's centre, a scale, and an opacity. */

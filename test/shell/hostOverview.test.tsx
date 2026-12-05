@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HostOverview } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const WORKSPACES: readonly ShellWorkspace[] = [
   { id: 'notes', title: 'Notes', primary: true, state: 'live' },
@@ -20,10 +23,12 @@ function mount(request: OverviewRequest | null, overrides: Partial<HostOverviewP
   const onWantCapture = vi.fn()
   const props: HostOverviewProps = { workspaces: WORKSPACES, current: 'notes', snapshots: SNAPSHOTS, request, onArrive, onCover, onWantCapture, reducedMotion: false, ...overrides }
   const view = render(<HostOverview {...props} />)
-  return { onArrive, onCover, onWantCapture, rerender: (more: Partial<HostOverviewProps>) => view.rerender(<HostOverview {...props} {...more} />) }
+  return { onArrive, onCover, onWantCapture, unmount: view.unmount, rerender: (more: Partial<HostOverviewProps>) => view.rerender(<HostOverview {...props} {...more} />) }
 }
 
 const tilesOf = () => within(screen.getByRole('dialog', { name: 'Overview' })).getAllByRole('button')
+const wait = (ms: number) => act(() => new Promise(resolve => setTimeout(resolve, ms)))
+const isOpen = () => waitFor(() => expect(screen.getByRole('status').textContent).toBe('Overview, 3 workspaces'), { timeout: 2000 })
 
 describe('the overview overlay', () => {
   it('draws nothing with no request', () => {
@@ -124,5 +129,72 @@ describe('a held pose', () => {
     const [, garage] = tilesOf()
     expect(garage!.style.transform).toContain('scale(0.62)')
     expect((document.querySelector('.desk-overview-fog') as HTMLElement).style.opacity).toBe('1')
+  })
+})
+
+describe('a move cut short', () => {
+  it('covers before it jumps', () => {
+    const { onCover, onArrive } = mount({ kind: 'switch', to: 'garage' }, { visible: false })
+    expect(onCover).toHaveBeenCalledTimes(1)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not arrive when the host clears the request mid-choice', async () => {
+    const { onArrive, rerender } = mount({ kind: 'open' })
+    await isOpen()
+    fireEvent.click(tilesOf()[2]!)
+    act(() => rerender({ request: null }))
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+
+  it('does not arrive after unmounting mid-choice', async () => {
+    const { onArrive, unmount } = mount({ kind: 'open' })
+    await isOpen()
+    fireEvent.click(tilesOf()[2]!)
+    unmount()
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+
+  it('a new switch mid-zoom carries on from where it is: no fresh capture, no blank', async () => {
+    const { onArrive, onCover, onWantCapture, rerender } = mount({ kind: 'switch', to: 'garage' })
+    await waitFor(() => expect(onCover).toHaveBeenCalledTimes(1))
+    await wait(100)
+    const [notes] = tilesOf()
+    expect(Number(notes!.style.opacity)).toBeGreaterThan(0)
+    act(() => rerender({ request: { kind: 'switch', to: 'mail' } }))
+    expect(Number(notes!.style.opacity)).toBeGreaterThan(0)
+    expect(onWantCapture).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
+    await wait(400)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves the Tab stop with the focus, and gives the focus back on Escape', async () => {
+    const before = document.createElement('button')
+    document.body.append(before)
+    before.focus()
+    const { onArrive, rerender } = mount({ kind: 'open' })
+    await isOpen()
+    const tiles = tilesOf()
+    fireEvent.keyDown(tiles[0]!, { key: 'ArrowRight' })
+    expect(tiles.map(t => t.tabIndex)).toEqual([-1, 0, -1])
+    fireEvent.keyDown(tiles[1]!, { key: 'Escape' })
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('notes'), { timeout: 2000 })
+    act(() => rerender({ request: null }))
+    expect(document.activeElement).toBe(before)
+    before.remove()
+  })
+
+  it('says nothing more once unmounted mid-capture', async () => {
+    vi.useFakeTimers()
+    const { onCover, onArrive, onWantCapture, unmount } = mount({ kind: 'switch', to: 'garage' })
+    unmount()
+    await vi.runAllTimersAsync()
+    expect(onWantCapture).toHaveBeenCalledTimes(1)
+    expect(onCover).not.toHaveBeenCalled()
+    expect(onArrive).not.toHaveBeenCalled()
   })
 })

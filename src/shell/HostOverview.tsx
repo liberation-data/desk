@@ -63,7 +63,8 @@ function decoded(url: string | undefined, ms: number): Promise<void> {
   const image = new Image()
   image.src = url
   const decode = typeof image.decode === 'function' ? image.decode().catch(() => {}) : Promise.resolve()
-  return Promise.race([decode, new Promise<void>(resolve => setTimeout(resolve, ms))])
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([decode, new Promise<void>(resolve => (timer = setTimeout(resolve, ms)))]).finally(() => clearTimeout(timer))
 }
 
 export function HostOverview(props: HostOverviewProps) {
@@ -84,6 +85,10 @@ export function HostOverview(props: HostOverviewProps) {
   const [open, setOpen] = useState(false)
   const [said, setSaid] = useState('')
   const captured = useRef<(() => void) | null>(null)
+  // Whether onCover has been said since the overlay last cleared: a move asked for mid-flight carries on.
+  const covered = useRef(false)
+  // Where the focus was before the overlay, to give it back when it clears.
+  const returnTo = useRef<HTMLElement | null>(null)
 
   /** Draws a pose: writes transforms and opacities straight to the tiles, which the compositor moves. */
   const paint = (at: OverviewPose) => {
@@ -101,12 +106,12 @@ export function HostOverview(props: HostOverviewProps) {
   }
 
   /** Runs a move to a pose, from where things stand. */
-  const move = (to: OverviewPose, reduced: boolean): Promise<unknown> => {
+  const move = (to: OverviewPose, reduced: boolean): Promise<'finished' | 'jumped' | 'stopped'> => {
     running.current?.stop()
     const plan = planZoom(pose.current, to, reduced)
     if (!plan.phases.length || pageHidden() || latest.current.visible === false) {
       paint(to)
-      return Promise.resolve()
+      return Promise.resolve('jumped')
     }
     const run = animate({ durationMs: plan.durationMs, curve: linear(plan.durationMs), step: p => paint(poseAt(plan, p * plan.durationMs)), clock: pageClock() })
     running.current = run
@@ -125,12 +130,23 @@ export function HostOverview(props: HostOverviewProps) {
   useLayoutEffect(() => {
     if (!request || props.pose) {
       running.current?.stop()
+      covered.current = false
       setOpen(false)
       setSaid('')
       pose.current = { ...CLOSED, centre: indexOf(current) }
+      if (document.activeElement === document.body) returnTo.current?.focus()
+      returnTo.current = null
       return
     }
+    returnTo.current ??= document.activeElement as HTMLElement | null
+    // A move asked for while the overview is open: the tiles take no clicks on the way.
+    setOpen(false)
     let cancelled = false
+    const cover = () => {
+      if (covered.current) return
+      covered.current = true
+      latest.current.onCover?.()
+    }
     const reduced = latest.current.reducedMotion ?? prefersLessMotion()
     const jump = pageHidden() || latest.current.visible === false
     const here = indexOf(current)
@@ -138,38 +154,46 @@ export function HostOverview(props: HostOverviewProps) {
 
     // A switch with nothing to see, or a reduced-motion switch, needs no capture of where we are.
     if (request.kind === 'switch' && (jump || reduced)) {
-      if (jump) return void latest.current.onArrive(request.to)
+      if (jump) {
+        cover()
+        return void latest.current.onArrive(request.to)
+      }
       paint({ zoom: 0, centre: target, fog: 0, opacity: 0 })
       void move({ zoom: 0, centre: target, fog: 0, opacity: 1 }, true).then(() => {
         if (cancelled) return
-        latest.current.onCover?.()
+        cover()
         latest.current.onArrive(request.to)
       })
       return () => void (cancelled = true)
     }
 
+    // Asked mid-flight, the views are already covered: carry on from where the tiles are, no capture.
+    const already = covered.current
     // First motion at once: the fog starts coming in while the current workspace is captured.
-    paint({ zoom: 0, centre: here, fog: 0, opacity: 0 })
-    const haze = jump || reduced ? null : animate({ durationMs: CAPTURE_WAIT_MS, curve: linear(CAPTURE_WAIT_MS), step: p => paint({ ...pose.current, fog: p * 0.6 }) })
+    if (!already) paint({ zoom: 0, centre: here, fog: 0, opacity: 0 })
+    const haze = jump || reduced || already ? null : animate({ durationMs: CAPTURE_WAIT_MS, curve: linear(CAPTURE_WAIT_MS), step: p => paint({ ...pose.current, fog: p * 0.6 }) })
     const before = latest.current.snapshots?.[current]
-    const fresh = new Promise<void>(resolve => {
-      captured.current = () => {
-        if (latest.current.snapshots?.[current] !== before) resolve()
-      }
-      setTimeout(resolve, CAPTURE_WAIT_MS)
-    })
-    latest.current.onWantCapture?.(current)
+    let waiting: ReturnType<typeof setTimeout> | undefined
+    const fresh = already
+      ? Promise.resolve()
+      : new Promise<void>(resolve => {
+          captured.current = () => {
+            if (latest.current.snapshots?.[current] !== before) resolve()
+          }
+          waiting = setTimeout(resolve, CAPTURE_WAIT_MS)
+        })
+    if (!already) latest.current.onWantCapture?.(current)
 
     void fresh
-      .then(() => decoded(latest.current.snapshots?.[current], CAPTURE_WAIT_MS))
+      .then(() => (already ? undefined : decoded(latest.current.snapshots?.[current], CAPTURE_WAIT_MS)))
       .then(async () => {
         if (cancelled) return
         haze?.stop()
         captured.current = null
-        if (!reduced) {
+        if (!reduced && !already) {
           // The picture exactly over the live view: nothing changes on screen, and the views can go.
           paint({ ...pose.current, opacity: 1 })
-          latest.current.onCover?.()
+          cover()
         }
         if (request.kind === 'switch') {
           await move({ zoom: 0, centre: target, fog: 1, opacity: 1 }, false)
@@ -178,13 +202,15 @@ export function HostOverview(props: HostOverviewProps) {
         }
         await move({ zoom: 1, centre: here, fog: 1, opacity: 1 }, reduced)
         if (cancelled) return
-        if (reduced) latest.current.onCover?.()
+        cover()
         setOpen(true)
         setSaid(`Overview, ${workspaces.length} workspaces`)
       })
     return () => {
       cancelled = true
       haze?.stop()
+      running.current?.stop()
+      clearTimeout(waiting)
       captured.current = null
     }
     // A new request object is a new move; the rest is read when it starts.
@@ -200,7 +226,8 @@ export function HostOverview(props: HostOverviewProps) {
     if (!open) return
     setOpen(false)
     const id = workspaces[i]!.id
-    void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(() => latest.current.onArrive(id))
+    // Cleared or replaced on the way (the move stopped): the host has moved on, so no arrival.
+    void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && latest.current.onArrive(id))
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -218,6 +245,8 @@ export function HostOverview(props: HostOverviewProps) {
       : null
     if (next === null || index < 0) return
     event.preventDefault()
+    // The one Tab stop goes with the focus, as in the switcher.
+    tiles.current.forEach((tile, i) => tile && (tile.tabIndex = i === next ? 0 : -1))
     tiles.current[next]?.focus()
     // The row follows the focus, so the chosen tile comes to the centre.
     void move({ ...pose.current, zoom: 1, centre: next }, false)

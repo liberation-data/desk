@@ -13,7 +13,7 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace } from 
  * would put each app's own view; switching slides them with the same functions a host's main process
  * would use. `?theme=dark` for dark; `?at=0.4` holds a slide from the first workspace to the second
  * at that progress, for a screenshot. A click in the switcher goes through the overview, and the
- * overview key opens it; `?overview=1` holds it open, centred on the second workspace, and `?zoom=120` holds a click from the first
+ * overview key opens it; `?overview=1` holds it open on the second workspace, the current one, and `?zoom=120` holds a click from the first
  * workspace to the second that many ms in. "Captures" are drawn pictures of the panels.
  */
 
@@ -66,7 +66,8 @@ const CHROME: Record<string, DeskChrome> = {
 const THEME: DeskTheme = { mode, look: 'mac', tokens: {} }
 
 function Host() {
-  const [current, setCurrent] = useState(held === null ? 'notes' : 'notes')
+  // A held overview is at rest, so the workspace it centres is the current one, as the switcher shows.
+  const [current, setCurrent] = useState(params.has('overview') ? WORKSPACES[Number(params.get('overview')) || 0]!.id : 'notes')
   const [insets, setInsets] = useState<ShellInsets>({ top: 0, right: 0, bottom: 0, left: 0 })
   const [slide, setSlide] = useState<{ from: string; to: string; progress: number; kind: 'slide' | 'fade' } | null>(
     held === null ? null : { from: 'notes', to: 'garage', progress: held, kind: 'slide' },
