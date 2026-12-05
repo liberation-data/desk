@@ -38,7 +38,7 @@ const converted = (row: HostMenuItem, command: CommandId): MenuItem[] => {
 }
 
 /**
- * An app's menus as the page's own, after `checkChrome`, its commands named `prefix`:`menu`:`item`, and what
+ * An app's menus as the page's own, after `checkChrome`, its commands named `prefix`:menu index:row index, and what
  * each stands for. Items without an id or label are left out, and menus past the first few. Null when
  * there is nothing.
  */
@@ -46,12 +46,13 @@ export function frameMenus(raw: unknown, prefix: string): { readonly menus: Menu
   const checked = checkChrome({ menus: raw, dock: [], settings: [], about: null }, location.origin)
   if (!checked.ok) return null
   const items: FrameItem[] = []
-  const menus = checked.chrome.menus.slice(0, MAX_MENUS).map(menu => ({
-    id: `${prefix}/${menu.id}`,
+  // Named by place, not by the app's ids, which may repeat or run into each other ("a:b" + "c", "a" + "b:c").
+  const menus = checked.chrome.menus.slice(0, MAX_MENUS).map((menu, m) => ({
+    id: `${prefix}/${m}`,
     label: menu.label,
-    items: menu.items.flatMap(row => {
+    items: menu.items.flatMap((row, r) => {
       if (row.type === 'item' && row.id === undefined) return []
-      const command = `${prefix}:${menu.id}:${row.id ?? ''}`
+      const command = `${prefix}:${m}:${r}`
       const made = converted(row, command)
       if (row.type === 'item' && made.length) items.push({ command, id: row.id as string, enabled: row.enabled !== false })
       return made

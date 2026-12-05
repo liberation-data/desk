@@ -2,7 +2,8 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { focusedId } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { WindowId } from '../core/types.js'
-import { boundByDesk, SettingsCommand } from './app.js'
+import { parseShortcut, isApplePlatform } from '../core/shortcuts.js'
+import { DESK_SHORTCUTS } from './app.js'
 import { useOptionalDesk, useWindowId } from './context.js'
 import type { Menu, MenuItem } from './MenuBar.js'
 
@@ -67,8 +68,18 @@ export function useFrontMenus(desk: Desk): readonly Menu[] {
   return useMemo(() => [...registry.sources].filter(s => s.window === front).flatMap(s => s.menus), [registry, front, version])
 }
 
+/** The keys a shortcut stands for, as `matchesShortcut` reads it here: `MOD+E`, and `ctrl+e` off a Mac, are `mod+e`. */
+const keysOf = (shortcut: string) => {
+  const s = parseShortcut(shortcut)
+  const apple = isApplePlatform()
+  return [s.key, s.shift, s.alt, apple && s.mod, s.ctrl || (!apple && s.mod)].join('|')
+}
+
 const shortcutsOf = (menus: readonly Menu[]) =>
-  new Set(menus.flatMap(m => (typeof m.items === 'function' ? m.items() : m.items)).flatMap(i => ('shortcut' in i && i.shortcut ? [i.shortcut] : [])))
+  new Set([
+    ...Object.keys(DESK_SHORTCUTS),
+    ...menus.flatMap(m => (typeof m.items === 'function' ? m.items() : m.items)).flatMap(i => ('shortcut' in i && i.shortcut ? [i.shortcut] : [])),
+  ].map(keysOf))
 
 const warned = new Set<string>()
 
@@ -81,7 +92,7 @@ export function joinFrontMenus(own: readonly Menu[], front: readonly Menu[]): re
   const yielding = (menu: Menu, items: readonly MenuItem[]) => {
     const taken = shortcutsOf(own)
     return items.map(item => {
-      if (!('shortcut' in item) || !item.shortcut || (!taken.has(item.shortcut) && !boundByDesk(item.shortcut, SettingsCommand))) return item
+      if (!('shortcut' in item) || !item.shortcut || !taken.has(keysOf(item.shortcut))) return item
       const message = `desk: "${item.label}" in the ${menu.label} menu asks for ${item.shortcut}, which the app uses. The app's keeps it.`
       if (!warned.has(message)) console.warn(message)
       warned.add(message)

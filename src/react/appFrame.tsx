@@ -129,6 +129,8 @@ export function AppFrame({
       const message = event.data
       const granted = latest.current
       if (message.kind === 'ready') {
+        // A page loading in the frame, perhaps a new one: the menus it had are gone with the old.
+        setMenus(null)
         post({ desk: PROTOCOL, kind: 'hello', window: granted.windowId, listens: granted.listens, says: granted.says, theme: granted.theme ?? null })
       } else if (message.kind === 'publish') {
         if (typeof message.topic === 'string' && granted.says.some(pattern => topicMatches(pattern, message.topic))) {

@@ -351,6 +351,11 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
   useEffect(() => {
     if (!open) return
     const menuIndex = all.findIndex(m => m.id === open.id)
+    // Its menu left the bar while open (its window left the front): close it, or it takes keys unseen.
+    if (menuIndex < 0) {
+      setOpen(null)
+      return
+    }
     const move = (active: number) => {
       setOpen({ ...open, active })
       revealMenuItem(`${baseId}-menu-${open.id}-${active}`)

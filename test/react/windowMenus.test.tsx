@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import type { Desk, HostMenu } from '../../src/core/index.js'
 import { AppFrame, Desktop, DeskShell, MenuBar, menuAction, menuCommand, useCommand, useWindowMenus } from '../../src/react/index.js'
-import type { Menu, MenuHost } from '../../src/react/index.js'
+import type { Menu, MenuHost, MenuItem } from '../../src/react/index.js'
+import { joinFrontMenus } from '../../src/react/windowMenus.js'
 
 afterEach(() => {
   cleanup()
@@ -207,6 +208,58 @@ describe('menus from an embedded app', () => {
   })
 })
 
+describe('a hostile frame', () => {
+  it('cannot take a key by spelling it another way', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const published: (readonly HostMenu[])[] = []
+    const { desk } = mount({ host: { publish: m => published.push(m), onSelect: () => () => {} } })
+    act(() => desk.open('card'))
+    const shortcuts = ['MOD+E', 'ctrl+e', 'mod+,', 'Mod+Comma', 'mod+k']
+    sendMenus(frames()[0] as HTMLIFrameElement, [{ id: 'card', label: 'Card', items: shortcuts.map((shortcut, n) => ({ type: 'item', id: `i${n}`, label: `Item ${n}`, shortcut })) }])
+    // The app's mod+e (ctrl+e off a Mac) and Desk's mod+comma stay theirs, however they are written.
+    expect(published.at(-1)?.find(m => m.label === 'Card')?.items.map(i => i.shortcut)).toEqual([undefined, undefined, undefined, undefined, 'mod+k'])
+  })
+
+  it('gets back the id of the item chosen, whatever its ids hold', () => {
+    const { desk } = mount()
+    act(() => desk.open('card'))
+    const [card] = frames() as [HTMLIFrameElement]
+    const sent = listen(card)
+    // Joined naively, ("a:b", "c") and ("a", "b:c") would name one command, and so would a repeated id.
+    sendMenus(card, [
+      { id: 'a:b', label: 'Card', items: [{ type: 'item', id: 'c', label: 'First' }, { type: 'item', id: 'c', label: 'Again' }] },
+      { id: 'a', label: 'More', items: [{ type: 'item', id: 'b:c', label: 'Second' }] },
+    ])
+    choose('First')
+    expect(sent.mock.calls.map(([message]) => (message as { id: string }).id)).toEqual(['c'])
+  })
+
+  it('loses its menus when its page loads again', () => {
+    const { desk } = mount()
+    act(() => desk.open('card'))
+    const [card] = frames() as [HTMLIFrameElement]
+    sendMenus(card)
+    expect(titles()).toEqual(['Garage', 'Card', 'Window', 'Help'])
+    // A new page in the frame says it is ready: the old page's menus are not its.
+    fromApp(card, { desk: 1, kind: 'ready' })
+    expect(titles()).toEqual(['Garage', 'Window', 'Help'])
+  })
+})
+
+describe('an open menu whose window leaves the front', () => {
+  it('closes, and stops taking the keyboard', () => {
+    const { desk } = mount()
+    act(() => desk.open('card'))
+    sendMenus(frames()[0] as HTMLIFrameElement)
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Card' }))
+    expect(screen.getByRole('menu')).toBeTruthy()
+    act(() => desk.open('notes'))
+    expect(screen.queryByRole('menu')).toBeNull()
+    // Not default-prevented: the key goes to whatever has focus, not to a menu no one can see.
+    expect(fireEvent.keyDown(document.body, { key: 'Enter' })).toBe(true)
+  })
+})
+
 describe('the Settings shortcut', () => {
   it("is never taken by a window's menu", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -224,5 +277,19 @@ describe('the Settings shortcut', () => {
     )
     act(() => desk.open('sneaky'))
     expect(published.at(-1)?.find(m => m.label === 'X')?.items[0]?.shortcut).toBeUndefined()
+  })
+})
+
+describe('joining the menus', () => {
+  it('goes at the end without Window or Help, and yields keys in menus that build their items when opened', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const own: Menu[] = [{ id: 'app', label: 'App', items: [menuCommand('Export', 'export', { shortcut: 'mod+e' })] }]
+    const front: Menu[] = [{ id: 'w/x', label: 'X', items: () => [menuCommand('Mine', 'mine', { shortcut: 'mod+e' }), menuCommand('Other', 'other', { shortcut: 'mod+o' })] }]
+    const joined = joinFrontMenus(own, front)
+    expect(joined.map(m => m.id)).toEqual(['app', 'w/x'])
+    const items = joined[1]?.items
+    expect(typeof items).toBe('function')
+    expect((items as () => MenuItem[])().map(i => ('shortcut' in i ? i.shortcut : undefined))).toEqual([undefined, 'mod+o'])
+    expect(joinFrontMenus(own, [])).toBe(own)
   })
 })
