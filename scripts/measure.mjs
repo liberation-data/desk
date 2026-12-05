@@ -3,7 +3,7 @@
  * their comments (and the .d.ts files their docs); only the measurement drops them, so an explanation
  * costs nothing while a stray dependency or a duplicated module still counts in full.
  *
- * JavaScript goes through oxc (rolldown's, already installed with vite) with compression, mangling and
+ * JavaScript goes through oxc (rolldown's, a dev dependency vite shares) with compression, mangling and
  * whitespace removal all off: it prints the same code back without comments, strings untouched. CSS
  * has no regular expressions to confuse a scanner, so its comments are cut directly, skipping strings,
  * and its whitespace evened out, as oxc's reprinting evens out the JavaScript's.
@@ -19,14 +19,16 @@ export function stripJs(code, filename = 'module.js') {
 }
 
 const STRING = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/.source
+/** An unquoted url(), which CSS reads as one token: a `/*` inside it (`url(icons/*.svg)`) opens no comment. */
+const UNQUOTED_URL = /url\([^"')]*\)/.source
 
 /**
  * CSS without its comments, and with each run of whitespace outside strings as one space, so taking a
- * comment out leaves no trace either. Strings are left alone.
+ * comment out leaves no trace either. Strings and unquoted url()s are left alone.
  */
 export const stripCss = css =>
   css
-    .replace(new RegExp(`(${STRING})|\\/\\*[\\s\\S]*?\\*\\/`, 'g'), (match, string) => string ?? ' ')
+    .replace(new RegExp(`(${STRING}|${UNQUOTED_URL})|\\/\\*[\\s\\S]*?\\*\\/`, 'g'), (match, string) => string ?? ' ')
     .replace(new RegExp(`(${STRING})|\\s+`, 'g'), (match, string) => string ?? ' ')
     .trim()
 

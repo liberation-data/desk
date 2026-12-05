@@ -38,4 +38,13 @@ describe('measured size', () => {
     expect(stripCss('a { content: "/* kept */" }\n\n/* gone */')).toBe('a { content: "/* kept */" }')
   })
 
+  it('leaves an unquoted url() alone, though it holds a /*', () => {
+    const css = 'a { background: url(icons/*.svg) }\n.desk-b { color: red }'
+    expect(stripCss(`${css} /* gone */`)).toBe(css.replace('\n', ' '))
+  })
+
+  it('names the file when its JavaScript does not parse, rather than measuring nothing', () => {
+    expect(() => measure([{ name: 'dist/react/broken.js', code: 'const = ;' }])).toThrow(/dist\/react\/broken\.js/)
+  })
+
 })
