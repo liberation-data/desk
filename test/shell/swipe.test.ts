@@ -229,10 +229,161 @@ describe('the controller', () => {
     expect(c.busy()).toBe(false)
   })
 
+  it('draws a rubber band past the first workspace with nothing beside it, moving the way the fingers do', () => {
+    const { c, last } = setup({ current: 0 })
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', -500))
+    expect(last()).toMatchObject({ from: 0, to: 0 })
+    expect(last().offsets.leaving).toBeGreaterThan(0)
+  })
+
+  it('fades in the next workspace, not the current one, on a flick from no distance under reduced motion', async () => {
+    const { c, m, arrived, frames } = setup({ reduced: true })
+    c.gesture(g('begin', 0))
+    c.gesture(g('end', 0, 900))
+    await m.run(FADE_MS + 40)
+    expect(frames.length).toBeGreaterThan(0)
+    expect(frames.every(f => f.from === 1 && f.to === 2)).toBe(true)
+    expect(arrived).toEqual([2])
+  })
+
+  it('draws home exactly when let go a hair from it', () => {
+    const { c, last } = setup()
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 0.05))
+    c.gesture(g('end', 0.05, 0))
+    expect(c.busy()).toBe(false)
+    expect(last().progress).toBe(0)
+  })
+
   it('ignores moves with no begin', () => {
     const { c, frames } = setup()
     c.gesture(g('move', 300))
     c.gesture(g('end', 300, 0))
     expect(frames).toEqual([])
+  })
+})
+
+describe('the controller, driven at random', () => {
+  // A small seeded generator, so a failure names its sequence and replays it.
+  const generator = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+
+  async function drive(seed: number, steps: number) {
+    const random = generator(seed)
+    const pick = (n: number) => Math.floor(random() * n)
+    const count = 1 + pick(5)
+    const width = 1000
+    let at = pick(count)
+    let clockNow = 0
+    let frameQueue: (() => void)[] = []
+    let timers: { at: number; run: () => void }[] = []
+    const clock: FrameClock = { now: () => clockNow, frame: cb => void frameQueue.push(cb), after: (ms, cb) => void timers.push({ at: clockNow + ms, run: cb }) }
+    const log: string[] = [`count ${count}, at ${at}`]
+    const fail = (what: string) => expect.fail(`seed ${seed}: ${what}\n${log.join('\n')}`)
+    let reduced = false
+    /** The workspace the move now under way started from, and what it arrived at. */
+    let startedFrom: number | null = null
+    let arrivals = 0
+    /** What was current when the move under way was asked for. */
+    let startAt = at
+    let frame: SlideFrame | null = null
+    const c = createSwipeController({
+      count: () => count,
+      current: () => at,
+      width: () => width,
+      reducedMotion: () => reduced,
+      clock,
+      frame: f => {
+        frame = f
+        if (startedFrom === null) {
+          // A move starts afresh from whatever is current then: nothing kept from the last one.
+          if (f.from !== startAt) fail(`started from ${f.from}, not the current ${startAt}`)
+          startedFrom = f.from
+        }
+        else if (f.from !== startedFrom) fail(`drew from ${f.from} mid-move from ${startedFrom}`)
+        if (f.fade !== undefined && f.to === f.from) fail(`faded ${f.from} in over itself`)
+        // Alone only at rest, or in a rubber band past either end.
+        if (f.to === f.from && f.progress >= 0.15) fail(`nothing beside ${f.from} at ${f.progress}`)
+        if (f.from < 0 || f.from >= count || f.to < 0 || f.to >= count) fail(`drew ${f.from} → ${f.to}`)
+        const way = f.to >= f.from ? 1 : -1
+        if (f.to !== f.from && (f.fade === undefined ? f.offsets.arriving - f.offsets.leaving !== way * width : f.offsets.arriving !== 0)) fail(`a gap: ${JSON.stringify(f)}`)
+      },
+      arrive: i => {
+        log.push(`  arrive ${i}`)
+        if (i < 0 || i >= count) fail(`arrived at ${i}`)
+        if (i === startedFrom) fail(`arrived where it started, ${i}`)
+        if (++arrivals > 1) fail('arrived twice in one move')
+        at = i
+      },
+    })
+    const tick = (ms: number) => {
+      clockNow += ms
+      const due = timers.filter(t => t.at <= clockNow)
+      timers = timers.filter(t => t.at > clockNow)
+      due.forEach(t => t.run())
+      const run = frameQueue
+      frameQueue = []
+      run.forEach(cb => cb())
+    }
+    const settled = () => {
+      if (c.busy()) return
+      // At rest: drawn home, or arrived; and the next move starts afresh from whatever is current.
+      if (frame !== null && arrivals === 0 && frame.progress !== 0) fail(`at rest at ${frame.progress}`)
+      startedFrom = null
+      arrivals = 0
+      frame = null
+    }
+    let fingers = 0
+    for (let s = 0; s < steps; s++) {
+      const r = pick(10)
+      if (!c.busy()) startAt = at
+      if (r === 0) {
+        fingers = 0
+        log.push('begin')
+        c.gesture(g('begin', 0))
+      } else if (r <= 3) {
+        fingers += (random() - 0.5) * 1400
+        log.push(`move ${Math.round(fingers)}`)
+        c.gesture(g('move', fingers))
+      } else if (r === 4) {
+        const v = random() < 0.5 ? 0 : (random() - 0.5) * 3000
+        log.push(`end ${Math.round(fingers)} ${Math.round(v)}`)
+        c.gesture(g('end', fingers, v))
+      } else if (r === 5) {
+        log.push(`cancel`)
+        c.gesture(g('cancel', fingers))
+      } else if (r === 6) {
+        const i = pick(count)
+        log.push(`slideTo ${i}`)
+        c.slideTo(i)
+      } else if (r === 7) {
+        // Switched some other way, as by a click, even mid-move; and the setting changed.
+        if (random() < 0.5) at = pick(count)
+        else reduced = random() < 0.5
+        log.push(`at ${at}, reduced ${reduced}`)
+      } else {
+        const ms = pick(4) === 0 ? 400 : 16
+        log.push(`tick ${ms}`)
+        tick(ms)
+      }
+      await Promise.resolve()
+      await Promise.resolve()
+      // A move under way never starts from a stale workspace: the first frame is from the current one.
+      settled()
+    }
+    // Let go, and let it all settle: nothing left running, nothing left to call back.
+    c.gesture(g('end', fingers, 0))
+    for (let t = 0; t < 2000 && (frameQueue.length || timers.length); t += 16) {
+      tick(16)
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+    if (c.busy()) fail('still busy')
+    if (frameQueue.length || timers.length) fail('timers left')
+    settled()
+  }
+
+  it('keeps its invariants over thousands of sequences', async () => {
+    for (let seed = 1; seed <= 3000; seed++) await drive(seed, 60)
   })
 })

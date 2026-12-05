@@ -48,7 +48,7 @@ export function swipeDecision(progress: number, velocity: number, canPrevious: b
 export interface SlideFrame {
   /** The workspace the slide started from. */
   readonly from: number
-  /** The one coming in beside it; `from` while nothing is. */
+  /** The one coming in beside it; `from` while nothing is: at rest, or a rubber band past the first or last. */
   readonly to: number
   /** From 0 (`from` fills the desktop) toward 1 (`to` does). */
   readonly progress: number
@@ -94,8 +94,10 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
   let running: Animation | null = null
 
   const draw = (fade?: number) => {
-    const to = other ?? (p === 0 ? anchor : anchor + Math.sign(p))
-    const way = to >= anchor ? 1 : -1
+    // A rubber band past the first or last workspace has nothing beside it: `from` moves alone.
+    const next = anchor + Math.sign(p)
+    const to = other ?? (next >= 0 && next < options.count() ? next : anchor)
+    const way = to > anchor || (to === anchor && p >= 0) ? 1 : -1
     const progress = Math.abs(p)
     const offsets = slideOffsets(progress, way, options.width())
     // Fading in, the arriving desktop is at its own place already.
@@ -111,7 +113,8 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
   const settle = (target: number, velocity: number, to: number | null) => {
     const from = p
     const goal = target === 0 ? 0 : Math.sign(target)
-    other = to
+    // Going on, the arriving desktop is chosen now: a flick from no distance has no side to draw it on yet.
+    other = to ?? (goal === 0 ? null : anchor + goal)
     if (goal !== 0 && options.reducedMotion?.()) {
       // Less motion: the arriving desktop fades in at its place; nothing slides on.
       const run = animate({ durationMs: FADE_MS, curve: linear(FADE_MS), step: o => draw(o), clock })
@@ -131,7 +134,8 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
     running = null
     const index = other ?? anchor + goal
     if (goal !== 0) options.arrive(index)
-    else draw()
+    // Home exactly, from however near it was let go.
+    else (p = 0), draw()
     anchor = -1
     p = 0
     other = null
