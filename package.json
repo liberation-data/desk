@@ -36,23 +36,28 @@
   "exports": {
     ".": {
       "types": "./dist/core/index.d.ts",
-      "import": "./dist/core/index.js"
+      "import": "./dist/core/index.js",
+      "default": "./dist/core/index.js"
     },
     "./react": {
       "types": "./dist/react/index.d.ts",
-      "import": "./dist/react/index.js"
+      "import": "./dist/react/index.js",
+      "default": "./dist/react/index.js"
     },
     "./host": {
       "types": "./dist/host/index.d.ts",
-      "import": "./dist/host/index.js"
+      "import": "./dist/host/index.js",
+      "default": "./dist/host/index.js"
     },
     "./shell": {
       "types": "./dist/shell/index.d.ts",
-      "import": "./dist/shell/index.js"
+      "import": "./dist/shell/index.js",
+      "default": "./dist/shell/index.js"
     },
     "./fx": {
       "types": "./dist/fx/index.d.ts",
-      "import": "./dist/fx/index.js"
+      "import": "./dist/fx/index.js",
+      "default": "./dist/fx/index.js"
     },
     "./desk.css": "./dist/desk.css",
     "./css/*": "./dist/css/*"
@@ -64,7 +69,7 @@
     "example": "vite examples/garage",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "size": "node scripts/size.mjs",
-    "check": "npm run typecheck && npm test && npm run build && npm run size",
+    "check": "npm run typecheck && npm test && npm run build && npm run size && node scripts/require.mjs",
     "check:browser": "node scripts/browser-check.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
