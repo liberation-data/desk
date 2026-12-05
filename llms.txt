@@ -336,7 +336,7 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 <Page label?={string} fill?>{long text}</Page>   // a sheet for text read at length, on --desk-page; fill = at least the room's height
 // --desk-page-tint (4% light, 5% dark) is how much --desk-accent is mixed into the page; 0% for the neutral alone.
 // text size by class, never px: desk-text-body | desk-text-small | desk-text-caption, plus desk-text-muted.
-// the scale is tokens: --desk-text-caption 11, -small 12, -body 13, -lead 15, -title 17, -display 22, -hero 28.
+// the scale is tokens: --desk-text-caption 12, -small 13, -body 14, -lead 16, -title 18, -display 24, -hero 30 (px at text size 100%, times --desk-text-scale).
 <InfoTip label={string} placement?={'below'|'above'} align?={'start'|'end'}>{explanation}</InfoTip>
 // the (i) wears --desk-info (the title bar's green) so it is seen; retint it there, not in the selector.
 ```
