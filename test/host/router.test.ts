@@ -221,7 +221,7 @@ describe('the chrome', () => {
     router.unregister('app')
     router.unregister('app')
     router.unregister('nobody')
-    expect(chrome.mock.calls).toEqual([['app', null]])
+    expect(chrome.mock.calls).toEqual([['app', null, []]])
   })
 
   it("delivers the host's commands to the app's listeners", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkChrome, checkTheme, createMemoryHost } from '../../src/host/index.js'
+import { checkChrome, checkTheme, createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
 import { connectHost, DESK_PROTOCOL } from '../../src/core/index.js'
 import type { DeskChrome } from '../../src/core/index.js'
 
@@ -52,11 +52,22 @@ const withAbout = (about: Record<string, unknown>) => ({ ...realistic, about: { 
 const withDock = (...dock: unknown[]) => ({ ...realistic, dock })
 const item = (fields: Record<string, unknown>) => ({ type: 'item', id: 'x', label: 'X', running: false, focused: false, minimized: false, ...fields })
 const refused = (value: unknown, origin = ORIGIN) => expect(checkChrome(value, origin).ok).toBe(false)
+/** The chrome that passed, and what was dropped from it. */
+const kept = (value: unknown, origin = ORIGIN) => {
+  const checked = checkChrome(value, origin)
+  if (!checked.ok) throw new Error(`refused: ${checked.reason}`)
+  return checked
+}
+/** The dock as checked, and how many parts were dropped. */
+const dockOf = (...dock: unknown[]) => {
+  const { chrome, dropped } = kept(withDock(...dock))
+  return { dock: chrome.dock as readonly Record<string, unknown>[], dropped: dropped.length }
+}
 
 describe('checkChrome', () => {
   it('passes realistic chrome untouched, as a copy', () => {
     const checked = checkChrome(realistic, ORIGIN)
-    expect(checked).toEqual({ ok: true, chrome: realistic })
+    expect(checked).toEqual({ ok: true, chrome: realistic, dropped: [] })
     expect(checked.ok && checked.chrome.dock).not.toBe(realistic.dock)
   })
 
@@ -70,7 +81,7 @@ describe('checkChrome', () => {
       '{"menus":[{"id":"m","label":"M","items":[{"type":"item","id":"i","label":"I","onclick":"x","__proto__":{"enabled":false}}],"__proto__":{"polluted":true}}],"dock":[],"settings":[],"about":null,"extra":1,"__proto__":{"polluted":true}}',
     )
     const checked = checkChrome(sent, ORIGIN)
-    expect(checked).toEqual({ ok: true, chrome: { menus: [{ id: 'm', label: 'M', items: [{ type: 'item', id: 'i', label: 'I' }] }], dock: [], settings: [], about: null } })
+    expect(checked).toEqual({ ok: true, chrome: { menus: [{ id: 'm', label: 'M', items: [{ type: 'item', id: 'i', label: 'I' }] }], dock: [], settings: [], about: null }, dropped: [] })
     expect(checked.ok && Object.getPrototypeOf(checked.chrome)).toBe(Object.prototype)
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
@@ -90,16 +101,33 @@ describe('checkChrome', () => {
     'vbscript:msgbox(1)',
     'file:///etc/passwd',
     'blob:http://127.0.0.1:5173/x',
-  ])('refuses the link %s, in About or in a fact', url => {
-    refused(withAbout({ links: [{ label: 'Go', url }] }))
-    refused(withAbout({ facts: [{ facts: [{ name: 'n', value: 'v', link: { label: 'Go', url } }] }] }))
+    'tel:+15550100',
+  ])('drops the link %s from About, and keeps the rest', url => {
+    const { chrome, dropped } = kept(withAbout({ links: [{ label: 'Go', url }, ...realistic.about!.links] }))
+    expect(chrome.about?.links).toEqual(realistic.about!.links)
+    expect(dropped).toEqual(['a link is not an http(s) or mailto: link'])
+  })
+
+  it("drops a bad link from a fact, and keeps the fact", () => {
+    const { chrome, dropped } = kept(withAbout({ facts: [{ facts: [{ name: 'n', value: 'v', link: { label: 'Go', url: 'javascript:alert(1)' } }] }] }))
+    expect(chrome.about?.facts).toEqual([{ facts: [{ name: 'n', value: 'v' }] }])
+    expect(dropped).toHaveLength(1)
+  })
+
+  it('takes a mailto: link, as an app gives its contact address, in About and in a fact', () => {
+    const mail = { label: 'Write to us', url: 'mailto:help@example.com' }
+    const { chrome, dropped } = kept(withAbout({ links: [mail], facts: [{ facts: [{ name: 'Support', value: 'help@example.com', link: mail }] }] }))
+    expect(chrome.about?.links).toEqual([mail])
+    expect(chrome.about?.facts?.[0]?.facts[0]?.link).toEqual(mail)
+    expect(dropped).toEqual([])
   })
 
   it("takes a link on the app's own origin when that is not http(s), and no other of that scheme", () => {
-    const own = checkChrome({ ...withAbout({ links: [{ label: 'Help', url: 'app://garage/help' }] }), dock: [item({ image: 'app://garage/rides.png' })] }, 'app://garage')
-    expect(own.ok && own.chrome.about?.links[0]?.url).toBe('app://garage/help')
-    refused(withAbout({ links: [{ label: 'Go', url: 'app://other/x' }] }), 'app://garage')
-    refused(withAbout({ links: [{ label: 'Go', url: 'javascript:alert(1)' }] }), 'app://garage')
+    const own = kept({ ...withAbout({ links: [{ label: 'Help', url: 'app://garage/help' }] }), dock: [item({ image: 'app://garage/rides.png' })] }, 'app://garage')
+    expect(own.chrome.about?.links[0]?.url).toBe('app://garage/help')
+    expect(own.dropped).toEqual([])
+    expect(kept(withAbout({ links: [{ label: 'Go', url: 'app://other/x' }] }), 'app://garage').chrome.about?.links).toEqual([])
+    expect(kept(withAbout({ links: [{ label: 'Go', url: 'javascript:alert(1)' }] }), 'app://garage').chrome.about?.links).toEqual([])
   })
 
   it.each([
@@ -111,36 +139,60 @@ describe('checkChrome', () => {
     'data:text/html,<script>alert(1)</script>',
     'javascript:alert(1)',
     `data:image/png;base64,${'A'.repeat(300 * 1024)}`,
-  ])('refuses the image %s, on an item or a stack', image => {
-    refused(withDock(item({ image })))
-    refused(withDock({ type: 'stack', id: 's', label: 'S', image, items: [] }))
+  ])('drops the image %s from an item or a stack, and keeps the item', image => {
+    const { dock, dropped } = dockOf(item({ image }), { type: 'stack', id: 's', label: 'S', image, items: [] })
+    expect(dock).toEqual([item({}), { type: 'stack', id: 's', label: 'S', items: [] }])
+    expect(dropped).toBe(2)
   })
 
-  it('refuses text that is not a string, too long, or carries control or direction characters', () => {
-    refused(withDock(item({ label: 42 })))
-    refused(withDock(item({ label: { toString: 'x' } })))
-    refused(withDock(item({ label: 'x'.repeat(1001) })))
-    refused(withDock(item({ label: 'evil‮gnp.exe' })))
-    refused(withDock(item({ label: 'two\u0000parts' })))
-    refused({ ...realistic, settings: [{ id: 's', title: ['Sync'] }] })
-    refused(withAbout({ name: undefined }))
+  it('drops a dock item whose text is not a string, too long, or carries control or direction characters', () => {
+    for (const label of [42, { toString: 'x' }, 'x'.repeat(1001), 'evil‮gnp.exe', 'two\u0000parts']) {
+      const { dock, dropped } = dockOf(item({ label }), item({ id: 'ok' }))
+      expect(dock.map(d => d.id)).toEqual(['ok'])
+      expect(dropped).toBe(1)
+    }
   })
 
-  it('refuses flags that are not true or false', () => {
-    refused(withDock(item({ running: 'yes' })))
-    refused(withDock(item({ disabled: 1 })))
-    refused({ ...realistic, menus: [{ id: 'm', label: 'M', items: [{ type: 'item', enabled: 'false' }] }] })
-    refused(withAbout({ facts: [{ facts: [{ name: 'n', value: 'v', copy: true }] }] }))
+  it('drops a settings section that fails, and keeps the others', () => {
+    const { chrome, dropped } = kept({ ...realistic, settings: [{ id: 's', title: ['Sync'] }, ...realistic.settings] })
+    expect(chrome.settings).toEqual(realistic.settings)
+    expect(dropped).toEqual(['a section title is not plain text'])
   })
 
-  it('refuses huge lists', () => {
-    refused({ ...realistic, menus: Array.from({ length: 51 }, (_, i) => ({ id: `m${i}`, label: 'M', items: [] })) })
-    refused({ ...realistic, menus: [{ id: 'm', label: 'M', items: Array.from({ length: 501 }, () => ({ type: 'separator' })) }] })
-    refused(withDock(...Array.from({ length: 501 }, (_, i) => ({ type: 'separator', id: `s${i}` }))))
-    refused(withAbout({ links: Array.from({ length: 51 }, () => ({ label: 'L', url: 'https://example.com' })) }))
+  it('drops a menu item that fails, and keeps the menu', () => {
+    const { chrome, dropped } = kept({ ...realistic, menus: [{ id: 'm', label: 'M', items: [{ type: 'item', enabled: 'false' }, { type: 'separator' }] }] })
+    expect(chrome.menus).toEqual([{ id: 'm', label: 'M', items: [{ type: 'separator' }] }])
+    expect(dropped).toEqual(['enabled is not true or false'])
   })
 
-  it('refuses nesting the type does not have: a stack in a stack, a menu in a menu', () => {
+  it('drops a fact that fails, and keeps its section', () => {
+    const { chrome, dropped } = kept(withAbout({ facts: [{ facts: [{ name: 'n', value: 'v', copy: true }, { name: 'm', value: 'w' }] }] }))
+    expect(chrome.about?.facts).toEqual([{ facts: [{ name: 'm', value: 'w' }] }])
+    expect(dropped).toEqual(['a fact has a bad copy'])
+  })
+
+  it('drops a dock item with a flag that is not true or false', () => {
+    expect(dockOf(item({ running: 'yes' })).dock).toEqual([])
+    expect(dockOf(item({ disabled: 1 })).dock).toEqual([])
+  })
+
+  it('drops About when its name is not text, and draws the rest', () => {
+    const { chrome, dropped } = kept(withAbout({ name: undefined }))
+    expect(chrome.about).toBeNull()
+    expect(chrome.dock).toEqual(realistic.dock)
+    expect(dropped).toEqual(['the name is not plain text'])
+  })
+
+  it('keeps the first of a huge list, and says how many were dropped', () => {
+    const { chrome, dropped } = kept({ ...realistic, menus: [{ id: 'm', label: 'M', items: Array.from({ length: 501 }, () => ({ type: 'separator' })) }] })
+    expect(chrome.menus[0]?.items).toHaveLength(500)
+    expect(dropped).toEqual(['a menu: 1 past the first 500'])
+    expect(kept({ ...realistic, menus: Array.from({ length: 51 }, (_, i) => ({ id: `m${i}`, label: 'M', items: [] })) }).chrome.menus).toHaveLength(50)
+    expect(dockOf(...Array.from({ length: 501 }, (_, i) => ({ type: 'separator', id: `s${i}` }))).dock).toHaveLength(500)
+    expect(kept(withAbout({ links: Array.from({ length: 51 }, () => ({ label: 'L', url: 'https://example.com' })) })).chrome.about?.links).toHaveLength(50)
+  })
+
+  it('refuses nesting the type does not have, whole: a stack in a stack, a menu in a menu', () => {
     refused(withDock({ type: 'stack', id: 's', label: 'S', items: [{ type: 'stack', id: 't', label: 'T', items: [] }] }))
     refused({ ...realistic, menus: [{ id: 'm', label: 'M', items: [{ id: 'n', label: 'N', items: [] }] }] })
   })
@@ -150,22 +202,29 @@ describe('checkChrome', () => {
     refused(withDock(...Array.from({ length: 11 }, (_, i) => item({ id: `i${i}`, image: big }))))
   })
 
-  it('refuses what is not chrome at all', () => {
+  it('refuses what is not chrome at all, whole', () => {
     refused(null)
+    refused([])
     refused({ menus: [], dock: [], settings: [] })
     refused({ menus: {}, dock: [], settings: [], about: null })
-    refused(withDock('item'))
+    refused({ menus: [], dock: 'item', settings: [], about: null })
+    refused({ ...realistic, about: 'Garage' })
+    expect(checkChrome({ menus: {}, dock: [], settings: [], about: null }, ORIGIN)).toEqual({ ok: false, reason: 'menus is not a list' })
+  })
+
+  it('drops a dock entry that is not an object', () => {
+    expect(dockOf('item', item({})).dock).toEqual([item({})])
   })
 })
 
 describe('chrome through a host', () => {
-  it('draws only checked chrome, and keeps what the app last sent when the next is refused', () => {
+  it('draws only checked chrome, and keeps what the app last sent when the next is refused whole', () => {
     const host = createMemoryHost()
     const app = host.connect({ id: 'garage', origin: ORIGIN })
     app.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: realistic })
     expect(host.log.at(-1)?.refusal).toBeNull()
     expect(host.chrome('garage')).toEqual(realistic)
-    app.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: withAbout({ links: [{ label: 'Go', url: 'javascript:alert(1)' }] }) as DeskChrome })
+    app.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: withDock({ type: 'stack', id: 's', label: 'S', items: [{ type: 'stack', id: 't', label: 'T', items: [] }] }) as DeskChrome })
     expect(host.log.at(-1)?.refusal).toBe('refused by check')
     expect(host.chrome('garage')).toEqual(realistic)
   })
@@ -174,7 +233,20 @@ describe('chrome through a host', () => {
     const host = createMemoryHost()
     const client = connectHost(host.connect({ id: 'garage', origin: ORIGIN }))
     client.setChrome({ dock: [item({ image: 'https://elsewhere.example/x.png' }) as never] })
-    return Promise.resolve().then(() => expect(host.log.at(-1)?.refusal).toBe('refused by check'))
+    return Promise.resolve().then(() => {
+      expect(host.log.at(-1)?.refusal).toBeNull()
+      expect(host.chrome('garage')?.dock).toEqual([item({})])
+    })
+  })
+
+  it('tells the host what it dropped, so it can log it', () => {
+    const drawn: { chrome: DeskChrome | null; dropped: readonly string[] }[] = []
+    const router = createBroadcastRouter({ deliver: () => {}, chrome: (_, chrome, dropped) => drawn.push({ chrome, dropped }) })
+    router.register({ id: 'garage', origin: ORIGIN })
+    expect(router.receive('garage', { desk: DESK_PROTOCOL, kind: 'chrome', chrome: withDock(item({ image: 'javascript:alert(1)' })) })).toBeNull()
+    expect(drawn.at(-1)).toEqual({ chrome: { ...realistic, dock: [item({})] }, dropped: ["a dock item's image is not from the app"] })
+    router.unregister('garage')
+    expect(drawn.at(-1)).toEqual({ chrome: null, dropped: [] })
   })
 })
 

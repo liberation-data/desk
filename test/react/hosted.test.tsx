@@ -136,6 +136,14 @@ describe('hosted mode', () => {
     expect(root.style.getPropertyValue('--desk-wallpaper')).toBe('')
   })
 
+  it("wears an image wallpaper from a primary served on its own scheme as an image", async () => {
+    const { host } = hostWithApp(h => h.connect({ id: 'garage', origin: 'http://127.0.0.1:1' }))
+    const primary = connectHost(host.connect({ id: 'main', origin: 'app://main', primary: true, publishes: ['theme'] }))
+    act(() => primary.publish('theme', { ...theme, wallpaper: 'app://main/wall.jpg' }))
+    await flush()
+    expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('url("app://main/wall.jpg")')
+  })
+
   it('lets an app keep its own colours, but always takes light or dark and the look', async () => {
     const host = createMemoryHost()
     const primary = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:2', primary: true, publishes: ['theme'] }))

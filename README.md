@@ -902,11 +902,14 @@ rules above, so every transport keeps them alike:
   lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
   wallpaper must come from the primary's own origin or be `data:` URIs.
 - An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
-  lists are bounded, links must be http(s) or on the app's origin, and dock images must be on the app's
-  origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved against the
-  app. Chrome that fails is not drawn at all, so the app keeps what it last sent. A host opens About
-  links in the system browser, or in a new window with `rel="noopener noreferrer"`, never in its own
-  frame.
+  lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
+  the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved
+  against the app. A part that fails costs only itself: a menu item, dock item, Settings section, link or
+  fact is dropped, a bad image or fact link is dropped from its item, and the rest is drawn. `chrome`
+  gets the reasons as its third argument (`dropped`), for the host to log. Chrome of the wrong shape (a
+  top-level field that is not a list, over 2 MiB, or a stack in a stack) is not drawn at all, so the app
+  keeps what it last sent. A host opens About links in the system browser or mail app, or in a new
+  window with `rel="noopener noreferrer"`, never in its own frame.
 - Payloads over 64 KiB (`maxPayload`) are refused, and `check` lets a host vet the topics it knows. A
   `deliver` that throws for one app (a window already gone) does not keep the others from hearing: the
   first error is thrown once the broadcast has reached them.

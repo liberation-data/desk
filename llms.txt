@@ -382,10 +382,10 @@ useHosted(): boolean; useHostBroadcast(publisher, topic, handler); usePublishThe
 interface DeskTheme { mode: 'light'|'dark'; look: Look; tokens: Record<`--${string}`, string>; fonts?: { family; src; weight?; style? }[]; wallpaper?: string }
 <DeskShell onTheme={theme => …}>  // keep some looks of your own; mode and look always apply. Default: applyTheme(theme)
 hostDockModel(entries, state): { model: HostDockEntry[]; run: Map<id, DockItem> }  // the dock as data, as HostedDock sends it
-// '@liberation-data/desk/host' (the host's half): createBroadcastRouter({ deliver, chrome?, check?, maxPayload? }), checkTheme(theme, origin), checkChrome(chrome, origin), createMemoryHost()
+// '@liberation-data/desk/host' (the host's half): createBroadcastRouter({ deliver, chrome?: (appId, chrome, dropped: string[]) => void, check?, maxPayload? }), checkTheme(theme, origin), checkChrome(chrome, origin): { ok: true, chrome, dropped } | { ok: false, reason }, createMemoryHost()
 // register({ id, origin, primary?, publishes? }): the primary's publishes must include 'theme'. A deliver that throws for one app still lets the rest hear; the error is thrown after.
 // chrome(appId, null) when an app is unregistered: stop drawing its chrome. The primary's last theme is kept while it is down and replayed to subscribers of 'primary'.
-// The router checks chrome before chrome() sees it: bounded text and lists, links http(s) or the app's origin, dock images from the app's origin or data: raster (no SVG). Open About links in the system browser, rel="noopener noreferrer".
+// The router checks chrome before chrome() sees it: bounded text and lists, links http(s), mailto: or the app's origin, dock images from the app's origin or data: raster (no SVG). A bad part (menu item, dock item, section, link, fact; an image or fact link from its item) is dropped and named in dropped; the rest is drawn. Only the wrong shape (not lists, too large, a stack in a stack) refuses it whole. Open About links in the system browser, rel="noopener noreferrer".
 interface Menu { id: string; label: string; title?: ReactNode; emphasis?: boolean; items: MenuItem[] | (() => MenuItem[]) }
 // emphasis: the app's own menu, its name in bold, conventionally first
 menuCommand(label, command, { shortcut?, checked?, detail?, args? })

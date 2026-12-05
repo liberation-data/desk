@@ -31,11 +31,12 @@ export interface BroadcastRouterOptions {
   /** Sends a message to an app, through the host's transport. One that throws keeps no other app from hearing: the first error is thrown once all have. */
   readonly deliver: (appId: string, message: HostToApp) => void
   /**
-   * An app's menus and dock changed: the host draws them. Checked first (`checkChrome`); chrome that
-   * fails is not passed on, and the app keeps what it last sent. Null when the app is unregistered:
-   * the host stops drawing its chrome.
+   * An app's menus and dock changed: the host draws them. Checked first (`checkChrome`): a part that
+   * fails is dropped and named in `dropped`, for the host to log; chrome of the wrong shape is not
+   * passed on, and the app keeps what it last sent. Null when the app is unregistered: the host stops
+   * drawing its chrome.
    */
-  readonly chrome?: (appId: string, chrome: DeskChrome | null) => void
+  readonly chrome?: (appId: string, chrome: DeskChrome | null, dropped: readonly string[]) => void
   /**
    * Checks a broadcast's payload on topics the host knows: return the payload to pass on, or
    * `undefined` to drop it. The theme is always checked as well, whatever this does.
@@ -157,7 +158,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     },
 
     unregister(appId) {
-      if (apps.delete(appId)) options.chrome?.(appId, null)
+      if (apps.delete(appId)) options.chrome?.(appId, null, [])
       subscriptions.delete(appId)
       const own = kept.get(appId)
       if (!own) return
@@ -174,7 +175,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           // Drawn in the host's own frame, so checked as a theme is, and only the checked copy drawn.
           const checked = checkChrome(message.chrome, app.origin)
           if (!checked.ok) return 'refused by check'
-          options.chrome?.(appId, checked.chrome)
+          options.chrome?.(appId, checked.chrome, checked.dropped)
           return null
         }
         case 'publish':

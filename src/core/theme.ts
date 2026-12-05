@@ -37,8 +37,11 @@ export interface DeskTheme extends AppTheme {
   readonly wallpaper?: string
 }
 
-/** A wallpaper that names an image, rather than being a colour or gradient: a `data:` URI, a URL, or a path. */
-export const isImageRef = (wallpaper: string): boolean => /^(data:|https?:|\/)/i.test(wallpaper)
+/**
+ * A wallpaper that names an image, rather than being a colour or gradient: a `data:` URI, a URL on any
+ * scheme with a host (an Electron app's `app://` too), or a path.
+ */
+export const isImageRef = (wallpaper: string): boolean => /^(data:|[a-z][\w+.-]*:\/\/|\/)/i.test(wallpaper)
 
 /**
  * The part of a theme every hosted app wears whatever else it does: light or dark, and the

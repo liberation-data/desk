@@ -78,4 +78,10 @@ describe('checkTheme', () => {
     expect(checkTheme({ ...base, wallpaper: 'https://elsewhere.example/wall.jpg' }, ORIGIN).ok).toBe(false)
     expect(checkTheme({ ...base, wallpaper: 'data:image/svg+xml,<svg/>' }, ORIGIN).ok).toBe(false)
   })
+
+  it("takes an image wallpaper from an app served on its own scheme, as it does a font", () => {
+    const image = checkTheme({ ...base, wallpaper: 'app://garage/wall.jpg' }, 'app://garage')
+    expect(image.ok && image.theme.wallpaper).toBe('app://garage/wall.jpg')
+    expect(checkTheme({ ...base, wallpaper: 'app://other/wall.jpg' }, 'app://garage').ok).toBe(false)
+  })
 })
