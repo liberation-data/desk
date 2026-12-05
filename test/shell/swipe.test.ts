@@ -174,6 +174,18 @@ describe('the controller', () => {
     expect(arrived).toEqual([2])
   })
 
+  it('gives only a rubber band at the last workspace, and springs back however hard the flick', async () => {
+    const { c, m, arrived, last } = setup({ current: 2 })
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 1e9))
+    expect(last().progress).toBeLessThan(0.15)
+    c.gesture(g('end', 1e9, 1e9))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([])
+    expect(last().progress).toBe(0)
+    expect(c.busy()).toBe(false)
+  })
+
   it('ignores moves with no begin', () => {
     const { c, frames } = setup()
     c.gesture(g('move', 300))

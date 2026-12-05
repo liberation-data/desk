@@ -1,3 +1,4 @@
+import { WINDOW_ATTRIBUTE } from './commands.js'
 import type { AppGesture } from './hosted.js'
 
 /*
@@ -16,7 +17,7 @@ import type { AppGesture } from './hosted.js'
  */
 
 export interface SwipeOptions {
-  /** Whether a run that starts on this element is the background's; by default, anything outside a window or widget. */
+  /** Whether a run that starts on this element is the background's; by default, anything outside a window or the widget list. */
   readonly isBackground?: (target: EventTarget | null) => boolean
   /** The pause that ends a swipe, in ms. */
   readonly endAfterMs?: number
@@ -35,7 +36,7 @@ const VELOCITY_MS = 80
 const pixels = (delta: number, mode: number, page: number) => (mode === 1 ? delta * LINE_PX : mode === 2 ? delta * page : delta)
 
 const outsideWindows = (target: EventTarget | null) =>
-  typeof Element !== 'undefined' && target instanceof Element && !target.closest('[data-desk-window], .desk-widget')
+  typeof Element !== 'undefined' && target instanceof Element && !target.closest(`[${WINDOW_ATTRIBUTE}], .desk-widget-list`)
 
 /** Watches `element` for swipes that start on its background and passes each on. Returns a stop. */
 export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) => void, options: SwipeOptions = {}): () => void {

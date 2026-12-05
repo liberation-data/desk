@@ -69,6 +69,25 @@ describe('routing gestures', () => {
     expect(heard).toEqual([{ appId: 'notes', gesture: { type: 'swipe', phase: 'begin', delta: 0 } }])
   })
 
+  it('cancels a swipe whose app leaves the front or goes mid-way, from where it had got to', () => {
+    let front: string | null = 'notes'
+    const heard: { appId: string; gesture: AppGesture }[] = []
+    const router = createBroadcastRouter({ deliver: () => {}, gesture: (appId, gesture) => heard.push({ appId, gesture }), front: () => front })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
+    router.receive('notes', swipe('begin', 0))
+    router.receive('notes', swipe('move', 40))
+    front = 'garage'
+    expect(router.receive('notes', swipe('move', 80))).toBe('not in front')
+    expect(router.receive('notes', swipe('end', 90, 300))).toBe('not in front')
+    expect(heard.map(h => `${h.appId} ${h.gesture.phase}:${h.gesture.delta}`)).toEqual(['notes begin:0', 'notes move:40', 'notes cancel:40'])
+    heard.length = 0
+    router.receive('garage', swipe('begin', 0))
+    router.receive('garage', swipe('move', -30))
+    router.unregister('garage')
+    expect(heard.map(h => `${h.appId} ${h.gesture.phase}:${h.gesture.delta}`)).toEqual(['garage begin:0', 'garage move:-30', 'garage cancel:-30'])
+  })
+
   it('refuses one of the wrong shape', () => {
     const { router, heard } = setup()
     expect(router.receive('notes', swipe('move', Number.NaN))).toBe('malformed')

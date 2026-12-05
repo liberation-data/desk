@@ -45,7 +45,8 @@ export interface BroadcastRouterOptions {
   /**
    * A swipe on an app's desktop background: the host's shell moves between apps with it. Only from the
    * app in front (`front`); moves come no faster than the `gesture` rate, the latest held over it,
-   * and a begin, end or cancel always goes, after any move held before it.
+   * and a begin, end or cancel always goes, after any move held before it. A swipe under way whose app
+   * leaves the front, or is unregistered, gets a cancel here.
    */
   readonly gesture?: (appId: string, gesture: AppGesture) => void
   /** The app in front, whose swipes count. Without it, a gesture from any app does. */
@@ -272,6 +273,14 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   /** Apps that have said hello, told their role again when it changes. */
   const greeted = new Set<string>()
   const tellRole = (app: HostedApp) => options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary) })
+  /** The app whose swipe is under way, and how far it had got, to cancel it should the app leave the front or go. */
+  let swiping: { appId: string; delta: number } | null = null
+  const endSwipe = (appId: string) => {
+    if (swiping?.appId !== appId) return
+    const delta = swiping.delta
+    swiping = null
+    options.gesture?.(appId, { type: 'swipe', phase: 'cancel', delta })
+  }
   /**
    * A gesture from the app in front. A move over the rate is held, replacing one held before; a
    * begin, end or cancel is never held or dropped, and sends any move held before it first, so the
@@ -279,7 +288,11 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
    */
   const gesture = (app: HostedApp, g: AppGesture): Refusal => {
     const front = options.front?.()
-    if (options.front && front !== app.id) return 'not in front'
+    if (options.front && front !== app.id) {
+      const b = buckets.get(app.id)?.get(GESTURES)
+      if (b?.held) b.held.cancel(), delete b.held
+      return endSwipe(app.id), 'not in front'
+    }
     const own = buckets.get(app.id) ?? new Map<string, Bucket>()
     buckets.set(app.id, own)
     let b = own.get(GESTURES)
@@ -288,7 +301,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       own.set(GESTURES, (b = { tokens: rate.burst, at: clock.now(), rate }))
     }
     refill(b)
-    const out = (next: AppGesture) => options.gesture?.(app.id, next)
+    const out = (next: AppGesture) => {
+      if (next.phase === 'begin' || swiping?.appId === app.id) swiping = next.phase === 'begin' || next.phase === 'move' ? { appId: app.id, delta: next.delta } : null
+      options.gesture?.(app.id, next)
+    }
     if (g.phase !== 'move') {
       const held = b.held
       if (held) held.cancel(), delete b.held, out(held.payload as AppGesture)
@@ -332,8 +348,9 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     unregister(appId) {
       greeted.delete(appId)
       if (apps.delete(appId)) options.chrome?.(appId, null, [])
-      // What it had held goes with it, unsent.
+      // What it had held goes with it, unsent; a swipe it had under way is put back.
       dropHeld(appId)
+      endSwipe(appId)
       buckets.delete(appId)
       subscriptions.delete(appId)
       const own = kept.get(appId)

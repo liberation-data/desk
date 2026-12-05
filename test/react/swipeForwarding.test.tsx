@@ -107,6 +107,32 @@ describe('watchSwipes', () => {
     stop()
     expect(sent.at(-1)!.phase).toBe('cancel')
   })
+
+  it('takes a page as the width, cancels when the page is hidden, and hears nothing once stopped', () => {
+    const { root, background, sent, stop, phases } = watched()
+    Object.defineProperty(root, 'clientWidth', { value: 800 })
+    wheel(background, { deltaX: 0.5, deltaMode: 2 })
+    expect(sent.at(-1)).toMatchObject({ phase: 'move', delta: 400 })
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    delete (document as { visibilityState?: unknown }).visibilityState
+    expect(phases()).toEqual(['begin', 'move', 'cancel'])
+    stop()
+    sent.length = 0
+    expect(wheel(background, { deltaX: 40 }).defaultPrevented).toBe(false)
+    expect(sent).toEqual([])
+  })
+
+  it('leaves a run on the widget list to the list, between widgets too', () => {
+    const { root, sent, clock } = watched()
+    const list = document.createElement('div')
+    list.className = 'desk-widget-list'
+    root.append(list)
+    wheel(list, { deltaX: 30 })
+    wheel(list, { deltaX: 30 })
+    clock.advance(200)
+    expect(sent).toEqual([])
+  })
 })
 
 describe('a hosted desktop', () => {
