@@ -149,7 +149,15 @@ import { join } from 'node:path'
  * `checkChrome` rather than a second validator. Nothing in core. React stood at 0.9 spare, so it did not
  * fit whatever was trimmed.
  */
-const BUDGETS = { core: 21, react: 96, css: 24, fx: 5, host: 8 }
+/*
+ * Raised host 8 → 10 for a per-topic rate limit on broadcasts (1.1 KiB): a bucket per publisher and topic,
+ * the latest held rather than a backlog queued, and a cap on how many topics one publisher floods at
+ * once. 8 had 0.1 spare, so it did not fit whatever was trimmed, and trimming the comments that say
+ * why the host checks what it checks would have bought the bytes with the thing they are for. It is
+ * host-only, so no app loads a byte of it. 10 rather than 9: its review added a rate per topic, limits
+ * checked when the router is made and held values dropped on re-registering, which left 9 at 0.0 spare.
+ */
+const BUDGETS = { core: 21, react: 96, css: 24, fx: 5, host: 10 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
