@@ -176,6 +176,7 @@ parseShortcut('mod+shift+z'): Shortcut
 matchesShortcut(event, shortcut, apple?): boolean
 formatShortcut('mod+comma', apple?): string        // '⌘,' or 'Ctrl+,'
 isApplePlatform(): boolean                         // the KEYBOARD; the look is separate
+isWindowsPlatform(): boolean                       // the same hint, for About's place in the menus; the look is separate
 deviceLook(): Look                                 // 'mac' | 'gnome' | 'windows' for this device
 lookFor(platform, userAgent): Look                 // the same, pure; resolveLook('auto' | Look): Look
 COLOR_SCHEME_KEY; LOOK_KEY; COLOR_SCHEME_SCRIPT; colorSchemeScript(default?)  // Appearance's storage keys and <head> script; see Settings and About
@@ -445,6 +446,7 @@ interface SettingsSection { id; title; group?; icon?; badge?; note?: ReactNode; 
 // Text size: a slider (90–150%) with any other row; ⌘= ⌘- ⌘0 / Ctrl step it; --desk-text-scale on the root multiplies every --desk-text-*; key desk.textScale; a hosted app wears the primary's. textScale(), setTextScale(step), useTextScale(), TEXT_SCALES.
 //   defaultScheme: what applies while nothing is chosen (default 'system'); give colorSchemeScript the same
 // DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge
+// DeskApp.aboutIn?: 'app' | 'help' | 'both'  // where the menu bar puts About; default: Help on Windows, the app menu elsewhere
 useColorScheme(): 'system'|'light'|'dark'; colorScheme(); setColorScheme(s)   // the preference store, desk.scheme (absent = the default); data-theme on the root
 useLookChoice(): LookChoice | null; lookChoice(); setLookChoice(l)             // the preference store, desk.look; replaces the `look` prop
 COLOR_SCHEME_SCRIPT; colorSchemeScript(defaultScheme?); COLOR_SCHEME_KEY = 'desk.scheme'; LOOK_KEY = 'desk.look'   // also from the core entry (no React)
@@ -469,7 +471,7 @@ useDeskApp(): DeskApp | null
 Declared, Desk adds: in the Dock, the gear (when there are settings) and About as the last items of the system
 group (entries after `dockSeparator('system')`; a separator and group of their own when there is none); in the
 MenuBar's app menu (first with `emphasis`, else one is made, named `name`) "About <name>", separator,
-"Settings…" (mod+comma), separator, then the app's items; "About <name>" also ends the Help menu (id 'help', after a separator; one is added, last, if absent; hosted: neither, the host has the one About); Desktop draws the `about` and (with `settings` and no `open`) `settings` windows as
+"Settings…" (mod+comma), separator, then the app's items; on Windows (isWindowsPlatform, the same hint as isApplePlatform) "About <name>" ends the Help menu instead (id 'help', after a separator; one is added, last, if absent); `aboutIn: 'app'|'help'|'both'` overrides; hosted: neither, the host has the one About; Desktop draws the `about` and (with `settings` and no `open`) `settings` windows as
 centred panels (sidebar layout: a window like any other, with a Sidebar grouped by `group`; on a narrow screen,
 (max-width: 600px), the list alone, then the section, its title in the title row after "‹ Settings"; arrows move, Enter opens). Gear, menu and ⌘, focus an
 open panel where it is. ⌘, is bound by the provider on the command, so it works with no MenuBar; the menu item only

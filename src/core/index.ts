@@ -34,7 +34,7 @@ export { attended, attentionOn, becomesNews, watchAttention } from './attention.
 export type { Attention } from './attention.js'
 export { createBus, InputCommands, topicMatches } from './events.js'
 export type { Bus, DeskEvent, EventHandler, InputDescription, SubscribeOptions } from './events.js'
-export { bindShortcuts, formatShortcut, isApplePlatform, isInstalledApp, matchesShortcut, parseShortcut } from './shortcuts.js'
+export { bindShortcuts, formatShortcut, isApplePlatform, isInstalledApp, isWindowsPlatform, matchesShortcut, parseShortcut } from './shortcuts.js'
 export type { Keymap, Shortcut, ShortcutOptions } from './shortcuts.js'
 export { deviceLook, lookFor, resolveLook } from './look.js'
 export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, colorSchemeScript, LOOK_KEY } from './scheme.js'

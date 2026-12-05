@@ -1287,10 +1287,11 @@ Every app has an About and many have Settings, and each used to wire up its own:
 menu item, ⌘, and a window of the right size. Declared once, Desk puts them where every Desk app has
 them. The dock's system group (the entries after `dockSeparator('system')`, or a group of its own when
 there is none) ends with the gear and then About. The app menu, the first with `emphasis`, starts with
-"About Garage", a separator and "Settings…" with ⌘,, as on a Mac; "About Garage" also ends the Help menu
-(id `help`), after a separator, where Linux and Windows apps keep it, and an app with no Help menu gets one,
-last. Each opens as a panel of one size, centred, and is
-brought forward if it is open already. ⌘, is bound on the Settings command itself, so it works in an app with
+"About Garage", a separator and "Settings…" with ⌘,, as on a Mac and Linux. On Windows "About Garage" ends
+the Help menu (id `help`) instead, after a separator, and an app with no Help menu gets one, last. The
+platform is read the way the shortcut modifier is, so About's place and ⌘ or Ctrl agree; `aboutIn: 'app'`,
+`'help'` or `'both'` chooses for the app. Each opens as a panel of one size, centred, and is brought forward
+if it is open already. ⌘, is bound on the Settings command itself, so it works in an app with
 no `MenuBar`; the menu item shows it and does not bind it again.
 
 **An app with no settings shows none of it**: no gear, no menu item and no ⌘,, as a Mac app without

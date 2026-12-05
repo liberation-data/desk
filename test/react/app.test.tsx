@@ -50,6 +50,9 @@ const GARAGE: DeskApp = {
   ],
 }
 
+/** Garage as a Windows app has it: About at the end of Help. */
+const WINDOWS: DeskApp = { ...GARAGE, aboutIn: 'help' }
+
 const ENTRIES: DockEntry[] = [
   dockItem({ id: 'rides', label: 'Rides', icon: <i /> }),
   dockSeparator('system'),
@@ -131,15 +134,49 @@ describe('About', () => {
   it('gives an app without an app menu one, named for it, in front', () => {
     mount({ app: GARAGE, menus: [{ id: 'window', label: 'Window', items: [] }] })
     const titles = within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)
-    expect(titles).toEqual(['Garage', 'Window', 'Help'])
+    expect(titles).toEqual(['Garage', 'Window'])
     openMenu('Garage')
     expect(menuLabels()).toEqual(['About Garage'])
   })
 
-  it('ends the Help menu too, after a separator, where Linux and Windows apps keep it', () => {
-    const { desk } = mount({ app: GARAGE, menus: [{ id: 'help', label: 'Help', items: [{ type: 'action', label: 'Shortcuts', onSelect: () => {} }] }] })
+  it('puts About in the app menu alone on a Mac or Linux, and at the end of Help alone on Windows', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get')
+    const menus = [{ id: 'garage', label: 'Garage', emphasis: true, items: [menuAction('Export', () => {})] }]
+    for (const [name, app, help] of [['MacIntel', ['About Garage', '—', 'Export'], null], ['Linux x86_64', ['About Garage', '—', 'Export'], null], ['Win32', ['Export'], ['About Garage']]] as const) {
+      platform.mockReturnValue(name)
+      mount({ app: GARAGE, menus })
+      openMenu('Garage')
+      expect(menuLabels(), name).toEqual(app)
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      if (help) {
+        openMenu('Help')
+        expect(menuLabels(), name).toEqual(help)
+      } else expect(within(screen.getByRole('menubar')).queryByRole('menuitem', { name: 'Help' }), name).toBeNull()
+      cleanup()
+    }
+    platform.mockRestore()
+  })
+
+  it('puts About in both with aboutIn both, and on Windows makes no empty app menu for an app with no settings', () => {
+    mount({ app: { ...GARAGE, aboutIn: 'both' }, menus: [] })
+    openMenu('Garage')
+    expect(menuLabels()).toEqual(['About Garage'])
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    openMenu('Help')
+    expect(menuLabels()).toEqual(['About Garage'])
+    cleanup()
+    mount({ app: WINDOWS, menus: [] })
+    expect(within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Help'])
+    cleanup()
+    mount({ app: { ...WINDOWS, settings: { sections: [UNITS] } }, menus: [] })
+    openMenu('Garage')
+    expect(menuLabels()).toEqual(['Settings…'])
+  })
+
+  it('ends the Help menu, after a separator, where Windows apps keep it', () => {
+    const { desk } = mount({ app: WINDOWS, menus: [{ id: 'help', label: 'Help', items: [{ type: 'action', label: 'Shortcuts', onSelect: () => {} }] }] })
     const titles = within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)
-    expect(titles).toEqual(['Garage', 'Help'])
+    expect(titles).toEqual(['Help'])
     openMenu('Help')
     expect(menuLabels()).toEqual(['Shortcuts', '—', 'About Garage'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'About Garage' }))
@@ -147,18 +184,18 @@ describe('About', () => {
   })
 
   it('gives an app without a Help menu one, last, holding About', () => {
-    mount({ app: GARAGE, menus: [{ id: 'window', label: 'Window', items: [] }] })
+    mount({ app: WINDOWS, menus: [{ id: 'window', label: 'Window', items: [] }] })
     openMenu('Help')
     expect(menuLabels()).toEqual(['About Garage'])
   })
 
   it('adds no second separator to a Help menu that ends in one, and none to an empty one', () => {
-    const { update } = mount({ app: GARAGE, menus: [{ id: 'help', label: 'Help', items: [menuAction('Shortcuts', () => {}), { type: 'separator' }] }] })
+    const { update } = mount({ app: WINDOWS, menus: [{ id: 'help', label: 'Help', items: [menuAction('Shortcuts', () => {}), { type: 'separator' }] }] })
     openMenu('Help')
     expect(menuLabels()).toEqual(['Shortcuts', '—', 'About Garage'])
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-    update({ app: GARAGE, menus: [{ id: 'help', label: 'Help', items: [] }] })
-    expect(within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Garage', 'Help'])
+    update({ app: WINDOWS, menus: [{ id: 'help', label: 'Help', items: [] }] })
+    expect(within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Help'])
     openMenu('Help')
     expect(menuLabels()).toEqual(['About Garage'])
   })
@@ -168,14 +205,14 @@ describe('About', () => {
       useWindowMenus(useMemo(() => [{ id: 'notes/format', label: 'Format', items: [] }], []))
       return null
     }
-    const { desk } = mount({ app: GARAGE, menus: [{ id: 'garage', label: 'Garage', emphasis: true, items: [] }], render: () => <Notes /> })
+    const { desk } = mount({ app: WINDOWS, menus: [{ id: 'garage', label: 'Garage', emphasis: true, items: [] }], render: () => <Notes /> })
     act(() => desk.open('notes'))
     expect(within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Garage', 'Format', 'Help'])
   })
 
   it('reads a Help menu given as a function when it opens, with About at the end', () => {
     let extra = 'Shortcuts'
-    mount({ app: GARAGE, menus: [{ id: 'help', label: 'Help', items: () => [{ type: 'action', label: extra, onSelect: () => {} }] }] })
+    mount({ app: WINDOWS, menus: [{ id: 'help', label: 'Help', items: () => [{ type: 'action', label: extra, onSelect: () => {} }] }] })
     extra = 'Guide'
     openMenu('Help')
     expect(menuLabels()).toEqual(['Guide', '—', 'About Garage'])
@@ -512,11 +549,11 @@ describe('in a native menu bar', () => {
     return { host, items, pick }
   }
 
-  it('publishes Settings… once, with ⌘, for the host to own, About in the app and Help menus, and runs them when chosen', async () => {
+  it('publishes Settings… and About once, with ⌘, for the host to own, and runs them when chosen', async () => {
     const { host, items, pick } = fakeHost()
     const { desk } = mount({ app: { ...GARAGE, settings: { sections: [UNITS] } }, host })
     await act(async () => {})
-    expect(items().filter(i => i.label === 'About Garage')).toHaveLength(2)
+    expect(items().filter(i => i.label === 'About Garage')).toHaveLength(1)
     const settings = items().filter(i => i.label === 'Settings…')
     expect(settings).toHaveLength(1)
     expect(settings[0]).toMatchObject({ shortcut: 'mod+comma', enabled: true })
