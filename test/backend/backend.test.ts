@@ -156,6 +156,14 @@ describe('requestAllowed', () => {
     expect(allowed('POST', 'localhost:5190', 'http://localhost:5190', true)).toBe(true)
     expect(allowed('POST', '127.0.0.1:5190', 'http://localhost:5190')).toBe(false)
   })
+
+  it('takes Node’s request as it comes: a method it leaves undefined is not a safe one', () => {
+    // Node's IncomingMessage types method as string | undefined, as the README's example passes it.
+    const node = (origin?: string) => requestAllowed({ method: undefined, host: '127.0.0.1:5190', origin }, ORIGIN)
+    expect(node('http://evil.example')).toBe(false)
+    expect(node(ORIGIN)).toBe(true)
+    expect(node()).toBe(true)
+  })
 })
 
 describe('checkToken', () => {

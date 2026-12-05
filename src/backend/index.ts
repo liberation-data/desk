@@ -86,9 +86,9 @@ export async function answerChallenge(
   return mac(secret, ANSWER_LABEL + nonce)
 }
 
-/** What `requestAllowed` reads from a request. Header values as the server gives them; absent is undefined. */
+/** What `requestAllowed` reads from a request. Values as the server gives them; absent is undefined, and no method is not a safe one. */
 export interface RequestHeaders {
-  readonly method: string
+  readonly method: string | undefined
   readonly host: string | undefined
   readonly origin: string | undefined
 }
@@ -106,7 +106,7 @@ export function requestAllowed(request: RequestHeaders, origin: string, { localh
   const origins = [own.origin, ...(localhost ? [`${own.protocol}//localhost:${own.port}`] : [])]
   const authorities = origins.map(o => new URL(o).host)
   if (request.host === undefined || !authorities.includes(request.host.toLowerCase())) return false
-  return request.origin === undefined || origins.includes(request.origin) || SAFE_METHODS.has(request.method.toUpperCase())
+  return request.origin === undefined || origins.includes(request.origin) || SAFE_METHODS.has(request.method?.toUpperCase() ?? '')
 }
 
 /** Why a token was refused, or null when it is good. For the backend's log, never for the page. */
