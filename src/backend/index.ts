@@ -173,7 +173,9 @@ export async function checkToken(token: string, check: TokenCheck): Promise<Toke
   const { w, o, e, n } = claims
   if (typeof w !== 'string' || typeof o !== 'string' || typeof e !== 'number' || typeof n !== 'string') return 'malformed'
   if (w !== check.workspace) return 'wrong workspace'
-  if (o !== check.origin || check.requestOrigin !== check.origin) return 'wrong origin'
+  // Read as requestAllowed reads it, so `http://127.0.0.1:5190/` is the same origin as without the slash.
+  const origin = new URL(check.origin).origin
+  if (o !== origin || check.requestOrigin !== origin) return 'wrong origin'
   if (e <= now) return 'expired'
   if (e - now > TOKEN_LIFETIME_MS) return 'too far ahead'
   return check.seen.spend(n, e, now) ? null : 'replayed'

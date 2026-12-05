@@ -175,6 +175,10 @@ describe('checkToken', () => {
     expect(await check(token, { seen })).toBe('replayed')
   })
 
+  it('reads the backend’s origin as requestAllowed does: a trailing slash is the same origin', async () => {
+    expect(await check(mint(claims()), { origin: `${ORIGIN}/` })).toBeNull()
+  })
+
   it('says why it refuses one', async () => {
     expect(await check(mint(claims(), randomBytes(32).toString('base64url')))).toBe('bad mac')
     expect(await check(mint(claims({ w: 'other' })))).toBe('wrong workspace')
@@ -195,6 +199,23 @@ describe('checkToken', () => {
     // Not JSON, with a good MAC: still malformed, and nothing spent.
     const payload = Buffer.from('not json').toString('base64url')
     expect(await check(`v1.${payload}.${nodeMac(SECRET, `v1.${payload}`)}`)).toBe('malformed')
+  })
+
+  it('refuses a token with a good MAC whose payload is not the claims, and spends nothing', async () => {
+    const seen = new SpentNonces()
+    const signed = (payload: string) => `v1.${payload}.${nodeMac(SECRET, `v1.${payload}`)}`
+    const n = randomBytes(16).toString('base64url')
+    for (const payload of [
+      // Not UTF-8: a lone continuation byte, then valid JSON around it.
+      Buffer.from([0x22, 0x80, 0x22]).toString('base64url'),
+      ...['null', '"x"', '7', 'true', '{}'].map(json => Buffer.from(json).toString('base64url')),
+    ]) {
+      expect(await check(signed(payload), { seen })).toBe('malformed')
+    }
+    for (const wrong of [{ w: 7 }, { o: null }, { n: 7 }, { e: null }]) {
+      expect(await check(mint(claims({ n, ...wrong })), { seen })).toBe('malformed')
+    }
+    expect(seen.size).toBe(0)
   })
 
   it('refuses an opaque or doubled request Origin', async () => {
