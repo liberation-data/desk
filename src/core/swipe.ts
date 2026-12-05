@@ -76,6 +76,8 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
       if (Math.abs(x) <= SIDEWAYS * Math.abs(y)) return void (state = 'scrolling')
       state = 'swiping'
       send({ type: 'swipe', phase: 'begin', delta: 0 })
+      // Stopped as the begin was heard: it was cancelled, so no move comes after.
+      if (state !== 'swiping') return
     }
     // The background's to move now: not the browser's back and forward.
     event.preventDefault()
