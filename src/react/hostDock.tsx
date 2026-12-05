@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { HostDockEntry, HostDockItem } from '../core/hosted.js'
 import type { DeskState } from '../core/types.js'
 import type { Desk } from '../core/desk.js'
+import { markerOf } from './app.js'
 import { useDesk, useDeskState } from './context.js'
 import type { DockEntry, DockItem } from './Dock.js'
 import { statusOf, windowOf } from './dockStatus.js'
@@ -40,11 +41,6 @@ function itemModel(item: DockItem, state: DeskState): HostDockItem {
   }
 }
 
-const isAppMarker = (item: object): boolean => {
-  const type = (item as { readonly type?: unknown }).type
-  return type === 'settings' || type === 'about'
-}
-
 /** Turns dock entries into what a host can draw, as the desk stands now. */
 export function hostDockModel(entries: readonly DockEntry[], state: DeskState): HostDockModel {
   const run = new Map<string, DockItem>()
@@ -61,7 +57,7 @@ export function hostDockModel(entries: readonly DockEntry[], state: DeskState): 
         return [itemModel(entry, state)]
       case 'stack': {
         // Settings and About placed in a stack are the host's too: dropped, and the stack with them if it empties.
-        const items = entry.items.filter(item => !isAppMarker(item))
+        const items = entry.items.filter(item => !markerOf(item))
         for (const item of items) run.set(item.id, item)
         if (!items.length) return []
         return [

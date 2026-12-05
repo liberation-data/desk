@@ -118,6 +118,27 @@ describe('desk-themechange', () => {
     expect(events).toEqual([{ scheme: 'dark', look: 'mac' }])
   })
 
+  it("reads an app's dark default as dark while nothing is chosen, and fires once when the person follows the system", async () => {
+    const app: DeskApp = { name: 'App', settings: { appearance: { scheme: true, defaultScheme: 'dark' } } }
+    render(
+      <DeskShell look="mac" app={app} host={null}>
+        <p>app</p>
+      </DeskShell>,
+    )
+    await settle()
+    expect(drawnTheme()).toEqual({ scheme: 'dark', look: 'mac' })
+    events.length = 0
+    // The system flipping does not show while the default stands.
+    systemDark = true
+    act(() => listeners.forEach(listener => listener()))
+    systemDark = false
+    await settle()
+    expect(events).toEqual([])
+    act(() => setColorScheme('system'))
+    await settle()
+    expect(events).toEqual([{ scheme: 'light', look: 'mac' }])
+  })
+
   it('fires once when the system flips while following it', async () => {
     render(
       <DeskShell look="mac" host={null}>

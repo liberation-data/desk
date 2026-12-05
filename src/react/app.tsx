@@ -270,7 +270,8 @@ export const SYSTEM_GROUP = 'system'
 type Placed = Exclude<DockEntry, { readonly type: 'settings' | 'about' }>
 type Marker = AppDockMarker['type']
 
-const markerOf = (entry: object): Marker | null => {
+/** Which marker an entry or stack item is, `dockSettings()` or `dockAbout()`, or null for any other. */
+export const markerOf = (entry: object): Marker | null => {
   const type = (entry as { readonly type?: unknown }).type
   return type === 'settings' || type === 'about' ? type : null
 }
