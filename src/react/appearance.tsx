@@ -213,7 +213,7 @@ export interface AppearanceSettingsProps {
 
 /** The Appearance rows: what Settings shows, or what an app's own Settings window can draw. */
 export function AppearanceSettings({ rows, look: appLook }: AppearanceSettingsProps) {
-  const chosenScheme = useChosenColorScheme() ?? rows.defaultScheme ?? 'system'
+  const chosenScheme = useColorScheme()
   const chosenLook = useLookChoice() ?? appLook
   return (
     <div className="desk-fields">

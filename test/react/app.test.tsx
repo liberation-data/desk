@@ -784,6 +784,14 @@ describe('openSettings, outside React', () => {
     openSettings(bare)
     expect(bare.getState().windows).toEqual([])
   })
+
+  it('does nothing once the provider that declared the app has gone', () => {
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const { unmount } = render(<DeskProvider desk={desk} app={{ ...GARAGE, settings: { sections: [UNITS] } }}>{null}</DeskProvider>)
+    unmount()
+    openSettings(desk)
+    expect(desk.getState().windows).toEqual([])
+  })
 })
 
 describe('a link to Settings or About', () => {
@@ -810,5 +818,20 @@ describe('a link to Settings or About', () => {
   it('is dropped by an app that declares nothing, as any window it does not know', () => {
     const desk = linked(undefined)
     expect(desk.getState().windows.map(w => w.id)).toEqual(['rides'])
+  })
+
+  it('counts a declaration made after the sync began, and forgets it when the provider goes', () => {
+    window.location.hash = '#w=rides,about&f=about'
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const stop = syncWithLocation(desk, () => ({ width: 1200, height: 800 }), { isKnown: id => id === 'rides' })
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides'])
+    const { unmount } = render(<DeskProvider desk={desk} app={GARAGE}>{null}</DeskProvider>)
+    window.location.hash = '#w=rides,about&f=about'
+    act(() => void window.dispatchEvent(new PopStateEvent('popstate')))
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides', 'about'])
+    unmount()
+    act(() => void window.dispatchEvent(new PopStateEvent('popstate')))
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides'])
+    stop()
   })
 })

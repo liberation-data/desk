@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import { createFx } from '../../src/fx/index.js'
 import {
+  AppearanceSettings,
   colorScheme,
   COLOR_SCHEME_SCRIPT,
   colorSchemeScript,
@@ -231,6 +232,20 @@ describe('Appearance’s default scheme', () => {
     fireEvent.click(within(settingsWindow()).getByRole('radio', { name: 'Dark' }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
     expect(localStorage.getItem('desk.scheme')).toBeNull()
+  })
+
+  it('is shown as the choice in the app’s own Settings window, whose rows need not repeat it', () => {
+    render(
+      <DeskProvider app={{ ...BASE, settings: { open: () => {}, appearance: { scheme: true, defaultScheme: 'dark' } } }}>
+        <AppearanceSettings rows={{ scheme: true }} look="auto" />
+      </DeskProvider>,
+    )
+    const dark = screen.getByRole('radio', { name: 'Dark' }) as HTMLInputElement
+    expect(dark.checked).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: 'Light' }))
+    fireEvent.click(dark)
+    expect(dark.checked).toBe(true)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
   })
 
   it('stands down when the desk goes: the system’s is the default again', () => {
