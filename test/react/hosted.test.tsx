@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectHost, createDesk, focusedId } from '../../src/core/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
 import type { DeskHostBridge, DeskTheme, HostDockItem, HostDockStack } from '../../src/core/index.js'
-import { Dock, dockItem, dockSettings, dockStack, DeskShell, MenuBar, menuAction, SETTINGS_WINDOW, useCommand, usePublishTheme, useHost } from '../../src/react/index.js'
+import { Dock, dockItem, dockSettings, dockStack, DeskShell, MenuBar, menuAction, SETTINGS_WINDOW, useCommand, usePublishTheme, useHost, useHostBroadcast } from '../../src/react/index.js'
 import type { DeskApp, Menu } from '../../src/react/index.js'
 import { hostAbout } from '../../src/react/hostApp.js'
 
@@ -179,6 +179,31 @@ describe('hosted mode', () => {
     act(() => setLook('gnome'))
     await flush()
     expect(host.router.kept('main', 'theme')).toMatchObject({ look: 'gnome' })
+  })
+
+  it("hears another app's broadcasts with useHostBroadcast, the last one first, until it unmounts", async () => {
+    const host = createMemoryHost()
+    const rides = connectHost(host.connect({ id: 'rides', origin: 'http://127.0.0.1:2', publishes: ['ride.*'] }))
+    rides.publish('ride.started', 'first')
+    const heard = vi.fn()
+    function Listener() {
+      useHostBroadcast<string>('rides', 'ride.*', ({ topic, payload }) => heard(topic, payload))
+      return null
+    }
+    const { unmount } = render(
+      <DeskShell host={host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
+        <Listener />
+      </DeskShell>,
+    )
+    await flush()
+    rides.publish('ride.ended', 'second')
+    expect(heard.mock.calls).toEqual([
+      ['ride.started', 'first'],
+      ['ride.ended', 'second'],
+    ])
+    unmount()
+    rides.publish('ride.started', 'third')
+    expect(heard).toHaveBeenCalledTimes(2)
   })
 
   it("sends its Settings sections and About to the host, and draws no gear or About item of its own", async () => {

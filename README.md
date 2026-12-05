@@ -860,24 +860,28 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
 - `MenuBar` and `Dock` draw nothing, and send their contents to the host as data (`DeskChrome`). The host
   sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
   bar: the host gives those with `mod` a key, as a native menu's key equivalents work whichever app has
-  focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the
-  host to draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
+  focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the host to
+  draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
 - The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
   About item. It sends what its `app` declares instead: its Settings sections by id, title, group and
   badge (their controls stay in the app, which opens its own Settings at a section when the host asks),
-  and its name, version, links, note (when it is text) and facts, each fact's link and `copy: false` kept. Appearance offers no scheme, look or
-  theme of the app's own: the host chooses those. ⌘, is the host's too: Desk steps aside for it, as it
-  does for any host's menu bar, so it is bound once. The primary, whose theme it is, declares
-  `themeFromHost: false`, keeps its Appearance, and wears no theme but its own.
-- Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`,
-  and `subscribe(publisher, topic, handler)` for another app's broadcasts, by its id or by `'primary'`.
-  The host stamps who each broadcast came from and passes on only topics that app was granted. It keeps
-  the last broadcast of each publisher on each topic, so an app that starts late hears it at once. The
-  primary's theme outlives it: an app that starts while the primary is down still wears its last look.
+  and its name, version, links, note (when it is text) and facts, each fact's link and `copy: false`
+  kept. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
+  bound once.
 - One app, the primary, sets the look every app wears: it publishes a `DeskTheme` (`mode`, `look`,
-  `tokens`, `fonts`, `wallpaper`) with `usePublishTheme(theme)`, and every app wears it through
-  `applyTheme`. An app that keeps some looks of its own passes `onTheme`; light or dark and the look
-  apply whatever it does, since one desktop light and the next dark would look broken side by side.
+  `tokens`, `fonts`, `wallpaper`) with `usePublishTheme(theme)`, and every other app wears it through
+  `applyTheme`, so their Appearance offers no scheme, look or theme of its own. The primary declares
+  `themeFromHost: false`: it keeps its Appearance and wears no theme but its own. An app that keeps some
+  looks of its own passes `onTheme`; light or dark and the look apply whatever it does, since one
+  desktop light and the next dark would look broken side by side.
+- Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`,
+  and `subscribe(publisher, topic, handler)` for another app's broadcasts, by its id or by `'primary'`
+  (`useHostBroadcast` does it while a component is mounted). The host stamps who each broadcast came
+  from and passes on only topics that app was granted. It keeps the last broadcast of each publisher on
+  each topic, so an app that starts late hears it at once. The primary's theme outlives it: an app that
+  starts while the primary is down still wears its last look.
+
+A page without React connects with `connectHost(bridge)`, from the core entry.
 
 ```tsx
 <DeskShell onTheme={theme => keepMyAccent(theme)}>   {/* hosted when the page has a deskHost */}
@@ -888,19 +892,26 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
 ```
 
 The host's half is `@liberation-data/desk/host`, which no app loads. `createBroadcastRouter` holds the
-rules above: a host registers each app (`id`, `origin`, `primary`, `publishes`) and hands it every message
-the app sends, identified by the transport, never by the message. A theme is checked before it is passed
-on (`checkTheme`): tokens must be plain values (colours, lengths, font names, gradients) with nothing that
-loads, such as `url(…)`, and fonts and image wallpaper must come from the primary's own origin or be
-`data:` URIs. An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame:
-text and lists are bounded, links must be http(s) or on the app's origin, and dock images must be on the
-app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved against
-the app, and chrome that fails is not drawn. When the host unregisters an app, `chrome` is called with
-null for it, and the host stops drawing its menus and dock. A host opens About links in the system browser, or in a new
-window with `rel="noopener noreferrer"`, never in its own frame. Payloads over 64 KiB (`maxPayload`) are
-refused, and `check` lets a host vet the topics it knows. `createMemoryHost` is a whole host in one page, for tests. A page without React connects with
-`connectHost(bridge)`, from the core entry.
+rules above, so every transport keeps them alike:
 
+- The host registers each app (`id`, `origin`, `primary`, `publishes`) and hands the router every message
+  the app sends, identified by the transport, never by the message. The primary's `publishes` must
+  include `theme`. When the host unregisters an app, `chrome` is called with null for it, and the host
+  stops drawing its menus and dock.
+- A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
+  lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
+  wallpaper must come from the primary's own origin or be `data:` URIs.
+- An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
+  lists are bounded, links must be http(s) or on the app's origin, and dock images must be on the app's
+  origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved against the
+  app. Chrome that fails is not drawn at all, so the app keeps what it last sent. A host opens About
+  links in the system browser, or in a new window with `rel="noopener noreferrer"`, never in its own
+  frame.
+- Payloads over 64 KiB (`maxPayload`) are refused, and `check` lets a host vet the topics it knows. A
+  `deliver` that throws for one app (a window already gone) does not keep the others from hearing: the
+  first error is thrown once the broadcast has reached them.
+
+`createMemoryHost` is a whole host in one page, for tests.
 
 ### Context menus
 

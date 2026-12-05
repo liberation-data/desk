@@ -22,13 +22,13 @@ export interface HostedApp {
   readonly origin: string
   /** The app whose theme every app wears. At most one. */
   readonly primary?: boolean
-  /** Topics it may publish (`ride.*` grants a branch). Granted by the host, never by the app. */
+  /** Topics it may publish (`ride.*` grants a branch). Granted by the host, never by the app. The primary needs `theme` among them. */
   readonly publishes?: readonly string[]
 }
 
 /** What a router needs from its host: a way to reach each app, and the host's own rules. */
 export interface BroadcastRouterOptions {
-  /** Sends a message to an app, through the host's transport. */
+  /** Sends a message to an app, through the host's transport. One that throws keeps no other app from hearing: the first error is thrown once all have. */
   readonly deliver: (appId: string, message: HostToApp) => void
   /**
    * An app's menus and dock changed: the host draws them. Checked first (`checkChrome`); chrome that
@@ -73,6 +73,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const maxPayload = options.maxPayload ?? DEFAULT_MAX_PAYLOAD
   /** Fan-outs waiting their turn; the first is the one being delivered. */
   const pending: (() => void)[] = []
+  /** What deliveries threw while they went out. */
+  const failures: unknown[] = []
   /** The primary last registered, kept while it is down so its theme still reaches apps that start meanwhile. */
   let lastPrimary: string | null = null
 
@@ -111,21 +113,26 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     kept.set(app.id, own)
     // One broadcast reaches everyone before the next goes out, even one published by a handler while
     // this one is delivered in-process; otherwise an app could hear the newer first and end on the older.
+    // A transport that throws for one app (a window already gone) does not keep the rest from hearing:
+    // the first failure is thrown once every broadcast has gone out.
     pending.push(() => {
       for (const [appId, subs] of subscriptions) {
-        if ([...subs.values()].some(s => hears(s.publisher, from) && topicMatches(s.topic, topic))) deliver(appId, from, topic, payload)
+        if ([...subs.values()].some(s => hears(s.publisher, from) && topicMatches(s.topic, topic))) {
+          try {
+            deliver(appId, from, topic, payload)
+          } catch (error) {
+            failures.push(error)
+          }
+        }
       }
     })
-    if (pending.length === 1) {
-      try {
-        for (let next = pending[0]; next; next = pending[0]) {
-          next()
-          pending.shift()
-        }
-      } finally {
-        pending.length = 0
-      }
+    if (pending.length > 1) return null
+    failures.length = 0
+    for (let next = pending[0]; next; next = pending[0]) {
+      next()
+      pending.shift()
     }
+    if (failures.length > 0) throw failures[0]
     return null
   }
 

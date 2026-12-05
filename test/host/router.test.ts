@@ -148,6 +148,25 @@ describe('broadcasts through a host', () => {
     expect(ears.list.map(b => b.payload)).toEqual([1, 2])
   })
 
+  it('still reaches every other app when delivering to one fails, then reports the failure', () => {
+    // A transport can throw for one app, a window already gone: the rest still hear the broadcast.
+    const deliver = vi.fn((appId: string) => {
+      if (appId === 'gone') throw new Error('gone')
+    })
+    const router = createBroadcastRouter({ deliver })
+    router.register({ id: 'main', origin: 'http://127.0.0.1:1', publishes: ['note.*'] })
+    for (const id of ['gone', 'here']) {
+      router.register({ id, origin: 'http://127.0.0.1:2' })
+      router.receive(id, { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.*' })
+    }
+    expect(() => router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'note.added', payload: 1 })).toThrow('gone')
+    expect(deliver.mock.calls.map(([appId]) => appId)).toEqual(['gone', 'here'])
+    // Nothing is left waiting: the next broadcast goes out as usual.
+    deliver.mockClear()
+    expect(() => router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'note.added', payload: 2 })).toThrow('gone')
+    expect(deliver.mock.calls.map(([appId]) => appId)).toEqual(['gone', 'here'])
+  })
+
   it('tells the host on close that it no longer listens', () => {
     const host = createMemoryHost()
     const a = connectHost(host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
