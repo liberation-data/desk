@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { measure, stripCss, stripJs } from '../../scripts/measure.mjs'
+
+/*
+ * The size budgets measure code, not comments: an explanation must cost nothing, while code added, a
+ * dependency bundled in, or a module shipped twice must still count in full.
+ */
+
+const CODE = `export function topicMatches(pattern, topic) {
+  if (pattern === '*' || pattern === topic) return true
+  if (!pattern.endsWith('.*')) return false
+  const branch = pattern.slice(0, -2)
+  return topic === branch || topic.startsWith(branch + '.')
+}
+export const label = "/* not a comment */ // nor this"
+`
+const PROSE = Array.from({ length: 40 }, (_, n) => `the reason this is done the way it is, line ${n}`).join('\n * ')
+
+describe('measured size', () => {
+  it('does not change when a long comment is added, in JavaScript', () => {
+    const commented = `/**\n * ${PROSE}\n */\n${CODE.replace('const branch', `// ${'and why this line is here, '.repeat(6)}\n  const branch`)}`
+    expect(measure([{ name: 'a.js', code: commented }])).toBe(measure([{ name: 'a.js', code: CODE }]))
+  })
+
+  it('does not change when a long comment is added, in CSS', () => {
+    const css = ':root { --desk-a: #fff; content: "/* kept */"; }\n.desk-b { color: var(--desk-a) }\n'
+    expect(measure([{ name: 'a.css', code: `/* ${PROSE} */\n${css}` }])).toBe(measure([{ name: 'a.css', code: css }]))
+  })
+
+  it('still counts code, and a module shipped twice', () => {
+    const once = measure([{ name: 'a.js', code: CODE }])
+    expect(measure([{ name: 'a.js', code: CODE }, { name: 'copy/a.js', code: CODE }])).toBeCloseTo(once * 2, 5)
+    expect(measure([{ name: 'a.js', code: CODE + CODE.replaceAll('topicMatches', 'other').replace('label', 'label2') }])).toBeGreaterThan(once)
+  })
+
+  it('leaves strings that look like comments alone', () => {
+    expect(stripJs(CODE)).toContain('"/* not a comment */ // nor this"')
+    expect(stripCss('a { content: "/* kept */" }\n\n/* gone */')).toBe('a { content: "/* kept */" }')
+  })
+
+})
