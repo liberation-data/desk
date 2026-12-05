@@ -129,9 +129,33 @@ describe('About', () => {
   it('gives an app without an app menu one, named for it, in front', () => {
     mount({ app: GARAGE, menus: [{ id: 'window', label: 'Window', items: [] }] })
     const titles = within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)
-    expect(titles).toEqual(['Garage', 'Window'])
+    expect(titles).toEqual(['Garage', 'Window', 'Help'])
     openMenu('Garage')
     expect(menuLabels()).toEqual(['About Garage'])
+  })
+
+  it('ends the Help menu too, after a separator, where Linux and Windows apps keep it', () => {
+    const { desk } = mount({ app: GARAGE, menus: [{ id: 'help', label: 'Help', items: [{ type: 'action', label: 'Shortcuts', onSelect: () => {} }] }] })
+    const titles = within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)
+    expect(titles).toEqual(['Garage', 'Help'])
+    openMenu('Help')
+    expect(menuLabels()).toEqual(['Shortcuts', '—', 'About Garage'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'About Garage' }))
+    expect(focusedId(desk.getState())).toBe('about')
+  })
+
+  it('gives an app without a Help menu one, last, holding About', () => {
+    mount({ app: GARAGE, menus: [{ id: 'window', label: 'Window', items: [] }] })
+    openMenu('Help')
+    expect(menuLabels()).toEqual(['About Garage'])
+  })
+
+  it('reads a Help menu given as a function when it opens, with About at the end', () => {
+    let extra = 'Shortcuts'
+    mount({ app: GARAGE, menus: [{ id: 'help', label: 'Help', items: () => [{ type: 'action', label: extra, onSelect: () => {} }] }] })
+    extra = 'Guide'
+    openMenu('Help')
+    expect(menuLabels()).toEqual(['Guide', '—', 'About Garage'])
   })
 
   it('opens as a panel of one size, with the name, icon, version and links', () => {
@@ -465,11 +489,11 @@ describe('in a native menu bar', () => {
     return { host, items, pick }
   }
 
-  it('publishes About and Settings… once, with ⌘, for the host to own, and runs them when chosen', async () => {
+  it('publishes Settings… once, with ⌘, for the host to own, About in the app and Help menus, and runs them when chosen', async () => {
     const { host, items, pick } = fakeHost()
     const { desk } = mount({ app: { ...GARAGE, settings: { sections: [UNITS] } }, host })
     await act(async () => {})
-    expect(items().filter(i => i.label === 'About Garage')).toHaveLength(1)
+    expect(items().filter(i => i.label === 'About Garage')).toHaveLength(2)
     const settings = items().filter(i => i.label === 'Settings…')
     expect(settings).toHaveLength(1)
     expect(settings[0]).toMatchObject({ shortcut: 'mod+comma', enabled: true })

@@ -876,7 +876,7 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the host to
   draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
 - The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
-  About item. It sends what its `app` declares instead: its Settings sections by id, title, group and
+  About item, in its app menu or its Help menu: the host puts its own About for the app in both. It sends what its `app` declares instead: its Settings sections by id, title, group and
   badge (their controls stay in the app, which opens its own Settings at a section when the host asks),
   and its name, version, links, note (when it is text) and facts, each fact's link and `copy: false`
   kept. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
@@ -1283,7 +1283,9 @@ Every app has an About and many have Settings, and each used to wire up its own:
 menu item, ⌘, and a window of the right size. Declared once, Desk puts them where every Desk app has
 them. The dock's system group (the entries after `dockSeparator('system')`, or a group of its own when
 there is none) ends with the gear and then About. The app menu, the first with `emphasis`, starts with
-"About Garage", a separator and "Settings…" with ⌘,. Each opens as a panel of one size, centred, and is
+"About Garage", a separator and "Settings…" with ⌘,, as on a Mac; "About Garage" also ends the Help menu
+(id `help`), after a separator, where Linux and Windows apps keep it, and an app with no Help menu gets one,
+last. Each opens as a panel of one size, centred, and is
 brought forward if it is open already. ⌘, is bound on the Settings command itself, so it works in an app with
 no `MenuBar`; the menu item shows it and does not bind it again.
 

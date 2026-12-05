@@ -238,7 +238,7 @@ describe('hosted mode', () => {
     }
     render(
       <DeskShell desk={desk} app={app} host={host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
-        <MenuBar menus={[{ id: 'app', label: 'Garage', emphasis: true, items: [menuAction('Export', () => {})] }]} />
+        <MenuBar menus={[{ id: 'app', label: 'Garage', emphasis: true, items: [menuAction('Export', () => {})] }, { id: 'help', label: 'Help', items: [menuAction('Guide', () => {})] }]} />
         <Dock
           entries={[
             dockItem({ id: 'rides', label: 'Rides', icon: <svg /> }),
@@ -253,6 +253,9 @@ describe('hosted mode', () => {
     const chrome = host.chrome('garage')
     // The host's frame owns About and Settings: none of the app's own reach its menus or dock.
     expect(chrome?.menus[0]?.items.map(i => i.label)).toEqual(['Export'])
+    // Nor does the Help menu get one: the host's About for this app goes there.
+    expect(chrome?.menus.map(m => m.label)).toEqual(['Garage', 'Help'])
+    expect(chrome?.menus[1]?.items.map(i => i.label)).toEqual(['Guide'])
     expect(chrome?.dock.map(e => e.id)).toEqual(['rides', 'more'])
     const more = chrome?.dock[1]
     expect(more?.type === 'stack' ? more.items.map(i => i.id) : null).toEqual(['log'])

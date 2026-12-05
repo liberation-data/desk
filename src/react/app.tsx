@@ -359,20 +359,25 @@ const SEPARATOR: MenuItem = { type: 'separator' }
 /**
  * The app's menus with About and Settings at the top of the app menu, as a Mac app has them: "About <App>",
  * a separator, "Settings…" (⌘,), a separator, then the app's own items. The app menu is the first one with
- * `emphasis`; an app with none gets one, named for the app, in front. Items given as a function stay one, so
- * a menu that is re-read on opening still is.
+ * `emphasis`; an app with none gets one, named for the app, in front. "About <App>" ends the Help menu too
+ * (id `help`), after a separator, where Linux and Windows apps keep it; an app with no Help menu gets one,
+ * last. Items given as a function stay one, so a menu that is re-read on opening still is.
  */
 export function placeAppMenuItems(menus: readonly Menu[], app: DeskApp | null, openAbout: () => void): Menu[] {
   if (!app) return [...menus]
-  const head: MenuItem[] = [{ type: 'action', label: `About ${app.name}`, onSelect: openAbout }]
+  const about: MenuItem = { type: 'action', label: `About ${app.name}`, onSelect: openAbout }
+  const head: MenuItem[] = [about]
   if (hasSettings(app)) head.push(SEPARATOR, { type: 'command', label: 'Settings…', command: SettingsCommand, shortcut: 'mod+comma' })
   const withHead = (items: readonly MenuItem[]): MenuItem[] =>
     items.length === 0 ? head : [...head, ...(items[0]?.type === 'separator' ? [] : [SEPARATOR]), ...items]
-  const at = menus.findIndex(m => m.emphasis)
-  if (at < 0) return [{ id: 'app', label: app.name, emphasis: true, items: head }, ...menus]
-  return menus.map((menu, i) => {
-    if (i !== at) return menu
+  const withTail = (items: readonly MenuItem[]): MenuItem[] =>
+    items.length === 0 ? [about] : [...items, ...(items[items.length - 1]?.type === 'separator' ? [] : [SEPARATOR]), about]
+  const change = (menu: Menu, add: (items: readonly MenuItem[]) => MenuItem[]): Menu => {
     const { items } = menu
-    return { ...menu, items: typeof items === 'function' ? () => withHead(items()) : withHead(items) }
-  })
+    return { ...menu, items: typeof items === 'function' ? () => add(items()) : add(items) }
+  }
+  const at = menus.findIndex(m => m.emphasis)
+  const placed = at < 0 ? [{ id: 'app', label: app.name, emphasis: true, items: head }, ...menus] : menus.map((menu, i) => (i === at ? change(menu, withHead) : menu))
+  const help = placed.findIndex(m => m.id === 'help')
+  return help < 0 ? [...placed, { id: 'help', label: 'Help', items: [about] }] : placed.map((menu, i) => (i === help ? change(menu, withTail) : menu))
 }
