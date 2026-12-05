@@ -184,6 +184,13 @@ describe('rate limits on broadcasts, at their edges', () => {
     expect(payloads('note.added')).toHaveLength(5)
   })
 
+  it('loosens the theme only when the host names it in topics', () => {
+    const { say, listen, payloads } = setUp({ topics: { theme: { burst: 5 } } })
+    listen('theme')
+    for (let n = 1; n <= 5; n++) say('theme', THEME(n))
+    expect(payloads('theme')).toHaveLength(5)
+  })
+
   it('never makes room by dropping a topic that still holds a value', () => {
     const { clock, say, listen, payloads } = setUp({ burst: 1, perSecond: 1, maxTopics: 1 })
     listen('*')
@@ -224,6 +231,30 @@ describe('rate limits on broadcasts, at their edges', () => {
     const make = (limits: RateLimits) => () => createBroadcastRouter({ deliver: () => {}, limits })
     for (const limits of [{ perSecond: 0 }, { perSecond: -1 }, { burst: -1 }, { burst: NaN }, { maxTopics: NaN }, { topics: { theme: { perSecond: NaN } } }]) {
       expect(make(limits)).toThrow(RangeError)
+    }
+  })
+
+  it('holds over a very slow rate, though setTimeout cannot wait that long', () => {
+    vi.useFakeTimers()
+    try {
+      // 1e-7 a second waits past 2^31 - 1 ms, which setTimeout would take as no wait at all.
+      const heard: unknown[] = []
+      const router = createBroadcastRouter({
+        deliver: (_, message) => {
+          if (message.kind === 'broadcast') heard.push(message.payload)
+        },
+        limits: { burst: 1, perSecond: 1e-7 },
+      })
+      router.register({ id: 'main', origin: 'http://127.0.0.1:1', publishes: ['note.*'] })
+      router.register({ id: 'ear', origin: 'http://127.0.0.1:2' })
+      router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.*' })
+      for (let n = 1; n <= 5; n++) {
+        router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'note.added', payload: n })
+        vi.advanceTimersByTime(10)
+      }
+      expect(heard).toEqual([1])
+    } finally {
+      vi.useRealTimers()
     }
   })
 

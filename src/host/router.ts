@@ -117,7 +117,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   /** The primary last registered, kept while it is down so its theme still reaches apps that start meanwhile. */
   let lastPrimary: string | null = null
   const limits = options.limits ?? {}
-  const clock = options.clock ?? { now: Date.now, later: (run: () => void, ms: number) => clearTimeout.bind(null, setTimeout(run, ms)) }
+  // setTimeout runs a delay past 2^31 - 1 ms at once, which would let a very slow rate send every held value.
+  const clock = options.clock ?? { now: Date.now, later: (run: () => void, ms: number) => clearTimeout.bind(null, setTimeout(run, Math.min(ms, 2 ** 31 - 1))) }
   // A rate that cannot refill (0, negative, NaN) would hold a value for ever or, through setTimeout, not at all.
   for (const rate of [limits, ...Object.values(limits.topics ?? {})]) {
     if (!((rate.burst ?? 0) >= 0 && (rate.perSecond ?? 1) > 0 && (limits.maxTopics ?? 0) >= 0)) throw new RangeError('limits: burst and maxTopics >= 0, perSecond > 0')
