@@ -157,6 +157,15 @@ describe('About', () => {
     platform.mockRestore()
   })
 
+  it('keeps About in the app menu alone on Windows with aboutIn app', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32')
+    mount({ app: { ...GARAGE, aboutIn: 'app' }, menus: [] })
+    expect(within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Garage'])
+    openMenu('Garage')
+    expect(menuLabels()).toEqual(['About Garage'])
+    platform.mockRestore()
+  })
+
   it('puts About in both with aboutIn both, and on Windows makes no empty app menu for an app with no settings', () => {
     mount({ app: { ...GARAGE, aboutIn: 'both' }, menus: [] })
     openMenu('Garage')
@@ -563,6 +572,18 @@ describe('in a native menu bar', () => {
     expect(desk.getState().windows).toEqual([])
     pick('Settings…')
     expect(focusedId(desk.getState())).toBe('settings')
+    pick('About Garage')
+    expect(focusedId(desk.getState())).toBe('about')
+  })
+
+  it('publishes About once, at the end of Help, with aboutIn help, and runs it when chosen', async () => {
+    const { host, pick } = fakeHost()
+    const published: (readonly HostMenu[])[] = []
+    const { desk } = mount({ app: WINDOWS, host: { ...host, publish: m => (published.push(m), host.publish(m)) } })
+    await act(async () => {})
+    const about = (published.at(-1) ?? []).filter(m => m.items.some(i => i.label === 'About Garage'))
+    expect(about.map(m => m.label)).toEqual(['Help'])
+    expect(about[0]!.items.filter(i => i.label === 'About Garage')).toHaveLength(1)
     pick('About Garage')
     expect(focusedId(desk.getState())).toBe('about')
   })
