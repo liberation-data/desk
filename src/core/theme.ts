@@ -1,4 +1,5 @@
 import type { Look } from './look.js'
+import { TEXT_SCALE_TOKEN, textScaleOf } from './textSize.js'
 import { drawnTheme, themeChanged, watchThemeChanges } from './themeChange.js'
 
 /*
@@ -69,15 +70,19 @@ export function isPlainValue(value: string): boolean {
 }
 
 /**
- * The part of a theme every hosted app wears whatever else it does: light or dark, and the
- * platform chrome. One desktop light and the next dark would look broken as they slide past each
+ * The part of a theme every hosted app wears whatever else it does: light or dark, the
+ * platform chrome, and the text size. One desktop light and the next dark would look broken as they slide past each
  * other, so these are not the app's to decline.
  */
-export function applyThemeBasics(theme: Pick<DeskTheme, 'mode' | 'look'>, root: HTMLElement = document.documentElement): void {
+export function applyThemeBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { readonly tokens?: DeskTheme['tokens'] }, root: HTMLElement = document.documentElement): void {
   watchThemeChanges(root.ownerDocument)
   root.dataset.theme = theme.mode
   root.dataset.look = theme.look
   root.style.colorScheme = theme.mode
+  // The text size too: one workspace's text larger than the next would read as a fault, and the person chose
+  // it once, in the primary. A theme without one (from a Desk before text sizes) leaves the app's own.
+  const scale = textScaleOf(theme.tokens?.[TEXT_SCALE_TOKEN])
+  if (scale !== null) root.style.setProperty(TEXT_SCALE_TOKEN, String(scale))
 }
 
 const applied = new WeakMap<HTMLElement, { tokens: readonly string[]; fonts: FontFace[] }>()

@@ -37,10 +37,12 @@ export {
   setLookChoice,
   useColorScheme,
   useLookChoice,
+  useTextScale,
 } from './appearance.js'
 export type { AppearanceRows, AppearanceSettingsProps } from './appearance.js'
 // Also in the core entry, with no React, for a server-rendered <head> and for moving a choice kept elsewhere.
 export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, colorSchemeScript, LOOK_KEY } from '../core/scheme.js'
+export { setTextScale, TEXT_SCALE_KEY, TEXT_SCALES, textScale } from '../core/textSize.js'
 export type { ColorScheme } from '../core/scheme.js'
 export type { DeskShellProps } from './shell.js'
 export { DeskProvider, useDesk, useDeskState, useLook, useWindowId, useWindowRoute } from './context.js'

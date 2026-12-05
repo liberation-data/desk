@@ -270,3 +270,65 @@ describe('Appearance’s default scheme', () => {
     expect(root.hasAttribute('data-theme')).toBe(false)
   })
 })
+
+describe('Text size', () => {
+  const scale = () => document.documentElement.style.getPropertyValue('--desk-text-scale')
+  const slider = () => within(settingsWindow()).getByRole('slider', { name: 'Text size' }) as HTMLInputElement
+  afterEach(() => document.documentElement.style.removeProperty('--desk-text-scale'))
+
+  it('is offered with Appearance’s other rows, and the desk follows the slider as it moves', () => {
+    const { desk } = mount({ ...BASE, settings: { appearance: true } })
+    act(() => desk.open('settings'))
+    expect(slider().getAttribute('aria-valuetext')).toBe('100%')
+    fireEvent.change(slider(), { target: { value: '4' } })
+    expect(slider().getAttribute('aria-valuetext')).toBe('150%')
+    expect(scale()).toBe('1.5')
+    expect(localStorage.getItem('desk.textScale')).toBe('1.5')
+    fireEvent.change(slider(), { target: { value: '1' } })
+    expect(scale()).toBe('')
+    expect(localStorage.getItem('desk.textScale')).toBeNull()
+  })
+
+  it('can be left out, or offered alone', () => {
+    const { desk, update } = mount({ ...BASE, settings: { appearance: { scheme: true, textSize: false } } })
+    act(() => desk.open('settings'))
+    expect(within(settingsWindow()).queryByRole('slider', { name: 'Text size' })).toBeNull()
+    update({ ...BASE, settings: { appearance: { textSize: true } } })
+    expect(slider()).toBeTruthy()
+  })
+
+  it('applies a remembered size as the desk mounts', () => {
+    localStorage.setItem('desk.textScale', '1.25')
+    mount(BASE)
+    expect(scale()).toBe('1.25')
+  })
+
+  it('steps with ⌘= ⌘- ⌘0 (Ctrl here), in place of the browser’s zoom', () => {
+    mount(BASE)
+    const press = (key: string) => fireEvent.keyDown(document.body, { key, ctrlKey: true })
+    expect(press('=')).toBe(false)
+    expect(scale()).toBe('1.1')
+    press('=')
+    press('=')
+    press('=')
+    expect(scale()).toBe('1.5')
+    press('-')
+    expect(scale()).toBe('1.25')
+    press('0')
+    expect(scale()).toBe('')
+    // Without the modifier, or with Alt, the keys are the page's.
+    fireEvent.keyDown(document.body, { key: '=' })
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true, altKey: true })
+    expect(scale()).toBe('')
+  })
+
+  it('is the host’s when a host sets the theme: no slider, no keys, and the remembered size is not put on', () => {
+    localStorage.setItem('desk.textScale', '1.5')
+    const { desk } = mount({ ...BASE, themeFromHost: true, settings: { appearance: true, sections: [{ id: 'units', title: 'Units', content: <p>km</p> }] } })
+    expect(scale()).toBe('')
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })
+    expect(scale()).toBe('')
+    act(() => desk.open('settings'))
+    expect(within(settingsWindow()).queryByRole('slider', { name: 'Text size' })).toBeNull()
+  })
+})

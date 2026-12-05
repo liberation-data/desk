@@ -1193,13 +1193,13 @@
   position: absolute;
   top: -5px;
   right: -5px;
-  min-width: 18px;
+  min-width: calc(18px * var(--desk-text-scale));
   padding: 0 5px;
-  border-radius: 9px;
+  border-radius: 999px;
   background: var(--desk-accent);
   color: #fff;
   font-size: var(--desk-text-caption);
-  line-height: 18px;
+  line-height: calc(18px * var(--desk-text-scale));
 }
 
 .desk-icon-label {

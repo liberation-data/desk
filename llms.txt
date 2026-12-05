@@ -440,7 +440,8 @@ interface AboutSection { title?; pending?: boolean; facts: { name; value: string
 interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode; limits?: WindowLimits;   // limits: the sidebar layout's
                         open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
 interface SettingsSection { id; title; group?; icon?; badge?; note?: ReactNode; content: ReactNode }   // id = the route of `settings`; note: the window's note while open (one page: under the heading)
-// AppSettings.appearance?: true | { scheme?; defaultScheme?: 'system'|'light'|'dark'; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode }  // Desk's first section
+// AppSettings.appearance?: true | { scheme?; defaultScheme?: 'system'|'light'|'dark'; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode; textSize?: boolean }  // Desk's first section
+// Text size: a slider (90–150%) with any other row; ⌘= ⌘- ⌘0 / Ctrl step it; --desk-text-scale on the root multiplies every --desk-text-*; key desk.textScale; a hosted app wears the primary's. textScale(), setTextScale(step), useTextScale(), TEXT_SCALES.
 //   defaultScheme: what applies while nothing is chosen (default 'system'); give colorSchemeScript the same
 // DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge
 useColorScheme(): 'system'|'light'|'dark'; colorScheme(); setColorScheme(s)   // the preference store, desk.scheme (absent = the default); data-theme on the root

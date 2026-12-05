@@ -34,14 +34,17 @@
   --desk-space-6: 32px;
   --desk-space-7: 48px;
 
-  /* The type scale (HIG.md §2). Nothing between these sizes. */
-  --desk-text-caption: 11px;
-  --desk-text-small: 12px;
-  --desk-text-body: 13px;
-  --desk-text-lead: 15px;
-  --desk-text-title: 17px;
-  --desk-text-display: 22px;
-  --desk-text-hero: 28px;
+  /* The type scale (HIG.md §2). Nothing between these sizes. Each is multiplied by the text size the person
+   * chose in Appearance (`--desk-text-scale`, 1 unless chosen), and so are the rows and controls that hold
+   * text at a fixed height, so a larger size never crops a label. */
+  --desk-text-scale: 1;
+  --desk-text-caption: calc(12px * var(--desk-text-scale));
+  --desk-text-small: calc(13px * var(--desk-text-scale));
+  --desk-text-body: calc(14px * var(--desk-text-scale));
+  --desk-text-lead: calc(16px * var(--desk-text-scale));
+  --desk-text-title: calc(18px * var(--desk-text-scale));
+  --desk-text-display: calc(24px * var(--desk-text-scale));
+  --desk-text-hero: calc(30px * var(--desk-text-scale));
   --desk-weight-title: 600;
 
   /* State, kept apart from the accent. */

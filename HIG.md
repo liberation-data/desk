@@ -60,11 +60,15 @@ can be undone, or ask first — never both, and never neither.
 
 - One family for interface text: the system font (`--desk-font`). A second, monospaced family
   (`--desk-font-mono`) for code, identifiers and aligned figures. No display faces inside the desk.
-- Type scale, in px: **11 · 12 · 13 · 15 · 17 · 22 · 28**.
-  - 13 is body text in windows, the default.
-  - 11 is the smallest size anywhere, and is for labels and captions only.
-  - 17 titles a section; 22 and 28 title an empty state or a sheet. A window title is 13, semibold.
-  - 17 is `PaneHeader`, 15 is a `Section` inside it.
+- Type scale, in px at the default text size: **12 · 13 · 14 · 16 · 18 · 24 · 30**.
+  - 14 is body text in windows, the default.
+  - 12 is the smallest size anywhere, and is for labels and captions only.
+  - 18 titles a section; 24 and 30 title an empty state or a sheet. A window title is 14, semibold.
+  - 18 is `PaneHeader`, 16 is a `Section` inside it.
+  - The person chooses the text size, from 90% to 150%, and every size is multiplied by it
+    (`--desk-text-scale`). So is a fixed height that holds text, such as the menu bar's and a badge's:
+    give text room with `min-height` and padding, or a `calc(… * var(--desk-text-scale))`, never a height
+    that crops it at 150%.
   - The sizes are tokens, `--desk-text-caption` … `--desk-text-hero`. Use the token or a `desk-text-*`
     class, never a px value. Differing from the scale is done by redefining a token, where it can be seen.
     The desk's own stylesheets are held to this: the build fails on a `font-size` that is not a token.
