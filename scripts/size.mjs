@@ -150,13 +150,14 @@ import { join } from 'node:path'
  * fit whatever was trimmed.
  */
 /*
- * Raised host 8 → 9 for a per-topic rate limit on broadcasts (0.8 KiB): a bucket per publisher and topic,
+ * Raised host 8 → 10 for a per-topic rate limit on broadcasts (1.1 KiB): a bucket per publisher and topic,
  * the latest held rather than a backlog queued, and a cap on how many topics one publisher floods at
  * once. 8 had 0.1 spare, so it did not fit whatever was trimmed, and trimming the comments that say
  * why the host checks what it checks would have bought the bytes with the thing they are for. It is
- * host-only, so no app loads a byte of it.
+ * host-only, so no app loads a byte of it. 10 rather than 9: its review added a rate per topic, limits
+ * checked when the router is made and held values dropped on re-registering, which left 9 at 0.0 spare.
  */
-const BUDGETS = { core: 21, react: 96, css: 24, fx: 5, host: 9 }
+const BUDGETS = { core: 21, react: 96, css: 24, fx: 5, host: 10 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

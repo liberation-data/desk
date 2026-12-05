@@ -921,7 +921,9 @@ rules above, so every transport keeps them alike:
   broadcast on another. A publisher may have 64 topics going at once (`maxTopics`), so a flood across
   topics is bounded too: past that, a new topic is refused (`'rate limited'`) unless an idle one makes
   room. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
-  that floods. `topics` sets other rates by topic, and `clock` is the time, for tests.
+  that floods. `topics` sets other rates by topic (`burst` and `perSecond` alone leave the theme's),
+  and `clock` is the time, for tests. Registering an app again drops what it held, since that was
+  vetted under its old grants. A rate that cannot refill (`perSecond` 0, a negative or NaN) throws.
 - Payloads over 64 KiB (`maxPayload`) are refused, and `check` lets a host vet the topics it knows. A
   `deliver` that throws for one app (a window already gone) does not keep the others from hearing: the
   first error is thrown once the broadcast has reached them.

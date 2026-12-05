@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL } from '../../src/core/index.js'
 import type { HostToApp } from '../../src/core/index.js'
 import { createBroadcastRouter } from '../../src/host/index.js'
@@ -28,6 +28,9 @@ function fakeClock() {
       }
       timers = timers.filter(t => t.live)
       now = until
+    },
+    back(ms: number) {
+      now -= ms
     },
     waiting: () => timers.filter(t => t.live).length,
   }
@@ -155,5 +158,107 @@ describe('rate limits on broadcasts', () => {
     clock.advance(5000)
     expect(payloads()).toEqual([1])
     expect(clock.waiting()).toBe(0)
+  })
+})
+
+describe('rate limits on broadcasts, at their edges', () => {
+  it("refills each topic at its own rate, even while making room for another", () => {
+    const { clock, say, listen, payloads } = setUp({ maxTopics: 2 })
+    listen('*')
+    say('theme', THEME(1))
+    say('theme', THEME(2))
+    say('note.a', 1)
+    clock.advance(200)
+    // Making room for note.b looks at the theme's bucket too: at 10 a second it would have refilled.
+    expect(say('note.b', 1)).toBeNull()
+    say('theme', THEME(3))
+    expect(payloads('theme')).toHaveLength(2)
+  })
+
+  it("keeps the theme's own rate when the host sets the others", () => {
+    const { say, listen, payloads } = setUp({ burst: 50, perSecond: 50 })
+    listen('*')
+    for (let n = 1; n <= 5; n++) say('theme', THEME(n))
+    for (let n = 1; n <= 5; n++) say('note.added', n)
+    expect(payloads('theme')).toHaveLength(2)
+    expect(payloads('note.added')).toHaveLength(5)
+  })
+
+  it('never makes room by dropping a topic that still holds a value', () => {
+    const { clock, say, listen, payloads } = setUp({ burst: 1, perSecond: 1, maxTopics: 1 })
+    listen('*')
+    say('note.a', 1)
+    say('note.a', 2)
+    expect(say('note.b', 1)).toBe('rate limited')
+    clock.advance(2000)
+    expect(payloads()).toEqual([1, 2])
+    expect(say('note.b', 1)).toBeNull()
+  })
+
+  it('drops what an app held when it is registered again, since it was vetted under the old grants', () => {
+    const { router, clock, say, listen, payloads } = setUp({ burst: 1, perSecond: 1 })
+    listen('note.*')
+    say('note.added', 1)
+    say('note.added', 2)
+    router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme'] })
+    clock.advance(5000)
+    expect(payloads()).toEqual([1])
+    expect(clock.waiting()).toBe(0)
+  })
+
+  it('takes a clock that goes back as no time passing', () => {
+    const { clock, say, listen, payloads } = setUp({ burst: 2, perSecond: 1 })
+    listen('note.*')
+    clock.advance(10_000)
+    say('note.added', 1)
+    clock.back(10_000)
+    expect(say('note.added', 2)).toBeNull()
+    expect(payloads()).toEqual([1, 2])
+  })
+
+  it('takes perSecond Infinity as no refill limit, and refuses limits that cannot work', () => {
+    const { say, listen, payloads } = setUp({ perSecond: Infinity })
+    listen('note.*')
+    say('note.added', 1)
+    expect(payloads()).toEqual([1])
+    const make = (limits: RateLimits) => () => createBroadcastRouter({ deliver: () => {}, limits })
+    for (const limits of [{ perSecond: 0 }, { perSecond: -1 }, { burst: -1 }, { burst: NaN }, { maxTopics: NaN }, { topics: { theme: { perSecond: NaN } } }]) {
+      expect(make(limits)).toThrow(RangeError)
+    }
+  })
+
+  it('lets every subscriber hear a held value when one throws, and reports the error as uncaught', () => {
+    const uncaught: unknown[] = []
+    const spy = vi.spyOn(globalThis, 'queueMicrotask').mockImplementation(run => {
+      try {
+        run()
+      } catch (error) {
+        uncaught.push(error)
+      }
+    })
+    try {
+      const heard: string[] = []
+      const { router, clock, say, listen } = setUp(
+        { burst: 1, perSecond: 1 },
+        {
+          deliver: (to, message) => {
+            if (message.kind !== 'broadcast') return
+            heard.push(`${to}=${String(message.payload)}`)
+            if (to === 'ear') throw new Error('window gone')
+          },
+        },
+      )
+      router.register({ id: 'other', origin: 'http://127.0.0.1:3' })
+      listen('note.*')
+      router.receive('other', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.*' })
+      expect(() => say('note.added', 1)).toThrow('window gone')
+      say('note.added', 2)
+      clock.advance(1000)
+      expect(heard).toEqual(['ear=1', 'other=1', 'ear=2', 'other=2'])
+      expect(uncaught).toEqual([new Error('window gone')])
+      expect(router.kept('main', 'note.added')).toBe(2)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
