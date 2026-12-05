@@ -37,13 +37,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Short of room, as on a phone, the trailing text (a clock, a date) gives way first, on one line, and the
+ * menus and status menus keep theirs: they cannot scroll, since their menus open inside the bar. */
+.desk-menubar-trailing {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.desk-menubar-trailing > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .desk-menubar-spacer {
   flex: 1;
+  min-width: 0;
 }
 
 .desk-menubar-slot {
   position: relative;
+  flex: none;
 }
+
 
 .desk-menubar-title {
   display: flex;
@@ -211,5 +229,17 @@
   .desk-stack,
   .desk-menu {
     animation: none;
+  }
+}
+
+/* A phone's width: the bar and its titles closer together, so the menus and status menus fit. */
+@media (max-width: 480px) {
+  .desk-menubar {
+    padding: 0 4px;
+    gap: 0;
+  }
+
+  .desk-menubar-title {
+    padding: 0 6px;
   }
 }
