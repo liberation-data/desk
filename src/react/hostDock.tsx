@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { HostDockEntry, HostDockItem } from '../core/hosted.js'
 import type { DeskState } from '../core/types.js'
 import type { Desk } from '../core/desk.js'
+import { markerOf } from './app.js'
 import { useDesk, useDeskState } from './context.js'
 import type { DockEntry, DockItem } from './Dock.js'
 import { statusOf, windowOf } from './dockStatus.js'
@@ -48,22 +49,27 @@ export function hostDockModel(entries: readonly DockEntry[], state: DeskState): 
       case 'separator':
         return [{ type: 'separator', id: entry.id }]
       case 'settings':
-        // The host's frame has the one Settings: the app's place for its gear is not drawn.
+      case 'about':
+        // The host's frame has the one Settings and About: the app's places for them are not drawn.
         return []
       case 'item':
         run.set(entry.id, entry)
         return [itemModel(entry, state)]
-      case 'stack':
-        for (const item of entry.items) run.set(item.id, item)
+      case 'stack': {
+        // Settings and About placed in a stack are the host's too: dropped, and the stack with them if it empties.
+        const items = entry.items.filter(item => !markerOf(item))
+        for (const item of items) run.set(item.id, item)
+        if (!items.length) return []
         return [
           {
             type: 'stack',
             id: entry.id,
             label: entry.label,
             ...(entry.image === undefined ? {} : { image: entry.image }),
-            items: entry.items.map(item => itemModel(item, state)),
+            items: items.map(item => itemModel(item, state)),
           },
         ]
+      }
     }
   })
   return { model, run }

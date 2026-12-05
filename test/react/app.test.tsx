@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, createDesk, focusedId, LOOK_KEY, perform } from '../../src/core/index.js'
+import { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, createDesk, focusedId, LOOK_KEY, perform, syncWithLocation } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 import {
   aboutText,
@@ -11,12 +11,15 @@ import {
   Desktop,
   DeskProvider,
   Dock,
+  dockAbout,
   dockItem,
   dockSeparator,
   dockSettings,
+  dockStack,
   MenuBar,
   menuAction,
   openAbout,
+  openSettings,
   PANEL_LIMITS,
   setColorScheme,
   SettingsCommand,
@@ -694,5 +697,141 @@ describe('panel height', () => {
     expect(windowOf('form')?.dataset.fit).toBeDefined()
     const css = readFileSync('src/css/windows.css', 'utf8')
     expect(css).toMatch(/\.desk-window\[data-fit\] \{\s*height: fit-content;/)
+  })
+})
+
+describe('Settings and About in a stack of the app’s', () => {
+  const SYSTEM = (items = [{ id: 'shortcuts', label: 'Shortcuts', icon: <i /> }, dockSettings(), dockAbout()]) => [
+    dockItem({ id: 'rides', label: 'Rides', icon: <i /> }),
+    dockSeparator('system'),
+    dockStack({ id: 'tools', label: 'System', items }),
+  ]
+  const stackNames = () => {
+    fireEvent.click(dockButton(/^System/))
+    return within(screen.getByRole('dialog', { name: 'System' })).getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent)
+  }
+
+  it('go where the app put them, and Desk adds no loose ones', () => {
+    const { desk } = mount({ app: { ...GARAGE, settings: { sections: [UNITS], badge: 3 } }, entries: SYSTEM() })
+    expect(dockNames()).toEqual(['Rides', expect.stringMatching(/^System/)])
+    expect(separators()).toBe(1)
+    expect(stackNames()).toEqual(['Shortcuts', expect.stringMatching(/Settings$/), 'About'])
+    // The gear's badge is on the stack too, as any item's is.
+    expect(dockButton(/^System/).textContent).toContain('3')
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'System' })).getByRole('button', { name: /^Settings/ }))
+    expect(focusedId(desk.getState())).toBe('settings')
+  })
+
+  it('places only what it marks: About in the stack, and the gear loose at the end of the system group', () => {
+    mount({ app: { ...GARAGE, settings: { sections: [UNITS] } }, entries: SYSTEM([{ id: 'shortcuts', label: 'Shortcuts', icon: <i /> }, dockAbout()]) })
+    expect(dockNames()).toEqual(['Rides', expect.stringMatching(/^System/), 'Settings'])
+  })
+
+  it('drops the gear from the stack in an app with no settings, and the markers in an app that declares nothing', () => {
+    mount({ app: GARAGE, entries: SYSTEM() })
+    expect(stackNames().some(n => n?.startsWith('Settings'))).toBe(false)
+    cleanup()
+    mount({ entries: SYSTEM([dockSettings(), dockAbout()]) })
+    // A stack left empty goes with them.
+    expect(dockNames()).toEqual(['Rides'])
+  })
+
+  it('takes dockAbout() among the dock’s own items too', () => {
+    mount({ app: GARAGE, entries: [dockAbout(), dockItem({ id: 'rides', label: 'Rides', icon: <i /> })] })
+    expect(dockNames()).toEqual(['About', 'Rides'])
+    expect(separators()).toBe(0)
+  })
+
+  it('places a marker given twice once, where it first stands', () => {
+    mount({ app: { ...GARAGE, settings: { sections: [UNITS] } }, entries: [dockSettings(), dockAbout(), ...SYSTEM([dockSettings(), dockAbout()])] })
+    expect(dockNames()).toEqual(['Settings', 'About', 'Rides'])
+  })
+
+  it('closes a stack its Settings left while it was open, so it comes back closed', () => {
+    const appearanceOnly = (themeFromHost: boolean): DeskApp => ({ ...GARAGE, themeFromHost, settings: { appearance: true } })
+    const { update } = mount({ app: appearanceOnly(false), entries: SYSTEM([dockSettings()]) })
+    fireEvent.click(dockButton(/^System/))
+    expect(screen.getByRole('dialog', { name: 'System' })).toBeTruthy()
+    // A host's theme hides Appearance, and with it the only Settings there was.
+    update({ app: appearanceOnly(true), entries: SYSTEM([dockSettings()]) })
+    expect(dockNames()).toEqual(['Rides', 'About'])
+    update({ app: appearanceOnly(false), entries: SYSTEM([dockSettings()]) })
+    expect(dockNames()).toEqual(['Rides', expect.stringMatching(/^System/), 'About'])
+    expect(screen.queryByRole('dialog', { name: 'System' })).toBeNull()
+  })
+})
+
+describe('openSettings, outside React', () => {
+  it('opens Settings on a section, as the gear does', () => {
+    const { desk } = mount({ app: { ...GARAGE, settings: { layout: 'sidebar', sections: [UNITS, REMINDERS] } } })
+    act(() => openSettings(desk, 'reminders'))
+    expect(focusedId(desk.getState())).toBe('settings')
+    expect(desk.getState().routes?.settings).toBe('reminders')
+  })
+
+  it('calls the app’s own Settings window when it has one', () => {
+    const own = vi.fn()
+    const { desk } = mount({ app: { ...GARAGE, settings: { open: own } } })
+    openSettings(desk, 'plugins')
+    expect(own).toHaveBeenCalledWith('plugins')
+  })
+
+  it('does nothing for an app with no Settings to show, nor on a desk no provider has declared', () => {
+    const { desk } = mount({ app: GARAGE })
+    act(() => openSettings(desk))
+    expect(desk.getState().windows).toEqual([])
+    const bare = createDesk()
+    openSettings(bare)
+    expect(bare.getState().windows).toEqual([])
+  })
+
+  it('does nothing once the provider that declared the app has gone', () => {
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const { unmount } = render(<DeskProvider desk={desk} app={{ ...GARAGE, settings: { sections: [UNITS] } }}>{null}</DeskProvider>)
+    unmount()
+    openSettings(desk)
+    expect(desk.getState().windows).toEqual([])
+  })
+})
+
+describe('a link to Settings or About', () => {
+  afterEach(() => {
+    window.location.hash = ''
+  })
+
+  function linked(app: DeskApp | undefined) {
+    window.location.hash = '#w=rides,settings/reminders&f=settings'
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    render(<DeskProvider desk={desk} {...(app ? { app } : {})}>{null}</DeskProvider>)
+    // As an app does it, after the provider has rendered, naming only the ids it renders itself.
+    const stop = syncWithLocation(desk, () => ({ width: 1200, height: 800 }), { isKnown: id => id === 'rides' })
+    stop()
+    return desk
+  }
+
+  it('is kept without the app listing them, once the app is declared', () => {
+    const desk = linked({ ...GARAGE, settings: { sections: [UNITS, REMINDERS] } })
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides', 'settings'])
+    expect(desk.getState().routes?.settings).toBe('reminders')
+  })
+
+  it('is dropped by an app that declares nothing, as any window it does not know', () => {
+    const desk = linked(undefined)
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides'])
+  })
+
+  it('counts a declaration made after the sync began, and forgets it when the provider goes', () => {
+    window.location.hash = '#w=rides,about&f=about'
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const stop = syncWithLocation(desk, () => ({ width: 1200, height: 800 }), { isKnown: id => id === 'rides' })
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides'])
+    const { unmount } = render(<DeskProvider desk={desk} app={GARAGE}>{null}</DeskProvider>)
+    window.location.hash = '#w=rides,about&f=about'
+    act(() => void window.dispatchEvent(new PopStateEvent('popstate')))
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides', 'about'])
+    unmount()
+    act(() => void window.dispatchEvent(new PopStateEvent('popstate')))
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides'])
+    stop()
   })
 })

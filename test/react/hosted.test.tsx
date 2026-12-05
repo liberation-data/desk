@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectHost, createDesk, focusedId } from '../../src/core/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
 import type { DeskHostBridge, DeskTheme, HostDockItem, HostDockStack } from '../../src/core/index.js'
-import { Dock, dockItem, dockSettings, dockStack, DeskShell, MenuBar, menuAction, SETTINGS_WINDOW, useCommand, usePublishTheme, useHost, useHostBroadcast } from '../../src/react/index.js'
+import { Dock, dockAbout, dockItem, dockSettings, dockStack, DeskShell, MenuBar, menuAction, SETTINGS_WINDOW, useCommand, usePublishTheme, useHost, useHostBroadcast } from '../../src/react/index.js'
 import type { DeskApp, Menu } from '../../src/react/index.js'
 import { hostAbout } from '../../src/react/hostApp.js'
 
@@ -239,14 +239,23 @@ describe('hosted mode', () => {
     render(
       <DeskShell desk={desk} app={app} host={host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
         <MenuBar menus={[{ id: 'app', label: 'Garage', emphasis: true, items: [menuAction('Export', () => {})] }]} />
-        <Dock entries={[dockItem({ id: 'rides', label: 'Rides', icon: <svg /> }), dockSettings()]} />
+        <Dock
+          entries={[
+            dockItem({ id: 'rides', label: 'Rides', icon: <svg /> }),
+            dockSettings(),
+            dockStack({ id: 'more', label: 'More', items: [{ id: 'log', label: 'Log', icon: <svg /> }, dockAbout()] }),
+            dockStack({ id: 'help', label: 'Help', items: [dockAbout()] }),
+          ]}
+        />
       </DeskShell>,
     )
     await flush()
     const chrome = host.chrome('garage')
     // The host's frame owns About and Settings: none of the app's own reach its menus or dock.
     expect(chrome?.menus[0]?.items.map(i => i.label)).toEqual(['Export'])
-    expect(chrome?.dock.map(e => e.id)).toEqual(['rides'])
+    expect(chrome?.dock.map(e => e.id)).toEqual(['rides', 'more'])
+    const more = chrome?.dock[1]
+    expect(more?.type === 'stack' ? more.items.map(i => i.id) : null).toEqual(['log'])
     // Appearance is the host's to choose, so only the app's own sections are listed.
     expect(chrome?.settings).toEqual([{ id: 'sync', title: 'Sync', group: 'Data', badge: '2' }])
     expect(chrome?.about).toEqual({

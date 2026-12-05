@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { openSettings, useDeskApp } from './app.js'
+import { openAppSettings, useDeskApp } from './app.js'
 import type { AboutSection, DeskApp, SettingsSection } from './app.js'
 import { useOptionalDesk, useWindowRoute } from './context.js'
 import { Button } from './controls.js'
@@ -35,7 +35,7 @@ export function useOpenSettings(): (route?: string) => void {
   const app = useDeskApp()
   const desk = useOptionalDesk()
   return useCallback((route?: string) => {
-    if (desk) openSettings(desk, app, route)
+    if (desk) openAppSettings(desk, app, route)
   }, [desk, app])
 }
 

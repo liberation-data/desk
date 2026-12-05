@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   createDesk,
@@ -9,11 +9,12 @@ import {
   syncWithLocation,
   windowType,
 } from '../../src/core/index.js'
-import type { Desk, LookChoice } from '../../src/core/index.js'
+import type { Desk } from '../../src/core/index.js'
 import { createFx } from '../../src/fx/index.js'
 import {
   Alert,
   AppFrame,
+  appWindowTitle,
   Button,
   Checkbox,
   Checklist,
@@ -22,14 +23,18 @@ import {
   Desktop,
   DeskShell,
   Dock,
+  dockAbout,
   dockItem,
   dockSeparator,
+  dockSettings,
   dockStack,
   InputBar,
   MenuBar,
   menuAction,
   menuCommand,
   menuSeparator,
+  openAbout,
+  openSettings,
   Popover,
   PopUpButton,
   RadioGroup,
@@ -41,7 +46,6 @@ import {
   Sidebar,
   Split,
   Slider,
-  SoundsToggle,
   Table,
   TextField,
   Chip,
@@ -56,7 +60,9 @@ import {
   useTasks,
   useDesk,
   useDragSource,
+  useDeskApp,
   useLook,
+  useOpenSettings,
   useDropTarget,
   useDeskEvent,
   useDeskState,
@@ -72,7 +78,7 @@ import {
   windowResults,
   Wizard,
 } from '../../src/react/index.js'
-import type { Column, DockEntry, DockItem, DockSide, Menu, Message as MessageT, SearchResult, SegmentedOption, SetupProgress, Sort, Tour, Widget, WizardStep } from '../../src/react/index.js'
+import type { AboutSection, Column, DeskApp, DockEntry, DockItem, DockSide, Menu, Message as MessageT, SearchResult, SegmentedOption, SetupProgress, Sort, Tour, Widget, WizardStep } from '../../src/react/index.js'
 import '../../src/css/tokens.css'
 import '../../src/css/windows.css'
 import '../../src/css/dock.css'
@@ -148,7 +154,6 @@ const INITIAL_SERVICE: Step[] = [
 
 /** Commands this app defines. Menus name them; the windows that can do them answer. */
 const Commands = {
-  settings: 'garage.settings',
   exportRides: 'garage.rides.export',
   completeService: 'garage.service.complete',
 } as const
@@ -300,11 +305,16 @@ const BIKE_SECTIONS = [
 function Parts() {
   const [bike, setBike] = useState('all')
   const parts = PARTS.filter(p => bike === 'all' || p.bike === bike)
+  // A link into Settings, on the section that decides when a part is "due soon".
+  const openSettings = useOpenSettings()
   return (
     <div className="split">
       <Sidebar label="Bikes" sections={BIKE_SECTIONS} value={bike} onChange={setBike} className="split-side" />
       <div className="pad split-main">
-        <p className="lede">Wear is counted from the rides each bike has done since the part was fitted.</p>
+        <p className="lede">
+          Wear is counted from the rides each bike has done since the part was fitted.{' '}
+          <button type="button" className="linkish" onClick={() => openSettings('reminders')}>When to warn…</button>
+        </p>
         {parts.map(p => {
           const ratio = p.used / p.life
           const tone = ratio >= 0.9 ? 'bad' : ratio >= 0.75 ? 'warn' : 'ok'
@@ -501,43 +511,27 @@ const UNIT_OPTIONS = [
 ] as const
 
 /*
- * How the desk looks, chosen in Settings and kept in this browser. The desk takes the choice as props;
- * keeping it is the app's job, which is why it lives here and not in the toolkit.
- */
-interface Appearance {
-  readonly look: LookChoice
-  readonly side: DockSide
-}
-
-/*
  * One per app, at module scope: one audio context, one mute. The garage makes no sound unasked —
- * a sample that beeps is a sample people close — so Settings is the only place to hear them.
+ * a sample that beeps is a sample people close — so Settings is the only place to hear them. The switch
+ * is Desk's, in Appearance; the sounds themselves are heard from Reminders, which is what plays them.
  */
 const fx = createFx({ storageKey: 'garage.sounds-muted' })
 fx.unlock()
 
-const APPEARANCE_KEY = 'garage.appearance'
-const DEFAULT_APPEARANCE: Appearance = { look: 'auto', side: 'left' }
+/*
+ * Where the dock sits is the garage's own choice: Desk's Appearance keeps the scheme and the look, and the
+ * dock is the app's. Kept in this browser beside them.
+ */
+const DOCK_KEY = 'garage.dock'
+const SIDES: readonly DockSide[] = ['left', 'bottom', 'right']
 
-function loadAppearance(): Appearance {
+function loadSide(): DockSide {
   try {
-    return { ...DEFAULT_APPEARANCE, ...JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}') }
+    return SIDES.find(side => side === localStorage.getItem(DOCK_KEY)) ?? 'left'
   } catch {
-    return DEFAULT_APPEARANCE
+    return 'left'
   }
 }
-
-const AppearanceContext = createContext<{ readonly appearance: Appearance; readonly change: (next: Partial<Appearance>) => void }>({
-  appearance: DEFAULT_APPEARANCE,
-  change: () => {},
-})
-
-const LOOK_OPTIONS: readonly SegmentedOption<LookChoice>[] = [
-  { value: 'auto', label: 'Automatic' },
-  { value: 'mac', label: 'Mac' },
-  { value: 'gnome', label: 'GNOME' },
-  { value: 'windows', label: 'Windows' },
-]
 
 const SIDE_OPTIONS: readonly SegmentedOption<DockSide>[] = [
   { value: 'left', label: 'Left' },
@@ -545,78 +539,119 @@ const SIDE_OPTIONS: readonly SegmentedOption<DockSide>[] = [
   { value: 'right', label: 'Right' },
 ]
 
-function Settings() {
-  const { appearance, change } = useContext(AppearanceContext)
-  const [units, setUnits] = useState<(typeof UNIT_OPTIONS)[number]['value']>('metric')
-  const [remind, setRemind] = useState(true)
-  const [threshold, setThreshold] = useState(90)
-  const [commutes, setCommutes] = useState(true)
+/** What the garage's own sections of Settings hold. Desk draws the window; the garage keeps the values. */
+interface Prefs {
+  readonly units: (typeof UNIT_OPTIONS)[number]['value']
+  readonly remind: boolean
+  readonly threshold: number
+  readonly commutes: boolean
+  readonly name: string
+  readonly wheel: string
+}
+
+const FIRST_PREFS: Prefs = { units: 'metric', remind: true, threshold: 90, commutes: true, name: 'Jasper', wheel: '622' }
+
+type ChangePrefs = (next: Partial<Prefs>) => void
+
+function UnitsSettings({ prefs, change }: { readonly prefs: Prefs; readonly change: ChangePrefs }) {
+  return <PopUpButton label="Distance" options={UNIT_OPTIONS} value={prefs.units} onChange={units => change({ units })} />
+}
+
+function ReminderSettings({ prefs, change }: { readonly prefs: Prefs; readonly change: ChangePrefs }) {
   const [tuning, setTuning] = useState(false)
-  const [name, setName] = useState('Jasper')
-  const [wheel, setWheel] = useState('622')
-  const wheelError = /^\d+$/.test(wheel) ? undefined : 'Enter a size in millimetres, like 622'
+  const { remind, threshold, commutes } = prefs
   return (
-    <div className="pad settings">
-      <section className="section">
-        <h3>Appearance</h3>
-        <span className="desk-label" aria-hidden="true">Look</span>
-        <SegmentedControl label="Look" options={LOOK_OPTIONS} value={appearance.look} onChange={look => change({ look })} />
-        <span className="desk-label" aria-hidden="true">Dock position</span>
-        <SegmentedControl label="Dock position" options={SIDE_OPTIONS} value={appearance.side} onChange={side => change({ side })} />
-      </section>
-      <section className="section">
-        <h3>Sounds</h3>
-        <SoundsToggle fx={fx} label="Play sounds" description="When a part needs you, when a service is ready, and when one fails" />
-        <div className="actions">
-          <Button size="small" onClick={() => fx.play('attention')}>Attention</Button>
-          <Button size="small" onClick={() => fx.play('ready')}>Ready</Button>
-          <Button size="small" onClick={() => fx.play('failed')}>Failed</Button>
-        </div>
-      </section>
-      <section className="section">
-        <h3>Units</h3>
-        <PopUpButton label="Distance" options={UNIT_OPTIONS} value={units} onChange={setUnits} />
-      </section>
-      <section className="section">
-        <h3>Service reminders</h3>
-        <Toggle checked={remind} onChange={setRemind} label="Warn me before a part wears out" description="A badge on the dock" />
-        <Disclosure
-          label="Fine-tune"
-          open={tuning}
-          onOpenChange={setTuning}
-          summary={<>
-            <Chip>warn at {threshold}% worn</Chip>
-            {commutes && <Chip onRemove={() => setCommutes(false)} removeLabel="Stop counting commutes">commutes count</Chip>}
-          </>}
-        >
-          <Slider
-            label="Warn at"
-            value={threshold}
-            onChange={setThreshold}
-            min={50}
-            max={100}
-            step={5}
-            disabled={!remind}
-            format={v => `${v}% worn`}
-          />
-          <Checkbox checked={commutes} onChange={setCommutes} label="Count commutes towards wear" description="Short rides under 30 km" />
-        </Disclosure>
-      </section>
-      <section className="section">
-        <h3>Rider</h3>
-        <TextField label="Name" value={name} onChange={e => setName(e.target.value)} help="Shown on exported rides" />
-        <TextField label="Wheel size" value={wheel} onChange={e => setWheel(e.target.value)} inputMode="numeric" error={wheelError} />
-      </section>
-      <section className="section">
-        <h3>As a file</h3>
-        <CodeBlock
-          language="yaml"
-          label="garage.yaml"
-          code={[
-            '# What this window is set to, as the garage would save it',
-            'appearance:',
-            `  look: ${appearance.look}`,
-            `  dock: ${appearance.side}`,
+    <div className="settings">
+      <Toggle checked={remind} onChange={remind => change({ remind })} label="Warn me before a part wears out" description="A badge on the dock" />
+      <Disclosure
+        label="Fine-tune"
+        open={tuning}
+        onOpenChange={setTuning}
+        summary={<>
+          <Chip>warn at {threshold}% worn</Chip>
+          {commutes && <Chip onRemove={() => change({ commutes: false })} removeLabel="Stop counting commutes">commutes count</Chip>}
+        </>}
+      >
+        <Slider
+          label="Warn at"
+          value={threshold}
+          onChange={threshold => change({ threshold })}
+          min={50}
+          max={100}
+          step={5}
+          disabled={!remind}
+          format={v => `${v}% worn`}
+        />
+        <Checkbox checked={commutes} onChange={commutes => change({ commutes })} label="Count commutes towards wear" description="Short rides under 30 km" />
+      </Disclosure>
+      <span className="desk-label hear">How each one sounds</span>
+      <div className="actions">
+        <Button size="small" onClick={() => fx.play('attention')}>Attention</Button>
+        <Button size="small" onClick={() => fx.play('ready')}>Ready</Button>
+        <Button size="small" onClick={() => fx.play('failed')}>Failed</Button>
+      </div>
+    </div>
+  )
+}
+
+const wheelError = (wheel: string) => (/^\d+$/.test(wheel) ? undefined : 'Enter a size in millimetres, like 622')
+
+function RiderSettings({ prefs, change }: { readonly prefs: Prefs; readonly change: ChangePrefs }) {
+  return (
+    <div className="settings">
+      <TextField label="Name" value={prefs.name} onChange={e => change({ name: e.target.value })} help="Shown on exported rides" />
+      <TextField label="Wheel size" value={prefs.wheel} onChange={e => change({ wheel: e.target.value })} inputMode="numeric" error={wheelError(prefs.wheel)} />
+    </div>
+  )
+}
+
+/** The weather key: the one thing setup can leave undone, so its section and the gear carry a badge until it is in. */
+function WeatherSettings({ connected, onConnect }: { readonly connected: boolean; readonly onConnect: () => void }) {
+  const [key, setKey] = useState('')
+  if (connected) return <p className="muted">Connected. The forecast in the Weather window comes from it.</p>
+  return (
+    <div className="settings">
+      <TextField
+        label="Service key"
+        type="password"
+        value={key}
+        onChange={e => setKey(e.target.value)}
+        placeholder="wx-…"
+        autoComplete="off"
+        error={key && !key.trim().startsWith('wx-') ? 'Its keys start with wx-.' : undefined}
+        help="Any key starting with wx- will do: this is a sample. The key stays here."
+      />
+      <div className="actions">
+        <Button intent="default" size="small" disabled={!key.trim().startsWith('wx-')} onClick={onConnect}>Connect</Button>
+      </div>
+    </div>
+  )
+}
+
+function DockSettings({ side, onSide }: { readonly side: DockSide; readonly onSide: (side: DockSide) => void }) {
+  return (
+    <div className="desk-field">
+      <span className="desk-label" aria-hidden="true">Position on screen</span>
+      <SegmentedControl label="Dock position" options={SIDE_OPTIONS} value={side} onChange={onSide} />
+    </div>
+  )
+}
+
+/** Every setting, as the garage would save it: the same values two ways, which is what variants are for. */
+function FileSettings({ prefs, side }: { readonly prefs: Prefs; readonly side: DockSide }) {
+  const { units, remind, threshold, commutes, name, wheel } = prefs
+  const wheelValue = wheelError(wheel) ? wheel : Number(wheel)
+  return (
+    <CodeBlock
+      label="The garage's settings"
+      variants={[
+        {
+          value: 'yaml',
+          label: 'garage.yaml',
+          language: 'yaml',
+          code: [
+            '# What Settings is set to, as the garage would save it',
+            `dock: ${side}`,
             `units: ${units}`,
             'reminders:',
             `  enabled: ${remind}`,
@@ -624,11 +659,17 @@ function Settings() {
             `  commutes: ${commutes}`,
             'rider:',
             `  name: ${JSON.stringify(name)}`,
-            `  wheel_mm: ${wheelError ? JSON.stringify(wheel) : wheel}`,
-          ].join('\n')}
-        />
-      </section>
-    </div>
+            `  wheel_mm: ${JSON.stringify(wheelValue)}`,
+          ].join('\n'),
+        },
+        {
+          value: 'json',
+          label: 'garage.json',
+          language: 'json',
+          code: JSON.stringify({ dock: side, units, reminders: { enabled: remind, warn_at: threshold, commutes }, rider: { name, wheel_mm: wheelValue } }, null, 2),
+        },
+      ]}
+    />
   )
 }
 
@@ -644,7 +685,14 @@ const SHORTCUTS: readonly { readonly keys: string; readonly does: string }[] = [
   { keys: 'alt+w', does: 'Close window' },
 ]
 
+const TIPS = [
+  'Open things from the dock. Each window fills the desk, over the one before.',
+  'Window → Arrange (⌥⌘A) lays the open windows out side by side.',
+  'Stacks fan out; Back closes what you opened, in the order you opened it.',
+]
+
 function Shortcuts() {
+  const [tip, setTip] = useState(0)
   return (
     <div className="pad">
       <section className="section"><h3>Commands</h3>
@@ -657,36 +705,44 @@ function Shortcuts() {
           <div className="row" key={k}><kbd>{k}</kbd><div className="grow">{d}</div></div>
         ))}
       </section>
+      <section className="section"><h3>Tips</h3>
+        <p>{TIPS[tip]}</p>
+        <div className="row">
+          <div className="grow"><PageDots count={TIPS.length} value={tip} label="Tip" /></div>
+          <Button size="small" onClick={() => setTip((tip + 1) % TIPS.length)}>Next tip</Button>
+        </div>
+      </section>
     </div>
   )
 }
 
-const ABOUT_PAGES = [
-  'Open things from the dock. Each window fills the desk, over the one before.',
-  'Window → Arrange (⌥⌘A) lays the open windows out side by side.',
-  'Stacks fan out; Back closes what you opened, in the order you opened it.',
-]
+/*
+ * What the garage says about itself: About is built from this, and Settings from its `settings`. The facts
+ * are a hook, called inside About, so they follow the desk as it changes.
+ */
+const LOOK_NAMES = { mac: 'Mac', gnome: 'GNOME', windows: 'Windows' } as const
 
-const RUN_IT = [
-  { value: 'npm', label: 'npm', language: 'shell', code: 'npm install\nnpm run example   # the garage, on localhost:5392\n' },
-  { value: 'pnpm', label: 'pnpm', language: 'shell', code: 'pnpm install\npnpm example   # the garage, on localhost:5392\n' },
-] as const
+const GarageMark = () => <span className="garage-mark"><Icon name="bike" /></span>
 
-function About() {
+function useGarageFacts(rider: string, connected: boolean): readonly AboutSection[] {
   const state = useDeskState()
-  const [page, setPage] = useState(0)
-  return (
-    <div className="pad prose">
-      <p><b>Garage</b> is a sample app for <code>@liberation-data/desk</code>. All of its data is made up.</p>
-      <CodeBlock label="Run it yourself" variants={RUN_IT} />
-      <p>{ABOUT_PAGES[page]}</p>
-      <div className="row">
-        <div className="grow"><PageDots count={ABOUT_PAGES.length} value={page} label="Tip" /></div>
-        <Button size="small" onClick={() => setPage((page + 1) % ABOUT_PAGES.length)}>Next tip</Button>
-      </div>
-      <p className="muted">Focused: <code>{focusedId(state) ?? 'nothing'}</code> · open: {state.windows.length}</p>
-    </div>
-  )
+  const look = useLook()
+  return [
+    {
+      facts: [
+        { name: 'Look', value: LOOK_NAMES[look], link: { label: 'What each look is', url: 'https://github.com/liberation-data/desk#looks' } },
+        { name: 'Windows open', value: String(state.windows.length) },
+        { name: 'Weather', value: connected ? 'Connected' : 'Not connected' },
+      ],
+    },
+    {
+      title: 'This machine',
+      facts: [
+        { name: 'Rider', value: rider, copy: false, note: 'A name, so Copy leaves it out.' },
+        { name: 'Ride log', value: '~/Documents/rides' },
+      ],
+    },
+  ]
 }
 
 /*
@@ -1124,9 +1180,7 @@ export const SURFACES = {
   calendar: { title: 'Calendar', icon: 'calendar', description: 'Rides and workshop' },
   playlist: { title: 'Playlist', icon: 'music', description: 'Music by effort' },
   notes: { title: 'Notes', icon: 'notes', description: 'Things to remember' },
-  settings: { title: 'Settings', icon: 'gear', description: 'Units and reminders' },
   shortcuts: { title: 'Shortcuts', icon: 'keys', description: 'Keyboard' },
-  about: { title: 'About', icon: 'info', description: 'This sample' },
 } as const satisfies Record<string, Surface>
 
 type Id = keyof typeof SURFACES
@@ -1149,33 +1203,90 @@ const item = (id: Id, extra: Partial<DockItem> = {}): DockItem => ({
   ...extra,
 })
 
-function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonly firstRun: boolean; readonly onSetupAgain: () => void }) {
+function Garage({
+  desk,
+  firstRun,
+  rider,
+  weatherConnected,
+  onSetupAgain,
+}: {
+  readonly desk: Desk
+  readonly firstRun: boolean
+  readonly rider: string
+  readonly weatherConnected: boolean
+  readonly onSetupAgain: () => void
+}) {
   const [steps, setSteps] = useState(INITIAL_SERVICE)
   const [pending, setPending] = useState<string | null>(null)
   const [searching, setSearching] = useState(false)
   // Straight after setup the tour is offered, so nobody lands on the desktop without a word.
   const [touring, setTouring] = useState(firstRun)
   const [offering, setOffering] = useState(firstRun)
-  const [appearance, setAppearance] = useState(loadAppearance)
+  const [side, setSide] = useState(loadSide)
+  const [prefs, setPrefs] = useState(FIRST_PREFS)
+  const [connected, setConnected] = useState(weatherConnected)
   const due = steps.filter(s => s.state === 'todo').length
-  const changeAppearance = (next: Partial<Appearance>) =>
-    setAppearance(current => {
-      const merged = { ...current, ...next }
-      try {
-        localStorage.setItem(APPEARANCE_KEY, JSON.stringify(merged))
-      } catch {
-        // Private windows and blocked storage: the choice lasts until the page is closed.
-      }
-      return merged
-    })
+  const changePrefs = (next: Partial<Prefs>) => setPrefs(current => ({ ...current, ...next }))
+  const changeSide = (next: DockSide) => {
+    setSide(next)
+    try {
+      localStorage.setItem(DOCK_KEY, next)
+    } catch {
+      // Private windows and blocked storage: the choice lasts until the page is closed.
+    }
+  }
+
+  /*
+   * The garage, said once. Desk puts About and Settings where the dock's System stack marks them and at the
+   * top of the Garage menu, gives Settings ⌘,, and draws both windows. The scheme, the look and the sounds are Desk's
+   * Appearance; the rest are the garage's own sections, grouped in the sidebar.
+   */
+  const unfinished = connected ? undefined : 1
+  const app: DeskApp = {
+    name: 'Garage',
+    icon: <GarageMark />,
+    version: '2.1.0',
+    description: 'Rides, bikes and what they need next.',
+    links: [
+      { label: 'Source', url: 'https://github.com/liberation-data/desk/tree/main/examples/garage' },
+      { label: 'Report an Issue…', url: 'https://github.com/liberation-data/desk/issues' },
+    ],
+    note: 'A sample app for Desk, and all of its data is made up. Run it with npm run example.',
+    facts: () => useGarageFacts(rider, connected),
+    settings: {
+      layout: 'sidebar',
+      ...(unfinished ? { badge: unfinished } : {}),
+      appearance: {
+        scheme: true,
+        // The garage was made dark, so it opens dark until someone chooses; vite.config.ts gives the head script the same.
+        defaultScheme: 'dark',
+        look: true,
+        sounds: fx,
+        soundsDescription: 'When a part needs you, when a service is ready, and when one fails',
+      },
+      sections: [
+        { id: 'units', title: 'Units', group: 'Garage', icon: <Icon name="route" />, content: <UnitsSettings prefs={prefs} change={changePrefs} /> },
+        { id: 'reminders', title: 'Reminders', group: 'Garage', icon: <Icon name="wrench" />, content: <ReminderSettings prefs={prefs} change={changePrefs} /> },
+        { id: 'rider', title: 'Rider', group: 'Garage', icon: <Icon name="ride" />, content: <RiderSettings prefs={prefs} change={changePrefs} /> },
+        {
+          id: 'weather',
+          title: 'Weather',
+          group: 'Garage',
+          icon: <Icon name="weather" />,
+          ...(unfinished ? { badge: unfinished } : {}),
+          content: <WeatherSettings connected={connected} onConnect={() => setConnected(true)} />,
+        },
+        { id: 'dock', title: 'Dock', group: 'Desk', icon: <Icon name="keys" />, content: <DockSettings side={side} onSide={changeSide} /> },
+        { id: 'file', title: 'As a File', group: 'Desk', icon: <Icon name="notes" />, content: <FileSettings prefs={prefs} side={side} /> },
+      ],
+    },
+  }
 
   useEffect(() => syncWithLocation(desk, () => {
     const el = document.querySelector('.desk-stage')
     return { width: el?.clientWidth ?? innerWidth, height: el?.clientHeight ?? innerHeight }
+  // Settings and About are Desk's: a link that names them is kept without listing them here.
   }, { isKnown }), [desk])
-
-  // Settings is the app's, not a window's, so it answers at the top of the chain.
-  useCommand(Commands.settings, () => desk.open('settings'), { at: 'app' })
 
   const entries: DockEntry[] = [
     dockItem(item('rides')),
@@ -1186,7 +1297,8 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
     dockSeparator('sep-stacks'),
     dockStack({ id: 'garage', label: 'Garage', items: [item('bikes'), item('parts'), item('manual'), item('service', due ? { badge: due } : {})] }),
     dockStack({ id: 'plan', label: 'Plan', items: [item('routes'), item('weather'), item('calendar')] }),
-    dockStack({ id: 'system', label: 'System', items: [item('settings'), item('shortcuts'), item('about')] }),
+    // Desk's Settings and About, placed in the garage's own stack beside Shortcuts, so the dock stays short.
+    dockStack({ id: 'system', label: 'System', items: [item('shortcuts'), dockSettings(), dockAbout()] }),
     dockSeparator('sep-pins'),
     dockItem(item('card')),
     dockItem(item('playlist')),
@@ -1237,6 +1349,13 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
           icon: <Icon name={SURFACES[id].icon} />,
           onSelect: () => desk.open(id),
         })),
+      // Desk's two windows, found as the garage's are, and opened as the dock opens them.
+      ...[
+        { id: 'open:settings', title: 'Settings', subtitle: 'Appearance, units and reminders', icon: <Icon name="gear" />, onSelect: () => openSettings(desk) },
+        { id: 'open:about', title: 'About Garage', subtitle: 'The version, and what is running', icon: <Icon name="info" />, onSelect: () => openAbout(desk) },
+      ]
+        .filter(entry => hit(entry.title, entry.subtitle))
+        .map(entry => ({ ...entry, group: 'Open', kind: 'window' })),
       ...RIDES.filter(r => hit(r.name, r.bike)).map(r => ({
         id: `ride:${r.date}`,
         title: r.name,
@@ -1298,15 +1417,12 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
       case 'calendar': return <Calendar />
       case 'playlist': return <Playlist />
       case 'notes': return <Notes />
-      case 'settings': return <Settings />
       case 'shortcuts': return <Shortcuts />
-      case 'about': return <About />
     }
   }
 
   return (
-    <DeskShell desk={desk} look={appearance.look}>
-      <AppearanceContext.Provider value={{ appearance, change: changeAppearance }}>
+    <DeskShell desk={desk} app={app}>
       <div className="garage">
         <BrowserTitle />
         <GarageMenuBar desk={desk} steps={steps} widgets={widgets} touring={touring} onTour={() => { setOffering(false); setTouring(true) }} onSetupAgain={onSetupAgain} />
@@ -1332,7 +1448,7 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
             fallbackTarget="Chat"
             shortcut={null}
           />
-          <Dock entries={entries} label="Garage dock" side={appearance.side} />
+          <Dock entries={entries} label="Garage dock" side={side} />
           <SearchPalette
             open={searching}
             onOpenChange={setSearching}
@@ -1343,7 +1459,6 @@ function Garage({ desk, firstRun, onSetupAgain }: { readonly desk: Desk; readonl
           />
         </main>
       </div>
-      </AppearanceContext.Provider>
     </DeskShell>
   )
 }
@@ -1365,9 +1480,10 @@ function GarageMenuBar({
 }) {
   useDeskState() // re-render as windows change, so the status menu and badge stay current
   const look = useLook()
+  const app = useDeskApp()
   const titleOf = (id: string) => {
     const [kind, instance] = id.split('#')
-    const title = isKnown(id) ? SURFACES[kind as Id].title : id
+    const title = appWindowTitle(app, id) ?? (isKnown(id) ? SURFACES[kind as Id].title : id)
     return instance ? `${title} ${instance}` : title
   }
   const todo = steps.filter(s => s.state === 'todo')
@@ -1383,14 +1499,12 @@ function GarageMenuBar({
           Garage
         </span>
       ),
+      // Desk puts "About Garage" and "Settings…" at the top of this menu, the first with emphasis.
       items: [
-        menuAction('About Garage', () => desk.open('about')),
-        menuSeparator(),
         menuCommand('Search…', SearchCommand, { shortcut: 'mod+k' }),
         menuCommand('Type to the window in front…', InputCommands.open, { shortcut: 'mod+j' }),
         menuSeparator(),
         menuAction('Run setup again…', onSetupAgain),
-        menuCommand('Settings…', Commands.settings, { shortcut: 'mod+comma' }),
       ],
     },
     {
@@ -1430,7 +1544,6 @@ function GarageMenuBar({
       items: [
         menuAction('Take the tour', onTour, { disabled: touring }),
         menuAction('Keyboard shortcuts', () => desk.open('shortcuts')),
-        menuAction('About this sample', () => desk.open('about')),
       ],
     },
   ]
@@ -1491,6 +1604,8 @@ export function App() {
     <Garage
       desk={desk}
       firstRun={firstRun}
+      rider={progress.answers.rider}
+      weatherConnected={progress.answers.keyState === 'ok'}
       onSetupAgain={() => {
         setLinked(false)
         progress.reset()

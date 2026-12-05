@@ -1050,12 +1050,21 @@ A handful of settings sit on one page. Many take `layout: 'sidebar'`: a list of 
 section's `group`, beside the one chosen, in a bigger window. Sections may change while the app runs, such
 as a group that grows as plugins are installed. A section's `id` is its route, so
 `useOpenSettings()('plugins')` opens Settings on it, as the gear does, and the address says where Settings
-is. `openAbout(desk)` opens About as the dock does, for a link that names it. The one-page panel and About are
+is. `openAbout(desk)` opens About as the dock does, for a link that names it, and `openSettings(desk, route?)`
+opens Settings, for a caller outside React such as a search result; inside, `useOpenSettings()` does the same.
+Both do nothing that the gear would not: no Settings when the app has none to show. `syncWithLocation` keeps a
+link to `settings` or `about` once the app is declared, so its `isKnown` lists only the app's own windows. The one-page panel and About are
 as tall as their content, up to the panel's height.
 `badge` puts a count on the gear, as on any dock item.
 
 The gear goes just before About unless the app puts `dockSettings()` somewhere else among its system
-items. The app's own items keep their order.
+items, and About goes last unless it puts `dockAbout()` somewhere. Either may go in a stack too, a System
+stack beside the app's own Shortcuts, which keeps a long dock short; what the app placed, Desk does not add
+again. The app's own items keep their order.
+
+```tsx
+dockStack({ id: 'system', label: 'System', items: [shortcuts, dockSettings(), dockAbout()] })
+```
 
 An app whose Settings window is its own code keeps it: `settings: { open: route => … }` and the gear, the
 menu item and ⌘, call that instead, and Desk draws no window. `<SettingsContent />` draws the declared
@@ -1066,6 +1075,7 @@ sections inside a window of the app's, if it wants them.
 ```tsx
 settings: { appearance: true }                                          // light, dark or the system's
 settings: { appearance: { scheme: true, look: true, sounds: fx, theme: <Palette /> }, sections }
+settings: { appearance: { scheme: true, defaultScheme: 'dark' } }        // dark until someone chooses
 ```
 
 Desk owns the theme and the look, so it can offer them as a ready-made first section of Settings, and a
@@ -1078,8 +1088,9 @@ Both choices are remembered in this browser, under `desk.scheme` and `desk.look`
 `LOOK_KEY`, for an app moving a choice it kept under its own key). The scheme is `data-theme`
 on the root, which the stylesheet already reads, and the chosen look stands in for the one the app passes.
 `useColorScheme()` and `useLookChoice()` follow them, for an app that tells a native shell or themes
-something of its own. Put `COLOR_SCHEME_SCRIPT` in the page's `<head>` so a dark choice does not open light
-for a moment while the app loads. The keys and the script are in the core entry too, which has no React, for
+something of its own. While nothing is chosen, `defaultScheme` applies: the system's unless the app says, as an
+app made dark does. Put `COLOR_SCHEME_SCRIPT` in the page's `<head>` so a dark choice does not open light
+for a moment while the app loads, or `colorSchemeScript('dark')` for an app whose default is dark. The keys and the script are in the core entry too, which has no React, for
 a layout rendered on a server.
 
 An app that **receives** its theme from a host, such as one in an `AppFrame` given a `theme`, does not

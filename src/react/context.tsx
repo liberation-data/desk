@@ -10,11 +10,12 @@ import { applyTheme, applyThemeBasics } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import { deviceLook, resolveLook } from '../core/look.js'
 import { watchThemeChanges } from '../core/themeChange.js'
+import { deskDrawsWindows } from '../core/location.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
 import type { Look, LookChoice } from '../core/look.js'
-import { AppProvider, bindDeskShortcuts, hasSettings, openSettings, SettingsCommand } from './app.js'
-import { AppearanceSettings, hasRows, hostThemed, rowsOf, showColorScheme, shownRows, useColorScheme, useLookChoice, useThemeFromHost } from './appearance.js'
+import { AppProvider, bindDeskShortcuts, declareOn, desksWindow, hasSettings, openAppSettings, SettingsCommand } from './app.js'
+import { AppearanceSettings, hasRows, hostThemed, rowsOf, showColorScheme, shownRows, useChosenColorScheme, useDefaultColorScheme, useLookChoice, useThemeFromHost } from './appearance.js'
 import type { DeskApp, SettingsSection } from './app.js'
 import type { AppearanceRows } from './appearance.js'
 import { DragProvider } from './dragContext.js'
@@ -111,9 +112,10 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
   // host always does, so it offers no scheme, look or theme of its own.
   const fromHost = useThemeFromHost(declared?.themeFromHost ?? (bridge ? true : undefined))
   const rows = shownRows(rowsOf(declared?.settings?.appearance), fromHost)
-  const app = useMemo(() => withAppearance(declared, rows, appLook), [declared, rows.scheme, rows.look, rows.sounds, rows.theme, rows.soundsDescription, appLook])
+  const app = useMemo(() => withAppearance(declared, rows, appLook), [declared, rows.scheme, rows.defaultScheme, rows.look, rows.sounds, rows.theme, rows.soundsDescription, appLook])
   const chosenLook = useLookChoice()
-  const scheme = useColorScheme()
+  const defaultScheme = useDefaultColorScheme(Boolean(rows.scheme), rows.defaultScheme)
+  const scheme = useChosenColorScheme() ?? defaultScheme
   const look = (rows.look && chosenLook) || appLook
   // A hosted app wears the look of the theme it was sent, once there is one.
   const resolved = hosted.theme?.look ?? resolveLook(look)
@@ -136,10 +138,24 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
   // "Settings…" and ⌘, perform this; it answers at the top of the chain, so a window can still take it.
   const latestApp = useRef(app ?? null)
   latestApp.current = app ?? null
+  // Outside React, openSettings(desk) and syncWithLocation read the declaration from the desk. Said as the
+  // provider renders, so a link read in the app's first effect already knows Settings and About, and again
+  // in an effect, which a remount in development runs after the cleanup that forgot it.
+  const [declaration] = useState(() => ({ app: () => latestApp.current, draws: (id: WindowId) => desksWindow(latestApp.current, id) !== null }))
+  declareOn(value, declaration.app)
+  deskDrawsWindows(value, declaration.draws)
+  useLayoutEffect(() => {
+    const forgetApp = declareOn(value, declaration.app)
+    const forgetWindows = deskDrawsWindows(value, declaration.draws)
+    return () => {
+      forgetApp()
+      forgetWindows()
+    }
+  }, [value, declaration])
   const hasApp = app !== undefined
   useEffect(() => {
     if (!hasApp) return
-    const remove = addCommandHandler(document, SettingsCommand, (route?: unknown) => openSettings(value, latestApp.current, typeof route === 'string' ? route : undefined), {
+    const remove = addCommandHandler(document, SettingsCommand, (route?: unknown) => openAppSettings(value, latestApp.current, typeof route === 'string' ? route : undefined), {
       enabled: () => hasSettings(latestApp.current),
     })
     // ⌘, here, not only in the menu bar's keymap, so it works in an app that has none. Not when hosted:

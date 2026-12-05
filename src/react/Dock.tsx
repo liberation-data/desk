@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { WindowId } from '../core/types.js'
-import { ABOUT_WINDOW, openPanel, openSettings, placeAppDockItems, useDeskApp } from './app.js'
+import { ABOUT_WINDOW, openAppSettings, openPanel, placeAppDockItems, useDeskApp } from './app.js'
 import { statusOf, windowOf } from './dockStatus.js'
 import { useHosted } from './hosted.js'
 import { HostedDock, selectDockItem } from './hostDock.js'
@@ -70,8 +70,8 @@ export type DockEntry =
   | ({ readonly type: 'item' } & DockItem)
   | ({ readonly type: 'stack' } & DockStack)
   | { readonly type: 'separator'; readonly id: string }
-  /** Where the app wants its Settings item: see `dockSettings()`. */
-  | { readonly type: 'settings'; readonly id: string }
+  /** Where the app wants its Settings or About item: see `dockSettings()` and `dockAbout()`. */
+  | { readonly type: 'settings' | 'about'; readonly id: string }
 
 export const dockItem = (item: DockItem): DockEntry => ({ type: 'item', ...item })
 export const dockStack = (stack: DockStack): DockEntry => ({ type: 'stack', ...stack })
@@ -131,10 +131,12 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const app = useDeskApp()
   // Settings and About, where every Desk app has them, when the app has declared itself.
   const entries = placeAppDockItems(given, app, {
-    settings: () => openSettings(desk, app),
+    settings: () => openAppSettings(desk, app),
     about: () => openPanel(desk, ABOUT_WINDOW),
   })
   const [openStack, setOpenStack] = useState<string | null>(null)
+  // A stack that went while open, as one Settings left empty, comes back closed.
+  if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
   const firstFocusable = entries.find(e => e.type !== 'separator')?.id
   const { dropProps } = useDropTarget({
     accepts: pinAccepts(pins),

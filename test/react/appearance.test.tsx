@@ -4,8 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import { createFx } from '../../src/fx/index.js'
 import {
+  AppearanceSettings,
   colorScheme,
   COLOR_SCHEME_SCRIPT,
+  colorSchemeScript,
   Desktop,
   DeskProvider,
   Dock,
@@ -207,5 +209,64 @@ describe('when a host sets the theme', () => {
     mount({ ...BASE, settings: { appearance: true } })
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
     expect(dockNames()).toEqual(['Rides', 'About'])
+  })
+})
+
+describe('Appearance’s default scheme', () => {
+  const DARK: DeskApp = { ...BASE, settings: { appearance: { scheme: true, defaultScheme: 'dark' } } }
+
+  it('applies while nothing is chosen, and is shown as the choice', () => {
+    const { desk } = mount(DARK)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(colorScheme()).toBe('dark')
+    act(() => desk.open('settings'))
+    expect((within(settingsWindow()).getByRole('radio', { name: 'Dark' }) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('gives way to a choice, the system’s too, and choosing the default forgets the choice', () => {
+    const { desk } = mount(DARK)
+    act(() => desk.open('settings'))
+    fireEvent.click(within(settingsWindow()).getByRole('radio', { name: 'Follow the system' }))
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
+    expect(localStorage.getItem('desk.scheme')).toBe('system')
+    fireEvent.click(within(settingsWindow()).getByRole('radio', { name: 'Dark' }))
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+    expect(localStorage.getItem('desk.scheme')).toBeNull()
+  })
+
+  it('is shown as the choice in the app’s own Settings window, whose rows need not repeat it', () => {
+    render(
+      <DeskProvider app={{ ...BASE, settings: { open: () => {}, appearance: { scheme: true, defaultScheme: 'dark' } } }}>
+        <AppearanceSettings rows={{ scheme: true }} look="auto" />
+      </DeskProvider>,
+    )
+    const dark = screen.getByRole('radio', { name: 'Dark' }) as HTMLInputElement
+    expect(dark.checked).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: 'Light' }))
+    fireEvent.click(dark)
+    expect(dark.checked).toBe(true)
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
+  })
+
+  it('stands down when the desk goes: the system’s is the default again', () => {
+    mount(DARK)
+    expect(colorScheme()).toBe('dark')
+    cleanup()
+    expect(colorScheme()).toBe('system')
+  })
+
+  it('reaches the head script, which applies it before the app loads, and a remembered choice over it', () => {
+    const root = document.documentElement
+    new Function(colorSchemeScript('dark'))()
+    expect(root.getAttribute('data-theme')).toBe('dark')
+    localStorage.setItem('desk.scheme', 'system')
+    new Function(colorSchemeScript('dark'))()
+    expect(root.hasAttribute('data-theme')).toBe(false)
+    localStorage.setItem('desk.scheme', 'light')
+    new Function(colorSchemeScript('dark'))()
+    expect(root.getAttribute('data-theme')).toBe('light')
+    localStorage.clear()
+    new Function(COLOR_SCHEME_SCRIPT)()
+    expect(root.hasAttribute('data-theme')).toBe(false)
   })
 })

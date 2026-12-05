@@ -35,7 +35,7 @@ export type { Bus, DeskEvent, EventHandler, InputDescription, SubscribeOptions }
 export { bindShortcuts, formatShortcut, isApplePlatform, isInstalledApp, matchesShortcut, parseShortcut } from './shortcuts.js'
 export type { Keymap, Shortcut, ShortcutOptions } from './shortcuts.js'
 export { deviceLook, lookFor, resolveLook } from './look.js'
-export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, LOOK_KEY } from './scheme.js'
+export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, colorSchemeScript, LOOK_KEY } from './scheme.js'
 export type { ColorScheme } from './scheme.js'
 export { applyTheme, applyThemeBasics } from './theme.js'
 export { drawnTheme, THEME_CHANGE, watchThemeChanges } from './themeChange.js'

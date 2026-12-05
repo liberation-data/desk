@@ -210,12 +210,30 @@ export function openPanel(desk: Desk, id: WindowId, route?: string): void {
  */
 export const openAbout = (desk: Desk): void => openPanel(desk, ABOUT_WINDOW)
 
-/** Opens Settings, in the app's own window if it has one, on `route` if given. */
-export function openSettings(desk: Desk, app: DeskApp | null, route?: string): void {
+/** Opens Settings for this declaration, in the app's own window if it has one, on `route` if given. */
+export function openAppSettings(desk: Desk, app: DeskApp | null, route?: string): void {
   if (!hasSettings(app)) return
   if (app?.settings?.open) app.settings.open(route)
   else openPanel(desk, SETTINGS_WINDOW, route)
 }
+
+/* The declaration each desk's provider holds, as shown (Appearance in place, less what a host themes). */
+const declarations = new WeakMap<Desk, () => DeskApp | null>()
+
+/** The provider says what the app on this desk declared. Returns a function that forgets it. */
+export function declareOn(desk: Desk, app: () => DeskApp | null): () => void {
+  declarations.set(desk, app)
+  return () => {
+    if (declarations.get(desk) === app) declarations.delete(desk)
+  }
+}
+
+/**
+ * Opens Settings as the gear, the menu item and ⌘, do, on the section `route` names: Desk's panel, or the
+ * app's own window. For a caller outside React, such as a search result or a link handler; inside, use
+ * `useOpenSettings()`. Nothing when the app has no Settings to show, or no provider has declared it.
+ */
+export const openSettings = (desk: Desk, route?: string): void => openAppSettings(desk, declarations.get(desk)?.() ?? null, route)
 
 const glyph = (path: string) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -230,29 +248,67 @@ const INFO = glyph('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01')
 
 /**
  * Where the gear goes, when the app wants it somewhere other than just before About: put this among its own
- * system items. It is dropped when the app has no settings.
+ * system items, or among the items of a stack, a System stack. It is dropped when the app has no settings.
  */
-export const dockSettings = (): DockEntry => ({ type: 'settings', id: SETTINGS_WINDOW })
+export const dockSettings = (): AppDockMarker => ({ type: 'settings', id: SETTINGS_WINDOW, label: 'Settings', icon: GEAR })
+
+/**
+ * Where About goes, when the app wants it somewhere other than last in the system group: among its own items,
+ * or in a stack. Placed either way, the app's own place is the only one: Desk adds no loose About.
+ */
+export const dockAbout = (): AppDockMarker => ({ type: 'about', id: ABOUT_WINDOW, label: 'About', icon: INFO })
+
+/**
+ * The marker `dockSettings()` and `dockAbout()` give: a dock entry, and a stack item too, so either can stand
+ * in a stack's items. Desk puts the real item in its place.
+ */
+export type AppDockMarker = { readonly type: 'settings' | 'about'; readonly id: string } & DockItem
 
 /** The separator the system group starts after. An app that has none gets one before Settings and About. */
 export const SYSTEM_GROUP = 'system'
 
-type Placed = Exclude<DockEntry, { readonly type: 'settings' }>
+type Placed = Exclude<DockEntry, { readonly type: 'settings' | 'about' }>
+type Marker = AppDockMarker['type']
+
+/** Which marker an entry or stack item is, `dockSettings()` or `dockAbout()`, or null for any other. */
+export const markerOf = (entry: object): Marker | null => {
+  const type = (entry as { readonly type?: unknown }).type
+  return type === 'settings' || type === 'about' ? type : null
+}
 
 /**
- * The app's dock entries with Settings and About in place: About last in the system group (the entries after
- * the separator with id `system`, up to the next separator), Settings where `dockSettings()` stands or else
- * just before About. The app's own items keep their order. Without a declaration, only the marker goes.
+ * The app's dock entries with Settings and About in place. Where the app put `dockSettings()` or `dockAbout()`,
+ * among its entries or in a stack, each goes there. What it did not place goes at the end of the system group
+ * (the entries after the separator with id `system`, up to the next separator): Settings, then About. The
+ * app's own items keep their order. Without a declaration, only the markers go, and a stack they leave empty.
  */
 export function placeAppDockItems(entries: readonly DockEntry[], app: DeskApp | null, open: { settings: () => void; about: () => void }): Placed[] {
   const settings: DockItem | null = hasSettings(app)
     ? { id: SETTINGS_WINDOW, label: 'Settings', icon: GEAR, onSelect: open.settings, ...(app?.settings?.badge != null ? { badge: app.settings.badge } : {}) }
     : null
-  const marked = entries.some(e => e.type === 'settings')
-  const placed: Placed[] = entries.flatMap(e => (e.type !== 'settings' ? [e] : settings && app ? [{ type: 'item' as const, ...settings }] : []))
-  if (!app) return placed
-  const about: Placed = { type: 'item', id: ABOUT_WINDOW, label: 'About', icon: INFO, onSelect: open.about }
-  const ending = [...(settings && !marked ? [{ type: 'item' as const, ...settings }] : []), about]
+  const about: DockItem | null = app ? { id: ABOUT_WINDOW, label: 'About', icon: INFO, onSelect: open.about } : null
+  const marked = new Set<Marker>()
+  // A marker placed twice gives one item, where it first stands.
+  const replace = (marker: Marker): DockItem[] => {
+    const item = marked.has(marker) ? null : marker === 'settings' ? settings : about
+    marked.add(marker)
+    return item ? [item] : []
+  }
+  const placed: Placed[] = entries.flatMap((entry): Placed[] => {
+    const marker = markerOf(entry)
+    if (marker) return replace(marker).map(item => ({ type: 'item' as const, ...item }))
+    if (entry.type !== 'stack') return [entry as Placed]
+    if (!entry.items.some(markerOf)) return [entry]
+    const items = entry.items.flatMap(item => {
+      const inStack = markerOf(item)
+      return inStack ? replace(inStack) : [item]
+    })
+    return items.length ? [{ ...entry, items }] : []
+  })
+  const ending = [...(settings && !marked.has('settings') ? [settings] : []), ...(about && !marked.has('about') ? [about] : [])].map(
+    item => ({ type: 'item' as const, ...item }),
+  )
+  if (!ending.length) return placed
   const start = placed.findIndex(e => e.type === 'separator' && e.id === SYSTEM_GROUP)
   if (start < 0) return [...placed, ...(placed.length ? [{ type: 'separator' as const, id: SYSTEM_GROUP }] : []), ...ending]
   const next = placed.findIndex((e, i) => i > start && e.type === 'separator')
