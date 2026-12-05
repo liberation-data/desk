@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk, focusedId } from '../../src/core/index.js'
+import { createDesk, focusedId, THEME_CHANGE } from '../../src/core/index.js'
 import { createFx } from '../../src/fx/index.js'
 import {
   AppearanceSettings,
@@ -17,6 +18,7 @@ import {
   useCommand,
   setColorScheme,
   setLookChoice,
+  setTextScale,
 } from '../../src/react/index.js'
 import type { DeskApp, Menu } from '../../src/react/index.js'
 
@@ -367,6 +369,45 @@ describe('Text size, further', () => {
     fireEvent.keyDown(document.body, { key: '=', metaKey: true })
     expect(scale()).toBe('1.1')
     fireEvent.keyDown(document.body, { key: '=', metaKey: true, ctrlKey: true })
+    expect(scale()).toBe('1.1')
+  })
+
+  it('goes as a host takes over and comes back as it lets go, one desk-themechange each, StrictMode too', () => {
+    localStorage.setItem('desk.textScale', '1.25')
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const view = (app: DeskApp) => <StrictMode><DeskProvider desk={desk} app={app} host={null}>{null}</DeskProvider></StrictMode>
+    const { rerender, unmount } = render(view(BASE))
+    expect(scale()).toBe('1.25')
+    const events: unknown[] = []
+    const record = () => void events.push(1)
+    document.addEventListener(THEME_CHANGE, record)
+    rerender(view({ ...BASE, themeFromHost: true }))
+    expect(scale()).toBe('')
+    rerender(view({ ...BASE, themeFromHost: false }))
+    expect(scale()).toBe('1.25')
+    act(() => setTextScale(1.5))
+    expect(scale()).toBe('1.5')
+    unmount()
+    expect(scale()).toBe('')
+    document.removeEventListener(THEME_CHANGE, record)
+    expect(events).toHaveLength(4)
+  })
+
+  it('leaves the host’s size on the page as the host takes over', () => {
+    localStorage.setItem('desk.textScale', '1.5')
+    const handlers: ((theme: unknown) => void)[] = []
+    const bridge = { theme: null as unknown, onTheme: (handler: (theme: unknown) => void) => void handlers.push(handler) }
+    ;(window as { desk?: unknown }).desk = bridge
+    mount(BASE)
+    expect(scale()).toBe('1.5')
+    // As the real bridge does: the host's basics on the root first, then the handlers.
+    act(() => {
+      bridge.theme = { mode: 'dark', tokens: { '--desk-text-scale': '1.1' } }
+      document.documentElement.style.setProperty('--desk-text-scale', '1.1')
+      handlers.forEach(handler => handler(bridge.theme))
+    })
+    expect(scale()).toBe('1.1')
+    cleanup()
     expect(scale()).toBe('1.1')
   })
 })
