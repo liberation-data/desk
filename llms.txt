@@ -415,11 +415,11 @@ would. `items` as a function is re-read on every open.
 
 ```tsx
 <DeskShell app={DeskApp}>   // or DeskProvider app={…}; read on every render, so it may change
-interface DeskApp { name; icon?; wordmark?: ReactNode; version?; description?; links?: { label, url, group? }[]; legal?;   // wordmark: a wide mark beside the icon; group: links under their heading, ungrouped first
+interface DeskApp { name; icon?; wordmark?: ReactNode; version?; description?; links?: { label, url, group? }[]; legal?;   // wordmark: a wide mark under the icon; group: links under their heading, ungrouped first
                     note?: ReactNode;                      // a line under the links, not copied
                     facts?: () => AboutSection[] | null;   // a HOOK, called inside the About panel; null = still reading, [] = nothing, no Copy
                     settings?: AppSettings }               // leave out: no gear, no "Settings…", no ⌘,
-interface AboutSection { title?; pending?: boolean; facts: { name; value: string; copyValue?: string; note?: ReactNode; link?: { label, url }; copy?: false }[] }  // copy:false = shown, not copied; note and link never copied; copyValue copied in place of value; pending = "Checking…", left out of Copy
+interface AboutSection { title?; pending?: boolean; facts: { name; value: string; copyValue?: string; note?: ReactNode; link?: { label, url }; copy?: false }[] }  // copy:false = shown, not copied; note and link never copied; copyValue copied in place of value; pending = "Checking", left out of Copy
 interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode;
                         open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
 interface SettingsSection { id; title; group?; icon?; badge?; content: ReactNode }   // id = the route of `settings`

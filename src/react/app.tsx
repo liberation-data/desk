@@ -53,7 +53,7 @@ export interface AboutSection {
   readonly title?: string
   readonly facts: readonly AboutFact[]
   /**
-   * Still being worked out: the section shows "Checking…" under its title, while the others are shown,
+   * Still being worked out: the section shows "Checking" under its title, while the others are shown,
    * and Copy leaves it out until it is ready.
    */
   readonly pending?: boolean

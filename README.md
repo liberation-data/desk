@@ -1046,7 +1046,7 @@ when there is nothing to report. With facts, About has **Copy**, which copies th
 fact as text. A fact with `copy: false` is shown and not copied: a path with someone's name in it, an
 account. Never put a key or a password in a fact. A fact's `copyValue` is copied in place of the `value`
 shown: a short commit shown, the full one copied. A section still being worked out sets `pending: true`: it
-shows "Checking…" under its title while the others are shown, and Copy leaves it out until it is ready. A fact's `note` says what someone might want to know of it,
+shows "Checking" under its title while the others are shown, and Copy leaves it out until it is ready. A fact's `note` says what someone might want to know of it,
 and its `link` (`{ label, url }`, as the app's links are) where to read more; neither is copied. The names of
 every section line up in one column. `note` on the declaration is a short line under the links, also not
 copied, for what this build cannot say: that the desktop app reports what is running, and this is a browser.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { openAppSettings, useDeskApp } from './app.js'
-import type { AboutSection, AppLink, DeskApp, SettingsSection } from './app.js'
+import type { AboutSection, DeskApp, SettingsSection } from './app.js'
 import { useOptionalDesk, useWindowRoute } from './context.js'
 import { Button } from './controls.js'
 import { useCopy } from './copy.js'
@@ -86,10 +86,10 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
           {app.version && <p className="desk-about-version desk-text-muted">Version {app.version}</p>}
           {app.description != null && <p className="desk-about-description">{app.description}</p>}
         </div>
-        {linkGroups(app.links ?? []).map(({ group, links }) => (
-          <nav key={group ?? ''} className="desk-about-links" aria-label={group ?? 'Links'}>
+        {byGroup(app.links ?? [], link => link.group).map(({ group, items }) => (
+          <nav key={group} className="desk-about-links" aria-label={group || 'Links'}>
             {group && <h3 className="desk-about-links-heading desk-text-small desk-text-muted">{group}</h3>}
-            {links.map(link => (
+            {items.map(link => (
               <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
             ))}
           </nav>
@@ -110,24 +110,25 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
   )
 }
 
-/** Links by their group, in the order each group first appears; those with none first, unheaded. */
-export function linkGroups(links: readonly AppLink[]): { group?: string; links: AppLink[] }[] {
-  const groups: { group?: string; links: AppLink[] }[] = []
-  for (const link of links) {
-    let found = groups.find(g => g.group === link.group)
+/** Items by their group, in the order each group first appears; those with none (or '') first, as group ''. */
+function byGroup<T>(items: readonly T[], groupOf: (item: T) => string | undefined): { group: string; items: T[] }[] {
+  const groups: { group: string; items: T[] }[] = []
+  for (const item of items) {
+    const group = groupOf(item) ?? ''
+    let found = groups.find(g => g.group === group)
     if (!found) {
-      found = { ...(link.group === undefined ? {} : { group: link.group }), links: [] }
-      if (link.group === undefined) groups.unshift(found)
-      else groups.push(found)
+      found = { group, items: [] }
+      if (group) groups.push(found)
+      else groups.unshift(found)
     }
-    found.links.push(link)
+    found.items.push(item)
   }
   return groups
 }
 
 function AboutFacts({ section }: { readonly section: AboutSection }) {
   const list = section.pending ? (
-    <Loading label="Checking…" />
+    <Loading label="Checking" size="small" />
   ) : (
     <dl className="desk-about-facts">
       {section.facts.map(({ name, value, note, link }) => (
@@ -152,20 +153,9 @@ function AboutFacts({ section }: { readonly section: AboutSection }) {
 
 /** The sidebar's groups, in the order each first appears; sections with no group come first, unheaded. */
 export function settingsGroups(sections: readonly SettingsSection[]): SidebarSection[] {
-  const groups: { id: string; label?: string; items: SettingsSection[] }[] = []
-  for (const section of sections) {
-    const id = section.group ?? ''
-    let group = groups.find(g => g.id === id)
-    if (!group) {
-      group = { id, ...(section.group ? { label: section.group } : {}), items: [] }
-      if (id) groups.push(group)
-      else groups.unshift(group)
-    }
-    group.items.push(section)
-  }
-  return groups.map(({ id, label, items }) => ({
-    id: id || 'settings',
-    ...(label ? { label } : {}),
+  return byGroup(sections, section => section.group).map(({ group, items }) => ({
+    id: group || 'settings',
+    ...(group ? { label: group } : {}),
     items: items.map(s => ({ id: s.id, label: s.title, ...(s.icon != null ? { icon: s.icon } : {}), ...(s.badge != null ? { badge: s.badge } : {}) })),
   }))
 }
