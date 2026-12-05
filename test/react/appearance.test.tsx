@@ -13,6 +13,8 @@ import {
   Dock,
   dockItem,
   MenuBar,
+  menuCommand,
+  useCommand,
   setColorScheme,
   setLookChoice,
 } from '../../src/react/index.js'
@@ -330,5 +332,41 @@ describe('Text size', () => {
     expect(scale()).toBe('')
     act(() => desk.open('settings'))
     expect(within(settingsWindow()).queryByRole('slider', { name: 'Text size' })).toBeNull()
+  })
+})
+
+describe('Text size, further', () => {
+  const scale = () => document.documentElement.style.getPropertyValue('--desk-text-scale')
+  afterEach(() => document.documentElement.style.removeProperty('--desk-text-scale'))
+
+  it('leaves an app’s own ⌘= ⌘- ⌘0 menu shortcuts to the app', () => {
+    const zoomed: string[] = []
+    function Canvas() {
+      useCommand('canvas.zoomIn', () => void zoomed.push('in'))
+      return null
+    }
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    render(
+      <DeskProvider desk={desk} app={{ ...BASE, settings: { appearance: true } }}>
+        <MenuBar menus={[{ id: 'view', label: 'View', items: [menuCommand('Zoom In', 'canvas.zoomIn', { shortcut: 'mod+=' })] }]} />
+        <Canvas />
+      </DeskProvider>,
+    )
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })
+    expect(zoomed).toEqual(['in'])
+    expect(scale()).toBe('')
+    fireEvent.keyDown(document.body, { key: '-', ctrlKey: true })
+    expect(scale()).toBe('0.9')
+  })
+
+  it('takes ⌘ on an Apple device, and leaves Ctrl there alone', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    mount({ ...BASE, settings: { appearance: true } })
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })
+    expect(scale()).toBe('')
+    fireEvent.keyDown(document.body, { key: '=', metaKey: true })
+    expect(scale()).toBe('1.1')
+    fireEvent.keyDown(document.body, { key: '=', metaKey: true, ctrlKey: true })
+    expect(scale()).toBe('1.1')
   })
 })

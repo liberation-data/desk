@@ -527,8 +527,8 @@
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  width: 20px;
-  height: 20px;
+  width: calc(20px * var(--desk-text-scale));
+  height: calc(20px * var(--desk-text-scale));
   border-radius: 50%;
   font-size: var(--desk-text-small);
   border: 1.5px dashed var(--desk-rule);

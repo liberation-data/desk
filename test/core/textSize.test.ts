@@ -12,7 +12,7 @@ import {
   textScaleOf,
   textSizeKey,
 } from '../../src/core/index.js'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 const root = document.documentElement
 const shown = () => root.style.getPropertyValue('--desk-text-scale')
@@ -30,6 +30,14 @@ describe('the type scale', () => {
     expect(sizes.length).toBe(7)
     for (const [, , value] of sizes) expect(value).toMatch(/^calc\(\d+px \* var\(--desk-text-scale\)\)$/)
     expect(tokens).toContain('--desk-text-body: calc(14px * var(--desk-text-scale));')
+  })
+
+  it('scales every fixed height of a rule that sets a text size, so text is not cropped at 150%', () => {
+    for (const file of readdirSync('src/css', { recursive: true }).filter(name => name.endsWith('.css'))) {
+      for (const [rule] of readFileSync(`src/css/${file}`, 'utf8').matchAll(/[^{}]*\{[^}]*\}/g)) {
+        if (/font-size:\s*var\(--desk-text-/.test(rule)) expect(rule, `${file}: ${rule}`).not.toMatch(/(^|[\s;{])(height|line-height):\s*\d+px/)
+      }
+    }
   })
 })
 
@@ -78,6 +86,15 @@ describe('the chosen text size', () => {
     localStorage.setItem(TEXT_SCALE_KEY, '9; color: red')
     new Function(colorSchemeScript())()
     expect(shown()).toBe('')
+  })
+
+  it('puts each step on from the head script, and 1 as nothing', () => {
+    for (const step of TEXT_SCALES) {
+      root.removeAttribute('style')
+      localStorage.setItem(TEXT_SCALE_KEY, String(step))
+      new Function(colorSchemeScript())()
+      expect(shown()).toBe(step === 1 ? '' : String(step))
+    }
   })
 })
 

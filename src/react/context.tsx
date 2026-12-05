@@ -136,8 +136,9 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
       if (!hostThemed()) showColorScheme('system')
     }
   }, [rows.scheme, scheme])
-  // The text size the person chose, unless a host's theme sets it (applyThemeBasics). ⌘= ⌘- ⌘0 (Ctrl elsewhere)
-  // step it and reset it, as a browser's zoom does, in place of that zoom.
+  // The text size the person chose, unless a host's theme sets it (applyThemeBasics).
+  // ⌘= ⌘- ⌘0 (Ctrl elsewhere) step it and reset it, as a browser's zoom does, in place of that zoom; on the
+  // window, after the app's own shortcuts there, so a menu's ⌘= stays the app's.
   const chosenScale = useTextScale()
   useLayoutEffect(() => {
     if (fromHost) return
@@ -155,8 +156,8 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
       event.preventDefault()
       setTextScale(step === 0 ? 1 : steppedTextScale(textScale(), step))
     }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
   }, [fromHost])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
