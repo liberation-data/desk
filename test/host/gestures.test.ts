@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DESK_PROTOCOL, isAppToHost } from '../../src/core/index.js'
 import type { AppGesture } from '../../src/core/index.js'
 import { createBroadcastRouter } from '../../src/host/index.js'
+import { seeded } from '../seeded.js'
 
 /** A clock a test moves by hand: `later` runs when `advance` passes its time. */
 function fakeClock() {
@@ -212,6 +213,21 @@ describe('routing gestures', () => {
     expect(phases()).toEqual(['begin:0', 'move:9'])
   })
 
+  it('keeps its gesture bucket out of the topics an app may have at once', () => {
+    const heard: string[] = []
+    const router = createBroadcastRouter({
+      deliver: (_, message) => void (message.kind === 'broadcast' && heard.push(message.topic)),
+      gesture: () => {},
+      limits: { maxTopics: 1 },
+    })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true, publishes: ['note.*'] })
+    router.receive('notes', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'notes', topic: '*' })
+    router.receive('notes', swipe('begin', 0))
+    router.receive('notes', swipe('end', 0, 0))
+    expect(router.receive('notes', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'note.added', payload: 1 })).toBeNull()
+    expect(heard).toEqual(['note.added'])
+  })
+
   it('follows fingers frame by frame at the default rate', () => {
     const { router, clock, phases } = setup()
     router.receive('notes', swipe('begin', 0))
@@ -224,12 +240,10 @@ describe('routing gestures', () => {
 })
 
 describe('routing gestures, driven at random', () => {
-  // A small seeded generator, so a failure names its sequence and replays it.
-  const generator = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
   const ids = ['notes', 'garage', 'mail']
 
   function drive(seed: number, steps: number) {
-    const random = generator(seed)
+    const random = seeded(seed)
     const pick = (n: number) => Math.floor(random() * n)
     const clock = fakeClock()
     let live = 0

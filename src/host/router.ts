@@ -195,7 +195,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     if (!bucket) {
       // A new topic starts with a full burst, so a flood across topics is bounded by how many a
       // publisher may have at once. A full, idle bucket says nothing a new one would not: it can go.
-      if (own.size >= (limits.maxTopics ?? 64)) {
+      // The gesture bucket is not a topic: it neither counts nor makes room.
+      if (own.size - Number(own.has(GESTURES)) >= (limits.maxTopics ?? 64)) {
         const idle = [...own].find(([t, b]) => !b.held && (refill(b), b.tokens >= b.rate.burst) && t)
         if (!idle) return count(app.id), 'rate limited'
         own.delete(idle[0])

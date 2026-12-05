@@ -5,6 +5,7 @@ import { createDesk, watchSwipes } from '../../src/core/index.js'
 import type { AppGesture } from '../../src/core/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
 import { DeskProvider, Desktop } from '../../src/react/index.js'
+import { seeded } from '../seeded.js'
 
 afterEach(cleanup)
 
@@ -184,12 +185,10 @@ describe('a hosted desktop', () => {
 })
 
 describe('watchSwipes, driven at random', () => {
-  // A small seeded generator, so a failure names its sequence and replays it.
-  const generator = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
   const END_MS = 120
 
   function drive(seed: number, steps: number) {
-    const random = generator(seed)
+    const random = seeded(seed)
     const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)]!
     const root = document.createElement('div')
     const background = document.createElement('div')

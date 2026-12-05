@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppGesture } from '../../src/core/index.js'
 import { COMMIT_DISTANCE, createSwipeController, FADE_MS, SLIDE_MS, swipeDecision, swipeProgress } from '../../src/shell/index.js'
 import type { FrameClock, SlideFrame } from '../../src/shell/index.js'
+import { seeded } from '../seeded.js'
 
 function manualClock() {
   let now = 0
@@ -265,11 +266,8 @@ describe('the controller', () => {
 })
 
 describe('the controller, driven at random', () => {
-  // A small seeded generator, so a failure names its sequence and replays it.
-  const generator = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
-
   async function drive(seed: number, steps: number) {
-    const random = generator(seed)
+    const random = seeded(seed)
     const pick = (n: number) => Math.floor(random() * n)
     const count = 1 + pick(5)
     const width = 1000
