@@ -19,16 +19,17 @@ export function stripJs(code, filename = 'module.js') {
 }
 
 const STRING = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/.source
-/** An unquoted url(), which CSS reads as one token: a `/*` inside it (`url(icons/*.svg)`) opens no comment. */
+/** An unquoted url(), in any case, which CSS reads as one token: `/*` inside it (`url(icons/*.svg)`) opens no comment. */
 const UNQUOTED_URL = /url\([^"')]*\)/.source
 
 /**
- * CSS without its comments, and with each run of whitespace outside strings as one space, so taking a
- * comment out leaves no trace either. Strings and unquoted url()s are left alone.
+ * CSS without its comments (one left open runs to the end, as in CSS), and with each run of whitespace
+ * outside strings as one space, so taking a comment out leaves no trace either. Strings and unquoted
+ * url()s are left alone.
  */
 export const stripCss = css =>
   css
-    .replace(new RegExp(`(${STRING}|${UNQUOTED_URL})|\\/\\*[\\s\\S]*?\\*\\/`, 'g'), (match, string) => string ?? ' ')
+    .replace(new RegExp(`(${STRING}|${UNQUOTED_URL})|\\/\\*[\\s\\S]*?(?:\\*\\/|$)`, 'gi'), (match, string) => string ?? ' ')
     .replace(new RegExp(`(${STRING})|\\s+`, 'g'), (match, string) => string ?? ' ')
     .trim()
 

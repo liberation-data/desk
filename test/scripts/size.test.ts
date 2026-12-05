@@ -43,6 +43,20 @@ describe('measured size', () => {
     expect(stripCss(`${css} /* gone */`)).toBe(css.replace('\n', ' '))
   })
 
+  it('reads url() in any case, as CSS does', () => {
+    const css = 'a { background: URL(icons/*.svg) }\n.desk-b { color: red }'
+    expect(stripCss(`${css} /* gone */`)).toBe(css.replace('\n', ' '))
+  })
+
+  it('takes an unterminated comment to the end of the file, as CSS does', () => {
+    expect(stripCss('a { color: red }\n/* never closed')).toBe('a { color: red }')
+  })
+
+  it('leaves a string with an escaped quote, and the whitespace inside it, alone', () => {
+    const css = 'a { content: "a\\"/*  b" }\n:root { --desk-x: "a  b" }'
+    expect(stripCss(`${css} /* gone */`)).toBe(css.replace('\n', ' '))
+  })
+
   it('names the file when its JavaScript does not parse, rather than measuring nothing', () => {
     expect(() => measure([{ name: 'dist/react/broken.js', code: 'const = ;' }])).toThrow(/dist\/react\/broken\.js/)
   })
