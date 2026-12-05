@@ -842,6 +842,10 @@ own their shortcuts, as in AppKit — a command item's `shortcut` is shown and b
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
 to an item, Enter chooses, Escape closes.
 
+Short of room, as on a phone, `trailing` gives way first: it shrinks to an ellipsis on one line, and the menus
+and status menus keep their width. Under 480px the bar also takes less padding and no gap, and its titles less
+padding.
+
 In a native shell, give the bar a `host` and its menus go in the system's menu bar instead. The bar draws
 nothing: it publishes its menus and status menus to the host as plain data (`HostMenu[]`, each item under an
 id), again whenever they change or focus moves, runs the item whose id the host sends back, and publishes an

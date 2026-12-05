@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -258,5 +259,30 @@ describe('MenuBar', () => {
   it('renders leading and trailing content', () => {
     mount()
     expect(within(screen.getByRole('menubar')).getByText('Sun 14 Sep')).toBeTruthy()
+  })
+})
+
+// Short of room, the trailing text gives way and the menus keep their width; on a phone's width the bar and its
+// titles draw closer. jsdom lays nothing out, so the stylesheet is read.
+describe('the menu bar on a narrow screen', () => {
+  const css = readFileSync('src/css/menus.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const looks = readFileSync('src/css/looks.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = (text: string, selector: string) =>
+    [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, list]) => list!.split(',').map(s => s.trim()).includes(selector)).map(([, , body]) => body!)
+
+  it('lets the trailing text shrink to an ellipsis on one line, and not the menus', () => {
+    expect(rules(css, '.desk-menubar-trailing').join('')).toMatch(/min-width: 0;[\s\S]*overflow: hidden;[\s\S]*white-space: nowrap;/)
+    expect(rules(css, '.desk-menubar-trailing > *').join('')).toMatch(/text-overflow: ellipsis;/)
+    expect(rules(css, '.desk-menubar-slot').join('')).toMatch(/flex: none;/)
+  })
+
+  it('closes up the bar under 480px, after its own rules, and no look puts the padding back', () => {
+    const narrow = css.indexOf('@media (max-width: 480px)')
+    expect(narrow).toBeGreaterThan(css.indexOf('.desk-menubar {'))
+    expect(narrow).toBeGreaterThan(css.indexOf('.desk-menubar-title {'))
+    expect(css.slice(narrow)).toMatch(/\.desk-menubar \{\s*padding: 0 4px;\s*gap: 0;[\s\S]*\.desk-menubar-title \{\s*padding: 0 6px;/)
+    for (const selector of ['.desk-menubar', '.desk-menubar-title'])
+      for (const body of rules(looks, `[data-look="gnome"] ${selector}`).concat(rules(looks, `[data-look="windows"] ${selector}`)))
+        expect(body).not.toMatch(/(^|[\s;])(padding|gap):/)
   })
 })
