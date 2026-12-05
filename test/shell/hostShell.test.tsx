@@ -158,6 +158,16 @@ describe('the switching keys on the shell’s page', () => {
     expect(onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
   })
 
+  it('leave the switcher’s focus alone: a switching key is not an arrow to rove with', () => {
+    const { onSwitch } = mount({ keys: switchKeys('linux'), current: 'mail' })
+    const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')
+    buttons[2]!.focus()
+    // At the end there is no next workspace, so focus must not wrap round to the first.
+    fireEvent.keyDown(buttons[2]!, { key: 'ArrowRight', metaKey: true, altKey: true })
+    expect(onSwitch).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(buttons[2])
+  })
+
   it('take none with keys: null', () => {
     const { onSwitch } = mount({ keys: null })
     fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, altKey: true })

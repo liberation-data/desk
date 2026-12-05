@@ -163,7 +163,11 @@ function Switcher({ workspaces, current, onChoose }: { readonly workspaces: read
     toolbar.current?.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.tabIndex = b.dataset.workspace === stop ? 0 : -1))
   }, [stop, workspaces])
   return (
-    <div ref={toolbar} role="toolbar" aria-label="Workspaces" className="desk-shell-switcher" onKeyDown={event => roveFocus(event, { next: ['ArrowRight'], previous: ['ArrowLeft'] })}>
+    <div ref={toolbar} role="toolbar" aria-label="Workspaces" className="desk-shell-switcher" onKeyDown={event => {
+        // A held modifier makes the arrow a switching key, which the page's listener handles: don't rove too.
+        if (!event.ctrlKey && !event.altKey && !event.metaKey) roveFocus(event, { next: ['ArrowRight'], previous: ['ArrowLeft'] })
+      }}
+    >
       {workspaces.map(w => (
         <button
           key={w.id}
