@@ -68,6 +68,21 @@ describe('the shell’s dock', () => {
     expect(onCommand).toHaveBeenCalledWith('garage', 'dock', 'g1')
   })
 
+  it('shows a stack minimized only while every running item in it is: closed ones don’t count', () => {
+    const item = (id: string, running: boolean, minimized: boolean) =>
+      ({ type: 'item', id, label: id, running, focused: false, minimized }) as const
+    const stack = (...items: ReturnType<typeof item>[]) => ({ garage: chrome([{ type: 'stack', id: 'tools', label: 'Tools', items }]) })
+    const { rerender } = mount({ current: 'garage', chrome: stack(item('lift', true, true), item('jack', false, false)) })
+    const tools = screen.getByRole('button', { name: 'Tools' })
+    expect(tools.dataset.minimized).toBe('true')
+    rerender({ current: 'garage', chrome: stack(item('lift', true, true), item('crane', true, false)) })
+    expect(tools.dataset.minimized).toBeUndefined()
+    expect(tools.dataset.running).toBe('true')
+    rerender({ current: 'garage', chrome: stack(item('jack', false, false)) })
+    expect(tools.dataset.running).toBeUndefined()
+    expect(tools.dataset.minimized).toBeUndefined()
+  })
+
   it('draws every field the app sent: image, dot badge, disabled, and a stack item’s description', () => {
     const { onCommand } = mount({
       chrome: {
