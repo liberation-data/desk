@@ -118,7 +118,8 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
     [renderWindow, ownsAbout, ownsSettings],
   )
 
-  // Hosted: a two-finger swipe on the background moves between the host's apps, so it goes to the host.
+  // Hosted: a two-finger swipe on the background moves between the host's apps, and a pinch opens its
+  // overview, so both go to the host.
   const host = useHost()
   useEffect(() => (host && stage.current ? watchSwipes(stage.current, gesture => host.gesture(gesture)) : undefined), [host])
 

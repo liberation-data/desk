@@ -1,5 +1,5 @@
 import { topicMatches } from '../core/events.js'
-import { DESK_PROTOCOL, isAppToHost, THEME_TOPIC } from '../core/hosted.js'
+import { cancelOf, DESK_PROTOCOL, isAppToHost, THEME_TOPIC } from '../core/hosted.js'
 import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostToApp, Publisher } from '../core/hosted.js'
 import { checkChrome } from './checkChrome.js'
 import { checkTheme } from './checkTheme.js'
@@ -43,15 +43,16 @@ export interface BroadcastRouterOptions {
    */
   readonly check?: (topic: string, payload: unknown, from: HostedApp) => unknown
   /**
-   * A swipe on an app's desktop background: the host's shell moves between apps with it. Only from the
-   * app in front (`front`); moves come no faster than the `gesture` rate, the latest held over it,
-   * and a begin, end or cancel always goes, after any move held before it. A swipe under way whose app
-   * leaves the front, is unregistered or connects again, or that another begin overtakes (its own app's
-   * too), gets a cancel here, and a move of it still held is dropped. A move, end or cancel with no swipe
-   * of its app under way is not passed on.
+   * A swipe or pinch on an app's desktop background: the host's shell moves between apps, or opens the
+   * overview, with it. Only from the app in front (`front`); moves come no faster than the `gesture` rate,
+   * the latest held over it, and a begin, end or cancel always goes, after any move held before it. A
+   * gesture under way whose app leaves the front, is unregistered or connects again, or that another
+   * begin overtakes (its own app's too), gets a cancel here at its last distance or scale, and a move of
+   * it still held is dropped. A move, end or cancel with no gesture of its app and type under way is not
+   * passed on.
    */
   readonly gesture?: (appId: string, gesture: AppGesture) => void
-  /** The app in front, whose swipes count. Without it, a gesture from any app does. */
+  /** The app in front, whose swipes and pinches count. Without it, a gesture from any app does. */
   readonly front?: () => string | null
   /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped. */
   readonly maxPayload?: number
@@ -276,19 +277,19 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   /** Apps that have said hello, told their role again when it changes. */
   const greeted = new Set<string>()
   const tellRole = (app: HostedApp) => options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary) })
-  /** The app whose swipe is under way, and how far it had got, to cancel it should the app leave the front or go. */
-  let swiping: { appId: string; delta: number } | null = null
-  const endSwipe = (appId: string) => {
-    if (swiping?.appId !== appId) return
-    const delta = swiping.delta
-    swiping = null
-    options.gesture?.(appId, { type: 'swipe', phase: 'cancel', delta })
+  /** The app whose swipe or pinch is under way, and where it had got to, to cancel it should the app leave the front or go. */
+  let open: { appId: string; last: AppGesture } | null = null
+  const endGesture = (appId: string) => {
+    if (open?.appId !== appId) return
+    const last = open.last
+    open = null
+    options.gesture?.(appId, cancelOf(last))
   }
-  /** Puts back an app's swipe under way, and drops any move of it held over the rate, unsent. */
-  const dropSwipe = (appId: string) => {
+  /** Puts back an app's swipe or pinch under way, and drops any move of it held over the rate, unsent. */
+  const dropGesture = (appId: string) => {
     const b = buckets.get(appId)?.get(GESTURES)
     if (b?.held) b.held.cancel(), delete b.held
-    endSwipe(appId)
+    endGesture(appId)
   }
   /**
    * A gesture from the app in front. A move over the rate is held, replacing one held before; a
@@ -297,12 +298,13 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
    */
   const gesture = (app: HostedApp, g: AppGesture): Refusal => {
     const front = options.front?.()
-    if (options.front && front !== app.id) return dropSwipe(app.id), 'not in front'
-    // A move, end or cancel of a swipe the host never heard begin, or already put back: nothing to go on with.
-    if (g.phase !== 'begin' && swiping?.appId !== app.id) return null
-    // A swipe still open as another begins (another app's, its app gone from the front without a word,
+    if (options.front && front !== app.id) return dropGesture(app.id), 'not in front'
+    // A move, end or cancel of a gesture the host never heard begin, or already put back, or of another
+    // type than the one open: nothing to go on with.
+    if (g.phase !== 'begin' && (open?.appId !== app.id || open.last.type !== g.type)) return null
+    // A gesture still open as another begins (another app's, its app gone from the front without a word,
     // or this app's, never finished): put back first, with any move of it held.
-    if (g.phase === 'begin' && swiping) dropSwipe(swiping.appId)
+    if (g.phase === 'begin' && open) dropGesture(open.appId)
     const own = buckets.get(app.id) ?? new Map<string, Bucket>()
     buckets.set(app.id, own)
     let b = own.get(GESTURES)
@@ -312,7 +314,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     }
     refill(b)
     const out = (next: AppGesture) => {
-      if (next.phase === 'begin' || swiping?.appId === app.id) swiping = next.phase === 'begin' || next.phase === 'move' ? { appId: app.id, delta: next.delta } : null
+      if (next.phase === 'begin' || open?.appId === app.id) open = next.phase === 'begin' || next.phase === 'move' ? { appId: app.id, last: next } : null
       options.gesture?.(app.id, next)
     }
     if (g.phase !== 'move') {
@@ -328,8 +330,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       const held = bucket.held
       if (!held) return
       delete bucket.held
-      // Its app has left the front meanwhile: the move is not sent, and its swipe is put back.
-      if (options.front && options.front() !== app.id) return endSwipe(app.id)
+      // Its app has left the front meanwhile: the move is not sent, and its gesture is put back.
+      if (options.front && options.front() !== app.id) return endGesture(app.id)
       refill(bucket)
       bucket.tokens = Math.max(0, bucket.tokens - 1)
       out(held.payload as AppGesture)
@@ -360,9 +362,9 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     unregister(appId) {
       greeted.delete(appId)
       if (apps.delete(appId)) options.chrome?.(appId, null, [])
-      // What it had held goes with it, unsent; a swipe it had under way is put back.
+      // What it had held goes with it, unsent; a swipe or pinch it had under way is put back.
       dropHeld(appId)
-      endSwipe(appId)
+      endGesture(appId)
       buckets.delete(appId)
       subscriptions.delete(appId)
       const own = kept.get(appId)
@@ -397,8 +399,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           return null
         case 'hello':
           greeted.add(appId)
-          // A page connecting afresh (reloaded) has no swipe under way, whatever its last one left open.
-          dropSwipe(appId)
+          // A page connecting afresh (reloaded) has no gesture under way, whatever its last one left open.
+          dropGesture(appId)
           tellRole(app)
           return null
         case 'gesture':

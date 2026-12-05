@@ -6,7 +6,7 @@ import '../../../src/css/looks.css'
 import '../../../src/css/shell.css'
 import type { DeskChrome, DeskTheme } from '../../../src/core/index.js'
 import { watchSwipes } from '../../../src/core/index.js'
-import { createSwipeController, HostOverview, HostShell, pageClock, planZoom, poseAt } from '../../../src/shell/index.js'
+import { createGestureGate, createPinchFeed, createSwipeController, HostOverview, HostShell, OPEN_SCALE, pageClock, planZoom, poseAt } from '../../../src/shell/index.js'
 import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideFrame, SwipeController } from '../../../src/shell/index.js'
 
 /*
@@ -19,11 +19,16 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  * A two-finger swipe on a panel moves between workspaces, as a hosted app's background passes it to
  * its host: here the page plays both parts, with no router between. `?swipe=0.35` holds a swipe from
  * the second workspace toward the third, that far across. The keys slide on the same controller.
+ *
+ * A pinch on a panel opens the overview, following the fingers through the same gate a host puts the
+ * router's gestures through; one that starts while anything else moves is ignored. `?pinch=0.5`
+ * holds a pinch half way open.
  */
 
 const params = new URLSearchParams(location.search)
 const mode = params.get('theme') === 'dark' ? 'dark' : 'light'
 const heldSwipe = params.has('swipe') ? Number(params.get('swipe')) : null
+const heldPinch = params.has('pinch') ? Number(params.get('pinch')) : null
 const heldPose: OverviewPose | undefined = params.has('overview')
   ? { zoom: 1, centre: Number(params.get('overview')) || 0, fog: 1, opacity: 1 }
   : params.has('zoom')
@@ -95,9 +100,20 @@ function Host() {
     }),
   )
   const area = useRef<HTMLDivElement>(null)
-  useEffect(() => (area.current ? watchSwipes(area.current, g => swipes.gesture(g)) : undefined), [swipes])
+  const [request, setRequest] = useState<OverviewRequest | null>(() => {
+    if (heldPinch === null) return null
+    // Held: a pinch half way, its fingers still down.
+    const feed = createPinchFeed()
+    feed.push({ type: 'pinch', phase: 'begin', scale: 1 })
+    feed.push({ type: 'pinch', phase: 'move', scale: 1 - heldPinch * (1 - OPEN_SCALE) })
+    return { kind: 'pinch', feed }
+  })
+  const overview = useRef(false)
+  overview.current = request !== null
+  const [gate] = useState(() => createGestureGate({ swipes, overview: () => overview.current, start: feed => setRequest({ kind: 'pinch', feed }) }))
+  // What a host does with the router's gestures: all of them through the gate.
+  useEffect(() => (area.current ? watchSwipes(area.current, g => gate.gesture(g)) : undefined), [gate])
   useEffect(() => () => swipes.stop(), [swipes])
-  const [request, setRequest] = useState<OverviewRequest | null>(null)
   const [covered, setCovered] = useState(Boolean(heldPose))
   // The garage and the mail were captured when last left; the current one is captured when asked.
   const [snapshots, setSnapshots] = useState<Record<string, string>>(() =>
@@ -185,6 +201,10 @@ function Host() {
         onCover={() => setCovered(true)}
         onArrive={id => {
           setCurrent(id)
+          setCovered(false)
+          setRequest(null)
+        }}
+        onDismiss={() => {
           setCovered(false)
           setRequest(null)
         }}

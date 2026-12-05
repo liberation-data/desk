@@ -20,12 +20,13 @@
  * the overview and the zoom (HostOverview, the zoom plan and their styles): 8.5 measured, plus the margin;
  * and to 11.5 with the swipe controller (10.1 measured). `core` went from 15 to 17 with the swipe a
  * hosted desktop passes to its host: the wheel watcher and the gesture message (15.9 measured, with #107's theme publishing in).
+ * `shell` went to 13 with the pinch: its numbers and gate, and HostOverview's driven mode (12.0 measured).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 17, react: 72.5, css: 14, fx: 4, host: 7.5, shell: 11.5 }
+const BUDGETS = { core: 17, react: 72.5, css: 14, fx: 4, host: 7.5, shell: 13 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

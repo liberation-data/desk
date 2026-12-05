@@ -2,7 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createDesk, watchSwipes } from '../../src/core/index.js'
+import { createDesk, isAppGesture, watchSwipes } from '../../src/core/index.js'
 import type { AppGesture } from '../../src/core/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
 import { DeskProvider, Desktop } from '../../src/react/index.js'
@@ -61,7 +61,7 @@ describe('watchSwipes', () => {
       clock.advance(16)
     }
     expect(phases()).toEqual(['begin', 'move', 'move', 'move', 'move', 'move'])
-    expect(sent.at(-1)!.delta).toBe(50)
+    expect(sent.at(-1)).toMatchObject({ delta: 50 })
     clock.advance(200)
     const end = sent.at(-1)!
     expect(end).toMatchObject({ phase: 'end', delta: 50 })
@@ -88,14 +88,13 @@ describe('watchSwipes', () => {
     expect(phases()).toEqual(['begin', 'move'])
   })
 
-  it('takes lines and pages as pixels, and leaves shift and ctrl wheels alone', () => {
+  it('takes lines and pages as pixels, and leaves shift wheels alone', () => {
     const { background, sent, clock } = watched()
     wheel(background, { deltaX: 3, deltaMode: 1 })
     expect(sent.at(-1)).toMatchObject({ phase: 'move', delta: 120 })
     clock.advance(200)
     sent.length = 0
     wheel(background, { deltaX: 40, shiftKey: true })
-    wheel(background, { deltaX: 40, ctrlKey: true })
     clock.advance(200)
     expect(sent).toEqual([])
   })
@@ -147,6 +146,107 @@ describe('watchSwipes', () => {
   })
 })
 
+describe('a pinch', () => {
+  it('on the background is passed on as begin, moves with the total scale, and end with its speed', () => {
+    const { background, sent, clock, phases } = watched()
+    for (let i = 0; i < 4; i++) {
+      // Chromium zooms by e^(-deltaY/100) a step: 10 a step is pinching in.
+      expect(wheel(background, { deltaY: 10, ctrlKey: true }).defaultPrevented).toBe(true)
+      clock.advance(16)
+    }
+    expect(phases()).toEqual(['begin', 'move', 'move', 'move', 'move'])
+    expect(sent[0]).toEqual({ type: 'pinch', phase: 'begin', scale: 1 })
+    expect(sent.at(-1)).toMatchObject({ type: 'pinch', scale: expect.closeTo(Math.exp(-0.4), 6) })
+    clock.advance(200)
+    const end = sent.at(-1)!
+    expect(end).toMatchObject({ type: 'pinch', phase: 'end' })
+    expect(end.velocity).toBeLessThan(0)
+  })
+
+  it('is passed on from when it first pinches in: a spread is only kept from zooming the page', () => {
+    const { background, sent, clock } = watched()
+    expect(wheel(background, { deltaY: -10, ctrlKey: true }).defaultPrevented).toBe(true)
+    expect(sent).toEqual([])
+    wheel(background, { deltaY: 15, ctrlKey: true })
+    expect(sent.map(g => g.phase)).toEqual(['begin', 'move'])
+    expect(sent[1]).toMatchObject({ scale: expect.closeTo(Math.exp(-0.05), 6) })
+    clock.advance(200)
+    sent.length = 0
+    wheel(background, { deltaY: -10, ctrlKey: true })
+    clock.advance(200)
+    expect(sent).toEqual([])
+  })
+
+  it('keeps a pinch on the background from the page while a scroll or a window’s pinch runs, and a swipe the same way', () => {
+    const { background, inWin, sent } = watched()
+    wheel(background, { deltaY: 30 })
+    expect(wheel(background, { deltaY: 10, ctrlKey: true }).defaultPrevented).toBe(true)
+    expect(wheel(inWin, { deltaY: 10, ctrlKey: true }).defaultPrevented).toBe(false)
+    expect(sent).toEqual([])
+  })
+
+  it('holds a pinch’s scale to a finite, positive range however far the wheel spins', () => {
+    const { background, sent, clock } = watched()
+    for (let i = 0; i < 2000; i++) wheel(background, { deltaY: 100, ctrlKey: true })
+    clock.advance(200)
+    expect(sent.every(g => isAppGesture(g))).toBe(true)
+    expect(sent.at(-1)).toMatchObject({ phase: 'end', scale: 0.001 })
+  })
+
+  it('sends nothing more when stopped from inside a pinch’s end', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const clock = fakeClock()
+    const sent: AppGesture[] = []
+    const stop = watchSwipes(root, g => (sent.push(g), g.phase === 'end' && stop()), { clock })
+    wheel(root, { deltaY: 10, ctrlKey: true })
+    clock.advance(200)
+    expect(sent.map(g => g.phase)).toEqual(['begin', 'move', 'end'])
+    root.remove()
+  })
+
+  it('with pinchBegins any, passes a pinch on from its first step either way', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const sent: AppGesture[] = []
+    const stop = watchSwipes(root, g => sent.push(g), { pinchBegins: 'any' })
+    wheel(root, { deltaY: -10, ctrlKey: true })
+    expect(sent.map(g => g.phase)).toEqual(['begin', 'move'])
+    expect(sent[1]).toMatchObject({ scale: expect.closeTo(Math.exp(0.1), 6) })
+    stop()
+    root.remove()
+  })
+
+  it('takes a mouse’s ctrl+wheel notch as a pinch: one notch down is past open', () => {
+    const { background, sent } = watched()
+    wheel(background, { deltaY: 100, ctrlKey: true })
+    expect(sent.at(-1)).toMatchObject({ type: 'pinch', scale: expect.closeTo(Math.exp(-1), 6) })
+    wheel(background, { deltaY: 3, deltaMode: 1, ctrlKey: true })
+    expect(sent.at(-1)).toMatchObject({ scale: expect.closeTo(Math.exp(-1 - 1.2), 6) })
+  })
+
+  it('in a window is the window’s', () => {
+    const { inWin, sent, clock } = watched()
+    const event = wheel(inWin, { deltaY: 10, ctrlKey: true })
+    clock.advance(200)
+    expect(sent).toEqual([])
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('waits for a swipe to pause, and a swipe for a pinch', () => {
+    const { background, sent, clock } = watched()
+    wheel(background, { deltaX: 30 })
+    // Waiting, but still not the page's zoom, nor, the other way, the browser's back and forward.
+    expect(wheel(background, { deltaY: 10, ctrlKey: true }).defaultPrevented).toBe(true)
+    expect(sent.every(g => g.type === 'swipe')).toBe(true)
+    clock.advance(200)
+    sent.length = 0
+    wheel(background, { deltaY: 10, ctrlKey: true })
+    expect(wheel(background, { deltaX: 30 }).defaultPrevented).toBe(true)
+    expect(sent.every(g => g.type === 'pinch')).toBe(true)
+  })
+})
+
 describe('a hosted desktop', () => {
   function mount(hosted: boolean) {
     const heard: AppGesture[] = []
@@ -174,6 +274,31 @@ describe('a hosted desktop', () => {
     wheel(view.container.querySelector('.desk-stage')!, { deltaX: 30 })
     view.unmount()
     expect(heard.map(g => g.phase)).toEqual(['begin', 'move', 'cancel'])
+  })
+
+  it('puts back a pinch under way at its last scale when the desktop or the connection goes', async () => {
+    for (const goes of ['desktop', 'connection'] as const) {
+      const heard: AppGesture[] = []
+      const host = createMemoryHost({ gesture: (_, g) => heard.push(g) })
+      const bridge = host.connect({ id: 'notes', origin: 'http://127.0.0.1:1' })
+      // The connection goes when the app's terms change: a new one is made, as in the swipe's test below.
+      const tree = (themeFromHost: boolean) => (
+        <DeskProvider desk={createDesk()} host={bridge} app={{ name: 'Notes', themeFromHost }}>
+          <Desktop renderWindow={() => <p>inside</p>} title={() => 'Notes'} />
+        </DeskProvider>
+      )
+      const view = render(tree(true))
+      await flush()
+      wheel(view.container.querySelector('.desk-stage')!, { deltaY: 20, ctrlKey: true })
+      if (goes === 'desktop') view.unmount()
+      else {
+        view.rerender(tree(false))
+        await flush()
+      }
+      expect(heard.map(g => `${g.type} ${g.phase}`)).toEqual(['pinch begin', 'pinch move', 'pinch cancel'])
+      expect(heard.at(-1)).toMatchObject({ scale: expect.closeTo(Math.exp(-0.2), 6) })
+      view.unmount()
+    }
   })
 
   it('watches once under StrictMode, and puts back a swipe once whichever goes first, the desktop or the connection', async () => {
@@ -214,6 +339,27 @@ describe('a hosted desktop', () => {
     act(() => desk.open('notes'))
     wheel(view.getByText('inside'), { deltaX: 30 })
     expect(heard).toEqual([])
+  })
+
+  it('forwards a pinch on its background, and keeps one in a window', async () => {
+    const { heard, desk, view } = mount(true)
+    await flush()
+    wheel(view.container.querySelector('.desk-stage')!, { deltaY: 10, ctrlKey: true })
+    expect(heard.map(g => `${g.type}:${g.phase}`)).toEqual(['pinch:begin', 'pinch:move'])
+    act(() => desk.open('notes'))
+    heard.length = 0
+    window.dispatchEvent(new Event('blur'))
+    heard.length = 0
+    wheel(view.getByText('inside'), { deltaY: 10, ctrlKey: true })
+    expect(heard).toEqual([])
+  })
+
+  it('never forwards a pinch unhosted', async () => {
+    const { heard, view } = mount(false)
+    await flush()
+    const event = wheel(view.container.querySelector('.desk-stage')!, { deltaY: 10, ctrlKey: true })
+    expect(heard).toEqual([])
+    expect(event.defaultPrevented).toBe(false)
   })
 
   it('never forwards unhosted', async () => {
@@ -270,7 +416,7 @@ describe('watchSwipes, driven at random', () => {
     const stop = watchSwipes(
       root,
       g => {
-        log.push(`  -> ${g.phase} ${g.delta}${g.velocity === undefined ? '' : ` @${g.velocity}`}`)
+        log.push(`  -> ${g.phase} ${g.type === 'swipe' ? g.delta : g.scale}${g.velocity === undefined ? '' : ` @${g.velocity}`}`)
         if (stopped) fail(`${g.phase} after stop`)
         sent.push(g)
         if (stopInSend) (stopInSend = false), halt()
@@ -283,14 +429,17 @@ describe('watchSwipes, driven at random', () => {
       stopped = true
     }
 
-    // The model: a run of unmodified wheels with no pause as long as END_MS, broken by blur, a hidden page or stop.
-    let run: { bg: boolean; x: number; y: number; kind: 'deciding' | 'swiping' | 'scrolling'; last: number } | null = null
-    const expectOut = (expected: { phase: AppGesture['phase']; delta: number }[], what: string) => {
-      const got = sent.splice(0).map(g => ({ phase: g.phase, delta: g.delta }))
+    // The model: a run of unmodified wheels, or of ctrl wheels (a pinch), with no pause as long as END_MS,
+    // broken by blur, a hidden page or stop. A wheel of the other kind mid-run is left alone.
+    type Out = { type: AppGesture['type']; phase: AppGesture['phase']; delta: number }
+    let run: { x: number; y: number; scale: number; begun: boolean; kind: 'deciding' | 'swiping' | 'scrolling' | 'pinching' | 'elsewhere'; last: number } | null = null
+    const isPinchRun = () => run?.kind === 'pinching' || run?.kind === 'elsewhere'
+    const expectOut = (expected: Out[], what: string) => {
+      const got = sent.splice(0).map(g => ({ type: g.type, phase: g.phase, delta: g.type === 'swipe' ? g.delta : g.scale }))
       if (JSON.stringify(got) !== JSON.stringify(expected)) fail(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`)
     }
     const closeRun = (phase: 'end' | 'cancel') => {
-      const expected = run?.kind === 'swiping' ? [{ phase, delta: run.x }] : []
+      const expected: Out[] = run?.kind === 'swiping' ? [{ type: 'swipe', phase, delta: run.x }] : run?.kind === 'pinching' && run.begun ? [{ type: 'pinch', phase, delta: run.scale }] : []
       const velocity = sent.find(g => g.phase === 'end')?.velocity
       expectOut(expected, phase)
       if (phase === 'end' && expected.length && !Number.isFinite(velocity)) fail(`end velocity ${velocity}`)
@@ -321,36 +470,50 @@ describe('watchSwipes, driven at random', () => {
         const dx = random() < 0.2 ? 0 : (random() - 0.5) * scale
         const dy = random() < 0.4 ? 0 : (random() - 0.5) * scale
         const shiftKey = random() < 0.08
-        const ctrlKey = random() < 0.08
+        const ctrlKey = random() < 0.2
         stopInSend = random() < 0.02
         log.push(`wheel ${dx},${dy} mode ${mode} on ${target.el === root ? 'root' : target.el.className || target.el.tagName}${shiftKey ? ' shift' : ''}${ctrlKey ? ' ctrl' : ''}`)
         const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: dx, deltaY: dy, deltaMode: mode, shiftKey, ctrlKey })
         target.el.dispatchEvent(event)
         const wasStopInSend = !stopInSend
         stopInSend = false
-        const expected: { phase: AppGesture['phase']; delta: number }[] = []
-        if (!shiftKey && !ctrlKey) {
-          run ??= { bg: target.bg, x: 0, y: 0, kind: target.bg ? 'deciding' : 'scrolling', last: now }
+        const expected: Out[] = []
+        let kept = false
+        // A wheel of the other kind mid-run waits; on the background, whatever the run, it is still kept from the browser.
+        if (!shiftKey && run && target.bg && ctrlKey !== isPinchRun()) kept = true
+        if (ctrlKey && !shiftKey && (!run || isPinchRun())) {
+          run ??= { x: 0, y: 0, scale: 1, begun: false, kind: target.bg ? 'pinching' : 'elsewhere', last: now }
+          run.last = now
+          if (run.kind === 'pinching') {
+            kept = true
+            run.scale *= Math.exp(-(dy * page(mode, false)) / 100)
+            // Passed on from when it first pinches in.
+            if (!run.begun && run.scale < 1) (run.begun = true), expected.push({ type: 'pinch', phase: 'begin', delta: 1 })
+            if (run.begun) expected.push({ type: 'pinch', phase: 'move', delta: run.scale })
+          }
+        }
+        if (!shiftKey && !ctrlKey && !isPinchRun()) {
+          run ??= { x: 0, y: 0, scale: 1, begun: false, kind: target.bg ? 'deciding' : 'scrolling', last: now }
           run.last = now
           if (run.kind !== 'scrolling') {
             run.x += dx * page(mode, true)
             run.y += dy * page(mode, false)
             if (run.kind === 'deciding' && Math.abs(run.x) + Math.abs(run.y) >= 6) {
               run.kind = Math.abs(run.x) <= 1.5 * Math.abs(run.y) ? 'scrolling' : 'swiping'
-              if (run.kind === 'swiping') expected.push({ phase: 'begin', delta: 0 })
+              if (run.kind === 'swiping') expected.push({ type: 'swipe', phase: 'begin', delta: 0 })
             }
-            if (run.kind === 'swiping') expected.push({ phase: 'move', delta: run.x })
+            if (run.kind === 'swiping') expected.push({ type: 'swipe', phase: 'move', delta: run.x })
           }
         }
         if (wasStopInSend && stopped) {
           // Stopped from inside the first send: that send, then the cancel, then nothing.
           const first = expected[0]
-          const cancel = run?.kind === 'swiping' ? [{ phase: 'cancel' as const, delta: run.x }] : []
+          const cancel: Out[] = run?.kind === 'swiping' ? [{ type: 'swipe', phase: 'cancel', delta: run.x }] : run?.kind === 'pinching' ? [{ type: 'pinch', phase: 'cancel', delta: run.scale }] : []
           expected.splice(0, expected.length, ...(first ? [first] : []), ...cancel)
           run = null
         }
-        // Taken from the browser only when a move of it is passed on.
-        if (event.defaultPrevented !== expected.some(g => g.phase === 'move')) fail(`defaultPrevented ${event.defaultPrevented}`)
+        // Taken from the browser when a move of it is passed on, or, for a pinch on the background, always.
+        if (event.defaultPrevented !== (kept || expected.some(g => g.phase === 'move'))) fail(`defaultPrevented ${event.defaultPrevented}`)
         expectOut(expected, 'wheel')
       } else if (roll < 0.9) {
         const ms = pick([0, 1, 8, 16, 16, 60, END_MS - 1, END_MS, END_MS + 1, 400])
@@ -387,7 +550,7 @@ describe('watchSwipes, driven at random', () => {
     root.remove()
   }
 
-  it('keeps every swipe whole and nothing after stop, over many random sequences', () => {
+  it('keeps every swipe and pinch whole and nothing after stop, over many random sequences', () => {
     for (let seed = 1; seed <= 2000; seed++) drive(seed, 120)
   })
 })

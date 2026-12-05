@@ -30,10 +30,19 @@ function fakeClock() {
   }
 }
 
+/** A gesture's distance, or a pinch's scale. */
+const amount = (g: AppGesture) => (g.type === 'swipe' ? g.delta : g.scale)
+
 const swipe = (phase: AppGesture['phase'], delta: number, velocity?: number) => ({
   desk: DESK_PROTOCOL,
   kind: 'gesture',
   gesture: { type: 'swipe', phase, delta, ...(velocity === undefined ? {} : { velocity }) },
+})
+
+const pinchMessage = (phase: AppGesture['phase'], scale: number, velocity?: number) => ({
+  desk: DESK_PROTOCOL,
+  kind: 'gesture',
+  gesture: { type: 'pinch', phase, scale, ...(velocity === undefined ? {} : { velocity }) },
 })
 
 function setup(front: string | null = 'notes', rate?: { burst: number; perSecond: number }) {
@@ -48,7 +57,7 @@ function setup(front: string | null = 'notes', rate?: { burst: number; perSecond
   })
   router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
   router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
-  return { router, clock, heard, phases: () => heard.map(h => `${h.gesture.phase}:${h.gesture.delta}`) }
+  return { router, clock, heard, phases: () => heard.map(h => `${h.gesture.phase}:${amount(h.gesture)}`) }
 }
 
 describe('a gesture message', () => {
@@ -81,12 +90,12 @@ describe('routing gestures', () => {
     front = 'garage'
     expect(router.receive('notes', swipe('move', 80))).toBe('not in front')
     expect(router.receive('notes', swipe('end', 90, 300))).toBe('not in front')
-    expect(heard.map(h => `${h.appId} ${h.gesture.phase}:${h.gesture.delta}`)).toEqual(['notes begin:0', 'notes move:40', 'notes cancel:40'])
+    expect(heard.map(h => `${h.appId} ${h.gesture.phase}:${amount(h.gesture)}`)).toEqual(['notes begin:0', 'notes move:40', 'notes cancel:40'])
     heard.length = 0
     router.receive('garage', swipe('begin', 0))
     router.receive('garage', swipe('move', -30))
     router.unregister('garage')
-    expect(heard.map(h => `${h.appId} ${h.gesture.phase}:${h.gesture.delta}`)).toEqual(['garage begin:0', 'garage move:-30', 'garage cancel:-30'])
+    expect(heard.map(h => `${h.appId} ${h.gesture.phase}:${amount(h.gesture)}`)).toEqual(['garage begin:0', 'garage move:-30', 'garage cancel:-30'])
   })
 
   it('cancels one app’s swipe before another’s begins, and never sends the first’s held move after', () => {
@@ -95,7 +104,7 @@ describe('routing gestures', () => {
     const heard: string[] = []
     const router = createBroadcastRouter({
       deliver: () => {},
-      gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${gesture.delta}`),
+      gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`),
       front: () => front,
       clock,
       limits: { topics: { gesture: { burst: 2, perSecond: 10 } } },
@@ -117,7 +126,7 @@ describe('routing gestures', () => {
     const heard: string[] = []
     const router = createBroadcastRouter({
       deliver: () => {},
-      gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${gesture.delta}`),
+      gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`),
       front: () => front,
       clock,
       limits: { topics: { gesture: { burst: 2, perSecond: 10 } } },
@@ -162,7 +171,7 @@ describe('routing gestures', () => {
   it('passes on no end or cancel for a swipe the host never heard begin', () => {
     // No `front`: any app's gestures count.
     const heard: string[] = []
-    const router = createBroadcastRouter({ deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${gesture.delta}`) })
+    const router = createBroadcastRouter({ deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`) })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
     router.receive('garage', swipe('begin', 0))
@@ -175,7 +184,7 @@ describe('routing gestures', () => {
   it('passes on no move of a swipe the host already put back, nor one it never heard begin', () => {
     let front: string | null = 'notes'
     const heard: string[] = []
-    const router = createBroadcastRouter({ deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${gesture.delta}`), front: () => front })
+    const router = createBroadcastRouter({ deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`), front: () => front })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
     router.receive('notes', swipe('move', 5))
@@ -275,19 +284,22 @@ describe('routing gestures, driven at random', () => {
     let front: string | null = ids[0]!
     const log: string[] = []
     const fail = (what: string) => expect.fail(`seed ${seed}: ${what}\n${log.join('\n')}`)
-    /** The app whose swipe the host has open, as the host has heard it. */
+    /** The app whose swipe or pinch the host has open, as the host has heard it, and which. */
     let open: string | null = null
+    let openType: AppGesture['type'] | null = null
     const router = createBroadcastRouter({
       deliver: () => {},
       gesture: (appId, g) => {
-        log.push(`  host ← ${appId} ${g.phase}:${Math.round(g.delta)}`)
+        log.push(`  host ← ${appId} ${g.phase}:${Math.round(amount(g))}`)
         // A cancel may be the router's own, for an app that has just left the front; the rest are the app's.
         if (g.phase !== 'cancel' && front !== appId) fail(`${g.phase} from ${appId}, not in front (${front})`)
         if (g.phase === 'begin') {
           if (open !== null) fail(`begin from ${appId} with ${open}'s swipe open`)
           open = appId
+          openType = g.type
         } else {
           if (open !== appId) fail(`${g.phase} from ${appId} with ${open ?? 'no'} swipe open`)
+          if (g.type !== openType) fail(`a ${g.type} ${g.phase} with a ${openType} open`)
           if (g.phase !== 'move') open = null
         }
       },
@@ -299,15 +311,19 @@ describe('routing gestures, driven at random', () => {
     const register = (id: string) => (router.register({ id, origin: `http://127.0.0.1:${ids.indexOf(id) + 1}`, primary: id === 'notes' }), registered.add(id))
     ids.forEach(register)
     const deltas = new Map(ids.map(id => [id, 0]))
+    const types = new Map<string, AppGesture['type']>(ids.map(id => [id, 'swipe']))
     for (let s = 0; s < steps; s++) {
       const id = ids[pick(ids.length)]!
       const r = pick(12)
       if (r <= 4) {
         const phase = (['begin', 'move', 'move', 'end', 'cancel'] as const)[pick(5)]!
+        // Mostly the type the app began; now and then the other, which the router must not mix in.
+        if (phase === 'begin') types.set(id, random() < 0.5 ? 'swipe' : 'pinch')
+        const type = random() < 0.9 ? types.get(id)! : types.get(id) === 'swipe' ? 'pinch' : 'swipe'
         const delta = phase === 'begin' ? 0 : deltas.get(id)! + (random() - 0.5) * 200
         deltas.set(id, delta)
-        log.push(`${id} ${phase}:${Math.round(delta)}${registered.has(id) ? '' : ' (unregistered)'}`)
-        router.receive(id, swipe(phase, delta, phase === 'end' ? 0 : undefined))
+        log.push(`${id} ${type} ${phase}:${Math.round(delta)}${registered.has(id) ? '' : ' (unregistered)'}`)
+        router.receive(id, type === 'swipe' ? swipe(phase, delta, phase === 'end' ? 0 : undefined) : pinchMessage(phase, Math.exp(delta / 400), phase === 'end' ? 0 : undefined))
       } else if (r <= 6) {
         front = random() < 0.15 ? null : id
         log.push(`front ${front}`)
@@ -331,5 +347,54 @@ describe('routing gestures, driven at random', () => {
 
   it('keeps its invariants over thousands of sequences', () => {
     for (let seed = 1; seed <= 3000; seed++) drive(seed, 80)
+  })
+})
+
+describe('routing pinches', () => {
+  const pinch = pinchMessage
+
+  it('has a scale above 0', () => {
+    expect(isAppToHost(pinch('move', 0.8))).toBe(true)
+    expect(isAppToHost(pinch('move', 0))).toBe(false)
+    expect(isAppToHost(pinch('move', Number.NaN))).toBe(false)
+    expect(isAppToHost({ ...pinch('move', 1), gesture: { type: 'pinch', phase: 'move', delta: 1 } })).toBe(false)
+  })
+
+  it('passes on the app in front’s only, and keeps its begin and end over the rate', () => {
+    const { router, clock, phases } = setup('notes', { burst: 2, perSecond: 10 })
+    expect(router.receive('garage', pinch('begin', 1))).toBe('not in front')
+    router.receive('notes', pinch('begin', 1))
+    for (let i = 1; i <= 5; i++) router.receive('notes', pinch('move', 1 - i / 10))
+    router.receive('notes', pinch('end', 0.5, -2))
+    expect(phases()).toEqual(['begin:1', 'move:0.9', 'move:0.5', 'end:0.5'])
+    clock.advance(1000)
+    expect(phases()).toHaveLength(4)
+  })
+
+  it('puts back a pinch at its last scale when its app leaves the front or goes, and never mixes it with a swipe', () => {
+    let front: string | null = 'notes'
+    const heard: string[] = []
+    const router = createBroadcastRouter({ deliver: () => {}, front: () => front, gesture: (id, g) => heard.push(`${id} ${g.type} ${g.phase}:${amount(g)}`) })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
+    router.receive('notes', pinch('begin', 1))
+    router.receive('notes', pinch('move', 0.8))
+    // A swipe's move while a pinch is open is not the pinch's.
+    router.receive('notes', swipe('move', 40))
+    front = 'garage'
+    expect(router.receive('notes', pinch('move', 0.7))).toBe('not in front')
+    router.receive('garage', pinch('begin', 1))
+    router.receive('garage', pinch('move', 0.9))
+    router.unregister('garage')
+    front = 'notes'
+    router.receive('notes', pinch('begin', 1))
+    router.receive('notes', pinch('move', 0.6))
+    // Connecting again (a reload): the pinch it had under way is put back.
+    router.receive('notes', { desk: DESK_PROTOCOL, kind: 'hello' })
+    expect(heard).toEqual([
+      'notes pinch begin:1', 'notes pinch move:0.8', 'notes pinch cancel:0.8',
+      'garage pinch begin:1', 'garage pinch move:0.9', 'garage pinch cancel:0.9',
+      'notes pinch begin:1', 'notes pinch move:0.6', 'notes pinch cancel:0.6',
+    ])
   })
 })

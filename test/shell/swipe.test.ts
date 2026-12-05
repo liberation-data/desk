@@ -337,6 +337,22 @@ describe('the controller', () => {
   })
 })
 
+describe('the controller and pinches', () => {
+  it('ignores a pinch sent to it straight, as a host that skips the gate might', () => {
+    const { c, m, frames, arrived } = setup()
+    for (const g of [
+      { type: 'pinch', phase: 'begin', scale: 1 },
+      { type: 'pinch', phase: 'move', scale: 0.7 },
+      { type: 'pinch', phase: 'end', scale: 0.7, velocity: -2 },
+    ] as const)
+      c.gesture(g)
+    expect(c.busy()).toBe(false)
+    m.tick(400)
+    expect(frames).toEqual([])
+    expect(arrived).toEqual([])
+  })
+})
+
 describe('the controller, driven at random', () => {
   async function drive(seed: number, steps: number) {
     const random = seeded(seed)

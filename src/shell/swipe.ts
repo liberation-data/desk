@@ -1,5 +1,5 @@
 import type { AppGesture } from '../core/hosted.js'
-import { animate, FADE_MS, linear, SLIDE_MS, slideOffsets, spring, timerClock } from './motion.js'
+import { animate, FADE_MS, linear, settleSpan, SLIDE_MS, slideOffsets, timerClock } from './motion.js'
 import type { Animation, FrameClock, SlideOffsets } from './motion.js'
 
 /*
@@ -126,11 +126,9 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
       running = run
       return void run.done.then(how => how !== 'stopped' && running === run && land(goal))
     }
-    const span = goal - from
-    if (Math.abs(span) < 1e-4) return land(goal)
-    // The spring runs from 0 to 1 along the span, starting as fast as the fingers were going.
-    const curve = spring(SLIDE_MS, 0, Math.max(-30, Math.min(30, velocity / span)))
-    const run = animate({ durationMs: SLIDE_MS, curve, step: u => ((p = from + span * u), draw()), clock })
+    // Starting as fast as the fingers were going.
+    const run = settleSpan({ from, to: goal, velocity, durationMs: SLIDE_MS, step: value => ((p = value), draw()), clock })
+    if (!run) return land(goal)
     running = run
     // Stopped or caught as its last frame was drawn, it has ended, but it lands no more.
     void run.done.then(how => how !== 'stopped' && running === run && land(goal))
@@ -154,6 +152,8 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
 
   return {
     gesture(g) {
+      // A pinch is the overview's.
+      if (g.type !== 'swipe') return
       const count = options.count()
       if (g.phase === 'begin') {
         // A slide still settling stops where it is, and the fingers take it up from there, toward

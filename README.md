@@ -903,7 +903,7 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   starts while the primary is down still wears its last look.
 
 A page without React connects with `connectHost(bridge)`, from the core entry, and passes its background's
-swipes on with `watchSwipes(element, gesture => client.gesture(gesture))`.
+swipes and pinches on with `watchSwipes(element, gesture => client.gesture(gesture))`.
 
 ```tsx
 <DeskShell onTheme={theme => keepMyAccent(theme)}>   {/* hosted when the page has a deskHost */}
@@ -999,10 +999,11 @@ and does what the overlay says:
 <HostOverview
   workspaces={workspaces}  current="notes"  theme={primaryTheme}  insets={insets}
   snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its title ("Live" if awake)
-  request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open' }; a new object starts a new move, null clears
+  request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open' }, or { kind: 'pinch', feed }; a new object starts a new move, null clears
   onWantCapture={id => …}                     // capture this workspace's view now, pass it in `snapshots`, and return a promise of its URL
   onCover={() => …}                           // the overlay covers the desktop: the live views may hide
   onArrive={id => …}                          // a full-size picture of it shows: swap its view in, clear `request`
+  onDismiss={() => …}                         // a pinch went nowhere: show the views again if covered, clear `request`
 />
 ```
 
@@ -1037,6 +1038,35 @@ slide still settling, a key's included (`slideTo`). A host closing calls `stop()
 - **Known limit, macOS:** the trackpad's momentum after the fingers lift arrives as more wheel events, and a
   page is given nothing to tell them apart from the swipe itself, so they count as part of it and the swipe
   ends when they stop.
+
+A pinch on the desktop background opens the overview, by the same path: `watchSwipes` passes it on as a
+`pinch` gesture with its total `scale` (below 1 is pinching in), a pinch in a window stays the window's,
+and the router applies the same rules, putting a pinch back at its last scale when its app leaves the
+front, is unregistered or connects again. A host passes all the router's gestures to `createGestureGate({
+swipes, overview, start })`, which keeps to one driver at a time (`overview` must say whether a request is
+showing now: the gate is made once, so read it from a ref, not a value captured then): a swipe goes to the
+swipe controller unless the overview is up or a pinch is open, and each pinch gets a `PinchFeed` to show
+as `request={{ kind: 'pinch', feed }}` unless the overview is up or a swipe or slide is moving; a gesture
+that begins while the other drives is ignored, all of it. The overlay asks for the current workspace's
+picture at once, follows the fingers 1:1 (`pinchZoom(scale)`: fully open at `OPEN_SCALE`), covers the live
+view only once the picture is in, and on release settles open past half way or on a quick pinch, closed
+otherwise, on the shared spring. In a page, the overlay is on top of the app once it shows, so the rest of
+the pinch may reach it rather than the app: it watches for that and takes the pinch up from there, then
+owns it: the app's end or cancel after that is not the pinch's, which ends on the overlay's own pause,
+blur or hidden page (an app host's views may keep the pinch going to the app instead, which works the
+same). While it shows, a ctrl+wheel on it never zooms the host page. Under reduced motion nothing follows:
+it fades open, or closes at once. A pinch cancelled, or let go short with nothing covered (before its
+picture came; under reduced motion; or with the overlay not visible), arrives nowhere, springing back to
+the desktop first (the picture to full size, or the fog out) unless nothing followed: the overlay calls
+`onDismiss`, and the host shows its live views again and clears `request`; with no `onDismiss`, it arrives
+back at `current` through `onArrive`: after `onCover` if the picture had covered the views, with none
+before it if not.
+
+- A pinch is passed on from when it has pinched in past where it started, so a spread on the background
+  opens nothing (it is only kept from zooming the page). The option `pinchBegins: 'any'` begins at the
+  first step either way instead, for a surface already showing what the pinch drives, as the overlay does.
+  A mouse's ctrl+wheel arrives the same way, a notch at a time, and one notch down is far enough to open
+  the overview.
 
 ### Menus from the window in front
 

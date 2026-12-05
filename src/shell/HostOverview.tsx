@@ -1,11 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
+import type { AppPinch } from '../core/hosted.js'
+import { watchSwipes } from '../core/swipe.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import type { ShellInsets, ShellWorkspace } from './HostShell.js'
-import { animate, linear, pageClock } from './motion.js'
+import { animate, linear, pageClock, settleSpan } from './motion.js'
 import type { Animation } from './motion.js'
-import { CAPTURE_WAIT_MS, overviewTiles, planZoom, poseAt } from './zoom.js'
+import { pinchOpens, pinchSpeed, pinchZoom } from './pinch.js'
+import type { PinchFeed } from './pinch.js'
+import { CAPTURE_WAIT_MS, overviewTiles, planZoom, poseAt, ZOOM_FADE_MS, ZOOM_OUT_MS } from './zoom.js'
 import type { OverviewPose } from './zoom.js'
 
 /*
@@ -21,12 +25,21 @@ import type { OverviewPose } from './zoom.js'
  *   onCover()          the overlay now covers the desktop: the live views under it may be hidden
  *   onArrive(id)       a full-size picture of this workspace is showing: swap its live view in, then
  *                      clear `request`
+ *   onDismiss()        a pinch was cancelled, or let go short with nothing covered: show the live views
+ *                      again if covered, clear `request`
  *
  * Input to first motion is kept short: the fog starts fading in at once, the tiles already held are
  * used, and only the current workspace is captured, waited for at most CAPTURE_WAIT_MS.
  */
 
-export type OverviewRequest = { readonly kind: 'open' } | { readonly kind: 'switch'; readonly to: string }
+/**
+ * What the host asks for: the overview opened, a switch through it, or a pinch the host's gestures
+ * drive through `feed` (`createGestureGate` makes one per pinch).
+ */
+export type OverviewRequest =
+  | { readonly kind: 'open' }
+  | { readonly kind: 'switch'; readonly to: string }
+  | { readonly kind: 'pinch'; readonly feed: PinchFeed }
 
 export interface HostOverviewProps {
   /** In the switcher's order. */
@@ -57,6 +70,14 @@ export interface HostOverviewProps {
   readonly onWantCapture?: (id: string) => void | PromiseLike<string | void>
   readonly onCover?: () => void
   readonly onArrive: (id: string) => void
+  /**
+   * A pinch was cancelled (the window lost focus, or its app the front), or let go short with nothing
+   * covered (before its picture came; under reduced motion; or with the overlay not visible): it
+   * springs back to the desktop first unless nothing followed, then goes without arriving anywhere. Show the live views again if `onCover` hid them, and clear `request`.
+   * Without it, such a pinch arrives back at `current` through `onArrive`: after `onCover` if the picture
+   * had covered the views, with none before it if not.
+   */
+  readonly onDismiss?: () => void
 }
 
 const CLOSED: OverviewPose = { zoom: 0, centre: 0, fog: 0, opacity: 1 }
@@ -126,9 +147,178 @@ export function HostOverview(props: HostOverviewProps) {
     return run.done
   }
 
+  /**
+   * Asks the host for a workspace's picture. Ready once it is in and decoded: the promise the host
+   * returned, or a changed `snapshots` entry; or at CAPTURE_WAIT_MS whatever has come.
+   */
+  const askCapture = (id: string): { readonly ready: Promise<void>; stop(): void } => {
+    const before = latest.current.snapshots?.[id]
+    let waiting: ReturnType<typeof setTimeout> | undefined
+    let given: string | undefined
+    let hook: (() => void) | null = null
+    const arrived = new Promise<void>(resolve => {
+      hook = () => {
+        if (latest.current.snapshots?.[id] !== before) resolve()
+      }
+      captured.current = hook
+      waiting = setTimeout(resolve, CAPTURE_WAIT_MS)
+      const answer = latest.current.onWantCapture?.(id)
+      if (answer && typeof answer.then === 'function') {
+        answer.then(
+          url => {
+            if (typeof url === 'string') given = url
+            resolve()
+          },
+          () => resolve(),
+        )
+      }
+    })
+    const stop = () => {
+      clearTimeout(waiting)
+      // Only this ask's: a later one may have put its own in since.
+      if (captured.current === hook) captured.current = null
+    }
+    return { ready: arrived.then(() => (stop(), decoded(given ?? latest.current.snapshots?.[id], CAPTURE_WAIT_MS))), stop }
+  }
+
+  /**
+   * A pinch: the desktop follows the fingers toward the overview, one to one, once its picture is in;
+   * let go, it settles open or closed on the spring. Under reduced motion nothing follows, and it
+   * fades open, or closes at once. Returns the effect's cleanup.
+   */
+  const pinch = (feed: PinchFeed, at: { here: number; reduced: boolean; jump: boolean; cover: () => void; opened: () => void; isCancelled: () => boolean; cancel: () => void }) => {
+    const { here, reduced, jump, cover, opened } = at
+    const still = reduced || jump
+    let zoom = 0
+    let pictured = false
+    let ended: AppPinch | null = null
+    let settling = false
+    const posed = (z: number): OverviewPose => ({ zoom: z, centre: here, fog: z, opacity: pictured ? 1 : 0 })
+    // The fog follows at once; the tiles show when the picture is in.
+    const follow = () => !still && !settling && paint(posed(zoom))
+    paint({ ...posed(0), opacity: 0 })
+    const asked = askCapture(latest.current.current)
+    const arrive = () => {
+      cover()
+      latest.current.onArrive(latest.current.current)
+    }
+    /** Gone with nothing covered or moved: dismissed, or, for a host with no `onDismiss`, arrived back. */
+    const leave = () => {
+      const dismiss = latest.current.onDismiss
+      if (dismiss) dismiss()
+      else latest.current.onArrive(latest.current.current)
+    }
+    /** Springs the pinch's zoom to `to`, then `then`; at once if it is there already. */
+    const spinTo = (to: number, velocity: number, durationMs: number, then: () => void) => {
+      running.current?.stop()
+      const spin = settleSpan({ from: zoom, to, velocity, durationMs, step: z => paint(posed((zoom = z))), clock: pageClock() })
+      if (!spin) return then()
+      running.current = spin
+      void spin.done.then(how => how !== 'stopped' && then())
+    }
+    /**
+     * Back to the desktop, then gone, arriving nowhere: the picture springs back to full size, or, before
+     * it came, the fog that alone followed eases out. Nothing followed under `still`, so nothing moves.
+     */
+    const back = () => (still ? leave() : spinTo(0, 0, pictured ? ZOOM_OUT_MS : ZOOM_FADE_MS, leave))
+    const settle = () => {
+      if (!ended || settling || at.isCancelled()) return
+      if (ended.phase === 'cancel') {
+        // Put back, arriving nowhere: the picture still on its way is not waited for, or covered with.
+        settling = true
+        asked.stop()
+        return back()
+      }
+      const speed = ended.phase === 'end' ? pinchSpeed(ended.velocity ?? 0) : 0
+      const opens = ended.phase === 'end' && pinchOpens(pinchZoom(ended.scale), speed)
+      // Open needs the picture; closing doesn't wait for it.
+      if (opens && !pictured) return
+      settling = true
+      // Short with nothing covered (nothing followed, or no picture yet): nothing to arrive at.
+      if (!opens && still) return leave()
+      if (!opens && !pictured) return back()
+      if (jump) return paint(posed(1)), opened()
+      if (reduced) return void move({ zoom: 1, centre: here, fog: 1, opacity: 1 }, true).then(how => how !== 'stopped' && opened())
+      spinTo(opens ? 1 : 0, speed, ZOOM_OUT_MS, opens ? opened : arrive)
+    }
+    let scale = 1
+    /** Whether the fingers' wheel events now come here, the overlay being on top, rather than to the app. */
+    let overlaid = false
+    const take = (g: AppPinch, own = false) => {
+      // Once the pinch's events reach the overlay, it is the overlay's: the app's end or cancel says only
+      // that they stopped reaching the app (hidden as the picture covered it, its window blurred), and the
+      // overlay's own watch ends it, on a pause, a blur or a hidden page.
+      if (overlaid && !own) return
+      if (g.phase === 'begin' || g.phase === 'move') {
+        scale = g.scale
+        zoom = pinchZoom(g.scale)
+        return follow()
+      }
+      ended = g
+      // The pinch is over: the overlay's own watch goes, so an open overview's wheels are its own.
+      unwatch()
+      settle()
+    }
+    // In a page the overlay is on top of the app as soon as it shows, so the rest of the pinch may come
+    // here rather than to the app: watched as the app watches its background, and taken up from the
+    // scale the app's got to. (An app host's views may keep a pinch going to the view it started in.)
+    let base = 1
+    const surface = layer.current
+    let watching: (() => void) | null = surface
+      ? watchSwipes(
+          surface,
+          g => {
+            if (g.type !== 'pinch' || ended) return
+            if (g.phase === 'begin') return void ((overlaid = true), (base = scale))
+            const speed = g.velocity === undefined ? {} : { velocity: base * g.velocity }
+            take({ type: 'pinch', phase: g.phase, scale: base * g.scale, ...speed }, true)
+          },
+          // Already showing: a spread back toward the desktop is followed too.
+          { isBackground: () => true, pinchBegins: 'any' },
+        )
+      : null
+    function unwatch() {
+      watching?.()
+      watching = null
+    }
+    void asked.ready.then(() => {
+      // Gone already (cancelled, or let go short before it came): nothing to cover with it.
+      if (at.isCancelled() || settling) return
+      pictured = true
+      if (!still) {
+        // The picture exactly where the fingers have taken it: then the live views can go.
+        follow()
+        cover()
+      }
+      settle()
+    })
+    const stop = feed.listen(take)
+    const caught = feed.last()
+    // A pinch already over settles a microtask on, after any cleanup, so StrictMode's rerun settles it once.
+    if (caught && (caught.phase === 'begin' || caught.phase === 'move')) take(caught)
+    else if (caught) queueMicrotask(() => at.isCancelled() || take(caught))
+    return () => {
+      at.cancel()
+      stop()
+      asked.stop()
+      running.current?.stop()
+      unwatch()
+    }
+  }
+
   useLayoutEffect(() => {
     if (props.pose) paint(props.pose)
   })
+
+  // While the overlay shows, a ctrl+wheel on it is never the host page's zoom.
+  const shown = Boolean(request || props.pose)
+  useEffect(() => {
+    const surface = layer.current
+    if (!shown || !surface) return
+    const keep = (event: WheelEvent) => event.ctrlKey && event.preventDefault()
+    surface.addEventListener('wheel', keep, { passive: false })
+    return () => surface.removeEventListener('wheel', keep)
+  }, [shown])
 
   // A fresh capture of the current workspace has come in.
   useEffect(() => {
@@ -155,10 +345,23 @@ export function HostOverview(props: HostOverviewProps) {
       covered.current = true
       latest.current.onCover?.()
     }
+    /** Open: covering, the tiles taking clicks, and said. */
+    const opened = () => {
+      cover()
+      setOpen(true)
+      setSaid(`Overview, ${workspaces.length} workspaces`)
+    }
     const reduced = latest.current.reducedMotion ?? prefersLessMotion()
     const jump = pageHidden() || latest.current.visible === false
     const here = indexOf(current)
     const target = request.kind === 'switch' ? indexOf(request.to) : here
+
+    // A pinch starts with the views shown: the one before it arrived or was dismissed, which uncovers
+    // them, even when the host asks for this one in the same batch and the overlay never saw it clear.
+    if (request.kind === 'pinch') {
+      covered.current = false
+      return pinch(request.feed, { here, reduced, jump, cover, opened, isCancelled: () => cancelled, cancel: () => void (cancelled = true) })
+    }
 
     // A switch with nothing to see, or a reduced-motion switch, needs no capture of where we are.
     if (request.kind === 'switch' && (jump || reduced)) {
@@ -177,34 +380,13 @@ export function HostOverview(props: HostOverviewProps) {
     // First motion at once: the fog starts coming in while the current workspace is captured.
     if (!already) paint({ zoom: 0, centre: here, fog: 0, opacity: 0 })
     const haze = jump || reduced || already ? null : animate({ durationMs: CAPTURE_WAIT_MS, curve: linear(CAPTURE_WAIT_MS), step: p => paint({ ...pose.current, fog: p * 0.6 }) })
-    const before = latest.current.snapshots?.[current]
-    let waiting: ReturnType<typeof setTimeout> | undefined
-    let given: string | undefined
-    const fresh = already
-      ? Promise.resolve()
-      : new Promise<void>(resolve => {
-          captured.current = () => {
-            if (latest.current.snapshots?.[current] !== before) resolve()
-          }
-          waiting = setTimeout(resolve, CAPTURE_WAIT_MS)
-          const answer = latest.current.onWantCapture?.(current)
-          if (answer && typeof answer.then === 'function') {
-            answer.then(
-              url => {
-                if (typeof url === 'string') given = url
-                resolve()
-              },
-              () => resolve(),
-            )
-          }
-        })
+    const asked = already ? null : askCapture(current)
+    const fresh = asked?.ready ?? Promise.resolve()
 
     void fresh
-      .then(() => (already ? undefined : decoded(given ?? latest.current.snapshots?.[current], CAPTURE_WAIT_MS)))
       .then(async () => {
         if (cancelled) return
         haze?.stop()
-        captured.current = null
         if (!reduced && !already) {
           // The picture exactly over the live view: nothing changes on screen, and the views can go.
           paint({ ...pose.current, opacity: 1 })
@@ -217,16 +399,13 @@ export function HostOverview(props: HostOverviewProps) {
         }
         await move({ zoom: 1, centre: here, fog: 1, opacity: 1 }, reduced)
         if (cancelled) return
-        cover()
-        setOpen(true)
-        setSaid(`Overview, ${workspaces.length} workspaces`)
+        opened()
       })
     return () => {
       cancelled = true
       haze?.stop()
       running.current?.stop()
-      clearTimeout(waiting)
-      captured.current = null
+      asked?.stop()
     }
     // A new request object is a new move; the rest is read when it starts.
   }, [request, Boolean(props.pose)])
