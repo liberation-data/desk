@@ -16,6 +16,8 @@ import type { DeskApp } from './app.js'
 import { ABOUT_WINDOW, appWindowLimits, appWindowTitle, desksWindow, SETTINGS_WINDOW, useDeskApp } from './app.js'
 import { AboutContent, SettingsContent } from './appPanels.js'
 import { WindowBoundary } from './windowBoundary.js'
+import { watchSwipes } from '../core/swipe.js'
+import { useHost } from './hosted.js'
 import { TitleProgress } from './windowProgress.js'
 import type { WindowProgress } from './windowProgress.js'
 import type { WindowFailed, WindowLoading } from './windowBoundary.js'
@@ -115,6 +117,10 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
       ownsAbout && id === ABOUT_WINDOW ? <AboutContent /> : ownsSettings && id === SETTINGS_WINDOW ? <SettingsContent /> : renderWindow(id),
     [renderWindow, ownsAbout, ownsSettings],
   )
+
+  // Hosted: a two-finger swipe on the background moves between the host's apps, so it goes to the host.
+  const host = useHost()
+  useEffect(() => (host && stage.current ? watchSwipes(stage.current, gesture => host.gesture(gesture)) : undefined), [host])
 
   useLayoutEffect(() => {
     desk.setStage(() => ({ width: stage.current?.clientWidth ?? 1024, height: stage.current?.clientHeight ?? 768 }))

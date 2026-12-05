@@ -902,7 +902,8 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   each topic, so an app that starts late hears it at once. The primary's theme outlives it: an app that
   starts while the primary is down still wears its last look.
 
-A page without React connects with `connectHost(bridge)`, from the core entry.
+A page without React connects with `connectHost(bridge)`, from the core entry, and passes its background's
+swipes on with `watchSwipes(element, gesture => client.gesture(gesture))`.
 
 ```tsx
 <DeskShell onTheme={theme => keepMyAccent(theme)}>   {/* hosted when the page has a deskHost */}
@@ -1023,6 +1024,19 @@ and does what the overlay says:
   phases between two poses (`{ zoom, centre, fog, opacity }`), `poseAt(plan, ms)` where they stand, and
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still.
+
+The swipe between workspaces comes from the apps. A hosted app passes on a two-finger sideways swipe that
+starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
+starts in a window stays the window's, and three and four fingers stay the system's. The router passes
+gestures from the app in front only (`createBroadcastRouter({ gesture, front })`), holding back moves over
+the rate (30 at once then 120 a second, `limits.topics.gesture`) but never a begin, end or cancel, and cancels
+a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:
+it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
+slide still settling, a key's included (`slideTo`). A host closing calls `stop()`: no more frames, and no `arrive`.
+
+- **Known limit, macOS:** the trackpad's momentum after the fingers lift arrives as more wheel events, and a
+  page is given nothing to tell them apart from the swipe itself, so they count as part of it and the swipe
+  ends when they stop.
 
 ### Menus from the window in front
 
