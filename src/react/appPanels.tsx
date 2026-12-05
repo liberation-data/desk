@@ -16,11 +16,15 @@ import { Split } from './split.js'
  * the desk, so a section added at runtime, or a fact that changes, shows without the window being rebuilt.
  */
 
-/** The app's name and version, then every fact that may be copied, by section: what About's Copy copies. */
+/**
+ * The app's name and version, then every fact that may be copied, by section, each as its `copyValue` if it
+ * has one: what About's Copy copies. A section still pending is left out.
+ */
 export function aboutText(app: Pick<DeskApp, 'name' | 'version'>, sections: readonly AboutSection[]): string {
   const blocks = [app.version ? `${app.name} ${app.version}` : app.name]
   for (const section of sections) {
-    const lines = section.facts.filter(fact => fact.copy !== false).map(({ name, value }) => `${name}: ${value}`)
+    if (section.pending) continue
+    const lines = section.facts.filter(fact => fact.copy !== false).map(({ name, value, copyValue }) => `${name}: ${copyValue ?? value}`)
     if (lines.length) blocks.push([...(section.title ? [section.title] : []), ...lines].join('\n'))
   }
   return blocks.join('\n\n')
@@ -58,7 +62,7 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
   const copying = useCopy(text, textRef)
   const hasFacts = Boolean(app.facts)
   // Copy is for something to copy: not while facts are read, and not when there are none to report.
-  const copyable = Boolean(sections?.some(section => section.facts.some(fact => fact.copy !== false)))
+  const copyable = Boolean(sections?.some(section => !section.pending && section.facts.some(fact => fact.copy !== false)))
   return (
     <Pane
       padded
@@ -77,17 +81,19 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
       <div className="desk-about-body">
         <div className="desk-about-brand">
           {app.icon != null && <div className="desk-about-icon" aria-hidden="true">{app.icon}</div>}
-          <h2 className="desk-about-name">{app.name}</h2>
+          {app.wordmark != null && <div className="desk-about-wordmark" aria-hidden="true">{app.wordmark}</div>}
+          <h2 className={app.wordmark != null ? 'desk-about-name desk-about-name-hidden' : 'desk-about-name'}>{app.name}</h2>
           {app.version && <p className="desk-about-version desk-text-muted">Version {app.version}</p>}
           {app.description != null && <p className="desk-about-description">{app.description}</p>}
         </div>
-        {app.links?.length ? (
-          <nav className="desk-about-links" aria-label="Links">
-            {app.links.map(link => (
+        {byGroup(app.links ?? [], link => link.group).map(({ group, items }) => (
+          <nav key={group} className="desk-about-links" aria-label={group || 'Links'}>
+            {group && <h3 className="desk-about-links-heading desk-text-small desk-text-muted">{group}</h3>}
+            {items.map(link => (
               <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
             ))}
           </nav>
-        ) : null}
+        ))}
         {app.note != null && <p className="desk-about-note desk-text-small desk-text-muted">{app.note}</p>}
         {hasFacts && !sections && <Loading label="Reading what is running" />}
         {sections?.length ? (
@@ -104,8 +110,26 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
   )
 }
 
+/** Items by their group, in the order each group first appears; those with none (or '') first, as group ''. */
+function byGroup<T>(items: readonly T[], groupOf: (item: T) => string | undefined): { group: string; items: T[] }[] {
+  const groups: { group: string; items: T[] }[] = []
+  for (const item of items) {
+    const group = groupOf(item) ?? ''
+    let found = groups.find(g => g.group === group)
+    if (!found) {
+      found = { group, items: [] }
+      if (group) groups.push(found)
+      else groups.unshift(found)
+    }
+    found.items.push(item)
+  }
+  return groups
+}
+
 function AboutFacts({ section }: { readonly section: AboutSection }) {
-  const list = (
+  const list = section.pending ? (
+    <Loading label="Checking" size="small" />
+  ) : (
     <dl className="desk-about-facts">
       {section.facts.map(({ name, value, note, link }) => (
         <div key={name}>
@@ -129,20 +153,9 @@ function AboutFacts({ section }: { readonly section: AboutSection }) {
 
 /** The sidebar's groups, in the order each first appears; sections with no group come first, unheaded. */
 export function settingsGroups(sections: readonly SettingsSection[]): SidebarSection[] {
-  const groups: { id: string; label?: string; items: SettingsSection[] }[] = []
-  for (const section of sections) {
-    const id = section.group ?? ''
-    let group = groups.find(g => g.id === id)
-    if (!group) {
-      group = { id, ...(section.group ? { label: section.group } : {}), items: [] }
-      if (id) groups.push(group)
-      else groups.unshift(group)
-    }
-    group.items.push(section)
-  }
-  return groups.map(({ id, label, items }) => ({
-    id: id || 'settings',
-    ...(label ? { label } : {}),
+  return byGroup(sections, section => section.group).map(({ group, items }) => ({
+    id: group || 'settings',
+    ...(group ? { label: group } : {}),
     items: items.map(s => ({ id: s.id, label: s.title, ...(s.icon != null ? { icon: s.icon } : {}), ...(s.badge != null ? { badge: s.badge } : {}) })),
   }))
 }

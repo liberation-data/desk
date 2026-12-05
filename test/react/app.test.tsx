@@ -835,3 +835,94 @@ describe('a link to Settings or About', () => {
     stop()
   })
 })
+
+describe('About, wider', () => {
+  it('draws a wordmark under the icon, keeping the name for screen readers', () => {
+    const { desk } = mount({ app: { ...GARAGE, wordmark: <svg aria-label="Garage wordmark" viewBox="0 0 120 24" /> } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(about.querySelector('.desk-about-wordmark svg')).toBeTruthy()
+    const name = within(about).getByRole('heading', { name: 'Garage' })
+    expect(name.className).toContain('desk-about-name-hidden')
+  })
+
+  it('shows a short value and copies the full one', async () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    const facts = (): readonly AboutSection[] => [{ facts: [{ name: 'Commit', value: '7b22b0f', copyValue: '7b22b0f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7' }] }]
+    const { desk } = mount({ app: { ...GARAGE, facts } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(within(about).getByText('7b22b0f')).toBeTruthy()
+    await act(async () => fireEvent.click(within(about).getByRole('button', { name: 'Copy' })))
+    expect(writeText).toHaveBeenCalledWith('Garage 2.1.0\n\nCommit: 7b22b0f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7')
+  })
+
+  it('shows a pending section as Checking beside the others, and copies only what is ready', async () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    const facts = (): readonly AboutSection[] => [
+      { facts: [{ name: 'Engine', value: 'Vulkan' }] },
+      { title: 'Network', pending: true, facts: [] },
+    ]
+    const { desk } = mount({ app: { ...GARAGE, facts } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(within(about).getByText('Vulkan')).toBeTruthy()
+    expect(within(about).getByRole('heading', { name: 'Network' })).toBeTruthy()
+    expect(within(about).getByText('Checking')).toBeTruthy()
+    // The panel as a whole is not waiting: only that section is.
+    expect(within(about).queryByText('Reading what is running')).toBeNull()
+    await act(async () => fireEvent.click(within(about).getByRole('button', { name: 'Copy' })))
+    expect(writeText).toHaveBeenCalledWith('Garage 2.1.0\n\nEngine: Vulkan')
+  })
+
+  it('never copies a fact marked not to be copied, though it has a copyValue', () => {
+    expect(aboutText(GARAGE, [{ facts: [{ name: 'Home', value: '~', copyValue: '/home/someone', copy: false }] }])).toBe('Garage 2.1.0')
+  })
+
+  it('shows the facts and Copy once a pending section is ready', () => {
+    const { desk, update } = mount({ app: { ...GARAGE, facts: () => [{ title: 'Network', pending: true, facts: [{ name: 'Proxy', value: 'none' }] }] } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(within(about).queryByText('none')).toBeNull()
+    expect(within(about).queryByRole('button', { name: 'Copy' })).toBeNull()
+    update({ app: { ...GARAGE, facts: () => [{ title: 'Network', facts: [{ name: 'Proxy', value: 'none' }] }] } })
+    expect(within(about).queryByText('Checking')).toBeNull()
+    expect(within(about).getByText('none')).toBeTruthy()
+    expect(within(about).getByRole('button', { name: 'Copy' })).toBeTruthy()
+  })
+
+  it('has no Copy while the only facts are pending', () => {
+    const { desk } = mount({ app: { ...GARAGE, facts: () => [{ title: 'Network', pending: true, facts: [] }] } })
+    act(() => desk.open('about'))
+    expect(within(windowOf('about')!).queryByRole('button', { name: 'Copy' })).toBeNull()
+  })
+
+  it('lists links by group, each under its own heading, ungrouped ones first', () => {
+    const links = [
+      { label: 'Mastodon', url: 'https://example.social/@garage', group: 'Social' },
+      { label: 'Website', url: 'https://example.com' },
+      { label: 'Report an issue', url: 'https://example.com/issues', group: 'Help' },
+      { label: 'Bluesky', url: 'https://example.bsky/garage', group: 'Social' },
+    ]
+    const { desk } = mount({ app: { ...GARAGE, links } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    const navs = within(about).getAllByRole('navigation')
+    expect(navs.map(n => n.getAttribute('aria-label'))).toEqual(['Links', 'Social', 'Help'])
+    expect(within(navs[1]!).getByRole('heading', { name: 'Social' })).toBeTruthy()
+    expect(within(navs[1]!).getAllByRole('link').map(a => a.textContent)).toEqual(['Mastodon', 'Bluesky'])
+    expect(within(navs[0]!).queryByRole('heading')).toBeNull()
+  })
+
+  it('lists a link with an empty group among the ungrouped ones', () => {
+    const links = [{ label: 'Website', url: 'https://example.com' }, { label: 'Issues', url: 'https://example.com/issues', group: '' }]
+    const { desk } = mount({ app: { ...GARAGE, links } })
+    act(() => desk.open('about'))
+    const navs = within(windowOf('about')!).getAllByRole('navigation')
+    expect(navs.map(n => n.getAttribute('aria-label'))).toEqual(['Links'])
+    expect(within(navs[0]!).getAllByRole('link')).toHaveLength(2)
+  })
+})
+
