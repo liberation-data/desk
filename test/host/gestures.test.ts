@@ -198,14 +198,17 @@ describe('routing gestures', () => {
     expect(heard).toEqual(['notes begin:0', 'notes cancel:0'])
   })
 
-  it('puts back an app’s swipe left open before its next begin, with its held move', () => {
+  it('puts back an app’s swipe left open before its next begin; a begin while its move is held waits its turn', () => {
     const { router, clock, phases } = setup('notes', { burst: 2, perSecond: 10 })
     router.receive('notes', swipe('begin', 0))
     router.receive('notes', swipe('move', 10))
     router.receive('notes', swipe('move', 20))
-    router.receive('notes', swipe('begin', 0))
+    // A move held means no token: the begin is refused, and the swipe under way keeps its held move.
+    expect(router.receive('notes', swipe('begin', 0))).toBe('rate limited')
     clock.advance(1000)
-    expect(phases()).toEqual(['begin:0', 'move:10', 'cancel:10', 'begin:0'])
+    expect(phases()).toEqual(['begin:0', 'move:10', 'move:20'])
+    router.receive('notes', swipe('begin', 0))
+    expect(phases()).toEqual(['begin:0', 'move:10', 'move:20', 'cancel:20', 'begin:0'])
   })
 
   it('refuses one of the wrong shape', () => {
@@ -214,7 +217,7 @@ describe('routing gestures', () => {
     expect(heard).toEqual([])
   })
 
-  it('holds moves over the rate, keeping the latest, and never holds or drops a begin or an end', () => {
+  it('holds moves over the rate, keeping the latest, and never holds a begin or an end', () => {
     const { router, clock, phases } = setup('notes', { burst: 2, perSecond: 10 })
     router.receive('notes', swipe('begin', 0))
     for (let d = 1; d <= 6; d++) router.receive('notes', swipe('move', d * 10))
@@ -226,6 +229,28 @@ describe('routing gestures', () => {
     expect(phases()).toEqual(['begin:0', 'move:10', 'move:60', 'end:70'])
     clock.advance(1000)
     expect(phases()).toHaveLength(4)
+  })
+
+  it('refuses a begin over the rate, so begin and cancel cannot loop, and leaves the swipe under way alone', () => {
+    const { router, clock, heard, phases } = setup('notes', { burst: 4, perSecond: 10 })
+    for (let i = 0; i < 50; i++) {
+      router.receive('notes', swipe('begin', 0))
+      router.receive('notes', swipe('cancel', 1))
+    }
+    // Four tokens: two begin and cancel pairs. Every begin after that is refused, so its cancel has no
+    // swipe to close and is not passed on either.
+    expect(heard.map(h => h.gesture.phase)).toEqual(['begin', 'cancel', 'begin', 'cancel'])
+    expect(router.receive('notes', swipe('begin', 0))).toBe('rate limited')
+    expect(router.limited('notes')).toBe(49)
+    clock.advance(200)
+    const before = heard.length
+    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
+    router.receive('notes', swipe('move', 20))
+    // Out of tokens again, the next begin is refused before it would put back the swipe under way,
+    // which goes on to its end.
+    expect(router.receive('notes', swipe('begin', 0))).toBe('rate limited')
+    router.receive('notes', swipe('end', 30, 200))
+    expect(phases().slice(before)).toEqual(['begin:0', 'move:20', 'end:30'])
   })
 
   it('lets a held move go out when the rate allows', () => {
