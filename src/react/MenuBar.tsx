@@ -205,8 +205,8 @@ export function MenuBar(given: MenuBarProps) {
   // The window in front adds its menus, after the app's own and before Window and Help, in either bar.
   const front = useFrontMenus(desk)
   const menus = useMemo(
-    () => joinFrontMenus(hosted ? given.menus : placeAppMenuItems(given.menus, app, () => openPanel(desk, ABOUT_WINDOW)), front),
-    [given.menus, app, desk, hosted, front],
+    () => joinFrontMenus(hosted ? given.menus : placeAppMenuItems(given.menus, app, () => openPanel(desk, ABOUT_WINDOW)), front, given.status),
+    [given.menus, given.status, app, desk, hosted, front],
   )
   const props = menus === given.menus ? given : { ...given, menus }
   // In hosted mode the host's menu bar is the default `host`: one given here still wins.

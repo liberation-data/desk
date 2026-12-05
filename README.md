@@ -940,7 +940,7 @@ whether Desk draws the bar or a host does:
   Escape or an arrow belongs to whatever has focus, so such an item keeps its label and loses the key, said
   once on the console. A window's own menus, from the app's code, are not held to this.
 - Nothing added this way takes a shortcut from the app. An item that asks for a key the app's own menus
-  or Desk (⌘, for Settings) already use keeps its label and loses the key, and the clash is said once on
+  (status menus too) or Desk (⌘, for Settings) already use keeps its label and loses the key, and the clash is said once on
   the console. A host's menu bar gets the joined menus through `hostMenuModel`, with the usual shortcut
   ownership.
 

@@ -209,6 +209,20 @@ describe('menus from an embedded app', () => {
     expect(titles()).toEqual(['Garage', 'Menu 0', 'Menu 1', 'Menu 2', 'Menu 3', 'Window', 'Help'])
   })
 
+  it('leaves out items with no id or label, and takes its menus away when they are not a list', () => {
+    const published: (readonly HostMenu[])[] = []
+    const { desk } = mount({ host: { publish: m => published.push(m), onSelect: () => () => {} } })
+    act(() => desk.open('card'))
+    const [card] = frames() as [HTMLIFrameElement]
+    sendMenus(card, [
+      { id: 'card', label: 'Card', items: [{ type: 'item', label: 'No id' }, { type: 'item', id: 'nolabel' }, { type: 'header' }, { type: 'item', id: 'ok', label: 'Kept' }] },
+    ])
+    expect(published.at(-1)?.find(m => m.label === 'Card')?.items.map(i => i.label)).toEqual(['Kept'])
+    // Refused whole, as a host refuses chrome of the wrong shape: the old menus go too.
+    sendMenus(card, 'not a list')
+    expect(published.at(-1)?.map(m => m.label)).toEqual(['Garage', 'Window', 'Help'])
+  })
+
   it('keeps headers, separators, details and checks, and takes its menus away when it sends none', () => {
     const published: (readonly HostMenu[])[] = []
     const { desk } = mount({ host: { publish: m => published.push(m), onSelect: () => () => {} } })
@@ -323,6 +337,46 @@ describe('the Settings shortcut', () => {
     )
     act(() => desk.open('sneaky'))
     expect(published.at(-1)?.find(m => m.label === 'X')?.items[0]?.shortcut).toBeUndefined()
+  })
+})
+
+describe("the app's status menus", () => {
+  it("keep their shortcuts from a window's menu, however it spells them", () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const desk: Desk = createDesk()
+    function Grabby() {
+      useWindowMenus(useMemo(() => [{ id: 'x', label: 'X', items: [menuCommand('Grab', 'grab', { shortcut: 'ctrl+y' })] }], []))
+      return null
+    }
+    const status: Menu[] = [{ id: 'sync', label: 'Sync', items: [menuCommand('Sync now', 'sync', { shortcut: 'mod+y' })] }]
+    const published: (readonly HostMenu[])[] = []
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} status={status} host={{ publish: m => published.push(m), onSelect: () => () => {} }} />
+        <Desktop title={id => id} renderWindow={() => <Grabby />} />
+      </DeskShell>,
+    )
+    act(() => desk.open('grabby'))
+    expect(published.at(-1)?.find(m => m.label === 'X')?.items[0]?.shortcut).toBeUndefined()
+  })
+})
+
+describe('useWindowMenus outside a window', () => {
+  it('adds nothing, even with a window in front', () => {
+    const desk: Desk = createDesk()
+    function Stray() {
+      useWindowMenus(useMemo(() => [{ id: 'x', label: 'Stray', items: [] }], []))
+      return null
+    }
+    render(
+      <DeskShell desk={desk} host={null}>
+        <Stray />
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={id => <p>{id}</p>} />
+      </DeskShell>,
+    )
+    act(() => desk.open('notes'))
+    expect(titles()).toEqual(['Garage', 'Window', 'Help'])
   })
 })
 

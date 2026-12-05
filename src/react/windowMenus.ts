@@ -84,12 +84,13 @@ const shortcutsOf = (menus: readonly Menu[]) =>
 
 /**
  * The app's menus with the front window's joined in, before the ones with ids `window` and `help` (or at
- * the end). A front item asking for a shortcut the app's menus or Desk use loses it. Function items stay so.
+ * the end). A front item asking for a shortcut the app's menus, its `status` menus or Desk use loses it.
+ * Function items stay so.
  */
-export function joinFrontMenus(own: readonly Menu[], front: readonly Menu[]): readonly Menu[] {
+export function joinFrontMenus(own: readonly Menu[], front: readonly Menu[], status: readonly Menu[] = []): readonly Menu[] {
   if (front.length === 0) return own
   const yielding = (menu: Menu, items: readonly MenuItem[]) => {
-    const taken = shortcutsOf(own)
+    const taken = shortcutsOf([...own, ...status])
     return items.map(item => {
       if (!('shortcut' in item) || !item.shortcut || !taken.has(keysOf(item.shortcut))) return item
       warnOnce(`desk: "${item.label}" in the ${menu.label} menu asks for ${item.shortcut}, which the app uses. The app's keeps it.`)
