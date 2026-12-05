@@ -287,9 +287,10 @@ export function placeAppDockItems(entries: readonly DockEntry[], app: DeskApp | 
     : null
   const about: DockItem | null = app ? { id: ABOUT_WINDOW, label: 'About', icon: INFO, onSelect: open.about } : null
   const marked = new Set<Marker>()
+  // A marker placed twice gives one item, where it first stands.
   const replace = (marker: Marker): DockItem[] => {
+    const item = marked.has(marker) ? null : marker === 'settings' ? settings : about
     marked.add(marker)
-    const item = marker === 'settings' ? settings : about
     return item ? [item] : []
   }
   const placed: Placed[] = entries.flatMap((entry): Placed[] => {

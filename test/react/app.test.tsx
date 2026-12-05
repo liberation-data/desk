@@ -741,6 +741,24 @@ describe('Settings and About in a stack of the app’s', () => {
     expect(dockNames()).toEqual(['About', 'Rides'])
     expect(separators()).toBe(0)
   })
+
+  it('places a marker given twice once, where it first stands', () => {
+    mount({ app: { ...GARAGE, settings: { sections: [UNITS] } }, entries: [dockSettings(), dockAbout(), ...SYSTEM([dockSettings(), dockAbout()])] })
+    expect(dockNames()).toEqual(['Settings', 'About', 'Rides'])
+  })
+
+  it('closes a stack its Settings left while it was open, so it comes back closed', () => {
+    const appearanceOnly = (themeFromHost: boolean): DeskApp => ({ ...GARAGE, themeFromHost, settings: { appearance: true } })
+    const { update } = mount({ app: appearanceOnly(false), entries: SYSTEM([dockSettings()]) })
+    fireEvent.click(dockButton(/^System/))
+    expect(screen.getByRole('dialog', { name: 'System' })).toBeTruthy()
+    // A host's theme hides Appearance, and with it the only Settings there was.
+    update({ app: appearanceOnly(true), entries: SYSTEM([dockSettings()]) })
+    expect(dockNames()).toEqual(['Rides', 'About'])
+    update({ app: appearanceOnly(false), entries: SYSTEM([dockSettings()]) })
+    expect(dockNames()).toEqual(['Rides', expect.stringMatching(/^System/), 'About'])
+    expect(screen.queryByRole('dialog', { name: 'System' })).toBeNull()
+  })
 })
 
 describe('openSettings, outside React', () => {

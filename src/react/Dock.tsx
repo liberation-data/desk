@@ -135,6 +135,8 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
     about: () => openPanel(desk, ABOUT_WINDOW),
   })
   const [openStack, setOpenStack] = useState<string | null>(null)
+  // A stack that went while open, as one Settings left empty, comes back closed.
+  if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
   const firstFocusable = entries.find(e => e.type !== 'separator')?.id
   const { dropProps } = useDropTarget({
     accepts: pinAccepts(pins),

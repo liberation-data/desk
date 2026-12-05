@@ -1237,8 +1237,8 @@ function Garage({
   }
 
   /*
-   * The garage, said once. Desk puts About and Settings in the dock's system group and at the top of the
-   * Garage menu, gives Settings ⌘,, and draws both windows. The scheme, the look and the sounds are Desk's
+   * The garage, said once. Desk puts About and Settings where the dock's System stack marks them and at the
+   * top of the Garage menu, gives Settings ⌘,, and draws both windows. The scheme, the look and the sounds are Desk's
    * Appearance; the rest are the garage's own sections, grouped in the sidebar.
    */
   const unfinished = connected ? undefined : 1
