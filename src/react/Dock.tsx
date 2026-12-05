@@ -350,7 +350,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         className="desk-dock-item"
         data-stack
         // A stack with no icon of its own previews its items in a 2×2 grid, drawn larger than one glyph.
-        data-preview={stack.icon ? undefined : true}
+        data-preview={stack.icon == null || undefined}
         aria-label={stack.label}
         aria-haspopup="dialog"
         aria-expanded={open}
