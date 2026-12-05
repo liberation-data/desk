@@ -66,8 +66,10 @@ export interface HostShellProps {
   readonly onInsets?: (insets: ShellInsets) => void
   /** The switching keys; the platform's defaults if left out, none at all with null. */
   readonly keys?: SwitchKeys | null
-  /** How a click in the switcher switches. */
+  /** How a click in the switcher switches: through the overview by default; the keys always slide. */
   readonly clickSwitch?: SwitchHow
+  /** The overview key was pressed on this page; a host catches it first when an app has focus. */
+  readonly onOverview?: () => void
   readonly dockSide?: DockSide
 }
 
@@ -104,7 +106,7 @@ export function HostShell(props: HostShellProps) {
   )
 }
 
-function Shell({ workspaces, current, chrome, theme, onSwitch, onCommand, onInsets, keys, clickSwitch = 'slide', dockSide = 'left' }: HostShellProps) {
+function Shell({ workspaces, current, chrome, theme, onSwitch, onCommand, onInsets, onOverview, keys, clickSwitch = 'zoom', dockSide = 'left' }: HostShellProps) {
   useLayoutEffect(() => {
     if (theme) applyTheme(theme)
   }, [theme])
@@ -129,14 +131,15 @@ function Shell({ workspaces, current, chrome, theme, onSwitch, onCommand, onInse
     if (!bound) return
     const onKey = (event: globalThis.KeyboardEvent) => {
       const action = switchKeyAction(event, bound)
-      if (action !== 'previous' && action !== 'next') return
-      const to = neighbour(workspaces, current, action)
+      if (!action) return
       event.preventDefault()
+      if (action === 'overview') return onOverview?.()
+      const to = neighbour(workspaces, current, action)
       if (to) onSwitch(to.id, 'slide')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [bound, workspaces, current, onSwitch])
+  }, [bound, workspaces, current, onSwitch, onOverview])
 
   const root = useRef<HTMLDivElement>(null)
   useInsets(root, dockSide, onInsets)
