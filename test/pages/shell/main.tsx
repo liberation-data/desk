@@ -157,8 +157,17 @@ function Host() {
         request={request}
         insets={insets}
         {...(heldPose ? { pose: heldPose } : {})}
-        // A capture takes a few ms in a real host; here, a drawn picture after 15.
-        onWantCapture={id => setTimeout(() => setSnapshots(s => ({ ...s, [id]: capture(id, WORKSPACES.find(w => w.id === id)!.title) + `#${Date.now()}` })), 15)}
+        // A capture takes a few ms in a real host; here, a drawn picture after 15, promised so that the
+        // same picture as last time still counts.
+        onWantCapture={id =>
+          new Promise<string>(resolve =>
+            setTimeout(() => {
+              const url = capture(id, WORKSPACES.find(w => w.id === id)!.title)
+              setSnapshots(s => ({ ...s, [id]: url }))
+              resolve(url)
+            }, 15),
+          )
+        }
         onCover={() => setCovered(true)}
         onArrive={id => {
           setCurrent(id)

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HostOverview } from '../../src/shell/index.js'
+import { CAPTURE_WAIT_MS, HostOverview } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(() => {
@@ -57,6 +57,30 @@ describe('switching through the overview', () => {
     await waitFor(() => expect(onCover).toHaveBeenCalledTimes(1))
     expect(onArrive).not.toHaveBeenCalled()
     await waitFor(() => expect(onArrive).toHaveBeenCalledWith('garage'), { timeout: 2000 })
+  })
+
+  it('counts a capture identical to the last one as fresh when the host returns its promise', async () => {
+    vi.useFakeTimers()
+    // A workspace that has not changed captures byte for byte the same picture as last time.
+    const same = 'data:image/png;base64,SAME'
+    const onCover = vi.fn()
+    const onWantCapture = vi.fn(() => Promise.resolve(same))
+    mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: same }, onWantCapture, onCover })
+    expect(onWantCapture).toHaveBeenCalledWith('notes')
+    await act(() => vi.advanceTimersByTimeAsync(5))
+    // Covered at once, not after waiting out CAPTURE_WAIT_MS for a change that never comes.
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('without a promise, waits out the capture time for a picture that does not change', async () => {
+    vi.useFakeTimers()
+    const same = 'data:image/png;base64,SAME'
+    const onCover = vi.fn()
+    mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: same }, onCover })
+    await act(() => vi.advanceTimersByTimeAsync(5))
+    expect(onCover).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS))
+    expect(onCover).toHaveBeenCalledTimes(1)
   })
 
   it('goes on from the picture it has when no capture comes', async () => {

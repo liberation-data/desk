@@ -15,7 +15,9 @@ import type { OverviewPose } from './zoom.js'
  * (the window's page under the views gets no frames while they cover it); in a page, a layer over the
  * desktop area. The host asks for a move with `request` and does what the overlay says:
  *
- *   onWantCapture(id)  capture this workspace's view now and pass the picture back in `snapshots`
+ *   onWantCapture(id)  capture this workspace's view now and pass the picture back in `snapshots`;
+ *                      or return a promise of the picture, which counts even when it is the same
+ *                      picture as last time (a still workspace captures byte for byte the same)
  *   onCover()          the overlay now covers the desktop: the live views under it may be hidden
  *   onArrive(id)       a full-size picture of this workspace is showing: swap its live view in, then
  *                      clear `request`
@@ -46,7 +48,12 @@ export interface HostOverviewProps {
    * or a still for a picture. `request` is ignored while it is set.
    */
   readonly pose?: OverviewPose
-  readonly onWantCapture?: (id: string) => void
+  /**
+   * Capture this workspace now. Return a promise of the picture's URL to say when it is ready: a picture
+   * identical to the last one is still fresh. Returning nothing, the overlay watches `snapshots` for a
+   * changed picture instead, which an unchanged workspace never gives, so it waits out CAPTURE_WAIT_MS.
+   */
+  readonly onWantCapture?: (id: string) => void | PromiseLike<string | void>
   readonly onCover?: () => void
   readonly onArrive: (id: string) => void
 }
@@ -171,6 +178,7 @@ export function HostOverview(props: HostOverviewProps) {
     const haze = jump || reduced || already ? null : animate({ durationMs: CAPTURE_WAIT_MS, curve: linear(CAPTURE_WAIT_MS), step: p => paint({ ...pose.current, fog: p * 0.6 }) })
     const before = latest.current.snapshots?.[current]
     let waiting: ReturnType<typeof setTimeout> | undefined
+    let given: string | undefined
     const fresh = already
       ? Promise.resolve()
       : new Promise<void>(resolve => {
@@ -178,11 +186,20 @@ export function HostOverview(props: HostOverviewProps) {
             if (latest.current.snapshots?.[current] !== before) resolve()
           }
           waiting = setTimeout(resolve, CAPTURE_WAIT_MS)
+          const answer = latest.current.onWantCapture?.(current)
+          if (answer && typeof answer.then === 'function') {
+            answer.then(
+              url => {
+                if (typeof url === 'string') given = url
+                resolve()
+              },
+              () => resolve(),
+            )
+          }
         })
-    if (!already) latest.current.onWantCapture?.(current)
 
     void fresh
-      .then(() => (already ? undefined : decoded(latest.current.snapshots?.[current], CAPTURE_WAIT_MS)))
+      .then(() => (already ? undefined : decoded(given ?? latest.current.snapshots?.[current], CAPTURE_WAIT_MS)))
       .then(async () => {
         if (cancelled) return
         haze?.stop()
