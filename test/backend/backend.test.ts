@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createHmac, randomBytes } from 'node:crypto'
 import {
   answerChallenge,
@@ -20,6 +20,10 @@ const ORIGIN = 'http://127.0.0.1:5190'
 /** A HMAC from Node's own crypto, to check Web Crypto's against a second implementation. */
 const nodeMac = (secret: string, text: string) =>
   createHmac('sha256', Buffer.from(secret, 'base64url')).update(text).digest('base64url')
+
+/** Spies on Web Crypto's HMAC, to show a refusal spent no MAC work. */
+const signs = () => vi.spyOn(crypto.subtle, 'sign')
+afterEach(() => vi.restoreAllMocks())
 
 describe('the test vector', () => {
   it('is what a second HMAC implementation makes', () => {
@@ -73,8 +77,32 @@ describe('answerChallenge, otherwise', () => {
     }
   })
 
+  it('refuses a malformed challenge before any MAC work, and never throws on one', async () => {
+    const mac = CHALLENGE.split('.')[1]!
+    const sign = signs()
+    for (const challenge of [
+      `${CHALLENGE},${CHALLENGE}`, `${CHALLENGE}, x`, `${NONCE},.${mac}`, `${NONCE}.${mac},`, ` ${CHALLENGE}`,
+      `${NONCE}=.${mac}`, `${NONCE.slice(1)}.${mac}`, `${NONCE}.${mac.slice(1)}`, `${NONCE}.${mac}A`, `${NONCE}+.${mac}`,
+      `.${mac}`, `${NONCE}.`, '.', '..', 'x'.repeat(100_000), [CHALLENGE, ''], [''],
+      [undefined as unknown as string], [null as unknown as string], 7 as unknown as string, {} as unknown as string,
+    ]) {
+      expect(await answerChallenge(SECRET, challenge)).toBeUndefined()
+    }
+    expect(sign).not.toHaveBeenCalled()
+  })
+
+  it('never takes a token MAC or an answer as a challenge', async () => {
+    // A 22-character token payload, MACed as the token is: same key, other label.
+    const payload = 'eyJ3Ijoic3R1ZGlvIn0AAA'
+    expect(await answerChallenge(SECRET, `${payload}.${nodeMac(SECRET, `v1.${payload}`)}`)).toBeUndefined()
+    expect(await answerChallenge(SECRET, `${NONCE}.${nodeMac(SECRET, `desk-attest.v1.${NONCE}`)}`)).toBeUndefined()
+  })
+
   it('refuses a secret that is not 32 bytes of base64url', async () => {
     await expect(answerChallenge('short', CHALLENGE)).rejects.toThrow(TypeError)
+    for (const secret of [`${SECRET}=`, SECRET.slice(1), `${SECRET}A`, `+${SECRET.slice(1)}`, `/${SECRET.slice(1)}`, ` ${SECRET.slice(1)}`, `${SECRET}\n`]) {
+      await expect(answerChallenge(secret, CHALLENGE)).rejects.toThrow(TypeError)
+    }
   })
 })
 
@@ -89,6 +117,25 @@ describe('requestAllowed', () => {
     expect(allowed('GET', 'localhost:5190')).toBe(false)
     expect(allowed('GET', 'localhost:5190', undefined, true)).toBe(true)
     expect(allowed('GET', 'LOCALHOST:5190', undefined, true)).toBe(true)
+  })
+
+  it('takes only the exact own authorities', () => {
+    for (const host of [
+      '127.0.0.1.:5190', 'localhost.:5190', '127.0.0.1', 'localhost', '127.0.0.1:80', '127.0.0.1:05190', '[::1]:5190', '[::1]',
+      'user@127.0.0.1:5190', '127.0.0.1:5190@evil.example', 'evil.example@127.0.0.1:5190', '127.0.0.1:5190, evil.example',
+      ' 127.0.0.1:5190', '127.0.0.1:5190/', '127.1:5190', '2130706433:5190', '', 'evil.example',
+    ]) {
+      expect(allowed('GET', host, undefined, true)).toBe(false)
+    }
+  })
+
+  it('refuses an opaque origin on an unsafe method', () => {
+    for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+      expect(allowed(method, '127.0.0.1:5190', 'null')).toBe(false)
+      expect(allowed(method, '127.0.0.1:5190', '')).toBe(false)
+      expect(allowed(method, '127.0.0.1:5190', `${ORIGIN}/`)).toBe(false)
+      expect(allowed(method, '127.0.0.1:5190', `${ORIGIN}, ${ORIGIN}`)).toBe(false)
+    }
   })
 
   it('refuses another Origin except on a safe method', () => {
@@ -142,6 +189,54 @@ describe('checkToken', () => {
     expect(await check(`v1.${payload}.${nodeMac(SECRET, `v1.${payload}`)}`)).toBe('malformed')
   })
 
+  it('refuses an opaque or doubled request Origin', async () => {
+    expect(await check(mint(claims()), { requestOrigin: 'null' })).toBe('wrong origin')
+    expect(await check(mint(claims({ o: 'null' })), { requestOrigin: 'null' })).toBe('wrong origin')
+    expect(await check(mint(claims()), { requestOrigin: `${ORIGIN}, ${ORIGIN}` })).toBe('wrong origin')
+  })
+
+  it('refuses a malformed token before any MAC work, and never throws on one', async () => {
+    const good = mint(claims())
+    const [, payload, mac] = good.split('.') as [string, string, string]
+    const sign = signs()
+    for (const token of [
+      '', 'v1.', 'v1..', `v2.${payload}.${mac}`, `V1.${payload}.${mac}`, `v1.${payload}`, `v1.${payload}.`, `v1..${mac}`,
+      `v1.${payload}.${mac}=`, `v1.${payload}=.${mac}`, `v1.${payload}.${mac.slice(1)}`, `v1.${payload}.${mac}A`,
+      `v1.${payload}.${mac},${good}`, `${good}, ${good}`, `v1.${payload}+.${mac}`, ` ${good}`,
+      `v1.${'a'.repeat(MAX_TOKEN_LENGTH)}.${mac}`,
+      undefined as unknown as string, null as unknown as string, 7 as unknown as string, {} as unknown as string, [good] as unknown as string,
+    ]) {
+      expect(await check(token)).toBe('malformed')
+    }
+    expect(sign).not.toHaveBeenCalled()
+  })
+
+  it('takes a token up to MAX_TOKEN_LENGTH, and refuses a longer one unread', async () => {
+    // The longest token whose payload is whole base64url: 1023 characters, a 976-character payload.
+    const fill = (length: number) => {
+      const base = mint(claims({ p: '' })).length
+      return mint(claims({ p: 'x'.repeat(((length - base) * 3) / 4) }))
+    }
+    const longest = fill(MAX_TOKEN_LENGTH - 1)
+    expect(longest.length).toBe(MAX_TOKEN_LENGTH - 1)
+    expect(await check(longest)).toBeNull()
+    // At exactly the limit, the length check lets it through to the MAC.
+    const payload = 'a'.repeat(MAX_TOKEN_LENGTH - 47)
+    const atLimit = `v1.${payload}.${nodeMac(SECRET, `v1.${payload}`)}`
+    expect(atLimit.length).toBe(MAX_TOKEN_LENGTH)
+    const sign = signs()
+    expect(await check(atLimit)).toBe('malformed')
+    expect(sign).toHaveBeenCalledTimes(1)
+    sign.mockClear()
+    expect(await check(`v1.${payload}a.${nodeMac(SECRET, `v1.${payload}a`)}`)).toBe('malformed')
+    expect(sign).not.toHaveBeenCalled()
+  })
+
+  it('never takes a challenge MAC or an answer as a token MAC', async () => {
+    expect(await check(`v1.${NONCE}.${nodeMac(SECRET, `desk-challenge.v1.${NONCE}`)}`)).toBe('bad mac')
+    expect(await check(`v1.${NONCE}.${ANSWER}`)).toBe('bad mac')
+  })
+
   it('takes a MAC as text: another spelling of the same bytes is refused', async () => {
     const token = mint(claims())
     const mac = token.split('.')[2]!
@@ -158,6 +253,30 @@ describe('checkToken', () => {
     expect(seen.spend('b', NOW + 30, NOW + 20)).toBe(true)
     expect(seen.size).toBe(1)
   })
+
+  it('remembers a nonce for exactly as long as its token is good', async () => {
+    const seen = new SpentNonces()
+    const token = mint(claims({ e: NOW + 10 }))
+    expect(await check(token, { seen })).toBeNull()
+    expect(await check(token, { seen, now: NOW + 9 })).toBe('replayed')
+    expect(await check(token, { seen, now: NOW + 10 })).toBe('expired')
+    expect(seen.spend('x', NOW + 10, NOW + 9)).toBe(true)
+    expect(seen.spend('x', NOW + 10, NOW + 9)).toBe(false)
+  })
+
+  it('spends nothing for a token that fails any check', async () => {
+    const seen = new SpentNonces()
+    const n = randomBytes(16).toString('base64url')
+    await check(mint(claims({ n }), randomBytes(32).toString('base64url')), { seen })
+    await check(mint(claims({ n, w: 'other' })), { seen })
+    await check(mint(claims({ n, o: 'null' })), { seen })
+    await check(mint(claims({ n })), { seen, requestOrigin: 'null' })
+    await check(mint(claims({ n, e: NOW })), { seen })
+    await check(mint(claims({ n, e: NOW + TOKEN_LIFETIME_MS + 1 })), { seen })
+    for (let i = 0; i < 100; i++) await check(`v1.${randomBytes(30).toString('base64url')}.${randomBytes(32).toString('base64url')}`, { seen })
+    expect(seen.size).toBe(0)
+    expect(await check(mint(claims({ n })), { seen })).toBeNull()
+  })
 })
 
 describe('sessionCookie', () => {
@@ -168,5 +287,11 @@ describe('sessionCookie', () => {
   it('refuses a name or value that would break the header', () => {
     expect(() => sessionCookie('a;b', 'x')).toThrow(TypeError)
     expect(() => sessionCookie('s', 'x; Domain=evil')).toThrow(TypeError)
+    for (const [name, value] of [
+      ['', 'x'], ['s', ''], ['s=t', 'x'], ['s t', 'x'], ['s\n', 'x'], ['s', 'x\r\nSet-Cookie: a=b'], ['s', 'x\n'], ['s', 'x=y'],
+      ['s', 'x,y'], ['s', '"x"'], ['s', 'x y'], ['s', 'x\u00e9'], ['s\u00e9', 'x'], ['s', 'x;HttpOnly'],
+    ]) {
+      expect(() => sessionCookie(name!, value!)).toThrow(TypeError)
+    }
   })
 })

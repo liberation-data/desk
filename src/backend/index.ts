@@ -78,8 +78,8 @@ export async function answerChallenge(
   challenge: string | readonly string[] | null | undefined,
 ): Promise<string | undefined> {
   const values = typeof challenge === 'string' ? [challenge] : (challenge ?? [])
-  if (values.length !== 1) return undefined
-  const [nonce, given, ...rest] = values[0]!.split('.')
+  if (values.length !== 1 || typeof values[0] !== 'string') return undefined
+  const [nonce, given, ...rest] = values[0].split('.')
   if (rest.length || nonce === undefined || given === undefined || !NONCE.test(nonce) || !MAC.test(given)) return undefined
   if (!same(await mac(secret, CHALLENGE_LABEL + nonce), given)) return undefined
   return mac(secret, ANSWER_LABEL + nonce)
@@ -155,11 +155,11 @@ interface TokenClaims {
  */
 export async function checkToken(token: string, check: TokenCheck): Promise<TokenRefusal> {
   const now = check.now ?? Date.now()
-  if (token.length > MAX_TOKEN_LENGTH || !token.startsWith(TOKEN_PREFIX)) return 'malformed'
+  if (typeof token !== 'string' || token.length > MAX_TOKEN_LENGTH || !token.startsWith(TOKEN_PREFIX)) return 'malformed'
   const parts = token.slice(TOKEN_PREFIX.length).split('.')
   if (parts.length !== 2) return 'malformed'
   const [payload, given] = parts as [string, string]
-  if (!BASE64URL.test(payload) || !BASE64URL.test(given)) return 'malformed'
+  if (!BASE64URL.test(payload) || !MAC.test(given)) return 'malformed'
   if (!same(await mac(check.secret, TOKEN_PREFIX + payload), given)) return 'bad mac'
   let claims: TokenClaims
   try {
