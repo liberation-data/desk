@@ -913,6 +913,15 @@ rules above, so every transport keeps them alike:
   top-level field that is not a list, over 2 MiB, or a stack in a stack) is not drawn at all, so the app
   keeps what it last sent. A host opens About links in the system browser or mail app, or in a new
   window with `rel="noopener noreferrer"`, never in its own frame.
+- Broadcasts are rate limited per publisher and topic (`limits`): a burst of 20, then 10 a second, and
+  for the theme 2 then 1 a second, since it changes on a person's choice. Over the limit nothing is
+  queued or lost: the latest payload is held, replacing any held before, and goes out when the bucket
+  allows, so every subscriber still ends on the last value, and so does the kept one. Order holds within a
+  topic; across topics only while under the limits, since a held topic's latest can go out after a later
+  broadcast on another. A publisher may have 64 topics going at once (`maxTopics`), so a flood across
+  topics is bounded too: past that, a new topic is refused (`'rate limited'`) unless an idle one makes
+  room. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
+  that floods. `topics` sets other rates by topic, and `clock` is the time, for tests.
 - Payloads over 64 KiB (`maxPayload`) are refused, and `check` lets a host vet the topics it knows. A
   `deliver` that throws for one app (a window already gone) does not keep the others from hearing: the
   first error is thrown once the broadcast has reached them.

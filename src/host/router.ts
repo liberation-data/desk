@@ -44,10 +44,33 @@ export interface BroadcastRouterOptions {
   readonly check?: (topic: string, payload: unknown, from: HostedApp) => unknown
   /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped. */
   readonly maxPayload?: number
+  /** How fast each publisher may broadcast on each topic: see `RateLimits`. */
+  readonly limits?: RateLimits
+  /** The time, for tests: `now` in milliseconds, and `later` to run something after a delay, returning a canceller. */
+  readonly clock?: { readonly now: () => number; readonly later: (run: () => void, ms: number) => () => void }
+}
+
+/** A token bucket: `burst` broadcasts at once, then `perSecond`. */
+export interface Rate {
+  readonly burst: number
+  readonly perSecond: number
+}
+
+/**
+ * Per publisher and topic, a bucket of broadcasts. Over it, nothing is queued and nothing lost: the
+ * latest payload is held, replacing any held before, and goes out when the bucket allows, so every
+ * subscriber still ends on the last value. Defaults: 20 at once then 10 a second; the theme 2 then 1
+ * a second, since it changes on a person's choice; and 64 topics per publisher at once, past which a
+ * broadcast on yet another topic is refused (`'rate limited'`) unless one of them is idle and full.
+ */
+export interface RateLimits extends Partial<Rate> {
+  /** Rates for particular topics, by exact name. */
+  readonly topics?: Readonly<Record<string, Partial<Rate>>>
+  readonly maxTopics?: number
 }
 
 /** Why a message was not acted on, or null when it was. */
-export type Refusal = 'unknown app' | 'malformed' | 'not granted' | 'not the primary' | 'refused by check' | 'too large' | null
+export type Refusal = 'unknown app' | 'malformed' | 'not granted' | 'not the primary' | 'refused by check' | 'too large' | 'rate limited' | null
 
 /** The rules of a host's broadcasts, kept in one place so every transport keeps them alike. */
 export interface BroadcastRouter {
@@ -59,11 +82,22 @@ export interface BroadcastRouter {
   receive(appId: string, message: unknown): Refusal
   /** The primary's id, or null while none is registered. */
   primary(): string | null
-  /** The last broadcast `publisher` made on `topic`, if it is kept. */
+  /** The last broadcast `publisher` made on `topic` that went out, if it is kept. */
   kept(publisher: string, topic: string): unknown
+  /** How many of an app's broadcasts were held and replaced by a newer one, or refused for its rate. */
+  limited(appId: string): number
 }
 
 const DEFAULT_MAX_PAYLOAD = 64 * 1024
+const RATE: Rate = { burst: 20, perSecond: 10 }
+const THEME_RATE: Rate = { burst: 2, perSecond: 1 }
+
+interface Bucket {
+  tokens: number
+  at: number
+  /** The latest payload over the limit, and the cancel of the timer that sends it. */
+  held?: { from: BroadcastSender; payload: unknown; readonly cancel: () => void }
+}
 
 /** A router for a host to put behind its transport: see `BroadcastRouter`. */
 export function createBroadcastRouter(options: BroadcastRouterOptions): BroadcastRouter {
@@ -76,8 +110,14 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const pending: (() => void)[] = []
   /** What deliveries threw while they went out. */
   const failures: unknown[] = []
-  /** The primary last registered, kept while it is down so its theme still reaches apps that start meanwhile. */
+  /** The last primary, so its theme still reaches apps that start while it is down. */
   let lastPrimary: string | null = null
+  const limits = options.limits ?? {}
+  const clock = options.clock ?? { now: Date.now, later: (run: () => void, ms: number) => clearTimeout.bind(null, setTimeout(run, ms)) }
+  /** Per publisher, a bucket per topic; and how many of its broadcasts the limits held or refused. */
+  const buckets = new Map<string, Map<string, Bucket>>()
+  const overLimit = new Map<string, number>()
+  const count = (appId: string) => overLimit.set(appId, (overLimit.get(appId) ?? 0) + 1)
 
   const primaryId = () => [...apps.values()].find(app => app.primary)?.id ?? null
   const senderOf = (app: HostedApp): BroadcastSender => (app.primary ? { id: app.id, role: 'primary' } : { id: app.id })
@@ -108,14 +148,65 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       payload = options.check(topic, payload, app)
       if (payload === undefined) return 'refused by check'
     }
-    const from = senderOf(app)
-    const own = kept.get(app.id) ?? new Map()
+    return limit(app, topic, senderOf(app), payload)
+  }
+
+  // Order holds within a topic; across topics only under the limits, as a held one goes out later.
+  const limit = (app: HostedApp, topic: string, from: BroadcastSender, payload: unknown): Refusal => {
+    const rate = { ...(topic === THEME_TOPIC ? THEME_RATE : RATE), ...limits, ...limits.topics?.[topic] }
+    const refill = (b: Bucket) => {
+      const now = clock.now()
+      b.tokens = Math.min(rate.burst, b.tokens + ((now - b.at) * rate.perSecond) / 1000)
+      b.at = now
+    }
+    const own = buckets.get(app.id) ?? new Map<string, Bucket>()
+    buckets.set(app.id, own)
+    let bucket = own.get(topic)
+    if (!bucket) {
+      // Capped, as each new topic starts full; an idle, full one makes room.
+      if (own.size >= (limits.maxTopics ?? 64)) {
+        const idle = [...own].find(([t, b]) => !b.held && (refill(b), b.tokens >= rate.burst) && t)
+        if (!idle) return count(app.id), 'rate limited'
+        own.delete(idle[0])
+      }
+      own.set(topic, (bucket = { tokens: rate.burst, at: clock.now() }))
+    }
+    refill(bucket)
+    if (bucket.held) {
+      count(app.id)
+      bucket.held.from = from
+      bucket.held.payload = payload
+      return null
+    }
+    if (bucket.tokens >= 1) {
+      bucket.tokens--
+      return send(app.id, topic, from, payload)
+    }
+    const b = bucket
+    const cancel = clock.later(() => {
+      const held = b.held
+      if (!held) return
+      delete b.held
+      refill(b)
+      b.tokens = Math.max(0, b.tokens - 1)
+      try {
+        send(app.id, topic, held.from, held.payload)
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error // no caller here: reported as uncaught, after the others heard
+        })
+      }
+    }, Math.ceil(((1 - b.tokens) * 1000) / rate.perSecond))
+    b.held = { from, payload, cancel }
+    return null
+  }
+
+  const send = (appId: string, topic: string, from: BroadcastSender, payload: unknown): Refusal => {
+    const own = kept.get(appId) ?? new Map()
     own.set(topic, { from, payload })
-    kept.set(app.id, own)
-    // One broadcast reaches everyone before the next goes out, even one published by a handler while
-    // this one is delivered in-process; otherwise an app could hear the newer first and end on the older.
-    // A transport that throws for one app (a window already gone) does not keep the rest from hearing:
-    // the first failure is thrown once every broadcast has gone out.
+    kept.set(appId, own)
+    // Each reaches everyone before the next goes out, even one a handler publishes meanwhile, or an
+    // app could end on the older. A throwing deliver stops no one: the first error is thrown at the end.
     pending.push(() => {
       for (const [appId, subs] of subscriptions) {
         if ([...subs.values()].some(s => hears(s.publisher, from) && topicMatches(s.topic, topic))) {
@@ -159,6 +250,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
 
     unregister(appId) {
       if (apps.delete(appId)) options.chrome?.(appId, null, [])
+      for (const bucket of buckets.get(appId)?.values() ?? []) bucket.held?.cancel()
+      buckets.delete(appId)
       subscriptions.delete(appId)
       const own = kept.get(appId)
       if (!own) return
@@ -172,7 +265,6 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       if (!isAppToHost(message)) return 'malformed'
       switch (message.kind) {
         case 'chrome': {
-          // Drawn in the host's own frame, so checked as a theme is, and only the checked copy drawn.
           const checked = checkChrome(message.chrome, app.origin)
           if (!checked.ok) return 'refused by check'
           options.chrome?.(appId, checked.chrome, checked.dropped)
@@ -198,6 +290,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     kept(publisher, topic) {
       return kept.get(publisher)?.get(topic)?.payload
     },
+
+    limited: appId => overLimit.get(appId) ?? 0,
   }
 }
 
@@ -214,10 +308,7 @@ export interface MemoryHost {
   readonly log: readonly { readonly appId: string; readonly message: unknown; readonly refusal: Refusal }[]
 }
 
-/**
- * A host in memory. Messages are copied with `structuredClone` each way, as a real boundary would,
- * so an app that sends something that cannot cross fails here too.
- */
+/** A host in memory, copying messages with `structuredClone` as a real boundary would. */
 export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'maxPayload'> = {}): MemoryHost {
   const listeners = new Map<string, Set<(message: HostToApp) => void>>()
   const chromes = new Map<string, DeskChrome>()

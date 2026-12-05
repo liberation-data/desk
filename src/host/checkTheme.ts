@@ -28,10 +28,8 @@ const MAX_TOKENS = 400
 const MAX_FONTS = 16
 
 /**
- * Whether a custom property's value is plain: a colour, a length, a number, a font list or a gradient.
- * Only letters, digits, spaces and `#.,%/'"+-()*` may appear, every function is one of `FUNCTIONS`, and
- * nothing may escape, end the declaration or open a block. So `url(…)`, `image-set(…)`, `\75rl(` and
- * `red; background: …` are all refused.
+ * Whether a custom property's value is plain (a colour, length, number, font list or gradient): only
+ * word characters and `#.,%/'"+-()*`, and functions from `FUNCTIONS`. So no `url(…)`, escapes or `;`.
  */
 export function isPlainValue(value: string): boolean {
   if (value.length > MAX_VALUE) return false
@@ -43,19 +41,15 @@ export function isPlainValue(value: string): boolean {
 }
 
 /**
- * Whether `url` is on `origin`: the same scheme and host. Compared by hand rather than by `URL.origin`,
- * which is `'null'` for every scheme a browser does not know (an Electron app's `app://` among them,
- * and `javascript:` too), so it would take any of them for any other. A URL with no host is on none.
+ * Whether `url` has `origin`'s scheme and host. Not by `URL.origin`, which is `'null'` for any scheme a
+ * browser does not know (`app://`, `javascript:`), so would match them all. No host is on none.
  */
 export function onOrigin(url: URL, origin: string): boolean {
   const own = new URL(origin)
   return url.host !== '' && url.protocol === own.protocol && url.host === own.host
 }
 
-/**
- * `src` as a URL safe to put in CSS, when it is a `data:` URI of one of `kinds` or a URL on `origin`;
- * null otherwise. A URL comes back resolved and percent-encoded, so it holds no quote.
- */
+/** `src` safe for CSS, if a `data:` URI of `kinds` or on `origin` (resolved, so quote-free); else null. */
 export function fromOriginOrData(src: string, origin: string, kinds: RegExp): string | null {
   if (src.startsWith('data:')) return kinds.test(src.slice(5)) && !/["\\\s]/.test(src) ? src : null
   try {
@@ -72,9 +66,8 @@ export const IMAGE_DATA = /^image\/(png|jpeg|webp|avif|gif)[;,]/i
 const FAMILY = /^[\w -]{1,80}$/
 
 /**
- * Checks a theme published by `origin` before it is passed to other pages, and returns a copy with
- * only the fields a `DeskTheme` has. Tokens must be custom properties with plain values
- * (`isPlainValue`); fonts and an image wallpaper must come from `origin` or be `data:` URIs.
+ * Checks a theme from `origin` and returns a copy of a `DeskTheme`'s fields: tokens plain custom
+ * properties (`isPlainValue`), fonts and an image wallpaper from `origin` or `data:`.
  */
 export function checkTheme(value: unknown, origin: string): ThemeCheck {
   const fail = (reason: string): ThemeCheck => ({ ok: false, reason })
