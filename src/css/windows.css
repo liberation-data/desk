@@ -172,6 +172,34 @@
   color: var(--desk-muted);
 }
 
+/* The way back from a view one step in, before the title: "‹ Settings", as a phone's navigation bar has it. */
+.desk-window-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 var(--desk-space-2) 0 0;
+  padding: 2px var(--desk-space-1);
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--desk-accent);
+  font: inherit;
+  font-size: var(--desk-text-body);
+  cursor: pointer;
+}
+.desk-window-back > span {
+  font-size: var(--desk-text-title);
+  line-height: 1;
+}
+.desk-window-back:hover {
+  background: color-mix(in oklab, var(--desk-accent) 12%, transparent);
+}
+.desk-window-back:focus-visible {
+  outline: 2px solid var(--desk-accent);
+  outline-offset: 1px;
+}
+
 .desk-window-note {
   margin: 0 0 0 auto;
   min-width: 0;

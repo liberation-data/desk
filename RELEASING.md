@@ -67,3 +67,5 @@ the human checkpoint before anything goes out, and it is why a pull request can'
   `publish.yml`, environment `release`, allowed to `npm publish`.
 - **The labels** `release: major`, `release: minor`, `release: patch` and `release: none`, for the pull requests whose
   release isn't what their files say.
+- **The `pr-assets` branch** holds pull requests' screenshots only, under `pr-assets/<PR number>/`, linked from the PRs. It
+  is never merged.

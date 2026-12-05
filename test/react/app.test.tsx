@@ -380,7 +380,7 @@ describe('Settings', () => {
     const { desk } = mount({ app })
     act(() => desk.open('settings', { route: 'maps' }))
     const settings = windowOf('settings')!
-    expect(settings.style.maxWidth).toBe(`${SIDEBAR_LIMITS.maxWidth}px`)
+    expect(settings.style.minWidth).toBe(`min(${SIDEBAR_LIMITS.minWidth}px, 100%)`)
     const list = within(settings).getByRole('navigation', { name: 'Settings' })
     expect(within(list).getByText('Plugins')).toBeTruthy()
     expect(within(settings).getByText('Map tiles')).toBeTruthy()

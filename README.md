@@ -159,6 +159,11 @@ function Runs() {
 `null` or `undefined` leaves the window's own; `false` takes the note away. The window's own comes back when the
 view unmounts, so switching tabs switches the title bar with them.
 
+A view one step into its window, as a page a list led to on a phone, reports the way back:
+`useWindowBack({ label: 'Settings', title: 'Maps', onBack })` puts "‹ Settings" before the title, as a button
+read "Back to Settings", and makes the title the view's own until it unmounts or reports `null`. It returns
+false outside a window, where the view draws its own way back.
+
 ## Touch: one window at a time
 
 `<Desktop layout="auto">` (the default) reads the device. A touch screen that cannot hover gets
@@ -768,7 +773,8 @@ arriving.
 
 A **table** renders what it is given — no paging, no fetching — and is one tab stop: arrow keys move the
 selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. A
-**sidebar** is navigation, so where you are is `aria-current` and stays put. An **outline** is a
+**sidebar** is navigation, so where you are is `aria-current` and stays put. Shown alone, where choosing
+takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. An **outline** is a
 hierarchy — a document's headings, a schema — given as a flat list in reading order with a `depth` on each
 row. It is a tree to the keyboard: up and down through the rows, left out to the parent, right in to the first
 child. Depth shows as weight, colour and a small indent, and stops changing at the fourth level, so a deep
@@ -1088,7 +1094,12 @@ every section line up in one column. `note` on the declaration is a short line u
 copied, for what this build cannot say: that the desktop app reports what is running, and this is a browser.
 
 A handful of settings sit on one page. Many take `layout: 'sidebar'`: a list of sections, grouped by each
-section's `group`, beside the one chosen, in a bigger window. Sections may change while the app runs, such
+section's `group`, beside the one chosen, in a window like any other. It opens free at 720 × 640, or as the
+person last left it, and can be resized and filled; `limits` gives it the app's own. On a narrow screen, such
+as an upright phone, the list and the section take turns: the list, then the section, titled in the title row with
+"‹ Settings" before it (read as "Back to Settings"), which returns focus to the row chosen; in the list the arrow keys move and Enter opens. A section's `note` says
+something of the section as a whole, such as that a change waits for a restart: in the sidebar layout it is
+the window's note while the section is open, and on one page it stands under the heading. Sections may change while the app runs, such
 as a group that grows as plugins are installed. A section's `id` is its route, so
 `useOpenSettings()('plugins')` opens Settings on it, as the gear does, and the address says where Settings
 is. `openAbout(desk)` opens About as the dock does, for a link that names it, and `openSettings(desk, route?)`
@@ -1403,7 +1414,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 15 KiB, react 70.5, css 14, fx 4, host 7.5
+npm run size        # the budget, gzipped without comments: core 15 KiB, react 72.5, css 14, fx 4, host 7.5
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run build       # dist/

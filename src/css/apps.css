@@ -237,3 +237,20 @@
   flex-direction: column;
   gap: var(--desk-space-5);
 }
+
+/* A section's note, where there is no title bar to carry it: under its heading. */
+.desk-settings-note {
+  margin: 0 0 var(--desk-space-3);
+  font-size: var(--desk-text-small);
+  color: var(--desk-muted);
+}
+
+/* On a narrow screen, the list alone fills Settings, and Back leads a section. */
+.desk-settings-list {
+  height: 100%;
+  overflow: auto;
+}
+.desk-settings-back {
+  align-self: flex-start;
+  margin-bottom: var(--desk-space-3);
+}

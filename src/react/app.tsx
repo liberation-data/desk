@@ -4,7 +4,7 @@ import { isOpen } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import { bindShortcuts } from '../core/shortcuts.js'
 import type { Keymap } from '../core/shortcuts.js'
-import type { WindowId, WindowLimits } from '../core/types.js'
+import type { Size, WindowId, WindowLimits } from '../core/types.js'
 import type { AppearanceRows } from './appearance.js'
 import type { DockEntry, DockItem } from './Dock.js'
 import type { Menu, MenuItem } from './MenuBar.js'
@@ -69,6 +69,11 @@ export interface SettingsSection {
   /** In the sidebar layout, beside its name. */
   readonly icon?: ReactNode
   readonly badge?: ReactNode
+  /**
+   * A line about the section as a whole: what it changes, or that a change waits for a restart. In the
+   * sidebar layout it is the Settings window's note while the section is open; on one page, under its heading.
+   */
+  readonly note?: ReactNode
   readonly content: ReactNode
 }
 
@@ -87,6 +92,11 @@ export interface AppSettings {
    * `sidebar`: a list of sections beside the one chosen, in a bigger window, for many.
    */
   readonly layout?: 'panel' | 'sidebar'
+  /**
+   * How big the sidebar layout may be. Left out, it is any size from 600 × 400, opens at 720 × 640, and can be
+   * resized and filled like any window. The one-page panel always fits its content.
+   */
+  readonly limits?: WindowLimits
   /** A count on the gear in the dock, as any dock item's badge: updates waiting, a plugin to finish setting up. */
   readonly badge?: ReactNode
   /**
@@ -169,8 +179,10 @@ export function hostOwnsShortcuts(desk: Desk, owns: (shortcut: string) => boolea
 
 /** Panels have one size: the desk centres them, filled or not. About is one, and Settings on one page. */
 export const PANEL_LIMITS: WindowLimits = { minWidth: 360, minHeight: 200, maxWidth: 560, maxHeight: 560, fitContent: true }
-/** The sidebar layout of Settings is bigger, for many sections and the list of them. */
-export const SIDEBAR_LIMITS: WindowLimits = { minWidth: 600, minHeight: 400, maxWidth: 880, maxHeight: 640 }
+/** The sidebar layout of Settings is a window like any other, for many sections and the list of them: no bigger than the desk, no smaller than this. */
+export const SIDEBAR_LIMITS: WindowLimits = { minWidth: 600, minHeight: 400 }
+/** The size the sidebar layout opens at, before the person makes it another. */
+export const SIDEBAR_SIZE: Size = { width: 720, height: 640 }
 
 const AppContext = createContext<DeskApp | null>(null)
 /** Gives the declaration, with Appearance in place, to everything inside `DeskProvider`. */
@@ -206,16 +218,27 @@ export function appWindowTitle(app: DeskApp | null, id: WindowId): string | null
 
 /** How big Desk's own window may be: a panel, or the bigger sidebar layout of Settings. */
 export const appWindowLimits = (app: DeskApp | null, which: 'about' | 'settings'): WindowLimits =>
-  which === 'settings' && app?.settings?.layout === 'sidebar' ? SIDEBAR_LIMITS : PANEL_LIMITS
+  which === 'settings' && app?.settings?.layout === 'sidebar' ? (app.settings.limits ?? SIDEBAR_LIMITS) : PANEL_LIMITS
+
+const clamp = (n: number, min = 0, max = Infinity) => Math.min(Math.max(n, min), max)
+
+/** Where the sidebar layout opens: its usual size, within the app's limits. */
+function sidebarSize(limits: WindowLimits): Size {
+  return {
+    width: clamp(SIDEBAR_SIZE.width, limits.minWidth, limits.maxWidth),
+    height: clamp(SIDEBAR_SIZE.height, limits.minHeight, limits.maxHeight),
+  }
+}
 
 /**
  * Opens one of Desk's panels: filled, so it sits centred at its one size. A panel already open is brought
  * forward where it is, and moved to `route` if one is given.
  */
-export function openPanel(desk: Desk, id: WindowId, route?: string): void {
+export function openPanel(desk: Desk, id: WindowId, route?: string, size?: Size): void {
   const at = route === undefined ? {} : { route }
   if (isOpen(desk.getState(), id)) desk.open(id, at)
-  else desk.open(id, { mode: 'filled', ...at })
+  // Given a size, a window rather than a panel: free at that size, or as the person left it, able to fill the desk.
+  else desk.open(id, size ? { size, ...at } : { mode: 'filled', ...at })
 }
 
 /**
@@ -227,8 +250,9 @@ export const openAbout = (desk: Desk): void => openPanel(desk, ABOUT_WINDOW)
 /** Opens Settings for this declaration, in the app's own window if it has one, on `route` if given. */
 export function openAppSettings(desk: Desk, app: DeskApp | null, route?: string): void {
   if (!hasSettings(app)) return
-  if (app?.settings?.open) app.settings.open(route)
-  else openPanel(desk, SETTINGS_WINDOW, route)
+  const settings = app?.settings
+  if (settings?.open) settings.open(route)
+  else openPanel(desk, SETTINGS_WINDOW, route, settings?.layout === 'sidebar' ? sidebarSize(appWindowLimits(app, 'settings')) : undefined)
 }
 
 /* The declaration each desk's provider holds, as shown (Appearance in place, less what a host themes). */

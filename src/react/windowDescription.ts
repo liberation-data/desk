@@ -1,6 +1,7 @@
 import { useContext, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { WindowContext } from './context.js'
+import type { WindowBack } from './context.js'
 
 /*
  * WHAT THIS VIEW IS LOOKING AT, IN THE TITLE BAR.
@@ -40,7 +41,17 @@ export function useWindowInfo(info: WindowDescription): boolean {
   return useReport(setInfo, info)
 }
 
-function useReport(set: ((value: WindowDescription) => void) | undefined, value: WindowDescription): boolean {
+/**
+ * A view one step in, as Settings' section on a phone: the title row gets a back button named for the
+ * parent ("‹ Settings") and the title becomes the view's, until the component unmounts or reports nothing.
+ * Returns whether a title row took it; outside a window the caller draws its own way back.
+ */
+export function useWindowBack(back: WindowBack | null | undefined): boolean {
+  const setBack = useContext(WindowContext)?.setBack
+  return useReport(setBack, back ?? undefined)
+}
+
+function useReport<T>(set: ((value: T | undefined) => void) | undefined, value: T | undefined): boolean {
   useEffect(() => {
     set?.(value)
   }, [set, value])
