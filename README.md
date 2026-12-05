@@ -1552,7 +1552,8 @@ In React, the hooks are the way to follow a change: `useLook()`, `useColorScheme
 theme the provider wears, each re-render what reads them. Code outside React that draws its own pixels, such
 as a canvas, listens for `desk-themechange` on `document` instead. It fires once whenever the scheme or look
 drawn changes, whatever changed it: a host's theme (through Desk's handler or the app's own), the person's
-light, dark or system choice, the system flipping while the page follows it, or a change of look. A host's
+light, dark or system choice, the system flipping while the page follows it, or a change of look. A change
+of text size fires too, with the scheme and look unchanged (a host's, through Desk's handler). A host's
 theme with new colours under the same scheme and look fires too, through Desk's handler; an app's own
 handler that sets colours repaints itself. Its `detail` is the scheme and look now drawn; `drawnTheme()`
 reads them at any time. Desk starts listening when a desk mounts or a theme is applied; a page with neither
