@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Desktop, DeskProvider, Dock, MenuBar, PANEL_LIMITS, SIDEBAR_SIZE } from '../../src/react/index.js'
+import { Desktop, DeskProvider, Dock, MenuBar, PANEL_LIMITS, SettingsContent, SIDEBAR_SIZE } from '../../src/react/index.js'
 import type { DeskApp, SettingsSection } from '../../src/react/index.js'
 
 afterEach(() => {
@@ -98,6 +98,10 @@ describe('on a narrow screen', () => {
     expect(within(settings).queryByRole('navigation', { name: 'Settings' })).toBeNull()
     fireEvent.click(within(settings).getByRole('button', { name: 'Back to Settings' }))
     expect(document.activeElement?.textContent).toBe('Reminders')
+    // The row come back to is the list's one tab stop, and the current one, not the first.
+    expect((document.activeElement as HTMLElement).tabIndex).toBe(0)
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('page')
+    expect(within(settings).getByRole('button', { name: 'Units' }).tabIndex).toBe(-1)
   })
 
   it('opens on the section a link names', () => {
@@ -131,5 +135,55 @@ describe('on a narrow screen', () => {
     act(() => desk.open('settings', { route: 'maps' }))
     expect(windowOf('settings').querySelector('.desk-settings-note')?.textContent).toBe('Changes apply after a restart.')
     expect(windowOf('settings').querySelector('.desk-window-note')).toBeNull()
+  })
+})
+
+describe('turning between narrow and wide with a section open', () => {
+  it('takes the way back out of the title row, and puts the heading and the note back', () => {
+    let narrow = true
+    const listeners = new Set<() => void>()
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() {
+        return narrow && query === '(max-width: 600px)'
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }))
+    const desk = mount(SIDEBAR)
+    act(() => desk.open('settings', { route: 'maps' }))
+    const settings = windowOf('settings')
+    const bar = settings.querySelector<HTMLElement>('.desk-titlebar')!
+    expect(within(bar).getByRole('button', { name: 'Back to Settings' })).toBeTruthy()
+    act(() => {
+      narrow = false
+      listeners.forEach(listener => listener())
+    })
+    expect(within(bar).queryByRole('button', { name: 'Back to Settings' })).toBeNull()
+    expect(within(bar).getByRole('heading').textContent).toBe('Settings')
+    expect(within(settings.querySelector('.desk-body')!).getByRole('heading', { name: 'Maps' })).toBeTruthy()
+    expect(settings.querySelector('.desk-window-note')?.textContent).toBe('Changes apply after a restart.')
+    act(() => {
+      narrow = true
+      listeners.forEach(listener => listener())
+    })
+    expect(within(bar).getByRole('heading').textContent).toBe('Maps')
+    expect(settings.querySelector('.desk-window-note')).toBeNull()
+  })
+})
+
+describe('Settings drawn outside a window, on a narrow screen', () => {
+  it('draws its own way back, with its heading, and goes back to the list', () => {
+    narrowScreen()
+    const desk = createDesk({ stage: () => ({ width: 390, height: 800 }) })
+    render(
+      <DeskProvider desk={desk} app={SIDEBAR}>
+        <SettingsContent />
+      </DeskProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Maps' }))
+    expect(screen.getByRole('heading', { name: 'Maps' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Settings' }))
+    expect(screen.getByRole('navigation', { name: 'Settings' })).toBeTruthy()
+    expect(document.activeElement?.textContent).toBe('Maps')
   })
 })

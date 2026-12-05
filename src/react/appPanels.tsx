@@ -211,7 +211,8 @@ export function SettingsContent() {
   if (listing) {
     return (
       <div ref={list} className="desk-settings-list">
-        <Sidebar label="Settings" sections={groups} value={chosen.id} onChange={setRoute} focusOnly />
+        {/* The row come back from is the current one, and the list's tab stop, as it has focus. */}
+        <Sidebar label="Settings" sections={groups} value={sections.find(s => s.id === returnTo.current)?.id ?? chosen.id} onChange={setRoute} focusOnly />
       </div>
     )
   }

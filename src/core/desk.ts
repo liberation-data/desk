@@ -139,7 +139,6 @@ export function nextCascadeFrame(windows: readonly DeskWindow[], stage: Size, op
   return cascadeFrame(taken.size % options.wrap, stage, options)
 }
 
-/** Is this frame wholly on a desk of this size? */
 /** A frame of this size in the middle of the stage, made smaller where the stage is, keeping a margin. */
 export function centredFrame(size: Size, stage: Size, margin: number): Frame {
   // A stage not measured yet has no size to fit to: the size as asked, at the margin.
@@ -149,6 +148,7 @@ export function centredFrame(size: Size, stage: Size, margin: number): Frame {
   return { x: Math.round((stage.width - width) / 2), y: Math.round((stage.height - height) / 2), width, height }
 }
 
+/** Is this frame wholly on a desk of this size? */
 const withinStage = (frame: Frame, stage: Size) =>
   frame.x >= 0 && frame.y >= 0 && frame.x + frame.width <= stage.width && frame.y + frame.height <= stage.height
 
