@@ -136,6 +136,23 @@ describe('routing gestures', () => {
     router.receive('notes', swipe('move', 30))
     router.receive('notes', { desk: DESK_PROTOCOL, kind: 'hello' })
     expect(phases()).toEqual(['begin:0', 'move:30', 'cancel:30'])
+    // The page's own end or cancel for the swipe already put back does not reach the host a second time.
+    router.receive('notes', swipe('cancel', 30))
+    router.receive('notes', swipe('end', 30, 200))
+    expect(phases()).toEqual(['begin:0', 'move:30', 'cancel:30'])
+  })
+
+  it('passes on no end or cancel for a swipe the host never heard begin', () => {
+    // No `front`: any app's gestures count.
+    const heard: string[] = []
+    const router = createBroadcastRouter({ deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${gesture.delta}`) })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
+    router.receive('garage', swipe('begin', 0))
+    router.receive('notes', swipe('end', 40, 300))
+    router.receive('notes', swipe('cancel', 40))
+    // Nor does a stray one put back another app's swipe under way.
+    expect(heard).toEqual(['garage begin:0'])
   })
 
   it('refuses one of the wrong shape', () => {

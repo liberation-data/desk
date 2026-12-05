@@ -47,7 +47,8 @@ export interface BroadcastRouterOptions {
    * app in front (`front`); moves come no faster than the `gesture` rate, the latest held over it,
    * and a begin, end or cancel always goes, after any move held before it. A swipe under way whose app
    * leaves the front, is unregistered or connects again, or that another app's begin overtakes, gets a
-   * cancel here, and a move of it still held is dropped.
+   * cancel here, and a move of it still held is dropped. An end or cancel with no swipe of its app
+   * under way is not passed on.
    */
   readonly gesture?: (appId: string, gesture: AppGesture) => void
   /** The app in front, whose swipes count. Without it, a gesture from any app does. */
@@ -296,6 +297,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const gesture = (app: HostedApp, g: AppGesture): Refusal => {
     const front = options.front?.()
     if (options.front && front !== app.id) return dropSwipe(app.id), 'not in front'
+    // An end or cancel of a swipe the host never heard begin, or already put back: nothing to finish.
+    if ((g.phase === 'end' || g.phase === 'cancel') && swiping?.appId !== app.id) return null
     // Another app's swipe still open, its app gone from the front without a word: put back first.
     if (swiping && swiping.appId !== app.id) dropSwipe(swiping.appId)
     const own = buckets.get(app.id) ?? new Map<string, Bucket>()
