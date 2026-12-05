@@ -6,14 +6,12 @@ import {
   focusedId,
   formatShortcut,
   InputCommands,
-  perform,
   syncWithLocation,
   windowType,
 } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 import { createFx } from '../../src/fx/index.js'
 import {
-  ABOUT_WINDOW,
   Alert,
   AppFrame,
   appWindowTitle,
@@ -25,8 +23,10 @@ import {
   Desktop,
   DeskShell,
   Dock,
+  dockAbout,
   dockItem,
   dockSeparator,
+  dockSettings,
   dockStack,
   InputBar,
   MenuBar,
@@ -34,14 +34,13 @@ import {
   menuCommand,
   menuSeparator,
   openAbout,
+  openSettings,
   Popover,
   PopUpButton,
   RadioGroup,
   SearchCommand,
   SearchPalette,
   SegmentedControl,
-  SETTINGS_WINDOW,
-  SettingsCommand,
   Sheet,
   Outline,
   Sidebar,
@@ -1189,8 +1188,6 @@ type Id = keyof typeof SURFACES
 const isKnown = (id: string): id is Id => windowType(id) in SURFACES
 const kindOf = (id: string) => windowType(id) as Id
 const windowTitle = (id: string) => (isKnown(id) ? SURFACES[kindOf(id)].title : id)
-// Settings and About are Desk's windows, drawn from the declaration, and a link may name them too.
-const isLinkable = (id: string) => isKnown(id) || id === SETTINGS_WINDOW || id === ABOUT_WINDOW
 
 /** The tab says what is in front. "Garage" comes from the page's own <title>, so it is named once. */
 function BrowserTitle() {
@@ -1261,6 +1258,8 @@ function Garage({
       ...(unfinished ? { badge: unfinished } : {}),
       appearance: {
         scheme: true,
+        // The garage was made dark, so it opens dark until someone chooses; vite.config.ts gives the head script the same.
+        defaultScheme: 'dark',
         look: true,
         sounds: fx,
         soundsDescription: 'When a part needs you, when a service is ready, and when one fails',
@@ -1286,7 +1285,8 @@ function Garage({
   useEffect(() => syncWithLocation(desk, () => {
     const el = document.querySelector('.desk-stage')
     return { width: el?.clientWidth ?? innerWidth, height: el?.clientHeight ?? innerHeight }
-  }, { isKnown: isLinkable }), [desk])
+  // Settings and About are Desk's: a link that names them is kept without listing them here.
+  }, { isKnown }), [desk])
 
   const entries: DockEntry[] = [
     dockItem(item('rides')),
@@ -1297,11 +1297,12 @@ function Garage({
     dockSeparator('sep-stacks'),
     dockStack({ id: 'garage', label: 'Garage', items: [item('bikes'), item('parts'), item('manual'), item('service', due ? { badge: due } : {})] }),
     dockStack({ id: 'plan', label: 'Plan', items: [item('routes'), item('weather'), item('calendar')] }),
+    // Desk's Settings and About, placed in the garage's own stack beside Shortcuts, so the dock stays short.
+    dockStack({ id: 'system', label: 'System', items: [item('shortcuts'), dockSettings(), dockAbout()] }),
     dockSeparator('sep-pins'),
     dockItem(item('card')),
     dockItem(item('playlist')),
     dockItem(item('notes')),
-    // No system group of the garage's own: Desk gives Settings and About one, at the end.
   ]
 
   // Glances on the desk itself, each opening the window it is about, which says the same in full.
@@ -1350,7 +1351,7 @@ function Garage({
         })),
       // Desk's two windows, found as the garage's are, and opened as the dock opens them.
       ...[
-        { id: 'open:settings', title: 'Settings', subtitle: 'Appearance, units and reminders', icon: <Icon name="gear" />, onSelect: () => perform(desk, SettingsCommand) },
+        { id: 'open:settings', title: 'Settings', subtitle: 'Appearance, units and reminders', icon: <Icon name="gear" />, onSelect: () => openSettings(desk) },
         { id: 'open:about', title: 'About Garage', subtitle: 'The version, and what is running', icon: <Icon name="info" />, onSelect: () => openAbout(desk) },
       ]
         .filter(entry => hit(entry.title, entry.subtitle))

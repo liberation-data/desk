@@ -177,7 +177,7 @@ formatShortcut('mod+comma', apple?): string        // '⌘,' or 'Ctrl+,'
 isApplePlatform(): boolean                         // the KEYBOARD; the look is separate
 deviceLook(): Look                                 // 'mac' | 'gnome' | 'windows' for this device
 lookFor(platform, userAgent): Look                 // the same, pure; resolveLook('auto' | Look): Look
-COLOR_SCHEME_KEY; LOOK_KEY; COLOR_SCHEME_SCRIPT    // Appearance's storage keys and <head> script; see Settings and About
+COLOR_SCHEME_KEY; LOOK_KEY; COLOR_SCHEME_SCRIPT; colorSchemeScript(default?)  // Appearance's storage keys and <head> script; see Settings and About
 isInstalledApp(): boolean                          // gate ⌘W / ⌘` on this; never take ⌘T or ⌘N
 titleCase('ride card'): string                    // 'Ride Card' — app and window names; a document keeps its own name
 isTitleCase(name): boolean                         // for a test over the names an app defines
@@ -423,18 +423,21 @@ interface AboutSection { title?; facts: { name; value: string; note?: ReactNode;
 interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode;
                         open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
 interface SettingsSection { id; title; group?; icon?; badge?; content: ReactNode }   // id = the route of `settings`
-// AppSettings.appearance?: true | { scheme?; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode }  // Desk's first section
+// AppSettings.appearance?: true | { scheme?; defaultScheme?: 'system'|'light'|'dark'; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode }  // Desk's first section
+//   defaultScheme: what applies while nothing is chosen (default 'system'); give colorSchemeScript the same
 // DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge
-useColorScheme(): 'system'|'light'|'dark'; colorScheme(); setColorScheme(s)   // localStorage desk.scheme; data-theme on the root
+useColorScheme(): 'system'|'light'|'dark'; colorScheme(); setColorScheme(s)   // localStorage desk.scheme (absent = the default); data-theme on the root
 useLookChoice(): LookChoice | null; lookChoice(); setLookChoice(l)             // localStorage desk.look; replaces the `look` prop
-COLOR_SCHEME_SCRIPT; COLOR_SCHEME_KEY = 'desk.scheme'; LOOK_KEY = 'desk.look'   // also from the core entry (no React)
-                                   // script: for <head>, the remembered scheme before first paint; keys: for migrations
+COLOR_SCHEME_SCRIPT; colorSchemeScript(defaultScheme?); COLOR_SCHEME_KEY = 'desk.scheme'; LOOK_KEY = 'desk.look'   // also from the core entry (no React)
+                                   // script: for <head>, the remembered scheme (or the default) before first paint; keys: for migrations
 <AppearanceSettings rows look />   // the rows, for an app's own Settings window
-dockSettings(): DockEntry          // where the gear goes among the system items; default just before About
+dockSettings(); dockAbout()        // markers: where the gear / About go, among dock entries OR in a stack's items
+                                   // (a System stack); placed, Desk adds no loose one. Default: end of the system group
 SETTINGS_WINDOW = 'settings'; ABOUT_WINDOW = 'about'; SettingsCommand = 'desk.settings'; SYSTEM_GROUP = 'system'
 PANEL_LIMITS; SIDEBAR_LIMITS       // the windows' sizes (the panel fits its content); Desktop `limits` for those ids overrides
 openAbout(desk)                    // About as the dock opens it: a centred panel, or forward where it is
 useOpenSettings(): (route?) => void   // Settings as the gear opens it (the app's own `open` too); nothing without settings
+openSettings(desk, route?)         // the same, outside React (search results, link handlers); reads the provider's declaration
 appWindowTitle(app, id): string | null   // 'Settings' / 'About' for Desk's windows, for a Window menu's title function
 <AboutContent />; <SettingsContent />; aboutText(app, sections): string
 useDeskApp(): DeskApp | null
@@ -449,6 +452,7 @@ open panel where it is. ⌘, is bound by the provider on the command, so it work
 shows it. A `host` menu bar gets the same items through the same publish; the host owns ⌘, while it is up.
 With facts, About has Copy: name + version, then each section's copyable facts. Never put credentials in facts.
 Don't also add your own About/Settings dock or menu items: they would be there twice.
+`syncWithLocation` keeps links to `settings` and `about` once a provider has declared the app: `isKnown` lists only the app's own ids.
 
 ### Commands and input
 

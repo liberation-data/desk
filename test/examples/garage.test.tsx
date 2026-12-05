@@ -61,6 +61,8 @@ describe('the garage sample', () => {
     expect(dock()).toBeTruthy()
     expect(screen.getByRole('menubar')).toBeTruthy()
     expect(document.querySelector('[data-desk-window="rides"]')?.hasAttribute('data-focused')).toBe(true)
+    // Dark until someone chooses, as the garage always opened.
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
   })
 
   it('resumes setup where it was after a reload, and skips it once finished', async () => {
@@ -124,23 +126,25 @@ describe('the garage sample', () => {
       ['Plan', 'Routes'],
       ['Plan', 'Weather'],
       ['Plan', 'Calendar'],
+      ['System', 'Shortcuts'],
+      ['System', 'Settings'],
+      ['System', 'About'],
     ] as const) {
       await user.click(within(dock()).getByRole('button', { name: stack }))
       await user.click(within(screen.getByRole('dialog', { name: stack })).getByRole('button', { name: new RegExp(item) }))
     }
-    // Desk's own Settings and About, in a system group at the end.
-    for (const name of ['Settings', 'About']) {
-      await user.click(within(dock()).getByRole('button', { name: new RegExp(`^${name}`) }))
-      expect(document.querySelector(`[data-desk-window]`)).toBeTruthy()
-    }
     expect(screen.getByRole('menubar')).toBeTruthy()
   })
 
-  it('declares itself: About and Settings come from Desk, in the dock and at the top of the Garage menu', async () => {
+  it('declares itself: About and Settings come from Desk, in its System stack and at the top of the Garage menu', async () => {
     const user = userEvent.setup()
     await arrive(user)
-    const labels = within(dock()).getAllByRole('button').map(b => b.getAttribute('aria-label') ?? b.textContent)
-    expect(labels.slice(-2).map(l => l?.split(',')[0])).toEqual(['Settings', 'About'])
+    // Placed in the garage's own stack, so Desk adds no loose ones.
+    expect(within(dock()).queryByRole('button', { name: /^About/ })).toBeNull()
+    await user.click(within(dock()).getByRole('button', { name: 'System' }))
+    const system = within(screen.getByRole('dialog', { name: 'System' })).getAllByRole('button').map(b => b.textContent)
+    expect(system.map(text => text?.match(/Shortcuts|Settings|About/)?.[0])).toEqual(['Shortcuts', 'Settings', 'About'])
+    await user.keyboard('{Escape}')
     await user.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Garage' }))
     const items = within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent)
     expect(items[0]).toContain('About Garage')
@@ -151,7 +155,8 @@ describe('the garage sample', () => {
   it('says what is running in About, and copies it without the rider’s name', async () => {
     const user = userEvent.setup()
     await arrive(user)
-    await user.click(within(dock()).getByRole('button', { name: /^About/ }))
+    await user.click(within(dock()).getByRole('button', { name: 'System' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'System' })).getByRole('button', { name: /About/ }))
     const about = document.querySelector('[data-desk-window="about"]') as HTMLElement
     expect(within(about).getByRole('heading', { name: 'Garage' })).toBeTruthy()
     expect(within(about).getByText('Jasper Blues')).toBeTruthy()
@@ -185,7 +190,8 @@ describe('the garage sample', () => {
   it('has one switch for its sounds, in Settings, that it remembers', async () => {
     const user = userEvent.setup()
     await arrive(user)
-    await user.click(within(dock()).getByRole('button', { name: /^Settings/ }))
+    await user.click(within(dock()).getByRole('button', { name: 'System' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'System' })).getByRole('button', { name: /Settings/ }))
     // Desk's Appearance, first in the sidebar, has the switch.
     const sounds = screen.getByRole('switch', { name: /sounds/i })
     expect(sounds.getAttribute('aria-checked')).toBe('true')

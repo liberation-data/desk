@@ -15,8 +15,10 @@ export { DeskShell } from './shell.js'
 export {
   ABOUT_WINDOW,
   appWindowTitle,
+  dockAbout,
   dockSettings,
   openAbout,
+  openSettings,
   PANEL_LIMITS,
   SETTINGS_WINDOW,
   SettingsCommand,
@@ -24,7 +26,7 @@ export {
   SYSTEM_GROUP,
   useDeskApp,
 } from './app.js'
-export type { AboutFact, AboutSection, AppLink, AppSettings, DeskApp, SettingsSection } from './app.js'
+export type { AboutFact, AboutSection, AppDockMarker, AppLink, AppSettings, DeskApp, SettingsSection } from './app.js'
 export { AboutContent, aboutText, SettingsContent, useOpenSettings } from './appPanels.js'
 export {
   AppearanceSettings,
@@ -37,7 +39,7 @@ export {
 } from './appearance.js'
 export type { AppearanceRows, AppearanceSettingsProps } from './appearance.js'
 // Also in the core entry, with no React, for a server-rendered <head> and for moving a choice kept elsewhere.
-export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, LOOK_KEY } from '../core/scheme.js'
+export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, colorSchemeScript, LOOK_KEY } from '../core/scheme.js'
 export type { ColorScheme } from '../core/scheme.js'
 export type { DeskShellProps } from './shell.js'
 export { DeskProvider, useDesk, useDeskState, useLook, useWindowId, useWindowRoute } from './context.js'

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { LookChoice } from '../core/look.js'
 import { COLOR_SCHEME_KEY, LOOK_KEY } from '../core/scheme.js'
@@ -27,6 +27,8 @@ import { SoundsToggle } from './soundsToggle.js'
 export interface AppearanceRows {
   /** Light, dark or the system's. Leave out for an app whose named themes decide it. */
   readonly scheme?: boolean
+  /** The scheme while the person has chosen none: `system` unless the app says. Give the head script the same. */
+  readonly defaultScheme?: ColorScheme
   /** The window chrome: the device's, Mac, GNOME or Windows. */
   readonly look?: boolean
   /** The app's sounds: one switch, `SoundsToggle`. */
@@ -92,16 +94,41 @@ function storedChoice<T extends string>(key: string, values: readonly T[]) {
       if (listeners.size === 0 && typeof window !== 'undefined') window.removeEventListener('storage', fromAnotherTab)
     }
   }
-  return { now, write, subscribe }
+  const notify = () => listeners.forEach(listener => listener())
+  return { now, write, subscribe, notify }
 }
 
 const scheme = storedChoice<ColorScheme>(COLOR_SCHEME_KEY, ['system', 'light', 'dark'])
 const look = storedChoice<LookChoice>(LOOK_KEY, ['auto', 'mac', 'gnome', 'windows'])
 
-/** The colour scheme chosen in Appearance: `system` until one is. */
-export const colorScheme = (): ColorScheme => scheme.now() ?? 'system'
+/*
+ * The app's default, while the person has chosen none: what a desk with the scheme row says, `system` when
+ * none does. Choosing the default itself forgets the choice, so a later default still applies.
+ */
+let fallback: ColorScheme = 'system'
+
+/** The desk with the scheme row says what applies while nothing is chosen, until it unmounts. Returns that default. */
+export function useDefaultColorScheme(active: boolean, given: ColorScheme | undefined): ColorScheme {
+  const next = given ?? 'system'
+  useLayoutEffect(() => {
+    if (!active) return
+    fallback = next
+    scheme.notify()
+    return () => {
+      fallback = 'system'
+      scheme.notify()
+    }
+  }, [active, next])
+  return next
+}
+
+/** The scheme the person chose, or null while the app's default stands. */
+export const useChosenColorScheme = (): ColorScheme | null => useSyncExternalStore(scheme.subscribe, scheme.now, () => null)
+
+/** The colour scheme chosen in Appearance, or the app's default (`system` unless it gives one) until one is. */
+export const colorScheme = (): ColorScheme => scheme.now() ?? fallback
 /** Chooses a colour scheme, remembers it, and tells everything that shows it. */
-export const setColorScheme = (next: ColorScheme): void => scheme.write(next === 'system' ? null : next)
+export const setColorScheme = (next: ColorScheme): void => scheme.write(next === fallback ? null : next)
 /** The colour scheme, kept current: for an app that tells a native shell, or themes something of its own. */
 export const useColorScheme = (): ColorScheme => useSyncExternalStore(scheme.subscribe, colorScheme, () => 'system')
 
@@ -186,7 +213,7 @@ export interface AppearanceSettingsProps {
 
 /** The Appearance rows: what Settings shows, or what an app's own Settings window can draw. */
 export function AppearanceSettings({ rows, look: appLook }: AppearanceSettingsProps) {
-  const chosenScheme = useColorScheme()
+  const chosenScheme = useChosenColorScheme() ?? rows.defaultScheme ?? 'system'
   const chosenLook = useLookChoice() ?? appLook
   return (
     <div className="desk-fields">
