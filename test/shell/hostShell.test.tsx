@@ -129,6 +129,12 @@ describe('the switcher', () => {
     expect(onSwitch).toHaveBeenCalledTimes(1)
   })
 
+  it('slides on a click with clickSwitch="slide"', () => {
+    const { onSwitch } = mount({ clickSwitch: 'slide' })
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    expect(onSwitch).toHaveBeenCalledWith('garage', 'slide')
+  })
+
   it('is reached by Tab once, and moves with the arrow keys', () => {
     mount()
     const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')

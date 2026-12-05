@@ -953,6 +953,7 @@ import '@liberation-data/desk/css/shell.css'
   chrome={chromeByApp}            // each app's DeskChrome, as the router's `chrome` hands it over
   theme={primaryTheme}
   onSwitch={(id, how) => …}       // how: 'slide' (the keys), or 'zoom' (a click: through HostOverview)
+  clickSwitch="slide"             // optional: a click slides too, for a host without HostOverview
   onOverview={() => …}            // the overview key: open HostOverview
   onCommand={(appId, target, itemId) => …}
   onInsets={insets => …}          // bound the apps' views inside these
