@@ -190,13 +190,30 @@ describe('Dock', () => {
   })
 })
 
-// A picture is sized like a drawn glyph: a 64 px PNG from a hosted app must not spill out of the dock.
+// A picture is sized like a drawn glyph: a 64 px PNG from a hosted app must not spill out of the dock, out of a
+// stack's preview cell, or out of the picture carried while dragging.
 describe('a dock icon that is a picture', () => {
+  const css = readFileSync('src/css/dock.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  // The declarations of the rule whose selector list includes every one of `selectors`.
+  const declarations = (...selectors: string[]) => {
+    for (const [, list, body] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const names = list!.split(',').map(name => name.trim())
+      if (selectors.every(selector => names.includes(selector))) return body!
+    }
+    throw new Error(`no rule for ${selectors.join(', ')}`)
+  }
+
   it('fills the glyph’s share of the tile, as an svg does, without stretching', () => {
-    const css = readFileSync('src/css/dock.css', 'utf8')
-    const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
-    expect(rule('.desk-dock-icon > svg,\n.desk-dock-icon > img {')).toMatch(/width: 100%;\s*height: 100%;/)
-    expect(rule('.desk-dock-icon > img {\n  object-fit')).toMatch(/object-fit: contain;/)
+    expect(declarations('.desk-dock-icon > svg', '.desk-dock-icon > img')).toMatch(/width: 100%;[\s\S]*height: 100%;[\s\S]*object-fit: contain;/)
+  })
+
+  it('fits a stack preview’s cell, which may shrink below the picture’s own size', () => {
+    expect(declarations('.desk-dock-preview svg', '.desk-dock-preview img')).toMatch(/width: 100%;[\s\S]*height: 100%;[\s\S]*object-fit: contain;/)
+    expect(declarations('.desk-dock-preview > span')).toMatch(/min-width: 0;[\s\S]*min-height: 0;/)
+  })
+
+  it('is carried at a fixed size while dragging, as an icon view’s is', () => {
+    expect(declarations('.desk-drag-preview > .desk-dock-icon')).toMatch(/width: 40px;[\s\S]*height: 40px;/)
   })
 })
 

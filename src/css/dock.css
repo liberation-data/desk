@@ -189,15 +189,19 @@
 }
 
 /* A glyph fills its share of the tile, drawn or a picture: an image (a hosted app's dock entry is a PNG
- * or data: URI) would otherwise draw at its own size and spill out of the dock. */
+ * or data: URI) would otherwise draw at its own size and spill out of the dock. As .desk-icon-glyph. */
 .desk-dock-icon > svg,
 .desk-dock-icon > img {
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 
-.desk-dock-icon > img {
-  object-fit: contain;
+/* Carried while pinning or reordering: the tile's glyph at a fixed size, as .desk-icon-drag, since the
+ * drag picture has no size of its own for the glyph's share to be taken of. */
+.desk-drag-preview > .desk-dock-icon {
+  width: 40px;
+  height: 40px;
 }
 
 .desk-dock-item[data-stack] .desk-dock-icon {
@@ -216,15 +220,19 @@
 .desk-dock-preview > span {
   display: grid;
   place-items: center;
+  min-width: 0;
+  min-height: 0;
   padding: 3px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--desk-ink) 10%, transparent);
   color: var(--desk-muted);
 }
 
-.desk-dock-preview svg {
+.desk-dock-preview svg,
+.desk-dock-preview img {
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 
 /* A dot for "a window is open", brighter when it has focus: a 4px dot 2px off its tile. */
