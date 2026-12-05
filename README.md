@@ -1054,7 +1054,10 @@ otherwise, on the shared spring. In a page, the overlay is on top of the app onc
 the pinch may reach it rather than the app: it watches for that and takes the pinch up from there, then
 owns it: the app's end or cancel after that is not the pinch's, which ends on the overlay's own pause,
 blur or hidden page (an app host's views may keep the pinch going to the app instead, which works the
-same). While it shows, a ctrl+wheel on it never zooms the host page. Under reduced motion nothing follows:
+same). So until the overlay takes a pinch over, the app's gestures drive it, and the router's cancel when
+the app leaves the front puts it back; after, the overlay alone does, and that cancel is ignored, since the
+app's view is behind the cover and what it reports is stale. A move still on its way from the app when the
+overlay takes over is dropped: the zoom can be one wheel step behind, no more. While it shows, a ctrl+wheel on it never zooms the host page. Under reduced motion nothing follows:
 it fades open, or closes at once. A pinch cancelled, or let go short with nothing covered (before its
 picture came; under reduced motion; or with the overlay not visible), arrives nowhere, springing back to
 the desktop first (the picture to full size, or the fog out) unless nothing followed: the overlay calls
