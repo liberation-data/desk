@@ -83,6 +83,46 @@ describe('switching through the overview', () => {
     expect(onCover).toHaveBeenCalledTimes(1)
   })
 
+  it('goes on at once from the picture it has when the promised capture fails', async () => {
+    vi.useFakeTimers()
+    const onCover = vi.fn()
+    mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.reject(new Error('no capture')), onCover })
+    await act(() => vi.advanceTimersByTimeAsync(5))
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a promised capture for a request that has since changed', async () => {
+    vi.useFakeTimers()
+    let first: (url: string) => void = () => {}
+    const onCover = vi.fn()
+    const onWantCapture = vi
+      .fn<(id: string) => Promise<string>>()
+      .mockReturnValueOnce(new Promise(resolve => (first = resolve)))
+      .mockReturnValue(new Promise(() => {}))
+    const { rerender } = mount({ kind: 'switch', to: 'garage' }, { onWantCapture, onCover })
+    act(() => rerender({ request: { kind: 'switch', to: 'mail' } }))
+    first('data:image/png;base64,SAME')
+    await act(() => vi.advanceTimersByTimeAsync(5))
+    // The new request's own capture has not come, so it waits it out.
+    expect(onCover).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS))
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('covers once and arrives once under StrictMode with a promised capture', async () => {
+    const onCover = vi.fn()
+    const onArrive = vi.fn()
+    render(
+      <StrictMode>
+        <HostOverview workspaces={WORKSPACES} current="notes" snapshots={SNAPSHOTS} request={{ kind: 'switch', to: 'garage' }} reducedMotion={false} onWantCapture={() => Promise.resolve(SNAPSHOTS.garage)} onCover={onCover} onArrive={onArrive} />
+      </StrictMode>,
+    )
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('garage'), { timeout: 2000 })
+    await wait(400)
+    expect(onCover).toHaveBeenCalledTimes(1)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
   it('goes on from the picture it has when no capture comes', async () => {
     const { onCover, onArrive } = mount({ kind: 'switch', to: 'mail' })
     await waitFor(() => expect(onCover).toHaveBeenCalled())

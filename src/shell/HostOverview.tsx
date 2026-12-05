@@ -16,8 +16,8 @@ import type { OverviewPose } from './zoom.js'
  * desktop area. The host asks for a move with `request` and does what the overlay says:
  *
  *   onWantCapture(id)  capture this workspace's view now and pass the picture back in `snapshots`;
- *                      or return a promise of the picture, which counts even when it is the same
- *                      picture as last time (a still workspace captures byte for byte the same)
+ *                      return a promise of it too, and it counts even when it is the same picture
+ *                      as last time (a still workspace captures byte for byte the same)
  *   onCover()          the overlay now covers the desktop: the live views under it may be hidden
  *   onArrive(id)       a full-size picture of this workspace is showing: swap its live view in, then
  *                      clear `request`
@@ -49,8 +49,9 @@ export interface HostOverviewProps {
    */
   readonly pose?: OverviewPose
   /**
-   * Capture this workspace now. Return a promise of the picture's URL to say when it is ready: a picture
-   * identical to the last one is still fresh. Returning nothing, the overlay watches `snapshots` for a
+   * Capture this workspace now and pass the picture in `snapshots`, which the tiles draw. Return a promise
+   * of its URL as well to say when it is ready: a picture identical to the last one is still fresh, and a
+   * rejected one goes on with the picture held. Returning nothing, the overlay watches `snapshots` for a
    * changed picture instead, which an unchanged workspace never gives, so it waits out CAPTURE_WAIT_MS.
    */
   readonly onWantCapture?: (id: string) => void | PromiseLike<string | void>

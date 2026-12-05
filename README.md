@@ -984,15 +984,17 @@ and does what the overlay says:
   workspaces={workspaces}  current="notes"  theme={primaryTheme}  insets={insets}
   snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its title ("Live" if awake)
   request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open' }; a new object starts a new move, null clears
-  onWantCapture={id => …}                     // capture this workspace's view now, and pass it in `snapshots`
+  onWantCapture={id => …}                     // capture this workspace's view now, pass it in `snapshots`, and return a promise of its URL
   onCover={() => …}                           // the overlay covers the desktop: the live views may hide
   onArrive={id => …}                          // a full-size picture of it shows: swap its view in, clear `request`
 />
 ```
 
 - Only the current workspace is captured, and waited for at most `CAPTURE_WAIT_MS` (100 ms): with no
-  picture by then it goes on with the one it holds, and a late one restarts nothing. The fog comes in from
-  the first frame. `onCover` and `onArrive` are each said once per move; a request that comes mid-flight
+  picture by then it goes on with the one it holds, and a late one restarts nothing. A promise returned by
+  `onWantCapture` says when the picture is ready, so an unchanged workspace, which captures the same
+  picture as last time, needn't wait the 100 ms out; without one, only a changed picture in `snapshots`
+  counts. The fog comes in from the first frame. `onCover` and `onArrive` are each said once per move; a request that comes mid-flight
   carries on from where the tiles are, with no new capture, and a move cut short by a cleared request or
   an unmount arrives nowhere. The pictures stay the host's: revoke an object URL once its replacement is
   passed in.
