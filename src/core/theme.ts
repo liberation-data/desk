@@ -1,5 +1,5 @@
 import type { Look } from './look.js'
-import { watchThemeChanges } from './themeChange.js'
+import { themeChanged, watchThemeChanges } from './themeChange.js'
 
 /*
  * A LOOK ONE APP LENDS TO OTHERS.
@@ -62,8 +62,10 @@ const applied = new WeakMap<HTMLElement, { tokens: readonly string[]; fonts: Fon
  * Wears a whole theme: the basics, every token on the root, its fonts, and its wallpaper as
  * `--desk-wallpaper`. Tokens a previous theme set and this one does not are removed, so switching
  * back and forth leaves nothing behind. The default way a hosted app takes the theme it is sent.
+ * New colours under the same scheme and look still fire `desk-themechange`, for a canvas to repaint.
  */
 export function applyTheme(theme: DeskTheme, root: HTMLElement = document.documentElement): void {
+  const was = root.style.cssText
   applyThemeBasics(theme, root)
   const before = applied.get(root)
   for (const name of before?.tokens ?? []) if (!(name in theme.tokens)) root.style.removeProperty(name)
@@ -85,4 +87,5 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
     }
   }
   applied.set(root, { tokens: Object.keys(theme.tokens), fonts: faces })
+  if (root.style.cssText !== was) themeChanged(root.ownerDocument)
 }

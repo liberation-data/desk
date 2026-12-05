@@ -1,4 +1,3 @@
-import { deviceLook } from './look.js'
 import type { Look } from './look.js'
 
 /*
@@ -8,7 +7,8 @@ import type { Look } from './look.js'
  * change ends on the root: a host's theme and the person's choice stamp `data-theme`, a look stamps
  * `data-look`, and with neither the system's scheme shows through the stylesheet's media query. So one
  * watcher of those, not a dispatch from each path, sees them all, and fires only when the scheme or
- * look actually drawn has changed.
+ * look actually drawn has changed. The one change the root's attributes don't show is a host's theme
+ * with new colours under the same scheme and look, so `applyTheme` says so itself (`themeChanged`).
  */
 
 /** The event's name, on `document`. */
@@ -20,14 +20,17 @@ export interface ThemeChange {
   readonly look: Look
 }
 
-const watched = new WeakSet<Document>()
+const checks = new WeakMap<Document, (always?: boolean) => void>()
 
-/** The scheme and look drawn now: `data-theme`, else the system's; `data-look`, else the device's. */
+/**
+ * The scheme and look drawn now, read as the stylesheet reads them: `data-theme` when it is light or dark,
+ * else the system's; `data-look`, else `mac`, which is what desk.css draws without one.
+ */
 export function drawnTheme(doc: Document = document): ThemeChange {
   const root = doc.documentElement
   const set = root.dataset.theme
   const scheme = set === 'light' || set === 'dark' ? set : globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  return { scheme, look: (root.dataset.look as Look | undefined) ?? deviceLook() }
+  return { scheme, look: (root.dataset.look as Look | undefined) ?? 'mac' }
 }
 
 /**
@@ -35,15 +38,22 @@ export function drawnTheme(doc: Document = document): ThemeChange {
  * Desk starts it when a desk mounts or a theme is applied; calling it again does nothing.
  */
 export function watchThemeChanges(doc: Document = document): void {
-  if (watched.has(doc) || typeof MutationObserver === 'undefined') return
-  watched.add(doc)
+  if (checks.has(doc) || typeof MutationObserver === 'undefined') return
   let last = drawnTheme(doc)
-  const check = () => {
+  const check = (always?: boolean) => {
     const now = drawnTheme(doc)
-    if (now.scheme === last.scheme && now.look === last.look) return
+    if (!always && now.scheme === last.scheme && now.look === last.look) return
     last = now
     doc.dispatchEvent(new CustomEvent<ThemeChange>(THEME_CHANGE, { detail: now }))
   }
-  new MutationObserver(check).observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-look'] })
-  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', check)
+  checks.set(doc, check)
+  new MutationObserver(() => check()).observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-look'] })
+  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => check())
 }
+
+/**
+ * Fires `desk-themechange` now, if `doc` is watched, though the scheme and look are unchanged: for new
+ * colours the root's attributes don't show. Synchronous, so the observer's later look finds nothing new
+ * and a theme that also changed the scheme is still one event.
+ */
+export const themeChanged = (doc: Document = document): void => checks.get(doc)?.(true)

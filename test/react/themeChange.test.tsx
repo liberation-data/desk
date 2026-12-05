@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { connectHost, THEME_CHANGE } from '../../src/core/index.js'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { connectHost, drawnTheme, THEME_CHANGE } from '../../src/core/index.js'
 import type { DeskTheme, ThemeChange } from '../../src/core/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
 import { DeskShell, setColorScheme } from '../../src/react/index.js'
@@ -54,22 +54,39 @@ async function hosted(onTheme?: (t: DeskTheme) => void) {
   await settle()
   events.length = 0
   const primary = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:2', primary: true, publishes: ['theme'] }))
-  return () => primary.publish('theme', theme)
+  return (sent: DeskTheme = theme) => primary.publish('theme', sent)
 }
 
 describe('desk-themechange', () => {
   it("fires once for a host's theme, through the default handler", async () => {
     const publish = await hosted()
-    act(publish)
+    act(() => publish())
     await settle()
     expect(events).toEqual([{ scheme: 'dark', look: 'windows' }])
   })
 
   it("fires once for a host's theme through an app's own handler, which keeps the basics", async () => {
     const publish = await hosted(() => {})
-    act(publish)
+    act(() => publish())
     await settle()
     expect(events).toEqual([{ scheme: 'dark', look: 'windows' }])
+  })
+
+  it("fires once for a host's new colours under the same scheme and look, and not for the same theme again", async () => {
+    const publish = await hosted()
+    const colours: DeskTheme = { mode: 'light', look: 'mac', tokens: { '--desk-accent': '#ff8800' } }
+    act(() => publish(colours))
+    await settle()
+    expect(events).toEqual([{ scheme: 'light', look: 'mac' }])
+    act(() => publish(colours))
+    await settle()
+    expect(events).toEqual([{ scheme: 'light', look: 'mac' }])
+  })
+
+  it("reads no data-look as mac, which desk.css draws without one, not the device's look", () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    expect(drawnTheme()).toEqual({ scheme: 'light', look: 'mac' })
+    agent.mockRestore()
   })
 
   it("fires once for the person's own choice of light or dark", async () => {
