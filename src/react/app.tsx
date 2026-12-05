@@ -27,12 +27,16 @@ import type { Menu, MenuItem } from './MenuBar.js'
 export interface AppLink {
   readonly label: string
   readonly url: string
+  /** A heading the link is listed under on About, such as "Social". Links with none come first, unheaded. */
+  readonly group?: string
 }
 
 /** One line of the About panel's facts: what something is, and its value. */
 export interface AboutFact {
   readonly name: string
   readonly value: string
+  /** What Copy copies in place of `value`, which is what is shown: a short commit shown, the full one copied. */
+  readonly copyValue?: string
   /** What the person might want to know of it. Shown under the value, never copied. */
   readonly note?: ReactNode
   /** Where to read more, shown after the note as a link: the guide to a setup that could be faster. Never copied. */
@@ -48,6 +52,11 @@ export interface AboutFact {
 export interface AboutSection {
   readonly title?: string
   readonly facts: readonly AboutFact[]
+  /**
+   * Still being worked out: the section shows "Checking…" under its title, while the others are shown,
+   * and Copy leaves it out until it is ready.
+   */
+  readonly pending?: boolean
 }
 
 /** One section of Settings: a heading and the controls under it. */
@@ -94,6 +103,11 @@ export interface DeskApp {
   readonly name: string
   /** The app's mark, drawn large on the About panel. */
   readonly icon?: ReactNode
+  /**
+   * The app's name as a wide mark, for a brand that is a wordmark: drawn under the icon at its own width
+   * rather than squeezed into a square, in place of the name as text, which stays for screen readers.
+   */
+  readonly wordmark?: ReactNode
   readonly version?: string
   /** A line under the name: what the app is for. */
   readonly description?: ReactNode

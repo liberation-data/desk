@@ -1012,9 +1012,10 @@ target would take stays where it is.
 const GARAGE: DeskApp = {
   name: 'Garage',
   icon: <GarageMark />,
+  wordmark: <GarageWordmark />,               // optional: the name as a wide mark, beside the icon
   version: '2.1.0',
   description: 'Rides, bikes and what they need next.',
-  links: [{ label: 'Website', url: 'https://example.com' }, { label: 'Report an Issue…', url: 'https://example.com/issues' }],
+  links: [{ label: 'Website', url: 'https://example.com' }, { label: 'Mastodon', url: 'https://example.social/@garage', group: 'Social' }],
   facts: useRunningFacts,                     // optional: a hook returning AboutSection[], or null while reading
   settings: { sections: [
     { id: 'units', title: 'Units', content: <Units /> },
@@ -1035,13 +1036,17 @@ no `MenuBar`; the menu item shows it and does not bind it again.
 
 **An app with no settings shows none of it**: no gear, no menu item and no ⌘,, as a Mac app without
 preferences leaves the item out. About is always there, built from the name, icon, version and links.
-`legal` adds the small print at its foot.
+A brand that is a wordmark gives `wordmark`, drawn under the icon at its own width rather than squeezed into
+a square; the name stays as the heading, for screen readers. A link with a `group` (`'Social'`) is listed
+under that heading, after the links with none. `legal` adds the small print at its foot.
 
 `facts` is what is running, for a bug report: engines, versions, the machine. It is a hook, called inside
 the About panel, so it can read state and follow it; return `null` while it is still being read, and `[]`
 when there is nothing to report. With facts, About has **Copy**, which copies the name, the version and every
 fact as text. A fact with `copy: false` is shown and not copied: a path with someone's name in it, an
-account. Never put a key or a password in a fact. A fact's `note` says what someone might want to know of it,
+account. Never put a key or a password in a fact. A fact's `copyValue` is copied in place of the `value`
+shown: a short commit shown, the full one copied. A section still being worked out sets `pending: true`: it
+shows "Checking…" under its title while the others are shown, and Copy leaves it out until it is ready. A fact's `note` says what someone might want to know of it,
 and its `link` (`{ label, url }`, as the app's links are) where to read more; neither is copied. The names of
 every section line up in one column. `note` on the declaration is a short line under the links, also not
 copied, for what this build cannot say: that the desktop app reports what is running, and this is a browser.
