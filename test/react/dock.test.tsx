@@ -215,6 +215,34 @@ describe('a dock icon that is a picture', () => {
   it('is carried at a fixed size while dragging, as an icon view’s is', () => {
     expect(declarations('.desk-drag-preview > .desk-dock-icon')).toMatch(/width: 40px;[\s\S]*height: 40px;/)
   })
+
+  // The rules above are child selectors: they hold only while the dock draws the picture straight inside its glyph.
+  it('is drawn where those rules reach: a tile, a stack’s preview cell and its popup, and the drag picture', () => {
+    Element.prototype.setPointerCapture = () => {}
+    document.elementFromPoint = () => null
+    const picture = <img src="data:image/png;base64,AA" alt="" />
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk}>
+        <Dock
+          entries={[dockItem({ id: 'p', label: 'Paint', icon: picture, movable: true }), dockStack({ id: 's', label: 'More', items: [{ id: 'm', label: 'Mixer', icon: picture }] })]}
+          pins={{ accepts: 'app', onPin: () => {}, onMove: () => {} }}
+        />
+      </DeskProvider>,
+    )
+    expect(screen.getByRole('button', { name: 'Paint' }).querySelector('.desk-dock-icon > img')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'More' }).querySelector('.desk-dock-preview > span > img')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('button', { name: 'Mixer' }).querySelector('.desk-dock-icon > img')).toBeTruthy()
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Paint' }), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    act(() => {
+      document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200, bubbles: true }))
+    })
+    expect(document.querySelector('.desk-drag-preview > .desk-dock-icon > img')).toBeTruthy()
+    act(() => {
+      document.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200, bubbles: true }))
+    })
+  })
 })
 
 // The running dot belongs to its tile: a 4px dot 2px off it, under a bottom dock and beside a side one alike.
