@@ -23,6 +23,7 @@ export {
   SETTINGS_WINDOW,
   SettingsCommand,
   SIDEBAR_LIMITS,
+  SIDEBAR_SIZE,
   SYSTEM_GROUP,
   useDeskApp,
 } from './app.js'
@@ -43,7 +44,7 @@ export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, colorSchemeScript, LOOK_KEY } fr
 export type { ColorScheme } from '../core/scheme.js'
 export type { DeskShellProps } from './shell.js'
 export { DeskProvider, useDesk, useDeskState, useLook, useWindowId, useWindowRoute } from './context.js'
-export type { DeskProviderProps } from './context.js'
+export type { DeskProviderProps, WindowBack } from './context.js'
 export { useCanPerform, useCommand, usePerform, useShortcuts } from './commands.js'
 export type { UseCommandOptions } from './commands.js'
 export { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.js'
@@ -75,7 +76,7 @@ export type { SoundsToggleProps } from './soundsToggle.js'
 export { Loading, Spinner } from './progress.js'
 export { useWindowProgress } from './windowProgress.js'
 export type { WindowProgress } from './windowProgress.js'
-export { useWindowInfo, useWindowNote } from './windowDescription.js'
+export { useWindowBack, useWindowInfo, useWindowNote } from './windowDescription.js'
 export type { WindowDescription } from './windowDescription.js'
 export type { LoadingProps, SpinnerProps, SpinnerSize } from './progress.js'
 export { Led } from './led.js'

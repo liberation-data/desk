@@ -140,6 +140,15 @@ export function nextCascadeFrame(windows: readonly DeskWindow[], stage: Size, op
 }
 
 /** Is this frame wholly on a desk of this size? */
+/** A frame of this size in the middle of the stage, made smaller where the stage is, keeping a margin. */
+export function centredFrame(size: Size, stage: Size, margin: number): Frame {
+  // A stage not measured yet has no size to fit to: the size as asked, at the margin.
+  if (stage.width <= 0 || stage.height <= 0) return { x: margin, y: margin, ...size }
+  const width = Math.max(0, Math.min(size.width, stage.width - margin * 2))
+  const height = Math.max(0, Math.min(size.height, stage.height - margin * 2))
+  return { x: Math.round((stage.width - width) / 2), y: Math.round((stage.height - height) / 2), width, height }
+}
+
 const withinStage = (frame: Frame, stage: Size) =>
   frame.x >= 0 && frame.y >= 0 && frame.x + frame.width <= stage.width && frame.y + frame.height <= stage.height
 
@@ -279,10 +288,10 @@ export function createDesk(options: DeskOptions = {}): Desk {
       }
       const saved = opts.mode || opts.frame ? undefined : layouts?.load(windowType(id))
       const kept = saved?.mode === 'floating' ? fitFrame(saved.frame, stage()) : null
-      const mode = opts.mode ?? (opts.frame || kept ? 'floating' : 'filled')
+      const mode = opts.mode ?? (opts.frame || kept || (opts.size && !saved) ? 'floating' : 'filled')
       const frame = () => {
         if (opts.frame) return opts.frame
-        if (!kept) return nextFrame(state)
+        if (!kept) return opts.size ? centredFrame(opts.size, stage(), cascade.margin) : nextFrame(state)
         const siblings = state.stack.flatMap(other => {
           const w = find(other)
           return w?.mode === 'floating' && windowType(w.id) === windowType(id) ? [w.frame] : []

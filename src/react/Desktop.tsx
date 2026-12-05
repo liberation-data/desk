@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { addCommandHandler, addDeskCommands, DeskCommands, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
@@ -10,6 +10,8 @@ import type { Widget, WidgetCorner } from './widgets.js'
 import { arrangement, areaAround } from './arrange.js'
 import { InfoTip } from './infoTip.js'
 import { useDesk, useDeskState, useLook, WindowContext } from './context.js'
+import type { WindowBack } from './context.js'
+import { useMediaQuery } from './mediaQuery.js'
 import type { DeskApp } from './app.js'
 import { ABOUT_WINDOW, appWindowLimits, appWindowTitle, desksWindow, SETTINGS_WINDOW, useDeskApp } from './app.js'
 import { AboutContent, SettingsContent } from './appPanels.js'
@@ -70,22 +72,6 @@ const NO_WIDGETS: readonly Widget[] = []
 
 /** Touch-first: a coarse pointer that cannot hover. A tablet with a trackpad reports otherwise. */
 const TOUCH = '(pointer: coarse) and (hover: none)'
-
-function useMediaQuery(query: string): boolean {
-  const subscribe = useCallback(
-    (onChange: () => void) => {
-      const list = globalThis.matchMedia?.(query)
-      list?.addEventListener('change', onChange)
-      return () => list?.removeEventListener('change', onChange)
-    },
-    [query],
-  )
-  return useSyncExternalStore(
-    subscribe,
-    () => globalThis.matchMedia?.(query).matches ?? false,
-    () => false,
-  )
-}
 
 const MIN_WIDTH = 240
 const MIN_HEIGHT = 160
@@ -411,7 +397,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   // What the content reports in place of the note and the (i) it was given: nothing, until it does.
   const [reportedNote, setNote] = useState<ReactNode>(undefined)
   const [reportedInfo, setInfo] = useState<ReactNode>(undefined)
-  const context = useMemo(() => ({ id: window.id, element, setProgress, setNote, setInfo }), [window.id])
+  const [back, setBack] = useState<WindowBack | undefined>(undefined)
+  const context = useMemo(() => ({ id: window.id, element, setProgress, setNote, setInfo, setBack }), [window.id])
   const note = reportedNote ?? givenNote
   const info = reportedInfo ?? givenInfo
   const titleId = `desk-title-${window.id}`
@@ -496,8 +483,9 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const capped: CSSProperties = {
     ...(limits?.maxWidth ? { maxWidth: limits.maxWidth } : {}),
     ...(limits?.maxHeight ? { maxHeight: limits.maxHeight } : {}),
-    ...(limits?.minWidth ? { minWidth: limits.minWidth } : {}),
-    ...(limits?.minHeight ? { minHeight: limits.minHeight } : {}),
+    // Never wider or taller than the room: a phone is narrower than many windows' least.
+    ...(limits?.minWidth ? { minWidth: `min(${limits.minWidth}px, 100%)` } : {}),
+    ...(limits?.minHeight ? { minHeight: `min(${limits.minHeight}px, 100%)` } : {}),
     ...(centred ? { margin: 'auto' } : {}),
   }
   const style: CSSProperties | undefined =
@@ -519,8 +507,14 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   )
   const heading = (
     <h2 id={titleId} className="desk-title">
-      {title}
+      {back ? back.title : title}
     </h2>
+  )
+  // A view one step in: the way back leads the title, as on a phone's navigation bar.
+  const backButton = back && (
+    <button type="button" className="desk-window-back" aria-label={`Back to ${back.label}`} onClick={back.onBack}>
+      <span aria-hidden="true">‹</span> {back.label}
+    </button>
   )
   const windowNote = note != null && note !== false && <p className="desk-window-note">{note}</p>
 
@@ -570,6 +564,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
           data-progress={progress ? true : undefined}
         >
           {look === 'mac' ? controls : windowInfo}
+          {backButton}
           {look === 'gnome' ? (
             // Title and note stacked in the middle of the bar, as a GNOME header bar carries them.
             <>

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { openAppSettings, useDeskApp } from './app.js'
 import type { AboutSection, DeskApp, SettingsSection } from './app.js'
 import { useOptionalDesk, useWindowRoute } from './context.js'
+import { useMediaQuery } from './mediaQuery.js'
 import { Button } from './controls.js'
 import { useCopy } from './copy.js'
 import { Pane, Section } from './pane.js'
@@ -10,6 +11,7 @@ import { Loading } from './progress.js'
 import { Sidebar } from './sidebar.js'
 import type { SidebarSection } from './sidebar.js'
 import { Split } from './split.js'
+import { useWindowBack, useWindowNote } from './windowDescription.js'
 
 /*
  * The windows behind About and Settings, drawn from what the app declared. Both read the declaration from
@@ -172,6 +174,16 @@ export function SettingsContent() {
   const [route, setRoute] = useWindowRoute()
   const page = useRef<HTMLDivElement>(null)
   const sidebar = app?.settings?.layout === 'sidebar'
+  // On a narrow screen the list and the section take turns: with no route the list, then the section with Back.
+  const narrow = useMediaQuery(NARROW)
+  const listing = narrow && !route
+  const returnTo = useRef('')
+  const list = useRef<HTMLDivElement>(null)
+
+  // Back puts focus on the row it came from, so a keyboard or a screen reader carries on from there.
+  useEffect(() => {
+    if (listing && returnTo.current) list.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(returnTo.current)}"]`)?.focus()
+  }, [listing])
 
   // On one page, a link to a section scrolls it into view.
   useEffect(() => {
@@ -186,7 +198,7 @@ export function SettingsContent() {
         <div ref={page} className="desk-settings-page">
           {sections.map(section => (
             <div key={section.id} data-settings-section={section.id}>
-              <Section title={section.title}>{section.content}</Section>
+              <SettingsSectionView section={section} />
             </div>
           ))}
         </div>
@@ -196,15 +208,60 @@ export function SettingsContent() {
   // With no route, or one to a section that has gone, the first section as listed, not as declared.
   const groups = settingsGroups(sections)
   const chosen = sections.find(s => s.id === route) ?? sections.find(s => s.id === groups[0]?.items[0]?.id) ?? sections[0]!
+  if (listing) {
+    return (
+      <div ref={list} className="desk-settings-list">
+        <Sidebar label="Settings" sections={groups} value={chosen.id} onChange={setRoute} focusOnly />
+      </div>
+    )
+  }
+  const back = () => {
+    returnTo.current = chosen.id
+    setRoute('')
+  }
+  if (narrow) return <NarrowSection section={chosen} onBack={back} />
+  const pane = (
+    <Pane padded label={chosen.title} className="desk-settings">
+      <SettingsSectionView section={chosen} windowNote />
+    </Pane>
+  )
   return (
     <Split side={<Sidebar label="Settings" sections={groups} value={chosen.id} onChange={setRoute} />} size={220} min={180} label="Resize the list of settings">
-      <Pane padded label={chosen.title} className="desk-settings">
-        <SettingsSectionView section={chosen} />
-      </Pane>
+      {pane}
     </Split>
   )
 }
 
-function SettingsSectionView({ section }: { readonly section: SettingsSection }): ReactNode {
-  return <Section title={section.title}>{section.content}</Section>
+/**
+ * One section on a narrow screen, as a phone shows a page one step in: "‹ Settings" leads the title row and
+ * the title is the section's. Outside a window, with no title row, the way back is a button of its own.
+ */
+function NarrowSection({ section, onBack }: { readonly section: SettingsSection; readonly onBack: () => void }): ReactNode {
+  const inTitleBar = useWindowBack({ label: 'Settings', title: section.title, onBack })
+  return (
+    <Pane padded label={section.title} className="desk-settings">
+      {!inTitleBar && <Button className="desk-settings-back" onClick={onBack} aria-label="Back to Settings">‹ Settings</Button>}
+      {/* The title row names the section, so the page does not again; it has no room for the note, which stays here. */}
+      <SettingsSectionView section={section} heading={!inTitleBar} />
+    </Pane>
+  )
+}
+
+/** Narrow enough that a list beside a section leaves neither room: an upright phone. */
+const NARROW = '(max-width: 600px)'
+
+/**
+ * One section: its heading, its note and its controls. With `windowNote`, the note is the window's, in the
+ * title bar, while this section is the one shown; outside a window it stays under the heading.
+ */
+function SettingsSectionView({ section, windowNote, heading = true }: { readonly section: SettingsSection; readonly windowNote?: boolean; readonly heading?: boolean }): ReactNode {
+  const inTitleBar = useWindowNote(windowNote ? section.note : undefined) && windowNote
+  const body = (
+    <>
+      {section.note != null && !inTitleBar && <p className="desk-settings-note">{section.note}</p>}
+      {section.content}
+    </>
+  )
+  // Without a heading of its own, where the title row already names it: still a section, named for it.
+  return heading ? <Section title={section.title}>{body}</Section> : <section aria-label={section.title} className="desk-section">{body}</section>
 }

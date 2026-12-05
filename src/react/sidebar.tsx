@@ -27,9 +27,14 @@ export interface SidebarProps {
   readonly label: string
   readonly footer?: ReactNode
   readonly className?: string
+  /**
+   * `true` when the list is shown on its own and choosing a place takes you away from it, as on a phone: the
+   * arrow keys then only move between the items, and Enter or a click chooses one. Otherwise moving chooses.
+   */
+  readonly focusOnly?: boolean
 }
 
-export function Sidebar({ sections, value, onChange, label, footer, className }: SidebarProps) {
+export function Sidebar({ sections, value, onChange, label, footer, className, focusOnly }: SidebarProps) {
   const nav = useRef<HTMLElement>(null)
   const items = sections.flatMap(section => section.items).filter(item => !item.disabled)
 
@@ -38,13 +43,15 @@ export function Sidebar({ sections, value, onChange, label, footer, className }:
     const delta = keys[event.key as keyof typeof keys]
     if (!delta && event.key !== 'Home' && event.key !== 'End') return
     event.preventDefault()
-    const at = items.findIndex(item => item.id === value)
+    // Moving without choosing, it moves from the item that has focus, not the one chosen.
+    const focused = (document.activeElement as HTMLElement | null)?.dataset?.item
+    const at = items.findIndex(item => item.id === (focusOnly && focused !== undefined ? focused : value))
     const next =
       event.key === 'Home' ? items[0]
       : event.key === 'End' ? items.at(-1)
       : items[(at + (delta ?? 1) + items.length) % items.length]
     if (!next) return
-    onChange(next.id)
+    if (!focusOnly) onChange(next.id)
     nav.current?.querySelector<HTMLButtonElement>(`[data-item="${CSS.escape(next.id)}"]`)?.focus()
   }
 

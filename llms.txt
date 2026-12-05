@@ -64,7 +64,8 @@ fitFrame(frame, stage, min?): Frame | null; stepFrom(frame, open: Frame[], stage
 interface Desk {
   getState(): DeskState
   subscribe(listener: (state: DeskState) => void): () => void
-  open(id: string, options?: { mode?: 'filled' | 'floating'; frame?: Frame; route?: string }): void   // default fills; a frame floats;
+  open(id: string, options?: { mode?: 'filled' | 'floating'; frame?: Frame; size?: Size; route?: string }): void   // default fills; a frame floats;
+                                                  // size: free, centred at that size, unless left filled or placed last time;
                                                   // a route moves it there, open already or not
   openInstance(type: string, options?): string    // 'query', then 'query#2' — returns the id it opened
   close(id: string): void
@@ -264,6 +265,7 @@ useWindowRoute(): [route, setRoute]                 // where this window is insi
 useWindowProgress({ value, max, label } | null): boolean  // a real count in this window's title bar; false outside one
 useWindowNote(note: ReactNode): boolean             // this view's note in place of the window's; null defers, false hides
 useWindowInfo(info: ReactNode): boolean             // this view's (i) in place of the window's; null defers
+useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: "‹ label" (named "Back to label") before the title, which becomes `title`
 
 <Desktop
   renderWindow={(id) => ReactNode}                  // memoised: chrome re-renders, content does not
@@ -425,9 +427,9 @@ interface DeskApp { name; icon?; wordmark?: ReactNode; version?; description?; l
                     facts?: () => AboutSection[] | null;   // a HOOK, called inside the About panel; null = still reading, [] = nothing, no Copy
                     settings?: AppSettings }               // leave out: no gear, no "Settings…", no ⌘,
 interface AboutSection { title?; pending?: boolean; facts: { name; value: string; copyValue?: string; note?: ReactNode; link?: { label, url }; copy?: false }[] }  // copy:false = shown, not copied; note and link never copied; copyValue copied in place of value; pending = "Checking", left out of Copy
-interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode;
+interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode; limits?: WindowLimits;   // limits: the sidebar layout's
                         open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
-interface SettingsSection { id; title; group?; icon?; badge?; content: ReactNode }   // id = the route of `settings`
+interface SettingsSection { id; title; group?; icon?; badge?; note?: ReactNode; content: ReactNode }   // id = the route of `settings`; note: the window's note while open (one page: under the heading)
 // AppSettings.appearance?: true | { scheme?; defaultScheme?: 'system'|'light'|'dark'; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode }  // Desk's first section
 //   defaultScheme: what applies while nothing is chosen (default 'system'); give colorSchemeScript the same
 // DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge
@@ -443,7 +445,7 @@ setPreferenceStore(store?); getPreference(key); setPreference(key, value); subsc
 dockSettings(); dockAbout()        // markers: where the gear / About go, among dock entries OR in a stack's items
                                    // (a System stack); placed, Desk adds no loose one. Default: end of the system group
 SETTINGS_WINDOW = 'settings'; ABOUT_WINDOW = 'about'; SettingsCommand = 'desk.settings'; SYSTEM_GROUP = 'system'
-PANEL_LIMITS; SIDEBAR_LIMITS       // the windows' sizes (the panel fits its content); Desktop `limits` for those ids overrides
+PANEL_LIMITS; SIDEBAR_LIMITS; SIDEBAR_SIZE   // the panel fits its content; the sidebar layout opens free at SIDEBAR_SIZE (720 × 640), resizable and fillable; Desktop `limits` for those ids overrides
 openAbout(desk)                    // About as the dock opens it: a centred panel, or forward where it is
 useOpenSettings(): (route?) => void   // Settings as the gear opens it (the app's own `open` too); nothing without settings
 openSettings(desk, route?)         // the same, outside React (search results, link handlers); reads the provider's declaration
@@ -456,7 +458,8 @@ Declared, Desk adds: in the Dock, the gear (when there are settings) and About a
 group (entries after `dockSeparator('system')`; a separator and group of their own when there is none); in the
 MenuBar's app menu (first with `emphasis`, else one is made, named `name`) "About <name>", separator,
 "Settings…" (mod+comma), separator, then the app's items; Desktop draws the `about` and (with `settings` and no `open`) `settings` windows as
-centred panels (sidebar layout: a bigger window with a Sidebar grouped by `group`). Gear, menu and ⌘, focus an
+centred panels (sidebar layout: a window like any other, with a Sidebar grouped by `group`; on a narrow screen,
+(max-width: 600px), the list alone, then the section, its title in the title row after "‹ Settings"; arrows move, Enter opens). Gear, menu and ⌘, focus an
 open panel where it is. ⌘, is bound by the provider on the command, so it works with no MenuBar; the menu item only
 shows it. A `host` menu bar gets the same items through the same publish; the host owns ⌘, while it is up.
 With facts, About has Copy: name + version, then each section's copyable facts. Never put credentials in facts.

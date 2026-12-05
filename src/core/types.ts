@@ -62,6 +62,11 @@ export interface OpenOptions {
   /** Open as a free window rather than filling the desk. Given a frame, it floats there. */
   readonly mode?: WindowMode
   readonly frame?: Frame
+  /**
+   * A window that is best free at a size of its own, such as a big Settings: unless the person left it filled
+   * or at a frame last time, it opens free at this size, centred and fitted to the desk.
+   */
+  readonly size?: Size
   /** Where inside the window: given to a window already open, it moves there as it comes forward. */
   readonly route?: string
 }

@@ -215,6 +215,17 @@ export interface WindowContextValue {
   readonly setNote: (note: ReactNode) => void
   /** Where `useWindowInfo` reports to, the same way. */
   readonly setInfo: (info: ReactNode) => void
+  /** Where `useWindowBack` reports to: `undefined` puts the window's own title back. */
+  readonly setBack: (back: WindowBack | undefined) => void
+}
+
+/** A view one step into the window: the way back, named for where it leads, and the title while it shows. */
+export interface WindowBack {
+  /** The parent, as the button names it: "‹ Settings", read as "Back to Settings". */
+  readonly label: string
+  /** What the title says while this view shows, such as the section open in Settings. */
+  readonly title: ReactNode
+  readonly onBack: () => void
 }
 
 /** Present inside a window's content: which window this is, and its element. */

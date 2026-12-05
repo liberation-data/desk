@@ -110,3 +110,41 @@ describe('localLayoutStore', () => {
     expect(localLayoutStore('rides').load('query')).toBeUndefined()
   })
 })
+
+describe('opening at a size of its own', () => {
+  const memory = (saved?: SavedLayout): LayoutStore => {
+    let kept = saved
+    return { load: () => kept, save: (_type, layout) => { kept = layout } }
+  }
+  const stage = () => ({ width: 1200, height: 800 })
+
+  it('opens free at that size, centred, and smaller where the desk is', () => {
+    const desk = createDesk({ stage })
+    desk.open('settings', { size: { width: 880, height: 640 } })
+    expect(desk.getState().windows[0]).toEqual({ id: 'settings', mode: 'floating', frame: { x: 160, y: 80, width: 880, height: 640 } })
+    const small = createDesk({ stage: () => ({ width: 700, height: 500 }) })
+    small.open('settings', { size: { width: 880, height: 640 } })
+    const frame = (small.getState().windows[0] as { frame: { width: number; height: number } }).frame
+    expect(frame.width).toBeLessThan(700)
+    expect(frame.height).toBeLessThan(500)
+  })
+
+  it('fills the desk when zoomed, and goes back to where it opened', () => {
+    const desk = createDesk({ stage })
+    desk.open('settings', { size: { width: 880, height: 640 } })
+    const opened = desk.getState().windows[0]
+    desk.toggleMode('settings')
+    expect(desk.getState().windows[0]?.mode).toBe('filled')
+    desk.toggleMode('settings')
+    expect(desk.getState().windows[0]).toEqual(opened)
+  })
+
+  it('opens as the person left it: filled, or at their frame', () => {
+    const filled = createDesk({ stage, layouts: memory({ mode: 'filled' }) })
+    filled.open('settings', { size: { width: 880, height: 640 } })
+    expect(filled.getState().windows[0]?.mode).toBe('filled')
+    const placed = createDesk({ stage, layouts: memory({ mode: 'floating', frame: { x: 20, y: 30, width: 700, height: 500 } }) })
+    placed.open('settings', { size: { width: 880, height: 640 } })
+    expect(placed.getState().windows[0]).toEqual({ id: 'settings', mode: 'floating', frame: { x: 20, y: 30, width: 700, height: 500 } })
+  })
+})
