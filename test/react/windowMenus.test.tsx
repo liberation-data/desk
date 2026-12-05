@@ -208,6 +208,28 @@ describe('menus from an embedded app', () => {
     sendMenus(frames()[0] as HTMLIFrameElement, [{ id: 'bad' }, { id: 'x', label: 'Fake\u202eunem', items: [] }, ...many])
     expect(titles()).toEqual(['Garage', 'Menu 0', 'Menu 1', 'Menu 2', 'Menu 3', 'Window', 'Help'])
   })
+
+  it('keeps headers, separators, details and checks, and takes its menus away when it sends none', () => {
+    const published: (readonly HostMenu[])[] = []
+    const { desk } = mount({ host: { publish: m => published.push(m), onSelect: () => () => {} } })
+    act(() => desk.open('card'))
+    const [card] = frames() as [HTMLIFrameElement]
+    sendMenus(card, [
+      {
+        id: 'card',
+        label: 'Card',
+        items: [{ type: 'header', label: 'Ride' }, { type: 'item', id: 'live', label: 'Live', detail: '12 km', checked: true }, { type: 'separator' }],
+      },
+    ])
+    const items = published.at(-1)?.find(m => m.label === 'Card')?.items
+    expect(items?.map(i => [i.type, i.label, i.detail, i.checked])).toEqual([
+      ['header', 'Ride', undefined, undefined],
+      ['item', 'Live', '12 km', true],
+      ['separator', undefined, undefined, undefined],
+    ])
+    sendMenus(card, [])
+    expect(published.at(-1)?.map(m => m.label)).toEqual(['Garage', 'Window', 'Help'])
+  })
 })
 
 describe('a hostile frame', () => {

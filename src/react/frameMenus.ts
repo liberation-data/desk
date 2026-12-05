@@ -51,7 +51,7 @@ const converted = (row: HostMenuItem, command: CommandId, menu: string): MenuIte
     warnOnce(`desk: "${row.label}" in the ${menu} menu asks for ${shortcut}, which has no modifier. An embedded app's shortcut needs one, so it keeps its label without the key.`)
     shortcut = undefined
   }
-  return [{ type: 'command', label: row.label, command, ...(shortcut === undefined ? {} : { shortcut }), ...(row.checked === undefined ? {} : { checked: row.checked }) }]
+  return [{ type: 'command', label: row.label, command, ...(row.detail === undefined ? {} : { detail: row.detail }), ...(shortcut === undefined ? {} : { shortcut }), ...(row.checked === undefined ? {} : { checked: row.checked }) }]
 }
 
 /**
