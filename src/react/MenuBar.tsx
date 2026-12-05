@@ -201,7 +201,8 @@ export function MenuBar(given: MenuBarProps) {
   const hostMenu = useHostMenu()
   // About and Settings at the top of the app menu, and About at the end of Help, before either bar sees the
   // menus: drawn or in a host's menu bar, they are placed once. The item shows ⌘,; Desk binds it on the
-  // command, or the host owns it. In hosted mode they are the host's, which has one About and one Settings for every app it runs.
+  // command, or the host owns it. In hosted mode they are the host's, which has one About and one Settings
+  // for every app it runs.
   // The window in front adds its menus, after the app's own and before Window and Help, in either bar.
   const front = useFrontMenus(desk)
   const menus = useMemo(
