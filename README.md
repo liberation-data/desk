@@ -10,6 +10,9 @@ A desktop environment for React apps: windows that fill the desk, layered, and a
 npm install @liberation-data/desk
 ```
 
+It is an ES module. CommonJS code, such as an Electron main process, can `require()` it too on Node 22.12
+or later.
+
 ## Window manager defaults
 
 Every window opens filling the desk, over the ones already open, and keeps filling it when the browser
