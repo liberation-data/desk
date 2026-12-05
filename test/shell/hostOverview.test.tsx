@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HostOverview } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
@@ -64,9 +65,9 @@ describe('switching through the overview', () => {
     await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
   })
 
-  it('jumps when the window can’t be seen', () => {
+  it('jumps when the window can’t be seen', async () => {
     const { onArrive, onWantCapture } = mount({ kind: 'switch', to: 'garage' }, { visible: false })
-    expect(onArrive).toHaveBeenCalledWith('garage')
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('garage'))
     expect(onWantCapture).not.toHaveBeenCalled()
   })
 
@@ -133,10 +134,39 @@ describe('a held pose', () => {
 })
 
 describe('a move cut short', () => {
-  it('covers before it jumps', () => {
-    const { onCover, onArrive } = mount({ kind: 'switch', to: 'garage' }, { visible: false })
+  it('covers before it jumps, and arrives once under StrictMode', async () => {
+    const onCover = vi.fn()
+    const onArrive = vi.fn(() => expect(onCover).toHaveBeenCalledTimes(1))
+    render(
+      <StrictMode>
+        <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'switch', to: 'garage' }} visible={false} onCover={onCover} onArrive={onArrive} />
+      </StrictMode>,
+    )
+    await wait(50)
     expect(onCover).toHaveBeenCalledTimes(1)
     expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the current workspace’s capture, not another’s, and a late one restarts nothing', async () => {
+    const { onCover, onArrive, onWantCapture, rerender } = mount({ kind: 'switch', to: 'garage' })
+    act(() => rerender({ snapshots: { ...SNAPSHOTS, mail: 'data:image/png;base64,DDDD' } }))
+    await wait(50)
+    expect(onCover).not.toHaveBeenCalled()
+    await waitFor(() => expect(onCover).toHaveBeenCalledTimes(1))
+    act(() => rerender({ snapshots: { ...SNAPSHOTS, notes: 'data:image/png;base64,CCCC' } }))
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('garage'), { timeout: 2000 })
+    await wait(400)
+    expect([onWantCapture.mock.calls.length, onCover.mock.calls.length, onArrive.mock.calls.length]).toEqual([1, 1, 1])
+  })
+
+  it('a new request during the capture wait asks again, and goes only to the new one', async () => {
+    const { onCover, onArrive, onWantCapture, rerender } = mount({ kind: 'switch', to: 'garage' })
+    act(() => rerender({ request: { kind: 'switch', to: 'mail' } }))
+    expect(onWantCapture).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
+    await wait(400)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    expect(onCover).toHaveBeenCalledTimes(1)
   })
 
   it('does not arrive when the host clears the request mid-choice', async () => {

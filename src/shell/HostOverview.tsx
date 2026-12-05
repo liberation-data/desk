@@ -154,12 +154,9 @@ export function HostOverview(props: HostOverviewProps) {
 
     // A switch with nothing to see, or a reduced-motion switch, needs no capture of where we are.
     if (request.kind === 'switch' && (jump || reduced)) {
-      if (jump) {
-        cover()
-        return void latest.current.onArrive(request.to)
-      }
-      paint({ zoom: 0, centre: target, fog: 0, opacity: 0 })
-      void move({ zoom: 0, centre: target, fog: 0, opacity: 1 }, true).then(() => {
+      // A jump waits a microtask too, after any cleanup, so StrictMode's rerun arrives once.
+      if (!jump) paint({ zoom: 0, centre: target, fog: 0, opacity: 0 })
+      void (jump ? Promise.resolve() : move({ zoom: 0, centre: target, fog: 0, opacity: 1 }, true)).then(() => {
         if (cancelled) return
         cover()
         latest.current.onArrive(request.to)
