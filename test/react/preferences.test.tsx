@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, LOOK_KEY, setPreferenceStore } from '../../src/core/index.js'
 import type { PreferenceStore } from '../../src/core/index.js'
@@ -84,5 +85,19 @@ describe('two shells with stores', () => {
     first.unmount()
     expect(screen.getByText('light none')).toBeTruthy()
     third.unmount()
+  })
+
+  it('keep the store in use through strict mode’s second mount, and the first shell’s when its prop is taken away', () => {
+    const one: PreferenceStore = { get: () => 'dark', set: () => {} }
+    const two: PreferenceStore = { get: () => 'light', set: () => {} }
+    render(<StrictMode><DeskShell preferences={one}><Shown /></DeskShell></StrictMode>)
+    const second = render(<StrictMode><DeskShell preferences={two}><Shown /></DeskShell></StrictMode>)
+    expect(screen.getAllByText('light none')).toHaveLength(2)
+    second.rerender(<StrictMode><DeskShell><Shown /></DeskShell></StrictMode>)
+    expect(screen.getAllByText('dark none')).toHaveLength(2)
+    cleanup()
+    localStorage.setItem(COLOR_SCHEME_KEY, 'light')
+    render(<DeskShell><Shown /></DeskShell>)
+    expect(screen.getByText('light none')).toBeTruthy()
   })
 })

@@ -431,7 +431,7 @@ useLookChoice(): LookChoice | null; lookChoice(); setLookChoice(l)             /
 COLOR_SCHEME_SCRIPT; colorSchemeScript(defaultScheme?); COLOR_SCHEME_KEY = 'desk.scheme'; LOOK_KEY = 'desk.look'   // also from the core entry (no React)
                                    // script: for <head>, the remembered scheme (or the default) before first paint; keys: for migrations
 interface PreferenceStore { get(key): string | null | undefined; set(key, value: string | null): void; subscribe?(fn: (key | null) => void): () => unsubscribe }
-<DeskShell preferences={store}>    // every remembered choice (scheme, look, sounds' mute) in the app's store; default localStorage (+ other tabs)
+<DeskShell preferences={store}>    // every remembered choice (COLOR_SCHEME_KEY, LOOK_KEY, createFx's storageKey) in the app's store; default localStorage (+ other tabs)
                                    // get is sync; undefined = not loaded yet → this browser's copy; Desk writes values through to localStorage for the head script
 setPreferenceStore(store?); getPreference(key); setPreference(key, value); subscribePreferences(fn); localPreferences   // core entry, no React
 <AppearanceSettings rows look />   // the rows, for an app's own Settings window

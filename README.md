@@ -1095,7 +1095,8 @@ a layout rendered on a server.
 
 Choices are kept in this browser's localStorage, following other tabs. An app that keeps preferences with
 the person's account gives `DeskShell` a store of its own, used for every choice Desk remembers (the scheme,
-the look, the sounds' mute) under the same keys:
+the look, the sounds' mute) under the same keys: `COLOR_SCHEME_KEY`, `LOOK_KEY` and `createFx`'s
+`storageKey`:
 
 ```tsx
 const preferences: PreferenceStore = {
