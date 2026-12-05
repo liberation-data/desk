@@ -685,6 +685,9 @@ Every value reads a `--desk-*` token; redefine tokens, never override selectors.
 `--desk-ease`, `--desk-dock-size`, `--desk-dock-glass`, `--desk-dock-offset`, `--desk-dock-room`,
 `--desk-widget-width`, `--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`. Code colours (`CodeBlock`, on `--desk-page`):
 `--desk-code-comment|string|keyword|number|key`, 4.5:1 in light and dark.
+An overview background for a workspace switcher: `--desk-overview-fog` (centre; default ground 82% + accent 18%,
+nudged toward mid grey), `--desk-overview-fog-far` (edge; the fog 8% darker light, 10% dark) and `--desk-overview-shadow`
+(tile shadow colour; `rgb(0 0 0 / 0.28)` light, `0.55` dark). Derived in CSS; a theme's own values win; checkTheme takes them.
 
 Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on the root wins. The look is
 `data-look="mac" | "gnome" | "windows"` on the root, set by the desk; don't set it yourself — pass `look`.
