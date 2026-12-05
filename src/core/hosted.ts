@@ -371,6 +371,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
     close() {
       if (closed) return
       roles.clear()
+      primary = null
       bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
       // So the host stops sending what nobody here hears.
       for (const { publisher, topic } of subscriptions.values()) bridge.send({ desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher, topic })

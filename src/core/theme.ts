@@ -123,19 +123,21 @@ function rootTokens(root: HTMLElement): Set<string> {
   const take = (style: CSSStyleDeclaration) => {
     for (let i = 0; i < style.length; i++) if (style[i]!.startsWith('--desk-')) names.add(style[i]!)
   }
-  const walk = (rules: CSSRuleList) => {
-    for (const rule of Array.from(rules)) {
-      if ('selectorText' in rule && /:root|html|\[data-(theme|look)/.test((rule as CSSStyleRule).selectorText)) take((rule as CSSStyleRule).style)
-      else if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules)
-    }
-  }
-  for (const sheet of Array.from(root.ownerDocument.styleSheets)) {
+  const walk = (sheet: { readonly cssRules: CSSRuleList } | null) => {
+    let rules: CSSRule[]
     try {
-      walk(sheet.cssRules)
+      rules = Array.from(sheet?.cssRules ?? [])
     } catch {
       // Another origin's stylesheet can't be read, and sets none of Desk's tokens.
+      return
+    }
+    for (const rule of rules) {
+      if ('selectorText' in rule && /:root|html|\[data-(theme|look)/.test((rule as CSSStyleRule).selectorText)) take((rule as CSSStyleRule).style)
+      // A block (@media, @layer, @supports) or an @import's sheet, such as desk.css imported by the app's own.
+      else if ('cssRules' in rule || 'styleSheet' in rule) walk('styleSheet' in rule ? (rule as CSSImportRule).styleSheet : (rule as CSSGroupingRule))
     }
   }
+  for (const sheet of Array.from(root.ownerDocument.styleSheets)) walk(sheet)
   take(root.style)
   return names
 }

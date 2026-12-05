@@ -878,8 +878,11 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   kept. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
   bound once.
 - One app, the primary, sets the look every app wears, and every other app wears it through
-  `applyTheme`, so their Appearance offers no scheme, look or theme of its own. The host tells each app
-  whether it is the primary when it connects. The primary publishes the theme it wears as a `DeskTheme`
+  `applyTheme`, so their Appearance offers no scheme, look or theme of its own. An app says `hello` when it
+  connects, and the host answers with its `role` (`{ primary: true }` or `false`), and says it again when
+  it changes; `primary()` and `onRole(listener)` on the connection read it. Until the host has said, the
+  app publishes nothing, so under a host that never answers (one built before `role`) the primary
+  publishes only through `usePublishTheme`. The primary publishes the theme it wears as a `DeskTheme`
   (`appliedTheme()`: light or dark and the look as drawn, and Desk's tokens as they apply on its root)
   with no code of its own, at once and again on every change of scheme, look or tokens. A token that
   would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
@@ -911,7 +914,10 @@ rules above, so every transport keeps them alike:
 
 - The host registers each app (`id`, `origin`, `primary`, `publishes`) and hands the router every message
   the app sends, identified by the transport, never by the message. The primary's `publishes` must
-  include `theme`. When the host unregisters an app, `chrome` is called with null for it, and the host
+  include `theme`. The router answers an app's `hello` with its `role`, and tells it again when the host
+  registers it with a different `primary`; register an app before it connects, since a `hello` from an app
+  the router doesn't know is refused, unanswered. A host built without the router does the same: it sends
+  `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. When the host unregisters an app, `chrome` is called with null for it, and the host
   stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
   lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image

@@ -72,7 +72,8 @@ function useThemeSender(host: HostClient | null, theme: DeskTheme | null): void 
 /**
  * Publishes this app's theme to the host, again whenever it changes: for a primary whose theme for the
  * others is not the one it wears. While mounted, it is published instead of `appliedTheme`. The host
- * passes it on only from the primary. Does nothing when not hosted, or while `theme` is null.
+ * passes it on only from the primary. Does nothing when not hosted; while `theme` is null it publishes
+ * nothing, and holds back `appliedTheme` too.
  */
 export function usePublishTheme(theme: DeskTheme | null): void {
   const host = useHost()

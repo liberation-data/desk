@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appliedTheme, createDesk } from '../../src/core/index.js'
 import type { DeskTheme } from '../../src/core/index.js'
 import { checkTheme, createMemoryHost } from '../../src/host/index.js'
@@ -23,13 +23,13 @@ function Override({ theme }: { readonly theme: DeskTheme }) {
   return null
 }
 
-function mount({ primary = true, hosted = true, publishTheme, look = 'mac', override }: { primary?: boolean; hosted?: boolean; publishTheme?: boolean; look?: LookChoice; override?: DeskTheme } = {}) {
+function mount({ primary = true, hosted = true, publishTheme, look = 'mac', override, onTheme }: { primary?: boolean; hosted?: boolean; publishTheme?: boolean; look?: LookChoice; override?: DeskTheme; onTheme?: (theme: DeskTheme) => void } = {}) {
   const host = createMemoryHost()
   const bridge = host.connect({ id: 'main', origin: ORIGIN, primary, publishes: ['theme'] })
   const published = () => host.log.filter(l => (l.message as { kind: string; topic?: string }).kind === 'publish').map(l => ({ theme: (l.message as { payload: DeskTheme }).payload, refusal: l.refusal }))
   const desk = createDesk()
   const tree = (lookNow: LookChoice, overrideNow?: DeskTheme) => (
-    <DeskShell desk={desk} host={hosted ? bridge : null} look={lookNow} {...(publishTheme === undefined ? {} : { publishTheme })}>
+    <DeskShell desk={desk} host={hosted ? bridge : null} look={lookNow} {...(publishTheme === undefined ? {} : { publishTheme })} {...(onTheme ? { onTheme } : {})}>
       {overrideNow && <Override theme={overrideNow} />}
     </DeskShell>
   )
@@ -76,6 +76,47 @@ describe('the primary’s theme, by default', () => {
     expect(refusal).toBeNull()
     expect(theme.tokens['--desk-wallpaper']).toBeUndefined()
     expect(theme.tokens['--desk-ink']).toBe('#111')
+  })
+})
+
+describe('the role', () => {
+  it('taken away stops the publishing at once, and given back starts it again', async () => {
+    document.documentElement.dataset.theme = 'light'
+    const { host, published } = mount()
+    await flush()
+    act(() => host.router.register({ id: 'main', origin: ORIGIN, publishes: ['theme'] }))
+    act(() => void (document.documentElement.dataset.theme = 'dark'))
+    await flush()
+    expect(published().map(p => p.theme.mode)).toEqual(['light'])
+    act(() => host.router.register({ id: 'main', origin: ORIGIN, primary: true, publishes: ['theme'] }))
+    await flush()
+    expect(published().map(p => [p.theme.mode, p.refusal])).toEqual([['light', null], ['dark', null]])
+  })
+
+  it('keeps the primary from wearing its own theme when it comes back', async () => {
+    const onTheme = vi.fn()
+    const { published } = mount({ onTheme })
+    await flush()
+    expect(published()).toHaveLength(1)
+    expect(onTheme).not.toHaveBeenCalled()
+  })
+})
+
+describe('appliedTheme', () => {
+  it('reads Desk’s tokens from the page’s stylesheets, through an @import too', () => {
+    const style = document.createElement('style')
+    style.textContent = ':root { --desk-accent: #3478f6; --other: red }'
+    document.head.append(style)
+    try {
+      expect(appliedTheme().tokens).toEqual({ '--desk-accent': '#3478f6' })
+      // The same sheet reached only through an @import, as an app's own stylesheet imports desk.css.
+      const imported = { cssRules: [{ styleSheet: style.sheet }] }
+      const sheets = vi.spyOn(document, 'styleSheets', 'get').mockReturnValue([imported] as unknown as StyleSheetList)
+      expect(appliedTheme().tokens).toEqual({ '--desk-accent': '#3478f6' })
+      sheets.mockRestore()
+    } finally {
+      style.remove()
+    }
   })
 })
 
