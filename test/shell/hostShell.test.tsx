@@ -121,10 +121,10 @@ describe('the switcher', () => {
     expect(buttons[2]!.dataset.state).toBe('suspended')
   })
 
-  it('switches on a click, and not to the workspace already shown', () => {
+  it('switches on a click, through the overview, and not to the workspace already shown', () => {
     const { onSwitch } = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
-    expect(onSwitch).toHaveBeenCalledWith('garage', 'slide')
+    expect(onSwitch).toHaveBeenCalledWith('garage', 'zoom')
     fireEvent.click(screen.getByRole('button', { name: 'Notes' }))
     expect(onSwitch).toHaveBeenCalledTimes(1)
   })
@@ -181,6 +181,14 @@ describe('the switching keys on the shell’s page', () => {
     fireEvent.keyDown(buttons[2]!, { key: 'ArrowRight', metaKey: true, altKey: true })
     expect(onSwitch).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(buttons[2])
+  })
+
+  it('open the overview with the overview key', () => {
+    const onOverview = vi.fn()
+    const { onSwitch } = mount({ keys: switchKeys('mac'), onOverview })
+    fireEvent.keyDown(window, { key: 'ArrowUp', ctrlKey: true, altKey: true })
+    expect(onOverview).toHaveBeenCalledTimes(1)
+    expect(onSwitch).not.toHaveBeenCalled()
   })
 
   it('take none with keys: null', () => {

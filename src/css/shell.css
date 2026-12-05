@@ -97,3 +97,92 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ── The overview: tiles floating in a fog, drawn on an overlay over the apps' views ── */
+
+.desk-overview {
+  position: fixed;
+  overflow: hidden;
+  perspective: 1600px;
+  font-family: var(--desk-font);
+  color: var(--desk-ink);
+}
+
+.desk-overview-fog {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, var(--desk-overview-fog), var(--desk-overview-fog-far));
+}
+
+/* Each tile is the desktop area's full size, moved and scaled by transform alone, so the compositor does it. */
+.desk-overview-tile {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--desk-ground);
+  color: inherit;
+  font: inherit;
+  opacity: 0;
+  transform-origin: center;
+  will-change: transform, opacity;
+  cursor: default;
+}
+
+.desk-overview-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+/*
+ * The shadow is a small blurred picture, sliced in nine and tinted with the shadow token, not a
+ * box-shadow on a layer the size of a desktop. It grows in as the tile goes back.
+ */
+.desk-overview-shadow {
+  position: absolute;
+  inset: -40px;
+  background: var(--desk-overview-shadow);
+  -webkit-mask-box-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='b' x='-1' y='-1' width='3' height='3'%3E%3CfeGaussianBlur stdDeviation='14'/%3E%3C/filter%3E%3Crect x='40' y='46' width='80' height='80' rx='14' filter='url(%23b)'/%3E%3C/svg%3E") 60 fill / 60px;
+  opacity: var(--desk-overview-depth, 0);
+  pointer-events: none;
+}
+
+.desk-overview-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: var(--desk-space-2);
+  text-align: center;
+  border-radius: inherit;
+  background: var(--desk-surface);
+  color: var(--desk-muted);
+  font-size: var(--desk-text-hero);
+}
+
+.desk-overview-note strong {
+  color: var(--desk-ink);
+}
+
+/* The title under each tile, at a size that reads once the tile is small. */
+.desk-overview-title {
+  position: absolute;
+  top: calc(100% + 24px);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: var(--desk-text-hero);
+  font-weight: 600;
+  opacity: var(--desk-overview-depth, 0);
+}
+
+.desk-overview-tile:focus-visible {
+  outline: 5px solid var(--desk-accent);
+  outline-offset: 6px;
+}
