@@ -71,3 +71,18 @@ describe('DeskShell’s preferences', () => {
     expect(screen.getByText('light none')).toBeTruthy()
   })
 })
+
+describe('two shells with stores', () => {
+  it('keep the one still mounted in use when the other goes, in either order', () => {
+    const one: PreferenceStore = { get: () => 'dark', set: () => {} }
+    const two: PreferenceStore = { get: () => 'light', set: () => {} }
+    const first = render(<DeskShell preferences={one}><Shown /></DeskShell>)
+    const second = render(<DeskShell preferences={two}><Shown /></DeskShell>)
+    second.unmount()
+    expect(screen.getByText('dark none')).toBeTruthy()
+    const third = render(<DeskShell preferences={two}><Shown /></DeskShell>)
+    first.unmount()
+    expect(screen.getByText('light none')).toBeTruthy()
+    third.unmount()
+  })
+})

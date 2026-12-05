@@ -41,13 +41,21 @@ export interface DeskShellProps {
   readonly children: ReactNode
 }
 
+/* The stores mounted shells were given, the latest last: it is the one in use, until its shell goes. */
+const givenStores: PreferenceStore[] = []
+
 /** Everything an app needs around it, in one component: the desk, its bus, and toasts. */
 export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', services = [], app, host, onTheme, preferences, children }: DeskShellProps) {
   const [made] = useState(() => desk ?? createDesk(options))
   useLayoutEffect(() => {
     if (!preferences) return
+    givenStores.push(preferences)
     setPreferenceStore(preferences)
-    return () => setPreferenceStore()
+    return () => {
+      const inUse = givenStores.at(-1)
+      givenStores.splice(givenStores.lastIndexOf(preferences), 1)
+      if (givenStores.at(-1) !== inUse) setPreferenceStore(givenStores.at(-1))
+    }
   }, [preferences])
   const inner = toasts ? <ToastProvider>{children}</ToastProvider> : children
   const given = { ...(app ? { app } : {}), ...(host === undefined ? {} : { host }), ...(onTheme === undefined ? {} : { onTheme }) }

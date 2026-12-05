@@ -115,3 +115,32 @@ describe('an app’s own store', () => {
     expect(getPreference(COLOR_SCHEME_KEY)).toBe('light')
   })
 })
+
+describe('swapping stores', () => {
+  it('drops the old store’s subscription, and hears no other tab while an app’s store is set', () => {
+    const first = accountStore()
+    const second = accountStore()
+    const heard = vi.fn()
+    const stop = subscribePreferences(heard)
+    setPreferenceStore(first.store)
+    setPreferenceStore(second.store)
+    heard.mockClear()
+    first.arrive({ [LOOK_KEY]: 'gnome' })
+    window.dispatchEvent(new StorageEvent('storage', { key: LOOK_KEY }))
+    expect(heard).not.toHaveBeenCalled()
+    second.arrive({ [LOOK_KEY]: 'windows' })
+    expect(heard).toHaveBeenCalledWith(null)
+    stop()
+  })
+
+  it('keeps this browser’s copy of the sounds’ mute in step too, when the store says any key changed', () => {
+    const { store, arrive } = accountStore()
+    setPreferenceStore(store)
+    const fx = createFx()
+    const stop = fx.subscribe(() => {})
+    expect(fx.muted()).toBe(false)
+    arrive({ 'desk-fx-muted': 'yes' })
+    expect(localStorage.getItem('desk-fx-muted')).toBe('yes')
+    stop()
+  })
+})

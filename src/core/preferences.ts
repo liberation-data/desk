@@ -66,6 +66,8 @@ export const localPreferences: PreferenceStore = {
 let store = localPreferences
 const listeners = new Set<(key: string | null) => void>()
 let unsubscribe: (() => void) | undefined
+/* Every key Desk has asked for, so a change to "any key" brings all their copies up to date, the sounds' too. */
+const keys = new Set([COLOR_SCHEME_KEY, LOOK_KEY])
 
 /** A store's value, or undefined when it does not know yet or fails. */
 function fromStore(key: string): string | null | undefined {
@@ -84,12 +86,13 @@ function copy(key: string): void {
 
 /** Tells everything that shows a choice that it may have changed. Null: any of them. */
 export function preferenceChanged(key: string | null): void {
-  ;(key === null ? [COLOR_SCHEME_KEY, LOOK_KEY] : [key]).forEach(copy)
+  ;(key === null ? [...keys] : [key]).forEach(copy)
   listeners.forEach(listener => listener(key))
 }
 
 /** A remembered choice: the store's, or this browser's copy while the store does not know yet. */
 export function getPreference(key: string): string | null {
+  keys.add(key)
   const value = fromStore(key)
   return value === undefined ? readLocal(key) : value
 }
