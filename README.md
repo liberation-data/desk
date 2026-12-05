@@ -1024,6 +1024,18 @@ and does what the overlay says:
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still.
 
+The swipe between workspaces comes from the apps. A hosted app passes on a two-finger sideways swipe that
+starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
+starts in a window stays the window's, and three and four fingers stay the system's. The router passes
+gestures from the app in front only (`createBroadcastRouter({ gesture, front })`), holding back moves over
+the rate but never a begin, end or cancel. `createSwipeController` turns them into slide frames with no DOM:
+it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
+slide still settling, a key's included (`slideTo`).
+
+- **Known limit, macOS:** the trackpad's momentum after the fingers lift arrives as more wheel events, and a
+  page is given nothing to tell them apart from the swipe itself, so they count as part of it and the swipe
+  ends when they stop.
+
 ### Menus from the window in front
 
 As on a Mac, the menu bar follows what is in front. A window, or an app embedded in one, can add menus of
