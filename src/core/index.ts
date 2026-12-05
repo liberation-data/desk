@@ -39,7 +39,7 @@ export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, colorSchemeScript, LOOK_KEY } fr
 export { getPreference, localPreferences, setPreference, setPreferenceStore, subscribePreferences } from './preferences.js'
 export type { PreferenceStore } from './preferences.js'
 export type { ColorScheme } from './scheme.js'
-export { applyTheme, applyThemeBasics } from './theme.js'
+export { applyTheme, applyThemeBasics, appliedTheme } from './theme.js'
 export { drawnTheme, THEME_CHANGE, watchThemeChanges } from './themeChange.js'
 export type { ThemeChange } from './themeChange.js'
 export type { AppTheme, DeskTheme, ThemeFont } from './theme.js'

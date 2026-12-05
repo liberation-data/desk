@@ -5,7 +5,7 @@ import { hasSettings, useDeskApp } from './app.js'
 import type { AboutSection, AppLink, DeskApp } from './app.js'
 import { useOpenSettings } from './appPanels.js'
 import { badgeText } from './hostDock.js'
-import { useHost } from './hosted.js'
+import { useHost, usePublishAppliedTheme } from './hosted.js'
 
 /*
  * SETTINGS AND ABOUT, WHEN A HOST HAS THEM.
@@ -65,8 +65,9 @@ export function hostSettings(app: DeskApp | null): HostSettingsSection[] {
 }
 
 /** Sends the host the app's Settings sections and About, and opens Settings where the host says. Draws nothing. */
-export function HostedApp() {
+export function HostedApp({ publishTheme = true }: { readonly publishTheme?: boolean }) {
   const host = useHost()
+  usePublishAppliedTheme(publishTheme)
   const app = useDeskApp()
   const openSettings = useOpenSettings()
   // The facts are a hook, read here as the About panel reads them, so they can change.

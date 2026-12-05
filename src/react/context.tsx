@@ -67,6 +67,11 @@ export interface DeskProviderProps {
    * dark and the platform chrome apply whatever this does; the default, `applyTheme`, takes all of it.
    */
   readonly onTheme?: (theme: DeskTheme) => void
+  /**
+   * Hosted, the primary publishes the theme it wears (`appliedTheme`) for the other apps, at once and
+   * on every change. False publishes nothing; `usePublishTheme` publishes another theme instead.
+   */
+  readonly publishTheme?: boolean
   readonly children: ReactNode
 }
 
@@ -83,6 +88,8 @@ function useHostConnection(bridge: DeskHostBridge | null, wears: boolean, onThem
     if (!bridge) return
     const connected = connectHost(bridge)
     const stop = !wears ? () => {} : connected.subscribe<DeskTheme>('primary', THEME_TOPIC, ({ payload }) => {
+      // The primary hears its own theme back: it is already wearing it.
+      if (connected.primary()) return
       ;(wear.current ?? applyTheme)(payload)
       // After the app's own handler, so light or dark and the look hold whatever it did.
       applyThemeBasics(payload)
@@ -99,7 +106,7 @@ function useHostConnection(bridge: DeskHostBridge | null, wears: boolean, onThem
   return { client, theme }
 }
 
-export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, host, onTheme, children }: DeskProviderProps) {
+export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, host, onTheme, publishTheme = true, children }: DeskProviderProps) {
   const [value] = useState(() => desk ?? createDesk(options))
   const [bus] = useState(createBus)
   const [held] = useState(() => services ?? [])
@@ -172,7 +179,7 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
         <LookContext.Provider value={resolved}>
           <AppProvider value={app ?? null}>
             <HostContext.Provider value={hosting}>
-              {bridge && <HostedApp />}
+              {bridge && <HostedApp publishTheme={publishTheme} />}
               <DragProvider>{children}</DragProvider>
             </HostContext.Provider>
           </AppProvider>

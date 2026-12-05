@@ -877,10 +877,16 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   and its name, version, links, note (when it is text) and facts, each fact's link and `copy: false`
   kept. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
   bound once.
-- One app, the primary, sets the look every app wears: it publishes a `DeskTheme` (`mode`, `look`,
-  `tokens`, `fonts`, `wallpaper`) with `usePublishTheme(theme)`, and every other app wears it through
-  `applyTheme`, so their Appearance offers no scheme, look or theme of its own. The primary declares
-  `themeFromHost: false`: it keeps its Appearance and wears no theme but its own. An app that keeps some
+- One app, the primary, sets the look every app wears, and every other app wears it through
+  `applyTheme`, so their Appearance offers no scheme, look or theme of its own. The host tells each app
+  whether it is the primary when it connects. The primary publishes the theme it wears as a `DeskTheme`
+  (`appliedTheme()`: light or dark and the look as drawn, and Desk's tokens as they apply on its root)
+  with no code of its own, at once and again on every change of scheme, look or tokens. A token that
+  would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
+  passes the host's check. `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off;
+  `usePublishTheme(theme)` publishes a different theme instead while it is mounted (with `fonts` or a
+  `wallpaper`, say). The primary declares `themeFromHost: false`: it keeps its Appearance and wears no
+  theme but its own. An app that keeps some
   looks of its own passes `onTheme`; light or dark and the look apply whatever it does, since one
   desktop light and the next dark would look broken side by side.
 - Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`,

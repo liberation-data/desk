@@ -1,5 +1,5 @@
 import type { Look } from './look.js'
-import { themeChanged, watchThemeChanges } from './themeChange.js'
+import { drawnTheme, themeChanged, watchThemeChanges } from './themeChange.js'
 
 /*
  * A LOOK ONE APP LENDS TO OTHERS.
@@ -43,6 +43,30 @@ export interface DeskTheme extends AppTheme {
  * scheme with a host (an Electron app's `app://` too), or a path.
  */
 export const isImageRef = (wallpaper: string): boolean => /^(data:|[a-z][\w+.-]*:\/\/|\/)/i.test(wallpaper)
+
+/** The CSS functions a token may use: colours, maths, gradients and other custom properties. Nothing that loads. */
+const FUNCTIONS = new Set([
+  'rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'color-mix', 'light-dark',
+  'var', 'calc', 'min', 'max', 'clamp',
+  'linear-gradient', 'radial-gradient', 'conic-gradient', 'repeating-linear-gradient', 'repeating-radial-gradient',
+])
+
+const MAX_VALUE = 300
+
+/**
+ * Whether a custom property's value is plain: a colour, a length, a number, a font list or a gradient.
+ * Only letters, digits, spaces and `#.,%/'"+-()*` may appear, every function is one of `FUNCTIONS`, and
+ * nothing may escape, end the declaration or open a block. So `url(…)`, `image-set(…)`, `\75rl(` and
+ * `red; background: …` are all refused.
+ */
+export function isPlainValue(value: string): boolean {
+  if (value.length > MAX_VALUE) return false
+  if (!/^[\w\s#.,%/'"+*()-]*$/.test(value)) return false
+  for (const match of value.matchAll(/([\w-]*)\s*\(/g)) {
+    if (!FUNCTIONS.has((match[1] ?? '').toLowerCase())) return false
+  }
+  return true
+}
 
 /**
  * The part of a theme every hosted app wears whatever else it does: light or dark, and the
@@ -88,4 +112,46 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   }
   applied.set(root, { tokens: Object.keys(theme.tokens), fonts: faces })
   if (root.style.cssText !== was) themeChanged(root.ownerDocument)
+}
+
+/** The most tokens a theme may carry, as `checkTheme` counts them. */
+const MAX_THEME_TOKENS = 400
+
+/** Desk's custom properties the page sets on its root: in rules on the root, and in the root's own style. */
+function rootTokens(root: HTMLElement): Set<string> {
+  const names = new Set<string>()
+  const take = (style: CSSStyleDeclaration) => {
+    for (let i = 0; i < style.length; i++) if (style[i]!.startsWith('--desk-')) names.add(style[i]!)
+  }
+  const walk = (rules: CSSRuleList) => {
+    for (const rule of Array.from(rules)) {
+      if ('selectorText' in rule && /:root|html|\[data-(theme|look)/.test((rule as CSSStyleRule).selectorText)) take((rule as CSSStyleRule).style)
+      else if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules)
+    }
+  }
+  for (const sheet of Array.from(root.ownerDocument.styleSheets)) {
+    try {
+      walk(sheet.cssRules)
+    } catch {
+      // Another origin's stylesheet can't be read, and sets none of Desk's tokens.
+    }
+  }
+  take(root.style)
+  return names
+}
+
+/**
+ * The theme this page wears now, as data another page can wear: light or dark and the look as drawn,
+ * and Desk's tokens as they apply on the root. Only what `checkTheme` would pass is taken: a token that
+ * loads something (`url(…)`) is left out, and so are fonts, which the page loads its own way.
+ */
+export function appliedTheme(root: HTMLElement = document.documentElement): DeskTheme {
+  const drawn = drawnTheme(root.ownerDocument)
+  const computed = getComputedStyle(root)
+  const tokens: Record<string, string> = {}
+  for (const name of [...rootTokens(root)].sort()) {
+    const value = computed.getPropertyValue(name).trim()
+    if (value && isPlainValue(value) && Object.keys(tokens).length < MAX_THEME_TOKENS) tokens[name] = value
+  }
+  return { mode: drawn.scheme, look: drawn.look, tokens }
 }

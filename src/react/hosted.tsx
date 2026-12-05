@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { THEME_TOPIC } from '../core/hosted.js'
 import type { Broadcast, HostClient, Publisher } from '../core/hosted.js'
+import { appliedTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
+import { THEME_CHANGE } from '../core/themeChange.js'
 import type { MenuHost } from './hostMenu.js'
 
 /*
@@ -49,17 +51,74 @@ export function useHostBroadcast<T = unknown>(publisher: Publisher, topic: strin
   useEffect(() => host?.subscribe<T>(publisher, topic, broadcast => latest.current(broadcast)), [host, publisher, topic])
 }
 
-/**
- * Publishes this app's theme to the host, again whenever it changes: what the primary does so that
- * every other app wears its look. The host passes it on only from the primary. Does nothing when not
- * hosted, or while `theme` is null.
- */
-export function usePublishTheme(theme: DeskTheme | null): void {
-  const host = useHost()
+/** Per connection, how many `usePublishTheme`s are mounted, and who to tell when that changes. */
+const themeOwners = new WeakMap<HostClient, { count: number; readonly changed: Set<() => void> }>()
+const ownersOf = (host: HostClient) => {
+  let owners = themeOwners.get(host)
+  if (!owners) themeOwners.set(host, (owners = { count: 0, changed: new Set() }))
+  return owners
+}
+
+/** Sends `theme` when it is set and differs from what this hook last sent. The one path a theme takes. */
+function useThemeSender(host: HostClient | null, theme: DeskTheme | null): void {
   const key = theme ? JSON.stringify(theme) : ''
   const latest = useRef(theme)
   latest.current = theme
   useEffect(() => {
     if (host && latest.current) host.publish(THEME_TOPIC, latest.current)
   }, [host, key])
+}
+
+/**
+ * Publishes this app's theme to the host, again whenever it changes: for a primary whose theme for the
+ * others is not the one it wears. While mounted, it is published instead of `appliedTheme`. The host
+ * passes it on only from the primary. Does nothing when not hosted, or while `theme` is null.
+ */
+export function usePublishTheme(theme: DeskTheme | null): void {
+  const host = useHost()
+  useEffect(() => {
+    if (!host) return
+    const owners = ownersOf(host)
+    owners.count++
+    owners.changed.forEach(tell => tell())
+    return () => {
+      owners.count--
+      owners.changed.forEach(tell => tell())
+    }
+  }, [host])
+  useThemeSender(host, theme)
+}
+
+/**
+ * The primary's default: the theme it wears, at once and on every change of scheme, look or tokens,
+ * unless `enabled` is false or a `usePublishTheme` publishes another. An app that isn't the primary
+ * (the host says, through `role`) publishes nothing, so the host has nothing to refuse.
+ */
+export function usePublishAppliedTheme(enabled: boolean): void {
+  const host = useHost()
+  const [theme, setTheme] = useState<DeskTheme | null>(null)
+  useEffect(() => {
+    if (!host || !enabled || typeof document === 'undefined') return
+    const owners = ownersOf(host)
+    let primary = false
+    const read = () => setTheme(primary && owners.count === 0 ? appliedTheme() : null)
+    const stopRole = host.onRole(is => {
+      primary = is
+      read()
+    })
+    owners.changed.add(read)
+    // Every way the worn theme changes ends on the root: the scheme and look as attributes, tokens in
+    // its style or a class, and a host's or the app's applyTheme says so with desk-themechange.
+    const observer = new MutationObserver(read)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-look', 'style', 'class'] })
+    document.addEventListener(THEME_CHANGE, read)
+    return () => {
+      stopRole()
+      owners.changed.delete(read)
+      observer.disconnect()
+      document.removeEventListener(THEME_CHANGE, read)
+      setTheme(null)
+    }
+  }, [host, enabled])
+  useThemeSender(host, theme)
 }
