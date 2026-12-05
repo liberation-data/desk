@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { connectHost, drawnTheme, THEME_CHANGE } from '../../src/core/index.js'
+import { applyTheme, connectHost, drawnTheme, THEME_CHANGE } from '../../src/core/index.js'
 import type { DeskTheme, ThemeChange } from '../../src/core/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
 import { DeskShell, setColorScheme } from '../../src/react/index.js'
@@ -81,6 +81,21 @@ describe('desk-themechange', () => {
     act(() => publish(colours))
     await settle()
     expect(events).toEqual([{ scheme: 'light', look: 'mac' }])
+  })
+
+  it('fires for a theme applied with no desk mounted, on the document it was applied to', async () => {
+    const doc = document.implementation.createHTMLDocument('')
+    const seen: ThemeChange[] = []
+    doc.addEventListener(THEME_CHANGE, event => seen.push((event as CustomEvent<ThemeChange>).detail))
+    act(() => applyTheme({ mode: 'light', look: 'mac', tokens: { '--desk-accent': '#ff8800' } }, doc.documentElement))
+    await settle()
+    act(() => applyTheme(theme, doc.documentElement))
+    await settle()
+    expect(seen).toEqual([
+      { scheme: 'light', look: 'mac' },
+      { scheme: 'dark', look: 'windows' },
+    ])
+    expect(events).toEqual([])
   })
 
   it("reads no data-look as mac, which desk.css draws without one, not the device's look", () => {
