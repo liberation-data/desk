@@ -19,7 +19,7 @@ export interface DockItem {
   /**
    * The icon as an image URL or `data:` URI, for a host that draws the dock in hosted mode: `icon`
    * is a React node and cannot cross to it. Without one a host draws the label. It must be on the
-   * app's origin, or a `data:` PNG, JPEG, WebP or GIF: a host refuses SVG and other origins.
+   * app's origin, or a `data:` PNG, JPEG, WebP or GIF: a host drops an SVG or another origin's image and draws the label.
    */
   readonly image?: string
   /** The window this item opens and reports as running. Defaults to the item's id. */
