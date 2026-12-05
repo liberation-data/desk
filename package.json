@@ -54,6 +54,11 @@
       "import": "./dist/shell/index.js",
       "default": "./dist/shell/index.js"
     },
+    "./backend": {
+      "types": "./dist/backend/index.d.ts",
+      "import": "./dist/backend/index.js",
+      "default": "./dist/backend/index.js"
+    },
     "./fx": {
       "types": "./dist/fx/index.d.ts",
       "import": "./dist/fx/index.js",
