@@ -1,6 +1,6 @@
 import { topicMatches } from '../core/events.js'
 import { DESK_PROTOCOL, isAppToHost, THEME_TOPIC } from '../core/hosted.js'
-import type { BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostToApp, Publisher } from '../core/hosted.js'
+import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostToApp, Publisher } from '../core/hosted.js'
 import { checkChrome } from './checkChrome.js'
 import { checkTheme } from './checkTheme.js'
 
@@ -42,6 +42,14 @@ export interface BroadcastRouterOptions {
    * `undefined` to drop it. The theme is always checked as well, whatever this does.
    */
   readonly check?: (topic: string, payload: unknown, from: HostedApp) => unknown
+  /**
+   * A swipe on an app's desktop background: the host's shell moves between apps with it. Only from the
+   * app in front (`front`); moves come no faster than the `gesture` rate, the latest held over it,
+   * and a begin, end or cancel always goes, after any move held before it.
+   */
+  readonly gesture?: (appId: string, gesture: AppGesture) => void
+  /** The app in front, whose swipes count. Without it, a gesture from any app does. */
+  readonly front?: () => string | null
   /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped. */
   readonly maxPayload?: number
   /** How fast each publisher may broadcast on each topic: see `RateLimits`. */
@@ -57,7 +65,8 @@ export interface Rate {
 }
 
 /**
- * Per publisher and topic, a bucket of broadcasts. Over it, nothing is queued and nothing lost: the
+ * Per publisher and topic, a bucket of broadcasts. Gestures have a bucket per app of their own, at
+ * `topics.gesture`'s rate or 30 at once then 120 a second: enough to follow fingers frame by frame. Over it, nothing is queued and nothing lost: the
  * latest payload is held, replacing any held before, and goes out when the bucket allows, so every
  * subscriber still ends on the last value. Defaults: 20 at once then 10 a second; the theme 2 then 1
  * a second, since it changes on a person's choice; and 64 topics per publisher at once, past which a
@@ -70,7 +79,7 @@ export interface RateLimits extends Partial<Rate> {
 }
 
 /** Why a message was not acted on, or null when it was. */
-export type Refusal = 'unknown app' | 'malformed' | 'not granted' | 'not the primary' | 'refused by check' | 'too large' | 'rate limited' | null
+export type Refusal = 'unknown app' | 'malformed' | 'not in front' | 'not granted' | 'not the primary' | 'refused by check' | 'too large' | 'rate limited' | null
 
 /** The rules of a host's broadcasts, kept in one place so every transport keeps them alike. */
 export interface BroadcastRouter {
@@ -95,6 +104,9 @@ export interface BroadcastRouter {
 const DEFAULT_MAX_PAYLOAD = 64 * 1024
 const RATE: Rate = { burst: 20, perSecond: 10 }
 const THEME_RATE: Rate = { burst: 2, perSecond: 1 }
+const GESTURE_RATE: Rate = { burst: 30, perSecond: 120 }
+/** The key of an app's gesture bucket among its topics': no topic can be empty. */
+const GESTURES = ''
 
 interface Bucket {
   tokens: number
@@ -260,6 +272,43 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   /** Apps that have said hello, told their role again when it changes. */
   const greeted = new Set<string>()
   const tellRole = (app: HostedApp) => options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary) })
+  /**
+   * A gesture from the app in front. A move over the rate is held, replacing one held before; a
+   * begin, end or cancel is never held or dropped, and sends any move held before it first, so the
+   * host hears the phases in order.
+   */
+  const gesture = (app: HostedApp, g: AppGesture): Refusal => {
+    const front = options.front?.()
+    if (options.front && front !== app.id) return 'not in front'
+    const own = buckets.get(app.id) ?? new Map<string, Bucket>()
+    buckets.set(app.id, own)
+    let b = own.get(GESTURES)
+    if (!b) {
+      const rate = { ...GESTURE_RATE, ...limits.topics?.gesture }
+      own.set(GESTURES, (b = { tokens: rate.burst, at: clock.now(), rate }))
+    }
+    refill(b)
+    const out = (next: AppGesture) => options.gesture?.(app.id, next)
+    if (g.phase !== 'move') {
+      const held = b.held
+      if (held) held.cancel(), delete b.held, out(held.payload as AppGesture)
+      b.tokens = Math.max(0, b.tokens - 1)
+      return out(g), null
+    }
+    if (b.held) return count(app.id), (b.held.payload = g), null
+    if (b.tokens >= 1) return b.tokens--, out(g), null
+    const bucket = b
+    const cancel = clock.later(() => {
+      const held = bucket.held
+      if (!held) return
+      delete bucket.held
+      refill(bucket)
+      bucket.tokens = Math.max(0, bucket.tokens - 1)
+      out(held.payload as AppGesture)
+    }, Math.ceil(((1 - b.tokens) * 1000) / b.rate.perSecond))
+    b.held = { from: senderOf(app), payload: g, cancel }
+    return null
+  }
 
   /** Cancels what an app held over its rate. */
   const dropHeld = (appId: string) => {
@@ -321,6 +370,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           greeted.add(appId)
           tellRole(app)
           return null
+        case 'gesture':
+          return gesture(app, message.gesture)
       }
     },
 
@@ -351,7 +402,7 @@ export interface MemoryHost {
  * A host in memory. Messages are copied with `structuredClone` each way, as a real boundary would,
  * so an app that sends something that cannot cross fails here too.
  */
-export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'maxPayload'> = {}): MemoryHost {
+export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'maxPayload' | 'gesture' | 'front' | 'limits' | 'clock'> = {}): MemoryHost {
   const listeners = new Map<string, Set<(message: HostToApp) => void>>()
   const chromes = new Map<string, DeskChrome>()
   const log: { appId: string; message: unknown; refusal: Refusal }[] = []

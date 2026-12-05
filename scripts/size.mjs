@@ -17,13 +17,15 @@
  * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
  * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
  * drawn dock from `react`, which that page loads too, and is counted there. It went from 5.5 to 9.5 with
- * the overview and the zoom (HostOverview, the zoom plan and their styles): 8.5 measured, plus the margin.
+ * the overview and the zoom (HostOverview, the zoom plan and their styles): 8.5 measured, plus the margin;
+ * and to 11.5 with the swipe controller (10.1 measured). `core` went from 15 to 17 with the swipe a
+ * hosted desktop passes to its host: the wheel watcher and the gesture message (15.9 measured, with #107's theme publishing in).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 15, react: 72.5, css: 14, fx: 4, host: 7.5, shell: 9.5 }
+const BUDGETS = { core: 17, react: 72.5, css: 14, fx: 4, host: 7.5, shell: 11.5 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

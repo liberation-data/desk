@@ -27,3 +27,5 @@ export {
   ZOOM_OUT_MS,
 } from './zoom.js'
 export type { OverviewPose, TilePlace, ZoomPhase, ZoomPlan } from './zoom.js'
+export { COMMIT_DISTANCE, COMMIT_SPEED, createSwipeController, swipeDecision, swipeProgress } from './swipe.js'
+export type { SlideFrame, SwipeController, SwipeControllerOptions } from './swipe.js'

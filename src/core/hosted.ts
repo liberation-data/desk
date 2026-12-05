@@ -165,6 +165,22 @@ export type Publisher = 'primary' | (string & {})
 /** What a host's command is for: the app's menus, its dock, or its Settings. */
 export type CommandTarget = 'menu' | 'dock' | 'settings'
 
+/**
+ * A two-finger horizontal swipe that started on the app's desktop background, passed to the host,
+ * which moves between apps with it. One that starts inside a window is the window's, and never sent.
+ */
+export interface AppGesture {
+  readonly type: 'swipe'
+  readonly phase: 'begin' | 'move' | 'end' | 'cancel'
+  /**
+   * How far the fingers have gone since `begin`, in CSS pixels, as the page scrolls: positive toward
+   * the next workspace. The total, not the step, so a host that drops moves loses nothing.
+   */
+  readonly delta: number
+  /** At `end`: how fast they were going as they lifted, in pixels a second, signed as `delta`. */
+  readonly velocity?: number
+}
+
 /** What an app sends its host. Untrusted at the host's end: check it with `isAppToHost`. */
 export type AppToHost =
   | { readonly desk: 1; readonly kind: 'chrome'; readonly chrome: DeskChrome }
@@ -173,6 +189,7 @@ export type AppToHost =
   | { readonly desk: 1; readonly kind: 'unsubscribe'; readonly publisher: Publisher; readonly topic: string }
   /** Sent on connecting: the host answers with the app's `role`. */
   | { readonly desk: 1; readonly kind: 'hello' }
+  | { readonly desk: 1; readonly kind: 'gesture'; readonly gesture: AppGesture }
 
 /** What a host sends an app: a choice from the chrome it draws, or another app's broadcast, stamped. */
 export type HostToApp =
@@ -225,10 +242,19 @@ export function isAppToHost(value: unknown): value is AppToHost {
       return isString(value.publisher) && isString(value.topic) && value.topic.length > 0
     case 'hello':
       return true
+    case 'gesture':
+      return isAppGesture(value.gesture)
     default:
       return false
   }
 }
+
+const PHASES: readonly unknown[] = ['begin', 'move', 'end', 'cancel']
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+/** Whether `value` is a gesture as an app sends one: a known phase, and finite numbers. */
+export const isAppGesture = (value: unknown): value is AppGesture =>
+  isRecord(value) && value.type === 'swipe' && PHASES.includes(value.phase) && isFiniteNumber(value.delta) && (value.velocity === undefined || isFiniteNumber(value.velocity))
 
 /** Whether a message from a host has the shape of one. */
 export function isHostToApp(value: unknown): value is HostToApp {
@@ -270,6 +296,8 @@ export interface HostClient {
   primary(): boolean | null
   /** Calls the listener when the host says whether this app is the primary, now and on any change. */
   onRole(listener: (primary: boolean) => void): () => void
+  /** Passes a swipe on the desktop background to the host. `DeskProvider`'s `Desktop` does this itself. */
+  gesture(gesture: AppGesture): void
   /** Stops listening, and takes the chrome away. */
   close(): void
 }
@@ -336,6 +364,9 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
     },
     publish(topic, payload) {
       if (!closed) bridge.send({ desk: DESK_PROTOCOL, kind: 'publish', topic, payload })
+    },
+    gesture(gesture) {
+      if (!closed) bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture })
     },
     subscribe(publisher, topic, handler) {
       const key = keyOf(publisher, topic)

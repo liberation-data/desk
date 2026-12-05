@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest'
+import type { AppGesture } from '../../src/core/index.js'
+import { COMMIT_DISTANCE, createSwipeController, FADE_MS, SLIDE_MS, swipeDecision, swipeProgress } from '../../src/shell/index.js'
+import type { FrameClock, SlideFrame } from '../../src/shell/index.js'
+
+function manualClock() {
+  let now = 0
+  let frames: (() => void)[] = []
+  let timers: { at: number; run: () => void }[] = []
+  const clock: FrameClock = { now: () => now, frame: cb => void frames.push(cb), after: (ms, cb) => void timers.push({ at: now + ms, run: cb }) }
+  const tick = (ms = 16) => {
+    now += ms
+    const due = timers.filter(t => t.at <= now)
+    timers = timers.filter(t => t.at > now)
+    due.forEach(t => t.run())
+    const run = frames
+    frames = []
+    run.forEach(cb => cb())
+  }
+  return { clock, tick, run: async (ms: number) => { for (let t = 0; t < ms; t += 16) tick(16); await Promise.resolve(); await Promise.resolve() } }
+}
+
+const g = (phase: AppGesture['phase'], delta: number, velocity?: number): AppGesture => ({ type: 'swipe', phase, delta, ...(velocity === undefined ? {} : { velocity }) })
+
+function setup({ current = 1, count = 3, reduced = false } = {}) {
+  const m = manualClock()
+  const frames: SlideFrame[] = []
+  const arrived: number[] = []
+  let at = current
+  const c = createSwipeController({
+    count: () => count,
+    current: () => at,
+    width: () => 1000,
+    reducedMotion: () => reduced,
+    clock: m.clock,
+    frame: f => frames.push(f),
+    arrive: i => arrived.push((at = i)),
+  })
+  return { c, m, frames, arrived, last: () => frames.at(-1)! }
+}
+
+describe('swipeProgress', () => {
+  it('follows the fingers one to one, up to a whole workspace', () => {
+    expect(swipeProgress(0, 250, 1000, true, true)).toBe(0.25)
+    expect(swipeProgress(0, -400, 1000, true, true)).toBe(-0.4)
+    expect(swipeProgress(0.3, 200, 1000, true, true)).toBe(0.5)
+    expect(swipeProgress(0, 5000, 1000, true, true)).toBe(1)
+  })
+
+  it('gives only a little where there is nowhere to go', () => {
+    const p = swipeProgress(0, 500, 1000, true, false)
+    expect(p).toBeGreaterThan(0)
+    expect(p).toBeLessThan(0.15)
+    expect(swipeProgress(0, 900, 1000, true, false)).toBeGreaterThan(p)
+  })
+})
+
+describe('swipeDecision', () => {
+  it('goes on past half way, and back short of it, when released slowly', () => {
+    expect(swipeDecision(COMMIT_DISTANCE + 0.01, 0, true, true)).toBe(1)
+    expect(swipeDecision(-0.6, 0, true, true)).toBe(-1)
+    expect(swipeDecision(0.4, 0.1, true, true)).toBe(0)
+  })
+
+  it('goes with a flick whatever the distance, and back with one toward the start', () => {
+    expect(swipeDecision(0.1, 1.2, true, true)).toBe(1)
+    expect(swipeDecision(0.8, -1.2, true, true)).toBe(0)
+    expect(swipeDecision(0, -1, true, true)).toBe(-1)
+  })
+
+  it('never goes where there is no workspace', () => {
+    expect(swipeDecision(0.9, 2, true, false)).toBe(0)
+  })
+})
+
+describe('the controller', () => {
+  it('draws each move one to one, from the current workspace toward its neighbour', () => {
+    const { c, last } = setup()
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 300))
+    expect(last()).toEqual({ from: 1, to: 2, progress: 0.3, offsets: { leaving: -300, arriving: 700 } })
+    c.gesture(g('move', -200))
+    expect(last()).toMatchObject({ from: 1, to: 0, progress: 0.2, offsets: { leaving: 200, arriving: -800 } })
+  })
+
+  it('goes on when released past half way, on the spring, and lands', async () => {
+    const { c, m, arrived, frames, last } = setup()
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 600))
+    c.gesture(g('end', 600, 0))
+    expect(c.busy()).toBe(true)
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([2])
+    expect(last()).toMatchObject({ from: 1, to: 2, progress: 1, offsets: { leaving: -1000, arriving: 0 } })
+    // Never back past where the fingers left it.
+    expect(frames.filter(f => f.progress < 0.6)).toHaveLength(0)
+    expect(c.busy()).toBe(false)
+  })
+
+  it('springs back when released short, and on a cancel', async () => {
+    const { c, m, arrived, last } = setup()
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 300))
+    c.gesture(g('end', 300, 0))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([])
+    expect(last().progress).toBe(0)
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', -800))
+    c.gesture(g('cancel', -800))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([])
+    expect(last().progress).toBe(0)
+  })
+
+  it('goes on with a flick from a short way', async () => {
+    const { c, m, arrived } = setup()
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', -150))
+    c.gesture(g('end', -150, -900))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([0])
+  })
+
+  it('catches a slide mid-flight: the fingers take it from where it is', async () => {
+    const { c, m, arrived, last } = setup()
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 600))
+    c.gesture(g('end', 600, 0))
+    await m.run(100)
+    const caught = last().progress
+    expect(caught).toBeGreaterThan(0.6)
+    expect(caught).toBeLessThan(1)
+    c.gesture(g('begin', 0))
+    await m.run(200)
+    // Held where it was caught, not settling on.
+    expect(last().progress).toBe(caught)
+    c.gesture(g('move', -100))
+    expect(last().progress).toBeCloseTo(caught - 0.1)
+    // Taken all the way back, and let go: home again.
+    c.gesture(g('move', -caught * 1000 + 50))
+    c.gesture(g('end', -caught * 1000 + 50, -800))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([])
+    expect(last().progress).toBe(0)
+  })
+
+  it('lets a key slide be caught as well, and slides to a workspace further than the next', async () => {
+    const { c, m, arrived, last } = setup({ current: 0 })
+    c.slideTo(2)
+    await m.run(100)
+    expect(last()).toMatchObject({ from: 0, to: 2 })
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 100))
+    c.gesture(g('end', 100, 0))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([2])
+  })
+
+  it('fades in place on a commit under reduced motion, still following the fingers before it', async () => {
+    const { c, m, arrived, frames, last } = setup({ reduced: true })
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 700))
+    expect(last().progress).toBe(0.7)
+    const following = frames.length
+    c.gesture(g('end', 700, 0))
+    await m.run(FADE_MS + 40)
+    const fading = frames.slice(following)
+    expect(fading.length).toBeGreaterThan(1)
+    // Nothing slides on: the arriving desktop fades in at its place over the other, which stays.
+    expect(fading.every(f => f.progress === 0.7 && f.offsets.arriving === 0 && f.offsets.leaving === -700)).toBe(true)
+    expect(fading.map(f => f.fade)).toEqual([...fading.map(f => f.fade)].sort((a, b) => a! - b!))
+    expect(fading.at(-1)!.fade).toBe(1)
+    expect(arrived).toEqual([2])
+  })
+
+  it('ignores moves with no begin', () => {
+    const { c, frames } = setup()
+    c.gesture(g('move', 300))
+    c.gesture(g('end', 300, 0))
+    expect(frames).toEqual([])
+  })
+})

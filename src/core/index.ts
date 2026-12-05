@@ -27,6 +27,8 @@ export {
 } from './commands.js'
 export type { ChainOptions, CommandHandler, CommandId, CommandOptions } from './commands.js'
 export { createService, holdAll } from './services.js'
+export { watchSwipes } from './swipe.js'
+export type { SwipeOptions } from './swipe.js'
 export type { Holdable, Service, ServiceOptions, ServiceRun } from './services.js'
 export { attended, attentionOn, becomesNews, watchAttention } from './attention.js'
 export type { Attention } from './attention.js'
@@ -43,8 +45,9 @@ export { applyTheme, applyThemeBasics, appliedTheme } from './theme.js'
 export { drawnTheme, THEME_CHANGE, watchThemeChanges } from './themeChange.js'
 export type { ThemeChange } from './themeChange.js'
 export type { AppTheme, DeskTheme, ThemeFont } from './theme.js'
-export { connectHost, DESK_PROTOCOL, findDeskHost, isAppToHost, isDeskHostBridge, isHostToApp, THEME_TOPIC } from './hosted.js'
+export { connectHost, DESK_PROTOCOL, findDeskHost, isAppGesture, isAppToHost, isDeskHostBridge, isHostToApp, THEME_TOPIC } from './hosted.js'
 export type {
+  AppGesture,
   AppToHost,
   Broadcast,
   BroadcastSender,
