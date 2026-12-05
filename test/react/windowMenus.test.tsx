@@ -304,6 +304,22 @@ describe('a hostile frame', () => {
     fromApp(card, { desk: 1, kind: 'ready' })
     expect(titles()).toEqual(['Garage', 'Window', 'Help'])
   })
+
+  it('adds nothing outside a window, even granted menus', () => {
+    const desk: Desk = createDesk()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <AppFrame title="Stray Card" srcDoc="<p>card</p>" menus />
+        <Desktop title={id => id} renderWindow={id => <p>{id}</p>} />
+      </DeskShell>,
+    )
+    // Nothing in front, and none behind: the frame belongs to no window, so its menus join no bar.
+    sendMenus(frames()[0] as HTMLIFrameElement)
+    expect(titles()).toEqual(['Garage', 'Window', 'Help'])
+    act(() => desk.open('notes'))
+    expect(titles()).toEqual(['Garage', 'Window', 'Help'])
+  })
 })
 
 describe('an open menu whose window leaves the front', () => {

@@ -500,7 +500,7 @@ useServiceValue(service): T                          // the value, live, without
 ### Generated apps
 
 ```tsx
-<AppFrame title src?|srcDoc? listens?={string[]} says?={string[]} accepts?={Accepts} opens?={string[]} menus?={false}
+<AppFrame title src?|srcDoc? listens?={string[]} says?={string[]} accepts?={Accepts} opens?={string[]} menus?={boolean}
           theme?={{ mode: 'light'|'dark', tokens: Record<string,string> }}
           sandbox?="allow-scripts allow-forms" />
 // theme: sent with hello and again on change; the bridge sets the tokens as custom properties on the
