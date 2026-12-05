@@ -204,7 +204,9 @@
   height: 40px;
 }
 
-.desk-dock-item[data-stack] .desk-dock-icon {
+/* A stack's 2×2 preview takes more of the tile than one glyph does. A stack with an icon of its own (always
+ * so in a host's dock, where an app sends its stack as one picture) is drawn the size of an item's. */
+.desk-dock-item[data-stack][data-preview] .desk-dock-icon {
   width: 72%;
   height: 72%;
 }

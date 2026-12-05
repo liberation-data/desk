@@ -245,6 +245,25 @@ describe('a dock icon that is a picture', () => {
   })
 })
 
+// Only a stack's 2×2 preview is drawn larger than one glyph: a stack with an icon of its own (as a host's dock
+// always draws one) is the size of the items around it.
+describe('a stack’s glyph', () => {
+  it('is marked as a preview only when the stack has no icon of its own', () => {
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Dock
+          entries={[
+            dockStack({ id: 'grid', label: 'Grid', items: [{ id: 'a', label: 'A', icon: <svg /> }] }),
+            dockStack({ id: 'own', label: 'Own', icon: <svg />, items: [{ id: 'b', label: 'B', icon: <svg /> }] }),
+          ]}
+        />
+      </DeskProvider>,
+    )
+    expect(screen.getByRole('button', { name: 'Grid' }).hasAttribute('data-preview')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Own' }).hasAttribute('data-preview')).toBe(false)
+  })
+})
+
 // The running dot belongs to its tile: a 4px dot 2px off it, under a bottom dock and beside a side one alike.
 describe('the running dot', () => {
   it('sits 2px off its tile on every side', () => {
@@ -261,13 +280,13 @@ describe('the running dot', () => {
     const css = readFileSync('src/css/looks.css', 'utf8')
     const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
     expect(rule('[data-look="gnome"] .desk-dock {\n  --desk-dock-dot-glyph')).toMatch(/--desk-dock-dot-glyph: calc\(27% - 8px\)/)
-    expect(rule('[data-look="gnome"] .desk-dock .desk-dock-item[data-stack] {')).toMatch(/--desk-dock-dot-glyph: calc\(14% - 8px\)/)
+    expect(rule('[data-look="gnome"] .desk-dock .desk-dock-item[data-stack][data-preview] {')).toMatch(/--desk-dock-dot-glyph: calc\(14% - 8px\)/)
     for (const [side, edge] of [['bottom', 'bottom'], ['left', 'left'], ['right', 'right']])
       expect(rule(`[data-look="gnome"] .desk-dock[data-side="${side}"] .desk-dock-item[data-running]::after {`))
         .toMatch(new RegExp(`${edge}: var\\(--desk-dock-dot-glyph\\)`))
     // the glyph's share of its item, which the 27% and 14% come from
     const dock = readFileSync('src/css/dock.css', 'utf8')
     expect(dock.slice(dock.indexOf('.desk-dock-icon {'), dock.indexOf('}', dock.indexOf('.desk-dock-icon {')))).toMatch(/width: 46%;/)
-    expect(dock).toMatch(/\.desk-dock-item\[data-stack\] \.desk-dock-icon \{\s*width: 72%;/)
+    expect(dock).toMatch(/\.desk-dock-item\[data-stack\]\[data-preview\] \.desk-dock-icon \{\s*width: 72%;/)
   })
 })

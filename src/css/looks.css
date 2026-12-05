@@ -265,7 +265,7 @@
   --desk-dock-dot-glyph: calc(27% - 8px);
 }
 
-[data-look="gnome"] .desk-dock .desk-dock-item[data-stack] {
+[data-look="gnome"] .desk-dock .desk-dock-item[data-stack][data-preview] {
   --desk-dock-dot-glyph: calc(14% - 8px);
 }
 
