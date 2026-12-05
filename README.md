@@ -1006,8 +1006,8 @@ a fresh nonce, so an answer read from one response is worth nothing for the next
   server's URL parsing and raising its header limit, so the backend's own checks refuse those requests,
   answered.
 
-**Signing in.** A hosted page gets a one-time login token from the host (`deskHost.token()`, which gives
-it once, then `null`) and trades it at its backend, on a path the backend chooses (`POST /desk/session`,
+**Signing in.** A hosted page gets a one-time login token from the host (a `deskHost.token()` the host's
+bridge adds, which gives it once, then `null`; `DeskHostBridge` does not declare it) and trades it at its backend, on a path the backend chooses (`POST /desk/session`,
 say), for a session cookie.
 
 ```
@@ -1017,8 +1017,9 @@ mac     = base64url(HMAC-SHA256(secret, "v1." + payload))
 ```
 
 - Check the MAC over the exact payload string before reading any JSON.
-- Refuse a token over 1024 characters, one whose `w` or `o` is not this backend's, one whose `e` has
-  passed (tokens live 60 seconds), and one whose `n` was used before.
+- Refuse a token over 1024 characters, one whose `w` or `o` is not this backend's, one carried by a request
+  whose `Origin` is not this backend's, one whose `e` has passed or is more than 60 seconds ahead (tokens
+  live 60 seconds), and one whose `n` was used before.
 - The cookie is host-only, `Path=/`, `HttpOnly`, `SameSite=Strict`, and a session cookie (no `Max-Age`).
   The host removes any other cookie of that name before the first load. Accept a request if any copy of
   the cookie is valid.

@@ -71,7 +71,8 @@ function same(a: string, b: string): boolean {
  * The attestation to send for [challenge], the value of the request's `X-Desk-Challenge` header, or
  * undefined when there is none to send: no header, two of them (a list, or Node's `a, b` join), or one
  * the host did not make with [secret]. Call it only once the request has passed `requestAllowed`, and set
- * the answer before anything writes the response.
+ * the answer before anything writes the response. Rejects with a TypeError when [secret] is not 32 bytes of
+ * unpadded base64url and the challenge is well formed.
  */
 export async function answerChallenge(
   secret: string,
@@ -151,7 +152,8 @@ interface TokenClaims {
 /**
  * Checks a login token as the README sets out: the MAC over the exact payload before any JSON is read,
  * then the workspace, the origin, the expiry, and the nonce, spent only when everything else holds. On
- * null, the backend sets its session cookie (`sessionCookie`).
+ * null, the backend sets its session cookie (`sessionCookie`). Rejects with a TypeError when the secret is
+ * not 32 bytes of unpadded base64url and the token is well formed.
  */
 export async function checkToken(token: string, check: TokenCheck): Promise<TokenRefusal> {
   const now = check.now ?? Date.now()
@@ -180,7 +182,8 @@ export async function checkToken(token: string, check: TokenCheck): Promise<Toke
 /**
  * The `Set-Cookie` value for a session the backend made after a good token: host-only, the whole origin,
  * out of the page's reach, never sent from another site, and gone when the host's view closes. [value] is
- * the backend's own session id (random, never the token), and must be cookie-safe.
+ * the backend's own session id (random, never the token). Throws a TypeError unless [name] is a cookie
+ * token and [value] is base64url or hex.
  */
 export function sessionCookie(name: string, value: string): string {
   if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || !/^[A-Za-z0-9_.~-]+$/.test(value)) {

@@ -104,6 +104,14 @@ describe('answerChallenge, otherwise', () => {
       await expect(answerChallenge(secret, CHALLENGE)).rejects.toThrow(TypeError)
     }
   })
+  it('keeps answering as secrets come and go past its key cache', async () => {
+    for (let i = 0; i < 12; i++) {
+      const secret = randomBytes(32).toString('base64url')
+      const nonce = randomBytes(16).toString('base64url')
+      expect(await answerChallenge(secret, `${nonce}.${nodeMac(secret, `desk-challenge.v1.${nonce}`)}`)).toBe(nodeMac(secret, `desk-attest.v1.${nonce}`))
+    }
+    expect(await answerChallenge(SECRET, CHALLENGE)).toBe(ANSWER)
+  })
 })
 
 describe('requestAllowed', () => {
@@ -230,6 +238,10 @@ describe('checkToken', () => {
     sign.mockClear()
     expect(await check(`v1.${payload}a.${nodeMac(SECRET, `v1.${payload}a`)}`)).toBe('malformed')
     expect(sign).not.toHaveBeenCalled()
+  })
+
+  it('refuses a secret that is not 32 bytes of base64url', async () => {
+    await expect(check(mint(claims()), { secret: 'short' })).rejects.toThrow(TypeError)
   })
 
   it('never takes a challenge MAC or an answer as a token MAC', async () => {
