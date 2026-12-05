@@ -9,6 +9,7 @@ import type { DeskHostBridge, HostClient } from '../core/hosted.js'
 import { applyTheme, applyThemeBasics } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import { deviceLook, resolveLook } from '../core/look.js'
+import { watchThemeChanges } from '../core/themeChange.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
 import type { Look, LookChoice } from '../core/look.js'
@@ -126,6 +127,7 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
   }, [rows.scheme, scheme])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
+    watchThemeChanges()
     document.documentElement.dataset.look = resolved
     return () => {
       delete document.documentElement.dataset.look

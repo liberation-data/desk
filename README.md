@@ -1247,6 +1247,17 @@ The defaults are worked out in CSS from `--desk-ground` and `--desk-accent`, in 
 any of them itself, and its value wins. In hosted mode they travel in the published theme like any other
 token, and the host's theme check takes them as plain colours.
 
+In React, the hooks are the way to follow a change: `useLook()`, `useColorScheme()`, and in hosted mode the
+theme the provider wears, each re-render what reads them. Code outside React that draws its own pixels, such
+as a canvas, listens for `desk-themechange` on `document` instead. It fires once whenever the scheme or look
+drawn changes, whatever changed it: a host's theme (through Desk's handler or the app's own), the person's
+light, dark or system choice, the system flipping while the page follows it, or a change of look. Its
+`detail` is the scheme and look now drawn; `drawnTheme()` reads them at any time.
+
+```ts
+document.addEventListener('desk-themechange', event => repaint(event.detail))   // { scheme: 'light' | 'dark', look }
+```
+
 ## Looks
 
 ![Four arranged windows in the GNOME look](https://raw.githubusercontent.com/liberation-data/desk/main/docs/screenshots/look-gnome.png)

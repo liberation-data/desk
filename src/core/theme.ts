@@ -1,4 +1,5 @@
 import type { Look } from './look.js'
+import { watchThemeChanges } from './themeChange.js'
 
 /*
  * A LOOK ONE APP LENDS TO OTHERS.
@@ -49,6 +50,7 @@ export const isImageRef = (wallpaper: string): boolean => /^(data:|[a-z][\w+.-]*
  * other, so these are not the app's to decline.
  */
 export function applyThemeBasics(theme: Pick<DeskTheme, 'mode' | 'look'>, root: HTMLElement = document.documentElement): void {
+  watchThemeChanges(root.ownerDocument)
   root.dataset.theme = theme.mode
   root.dataset.look = theme.look
   root.style.colorScheme = theme.mode
