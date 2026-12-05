@@ -40,6 +40,11 @@ function itemModel(item: DockItem, state: DeskState): HostDockItem {
   }
 }
 
+const isAppMarker = (item: object): boolean => {
+  const type = (item as { readonly type?: unknown }).type
+  return type === 'settings' || type === 'about'
+}
+
 /** Turns dock entries into what a host can draw, as the desk stands now. */
 export function hostDockModel(entries: readonly DockEntry[], state: DeskState): HostDockModel {
   const run = new Map<string, DockItem>()
@@ -48,22 +53,27 @@ export function hostDockModel(entries: readonly DockEntry[], state: DeskState): 
       case 'separator':
         return [{ type: 'separator', id: entry.id }]
       case 'settings':
-        // The host's frame has the one Settings: the app's place for its gear is not drawn.
+      case 'about':
+        // The host's frame has the one Settings and About: the app's places for them are not drawn.
         return []
       case 'item':
         run.set(entry.id, entry)
         return [itemModel(entry, state)]
-      case 'stack':
-        for (const item of entry.items) run.set(item.id, item)
+      case 'stack': {
+        // Settings and About placed in a stack are the host's too: dropped, and the stack with them if it empties.
+        const items = entry.items.filter(item => !isAppMarker(item))
+        for (const item of items) run.set(item.id, item)
+        if (!items.length) return []
         return [
           {
             type: 'stack',
             id: entry.id,
             label: entry.label,
             ...(entry.image === undefined ? {} : { image: entry.image }),
-            items: entry.items.map(item => itemModel(item, state)),
+            items: items.map(item => itemModel(item, state)),
           },
         ]
+      }
     }
   })
   return { model, run }
