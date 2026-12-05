@@ -258,14 +258,14 @@
 
 /*
  * The running dot by the glyph, as GNOME's dash has it: its tiles are transparent, so 3px off a tile no one sees is out
- * by the dock's edge. The glyph is 46% of its item, centred (a stack's 72%), so its edge is 27% (14%) in; the 4px dot
- * stands 4px off that, on whichever side the dock is.
+ * by the dock's edge. The glyph is 46% of its item, centred (a stack's 2×2 preview 72%), so its edge is 27% (14%) in;
+ * the 4px dot stands 4px off that, on whichever side the dock is.
  */
 [data-look="gnome"] .desk-dock {
   --desk-dock-dot-glyph: calc(27% - 8px);
 }
 
-[data-look="gnome"] .desk-dock .desk-dock-item[data-stack] {
+[data-look="gnome"] .desk-dock .desk-dock-item[data-stack][data-preview] {
   --desk-dock-dot-glyph: calc(14% - 8px);
 }
 

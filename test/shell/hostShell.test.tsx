@@ -101,6 +101,8 @@ describe('the shell’s dock', () => {
     expect((screen.getByRole('button', { name: 'Off' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Off' }))
     expect(onCommand).not.toHaveBeenCalled()
+    // A stack comes with a picture of its own (here its initial), so it is drawn item-sized, not as a 2×2 preview.
+    expect(screen.getByRole('button', { name: 'More' }).hasAttribute('data-preview')).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     expect(screen.getByText('Levels')).toBeTruthy()
   })
