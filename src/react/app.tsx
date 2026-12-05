@@ -368,16 +368,17 @@ export function placeAppMenuItems(menus: readonly Menu[], app: DeskApp | null, o
   const about: MenuItem = { type: 'action', label: `About ${app.name}`, onSelect: openAbout }
   const head: MenuItem[] = [about]
   if (hasSettings(app)) head.push(SEPARATOR, { type: 'command', label: 'Settings…', command: SettingsCommand, shortcut: 'mod+comma' })
-  const withHead = (items: readonly MenuItem[]): MenuItem[] =>
-    items.length === 0 ? head : [...head, ...(items[0]?.type === 'separator' ? [] : [SEPARATOR]), ...items]
-  const withTail = (items: readonly MenuItem[]): MenuItem[] =>
-    items.length === 0 ? [about] : [...items, ...(items[items.length - 1]?.type === 'separator' ? [] : [SEPARATOR]), about]
-  const change = (menu: Menu, add: (items: readonly MenuItem[]) => MenuItem[]): Menu => {
-    const { items } = menu
-    return { ...menu, items: typeof items === 'function' ? () => add(items()) : add(items) }
-  }
+  // The two lists, a separator between them unless one is empty or already has one there.
+  const join = (a: readonly MenuItem[], b: readonly MenuItem[]): MenuItem[] =>
+    [...a, ...(a.length && b.length && a[a.length - 1]?.type !== 'separator' && b[0]?.type !== 'separator' ? [SEPARATOR] : []), ...b]
   const at = menus.findIndex(m => m.emphasis)
-  const placed = at < 0 ? [{ id: 'app', label: app.name, emphasis: true, items: head }, ...menus] : menus.map((menu, i) => (i === at ? change(menu, withHead) : menu))
+  const placed = at < 0 ? [{ id: 'app', label: app.name, emphasis: true, items: head }, ...menus] : menus.map((menu, i) => (i === at ? mapMenuItems(menu, items => join(head, items)) : menu))
   const help = placed.findIndex(m => m.id === 'help')
-  return help < 0 ? [...placed, { id: 'help', label: 'Help', items: [about] }] : placed.map((menu, i) => (i === help ? change(menu, withTail) : menu))
+  return help < 0 ? [...placed, { id: 'help', label: 'Help', items: [about] }] : placed.map((menu, i) => (i === help ? mapMenuItems(menu, items => join(items, [about])) : menu))
+}
+
+/** The menu with its items changed by `change`; items given as a function stay one, read when the menu opens. */
+export function mapMenuItems(menu: Menu, change: (items: readonly MenuItem[]) => readonly MenuItem[]): Menu {
+  const { items } = menu
+  return { ...menu, items: typeof items === 'function' ? () => change(items()) : change(items) }
 }
