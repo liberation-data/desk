@@ -1,6 +1,7 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { LookChoice } from '../core/look.js'
+import { getPreference, preferenceChanged, setPreference, subscribePreferences } from '../core/preferences.js'
 import { COLOR_SCHEME_KEY, LOOK_KEY } from '../core/scheme.js'
 import type { ColorScheme } from '../core/scheme.js'
 import type { Fx } from '../fx/fx.js'
@@ -53,49 +54,12 @@ export function shownRows(rows: AppearanceRows, fromHost: boolean): AppearanceRo
 /** Whether any row is left to show: with none, Appearance is no section at all. */
 export const hasRows = (rows: AppearanceRows): boolean => Boolean(rows.scheme || rows.look || rows.sounds || rows.theme != null)
 
-/* A choice kept in this browser, read by every part that shows it, here and in another tab. */
+/* A choice kept in the preference store, read by every part that shows it, here and in another tab. */
 function storedChoice<T extends string>(key: string, values: readonly T[]) {
-  const listeners = new Set<() => void>()
-  const read = (): T | null => {
-    try {
-      const kept = globalThis.localStorage?.getItem(key)
-      return values.find(v => v === kept) ?? null
-    } catch {
-      return null
-    }
-  }
-  const write = (value: T | null) => {
-    try {
-      if (value === null) globalThis.localStorage?.removeItem(key)
-      else globalThis.localStorage?.setItem(key, value)
-      memory = null
-    } catch {
-      // Private windows and full storage: it applies until the page is closed. What storage still holds is
-      // the old choice, read before this one, so it goes.
-      memory = value
-      try {
-        globalThis.localStorage?.removeItem(key)
-      } catch {
-        // Unreadable too: then it is never read.
-      }
-    }
-    listeners.forEach(listener => listener())
-  }
-  let memory: T | null = null
-  const now = () => read() ?? memory
-  const fromAnotherTab = (event: StorageEvent) => {
-    if (event.key === null || event.key === key) listeners.forEach(listener => listener())
-  }
-  const subscribe = (listener: () => void) => {
-    if (listeners.size === 0 && typeof window !== 'undefined') window.addEventListener('storage', fromAnotherTab)
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
-      if (listeners.size === 0 && typeof window !== 'undefined') window.removeEventListener('storage', fromAnotherTab)
-    }
-  }
-  const notify = () => listeners.forEach(listener => listener())
-  return { now, write, subscribe, notify }
+  const now = (): T | null => values.find(v => v === getPreference(key)) ?? null
+  const write = (value: T | null) => setPreference(key, value)
+  const notify = () => preferenceChanged(key)
+  return { now, write, subscribe: subscribePreferences, notify }
 }
 
 const scheme = storedChoice<ColorScheme>(COLOR_SCHEME_KEY, ['system', 'light', 'dark'])

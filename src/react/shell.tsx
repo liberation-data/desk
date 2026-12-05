@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
@@ -6,6 +6,8 @@ import type { Bus } from '../core/events.js'
 import type { DeskHostBridge } from '../core/hosted.js'
 import type { LookChoice } from '../core/look.js'
 import type { Holdable } from '../core/services.js'
+import { setPreferenceStore } from '../core/preferences.js'
+import type { PreferenceStore } from '../core/preferences.js'
 import type { DeskApp } from './app.js'
 import type { DeskTheme } from '../core/theme.js'
 import type { DeskOptions } from '../core/types.js'
@@ -31,12 +33,22 @@ export interface DeskShellProps {
   readonly host?: DeskHostBridge | null
   /** How a hosted app wears the theme it is sent. See `DeskProviderProps.onTheme`. */
   readonly onTheme?: (theme: DeskTheme) => void
+  /**
+   * Where every choice Desk remembers is kept: scheme, look, sounds. This browser's localStorage when left
+   * out. Desk copies the store's values to localStorage too, for the head script's first paint.
+   */
+  readonly preferences?: PreferenceStore
   readonly children: ReactNode
 }
 
 /** Everything an app needs around it, in one component: the desk, its bus, and toasts. */
-export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', services = [], app, host, onTheme, children }: DeskShellProps) {
+export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', services = [], app, host, onTheme, preferences, children }: DeskShellProps) {
   const [made] = useState(() => desk ?? createDesk(options))
+  useLayoutEffect(() => {
+    if (!preferences) return
+    setPreferenceStore(preferences)
+    return () => setPreferenceStore()
+  }, [preferences])
   const inner = toasts ? <ToastProvider>{children}</ToastProvider> : children
   const given = { ...(app ? { app } : {}), ...(host === undefined ? {} : { host }), ...(onTheme === undefined ? {} : { onTheme }) }
   return <DeskProvider desk={made} look={look} services={services} {...given}>{bus ? <BusProvider bus={bus}>{inner}</BusProvider> : inner}</DeskProvider>
