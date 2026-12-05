@@ -1007,8 +1007,8 @@ a fresh nonce, so an answer read from one response is worth nothing for the next
   answered.
 
 **Signing in.** A hosted page gets a one-time login token from the host (a `deskHost.token()` the host's
-bridge adds, which gives it once, then `null`; `DeskHostBridge` does not declare it) and trades it at its backend, on a path the backend chooses (`POST /desk/session`,
-say), for a session cookie.
+bridge adds, which gives it once, then `null`; `DeskHostBridge` does not declare it) and trades it at its
+backend, on a path the backend chooses (`POST /desk/session`, say), for a session cookie.
 
 ```
 v1.<payload>.<mac>
