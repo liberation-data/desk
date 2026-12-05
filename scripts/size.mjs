@@ -12,12 +12,16 @@
  * twice; a percentage would give the big entries room to hide one. When a budget is reached, set it to
  * the measured size plus the same margin, in a commit that says what grew; the history is in git.
  * core 13.5 → 15: the preference store (#85), shared by Appearance and the sounds' mute.
+ *
+ * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
+ * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
+ * drawn dock from `react`, which that page loads too, and is counted there.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 15, react: 70.5, css: 14, fx: 4, host: 7.5 }
+const BUDGETS = { core: 15, react: 70.5, css: 14, fx: 4, host: 7.5, shell: 5.5 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -28,12 +32,13 @@ const walk = dir =>
 const sizeOf = paths => measure(paths.map(path => ({ name: path, code: readFileSync(path, 'utf8') })))
 
 const js = walk('dist').filter(path => path.endsWith('.js'))
-const parts = walk('dist/css').filter(path => path.endsWith('.css')).sort()
+const parts = walk('dist/css').filter(path => path.endsWith('.css') && !path.endsWith('/shell.css')).sort()
 const measured = {
   core: sizeOf(js.filter(path => path.includes('/core/'))),
   react: sizeOf(js.filter(path => path.includes('/react/'))),
   fx: sizeOf(js.filter(path => path.includes('/fx/'))),
   host: sizeOf(js.filter(path => path.includes('/host/'))),
+  shell: sizeOf([...js.filter(path => path.includes('/shell/')), 'dist/css/shell.css']),
   css: sizeOf(['dist/desk.css']),
 }
 

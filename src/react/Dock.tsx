@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import type { WindowId } from '../core/types.js'
 import { ABOUT_WINDOW, openAppSettings, openPanel, placeAppDockItems, useDeskApp } from './app.js'
 import { statusOf, windowOf } from './dockStatus.js'
+import type { DockStatus } from './dockStatus.js'
 import { useHosted } from './hosted.js'
 import { HostedDock, selectDockItem } from './hostDock.js'
 import { useDesk, useDeskState } from './context.js'
@@ -34,6 +35,11 @@ export interface DockItem {
   readonly contextMenu?: () => readonly MenuItem[]
   /** Can be dragged along the dock to a new place, when the dock has `pins.onMove`. */
   readonly movable?: boolean
+  /**
+   * Whether its windows are open, said by someone else rather than read from this desk: a host's
+   * dock, drawing an item for an app it runs, shows what the app reported.
+   */
+  readonly status?: DockStatus
 }
 
 /** The drag type of an item carried along the dock; its payload is the item's id. */

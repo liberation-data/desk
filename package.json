@@ -46,6 +46,10 @@
       "types": "./dist/host/index.d.ts",
       "import": "./dist/host/index.js"
     },
+    "./shell": {
+      "types": "./dist/shell/index.d.ts",
+      "import": "./dist/shell/index.js"
+    },
     "./fx": {
       "types": "./dist/fx/index.d.ts",
       "import": "./dist/fx/index.js"

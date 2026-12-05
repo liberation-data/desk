@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DeskChrome } from '../../src/core/index.js'
+import { HostShell, switchKeys } from '../../src/shell/index.js'
+import type { HostShellProps, ShellWorkspace } from '../../src/shell/index.js'
+
+afterEach(cleanup)
+
+const WORKSPACES: readonly ShellWorkspace[] = [
+  { id: 'notes', title: 'Notes', primary: true, accent: '#5b57f5', state: 'live' },
+  { id: 'garage', title: 'Garage', state: 'live' },
+  { id: 'mail', title: 'Mail', state: 'suspended' },
+]
+
+const chrome = (dock: DeskChrome['dock']): DeskChrome => ({ menus: [], dock, settings: [], about: null })
+
+const CHROME = {
+  notes: chrome([
+    { type: 'item', id: 'n1', label: 'Notebook', running: true, focused: true, minimized: false },
+    { type: 'separator', id: 's' },
+    { type: 'item', id: 'n2', label: 'Search', badge: '3', running: false, focused: false, minimized: false },
+  ]),
+  garage: chrome([
+    {
+      type: 'stack',
+      id: 'tools',
+      label: 'Tools',
+      items: [{ type: 'item', id: 'g1', label: 'Lift', running: true, focused: false, minimized: true }],
+    },
+  ]),
+}
+
+function mount(overrides: Partial<HostShellProps> = {}) {
+  const onSwitch = vi.fn()
+  const onCommand = vi.fn()
+  const props: HostShellProps = { workspaces: WORKSPACES, current: 'notes', chrome: CHROME, onSwitch, onCommand, ...overrides }
+  const view = render(<HostShell {...props} />)
+  return { onSwitch, onCommand, rerender: (more: Partial<HostShellProps>) => view.rerender(<HostShell {...props} {...more} />) }
+}
+
+describe('the shell’s dock', () => {
+  it('draws the current app’s dock, with the status and badge the app reported', () => {
+    mount()
+    const dock = screen.getByRole('toolbar', { name: 'Notes dock' })
+    const notebook = within(dock).getByRole('button', { name: 'Notebook' })
+    expect(notebook.dataset.running).toBe('true')
+    expect(notebook.dataset.focused).toBe('true')
+    expect(within(dock).getByText('3')).toBeTruthy()
+  })
+
+  it('asks the host to run an item, naming the app and the app’s own id', () => {
+    const { onCommand } = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(onCommand).toHaveBeenCalledWith('notes', 'dock', 'n2')
+  })
+
+  it('changes to the arriving app’s dock once the host has moved', () => {
+    const { rerender, onCommand } = mount()
+    rerender({ current: 'garage' })
+    expect(screen.queryByRole('button', { name: 'Notebook' })).toBeNull()
+    const tools = screen.getByRole('button', { name: 'Tools' })
+    expect(tools.dataset.running).toBe('true')
+    // All of a stack's running windows minimized: the stack shows minimized.
+    expect(tools.dataset.minimized).toBe('true')
+    fireEvent.click(tools)
+    fireEvent.click(screen.getByRole('button', { name: 'Lift' }))
+    expect(onCommand).toHaveBeenCalledWith('garage', 'dock', 'g1')
+  })
+
+  it('draws an empty dock for an app that has sent nothing yet', () => {
+    mount({ current: 'mail' })
+    expect(within(screen.getByRole('toolbar', { name: 'Mail dock' })).queryAllByRole('button')).toHaveLength(0)
+  })
+})
+
+describe('the switcher', () => {
+  it('lists every workspace in order, marking the current one', () => {
+    mount()
+    const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')
+    expect(buttons.map(b => b.textContent)).toEqual(['Notes', 'Garage', 'Mail'])
+    expect(buttons[0]!.getAttribute('aria-current')).toBe('true')
+    expect(buttons[1]!.getAttribute('aria-current')).toBeNull()
+    expect(buttons[2]!.dataset.state).toBe('suspended')
+  })
+
+  it('switches on a click, and not to the workspace already shown', () => {
+    const { onSwitch } = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    expect(onSwitch).toHaveBeenCalledWith('garage', 'slide')
+    fireEvent.click(screen.getByRole('button', { name: 'Notes' }))
+    expect(onSwitch).toHaveBeenCalledTimes(1)
+  })
+
+  it('is reached by Tab once, and moves with the arrow keys', () => {
+    mount()
+    const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')
+    expect(buttons.map(b => b.tabIndex)).toEqual([0, -1, -1])
+    buttons[0]!.focus()
+    fireEvent.keyDown(buttons[0]!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(buttons[1])
+    fireEvent.keyDown(buttons[1]!, { key: 'End' })
+    expect(document.activeElement).toBe(buttons[2])
+    fireEvent.keyDown(buttons[2]!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(buttons[2])
+  })
+})
+
+describe('the switching keys on the shell’s page', () => {
+  it('step to the next and previous workspace, and stop at the ends', () => {
+    const { onSwitch, rerender } = mount({ keys: switchKeys('linux') })
+    fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true })
+    expect(onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
+    fireEvent.keyDown(window, { key: 'ArrowLeft', metaKey: true, altKey: true })
+    expect(onSwitch).toHaveBeenCalledTimes(1)
+    rerender({ current: 'mail' })
+    fireEvent.keyDown(window, { key: 'ArrowLeft', metaKey: true, altKey: true })
+    expect(onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
+  })
+
+  it('take none with keys: null', () => {
+    const { onSwitch } = mount({ keys: null })
+    fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, altKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true })
+    expect(onSwitch).not.toHaveBeenCalled()
+  })
+})
+
+describe('arriving', () => {
+  it('says the arrived workspace’s title once, politely, and nothing on first showing', () => {
+    const { rerender } = mount()
+    const status = screen.getByRole('status')
+    expect(status.getAttribute('aria-live')).toBe('polite')
+    expect(status.textContent).toBe('')
+    rerender({ current: 'garage' })
+    expect(status.textContent).toBe('Garage')
+    rerender({ current: 'garage', chrome: { ...CHROME } })
+    expect(status.textContent).toBe('Garage')
+  })
+})
+
+describe('the theme', () => {
+  it('wears the primary’s theme', () => {
+    mount({ theme: { mode: 'dark', look: 'gnome', tokens: { '--desk-accent': '#ff0000' } } })
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(document.documentElement.dataset.look).toBe('gnome')
+    expect(document.documentElement.style.getPropertyValue('--desk-accent')).toBe('#ff0000')
+  })
+})
+
+describe('the insets', () => {
+  it('reports the room the bar and the dock take, once per change', () => {
+    const onInsets = vi.fn()
+    const rect = (r: Partial<DOMRect>) => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {}, ...r }) as DOMRect
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('desk-shell')) return rect({ right: 1440, bottom: 900, width: 1440, height: 900 })
+      if (this.classList.contains('desk-shell-bar')) return rect({ bottom: 40, right: 1440, width: 1440, height: 40 })
+      if (this.classList.contains('desk-dock')) return rect({ left: 12, right: 76, top: 300, bottom: 600, width: 64, height: 300 })
+      return rect({})
+    })
+    try {
+      const { rerender } = mount({ onInsets })
+      expect(onInsets).toHaveBeenCalledTimes(1)
+      expect(onInsets).toHaveBeenCalledWith({ top: 40, left: 76, right: 0, bottom: 0 })
+      act(() => rerender({ onInsets, current: 'garage' }))
+      expect(onInsets).toHaveBeenCalledTimes(1)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
