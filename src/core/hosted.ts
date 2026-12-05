@@ -298,7 +298,7 @@ export interface HostClient {
   onRole(listener: (primary: boolean) => void): () => void
   /** Passes a swipe on the desktop background to the host. `DeskProvider`'s `Desktop` does this itself. */
   gesture(gesture: AppGesture): void
-  /** Stops listening, and takes the chrome away. */
+  /** Stops listening, takes the chrome away, and puts back a swipe under way. */
   close(): void
 }
 
@@ -316,6 +316,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   const keyOf = (publisher: string, topic: string) => `${publisher}\u0000${topic}`
   let primary: boolean | null = null
   const roles = new Set<(primary: boolean) => void>()
+  /** How far a swipe under way had got, so closing puts it back: a watcher stopped after the close is not heard. */
+  let swipe: number | null = null
 
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return
@@ -366,7 +368,9 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       if (!closed) bridge.send({ desk: DESK_PROTOCOL, kind: 'publish', topic, payload })
     },
     gesture(gesture) {
-      if (!closed) bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture })
+      if (closed) return
+      swipe = gesture.phase === 'begin' || gesture.phase === 'move' ? gesture.delta : null
+      bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture })
     },
     subscribe(publisher, topic, handler) {
       const key = keyOf(publisher, topic)
@@ -404,6 +408,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       roles.clear()
       primary = null
       bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
+      if (swipe !== null) bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture: { type: 'swipe', phase: 'cancel', delta: swipe } })
       // So the host stops sending what nobody here hears.
       for (const { publisher, topic } of subscriptions.values()) bridge.send({ desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher, topic })
       closed = true

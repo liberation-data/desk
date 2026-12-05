@@ -167,6 +167,14 @@ describe('a hosted desktop', () => {
     expect(heard.map(g => g.phase)).toEqual(['begin', 'move'])
   })
 
+  it('puts back a swipe under way when it goes', async () => {
+    const { heard, view } = mount(true)
+    await flush()
+    wheel(view.container.querySelector('.desk-stage')!, { deltaX: 30 })
+    view.unmount()
+    expect(heard.map(g => g.phase)).toEqual(['begin', 'move', 'cancel'])
+  })
+
   it('keeps a swipe inside a window', async () => {
     const { heard, desk, view } = mount(true)
     await flush()
