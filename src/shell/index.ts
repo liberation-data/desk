@@ -29,3 +29,5 @@ export {
 export type { OverviewPose, TilePlace, ZoomPhase, ZoomPlan } from './zoom.js'
 export { COMMIT_DISTANCE, COMMIT_SPEED, createSwipeController, swipeDecision, swipeProgress } from './swipe.js'
 export type { SlideFrame, SwipeController, SwipeControllerOptions } from './swipe.js'
+export { createGestureGate, createPinchFeed, OPEN_SCALE, OPEN_SPEED, pinchOpens, pinchSpeed, pinchZoom } from './pinch.js'
+export type { GestureGateOptions, PinchFeed } from './pinch.js'

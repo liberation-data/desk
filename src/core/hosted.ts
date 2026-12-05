@@ -169,7 +169,7 @@ export type CommandTarget = 'menu' | 'dock' | 'settings'
  * A two-finger horizontal swipe that started on the app's desktop background, passed to the host,
  * which moves between apps with it. One that starts inside a window is the window's, and never sent.
  */
-export interface AppGesture {
+export interface AppSwipe {
   readonly type: 'swipe'
   readonly phase: 'begin' | 'move' | 'end' | 'cancel'
   /**
@@ -180,6 +180,26 @@ export interface AppGesture {
   /** At `end`: how fast they were going as they lifted, in pixels a second, signed as `delta`. */
   readonly velocity?: number
 }
+
+/**
+ * A trackpad pinch that started on the app's desktop background: the host opens its overview with it.
+ * One inside a window is the window's (its zoom, say), and never sent.
+ */
+export interface AppPinch {
+  readonly type: 'pinch'
+  readonly phase: 'begin' | 'move' | 'end' | 'cancel'
+  /** How far the fingers have pinched since `begin`, as a scale: below 1 is pinching in. The total, not the step. */
+  readonly scale: number
+  /** At `end`: how fast the scale was changing as they lifted, per second. */
+  readonly velocity?: number
+}
+
+/** A gesture on the desktop background, passed to the host. */
+export type AppGesture = AppSwipe | AppPinch
+
+/** The cancel that puts back `gesture`, where it had got to: its type, at its last distance or scale. */
+export const cancelOf = (gesture: AppGesture): AppGesture =>
+  gesture.type === 'swipe' ? { type: 'swipe', phase: 'cancel', delta: gesture.delta } : { type: 'pinch', phase: 'cancel', scale: gesture.scale }
 
 /** What an app sends its host. Untrusted at the host's end: check it with `isAppToHost`. */
 export type AppToHost =
@@ -252,9 +272,12 @@ export function isAppToHost(value: unknown): value is AppToHost {
 const PHASES: readonly unknown[] = ['begin', 'move', 'end', 'cancel']
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
-/** Whether `value` is a gesture as an app sends one: a known phase, and finite numbers. */
+/** Whether `value` is a gesture as an app sends one: a known phase, and finite numbers; a pinch's scale above 0. */
 export const isAppGesture = (value: unknown): value is AppGesture =>
-  isRecord(value) && value.type === 'swipe' && PHASES.includes(value.phase) && isFiniteNumber(value.delta) && (value.velocity === undefined || isFiniteNumber(value.velocity))
+  isRecord(value) &&
+  PHASES.includes(value.phase) &&
+  (value.velocity === undefined || isFiniteNumber(value.velocity)) &&
+  (value.type === 'swipe' ? isFiniteNumber(value.delta) : value.type === 'pinch' && isFiniteNumber(value.scale) && value.scale > 0)
 
 /** Whether a message from a host has the shape of one. */
 export function isHostToApp(value: unknown): value is HostToApp {
@@ -296,9 +319,9 @@ export interface HostClient {
   primary(): boolean | null
   /** Calls the listener when the host says whether this app is the primary, now and on any change. */
   onRole(listener: (primary: boolean) => void): () => void
-  /** Passes a swipe on the desktop background to the host. `DeskProvider`'s `Desktop` does this itself. */
+  /** Passes a swipe or pinch on the desktop background to the host. `DeskProvider`'s `Desktop` does this itself. */
   gesture(gesture: AppGesture): void
-  /** Stops listening, takes the chrome away, and puts back a swipe under way. */
+  /** Stops listening, takes the chrome away, and puts back a swipe or pinch under way. */
   close(): void
 }
 
@@ -316,8 +339,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   const keyOf = (publisher: string, topic: string) => `${publisher}\u0000${topic}`
   let primary: boolean | null = null
   const roles = new Set<(primary: boolean) => void>()
-  /** How far a swipe under way had got, so closing puts it back: a watcher stopped after the close is not heard. */
-  let swipe: number | null = null
+  /** A swipe or pinch under way, where it had got to, so closing puts it back: a watcher stopped after the close is not heard. */
+  let open: AppGesture | null = null
 
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return
@@ -369,7 +392,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
     },
     gesture(gesture) {
       if (closed) return
-      swipe = gesture.phase === 'begin' || gesture.phase === 'move' ? gesture.delta : null
+      open = gesture.phase === 'begin' || gesture.phase === 'move' ? gesture : null
       bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture })
     },
     subscribe(publisher, topic, handler) {
@@ -408,7 +431,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       roles.clear()
       primary = null
       bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
-      if (swipe !== null) bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture: { type: 'swipe', phase: 'cancel', delta: swipe } })
+      if (open) bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture: cancelOf(open) })
       // So the host stops sending what nobody here hears.
       for (const { publisher, topic } of subscriptions.values()) bridge.send({ desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher, topic })
       closed = true

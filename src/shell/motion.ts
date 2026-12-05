@@ -161,3 +161,23 @@ export function animate({ durationMs, curve = spring(durationMs), step, clock = 
   clock.after(durationMs + timeoutMs, watchdog)
   return { done, progress: () => current, stop: () => end('stopped') }
 }
+
+/**
+ * Settles a value from `from` to `to` on the spring, setting off as fast as `velocity` (units a second,
+ * as a finger or a pinch let go), so a flick carries on into the settle. Null when it is there already.
+ */
+export function settleSpan(options: {
+  readonly from: number
+  readonly to: number
+  readonly velocity: number
+  readonly durationMs: number
+  readonly step: (value: number) => void
+  readonly clock?: FrameClock
+}): Animation | null {
+  const { from, to, velocity, durationMs, step, clock } = options
+  const span = to - from
+  if (Math.abs(span) < 1e-4) return null
+  // The spring runs from 0 to 1 along the span; its speed at the start is in spans a second.
+  const curve = spring(durationMs, 0, Math.max(-30, Math.min(30, velocity / span)))
+  return animate({ durationMs, curve, step: u => step(from + span * u), ...(clock ? { clock } : {}) })
+}

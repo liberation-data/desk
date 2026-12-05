@@ -48,6 +48,8 @@ export type { AppTheme, DeskTheme, ThemeFont } from './theme.js'
 export { connectHost, DESK_PROTOCOL, findDeskHost, isAppGesture, isAppToHost, isDeskHostBridge, isHostToApp, THEME_TOPIC } from './hosted.js'
 export type {
   AppGesture,
+  AppPinch,
+  AppSwipe,
   AppToHost,
   Broadcast,
   BroadcastSender,
