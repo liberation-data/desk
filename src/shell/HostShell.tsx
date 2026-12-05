@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import type { DeskChrome, HostDockEntry, HostDockItem } from '../core/hosted.js'
+import type { CommandTarget, DeskChrome, HostDockEntry, HostDockItem } from '../core/hosted.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import { DeskProvider } from '../react/context.js'
@@ -61,7 +61,7 @@ export interface HostShellProps {
   /** The person asked for another workspace. */
   readonly onSwitch: (id: string, how: SwitchHow) => void
   /** The person chose one of an app's items: `target` says from where, `itemId` is the app's own id for it. */
-  readonly onCommand: (appId: string, target: 'dock' | 'menu' | 'settings', itemId: string) => void
+  readonly onCommand: (appId: string, target: CommandTarget, itemId: string) => void
   /** The room the chrome takes, whenever it changes: bound the apps' views inside it. */
   readonly onInsets?: (insets: ShellInsets) => void
   /** The switching keys; the platform's defaults if left out, none at all with null. */

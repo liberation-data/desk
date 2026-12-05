@@ -53,6 +53,11 @@ describe('the shell entry', () => {
       readdirSync(dir, { recursive: true }).filter(f => /\.tsx?$/.test(f)).map(f => `${dir}/${f}`),
     )
     expect(sources.length).toBeGreaterThan(20)
-    expect(sources.filter(f => /from ['"][^'"]*\/shell\//.test(readFileSync(f, 'utf8')))).toEqual([])
+    // Any module specifier naming the shell: imports, re-exports, side-effect and dynamic imports alike.
+    const shell = /['"](?:[^'"\s]*\/shell(?:\/[^'"\s]*)?|@liberation-data\/desk\/shell)['"]/
+    for (const line of ["export * from '../shell/index.js'", "export { HostShell } from '../shell'", "import '../shell/keys.js'", "await import('@liberation-data/desk/shell')"])
+      expect(shell.test(line)).toBe(true)
+    expect(shell.test(`<CodeBlock language="shell" />`)).toBe(false)
+    expect(sources.filter(f => shell.test(readFileSync(f, 'utf8')))).toEqual([])
   })
 })

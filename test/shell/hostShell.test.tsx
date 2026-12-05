@@ -68,6 +68,28 @@ describe('the shell’s dock', () => {
     expect(onCommand).toHaveBeenCalledWith('garage', 'dock', 'g1')
   })
 
+  it('draws every field the app sent: image, dot badge, disabled, and a stack item’s description', () => {
+    const { onCommand } = mount({
+      chrome: {
+        notes: chrome([
+          { type: 'item', id: 'p', label: 'Paint', image: 'data:image/png;base64,AA', badge: '', running: false, focused: false, minimized: false },
+          { type: 'item', id: 'off', label: 'Off', disabled: true, running: false, focused: false, minimized: false },
+          { type: 'stack', id: 'more', label: 'More', items: [{ type: 'item', id: 'm', label: 'Mixer', description: 'Levels', running: false, focused: false, minimized: false }] },
+        ]),
+      },
+    })
+    const paint = screen.getByRole('button', { name: 'Paint' })
+    expect(paint.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,AA')
+    expect(paint.querySelector('.desk-shell-dot')).toBeTruthy()
+    // No image: the label's initial stands in.
+    expect(screen.getByRole('button', { name: 'Off' }).textContent).toContain('O')
+    expect((screen.getByRole('button', { name: 'Off' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }))
+    expect(onCommand).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.getByText('Levels')).toBeTruthy()
+  })
+
   it('draws an empty dock for an app that has sent nothing yet', () => {
     mount({ current: 'mail' })
     expect(within(screen.getByRole('toolbar', { name: 'Mail dock' })).queryAllByRole('button')).toHaveLength(0)
@@ -152,7 +174,7 @@ describe('arriving', () => {
     expect(status.textContent).toBe('')
     rerender({ current: 'garage' })
     expect(status.textContent).toBe('Garage')
-    rerender({ current: 'garage', chrome: { ...CHROME } })
+    rerender({ current: 'garage', chrome: { ...CHROME }, workspaces: [...WORKSPACES] })
     expect(status.textContent).toBe('Garage')
   })
 })
@@ -173,7 +195,11 @@ describe('the insets', () => {
     const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.classList.contains('desk-shell')) return rect({ right: 1440, bottom: 900, width: 1440, height: 900 })
       if (this.classList.contains('desk-shell-bar')) return rect({ bottom: 40, right: 1440, width: 1440, height: 40 })
-      if (this.classList.contains('desk-dock')) return rect({ left: 12, right: 76, top: 300, bottom: 600, width: 64, height: 300 })
+      if (this.classList.contains('desk-dock')) {
+        if (this.dataset.side === 'right') return rect({ left: 1364, right: 1428, top: 300, bottom: 600, width: 64, height: 300 })
+        if (this.dataset.side === 'bottom') return rect({ left: 400, right: 1040, top: 820, bottom: 888, width: 640, height: 68 })
+        return rect({ left: 12, right: 76, top: 300, bottom: 600, width: 64, height: 300 })
+      }
       return rect({})
     })
     try {
@@ -182,6 +208,12 @@ describe('the insets', () => {
       expect(onInsets).toHaveBeenCalledWith({ top: 40, left: 76, right: 0, bottom: 0 })
       act(() => rerender({ onInsets, current: 'garage' }))
       expect(onInsets).toHaveBeenCalledTimes(1)
+      // The dock moved: the room moves with it, once.
+      act(() => rerender({ onInsets, current: 'garage', dockSide: 'right' }))
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 0, right: 76, bottom: 0 })
+      act(() => rerender({ onInsets, current: 'garage', dockSide: 'bottom' }))
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 0, right: 0, bottom: 80 })
+      expect(onInsets).toHaveBeenCalledTimes(3)
     } finally {
       spy.mockRestore()
     }

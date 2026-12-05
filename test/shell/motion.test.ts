@@ -124,6 +124,20 @@ describe('animate', () => {
     expect(seen.at(-1)).toBe(1)
   })
 
+  it('steps to 1 once when it jumps, and a frame arriving late steps nothing', async () => {
+    const m = manualClock()
+    const seen: number[] = []
+    const run = animate({ durationMs: 100, step: p => seen.push(p), clock: m.clock, timeoutMs: 50 })
+    m.frame(16)
+    m.idle(200)
+    m.frame(16)
+    m.idle(500)
+    expect(await run.done).toBe('jumped')
+    expect(seen.filter(p => p === 1)).toHaveLength(1)
+    expect(seen.at(-1)).toBe(1)
+    expect(run.progress()).toBe(1)
+  })
+
   it('jumps even with no frame at all', async () => {
     const m = manualClock()
     const run = animate({ durationMs: 100, step: () => {}, clock: m.clock, timeoutMs: 50 })
@@ -143,5 +157,24 @@ describe('animate', () => {
     expect(seen.at(-1)).toBe(at)
     expect(at).toBeGreaterThan(0)
     expect(at).toBeLessThan(1)
+    // Its time running out later moves nothing: the next animation owns the views now.
+    m.idle(1000)
+    expect(seen.at(-1)).toBe(at)
+  })
+
+  it('runs a second animation, caught from the first, on its own', async () => {
+    const m = manualClock()
+    const first: number[] = []
+    const second: number[] = []
+    const a = animate({ durationMs: 350, step: p => first.push(p), clock: m.clock })
+    m.frame(50)
+    a.stop()
+    const b = animate({ durationMs: 350, curve: spring(350, a.progress()), step: p => second.push(p), clock: m.clock })
+    const count = first.length
+    for (let i = 0; i < 30; i++) m.frame(16)
+    expect(await b.done).toBe('finished')
+    expect(first).toHaveLength(count)
+    expect(second[0]).toBeGreaterThanOrEqual(a.progress())
+    expect(second.at(-1)).toBe(1)
   })
 })
