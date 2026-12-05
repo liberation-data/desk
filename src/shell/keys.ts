@@ -61,6 +61,8 @@ export function switchKeys(platform: ShellPlatform): SwitchKeys {
 /** A key event from a page (`ctrlKey`…) or from Electron's `before-input-event` (`control`…). */
 export interface KeyInput {
   readonly key: string
+  /** `keydown`/`keyup` from a page, `keyDown`/`keyUp` from Electron: only a key going down switches. */
+  readonly type?: string
   readonly ctrlKey?: boolean
   readonly altKey?: boolean
   readonly metaKey?: boolean
@@ -80,6 +82,8 @@ const matches = (input: KeyInput, key: SwitchKey): boolean =>
 
 /** What a key does, if it is one of the switching keys: modifiers must match exactly. */
 export function switchKeyAction(input: KeyInput, keys: SwitchKeys): 'previous' | 'next' | 'overview' | null {
+  // Electron's before-input-event sends the key's release too: one press must switch once.
+  if (/up$/i.test(input.type ?? '')) return null
   if (matches(input, keys.previous)) return 'previous'
   if (matches(input, keys.next)) return 'next'
   if (matches(input, keys.overview)) return 'overview'

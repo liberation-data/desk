@@ -101,8 +101,26 @@ describe('the switcher', () => {
     expect(document.activeElement).toBe(buttons[1])
     fireEvent.keyDown(buttons[1]!, { key: 'End' })
     expect(document.activeElement).toBe(buttons[2])
+    // Round again, as the dock's arrows go.
     fireEvent.keyDown(buttons[2]!, { key: 'ArrowRight' })
-    expect(document.activeElement).toBe(buttons[2])
+    expect(document.activeElement).toBe(buttons[0])
+  })
+
+  it('stays one Tab stop after arrowing and a switch, on the workspace arrived at', () => {
+    const { rerender } = mount()
+    const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')
+    buttons[0]!.focus()
+    fireEvent.keyDown(buttons[0]!, { key: 'End' })
+    expect(buttons.map(b => b.tabIndex)).toEqual([-1, -1, 0])
+    rerender({ current: 'garage' })
+    expect(buttons.map(b => b.tabIndex)).toEqual([-1, 0, -1])
+  })
+
+  it('can still be reached by Tab when the current workspace has gone from the list', () => {
+    mount({ current: 'gone' })
+    const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')
+    expect(buttons.map(b => b.tabIndex)).toEqual([0, -1, -1])
+    expect(buttons.some(b => b.hasAttribute('aria-current'))).toBe(false)
   })
 })
 

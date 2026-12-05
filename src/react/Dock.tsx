@@ -105,7 +105,7 @@ export interface DockProps {
 
 
 /** Moves focus among the buttons in a container with arrow keys, Home and End. */
-function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; previous: string[] }) {
+export function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; previous: string[] }) {
   // Only this container's own buttons: the dock must not rove into an open stack, nor a stack back out.
   const container = event.currentTarget
   const buttons = [...container.querySelectorAll<HTMLButtonElement>('[data-rove]:not(:disabled)')].filter(

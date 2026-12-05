@@ -27,6 +27,13 @@ describe('the switching keys', () => {
     expect(switchKeyAction({ key: 'ArrowRight', ctrlKey: true, altKey: true }, linux)).toBeNull()
     expect(switchKeyAction({ key: 'ArrowRight', metaKey: true, altKey: true, shiftKey: true }, linux)).toBeNull()
   })
+
+  it('switch once per press: Electron’s keyUp, and a page’s keyup, mean nothing', () => {
+    const mac = switchKeys('mac')
+    expect(switchKeyAction({ type: 'keyDown', key: 'ArrowRight', control: true, alt: true, meta: false, shift: false }, mac)).toBe('next')
+    expect(switchKeyAction({ type: 'keyUp', key: 'ArrowRight', control: true, alt: true, meta: false, shift: false }, mac)).toBeNull()
+    expect(switchKeyAction({ type: 'keyup', key: 'ArrowRight', ctrlKey: true, altKey: true }, mac)).toBeNull()
+  })
 })
 
 describe('neighbour', () => {

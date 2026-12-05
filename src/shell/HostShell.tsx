@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, RefObject } from 'react'
+import type { RefObject } from 'react'
 import type { DeskChrome, HostDockEntry, HostDockItem } from '../core/hosted.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import { DeskProvider } from '../react/context.js'
-import { Dock } from '../react/Dock.js'
+import { Dock, roveFocus } from '../react/Dock.js'
 import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 import type { SwitchKeys } from './keys.js'
@@ -155,29 +155,23 @@ function Shell({ workspaces, current, chrome, theme, onSwitch, onCommand, onInse
 }
 
 function Switcher({ workspaces, current, onChoose }: { readonly workspaces: readonly ShellWorkspace[]; readonly current: string; readonly onChoose: (id: string) => void }) {
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
-    if (index < 0) return
-    const target =
-      event.key === 'ArrowRight' ? buttons[Math.min(index + 1, buttons.length - 1)]
-      : event.key === 'ArrowLeft' ? buttons[Math.max(index - 1, 0)]
-      : event.key === 'Home' ? buttons[0]
-      : event.key === 'End' ? buttons.at(-1)
-      : undefined
-    if (!target) return
-    event.preventDefault()
-    buttons.forEach(b => (b.tabIndex = b === target ? 0 : -1))
-    target.focus()
-  }
+  // One Tab stop: the current workspace's, or the first while the current one is not listed.
+  const stop = workspaces.some(w => w.id === current) ? current : workspaces[0]?.id
+  const toolbar = useRef<HTMLDivElement>(null)
+  // Arrowing moves the stop by hand; once the host has moved, it is the current workspace's again.
+  useLayoutEffect(() => {
+    toolbar.current?.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.tabIndex = b.dataset.workspace === stop ? 0 : -1))
+  }, [stop, workspaces])
   return (
-    <div role="toolbar" aria-label="Workspaces" className="desk-shell-switcher" onKeyDown={onKeyDown}>
+    <div ref={toolbar} role="toolbar" aria-label="Workspaces" className="desk-shell-switcher" onKeyDown={event => roveFocus(event, { next: ['ArrowRight'], previous: ['ArrowLeft'] })}>
       {workspaces.map(w => (
         <button
           key={w.id}
           type="button"
           className="desk-shell-workspace"
-          tabIndex={w.id === current ? 0 : -1}
+          data-rove
+          data-workspace={w.id}
+          tabIndex={w.id === stop ? 0 : -1}
           aria-current={w.id === current ? 'true' : undefined}
           data-state={w.state}
           onClick={() => onChoose(w.id)}

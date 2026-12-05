@@ -930,6 +930,42 @@ rules above, so every transport keeps them alike:
 
 `createMemoryHost` is a whole host in one page, for tests.
 
+### The host's shell
+
+`@liberation-data/desk/shell` draws the chrome a host shares among its apps: one dock (the current app's,
+from its `DeskChrome`) and a switcher between workspaces. Only the host's own page loads it, with
+`css/shell.css` after desk.css; no app does. `HostShell` draws and moves nothing: it says what the person
+asked for, and the host does it and then passes the new `current`.
+
+```tsx
+import { HostShell } from '@liberation-data/desk/shell'
+import '@liberation-data/desk/css/shell.css'
+
+<HostShell
+  workspaces={[{ id: 'notes', title: 'Notes', primary: true, state: 'live' }, …]}  // switcher order
+  current="notes"
+  chrome={chromeByApp}            // each app's DeskChrome, as the router's `chrome` hands it over
+  theme={primaryTheme}
+  onSwitch={(id, how) => …}       // how: 'slide' (or 'zoom', from the overview to come)
+  onCommand={(appId, target, itemId) => …}
+  onInsets={insets => …}          // bound the apps' views inside these
+/>
+```
+
+- The switcher is one Tab stop, moved through with the arrow keys, Home and End; arriving on a workspace
+  says its title once through a polite live region.
+- The switching keys step around each OS's own: Ctrl+Option+←/→ on a Mac, Super+Alt+←/→ on Linux,
+  Ctrl+Alt+←/→ on Windows (`switchKeys(platform)`; pass `keys` for others, or null for none). A key goes
+  to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
+  `switchKeyAction(input, keys)`, which reads a page's key event and Electron's input alike and ignores
+  the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end.
+- The host moves the views itself, on the shell's curve: `slidePlan(reducedMotion)` is a 350 ms slide or,
+  under reduced motion, a 120 ms fade; `spring(duration, from, velocity)` arrives without overshooting and
+  can start mid-flight; `slideOffsets(progress, direction, width)` places both views in whole pixels with
+  no gap. Mid-slide they reach past the desktop area, so the host clips them to it, or they cover the
+  dock. `animate({ durationMs, step, clock: timerClock() })` steps them from a main process, and jumps to
+  the end if frames stop, as they do for a hidden window.
+
 ### Menus from the window in front
 
 As on a Mac, the menu bar follows what is in front. A window, or an app embedded in one, can add menus of

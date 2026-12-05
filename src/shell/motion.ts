@@ -41,7 +41,8 @@ export function spring(durationMs = SLIDE_MS, from = 0, velocity = 0): (elapsedM
   return elapsedMs => {
     if (elapsedMs >= durationMs) return 1
     const t = Math.max(0, elapsedMs) / 1000
-    return 1 + (d0 + c2 * t) * Math.exp(-omega * t)
+    // A hard fling would carry a critically damped spring past its target once: hold it at 1 instead.
+    return Math.min(1, 1 + (d0 + c2 * t) * Math.exp(-omega * t))
   }
 }
 
@@ -70,10 +71,14 @@ export interface SlideOffsets {
  * The desktops' offsets at `progress`. Moving to a workspace further along (`direction` 1) the one
  * being left goes out to the left and the next comes in from the right; back (`-1`), the other way.
  * Rounded to whole pixels, as a view's bounds are, and with no gap or overlap between the two.
+ *
+ * Mid-slide both views reach past the desktop area, so the host must clip them to it (the area
+ * `onInsets` gives): a view placed at these offsets with nothing clipping it covers the dock beside.
  */
 export function slideOffsets(progress: number, direction: 1 | -1, width: number): SlideOffsets {
-  const leaving = -direction * Math.round(progress * width)
-  return { leaving, arriving: leaving + direction * width }
+  const whole = Math.round(width)
+  const leaving = -direction * Math.round(progress * whole)
+  return { leaving, arriving: leaving + direction * whole }
 }
 
 /** What `animate` needs to schedule frames: rAF in a page, a timer in a main process. */

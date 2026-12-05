@@ -60,6 +60,11 @@ describe('the spring', () => {
     const flung = spring(SLIDE_MS, 0.5, 8)
     expect(flung(20)).toBeGreaterThan(fromHalf(20))
   })
+
+  it('never passes 1, however hard it is flung', () => {
+    const flung = spring(SLIDE_MS, 0.5, 40)
+    for (let t = 0; t <= SLIDE_MS; t += 5) expect(flung(t)).toBeLessThanOrEqual(1)
+  })
 })
 
 describe('the offsets', () => {
@@ -70,6 +75,18 @@ describe('the offsets', () => {
       const { leaving, arriving } = slideOffsets(p, 1, 1001)
       expect(arriving - leaving).toBe(1001)
       expect(Number.isInteger(leaving)).toBe(true)
+    }
+  })
+
+  it('leaves no gap and no overlap at any width and progress, in whole pixels', () => {
+    for (let width = 1; width <= 4000; width += 37.25) {
+      for (let p = 0; p <= 1; p += 0.0137) {
+        for (const direction of [1, -1] as const) {
+          const { leaving, arriving } = slideOffsets(p, direction, width)
+          expect(Number.isInteger(leaving) && Number.isInteger(arriving)).toBe(true)
+          expect(Math.abs(arriving - leaving)).toBe(Math.round(width))
+        }
+      }
     }
   })
 
