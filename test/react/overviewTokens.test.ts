@@ -68,6 +68,16 @@ describe('the overview tokens', () => {
     expect(value('--desk-overview-shadow')).toBe('rgb(000/0.6)')
   })
 
+  it('follow a theme that sets only the ground and accent, derived on the same root', () => {
+    root.dataset.theme = 'dark'
+    applyTheme({ mode: 'dark', look: 'mac', tokens: { '--desk-ground': '#102030', '--desk-accent': '#ff7a45' } })
+    // The theme's colours land on the root the fog is declared on, so its var()s resolve to them there.
+    expect(value('--desk-ground')).toBe('#102030')
+    expect(value('--desk-accent')).toBe('#ff7a45')
+    expect(value('--desk-overview-fog')).toBe('color-mix(inoklab,color-mix(inoklab,var(--desk-ground)82%,var(--desk-accent)18%)88%,#808080)')
+    expect(value('--desk-overview-fog-far')).toBe('color-mix(inoklab,var(--desk-overview-fog)90%,#000)')
+  })
+
   it("pass the host's theme check as plain colours, as the defaults and as a theme sets them", () => {
     const tokens = {
       '--desk-overview-fog': 'color-mix(in oklab, color-mix(in oklab, var(--desk-ground) 82%, var(--desk-accent) 18%) 88%, #808080)',
