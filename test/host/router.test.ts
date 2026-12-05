@@ -198,7 +198,8 @@ describe('the chrome', () => {
     app.setChrome({ menus: [{ id: 'm', label: 'App', items: [] }] })
     app.setChrome({ dock: [{ type: 'separator', id: 's' }] })
     await Promise.resolve()
-    expect(send).toHaveBeenCalledTimes(1)
+    // The hello on connecting, then the chrome once.
+    expect(send.mock.calls.map(([m]) => m.kind)).toEqual(['hello', 'chrome'])
     expect(host.chrome('app')).toEqual({ menus: [{ id: 'm', label: 'App', items: [] }], dock: [{ type: 'separator', id: 's' }], settings: [], about: null })
     app.close()
     expect(host.chrome('app')).toEqual({ menus: [], dock: [], settings: [], about: null })

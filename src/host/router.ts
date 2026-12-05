@@ -77,6 +77,7 @@ export interface BroadcastRouter {
   /**
    * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn. An update
    * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
+   * One that changes `primary` tells the app its new `role`, if it has said `hello`.
    */
   register(app: HostedApp): void
   /** Forgets an app: its chrome (`chrome` is called with null), its subscriptions, and what it published, except its last theme. */
@@ -256,6 +257,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     }
   }
 
+  /** Apps that have said hello, told their role again when it changes. */
+  const greeted = new Set<string>()
+  const tellRole = (app: HostedApp) => options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary) })
+
   /** Cancels what an app held over its rate. */
   const dropHeld = (appId: string) => {
     for (const bucket of buckets.get(appId)?.values() ?? []) bucket.held?.cancel(), delete bucket.held
@@ -265,7 +270,9 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     register(app) {
       if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
       dropHeld(app.id)
+      const was = apps.get(app.id)
       apps.set(app.id, app)
+      if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
       if (app.primary) lastPrimary = app.id
       else if (lastPrimary === app.id) lastPrimary = null
       // A primary registered again after it went: what it kept still carries its role.
@@ -274,6 +281,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     },
 
     unregister(appId) {
+      greeted.delete(appId)
       if (apps.delete(appId)) options.chrome?.(appId, null, [])
       // What it had held goes with it, unsent.
       dropHeld(appId)
@@ -308,6 +316,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         }
         case 'unsubscribe':
           subscriptions.get(appId)?.delete(`${message.publisher}\u0000${message.topic}`)
+          return null
+        case 'hello':
+          greeted.add(appId)
+          tellRole(app)
           return null
       }
     },

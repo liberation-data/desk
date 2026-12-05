@@ -381,8 +381,10 @@ useWindowMenus(menus: Menu[])  // inside a window: its menus join the bar while 
 // about: { name, version?, links, note? (text only), facts: { title?, facts: { name, value, link?, copy?: false }[] }[] | null } from the app declaration; facts null while read, [] for nothing to report. Hosted implies themeFromHost; the primary declares themeFromHost: false to keep its Appearance and its own theme.
 interface DeskHostBridge { version: 1; send(m: AppToHost): void; onMessage(l: (m: HostToApp) => void): () => void }
 connectHost(bridge): HostClient  // core, for a page without React; DeskProvider calls it
-useHost(): HostClient | null   // publish(topic, payload); subscribe(publisher: appId | 'primary', topic, handler); onCommand; setChrome
-useHosted(): boolean; useHostBroadcast(publisher, topic, handler); usePublishTheme(theme: DeskTheme | null)  // the primary publishes its look
+useHost(): HostClient | null   // publish(topic, payload); subscribe(publisher: appId | 'primary', topic, handler); onCommand; setChrome; primary(): boolean | null; onRole(l: (primary) => void)
+// connectHost sends { kind: 'hello' }; the host answers { kind: 'role', primary: boolean }, again on any change (createBroadcastRouter does; a host without it must). No answer: nothing published by default.
+// The primary publishes appliedTheme(root?) (scheme, look, --desk-* tokens as worn; url() tokens and fonts left out) by default, again on change; <DeskShell|DeskProvider publishTheme={false}> turns it off
+useHosted(): boolean; useHostBroadcast(publisher, topic, handler); usePublishTheme(theme: DeskTheme | null)  // publishes this theme instead of appliedTheme while mounted
 interface DeskTheme { mode: 'light'|'dark'; look: Look; tokens: Record<`--${string}`, string>; fonts?: { family; src; weight?; style? }[]; wallpaper?: string }
 <DeskShell onTheme={theme => …}>  // keep some looks of your own; mode and look always apply. Default: applyTheme(theme)
 hostDockModel(entries, state): { model: HostDockEntry[]; run: Map<id, DockItem> }  // the dock as data, as HostedDock sends it

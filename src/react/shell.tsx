@@ -33,6 +33,8 @@ export interface DeskShellProps {
   readonly host?: DeskHostBridge | null
   /** How a hosted app wears the theme it is sent. See `DeskProviderProps.onTheme`. */
   readonly onTheme?: (theme: DeskTheme) => void
+  /** Hosted, whether the primary publishes the theme it wears. See `DeskProviderProps.publishTheme`. */
+  readonly publishTheme?: boolean
   /**
    * Where every choice Desk remembers is kept: scheme, look, sounds. This browser's localStorage when left
    * out. Desk copies the store's values to localStorage too, for the head script's first paint.
@@ -45,7 +47,7 @@ export interface DeskShellProps {
 const givenStores: PreferenceStore[] = []
 
 /** Everything an app needs around it, in one component: the desk, its bus, and toasts. */
-export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', services = [], app, host, onTheme, preferences, children }: DeskShellProps) {
+export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', services = [], app, host, onTheme, publishTheme, preferences, children }: DeskShellProps) {
   const [made] = useState(() => desk ?? createDesk(options))
   useLayoutEffect(() => {
     if (!preferences) return
@@ -58,6 +60,6 @@ export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', se
     }
   }, [preferences])
   const inner = toasts ? <ToastProvider>{children}</ToastProvider> : children
-  const given = { ...(app ? { app } : {}), ...(host === undefined ? {} : { host }), ...(onTheme === undefined ? {} : { onTheme }) }
+  const given = { ...(app ? { app } : {}), ...(host === undefined ? {} : { host }), ...(onTheme === undefined ? {} : { onTheme }), ...(publishTheme === undefined ? {} : { publishTheme }) }
   return <DeskProvider desk={made} look={look} services={services} {...given}>{bus ? <BusProvider bus={bus}>{inner}</BusProvider> : inner}</DeskProvider>
 }

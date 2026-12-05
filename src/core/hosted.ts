@@ -171,12 +171,16 @@ export type AppToHost =
   | { readonly desk: 1; readonly kind: 'publish'; readonly topic: string; readonly payload: unknown }
   | { readonly desk: 1; readonly kind: 'subscribe'; readonly publisher: Publisher; readonly topic: string }
   | { readonly desk: 1; readonly kind: 'unsubscribe'; readonly publisher: Publisher; readonly topic: string }
+  /** Sent on connecting: the host answers with the app's `role`. */
+  | { readonly desk: 1; readonly kind: 'hello' }
 
 /** What a host sends an app: a choice from the chrome it draws, or another app's broadcast, stamped. */
 export type HostToApp =
   /** A menu item or dock item chosen by its id, or Settings opened at a section's id (`''` for the first). */
   | { readonly desk: 1; readonly kind: 'command'; readonly target: CommandTarget; readonly id: string }
   | { readonly desk: 1; readonly kind: 'broadcast'; readonly from: BroadcastSender; readonly topic: string; readonly payload: unknown }
+  /** Whether the app is the primary, whose theme the others wear: the answer to `hello`, and again when it changes. */
+  | { readonly desk: 1; readonly kind: 'role'; readonly primary: boolean }
 
 /**
  * The app's end of the connection to its host. The host provides it — an Electron preload through
@@ -219,6 +223,8 @@ export function isAppToHost(value: unknown): value is AppToHost {
     case 'subscribe':
     case 'unsubscribe':
       return isString(value.publisher) && isString(value.topic) && value.topic.length > 0
+    case 'hello':
+      return true
     default:
       return false
   }
@@ -232,6 +238,8 @@ export function isHostToApp(value: unknown): value is HostToApp {
       return (value.target === 'menu' || value.target === 'dock' || value.target === 'settings') && isString(value.id)
     case 'broadcast':
       return isRecord(value.from) && isString(value.from.id) && isString(value.topic)
+    case 'role':
+      return typeof value.primary === 'boolean'
     default:
       return false
   }
@@ -258,6 +266,10 @@ export interface HostClient {
    * one straight away, so an app that starts late still hears the current theme.
    */
   subscribe<T = unknown>(publisher: Publisher, topic: string, handler: (broadcast: Broadcast<T>) => void): () => void
+  /** Whether the host says this app is the primary; null until it has said. */
+  primary(): boolean | null
+  /** Calls the listener when the host says whether this app is the primary, now and on any change. */
+  onRole(listener: (primary: boolean) => void): () => void
   /** Stops listening, and takes the chrome away. */
   close(): void
 }
@@ -274,9 +286,17 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   /** Per subscription, the broadcasts last heard on each topic it covers, for a second handler that joins later. */
   const subscriptions = new Map<string, { publisher: Publisher; topic: string; handlers: Set<Handler>; last: Map<string, Broadcast> }>()
   const keyOf = (publisher: string, topic: string) => `${publisher}\u0000${topic}`
+  let primary: boolean | null = null
+  const roles = new Set<(primary: boolean) => void>()
 
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return
+    if (message.kind === 'role') {
+      if (primary === message.primary) return
+      primary = message.primary
+      for (const listener of [...roles]) if (roles.has(listener)) listener(message.primary)
+      return
+    }
     if (message.kind === 'command') {
       const listeners = commands[message.target]
       // Copied, and each still checked: a listener may take another away while this one runs.
@@ -292,6 +312,9 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       for (const handler of [...handlers]) if (handlers.has(handler)) (handler as (b: Broadcast) => void)(broadcast)
     }
   })
+
+  // Listening first, so a host that answers at once is heard.
+  bridge.send({ desk: DESK_PROTOCOL, kind: 'hello' })
 
   return {
     bridge,
@@ -337,8 +360,18 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
         }
       }
     },
+    primary: () => primary,
+    onRole(listener) {
+      roles.add(listener)
+      if (primary !== null) listener(primary)
+      return () => {
+        roles.delete(listener)
+      }
+    },
     close() {
       if (closed) return
+      roles.clear()
+      primary = null
       bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
       // So the host stops sending what nobody here hears.
       for (const { publisher, topic } of subscriptions.values()) bridge.send({ desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher, topic })

@@ -1,4 +1,4 @@
-import { isImageRef } from '../core/theme.js'
+import { isImageRef, isPlainValue, MAX_THEME_TOKENS } from '../core/theme.js'
 import type { DeskTheme, ThemeFont } from '../core/theme.js'
 import type { Look } from '../core/look.js'
 
@@ -16,31 +16,9 @@ export type ThemeCheck = { readonly ok: true; readonly theme: DeskTheme } | { re
 
 const LOOKS: readonly string[] = ['mac', 'gnome', 'windows']
 
-/** The CSS functions a token may use: colours, maths, gradients and other custom properties. Nothing that loads. */
-const FUNCTIONS = new Set([
-  'rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'color-mix', 'light-dark',
-  'var', 'calc', 'min', 'max', 'clamp',
-  'linear-gradient', 'radial-gradient', 'conic-gradient', 'repeating-linear-gradient', 'repeating-radial-gradient',
-])
+export { isPlainValue }
 
-const MAX_VALUE = 300
-const MAX_TOKENS = 400
 const MAX_FONTS = 16
-
-/**
- * Whether a custom property's value is plain: a colour, a length, a number, a font list or a gradient.
- * Only letters, digits, spaces and `#.,%/'"+-()*` may appear, every function is one of `FUNCTIONS`, and
- * nothing may escape, end the declaration or open a block. So `url(…)`, `image-set(…)`, `\75rl(` and
- * `red; background: …` are all refused.
- */
-export function isPlainValue(value: string): boolean {
-  if (value.length > MAX_VALUE) return false
-  if (!/^[\w\s#.,%/'"+*()-]*$/.test(value)) return false
-  for (const match of value.matchAll(/([\w-]*)\s*\(/g)) {
-    if (!FUNCTIONS.has((match[1] ?? '').toLowerCase())) return false
-  }
-  return true
-}
 
 /**
  * Whether `url` is on `origin`: the same scheme and host. Compared by hand rather than by `URL.origin`,
@@ -84,7 +62,7 @@ export function checkTheme(value: unknown, origin: string): ThemeCheck {
   if (typeof theme.look !== 'string' || !LOOKS.includes(theme.look)) return fail('look must be mac, gnome or windows')
   if (typeof theme.tokens !== 'object' || theme.tokens === null) return fail('tokens must be an object')
   const entries = Object.entries(theme.tokens as Record<string, unknown>)
-  if (entries.length > MAX_TOKENS) return fail('too many tokens')
+  if (entries.length > MAX_THEME_TOKENS) return fail('too many tokens')
   const tokens: Record<string, string> = {}
   for (const [name, token] of entries) {
     if (!/^--[\w-]+$/.test(name)) return fail(`${name} is not a custom property`)
