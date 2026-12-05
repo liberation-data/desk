@@ -365,10 +365,10 @@ Pins: the app stores kept items and passes them back as entries. A drop on the d
 
 ```tsx
 <MenuBar menus={Menu[]} status?={Menu[]} leading?={ReactNode} trailing?={ReactNode} shortcuts?={true} host?={MenuHost} />
+// Narrow screen: trailing shrinks to an ellipsis on one line; menus and status menus keep their width; under 480px less padding, no gap.
 // host: a native menu bar (Electron, Tauri). The bar draws nothing and publishes menus + status as data:
 interface MenuHost { publish(menus: HostMenu[]): void; onSelect(listener: (id: string) => void): () => void; ownsShortcut?(s: string): boolean }
 interface HostMenu { id; label; primary?; status?; items: { type: 'item'|'separator'|'header'; id?; label?; detail?; shortcut?; showOnly?; enabled?; checked? }[] }
-// Narrow screen: trailing shrinks to an ellipsis on one line; menus and status menus keep their width; under 480px less padding.
 // leading/trailing do not cross; a status menu crosses with its label, not its title. Default: host owns `mod` shortcuts.
 // An action's shortcut crosses showOnly: the host shows it, the app binds it, as with the drawn bar. shortcuts={false} stops the page binding, not the host.
 // Republished on render and focus move only; a choice is re-checked before it runs.

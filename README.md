@@ -843,7 +843,8 @@ the bar, arrow keys move between menus and items (skipping separators and disabl
 to an item, Enter chooses, Escape closes.
 
 Short of room, as on a phone, `trailing` gives way first: it shrinks to an ellipsis on one line, and the menus
-and status menus keep their width. Under 480px the bar and its titles also take less padding.
+and status menus keep their width. Under 480px the bar also takes less padding and no gap, and its titles less
+padding.
 
 In a native shell, give the bar a `host` and its menus go in the system's menu bar instead. The bar draws
 nothing: it publishes its menus and status menus to the host as plain data (`HostMenu[]`, each item under an
