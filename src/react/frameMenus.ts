@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { addCommandHandler } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId } from '../core/desk.js'
+import { warnOnce } from '../core/location.js'
+import { parseShortcut } from '../core/shortcuts.js'
 import type { Desk } from '../core/desk.js'
 import type { HostMenuItem } from '../core/hosted.js'
 import { checkChrome } from '../host/checkChrome.js'
@@ -30,11 +32,26 @@ export interface FrameItem {
   readonly enabled: boolean
 }
 
-const converted = (row: HostMenuItem, command: CommandId): MenuItem[] => {
+/**
+ * Whether an embedded app may bind this shortcut: only with ⌘/Ctrl or ⌥ held, or a function key. A bare
+ * letter, Enter, Escape or an arrow belongs to whatever has focus, and a page in a frame must not take it
+ * from the rest of the desk. Read as `matchesShortcut` reads it, so a modifier it ignores (`meta+k`) does not count.
+ */
+const framesMayBind = (shortcut: string) => {
+  const s = parseShortcut(shortcut)
+  return s.mod || s.ctrl || s.alt || /^f([1-9]|1\d|2[0-4])$/.test(s.key)
+}
+
+const converted = (row: HostMenuItem, command: CommandId, menu: string): MenuItem[] => {
   if (row.type === 'separator') return [{ type: 'separator' }]
   if (row.label === undefined) return []
   if (row.type === 'header') return [{ type: 'header', label: row.label }]
-  return [{ type: 'command', label: row.label, command, ...(row.shortcut === undefined ? {} : { shortcut: row.shortcut }), ...(row.checked === undefined ? {} : { checked: row.checked }) }]
+  let { shortcut } = row
+  if (shortcut !== undefined && !framesMayBind(shortcut)) {
+    warnOnce(`desk: "${row.label}" in the ${menu} menu asks for ${shortcut}, which has no modifier. An embedded app's shortcut needs one, so it keeps its label without the key.`)
+    shortcut = undefined
+  }
+  return [{ type: 'command', label: row.label, command, ...(shortcut === undefined ? {} : { shortcut }), ...(row.checked === undefined ? {} : { checked: row.checked }) }]
 }
 
 /**
@@ -53,7 +70,7 @@ export function frameMenus(raw: unknown, prefix: string): { readonly menus: Menu
     items: menu.items.flatMap((row, r) => {
       if (row.type === 'item' && row.id === undefined) return []
       const command = `${prefix}:${m}:${r}`
-      const made = converted(row, command)
+      const made = converted(row, command, menu.label)
       if (row.type === 'item' && made.length) items.push({ command, id: row.id as string, enabled: row.enabled !== false })
       return made
     }),

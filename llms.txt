@@ -510,7 +510,7 @@ APP_BRIDGE_SCRIPT                    // the same script, to include some other w
 ```
 
 Inside the page: `desk.on(topic, message => …)`, `desk.onDrop(message => …)`, `desk.publish(topic, payload)`,
-`desk.open(window)`, `desk.theme`, `desk.onTheme(fn)`, `desk.setMenus(HostMenu[])` and `desk.onCommand(id => …)` (with `menus`: they join the bar while the frame's window is in front; checked with checkChrome, at most 4 menus; ids namespaced per frame; a choice goes back to that frame only), and `desk.window` once connected. Messages carry `desk: 1`. The host ignores anything not
+`desk.open(window)`, `desk.theme`, `desk.onTheme(fn)`, `desk.setMenus(HostMenu[])` and `desk.onCommand(id => …)` (with `menus`: they join the bar while the frame's window is in front; checked with checkChrome, at most 4 menus; ids namespaced per frame; a shortcut needs mod/ctrl/alt or is F1–F24, else the item loses its key (warned once); a choice goes back to that frame only), and `desk.window` once connected. Messages carry `desk: 1`. The host ignores anything not
 from its own frame, drops publishes outside `says` and opens outside `opens`, never echoes an app its own
 events, and sets the frame's `pointer-events: none` while a drag is in the air so drops reach it.
 

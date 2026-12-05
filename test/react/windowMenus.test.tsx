@@ -164,6 +164,8 @@ describe('menus from an embedded app', () => {
     // Its shortcut works while the window is in front, and its disabled item stays disabled.
     press('k')
     expect(sent).toHaveBeenCalledTimes(2)
+    choose('Show on map')
+    expect(sent).toHaveBeenCalledTimes(2)
     act(() => desk.open('notes'))
     expect(titles()).toEqual(['Garage', 'Window', 'Help'])
     press('k')
@@ -218,6 +220,28 @@ describe('a hostile frame', () => {
     sendMenus(frames()[0] as HTMLIFrameElement, [{ id: 'card', label: 'Card', items: shortcuts.map((shortcut, n) => ({ type: 'item', id: `i${n}`, label: `Item ${n}`, shortcut })) }])
     // The app's mod+e (ctrl+e off a Mac) and Desk's mod+comma stay theirs, however they are written.
     expect(published.at(-1)?.find(m => m.label === 'Card')?.items.map(i => i.shortcut)).toEqual([undefined, undefined, undefined, undefined, 'mod+k'])
+  })
+
+  it('binds only shortcuts with a modifier or a function key, and says so once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const published: (readonly HostMenu[])[] = []
+    const { desk } = mount({ host: { publish: m => published.push(m), onSelect: () => () => {} } })
+    act(() => desk.open('card'))
+    const [card] = frames() as [HTMLIFrameElement]
+    // meta+ is not a modifier Desk reads: bound, it would be a bare k.
+    const shortcuts = ['k', 'enter', 'escape', 'arrowdown', 'shift+k', 'meta+k', 'mod+k', 'ctrl+shift+k', 'alt+k', 'f5', 'f24', 'f25']
+    const menus = [{ id: 'keys', label: 'Keys', items: shortcuts.map((shortcut, n) => ({ type: 'item', id: `k${n}`, label: `Key ${n}`, shortcut })) }]
+    sendMenus(card, menus)
+    const items = published.at(-1)?.find(m => m.label === 'Keys')?.items
+    expect(items?.map(i => i.label)).toEqual(shortcuts.map((_, n) => `Key ${n}`))
+    expect(items?.map(i => i.shortcut)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, 'mod+k', 'ctrl+shift+k', 'alt+k', 'f5', 'f24', undefined])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"Key 0" in the Keys menu asks for k'))
+    sendMenus(card, menus)
+    expect(warn.mock.calls.filter(([m]) => String(m).includes('"Key 0" in the Keys menu')).length).toBe(1)
+    // A bare key in the frame's menu does nothing.
+    const sent = listen(card)
+    fireEvent.keyDown(document.body, { key: 'k' })
+    expect(sent).not.toHaveBeenCalled()
   })
 
   it('gets back the id of the item chosen, whatever its ids hold', () => {
@@ -291,5 +315,10 @@ describe('joining the menus', () => {
     expect(typeof items).toBe('function')
     expect((items as () => MenuItem[])().map(i => ('shortcut' in i ? i.shortcut : undefined))).toEqual([undefined, 'mod+o'])
     expect(joinFrontMenus(own, [])).toBe(own)
+  })
+
+  it("leaves a window's own bare keys alone: only an embedded app's need a modifier", () => {
+    const joined = joinFrontMenus([], [{ id: 'w/x', label: 'X', items: [menuCommand('Next', 'next', { shortcut: 'j' })] }])
+    expect((joined[0]?.items as MenuItem[]).map(i => ('shortcut' in i ? i.shortcut : undefined))).toEqual(['j'])
   })
 })

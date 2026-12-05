@@ -77,7 +77,8 @@ export interface AppFrameProps {
   readonly opens?: readonly string[]
   /**
    * The app may add menus to the bar, which join it while this frame's window is in front. Its items
-   * go back to it alone when chosen, and never take a shortcut the page uses. Default: false.
+   * go back to it alone when chosen, and never take a shortcut the page uses, nor one without a modifier
+   * (only `mod`, `ctrl`, `alt` or F1–F24 bind). Default: false.
    */
   readonly menus?: boolean
   /**

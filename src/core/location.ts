@@ -40,7 +40,7 @@ const decodeRoute = (route: string) => {
 
 const warned = new Set<string>()
 /** Said once per message: a warning on every parse would be noise, not help. */
-const warnOnce = (message: string) => {
+export const warnOnce = (message: string) => {
   if (warned.has(message)) return
   warned.add(message)
   console.warn(message)

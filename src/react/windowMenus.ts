@@ -3,6 +3,7 @@ import { focusedId } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { WindowId } from '../core/types.js'
 import { parseShortcut, isApplePlatform } from '../core/shortcuts.js'
+import { warnOnce } from '../core/location.js'
 import { DESK_SHORTCUTS } from './app.js'
 import { useOptionalDesk, useWindowId } from './context.js'
 import type { Menu, MenuItem } from './MenuBar.js'
@@ -81,8 +82,6 @@ const shortcutsOf = (menus: readonly Menu[]) =>
     ...menus.flatMap(m => (typeof m.items === 'function' ? m.items() : m.items)).flatMap(i => ('shortcut' in i && i.shortcut ? [i.shortcut] : [])),
   ].map(keysOf))
 
-const warned = new Set<string>()
-
 /**
  * The app's menus with the front window's joined in, before the ones with ids `window` and `help` (or at
  * the end). A front item asking for a shortcut the app's menus or Desk use loses it. Function items stay so.
@@ -93,9 +92,7 @@ export function joinFrontMenus(own: readonly Menu[], front: readonly Menu[]): re
     const taken = shortcutsOf(own)
     return items.map(item => {
       if (!('shortcut' in item) || !item.shortcut || !taken.has(keysOf(item.shortcut))) return item
-      const message = `desk: "${item.label}" in the ${menu.label} menu asks for ${item.shortcut}, which the app uses. The app's keeps it.`
-      if (!warned.has(message)) console.warn(message)
-      warned.add(message)
+      warnOnce(`desk: "${item.label}" in the ${menu.label} menu asks for ${item.shortcut}, which the app uses. The app's keeps it.`)
       const { shortcut: _taken, ...rest } = item
       return rest as MenuItem
     })

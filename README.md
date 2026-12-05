@@ -935,7 +935,10 @@ whether Desk draws the bar or a host does:
   a host checks any app's chrome (`checkChrome`): a bad menu or item is dropped and the rest kept, and a
   frame adds four menus at most. Each item becomes a command named for its frame, enabled only while the
   frame's window is in front, so its shortcut works through the bar like any other, its ids never meet
-  the page's or another frame's, and a choice goes back to that frame alone.
+  the page's or another frame's, and a choice goes back to that frame alone. An embedded app's shortcut
+  must hold ⌘/Ctrl (`mod` or `ctrl`) or ⌥ (`alt`), or be a function key (F1–F24): a bare letter, Enter,
+  Escape or an arrow belongs to whatever has focus, so such an item keeps its label and loses the key, said
+  once on the console. A window's own menus, from the app's code, are not held to this.
 - Nothing added this way takes a shortcut from the app. An item that asks for a key the app's own menus
   or Desk (⌘, for Settings) already use keeps its label and loses the key, and the clash is said once on
   the console. A host's menu bar gets the joined menus through `hostMenuModel`, with the usual shortcut
