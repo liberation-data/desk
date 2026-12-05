@@ -156,7 +156,7 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
       if (towardOther !== false && Math.sign(p) !== towardOther) other = null
       if (g.phase === 'move') return draw()
       tracking = false
-      if (g.phase === 'cancel') return settle(0, 0, null)
+      if (g.phase === 'cancel') return settle(0, 0, other)
       const v = (g.velocity ?? 0) / Math.max(1, width)
       const goal = swipeDecision(p, v, anchor > 0, anchor < count - 1)
       settle(goal, v, goal === 0 ? other : other !== null && Math.sign(other - anchor) === goal ? other : null)
@@ -164,12 +164,14 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
 
     slideTo(index) {
       if (tracking) return
+      const moving = running !== null
       catchIt()
-      if (index === anchor && p === 0) return
+      // Back to where it started, from wherever a caught slide had got to; with nothing moving, nothing
+      // to do, and the next swipe or key starts from whatever is current then.
+      if (index === anchor) return void (moving || p !== 0 ? settle(0, 0, other) : (anchor = -1))
       // Toward the workspace asked for: from wherever a caught slide had got to, if it was going that way.
-      const way = Math.sign(index - anchor) || -Math.sign(p)
+      const way = Math.sign(index - anchor)
       if (Math.sign(p) !== way) p = 0
-      if (index === anchor) return settle(0, 0, null)
       settle(way, 0, index)
     },
 

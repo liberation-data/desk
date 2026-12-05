@@ -36,7 +36,7 @@ function setup({ current = 1, count = 3, reduced = false } = {}) {
     frame: f => frames.push(f),
     arrive: i => arrived.push((at = i)),
   })
-  return { c, m, frames, arrived, last: () => frames.at(-1)! }
+  return { c, m, frames, arrived, last: () => frames.at(-1)!, switchTo: (i: number) => (at = i) }
 }
 
 describe('swipeProgress', () => {
@@ -155,6 +155,49 @@ describe('the controller', () => {
     c.gesture(g('end', 100, 0))
     await m.run(SLIDE_MS + 50)
     expect(arrived).toEqual([2])
+  })
+
+  it('springs a caught slide to a further workspace back with that workspace still beside it, on a cancel', async () => {
+    const { c, m, arrived, frames } = setup({ current: 0 })
+    c.slideTo(2)
+    await m.run(100)
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 50))
+    const settling = frames.length
+    c.gesture(g('cancel', 50))
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([])
+    expect(frames.slice(settling).every(f => f.to === 2 || f.progress === 0)).toBe(true)
+  })
+
+  it('springs back from where it is when a key asks for the workspace it started from', async () => {
+    const { c, m, arrived, frames, last } = setup()
+    c.slideTo(2)
+    await m.run(100)
+    const caught = last().progress
+    expect(caught).toBeGreaterThan(0)
+    c.slideTo(1)
+    expect(c.busy()).toBe(true)
+    await m.run(16)
+    // No jump home: the next frame is still on the way back.
+    expect(last().progress).toBeGreaterThan(0)
+    expect(last().progress).toBeLessThan(caught)
+    await m.run(SLIDE_MS + 50)
+    expect(arrived).toEqual([])
+    expect(last().progress).toBe(0)
+    expect(frames.at(-1)).toMatchObject({ from: 1 })
+  })
+
+  it('asked for the workspace on screen with nothing moving, does nothing, and the next swipe starts from the current one', () => {
+    const { c, frames, last, switchTo } = setup()
+    c.slideTo(1)
+    expect(frames).toEqual([])
+    expect(c.busy()).toBe(false)
+    // The host switched some other way meanwhile, by a click.
+    switchTo(0)
+    c.gesture(g('begin', 0))
+    c.gesture(g('move', 300))
+    expect(last()).toMatchObject({ from: 0, to: 1 })
   })
 
   it('fades in place on a commit under reduced motion, still following the fingers before it', async () => {
