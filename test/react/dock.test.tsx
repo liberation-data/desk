@@ -274,8 +274,8 @@ describe('the running dot', () => {
     expect(rule('.desk-dock[data-side="right"] .desk-dock-item[data-running]::after {')).toMatch(/right: -6px;/)
   })
 
-  // GNOME's tiles are transparent, so its dot stands by the glyph: 46% of the item (a stack's 72%), centred, so 27%
-  // (14%) in; 4px off it, and 4px wide.
+  // GNOME's tiles are transparent, so its dot stands by the glyph: 46% of the item (a stack's 2×2 preview 72%),
+  // centred, so 27% (14%) in; 4px off it, and 4px wide.
   it('sits 4px off the glyph in the GNOME look, where no tile shows', () => {
     const css = readFileSync('src/css/looks.css', 'utf8')
     const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
