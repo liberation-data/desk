@@ -96,6 +96,7 @@ function Host() {
   )
   const area = useRef<HTMLDivElement>(null)
   useEffect(() => (area.current ? watchSwipes(area.current, g => swipes.gesture(g)) : undefined), [swipes])
+  useEffect(() => () => swipes.stop(), [swipes])
   const [request, setRequest] = useState<OverviewRequest | null>(null)
   const [covered, setCovered] = useState(Boolean(heldPose))
   // The garage and the mail were captured when last left; the current one is captured when asked.

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk, watchSwipes } from '../../src/core/index.js'
 import type { AppGesture } from '../../src/core/index.js'
@@ -173,6 +174,38 @@ describe('a hosted desktop', () => {
     wheel(view.container.querySelector('.desk-stage')!, { deltaX: 30 })
     view.unmount()
     expect(heard.map(g => g.phase)).toEqual(['begin', 'move', 'cancel'])
+  })
+
+  it('watches once under StrictMode, and puts back a swipe once whichever goes first, the desktop or the connection', async () => {
+    const heard: AppGesture[] = []
+    const host = createMemoryHost({ gesture: (_, g) => heard.push(g) })
+    const bridge = host.connect({ id: 'notes', origin: 'http://127.0.0.1:1' })
+    const tree = (desktop: boolean, themeFromHost: boolean) => (
+      <StrictMode>
+        <DeskProvider desk={createDesk()} host={bridge} app={{ name: 'Notes', themeFromHost }}>
+          {desktop && <Desktop renderWindow={() => <p>inside</p>} title={() => 'Notes'} />}
+        </DeskProvider>
+      </StrictMode>
+    )
+    const view = render(tree(true, true))
+    await flush()
+    const stage = () => view.container.querySelector('.desk-stage')!
+    wheel(stage(), { deltaX: 30 })
+    expect(heard.map(g => g.phase)).toEqual(['begin', 'move'])
+    // The desktop goes, the connection stays.
+    view.rerender(tree(false, true))
+    expect(heard.map(g => g.phase)).toEqual(['begin', 'move', 'cancel'])
+    view.rerender(tree(true, true))
+    await flush()
+    heard.length = 0
+    wheel(stage(), { deltaX: 30 })
+    // The connection goes and another comes, the desktop stays: the next swipe goes on the new one.
+    view.rerender(tree(true, false))
+    await flush()
+    expect(heard.map(g => g.phase)).toEqual(['begin', 'move', 'cancel'])
+    heard.length = 0
+    wheel(stage(), { deltaX: 30 })
+    expect(heard.map(g => g.phase)).toEqual(['begin', 'move'])
   })
 
   it('keeps a swipe inside a window', async () => {

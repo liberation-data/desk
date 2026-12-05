@@ -80,6 +80,11 @@ export interface SwipeController {
   slideTo(index: number): void
   /** Whether a swipe is under the fingers or a slide is settling. */
   busy(): boolean
+  /**
+   * Stops a swipe or slide where it is, with no more frames and no `arrive`: for a host closing, or
+   * putting its views back itself. The rest of the swipe is ignored; the next starts from `current`.
+   */
+  stop(): void
 }
 
 /** Follows swipes and settles them; see the file's note. */
@@ -133,9 +138,14 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
   const land = (goal: number) => {
     running = null
     const index = other ?? anchor + goal
-    if (goal !== 0) options.arrive(index)
     // Home exactly, from however near it was let go.
-    else (p = 0), draw()
+    if (goal === 0) (p = 0), draw()
+    // At rest before the host hears, so a slide it starts from `arrive` starts afresh.
+    rest()
+    if (goal !== 0) options.arrive(index)
+  }
+
+  const rest = () => {
     anchor = -1
     p = 0
     other = null
@@ -180,5 +190,12 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
     },
 
     busy: () => tracking || running !== null,
+
+    stop() {
+      running?.stop()
+      running = null
+      tracking = false
+      rest()
+    },
   }
 }

@@ -1031,7 +1031,7 @@ gestures from the app in front only (`createBroadcastRouter({ gesture, front })`
 the rate (30 at once then 120 a second, `limits.topics.gesture`) but never a begin, end or cancel, and cancels
 a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:
 it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
-slide still settling, a key's included (`slideTo`).
+slide still settling, a key's included (`slideTo`). A host closing calls `stop()`: no more frames, and no `arrive`.
 
 - **Known limit, macOS:** the trackpad's momentum after the fingers lift arrives as more wheel events, and a
   page is given nothing to tell them apart from the swipe itself, so they count as part of it and the swipe

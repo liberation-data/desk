@@ -263,6 +263,57 @@ describe('the controller', () => {
     c.gesture(g('end', 300, 0))
     expect(frames).toEqual([])
   })
+
+  it('is at rest as it tells the host of a landing, so a key from that tells starts afresh', async () => {
+    const m = manualClock()
+    const frames: SlideFrame[] = []
+    const arrived: number[] = []
+    let at = 0
+    const c = createSwipeController({
+      count: () => 3,
+      current: () => at,
+      width: () => 1000,
+      clock: m.clock,
+      frame: f => frames.push(f),
+      // A host that goes on at once to a workspace asked for while the slide was settling.
+      arrive: i => (arrived.push((at = i)), i === 1 && c.slideTo(2)),
+    })
+    c.slideTo(1)
+    await m.run(SLIDE_MS + 50)
+    expect(c.busy()).toBe(true)
+    await m.run(32)
+    expect(frames.at(-1)).toMatchObject({ from: 1, to: 2 })
+    await m.run(SLIDE_MS)
+    expect(arrived).toEqual([1, 2])
+    expect(c.busy()).toBe(false)
+  })
+
+  it('stops for good on stop, mid-swipe, mid-settle or mid-fade: no more frames, no landing, and the next swipe starts afresh', async () => {
+    for (const reduced of [false, true]) {
+      const { c, m, frames, arrived, last } = setup({ reduced })
+      c.gesture(g('begin', 0))
+      c.gesture(g('move', 600))
+      c.stop()
+      expect(c.busy()).toBe(false)
+      c.gesture(g('move', 700))
+      c.gesture(g('end', 700, 0))
+      c.gesture(g('begin', 0))
+      c.gesture(g('move', 600))
+      c.gesture(g('end', 600, 0))
+      await m.run(16)
+      c.stop()
+      c.slideTo(0)
+      c.stop()
+      const drawn = frames.length
+      await m.run(SLIDE_MS + 400)
+      expect(frames).toHaveLength(drawn)
+      expect(arrived).toEqual([])
+      expect(c.busy()).toBe(false)
+      c.gesture(g('begin', 0))
+      c.gesture(g('move', 250))
+      expect(last()).toMatchObject({ from: 1, to: 2, progress: 0.25 })
+    }
+  })
 })
 
 describe('the controller, driven at random', () => {

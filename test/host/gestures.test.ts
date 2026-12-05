@@ -143,6 +143,22 @@ describe('routing gestures', () => {
     expect(phases()).toEqual(['begin:0', 'move:30', 'cancel:30'])
   })
 
+  it('sends no held move after its app goes or reloads, even once it is back', () => {
+    for (const go of ['unregister', 'hello'] as const) {
+      const { router, clock, phases } = setup('notes', { burst: 2, perSecond: 10 })
+      router.receive('notes', swipe('begin', 0))
+      router.receive('notes', swipe('move', 10))
+      router.receive('notes', swipe('move', 20))
+      if (go === 'unregister') router.unregister('notes'), router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+      else router.receive('notes', { desk: DESK_PROTOCOL, kind: 'hello' })
+      clock.advance(1000)
+      expect(phases()).toEqual(['begin:0', 'move:10', 'cancel:10'])
+      router.receive('notes', swipe('begin', 0))
+      router.receive('notes', swipe('move', 5))
+      expect(phases().slice(3)).toEqual(['begin:0', 'move:5'])
+    }
+  })
+
   it('passes on no end or cancel for a swipe the host never heard begin', () => {
     // No `front`: any app's gestures count.
     const heard: string[] = []
