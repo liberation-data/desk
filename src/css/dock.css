@@ -188,9 +188,16 @@
   height: 46%;
 }
 
-.desk-dock-icon > svg {
+/* A glyph fills its share of the tile, drawn or a picture: an image (a hosted app's dock entry is a PNG
+ * or data: URI) would otherwise draw at its own size and spill out of the dock. */
+.desk-dock-icon > svg,
+.desk-dock-icon > img {
   width: 100%;
   height: 100%;
+}
+
+.desk-dock-icon > img {
+  object-fit: contain;
 }
 
 .desk-dock-item[data-stack] .desk-dock-icon {

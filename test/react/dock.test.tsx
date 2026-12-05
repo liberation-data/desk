@@ -190,6 +190,16 @@ describe('Dock', () => {
   })
 })
 
+// A picture is sized like a drawn glyph: a 64 px PNG from a hosted app must not spill out of the dock.
+describe('a dock icon that is a picture', () => {
+  it('fills the glyph’s share of the tile, as an svg does, without stretching', () => {
+    const css = readFileSync('src/css/dock.css', 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
+    expect(rule('.desk-dock-icon > svg,\n.desk-dock-icon > img {')).toMatch(/width: 100%;\s*height: 100%;/)
+    expect(rule('.desk-dock-icon > img {\n  object-fit')).toMatch(/object-fit: contain;/)
+  })
+})
+
 // The running dot belongs to its tile: a 4px dot 2px off it, under a bottom dock and beside a side one alike.
 describe('the running dot', () => {
   it('sits 2px off its tile on every side', () => {
