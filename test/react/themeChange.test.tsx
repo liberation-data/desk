@@ -150,9 +150,12 @@ describe('desk-themechange', () => {
     act(() => setTextScale(1.25))
     await settle()
     expect(events).toEqual([{ scheme: 'light', look: 'mac' }])
-    act(() => setTextScale(1))
+    act(() => setTextScale(1.5))
     await settle()
     expect(events).toHaveLength(2)
+    act(() => setTextScale(1))
+    await settle()
+    expect(events).toHaveLength(3)
   })
 
   it('fires once when the system flips while following it', async () => {

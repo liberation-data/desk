@@ -141,12 +141,15 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
   // window, after the app's own shortcuts there, so a menu's ⌘= stays the app's.
   const chosenScale = useTextScale()
   useLayoutEffect(() => {
+    if (!fromHost) showTextScale(chosenScale)
+  }, [fromHost, chosenScale])
+  // Taken off only as the desk goes or a host takes over, so a step is one change, not two.
+  useLayoutEffect(() => {
     if (fromHost) return
-    showTextScale(chosenScale)
     return () => {
       if (!hostThemed()) showTextScale(1)
     }
-  }, [fromHost, chosenScale])
+  }, [fromHost])
   useEffect(() => {
     if (fromHost) return
     const onKey = (event: KeyboardEvent) => {
