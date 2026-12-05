@@ -467,7 +467,7 @@ useDeskApp(): DeskApp | null
 Declared, Desk adds: in the Dock, the gear (when there are settings) and About as the last items of the system
 group (entries after `dockSeparator('system')`; a separator and group of their own when there is none); in the
 MenuBar's app menu (first with `emphasis`, else one is made, named `name`) "About <name>", separator,
-"Settings…" (mod+comma), separator, then the app's items; "About <name>" also ends the Help menu (id 'help', after a separator; one is added, last, if absent; hosted: neither, the host's About goes there); Desktop draws the `about` and (with `settings` and no `open`) `settings` windows as
+"Settings…" (mod+comma), separator, then the app's items; "About <name>" also ends the Help menu (id 'help', after a separator; one is added, last, if absent; hosted: neither, the host has the one About); Desktop draws the `about` and (with `settings` and no `open`) `settings` windows as
 centred panels (sidebar layout: a window like any other, with a Sidebar grouped by `group`; on a narrow screen,
 (max-width: 600px), the list alone, then the section, its title in the title row after "‹ Settings"; arrows move, Enter opens). Gear, menu and ⌘, focus an
 open panel where it is. ⌘, is bound by the provider on the command, so it works with no MenuBar; the menu item only

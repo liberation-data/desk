@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, createDesk, focusedId, LOOK_KEY, perform, syncWithLocation } from '../../src/core/index.js'
@@ -26,6 +26,7 @@ import {
   SIDEBAR_LIMITS,
   useDocumentTitle,
   useOpenSettings,
+  useWindowMenus,
 } from '../../src/react/index.js'
 import type { AboutSection, DeskApp, DockEntry, HostMenu, Menu, MenuHost, SettingsSection } from '../../src/react/index.js'
 
@@ -96,6 +97,7 @@ describe('an app that declares nothing', () => {
   it('keeps its dock and menus as it gave them, and ⌘, does nothing', () => {
     const { desk } = mount()
     expect(dockNames()).toEqual(['Rides', 'Memory'])
+    expect(within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Garage', 'Window'])
     openMenu('Garage')
     expect(menuLabels()).toEqual(['Reload'])
     expect(perform(desk, SettingsCommand)).toBe(false)
@@ -148,6 +150,27 @@ describe('About', () => {
     mount({ app: GARAGE, menus: [{ id: 'window', label: 'Window', items: [] }] })
     openMenu('Help')
     expect(menuLabels()).toEqual(['About Garage'])
+  })
+
+  it('adds no second separator to a Help menu that ends in one, and none to an empty one', () => {
+    const { update } = mount({ app: GARAGE, menus: [{ id: 'help', label: 'Help', items: [menuAction('Shortcuts', () => {}), { type: 'separator' }] }] })
+    openMenu('Help')
+    expect(menuLabels()).toEqual(['Shortcuts', '—', 'About Garage'])
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    update({ app: GARAGE, menus: [{ id: 'help', label: 'Help', items: [] }] })
+    expect(within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Garage', 'Help'])
+    openMenu('Help')
+    expect(menuLabels()).toEqual(['About Garage'])
+  })
+
+  it("keeps the Help it adds last, after the front window's menus", () => {
+    function Notes() {
+      useWindowMenus(useMemo(() => [{ id: 'notes/format', label: 'Format', items: [] }], []))
+      return null
+    }
+    const { desk } = mount({ app: GARAGE, menus: [{ id: 'garage', label: 'Garage', emphasis: true, items: [] }], render: () => <Notes /> })
+    act(() => desk.open('notes'))
+    expect(within(screen.getByRole('menubar')).getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Garage', 'Format', 'Help'])
   })
 
   it('reads a Help menu given as a function when it opens, with About at the end', () => {
