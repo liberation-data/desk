@@ -314,6 +314,27 @@ describe('the controller', () => {
       expect(last()).toMatchObject({ from: 1, to: 2, progress: 0.25 })
     }
   })
+
+  it('does not land when stopped from the last frame of a settle', async () => {
+    for (const reduced of [false, true]) {
+      const m = manualClock()
+      const arrived: number[] = []
+      const c = createSwipeController({
+        count: () => 3,
+        current: () => 0,
+        width: () => 1000,
+        reducedMotion: () => reduced,
+        clock: m.clock,
+        // A host whose views went away as the slide came in.
+        frame: f => (f.progress === 1 || f.fade === 1) && c.stop(),
+        arrive: i => arrived.push(i),
+      })
+      c.slideTo(1)
+      await m.run(SLIDE_MS + 50)
+      expect(arrived).toEqual([])
+      expect(c.busy()).toBe(false)
+    }
+  })
 })
 
 describe('the controller, driven at random', () => {
@@ -336,6 +357,8 @@ describe('the controller, driven at random', () => {
     /** What was current when the move under way was asked for. */
     let startAt = at
     let frame: SlideFrame | null = null
+    /** Stopped, and not begun or slid since: nothing more is drawn or lands. */
+    let stopped = false
     const c = createSwipeController({
       count: () => count,
       current: () => at,
@@ -343,6 +366,7 @@ describe('the controller, driven at random', () => {
       reducedMotion: () => reduced,
       clock,
       frame: f => {
+        if (stopped) fail('drew after a stop')
         frame = f
         if (startedFrom === null) {
           // A move starts afresh from whatever is current then: nothing kept from the last one.
@@ -359,10 +383,21 @@ describe('the controller, driven at random', () => {
       },
       arrive: i => {
         log.push(`  arrive ${i}`)
+        if (stopped) fail('arrived after a stop')
         if (i < 0 || i >= count) fail(`arrived at ${i}`)
         if (i === startedFrom) fail(`arrived where it started, ${i}`)
         if (++arrivals > 1) fail('arrived twice in one move')
         at = i
+        if (random() < 0.3) {
+          // A host that goes on at once to another workspace: a new move, from the one just arrived at.
+          const next = pick(count)
+          log.push(`  slideTo ${next}`)
+          startAt = at
+          startedFrom = null
+          arrivals = 0
+          frame = null
+          c.slideTo(next)
+        }
       },
     })
     const tick = (ms: number) => {
@@ -384,10 +419,11 @@ describe('the controller, driven at random', () => {
     }
     let fingers = 0
     for (let s = 0; s < steps; s++) {
-      const r = pick(10)
+      const r = pick(11)
       if (!c.busy()) startAt = at
       if (r === 0) {
         fingers = 0
+        stopped = false
         log.push('begin')
         c.gesture(g('begin', 0))
       } else if (r <= 3) {
@@ -404,12 +440,22 @@ describe('the controller, driven at random', () => {
       } else if (r === 6) {
         const i = pick(count)
         log.push(`slideTo ${i}`)
+        stopped = false
         c.slideTo(i)
       } else if (r === 7) {
         // Switched some other way, as by a click, even mid-move; and the setting changed.
         if (random() < 0.5) at = pick(count)
         else reduced = random() < 0.5
         log.push(`at ${at}, reduced ${reduced}`)
+      } else if (r === 8) {
+        log.push('stop')
+        c.stop()
+        if (c.busy()) fail('busy after a stop')
+        // The host puts its views back itself: the next move starts afresh.
+        stopped = true
+        startedFrom = null
+        arrivals = 0
+        frame = null
       } else {
         const ms = pick(4) === 0 ? 400 : 16
         log.push(`tick ${ms}`)

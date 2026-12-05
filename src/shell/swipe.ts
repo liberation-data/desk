@@ -124,7 +124,7 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
       // Less motion: the arriving desktop fades in at its place; nothing slides on.
       const run = animate({ durationMs: FADE_MS, curve: linear(FADE_MS), step: o => draw(o), clock })
       running = run
-      return void run.done.then(how => how !== 'stopped' && land(goal))
+      return void run.done.then(how => how !== 'stopped' && running === run && land(goal))
     }
     const span = goal - from
     if (Math.abs(span) < 1e-4) return land(goal)
@@ -132,7 +132,8 @@ export function createSwipeController(options: SwipeControllerOptions): SwipeCon
     const curve = spring(SLIDE_MS, 0, Math.max(-30, Math.min(30, velocity / span)))
     const run = animate({ durationMs: SLIDE_MS, curve, step: u => ((p = from + span * u), draw()), clock })
     running = run
-    void run.done.then(how => how !== 'stopped' && land(goal))
+    // Stopped or caught as its last frame was drawn, it has ended, but it lands no more.
+    void run.done.then(how => how !== 'stopped' && running === run && land(goal))
   }
 
   const land = (goal: number) => {
