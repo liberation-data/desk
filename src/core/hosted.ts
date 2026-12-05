@@ -1,0 +1,351 @@
+import { topicMatches } from './events.js'
+
+/*
+ * HOSTED MODE: SEVERAL DESK APPS UNDER ONE MENU BAR AND DOCK.
+ *
+ * A host — a native shell such as Electron, or a web page framing several apps — can run more than
+ * one Desk app side by side and draw one menu bar and one dock above all of them, so moving between
+ * apps changes only what fills the desktop. Each app then draws no chrome of its own: it sends its
+ * menus and dock to the host as plain data, and the host sends back what the person chose.
+ *
+ * Apps never talk to each other directly. Everything goes through the host, which knows which app
+ * each message came from and stamps it on what it passes on: an app cannot speak as another. An app
+ * publishes on a topic, and apps that asked for that publisher's topic hear it. The first topic is
+ * the theme: one app, the primary, sets the look every app wears.
+ *
+ * The transport is the host's: an Electron preload, or `postMessage` between frames. Either way it
+ * is a `DeskHostBridge`, found on `globalThis.deskHost`, and every message carries the protocol
+ * number, so a mismatch is ignored rather than misread.
+ */
+
+/** The protocol version. Every message carries it as `desk`, framed apps' messages included. */
+export const DESK_PROTOCOL = 1
+
+/** The topic of the look every app wears: a `DeskTheme`. Only the primary may publish it. */
+export const THEME_TOPIC = 'theme'
+
+/** One row of a menu a host draws. Plain data, so it can cross a process boundary. */
+export interface HostMenuItem {
+  readonly type: 'item' | 'separator' | 'header'
+  /**
+   * Present on 'item'; unique within one publish. Opaque to a host, which only sends it back: it
+   * names the item's menu, place and label, so a choice from a menu that has since changed runs
+   * nothing rather than whatever took that place.
+   */
+  readonly id?: string
+  /** Present on 'item' and 'header'. */
+  readonly label?: string
+  readonly detail?: string
+  /** In desk's format: 'mod+k', 'mod+alt+a', 'alt+]'. */
+  readonly shortcut?: string
+  /**
+   * The page handles this item's shortcut itself, so a host draws it beside the item and gives it
+   * no key (Electron: `registerAccelerator: false`). Set on an action's shortcut, which the drawn
+   * bar only shows too: binding it as well would fire the action twice.
+   */
+  readonly showOnly?: boolean
+  /** Defaults to true. */
+  readonly enabled?: boolean
+  /** Absent means the item is not checkable. */
+  readonly checked?: boolean
+}
+
+/** A whole menu as a host sees it. */
+export interface HostMenu {
+  readonly id: string
+  /** The menu's `label`: a host draws text, so a status menu's richer `title` stays behind. */
+  readonly label: string
+  /** The app's own menu, which a `Menu` calls `emphasis`. */
+  readonly primary?: boolean
+  /** One of the bar's status menus, which a host puts after the others. */
+  readonly status?: boolean
+  readonly items: readonly HostMenuItem[]
+}
+
+/** One dock item as a host draws it: what the app's dock would show, as data. */
+export interface HostDockItem {
+  readonly type: 'item'
+  /** Sent back in a `command` when the item is chosen. */
+  readonly id: string
+  readonly label: string
+  readonly description?: string
+  /** An image URL or `data:` URI from the item's `image`; a host without one draws the label. */
+  readonly image?: string
+  /** The badge as text; `''` for a badge that is not text, which a host draws as a dot. */
+  readonly badge?: string
+  readonly disabled?: boolean
+  readonly running: boolean
+  readonly focused: boolean
+  readonly minimized: boolean
+}
+
+/** A dock stack as a host draws it: a folder of items that opens on the host's dock. */
+export interface HostDockStack {
+  readonly type: 'stack'
+  readonly id: string
+  readonly label: string
+  readonly image?: string
+  readonly items: readonly HostDockItem[]
+}
+
+/** One place on the dock a host draws. */
+export type HostDockEntry = HostDockItem | HostDockStack | { readonly type: 'separator'; readonly id: string }
+
+/**
+ * A section of the app's Settings, for the host's one Settings, which lists each app's sections. Its
+ * controls are the app's and stay in the app: choosing one sends a `settings` command with its id, and
+ * the app opens its own Settings there.
+ */
+export interface HostSettingsSection {
+  readonly id: string
+  readonly title: string
+  /** The heading it is listed under, as in a sidebar of sections. */
+  readonly group?: string
+  /** As text; `''` for a badge that is not text. */
+  readonly badge?: string
+}
+
+/** One fact of the app's About: what something is, and its value. */
+export interface HostAboutFact {
+  readonly name: string
+  readonly value: string
+  /** Where to read more, shown with the fact as a link. Never copied. */
+  readonly link?: { readonly label: string; readonly url: string }
+  /** `false` keeps it out of what the host copies for a bug report. It is still shown. */
+  readonly copy?: false
+}
+
+export interface HostAboutSection {
+  readonly title?: string
+  readonly facts: readonly HostAboutFact[]
+}
+
+/**
+ * What the app says about itself, for its section of the host's one About. Its links, and its facts',
+ * are http(s), `mailto:` or on the app's origin (`checkChrome`); a host opens them in the system
+ * browser or mail app, or in a new window with `rel="noopener noreferrer"`, never in its own frame.
+ */
+export interface HostAbout {
+  readonly name: string
+  readonly version?: string
+  readonly links: readonly { readonly label: string; readonly url: string }[]
+  /** A short line under the links, never copied: what this build can and cannot say. Text only. */
+  readonly note?: string
+  /** Null while the app is still reading them; `[]` when there is nothing to report, and nothing to copy. */
+  readonly facts: readonly HostAboutSection[] | null
+}
+
+/**
+ * Everything an app would draw around its desktop, for the host to draw instead. The host's frame has
+ * the one Settings and About: an app sends its sections and facts, and draws no gear and no About item
+ * of its own. Widgets are not in it: they stay on the app's desktop.
+ */
+export interface DeskChrome {
+  readonly menus: readonly HostMenu[]
+  readonly dock: readonly HostDockEntry[]
+  /** Empty for an app with no settings; one entry with the id `''` for one whose Settings is a window of its own. */
+  readonly settings: readonly HostSettingsSection[]
+  /** Null for an app that declared nothing about itself. */
+  readonly about: HostAbout | null
+}
+
+/** Who sent a broadcast, as the host stamped it. */
+export interface BroadcastSender {
+  readonly id: string
+  /** Present when the sender is the app whose theme every app wears. */
+  readonly role?: 'primary'
+}
+
+/**
+ * Whose broadcasts a subscription is for: an app's id, or `'primary'` for whichever app is the
+ * primary, so a subscriber need not change when the host makes another app primary.
+ */
+export type Publisher = 'primary' | (string & {})
+
+/** What a host's command is for: the app's menus, its dock, or its Settings. */
+export type CommandTarget = 'menu' | 'dock' | 'settings'
+
+/** What an app sends its host. Untrusted at the host's end: check it with `isAppToHost`. */
+export type AppToHost =
+  | { readonly desk: 1; readonly kind: 'chrome'; readonly chrome: DeskChrome }
+  | { readonly desk: 1; readonly kind: 'publish'; readonly topic: string; readonly payload: unknown }
+  | { readonly desk: 1; readonly kind: 'subscribe'; readonly publisher: Publisher; readonly topic: string }
+  | { readonly desk: 1; readonly kind: 'unsubscribe'; readonly publisher: Publisher; readonly topic: string }
+
+/** What a host sends an app: a choice from the chrome it draws, or another app's broadcast, stamped. */
+export type HostToApp =
+  /** A menu item or dock item chosen by its id, or Settings opened at a section's id (`''` for the first). */
+  | { readonly desk: 1; readonly kind: 'command'; readonly target: CommandTarget; readonly id: string }
+  | { readonly desk: 1; readonly kind: 'broadcast'; readonly from: BroadcastSender; readonly topic: string; readonly payload: unknown }
+
+/**
+ * The app's end of the connection to its host. The host provides it — an Electron preload through
+ * `contextBridge`, a framed page through `postMessage` — as `globalThis.deskHost`.
+ */
+export interface DeskHostBridge {
+  /** The protocol the host speaks. An app that does not speak it runs unhosted. */
+  readonly version: number
+  send(message: AppToHost): void
+  /** Calls the listener with each message from the host; returns an unsubscribe. */
+  onMessage(listener: (message: HostToApp) => void): () => void
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+/** Whether `value` has a bridge's shape: `globalThis.deskHost` is set by code this page does not own. */
+export function isDeskHostBridge(value: unknown): value is DeskHostBridge {
+  return isRecord(value) && typeof value.version === 'number' && typeof value.send === 'function' && typeof value.onMessage === 'function'
+}
+
+/** The host this page runs in, when one put a bridge that speaks this protocol on `globalThis.deskHost`; null otherwise. */
+export function findDeskHost(): DeskHostBridge | null {
+  const candidate = (globalThis as { deskHost?: unknown }).deskHost
+  return isDeskHostBridge(candidate) && candidate.version === DESK_PROTOCOL ? candidate : null
+}
+
+const isString = (value: unknown): value is string => typeof value === 'string'
+const isList = (value: unknown): value is unknown[] => Array.isArray(value)
+
+/** Whether a message from an app has the shape of one. A host checks before acting on it: the app is not trusted. */
+export function isAppToHost(value: unknown): value is AppToHost {
+  if (!isRecord(value) || value.desk !== DESK_PROTOCOL) return false
+  switch (value.kind) {
+    case 'chrome': {
+      const chrome = value.chrome
+      return isRecord(chrome) && isList(chrome.menus) && isList(chrome.dock) && isList(chrome.settings) && (chrome.about === null || isRecord(chrome.about))
+    }
+    case 'publish':
+      return isString(value.topic) && value.topic.length > 0
+    case 'subscribe':
+    case 'unsubscribe':
+      return isString(value.publisher) && isString(value.topic) && value.topic.length > 0
+    default:
+      return false
+  }
+}
+
+/** Whether a message from a host has the shape of one. */
+export function isHostToApp(value: unknown): value is HostToApp {
+  if (!isRecord(value) || value.desk !== DESK_PROTOCOL) return false
+  switch (value.kind) {
+    case 'command':
+      return (value.target === 'menu' || value.target === 'dock' || value.target === 'settings') && isString(value.id)
+    case 'broadcast':
+      return isRecord(value.from) && isString(value.from.id) && isString(value.topic)
+    default:
+      return false
+  }
+}
+
+/** A broadcast as an app hears it. */
+export interface Broadcast<T = unknown> {
+  readonly from: BroadcastSender
+  readonly topic: string
+  readonly payload: T
+}
+
+/** The app's side of hosted mode, over a bridge: what it sends the host, and what it hears back. */
+export interface HostClient {
+  readonly bridge: DeskHostBridge
+  /** Replaces part of the chrome. Changes made in one task go to the host as one message. */
+  setChrome(part: Partial<DeskChrome>): void
+  /** Calls the listener with the id of each menu item, dock item or Settings section the host says was chosen. */
+  onCommand(target: CommandTarget, listener: (id: string) => void): () => void
+  /** Says something on a topic. The host passes it on only if this app may publish it. */
+  publish(topic: string, payload: unknown): void
+  /**
+   * Hears `publisher`'s broadcasts on `topic` (`ride.*` takes a branch). The host replays the last
+   * one straight away, so an app that starts late still hears the current theme.
+   */
+  subscribe<T = unknown>(publisher: Publisher, topic: string, handler: (broadcast: Broadcast<T>) => void): () => void
+  /** Stops listening, and takes the chrome away. */
+  close(): void
+}
+
+const EMPTY_CHROME: DeskChrome = { menus: [], dock: [], settings: [], about: null }
+
+/** Connects an app to its host over `bridge`. `DeskProvider` does this for a React app; a page without React calls it itself. */
+export function connectHost(bridge: DeskHostBridge): HostClient {
+  let chrome = EMPTY_CHROME
+  let queued = false
+  let closed = false
+  const commands: Record<CommandTarget, Set<(id: string) => void>> = { menu: new Set(), dock: new Set(), settings: new Set() }
+  type Handler = (broadcast: Broadcast<never>) => void
+  /** Per subscription, the broadcasts last heard on each topic it covers, for a second handler that joins later. */
+  const subscriptions = new Map<string, { publisher: Publisher; topic: string; handlers: Set<Handler>; last: Map<string, Broadcast> }>()
+  const keyOf = (publisher: string, topic: string) => `${publisher}\u0000${topic}`
+
+  const stop = bridge.onMessage(message => {
+    if (closed || !isHostToApp(message)) return
+    if (message.kind === 'command') {
+      const listeners = commands[message.target]
+      // Copied, and each still checked: a listener may take another away while this one runs.
+      for (const listener of [...listeners]) if (listeners.has(listener)) listener(message.id)
+      return
+    }
+    const { from, topic, payload } = message
+    for (const { publisher, topic: pattern, handlers, last } of [...subscriptions.values()]) {
+      const fromThem = publisher === 'primary' ? from.role === 'primary' : publisher === from.id
+      if (!fromThem || !topicMatches(pattern, topic)) continue
+      const broadcast: Broadcast = { from, topic, payload }
+      last.set(topic, broadcast)
+      for (const handler of [...handlers]) if (handlers.has(handler)) (handler as (b: Broadcast) => void)(broadcast)
+    }
+  })
+
+  return {
+    bridge,
+    setChrome(part) {
+      if (closed) return
+      chrome = { ...chrome, ...part }
+      if (queued) return
+      queued = true
+      queueMicrotask(() => {
+        queued = false
+        if (!closed) bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome })
+      })
+    },
+    onCommand(target, listener) {
+      commands[target].add(listener)
+      return () => {
+        commands[target].delete(listener)
+      }
+    },
+    publish(topic, payload) {
+      if (!closed) bridge.send({ desk: DESK_PROTOCOL, kind: 'publish', topic, payload })
+    },
+    subscribe(publisher, topic, handler) {
+      const key = keyOf(publisher, topic)
+      const existing = subscriptions.get(key)
+      const own = handler as Handler
+      if (existing) {
+        // The host replayed to the first handler only: this one gets what was heard since, here.
+        existing.handlers.add(own)
+        for (const broadcast of existing.last.values()) (handler as (b: Broadcast) => void)(broadcast)
+      } else if (!closed) {
+        // Added before the subscribe goes out, so a host that replays at once reaches it.
+        subscriptions.set(key, { publisher, topic, handlers: new Set([own]), last: new Map() })
+        bridge.send({ desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic })
+      }
+      const handlers = subscriptions.get(key)?.handlers
+      return () => {
+        if (!handlers) return
+        handlers.delete(own)
+        if (handlers.size === 0 && subscriptions.get(key)?.handlers === handlers) {
+          subscriptions.delete(key)
+          if (!closed) bridge.send({ desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher, topic })
+        }
+      }
+    },
+    close() {
+      if (closed) return
+      bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
+      // So the host stops sending what nobody here hears.
+      for (const { publisher, topic } of subscriptions.values()) bridge.send({ desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher, topic })
+      closed = true
+      stop()
+      subscriptions.clear()
+      for (const listeners of Object.values(commands)) listeners.clear()
+    },
+  }
+}

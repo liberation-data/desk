@@ -371,6 +371,21 @@ interface HostMenu { id; label; primary?; status?; items: { type: 'item'|'separa
 // Republished on render and focus move only; a choice is re-checked before it runs.
 hostMenuModel(menus, status, canPerform): { model: HostMenu[]; run: Map<id, MenuItem> }  // the same data, for a host built by hand
 hasModKey(shortcut): boolean  // the default ownsShortcut: has `mod` in it
+// Hosted mode: a host draws one menu bar and dock for several Desk apps. Hosted when globalThis.deskHost is a DeskHostBridge, or <DeskProvider|DeskShell host={bridge}>.
+// MenuBar and Dock then draw nothing and send DeskChrome { menus, dock, settings, about } to the host; shortcuts are shared as with any MenuHost (the host owns `mod` ones, ⌘, included). DockItem.image?: string for the host.
+// The host's frame has the one Settings and About: no gear or About item in the app. settings: { id, title, group?, badge? }[] from app.settings.sections; host command 'settings' with a section id opens the app's own Settings there.
+// about: { name, version?, links, note? (text only), facts: { title?, facts: { name, value, link?, copy?: false }[] }[] | null } from the app declaration; facts null while read, [] for nothing to report. Hosted implies themeFromHost; the primary declares themeFromHost: false to keep its Appearance and its own theme.
+interface DeskHostBridge { version: 1; send(m: AppToHost): void; onMessage(l: (m: HostToApp) => void): () => void }
+connectHost(bridge): HostClient  // core, for a page without React; DeskProvider calls it
+useHost(): HostClient | null   // publish(topic, payload); subscribe(publisher: appId | 'primary', topic, handler); onCommand; setChrome
+useHosted(): boolean; useHostBroadcast(publisher, topic, handler); usePublishTheme(theme: DeskTheme | null)  // the primary publishes its look
+interface DeskTheme { mode: 'light'|'dark'; look: Look; tokens: Record<`--${string}`, string>; fonts?: { family; src; weight?; style? }[]; wallpaper?: string }
+<DeskShell onTheme={theme => …}>  // keep some looks of your own; mode and look always apply. Default: applyTheme(theme)
+hostDockModel(entries, state): { model: HostDockEntry[]; run: Map<id, DockItem> }  // the dock as data, as HostedDock sends it
+// '@liberation-data/desk/host' (the host's half): createBroadcastRouter({ deliver, chrome?: (appId, chrome, dropped: string[]) => void, check?, maxPayload? }), checkTheme(theme, origin), checkChrome(chrome, origin): { ok: true, chrome, dropped } | { ok: false, reason }, createMemoryHost()
+// register({ id, origin, primary?, publishes? }): the primary's publishes must include 'theme'. A deliver that throws for one app still lets the rest hear; the error is thrown after.
+// chrome(appId, null) when an app is unregistered: stop drawing its chrome. The primary's last theme is kept while it is down and replayed to subscribers of 'primary'.
+// The router checks chrome before chrome() sees it: bounded text and lists, links http(s), mailto: or the app's origin, dock images from the app's origin or data: raster (no SVG). A bad part (menu item, dock item, section, link, fact; an image or fact link from its item) is dropped and named in dropped; the rest is drawn. Only the wrong shape (not lists, too large, a stack in a stack) refuses it whole. Open About links in the system browser, rel="noopener noreferrer".
 interface Menu { id: string; label: string; title?: ReactNode; emphasis?: boolean; items: MenuItem[] | (() => MenuItem[]) }
 // emphasis: the app's own menu, its name in bold, conventionally first
 menuCommand(label, command, { shortcut?, checked?, detail?, args? })

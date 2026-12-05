@@ -1,6 +1,9 @@
 import type { CommandId } from '../core/commands.js'
+import type { HostMenu, HostMenuItem } from '../core/hosted.js'
 import { parseShortcut } from '../core/shortcuts.js'
 import type { Menu, MenuItem } from './MenuBar.js'
+
+export type { HostMenu, HostMenuItem }
 
 /*
  * A MENU BAR SOMEBODY ELSE DRAWS.
@@ -10,44 +13,6 @@ import type { Menu, MenuItem } from './MenuBar.js'
  * functions, so the menus cross as plain data: what each row says and whether it can be chosen,
  * under an id. When someone picks a row the host sends the id back, and the page runs the item.
  */
-
-/** One row of a menu a host draws. Plain data, so it can cross a process boundary. */
-export interface HostMenuItem {
-  readonly type: 'item' | 'separator' | 'header'
-  /**
-   * Present on 'item'; unique within one publish. Opaque to a host, which only sends it back: it
-   * names the item's menu, place and label, so a choice from a menu that has since changed runs
-   * nothing rather than whatever took that place.
-   */
-  readonly id?: string
-  /** Present on 'item' and 'header'. */
-  readonly label?: string
-  readonly detail?: string
-  /** In desk's format: 'mod+k', 'mod+alt+a', 'alt+]'. */
-  readonly shortcut?: string
-  /**
-   * The page handles this item's shortcut itself, so a host draws it beside the item and gives it
-   * no key (Electron: `registerAccelerator: false`). Set on an action's shortcut, which the drawn
-   * bar only shows too: binding it as well would fire the action twice.
-   */
-  readonly showOnly?: boolean
-  /** Defaults to true. */
-  readonly enabled?: boolean
-  /** Absent means the item is not checkable. */
-  readonly checked?: boolean
-}
-
-/** A whole menu as a host sees it. */
-export interface HostMenu {
-  readonly id: string
-  /** The menu's `label`: a host draws text, so a status menu's richer `title` stays behind. */
-  readonly label: string
-  /** The app's own menu, which a `Menu` calls `emphasis`. */
-  readonly primary?: boolean
-  /** One of the bar's status menus, which a host puts after the others. */
-  readonly status?: boolean
-  readonly items: readonly HostMenuItem[]
-}
 
 /** What a native shell provides so a `MenuBar` can live in its menu bar. */
 export interface MenuHost {

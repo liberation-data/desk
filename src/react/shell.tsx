@@ -3,9 +3,11 @@ import type { ReactNode } from 'react'
 import { createDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { Bus } from '../core/events.js'
+import type { DeskHostBridge } from '../core/hosted.js'
 import type { LookChoice } from '../core/look.js'
 import type { Holdable } from '../core/services.js'
 import type { DeskApp } from './app.js'
+import type { DeskTheme } from '../core/theme.js'
 import type { DeskOptions } from '../core/types.js'
 import { DeskProvider } from './context.js'
 import { BusProvider } from './events.js'
@@ -25,12 +27,17 @@ export interface DeskShellProps {
   readonly services?: readonly Holdable[]
   /** What the app says about itself, for its About and its Settings. See `DeskProviderProps.app`. */
   readonly app?: DeskApp
+  /** Hosted mode: see `DeskProviderProps.host`. Found on `globalThis.deskHost` when left out. */
+  readonly host?: DeskHostBridge | null
+  /** How a hosted app wears the theme it is sent. See `DeskProviderProps.onTheme`. */
+  readonly onTheme?: (theme: DeskTheme) => void
   readonly children: ReactNode
 }
 
 /** Everything an app needs around it, in one component: the desk, its bus, and toasts. */
-export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', services = [], app, children }: DeskShellProps) {
+export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', services = [], app, host, onTheme, children }: DeskShellProps) {
   const [made] = useState(() => desk ?? createDesk(options))
   const inner = toasts ? <ToastProvider>{children}</ToastProvider> : children
-  return <DeskProvider desk={made} look={look} services={services} {...(app ? { app } : {})}>{bus ? <BusProvider bus={bus}>{inner}</BusProvider> : inner}</DeskProvider>
+  const given = { ...(app ? { app } : {}), ...(host === undefined ? {} : { host }), ...(onTheme === undefined ? {} : { onTheme }) }
+  return <DeskProvider desk={made} look={look} services={services} {...given}>{bus ? <BusProvider bus={bus}>{inner}</BusProvider> : inner}</DeskProvider>
 }

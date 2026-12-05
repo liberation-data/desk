@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { CSSProperties } from 'react'
 import { topicMatches } from '../core/events.js'
+import { DESK_PROTOCOL } from '../core/hosted.js'
+import type { AppTheme } from '../core/theme.js'
 import type { DeskEvent } from '../core/events.js'
 import { useDragging, useDropTarget } from './dnd.js'
 import type { Accepts } from './dnd.js'
@@ -17,8 +19,8 @@ import { useBus } from './events.js'
  * which it may say, and what may be dropped on it. Nothing else crosses.
  */
 
-/** The protocol version. Every message carries it, so a mismatch is ignored rather than misread. */
-const PROTOCOL = 1
+/** Every message carries the protocol version, shared with hosted mode, so a mismatch is ignored rather than misread. */
+const PROTOCOL = DESK_PROTOCOL
 
 /*
  * THE HOST'S LOOK, OFFERED TO THE APP.
@@ -27,20 +29,15 @@ const PROTOCOL = 1
  * page inside a dark desk, a dark one inside a light desk. Switching the desk's theme should carry
  * the app too — the person switched the whole thing, not the chrome around it.
  *
- * So the host offers its palette, and the app takes it or ignores it. `mode` says which way round
- * the page is, for an app that decides its own colours but wants to know; `tokens` are custom
- * properties the bridge sets on the app's own root, so an app that reads them gets the desk's
- * colours with nothing to write.
+ * So the host offers its palette (an `AppTheme`), and the app takes it or ignores it. `mode` says
+ * which way round the page is, for an app that decides its own colours but wants to know; `tokens`
+ * are custom properties the bridge sets on the app's own root, so an app that reads them gets the
+ * desk's colours with nothing to write.
  *
  * The mode is stamped as `data-theme`, which is the attribute desk's own stylesheet reads and the
  * one the HIG tells app authors to honour — so a page already written that way follows the desk
  * with nothing added to it.
  */
-export interface AppTheme {
-  readonly mode: 'light' | 'dark'
-  /** Custom properties, named as they will be set: `{ '--sb-bg-dark': '#0b0f1a' }`. */
-  readonly tokens: Readonly<Record<string, string>>
-}
 
 type HostMessage =
   | { readonly desk: 1; readonly kind: 'hello'; readonly window: string | null; readonly listens: readonly string[]; readonly says: readonly string[]; readonly theme: AppTheme | null }
