@@ -1233,6 +1233,20 @@ import '@liberation-data/desk/css/looks.css'     // GNOME and Windows chrome: la
 ``` Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins. [Appearance](#appearance) lets
 the person choose, and sets it.
 
+A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
+three tokens of its own, so the background matches whichever theme is on without each theme writing one:
+
+- `--desk-overview-fog`: the background's centre. By default the ground with 18% of the accent, moved a
+  little toward mid grey so it reads as haze rather than as the desktop.
+- `--desk-overview-fog-far`: its edge, for a radial gradient from one to the other with no image. By
+  default the fog 8% darker in light, 10% in dark.
+- `--desk-overview-shadow`: the tiles' shadow colour, for a tinted shadow drawn once rather than a
+  `box-shadow` on a full-size layer. `rgb(0 0 0 / 0.28)` in light, `0.55` in dark.
+
+The defaults are worked out in CSS from `--desk-ground` and `--desk-accent`, in every look. A theme may set
+any of them itself, and its value wins. In hosted mode they travel in the published theme like any other
+token, and the host's theme check takes them as plain colours.
+
 ## Looks
 
 ![Four arranged windows in the GNOME look](https://raw.githubusercontent.com/liberation-data/desk/main/docs/screenshots/look-gnome.png)
