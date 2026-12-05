@@ -378,6 +378,8 @@ open.
 - An unavailable command is **disabled**, not hidden, so people learn where it lives.
 - Group related items; separate groups with a rule. At most seven or so items per group.
 - Show the keyboard shortcut on the trailing side.
+- Short of room, the menu bar's trailing text (a clock, a date) gives way first, to an ellipsis; menus and
+  status menus keep their width, since their menus open from the bar.
 - A checkmark shows a state that the item toggles.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
