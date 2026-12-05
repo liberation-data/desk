@@ -18,23 +18,23 @@ afterEach(() => {
 const flush = () => act(() => Promise.resolve())
 const ORIGIN = 'http://127.0.0.1:1'
 
-function Override({ theme }: { readonly theme: DeskTheme }) {
+function Override({ theme }: { readonly theme: DeskTheme | null }) {
   usePublishTheme(theme)
   return null
 }
 
-function mount({ primary = true, hosted = true, publishTheme, look = 'mac', override, onTheme }: { primary?: boolean; hosted?: boolean; publishTheme?: boolean; look?: LookChoice; override?: DeskTheme; onTheme?: (theme: DeskTheme) => void } = {}) {
+function mount({ primary = true, hosted = true, publishTheme, look = 'mac', override, onTheme }: { primary?: boolean; hosted?: boolean; publishTheme?: boolean; look?: LookChoice; override?: DeskTheme | null; onTheme?: (theme: DeskTheme) => void } = {}) {
   const host = createMemoryHost()
   const bridge = host.connect({ id: 'main', origin: ORIGIN, primary, publishes: ['theme'] })
   const published = () => host.log.filter(l => (l.message as { kind: string; topic?: string }).kind === 'publish').map(l => ({ theme: (l.message as { payload: DeskTheme }).payload, refusal: l.refusal }))
   const desk = createDesk()
-  const tree = (lookNow: LookChoice, overrideNow?: DeskTheme) => (
+  const tree = (lookNow: LookChoice, overrideNow?: DeskTheme | null) => (
     <DeskShell desk={desk} host={hosted ? bridge : null} look={lookNow} {...(publishTheme === undefined ? {} : { publishTheme })} {...(onTheme ? { onTheme } : {})}>
-      {overrideNow && <Override theme={overrideNow} />}
+      {overrideNow !== undefined && <Override theme={overrideNow} />}
     </DeskShell>
   )
   const view = render(tree(look, override))
-  return { host, published, rerender: (lookNow: LookChoice, overrideNow?: DeskTheme) => view.rerender(tree(lookNow, overrideNow)) }
+  return { host, published, rerender: (lookNow: LookChoice, overrideNow?: DeskTheme | null) => view.rerender(tree(lookNow, overrideNow)) }
 }
 
 describe('the primary’s theme, by default', () => {
@@ -65,6 +65,15 @@ describe('the primary’s theme, by default', () => {
     rerender('gnome')
     await flush()
     expect(published()).toHaveLength(count)
+  })
+
+  it('is published again when a token on the root changes', async () => {
+    document.documentElement.style.setProperty('--desk-accent', '#3478f6')
+    const { published } = mount()
+    await flush()
+    act(() => document.documentElement.style.setProperty('--desk-accent', '#ff2d55'))
+    await flush()
+    expect(published().map(p => p.theme.tokens['--desk-accent'])).toEqual(['#3478f6', '#ff2d55'])
   })
 
   it('leaves out a token that would load something, rather than be refused', async () => {
@@ -155,5 +164,13 @@ describe('usePublishTheme', () => {
     rerender('mac')
     await flush()
     expect(published().at(-1)!.theme).toEqual(appliedTheme())
+  })
+
+  it('holds back the worn theme too while its theme is null', async () => {
+    const { published } = mount({ override: null })
+    await flush()
+    act(() => void (document.documentElement.dataset.theme = 'dark'))
+    await flush()
+    expect(published()).toEqual([])
   })
 })

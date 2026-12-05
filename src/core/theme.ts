@@ -114,8 +114,8 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   if (root.style.cssText !== was) themeChanged(root.ownerDocument)
 }
 
-/** The most tokens a theme may carry, as `checkTheme` counts them. */
-const MAX_THEME_TOKENS = 400
+/** The most tokens a theme may carry: `checkTheme` refuses more, and `appliedTheme` takes no more. */
+export const MAX_THEME_TOKENS = 400
 
 /** Desk's custom properties the page sets on its root: in rules on the root, and in the root's own style. */
 function rootTokens(root: HTMLElement): Set<string> {

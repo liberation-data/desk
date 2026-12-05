@@ -1,4 +1,4 @@
-import { isImageRef, isPlainValue } from '../core/theme.js'
+import { isImageRef, isPlainValue, MAX_THEME_TOKENS } from '../core/theme.js'
 import type { DeskTheme, ThemeFont } from '../core/theme.js'
 import type { Look } from '../core/look.js'
 
@@ -18,7 +18,6 @@ const LOOKS: readonly string[] = ['mac', 'gnome', 'windows']
 
 export { isPlainValue }
 
-const MAX_TOKENS = 400
 const MAX_FONTS = 16
 
 /**
@@ -63,7 +62,7 @@ export function checkTheme(value: unknown, origin: string): ThemeCheck {
   if (typeof theme.look !== 'string' || !LOOKS.includes(theme.look)) return fail('look must be mac, gnome or windows')
   if (typeof theme.tokens !== 'object' || theme.tokens === null) return fail('tokens must be an object')
   const entries = Object.entries(theme.tokens as Record<string, unknown>)
-  if (entries.length > MAX_TOKENS) return fail('too many tokens')
+  if (entries.length > MAX_THEME_TOKENS) return fail('too many tokens')
   const tokens: Record<string, string> = {}
   for (const [name, token] of entries) {
     if (!/^--[\w-]+$/.test(name)) return fail(`${name} is not a custom property`)
