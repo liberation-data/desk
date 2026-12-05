@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { appliedTheme, createDesk } from '../../src/core/index.js'
-import type { DeskTheme } from '../../src/core/index.js'
+import { appliedTheme, createDesk, THEME_CHANGE } from '../../src/core/index.js'
+import type { DeskHostBridge, DeskTheme } from '../../src/core/index.js'
 import { checkTheme, createMemoryHost } from '../../src/host/index.js'
 import { DeskShell, usePublishTheme } from '../../src/react/index.js'
 import type { LookChoice } from '../../src/core/index.js'
@@ -23,9 +23,11 @@ function Override({ theme }: { readonly theme: DeskTheme | null }) {
   return null
 }
 
-function mount({ primary = true, hosted = true, publishTheme, look = 'mac', override, onTheme }: { primary?: boolean; hosted?: boolean; publishTheme?: boolean; look?: LookChoice; override?: DeskTheme | null; onTheme?: (theme: DeskTheme) => void } = {}) {
+function mount({ primary = true, hosted = true, answers = true, publishTheme, look = 'mac', override, onTheme }: { primary?: boolean; hosted?: boolean; answers?: boolean; publishTheme?: boolean; look?: LookChoice; override?: DeskTheme | null; onTheme?: (theme: DeskTheme) => void } = {}) {
   const host = createMemoryHost()
-  const bridge = host.connect({ id: 'main', origin: ORIGIN, primary, publishes: ['theme'] })
+  const connected = host.connect({ id: 'main', origin: ORIGIN, primary, publishes: ['theme'] })
+  // A host built before `role`, which never says.
+  const bridge: DeskHostBridge = answers ? connected : { ...connected, onMessage: listener => connected.onMessage(m => void (m.kind !== 'role' && listener(m))) }
   const published = () => host.log.filter(l => (l.message as { kind: string; topic?: string }).kind === 'publish').map(l => ({ theme: (l.message as { payload: DeskTheme }).payload, refusal: l.refusal }))
   const desk = createDesk()
   const tree = (lookNow: LookChoice, overrideNow?: DeskTheme | null) => (
@@ -74,6 +76,23 @@ describe('the primary’s theme, by default', () => {
     act(() => document.documentElement.style.setProperty('--desk-accent', '#ff2d55'))
     await flush()
     expect(published().map(p => p.theme.tokens['--desk-accent'])).toEqual(['#3478f6', '#ff2d55'])
+  })
+
+  it('is published again on a desk-themechange, as when the system’s scheme flips', async () => {
+    const style = document.createElement('style')
+    style.textContent = ':root { --desk-accent: #3478f6 }'
+    document.head.append(style)
+    try {
+      const { published } = mount()
+      await flush()
+      // A change the root's attributes and style don't show: only the event says so.
+      style.textContent = ':root { --desk-accent: #ff2d55 }'
+      act(() => void document.dispatchEvent(new CustomEvent(THEME_CHANGE)))
+      await flush()
+      expect(published().map(p => p.theme.tokens['--desk-accent'])).toEqual(['#3478f6', '#ff2d55'])
+    } finally {
+      style.remove()
+    }
   })
 
   it('leaves out a token that would load something, rather than be refused', async () => {
@@ -134,6 +153,16 @@ describe('no theme is published', () => {
     const { published } = mount({ primary: false })
     await flush()
     expect(published()).toEqual([])
+  })
+
+  it('under a host that never says the role, but for usePublishTheme’s', async () => {
+    const chosen: DeskTheme = { mode: 'dark', look: 'mac', tokens: {} }
+    const { published, rerender } = mount({ answers: false })
+    await flush()
+    expect(published()).toEqual([])
+    rerender('mac', chosen)
+    await flush()
+    expect(published().map(p => [p.theme, p.refusal])).toEqual([[chosen, null]])
   })
 
   it('with publishTheme={false}', async () => {

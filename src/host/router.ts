@@ -77,6 +77,7 @@ export interface BroadcastRouter {
   /**
    * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn. An update
    * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
+   * One that changes `primary` tells the app its new `role`, if it has said `hello`.
    */
   register(app: HostedApp): void
   /** Forgets an app: its chrome (`chrome` is called with null), its subscriptions, and what it published, except its last theme. */
