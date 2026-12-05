@@ -1029,7 +1029,7 @@ starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets u
 starts in a window stays the window's, and three and four fingers stay the system's. The router passes
 gestures from the app in front only (`createBroadcastRouter({ gesture, front })`), holding back moves over
 the rate (30 at once then 120 a second, `limits.topics.gesture`) but never a begin, end or cancel, and cancels
-a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another app's. `createSwipeController` turns them into slide frames with no DOM:
+a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:
 it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
 slide still settling, a key's included (`slideTo`).
 

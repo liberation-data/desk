@@ -155,6 +155,33 @@ describe('routing gestures', () => {
     expect(heard).toEqual(['garage begin:0'])
   })
 
+  it('passes on no move of a swipe the host already put back, nor one it never heard begin', () => {
+    let front: string | null = 'notes'
+    const heard: string[] = []
+    const router = createBroadcastRouter({ deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${gesture.delta}`), front: () => front })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
+    router.receive('notes', swipe('move', 5))
+    router.receive('notes', swipe('begin', 0))
+    front = 'garage'
+    router.receive('notes', swipe('move', 20))
+    // Back in front, its page still mid-swipe: the rest of the swipe the host put back does not go on.
+    front = 'notes'
+    router.receive('notes', swipe('move', 30))
+    router.receive('notes', swipe('end', 40, 300))
+    expect(heard).toEqual(['notes begin:0', 'notes cancel:0'])
+  })
+
+  it('puts back an app’s swipe left open before its next begin, with its held move', () => {
+    const { router, clock, phases } = setup('notes', { burst: 2, perSecond: 10 })
+    router.receive('notes', swipe('begin', 0))
+    router.receive('notes', swipe('move', 10))
+    router.receive('notes', swipe('move', 20))
+    router.receive('notes', swipe('begin', 0))
+    clock.advance(1000)
+    expect(phases()).toEqual(['begin:0', 'move:10', 'cancel:10', 'begin:0'])
+  })
+
   it('refuses one of the wrong shape', () => {
     const { router, heard } = setup()
     expect(router.receive('notes', swipe('move', Number.NaN))).toBe('malformed')
@@ -193,5 +220,86 @@ describe('routing gestures', () => {
       router.receive('notes', swipe('move', i))
     }
     expect(phases()).toHaveLength(61)
+  })
+})
+
+describe('routing gestures, driven at random', () => {
+  // A small seeded generator, so a failure names its sequence and replays it.
+  const generator = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+  const ids = ['notes', 'garage', 'mail']
+
+  function drive(seed: number, steps: number) {
+    const random = generator(seed)
+    const pick = (n: number) => Math.floor(random() * n)
+    const clock = fakeClock()
+    let live = 0
+    const counted = {
+      now: clock.now,
+      later(run: () => void, ms: number) {
+        live++
+        let done = false
+        const cancel = clock.later(() => ((done = true), live--, run()), ms)
+        return () => void (done || ((done = true), live--, cancel()))
+      },
+    }
+    let front: string | null = ids[0]!
+    const log: string[] = []
+    const fail = (what: string) => expect.fail(`seed ${seed}: ${what}\n${log.join('\n')}`)
+    /** The app whose swipe the host has open, as the host has heard it. */
+    let open: string | null = null
+    const router = createBroadcastRouter({
+      deliver: () => {},
+      gesture: (appId, g) => {
+        log.push(`  host ← ${appId} ${g.phase}:${Math.round(g.delta)}`)
+        // A cancel may be the router's own, for an app that has just left the front; the rest are the app's.
+        if (g.phase !== 'cancel' && front !== appId) fail(`${g.phase} from ${appId}, not in front (${front})`)
+        if (g.phase === 'begin') {
+          if (open !== null) fail(`begin from ${appId} with ${open}'s swipe open`)
+          open = appId
+        } else {
+          if (open !== appId) fail(`${g.phase} from ${appId} with ${open ?? 'no'} swipe open`)
+          if (g.phase !== 'move') open = null
+        }
+      },
+      front: () => front,
+      clock: counted,
+      limits: { topics: { gesture: { burst: 1 + pick(3), perSecond: 20 + pick(100) } } },
+    })
+    const registered = new Set<string>()
+    const register = (id: string) => (router.register({ id, origin: `http://127.0.0.1:${ids.indexOf(id) + 1}`, primary: id === 'notes' }), registered.add(id))
+    ids.forEach(register)
+    const deltas = new Map(ids.map(id => [id, 0]))
+    for (let s = 0; s < steps; s++) {
+      const id = ids[pick(ids.length)]!
+      const r = pick(12)
+      if (r <= 4) {
+        const phase = (['begin', 'move', 'move', 'end', 'cancel'] as const)[pick(5)]!
+        const delta = phase === 'begin' ? 0 : deltas.get(id)! + (random() - 0.5) * 200
+        deltas.set(id, delta)
+        log.push(`${id} ${phase}:${Math.round(delta)}${registered.has(id) ? '' : ' (unregistered)'}`)
+        router.receive(id, swipe(phase, delta, phase === 'end' ? 0 : undefined))
+      } else if (r <= 6) {
+        front = random() < 0.15 ? null : id
+        log.push(`front ${front}`)
+      } else if (r === 7) {
+        log.push(`${id} hello`)
+        router.receive(id, { desk: DESK_PROTOCOL, kind: 'hello' })
+      } else if (r === 8) {
+        log.push(registered.has(id) ? `unregister ${id}` : `register ${id}`)
+        if (registered.has(id)) router.unregister(id), registered.delete(id)
+        else register(id)
+      } else {
+        const ms = [1, 8, 16, 50][pick(4)]!
+        log.push(`tick ${ms}`)
+        clock.advance(ms)
+      }
+    }
+    for (const id of ids) router.unregister(id)
+    if (live !== 0) fail(`${live} timers left after every app went`)
+    if (open !== null) fail(`${open}'s swipe left open after every app went`)
+  }
+
+  it('keeps its invariants over thousands of sequences', () => {
+    for (let seed = 1; seed <= 3000; seed++) drive(seed, 80)
   })
 })
