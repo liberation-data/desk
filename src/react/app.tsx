@@ -359,20 +359,26 @@ const SEPARATOR: MenuItem = { type: 'separator' }
 /**
  * The app's menus with About and Settings at the top of the app menu, as a Mac app has them: "About <App>",
  * a separator, "Settings…" (⌘,), a separator, then the app's own items. The app menu is the first one with
- * `emphasis`; an app with none gets one, named for the app, in front. Items given as a function stay one, so
- * a menu that is re-read on opening still is.
+ * `emphasis`; an app with none gets one, named for the app, in front. "About <App>" ends the Help menu too
+ * (id `help`), after a separator, where Linux and Windows apps keep it; an app with no Help menu gets one,
+ * last. Items given as a function stay one, so a menu that is re-read on opening still is.
  */
 export function placeAppMenuItems(menus: readonly Menu[], app: DeskApp | null, openAbout: () => void): Menu[] {
   if (!app) return [...menus]
-  const head: MenuItem[] = [{ type: 'action', label: `About ${app.name}`, onSelect: openAbout }]
+  const about: MenuItem = { type: 'action', label: `About ${app.name}`, onSelect: openAbout }
+  const head: MenuItem[] = [about]
   if (hasSettings(app)) head.push(SEPARATOR, { type: 'command', label: 'Settings…', command: SettingsCommand, shortcut: 'mod+comma' })
-  const withHead = (items: readonly MenuItem[]): MenuItem[] =>
-    items.length === 0 ? head : [...head, ...(items[0]?.type === 'separator' ? [] : [SEPARATOR]), ...items]
+  // The two lists, a separator between them unless one is empty or already has one there.
+  const join = (a: readonly MenuItem[], b: readonly MenuItem[]): MenuItem[] =>
+    [...a, ...(a.length && b.length && a[a.length - 1]?.type !== 'separator' && b[0]?.type !== 'separator' ? [SEPARATOR] : []), ...b]
   const at = menus.findIndex(m => m.emphasis)
-  if (at < 0) return [{ id: 'app', label: app.name, emphasis: true, items: head }, ...menus]
-  return menus.map((menu, i) => {
-    if (i !== at) return menu
-    const { items } = menu
-    return { ...menu, items: typeof items === 'function' ? () => withHead(items()) : withHead(items) }
-  })
+  const placed = at < 0 ? [{ id: 'app', label: app.name, emphasis: true, items: head }, ...menus] : menus.map((menu, i) => (i === at ? mapMenuItems(menu, items => join(head, items)) : menu))
+  const help = placed.findIndex(m => m.id === 'help')
+  return help < 0 ? [...placed, { id: 'help', label: 'Help', items: [about] }] : placed.map((menu, i) => (i === help ? mapMenuItems(menu, items => join(items, [about])) : menu))
+}
+
+/** The menu with its items changed by `change`; items given as a function stay one, read when the menu opens. */
+export function mapMenuItems(menu: Menu, change: (items: readonly MenuItem[]) => readonly MenuItem[]): Menu {
+  const { items } = menu
+  return { ...menu, items: typeof items === 'function' ? () => change(items()) : change(items) }
 }

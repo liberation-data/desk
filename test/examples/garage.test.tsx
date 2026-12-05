@@ -136,7 +136,7 @@ describe('the garage sample', () => {
     expect(screen.getByRole('menubar')).toBeTruthy()
   })
 
-  it('declares itself: About and Settings come from Desk, in its System stack and at the top of the Garage menu', async () => {
+  it('declares itself: About and Settings come from Desk, in its System stack and at the top of the Garage menu, and About ends Help', async () => {
     const user = userEvent.setup()
     await arrive(user)
     // Placed in the garage's own stack, so Desk adds no loose ones.
@@ -150,6 +150,11 @@ describe('the garage sample', () => {
     expect(items[0]).toContain('About Garage')
     expect(items[1]).toContain('Settings…')
     expect(items.filter(i => i?.includes('About')).length).toBe(1)
+    await user.keyboard('{Escape}')
+    await user.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Help' }))
+    const help = within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent)
+    expect(help.at(-1)).toContain('About Garage')
+    expect(help.filter(i => i?.includes('About')).length).toBe(1)
   })
 
   it('says what is running in About, and copies it without the rider’s name', async () => {

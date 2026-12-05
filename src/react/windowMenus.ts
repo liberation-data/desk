@@ -4,7 +4,7 @@ import type { Desk } from '../core/desk.js'
 import type { WindowId } from '../core/types.js'
 import { parseShortcut, isApplePlatform } from '../core/shortcuts.js'
 import { warnOnce } from '../core/location.js'
-import { DESK_SHORTCUTS } from './app.js'
+import { DESK_SHORTCUTS, mapMenuItems } from './app.js'
 import { useOptionalDesk, useWindowId } from './context.js'
 import type { Menu, MenuItem } from './MenuBar.js'
 
@@ -98,10 +98,7 @@ export function joinFrontMenus(own: readonly Menu[], front: readonly Menu[], sta
       return rest as MenuItem
     })
   }
-  const joined = front.map(menu => {
-    const { items } = menu
-    return { ...menu, items: typeof items === 'function' ? () => yielding(menu, items()) : yielding(menu, items) }
-  })
+  const joined = front.map(menu => mapMenuItems(menu, items => yielding(menu, items)))
   const at = own.findIndex(menu => menu.id === 'window' || menu.id === 'help')
   return at < 0 ? [...own, ...joined] : [...own.slice(0, at), ...joined, ...own.slice(at)]
 }
