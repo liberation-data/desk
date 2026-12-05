@@ -619,7 +619,7 @@ interface Column<Row> { key; header; render?; align?; numeric?; sortable?; width
 interface Sort { key: string; direction: 'ascending' | 'descending' }
 
 <Sidebar sections={{ id, label?, items: { id, label, icon?, badge?, disabled? }[] }[]}
-         value onChange label footer? />
+         value onChange label footer? focusOnly? />   // focusOnly: arrows move focus only, Enter/click chooses (a list shown alone)
 
 <Outline rows={{ id, label, depth, disabled? }[]} value={string | null} onChange showing? label />
 ```

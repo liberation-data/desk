@@ -129,6 +129,12 @@ describe('opening at a size of its own', () => {
     expect(frame.height).toBeLessThan(500)
   })
 
+  it('opens at that size by the margin on a desk not measured yet', () => {
+    const desk = createDesk({ stage: () => ({ width: 0, height: 0 }) })
+    desk.open('settings', { size: { width: 880, height: 640 } })
+    expect(desk.getState().windows[0]).toEqual({ id: 'settings', mode: 'floating', frame: { x: 16, y: 16, width: 880, height: 640 } })
+  })
+
   it('fills the desk when zoomed, and goes back to where it opened', () => {
     const desk = createDesk({ stage })
     desk.open('settings', { size: { width: 880, height: 640 } })
