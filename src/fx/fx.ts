@@ -3,8 +3,9 @@
  *
  * WHEN to make one is the app's decision and the hard part; see HIG.md, "Sound". This is the
  * instrument: one audio context, opened on the first press, a repeat of the same sound inside a
- * short window heard once, and a mute this browser remembers.
+ * short window heard once, and a mute the preference store remembers (this browser's localStorage unless the app gives its own).
  */
+import { getPreference, setPreference, subscribePreferences } from '../core/preferences.js'
 import { SCORES, scored, type BuiltInSound, type Sound } from './sounds.js'
 
 export interface FxOptions<Extra extends string> {
@@ -50,7 +51,6 @@ export function createFx<Extra extends string = never>(
   const builtIn = Object.fromEntries(Object.entries(SCORES).map(([name, score]) => [name, scored(score)]))
   const sounds = { ...builtIn, ...options.sounds } as Record<Name, Sound>
   const lastPlayed = new Map<string, number>()
-  const listeners = new Set<() => void>()
   let audio: AudioContext | null = null
 
   const context = (): AudioContext | null => {
@@ -65,13 +65,7 @@ export function createFx<Extra extends string = never>(
     return audio
   }
 
-  const muted = (): boolean => {
-    try {
-      return localStorage.getItem(storageKey) === 'yes'
-    } catch {
-      return false
-    }
-  }
+  const muted = (): boolean => getPreference(storageKey) === 'yes'
 
   const render = (ctx: BaseAudioContext, name: Name, out: AudioNode): void => {
     const master = ctx.createGain()
@@ -119,25 +113,13 @@ export function createFx<Extra extends string = never>(
     muted,
 
     setMuted(next) {
-      try {
-        if (next) localStorage.setItem(storageKey, 'yes')
-        else localStorage.removeItem(storageKey)
-      } catch {
-        // Blocked site data: sounds stay on, which is the default.
-      }
-      listeners.forEach((listener) => listener())
+      setPreference(storageKey, next ? 'yes' : null)
     },
 
     subscribe(listener) {
-      listeners.add(listener)
-      const fromAnotherTab = (event: StorageEvent): void => {
-        if (event.key === storageKey) listener()
-      }
-      if (typeof window !== 'undefined') window.addEventListener('storage', fromAnotherTab)
-      return () => {
-        listeners.delete(listener)
-        if (typeof window !== 'undefined') window.removeEventListener('storage', fromAnotherTab)
-      }
+      return subscribePreferences(key => {
+        if (key === null || key === storageKey) listener()
+      })
     },
 
     render,

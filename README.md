@@ -1098,6 +1098,25 @@ app made dark does. Put `COLOR_SCHEME_SCRIPT` in the page's `<head>` so a dark c
 for a moment while the app loads, or `colorSchemeScript('dark')` for an app whose default is dark. The keys and the script are in the core entry too, which has no React, for
 a layout rendered on a server.
 
+Choices are kept in this browser's localStorage, following other tabs. An app that keeps preferences with
+the person's account gives `DeskShell` a store of its own, used for every choice Desk remembers (the scheme,
+the look, the sounds' mute) under the same keys: `COLOR_SCHEME_KEY`, `LOOK_KEY` and `createFx`'s
+`storageKey`:
+
+```tsx
+const preferences: PreferenceStore = {
+  get: key => account.preferences.get(key),        // undefined while not loaded yet: Desk uses this browser's copy
+  set: (key, value) => account.preferences.set(key, value),   // null forgets it
+  subscribe: listener => account.preferences.onChange(listener),   // a value arrived; listener(null) for any
+}
+<DeskShell preferences={preferences}>…</DeskShell>
+```
+
+`get` is synchronous, so a remote store keeps a local copy and calls `subscribe`'s listeners when the
+server's value arrives. The head script can only read localStorage, so Desk writes each of the store's
+values through to localStorage under the same key: the store is the truth, localStorage the copy the next
+first paint reads. `setPreferenceStore(store)` in the core entry does the same without React.
+
 An app that **receives** its theme from a host, such as one in an `AppFrame` given a `theme`, does not
 choose it: the scheme, the look and the theme slot are neither offered nor applied, and only sounds stay.
 Desk finds this from the bridge once the first theme arrives; `themeFromHost` on the declaration says it
@@ -1348,7 +1367,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 13.5 KiB, react 70.5, css 14, fx 4, host 7.5
+npm run size        # the budget, gzipped without comments: core 15 KiB, react 70.5, css 14, fx 4, host 7.5
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run build       # dist/

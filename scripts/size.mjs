@@ -11,12 +11,13 @@
  * a feature or two of the size Desk adds, and less than any dependency worth noticing or a module bundled
  * twice; a percentage would give the big entries room to hide one. When a budget is reached, set it to
  * the measured size plus the same margin, in a commit that says what grew; the history is in git.
+ * core 13.5 → 15: the preference store (#85), shared by Appearance and the sounds' mute.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 13.5, react: 70.5, css: 14, fx: 4, host: 7.5 }
+const BUDGETS = { core: 15, react: 70.5, css: 14, fx: 4, host: 7.5 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
