@@ -401,6 +401,7 @@ Use the platform's modifier (⌘ on Apple devices, Ctrl elsewhere). Don't reassi
 | Copy / Cut / Paste / Select all | ⌘C / ⌘X / ⌘V / ⌘A |
 | Find in window | ⌘F |
 | Next window | ⌘\` |
+| Text size larger / smaller / default | ⌘= / ⌘- / ⌘0 — Desk's, in place of the browser's zoom; an app's own menu shortcut for them (a canvas's zoom) wins |
 
 **Shortcuts the browser owns** — ⌘W, ⌘T, ⌘N, ⌘` and the number keys — are the browser's while the app runs
 in a tab, and taking them there breaks what people expect of every other tab. An app **installed** to the

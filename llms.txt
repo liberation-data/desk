@@ -447,7 +447,7 @@ interface SettingsSection { id; title; group?; icon?; badge?; note?: ReactNode; 
 useColorScheme(): 'system'|'light'|'dark'; colorScheme(); setColorScheme(s)   // the preference store, desk.scheme (absent = the default); data-theme on the root
 useLookChoice(): LookChoice | null; lookChoice(); setLookChoice(l)             // the preference store, desk.look; replaces the `look` prop
 COLOR_SCHEME_SCRIPT; colorSchemeScript(defaultScheme?); COLOR_SCHEME_KEY = 'desk.scheme'; LOOK_KEY = 'desk.look'   // also from the core entry (no React)
-                                   // script: for <head>, the remembered scheme (or the default) before first paint; keys: for migrations
+                                   // script: for <head>, the remembered scheme (or the default) and text size before first paint; keys: for migrations
 interface PreferenceStore { get(key): string | null | undefined; set(key, value: string | null): void; subscribe?(fn: (key | null) => void): () => unsubscribe }
 <DeskShell preferences={store}>    // every remembered choice (COLOR_SCHEME_KEY, LOOK_KEY, TEXT_SCALE_KEY, createFx's storageKey) in the app's store; default localStorage (+ other tabs)
                                    // get is sync; undefined = not loaded yet → this browser's copy; Desk writes values through to localStorage for the head script
