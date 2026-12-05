@@ -135,7 +135,7 @@ export const SettingsCommand = 'desk.settings'
  * these shows the shortcut and leaves the binding to this, so one press is one command. A host's native menu
  * bar that gives the shortcut a key of its own takes it over while it is up, so the page does not do it too.
  */
-const DESK_SHORTCUTS: Keymap = { 'mod+comma': SettingsCommand }
+export const DESK_SHORTCUTS: Keymap = { 'mod+comma': SettingsCommand }
 const hostOwns = new WeakMap<Desk, (shortcut: string) => boolean>()
 
 /** Whether a menu item's shortcut is one Desk binds on the command already, so the menu only shows it. */

@@ -633,6 +633,9 @@ Inside the page, the bridge gives it a small `desk` object: `desk.on(topic, …)
 origin, and talks only through messages. The host grants each app its topics, drop types and windows;
 anything else it sends is dropped, and messages from anywhere but its own frame are ignored.
 
+An app its window allows to (`menus`) can add menus to the bar while that window is in front: see
+[Menus from the window in front](#menus-from-the-window-in-front).
+
 ## Search
 
 ![A search palette over the desk, showing matching windows](https://raw.githubusercontent.com/liberation-data/desk/main/docs/screenshots/search.png)
@@ -915,6 +918,44 @@ rules above, so every transport keeps them alike:
   first error is thrown once the broadcast has reached them.
 
 `createMemoryHost` is a whole host in one page, for tests.
+
+### Menus from the window in front
+
+As on a Mac, the menu bar follows what is in front. A window, or an app embedded in one, can add menus of
+its own, which join the bar while that window has focus and leave when it loses it. They go after the
+app's own menus and before Window and Help (the menus with ids `window` and `help`), by the same path
+whether Desk draws the bar or a host does:
+
+- A window adds them with `useWindowMenus(menus)` inside its content, passing a stable array (`useMemo`).
+  Each menu's id is given the window's in front of it, so two windows, or a window and the app, can each
+  have an "Edit". Their command shortcuts are bound while the menus are shown.
+- An embedded app adds them through its `AppFrame`, when the window allows it with `menus`. Inside the
+  page, `desk.setMenus(menus)` sends them as hosted mode's apps send theirs (`HostMenu` data, in a
+  `chrome` message), and `desk.onCommand(id => …)` hears which item was chosen. The frame checks them as
+  a host checks any app's chrome (`checkChrome`): a bad menu or item is dropped and the rest kept, and a
+  frame adds four menus at most. Each item becomes a command named for its frame, enabled only while the
+  frame's window is in front, so its shortcut works through the bar like any other (while focus is in the
+  page around the frame: keys pressed inside the frame stay in the frame, which handles its own), its ids never meet
+  the page's or another frame's, and a choice goes back to that frame alone. An embedded app's shortcut
+  must hold ⌘/Ctrl (`mod` or `ctrl`) or ⌥ (`alt`), or be a function key (F1–F24): a bare letter, Enter,
+  Escape or an arrow belongs to whatever has focus, so such an item keeps its label and loses the key, said
+  once on the console. A window's own menus, from the app's code, are not held to this.
+- Nothing added this way takes a shortcut from the app. An item that asks for a key the app's own menus
+  (status menus too) or Desk (⌘, for Settings) already use keeps its label and loses the key, and the clash is said once on
+  the console. A host's menu bar gets the joined menus through `hostMenuModel`, with the usual shortcut
+  ownership.
+
+```tsx
+function RideWindow() {
+  useWindowMenus(useMemo(() => [{ id: 'ride', label: 'Ride', items: [menuCommand('Next Ride', 'rides.next', { shortcut: 'mod+j' })] }], []))
+  …
+}
+
+<AppFrame title="Ride Card" srcDoc={RIDE_CARD} menus />
+// in the card's page:
+desk.setMenus([{ id: 'card', label: 'Card', items: [{ type: 'item', id: 'clear', label: 'Clear Card', shortcut: 'mod+k' }] }])
+desk.onCommand(id => { if (id === 'clear') clearCard() })
+```
 
 ### Context menus
 
