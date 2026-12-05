@@ -88,6 +88,56 @@ describe('routing gestures', () => {
     expect(heard.map(h => `${h.appId} ${h.gesture.phase}:${h.gesture.delta}`)).toEqual(['garage begin:0', 'garage move:-30', 'garage cancel:-30'])
   })
 
+  it('cancels one app’s swipe before another’s begins, and never sends the first’s held move after', () => {
+    let front: string | null = 'notes'
+    const clock = fakeClock()
+    const heard: string[] = []
+    const router = createBroadcastRouter({
+      deliver: () => {},
+      gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${gesture.delta}`),
+      front: () => front,
+      clock,
+      limits: { topics: { gesture: { burst: 2, perSecond: 10 } } },
+    })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
+    router.receive('notes', swipe('begin', 0))
+    router.receive('notes', swipe('move', 10))
+    router.receive('notes', swipe('move', 20))
+    front = 'garage'
+    router.receive('garage', swipe('begin', 0))
+    clock.advance(1000)
+    expect(heard).toEqual(['notes begin:0', 'notes move:10', 'notes cancel:10', 'garage begin:0'])
+  })
+
+  it('cancels a held move’s swipe, unsent, once its app has left the front', () => {
+    let front: string | null = 'notes'
+    const clock = fakeClock()
+    const heard: string[] = []
+    const router = createBroadcastRouter({
+      deliver: () => {},
+      gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${gesture.delta}`),
+      front: () => front,
+      clock,
+      limits: { topics: { gesture: { burst: 2, perSecond: 10 } } },
+    })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    router.receive('notes', swipe('begin', 0))
+    router.receive('notes', swipe('move', 10))
+    router.receive('notes', swipe('move', 20))
+    front = 'garage'
+    clock.advance(1000)
+    expect(heard).toEqual(['notes begin:0', 'notes move:10', 'notes cancel:10'])
+  })
+
+  it('cancels a swipe whose app connects again mid-way, as a page reloaded would', () => {
+    const { router, phases } = setup()
+    router.receive('notes', swipe('begin', 0))
+    router.receive('notes', swipe('move', 30))
+    router.receive('notes', { desk: DESK_PROTOCOL, kind: 'hello' })
+    expect(phases()).toEqual(['begin:0', 'move:30', 'cancel:30'])
+  })
+
   it('refuses one of the wrong shape', () => {
     const { router, heard } = setup()
     expect(router.receive('notes', swipe('move', Number.NaN))).toBe('malformed')
