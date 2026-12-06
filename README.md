@@ -1042,7 +1042,7 @@ rules above, so every transport keeps them alike:
   room. An app may hold 256 subscriptions at once; past that, a new subscribe is refused (`'rate limited'`)
   until it unsubscribes from one. A topic, or a subscription's publisher, of more than `MAX_TOPIC` (256)
   characters is refused (`'malformed'`), since every broadcast is matched against every subscription;
-  `connectHost` doesn't send one. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
+  `connectHost` doesn't send one, and `register` throws for an app id that long. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
   that floods. `topics` sets other rates by topic (`burst` and `perSecond` alone leave the theme's),
   and `clock` is the time, for tests. Registering an app again drops what it held, since that was
   vetted under its old grants. A rate that cannot refill (`perSecond` 0, a negative or NaN) throws.

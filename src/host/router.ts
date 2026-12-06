@@ -1,5 +1,5 @@
 import { topicMatches } from '../core/events.js'
-import { cancelOf, DESK_PROTOCOL, isAppToHost, isHostAsset, THEME_TOPIC } from '../core/hosted.js'
+import { cancelOf, DESK_PROTOCOL, isAppToHost, isHostAsset, MAX_TOPIC, THEME_TOPIC } from '../core/hosted.js'
 import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, Publisher } from '../core/hosted.js'
 import { checkChrome, jsonSize } from './checkChrome.js'
 import { checkTheme, MAX_FONTS } from './checkTheme.js'
@@ -17,7 +17,7 @@ import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
 /** An app as its host registers it. */
 export interface HostedApp {
-  /** Stable across runs. */
+  /** Stable across runs. At most `MAX_TOPIC` characters, since a subscription names it as its publisher. */
   readonly id: string
   /** Where the app is served: its theme's fonts and images, and its dock's images, must come from here. */
   readonly origin: string
@@ -152,7 +152,8 @@ export type Refusal = 'unknown app' | 'malformed' | 'not in front' | 'not grante
 /** The rules of a host's broadcasts, kept in one place so every transport keeps them alike. */
 export interface BroadcastRouter {
   /**
-   * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn. An update
+   * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn; and for an id
+   * longer than `MAX_TOPIC`, which no subscription could name. An update
    * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
    * It also drops the app's subscriptions its new `subscribes` no longer cover, and what it kept on topics
    * its new `publishes` no longer cover; its kept theme too, once it is not the primary or the theme fails
@@ -457,6 +458,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   return {
     register(app) {
       if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
+      if (app.id.length > MAX_TOPIC) throw new RangeError(`app id longer than ${MAX_TOPIC} characters`)
       dropHeld(app.id)
       const was = apps.get(app.id)
       apps.set(app.id, app)

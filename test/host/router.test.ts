@@ -426,6 +426,13 @@ describe('broadcasts through a host', () => {
     expect(deliver).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses to register an app whose id no subscription could name', () => {
+    const router = createBroadcastRouter({ deliver: vi.fn() })
+    expect(() => router.register({ id: 'a'.repeat(MAX_TOPIC + 1), origin: 'http://127.0.0.1:1' })).toThrow(RangeError)
+    expect(router.receive('a'.repeat(MAX_TOPIC + 1), { desk: DESK_PROTOCOL, kind: 'hello' })).toBe('unknown app')
+    expect(() => router.register({ id: 'a'.repeat(MAX_TOPIC), origin: 'http://127.0.0.1:1' })).not.toThrow()
+  })
+
   it('sends no topic over MAX_TOPIC from the app, and hears none from the host', () => {
     const host = createMemoryHost()
     const pub = connectHost(host.connect({ id: 'pub', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
