@@ -101,8 +101,9 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
         {sections?.length ? (
           // One grid for every section, so the names make one column down the panel, as wide as the longest.
           <div className="desk-about-sections">
+            {/* By place: titles and names may repeat (two GPUs), and a fact keeps no state of its own. */}
             {sections.map((section, n) => (
-              <AboutFacts key={section.title ?? `facts-${n}`} section={section} />
+              <AboutFacts key={n} section={section} />
             ))}
           </div>
         ) : null}
@@ -133,8 +134,8 @@ function AboutFacts({ section }: { readonly section: AboutSection }) {
     <Loading label="Checking" size="small" />
   ) : (
     <dl className="desk-about-facts">
-      {section.facts.map(({ name, value, note, link }) => (
-        <div key={name}>
+      {section.facts.map(({ name, value, note, link }, n) => (
+        <div key={n}>
           <dt>{name}</dt>
           <dd>
             {value}

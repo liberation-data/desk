@@ -314,6 +314,23 @@ describe('About', () => {
     expect(within(windowOf('about')!).getByRole('heading', { name: 'Garage' })).toBeTruthy()
   })
 
+  it('shows facts, and sections, that share a name each once, as they change', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let current: readonly AboutSection[] = [
+      { title: 'GPU', facts: [{ name: 'Device', value: 'Radeon' }, { name: 'Device', value: 'Arc' }] },
+      { title: 'GPU', facts: [{ name: 'Device', value: 'Iris' }] },
+    ]
+    const app = (): DeskApp => ({ ...GARAGE, facts: () => current })
+    const { desk, update } = mount({ app: app() })
+    act(() => desk.open('about'))
+    const values = () => [...windowOf('about')!.querySelectorAll('.desk-about-facts dd')].map(dd => dd.textContent)
+    expect(values()).toEqual(['Radeon', 'Arc', 'Iris'])
+    current = [{ title: 'GPU', facts: [{ name: 'Device', value: 'Arc' }] }, { title: 'GPU', facts: [{ name: 'Device', value: 'Iris' }, { name: 'Device', value: 'Radeon' }] }]
+    update({ app: app() })
+    expect(values()).toEqual(['Arc', 'Iris', 'Radeon'])
+    expect(errors.mock.calls.filter(call => String(call[0]).includes('same key'))).toEqual([])
+  })
+
   it('as text: the name and version, then each section, leaving out what is not to be copied', () => {
     expect(aboutText({ name: 'Garage' }, [])).toBe('Garage')
     expect(aboutText(GARAGE, [{ title: 'Private', facts: [{ name: 'Account', value: 'me', copy: false }] }])).toBe('Garage 2.1.0')
