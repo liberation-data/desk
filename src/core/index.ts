@@ -77,6 +77,7 @@ export { isTitleCase, titleCase } from './titles.js'
 export { openFrame, preferredSize } from './layouts.js'
 export type { Placement } from './layouts.js'
 export { fitFrame, localLayoutStore, stepFrom } from './layouts.js'
+export { deskStorageKey } from './storageKey.js'
 export type { LayoutStore, SavedLayout } from './layouts.js'
 export type { LocationEnv, LocationOptions } from './location.js'
 export type {

@@ -3,7 +3,8 @@ import type { FocusEvent, KeyboardEvent, ReactNode } from 'react'
 import { STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId } from '../core/desk.js'
 import type { Frame } from '../core/types.js'
-import { useDesk } from './context.js'
+import { deskStorageKey } from '../core/storageKey.js'
+import { useDesk, useStorageScope } from './context.js'
 
 /** A glance on the desk itself, under the windows: what is loaded, a job's progress, a connection. */
 export interface Widget {
@@ -22,9 +23,9 @@ export type WidgetCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-ri
 
 /*
  * Which widgets the person keeps in front of the windows: their choice, remembered in this browser under
- * `desk.widgets.<id>`, as a split remembers its size. Behind is the default, so only "front" is written.
+ * `desk.widgets.<id>` (`desk.<scope>.widgets.<id>` with the desk's `storageScope`), as a split remembers its
+ * size. Behind is the default, so only "front" is written.
  */
-const storageKey = (id: string) => `desk.widgets.${id}`
 const listeners = new Set<() => void>()
 let version = 0
 
@@ -33,29 +34,30 @@ const changed = () => {
   listeners.forEach(listener => listener())
 }
 
-/** Whether the person has asked for this widget to stay in front of the windows. */
-export function isWidgetInFront(id: string): boolean {
+/** Whether the person has asked for this widget to stay in front of the windows (`scope`: the desk's `storageScope`). */
+export function isWidgetInFront(id: string, scope = ''): boolean {
   try {
-    return globalThis.localStorage?.getItem(storageKey(id)) === 'front'
+    return globalThis.localStorage?.getItem(deskStorageKey(scope, 'widgets', id)) === 'front'
   } catch {
     return false
   }
 }
 
-/** Keeps a widget in front of the windows, or sends it back behind them, and remembers which. */
-export function setWidgetInFront(id: string, front: boolean): void {
+/** Keeps a widget in front of the windows, or sends it back behind them, and remembers which (`scope`: the desk's `storageScope`). */
+export function setWidgetInFront(id: string, front: boolean, scope = ''): void {
+  const key = deskStorageKey(scope, 'widgets', id)
   try {
-    if (front) globalThis.localStorage?.setItem(storageKey(id), 'front')
-    else globalThis.localStorage?.removeItem(storageKey(id))
+    if (front) globalThis.localStorage?.setItem(key, 'front')
+    else globalThis.localStorage?.removeItem(key)
   } catch {
     // Private windows and full storage: it still comes forward, just not after a reload.
   }
   changed()
 }
 
-// Another tab of the same app ticking one.
+// Another tab of the same app ticking one, under whatever scope: a hook reads its own scope's answer.
 const fromAnotherTab = (event: StorageEvent) => {
-  if (event.key === null || event.key.startsWith('desk.widgets.')) changed()
+  if (event.key === null || /^desk\.(?:.+\.)?widgets\./.test(event.key)) changed()
 }
 
 function subscribe(listener: () => void) {
@@ -70,8 +72,9 @@ function subscribe(listener: () => void) {
 /** Re-renders when a widget is brought in front or sent back, here or in another tab; returns `isWidgetInFront`. */
 export function useWidgetsInFront(): (id: string) => boolean {
   const now = useSyncExternalStore(subscribe, () => version, () => -1)
+  const scope = useStorageScope()
   // A new function each time the answer may have changed, so it can be a dependency.
-  return useCallback((id: string) => now >= 0 && isWidgetInFront(id), [now])
+  return useCallback((id: string) => now >= 0 && isWidgetInFront(id, scope), [now, scope])
 }
 
 export interface WidgetsProps {

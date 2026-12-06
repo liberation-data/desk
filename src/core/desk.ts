@@ -15,6 +15,8 @@ import { fitFrame, held, openFrame, preferredSize, prefers, stepFrom, validLayou
 import type { LayoutStore, SavedLayout } from './layouts.js'
 
 export interface Desk {
+  /** The `storageScope` it was made with: what it remembers in the browser goes under it. Empty for none. */
+  readonly storageScope: string
   getState(): DeskState
   subscribe(listener: (state: DeskState) => void): () => void
   /**
@@ -389,6 +391,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
   }
 
   return {
+    storageScope: options.storageScope ?? '',
     getState: () => state,
 
     subscribe(listener) {

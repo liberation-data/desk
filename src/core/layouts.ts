@@ -1,4 +1,5 @@
 import type { Frame, Size, WindowLimits } from './types.js'
+import { deskStorageKey } from './storageKey.js'
 
 /*
  * Windows that come back the way they were left. Close a window you had made small and put in a
@@ -23,9 +24,9 @@ export interface LayoutStore {
 /** The narrowest and shortest a window is dragged to or remembered at. */
 export const MIN: Size = { width: 240, height: 160 }
 
-/** Keeps layouts in this browser, under `desk.layouts.<key>`. */
-export function localLayoutStore(key: string): LayoutStore {
-  const name = `desk.layouts.${key}`
+/** Keeps layouts in this browser, under `desk.layouts.<key>` (`desk.<scope>.layouts.<key>` with a `scope`). */
+export function localLayoutStore(key: string, scope?: string): LayoutStore {
+  const name = deskStorageKey(scope, 'layouts', key)
   const read = (): Record<string, SavedLayout> => {
     try {
       const raw = globalThis.localStorage?.getItem(name)
