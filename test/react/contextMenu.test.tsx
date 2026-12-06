@@ -189,6 +189,25 @@ describe('useContextMenu', () => {
     expect(screen.queryByRole('dialog', { name: 'Garage' })).toBeNull()
   })
 
+  it('opened inside a popover, an item chosen with the pointer runs, and the popover stays', () => {
+    const onOpen = vi.fn()
+    function InPopover() {
+      const [open, setOpen] = useState(true)
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Garage" trigger={props => <button type="button" {...props}>Garage</button>}>
+          <RideLog onOpen={onOpen} onPin={() => {}} />
+        </Popover>
+      )
+    }
+    render(<InPopover />)
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Ride Log' }), { clientX: 120, clientY: 80 })
+    const item = screen.getByRole('menuitem', { name: 'Open' })
+    fireEvent.pointerDown(item)
+    fireEvent.click(item)
+    expect(onOpen).toHaveBeenCalledOnce()
+    expect(screen.getByRole('dialog', { name: 'Garage' })).toBeTruthy()
+  })
+
   it('closes when the window loses focus or changes size, since what it was opened on may have moved', () => {
     render(<RideLog onOpen={() => {}} onPin={() => {}} />)
     const button = screen.getByRole('button', { name: 'Ride Log' })
