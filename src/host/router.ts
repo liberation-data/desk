@@ -430,18 +430,29 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
 
   /**
    * Replays to a new subscription what it would have heard: the last broadcast on each topic it covers. One
-   * replayed to the app within `replayWindow` is owed instead, and sent when the window ends (`settle`).
+   * replayed to the app within `replayWindow` is owed instead, and sent when the window ends (`settle`). A delivery
+   * that throws keeps neither the rest nor what is owed from going: the first failure is thrown once all have.
    */
   const replay = (appId: string, publisher: Publisher, pattern: string) => {
     const source = publisher === 'primary' ? (primaryId() ?? lastPrimary) : publisher
     if (source === null) return
     const r = replaysOf(appId)
+    const failed: unknown[] = []
     for (const entry of kept.get(source)?.last.values() ?? []) {
       if (!topicMatches(pattern, entry.topic)) continue
-      if (clock.now() - (r.at.get(entry) ?? -Infinity) < replayWindow) r.owed.add(entry)
-      else r.owed.delete(entry), r.at.set(entry, clock.now()), deliver(appId, entry.from, entry.topic, entry.payload)
+      if (clock.now() - (r.at.get(entry) ?? -Infinity) < replayWindow) {
+        r.owed.add(entry)
+        continue
+      }
+      r.owed.delete(entry), r.at.set(entry, clock.now())
+      try {
+        deliver(appId, entry.from, entry.topic, entry.payload)
+      } catch (error) {
+        failed.push(error)
+      }
     }
     settle(appId)
+    if (failed.length > 0) throw failed[0]
   }
 
   /**

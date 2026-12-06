@@ -648,6 +648,28 @@ describe('subscribing, and its replay', () => {
     }
   })
 
+  it('still sends what is owed when a delivery throws as a subscribe replays, and the rest of that replay', () => {
+    let failing = true
+    const heard: unknown[] = []
+    const deliver: BroadcastRouterOptions['deliver'] = (to, message) => {
+      if (message.kind !== 'broadcast' || to !== 'ear') return
+      heard.push(message.payload)
+      if (failing && message.payload === 2) throw new Error('window gone')
+    }
+    const { router, clock, say } = setUp({}, { deliver })
+    for (let n = 0; n < 4; n++) say(`note.${n}`, n)
+    failing = false
+    const ask = (topic: string) => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic })
+    ask('note.0'), ask('note.1')
+    failing = true
+    // note.0 and note.1 are owed; note.2 throws; note.3 still goes, and the first failure is thrown once all have.
+    expect(() => ask('note.*')).toThrow('window gone')
+    expect(heard).toEqual([0, 1, 2, 3])
+    expect(clock.waiting()).toBe(1)
+    clock.advance(1000)
+    expect(heard).toEqual([0, 1, 2, 3, 0, 1])
+  })
+
   it('takes the window from the host: 0 replays on every subscribe', () => {
     const none = keeping(3, { replayWindow: 0 })
     for (let n = 0; n < 10; n++) none.ask('subscribe'), none.ask('unsubscribe')
