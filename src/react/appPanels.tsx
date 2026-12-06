@@ -265,10 +265,12 @@ const NARROW = '(max-width: 600px)'
  * title bar, while this section is the one shown; outside a window it stays under the heading.
  */
 function SettingsSectionView({ section, windowNote, heading = true }: { readonly section: SettingsSection; readonly windowNote?: boolean; readonly heading?: boolean }): ReactNode {
-  const inTitleBar = useWindowNote(windowNote ? section.note : undefined) && windowNote
+  // An empty note is none, as `false` is: the title bar carries no empty line.
+  const note = section.note === '' ? false : section.note
+  const inTitleBar = useWindowNote(windowNote ? note : undefined) && windowNote
   const body = (
     <>
-      {drawsSomething(section.note) && !inTitleBar && <p className="desk-settings-note">{section.note}</p>}
+      {drawsSomething(note) && !inTitleBar && <p className="desk-settings-note">{note}</p>}
       {section.content}
     </>
   )

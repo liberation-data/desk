@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import type { DeskTheme, PreferenceStore } from '../../src/core/index.js'
 import type { NamedTheme, ThemeSource, ThemeWallpaper } from '../../src/themes/index.js'
@@ -142,6 +143,11 @@ describe('the named theme rows', () => {
     fireEvent.click(radio('Tide'))
     await settle()
     expect(status.textContent).toBe('')
+  })
+
+  it('leave no gap under the picker while the status has nothing to say: a paragraph’s own margins are taken off', () => {
+    const css = readFileSync('src/css/controls.css', 'utf8')
+    expect(css.slice(css.indexOf('.desk-help {'), css.indexOf('}', css.indexOf('.desk-help {')))).toMatch(/margin: 0;/)
   })
 
   it('keep the theme on when none of a theme’s tokens pass', async () => {

@@ -93,6 +93,12 @@ describe('a slot left out as false or empty', () => {
     expect(windowOf('settings').querySelector('.desk-sidebar-badge')).toBeNull()
   })
 
+  it('is no empty note in the title bar when it is empty', () => {
+    const desk = mount({ name: 'Garage', settings: { layout: 'sidebar', sections: [{ ...UNITS, note: '' }] } })
+    act(() => desk.open('settings', { route: 'units' }))
+    expect(windowOf('settings').querySelector('.desk-window-note')).toBeNull()
+  })
+
   it('is no note under the heading on one page', () => {
     const desk = mount({ name: 'Garage', settings: { sections: [{ ...UNITS, note: '' }] } })
     act(() => desk.open('settings'))
