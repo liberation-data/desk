@@ -212,6 +212,35 @@ describe('MenuBar', () => {
     }
   })
 
+  it('sends a command chosen from the keyboard back to where focus was before the bar, and gives it focus back', () => {
+    const { desk } = mount()
+    act(() => desk.open('notes'))
+    const field = screen.getByRole('textbox', { name: 'Note' })
+    act(() => field.focus())
+    act(() => title('Ride').focus())
+    key('ArrowUp') // opens at the last item: Clear
+    key('Enter')
+    expect(screen.getByText('cleared field')).toBeTruthy()
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('goes to the first and last item with Home and End, and closes on Tab', () => {
+    const { desk } = mount()
+    act(() => {
+      desk.open('a')
+      desk.open('b')
+    })
+    act(() => title('Window').focus())
+    key('ArrowDown')
+    const active = () => document.getElementById(menu().getAttribute('aria-activedescendant') ?? '')?.textContent
+    key('End')
+    expect(active()).toContain('B')
+    key('Home')
+    expect(active()).toContain('Arrange')
+    key('Tab')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('moves between menus with arrow keys, and Escape returns focus to the title', () => {
     mount()
     act(() => title('Garage').focus())

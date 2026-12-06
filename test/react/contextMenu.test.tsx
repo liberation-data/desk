@@ -116,4 +116,53 @@ describe('useContextMenu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Export' }))
     expect(screen.getByText('rides exported 1')).toBeTruthy()
   })
+
+  it('opens nothing, and leaves the browser its own menu, when disabled or with no items', () => {
+    function Plain({ disabled, items }: { readonly disabled?: boolean; readonly items: () => ReturnType<typeof menuSeparator>[] }) {
+      const { target, menu: element } = useContextMenu({ label: 'Actions for Plain', items, ...(disabled ? { disabled } : {}) })
+      return (
+        <>
+          <button type="button" {...target}>Plain</button>
+          {element}
+        </>
+      )
+    }
+    const { rerender } = render(<Plain disabled items={() => [menuAction('Open', () => {})]} />)
+    const button = screen.getByRole('button', { name: 'Plain' })
+    expect(fireEvent.contextMenu(button)).toBe(true)
+    fireEvent.keyDown(button, { key: 'ContextMenu' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    rerender(<Plain items={() => []} />)
+    fireEvent.contextMenu(button)
+    fireEvent.keyDown(button, { key: 'ContextMenu' })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('goes to the first and last item with Home and End, and on Tab closes and gives focus back', () => {
+    const onOpen = vi.fn()
+    render(<RideLog onOpen={onOpen} onPin={() => {}} />)
+    const button = screen.getByRole('button', { name: 'Ride Log' })
+    button.focus()
+    fireEvent.keyDown(button, { key: 'ContextMenu' })
+    const active = () => document.getElementById(menu().getAttribute('aria-activedescendant') ?? '')?.textContent
+    fireEvent.keyDown(menu(), { key: 'End' })
+    expect(active()).toContain('Keep in Dock') // Delete, after it, cannot be chosen
+    fireEvent.keyDown(menu(), { key: 'Home' })
+    expect(active()).toContain('Open')
+    fireEvent.keyDown(menu(), { key: 'Tab' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('closes when the window loses focus or changes size, since what it was opened on may have moved', () => {
+    render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+    const button = screen.getByRole('button', { name: 'Ride Log' })
+    fireEvent.contextMenu(button)
+    fireEvent(window, new Event('blur'))
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.contextMenu(button)
+    fireEvent(window, new Event('resize'))
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
 })

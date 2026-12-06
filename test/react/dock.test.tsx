@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import { Dock, DeskProvider, dockItem, dockSeparator, dockStack } from '../../src/react/index.js'
 import type { DockEntry, DockSide } from '../../src/react/index.js'
+import { hostDockModel, selectDockItem } from '../../src/react/hostDock.js'
 
 afterEach(cleanup)
 
@@ -99,6 +100,47 @@ describe('Dock', () => {
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(garage)
+  })
+
+  it('moves among a stack’s items with every arrow key, and never out into the dock', () => {
+    mount(ENTRIES, 'bottom')
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    const panel = screen.getByRole('dialog', { name: 'Garage' })
+    const [bikes, parts] = within(panel).getAllByRole('button') as [HTMLElement, HTMLElement]
+    expect(document.activeElement).toBe(bikes)
+    fireEvent.keyDown(bikes, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(parts)
+    fireEvent.keyDown(parts, { key: 'ArrowRight' }) // wraps within the stack, not on to the dock
+    expect(document.activeElement).toBe(bikes)
+    fireEvent.keyDown(bikes, { key: 'End' })
+    expect(document.activeElement).toBe(parts)
+    fireEvent.keyDown(parts, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(bikes)
+    expect(screen.getByRole('dialog', { name: 'Garage' })).toBe(panel)
+  })
+
+  it('folds a stack away when Tab takes focus out of it, and not while focus moves inside it', () => {
+    mount(ENTRIES, 'bottom')
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    const panel = screen.getByRole('dialog', { name: 'Garage' })
+    const [bikes, parts] = within(panel).getAllByRole('button') as [HTMLElement, HTMLElement]
+    act(() => parts.focus())
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    act(() => bikes.focus())
+    act(() => screen.getByRole('button', { name: 'Rides' }).focus())
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('gives focus back to the stack when an item chosen from it moves focus nowhere', () => {
+    // An onSelect that opens no window would otherwise leave focus on the body, as the panel goes.
+    const onSelect = vi.fn()
+    mount([dockStack({ id: 's', label: 'Stack', items: [{ id: 'find', label: 'Find', icon, onSelect }] })])
+    const stack = screen.getByRole('button', { name: 'Stack' })
+    fireEvent.click(stack)
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Stack' })).getByRole('button', { name: /Find/ }))
+    expect(onSelect).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(stack)
   })
 
   it('lifts a stack that would open past the bottom of the screen back inside it', () => {
@@ -328,5 +370,31 @@ describe('the running dot', () => {
     const dock = readFileSync('src/css/dock.css', 'utf8')
     expect(dock.slice(dock.indexOf('.desk-dock-icon {'), dock.indexOf('}', dock.indexOf('.desk-dock-icon {')))).toMatch(/width: 46%;/)
     expect(dock).toMatch(/\.desk-dock-item\[data-stack\]\[data-preview\] \.desk-dock-icon \{\s*width: 72%;/)
+  })
+})
+
+// What a hosted app's dock sends a host: every field the host draws, and a disabled item it cannot run.
+describe('hostDockModel', () => {
+  it('sends separators, descriptions and disabled items, and selecting a disabled one does nothing', () => {
+    const desk = createDesk()
+    const onSelect = vi.fn()
+    const { model, run } = hostDockModel(
+      [
+        dockItem({ id: 'rides', label: 'Rides', icon }),
+        dockSeparator('kept'),
+        dockStack({ id: 'more', label: 'More', image: '/more.png', items: [{ id: 'log', label: 'Log', icon, description: 'What happened', disabled: true, onSelect }] }),
+      ],
+      desk.getState(),
+    )
+    expect(model[1]).toEqual({ type: 'separator', id: 'kept' })
+    expect(model[2]).toEqual({
+      type: 'stack',
+      id: 'more',
+      label: 'More',
+      image: '/more.png',
+      items: [{ type: 'item', id: 'log', label: 'Log', description: 'What happened', disabled: true, running: false, focused: false, minimized: false }],
+    })
+    selectDockItem(desk, run.get('log')!)
+    expect(onSelect).not.toHaveBeenCalled()
   })
 })

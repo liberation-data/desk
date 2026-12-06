@@ -361,9 +361,10 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
     button.current?.focus()
   }
 
+  // Back to the stack first, as the panel goes: what the item opens may take focus from there, or may not.
   const select = (item: DockItem) => {
+    close()
     selectDockItem(desk, item)
-    onOpenChange(false)
   }
 
   const badges = stackBadge(stack.items)
@@ -429,6 +430,11 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
               return
             }
             roveFocus(event, { next: ['ArrowRight', 'ArrowDown'], previous: ['ArrowLeft', 'ArrowUp'] })
+          }}
+          // Tab out of it folds it away, as a pointer outside does, so it is not left open over what has focus.
+          onBlur={event => {
+            const to = event.relatedTarget
+            if (to instanceof Node && !panel.current?.contains(to) && !button.current?.contains(to)) onOpenChange(false)
           }}
         >
           <p className="desk-stack-title">{stack.label}</p>
