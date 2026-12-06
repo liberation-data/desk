@@ -248,7 +248,7 @@ describe('the named theme rows', () => {
     act(() => void window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: odd })))
     expect(root.dataset.theme).toBe('light')
     expect(token('--desk-ground')).toBe('#f4efe6')
-    const ok = JSON.stringify({ id: 'ember', scheme: 'dark', tokens: { ...many, '--desk-ground': 'url(x)', '--desk-text-scale': '9', '--other': 'red' } })
+    const ok = JSON.stringify({ id: 'ember', scheme: 'dark', tokens: { ...many, '--desk-ground': 'url(x)', '--desk-text-scale': '9', '--other': 'red' }, wallpaper: 'url(https://elsewhere.example/a)' })
     localStorage.setItem(THEME_KEY, ok)
     act(() => void window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: ok })))
     expect(root.dataset.theme).toBe('dark')
@@ -257,6 +257,7 @@ describe('the named theme rows', () => {
     expect(token('--other')).toBe('')
     expect(token('--desk-x399')).toBe('#000000')
     expect(token('--desk-x400')).toBe('')
+    expect(token('--desk-wallpaper')).toBe('')
   })
 
   it('keep the wallpaper chosen when the person’s picture arrives late, and offer their own only once there is one', async () => {
@@ -274,6 +275,34 @@ describe('the named theme rows', () => {
     await view.rerender({ ...paper, own: '/new.jpg' })
     expect(radio('Your own picture').checked).toBe(true)
     expect(token('--desk-wallpaper')).toBe('url("/new.jpg")')
+  })
+
+  it('take the person’s picture away when it is removed, showing the theme’s own again', async () => {
+    const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'own')
+    const view = await mount(source(), paper)
+    expect(token('--desk-wallpaper')).toBe('url("/me.jpg")')
+    const { own: _, ...cleared } = paper
+    await view.rerender(cleared)
+    expect(radio('The theme’s own').checked).toBe(true)
+    expect(localStorage.getItem(THEME_WALLPAPER_KEY)).toBeNull()
+    expect(token('--desk-wallpaper')).toBe('url("/paper.jpg")')
+  })
+
+  it('say nothing changed when a load fails with no theme on, and why when the source gives no reason', async () => {
+    const { default: _, ...from } = source({ load: () => Promise.reject('offline') })
+    await mount(from)
+    fireEvent.click(radio('Ember'))
+    await settle()
+    expect(screen.getByText(/^Couldn’t change to Ember/).textContent).toBe('Couldn’t change to Ember: it could not be loaded. Nothing changed.')
+  })
+
+  it('leave nothing of a kept theme the head script refused, once another is on', async () => {
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'x', scheme: 'sepia', tokens: { '--desk-shade': '#123456' } }))
+    new Function(themeScript())()
+    await mount(source())
+    expect(token('--desk-ground')).toBe('#f4efe6')
+    expect(token('--desk-shade')).toBe('')
   })
 
   it('show only plain colours in a swatch', async () => {
@@ -351,13 +380,21 @@ describe('putting a named theme on', () => {
     const many = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`--desk-x${i}`, '#000000']))
     for (const wallpaper of ['url("a\\"), url(b")', 'url("a\\a")', 'url(x)']) {
       root.removeAttribute('style')
-      localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'x', scheme: 'dark;color:red', tokens: many, wallpaper }))
+      localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'x', scheme: 'dark', tokens: many, wallpaper }))
       new Function(themeScript())()
       expect(token('--desk-wallpaper')).toBe('')
     }
     expect(token('--desk-x399')).toBe('#000000')
     expect(token('--desk-x400')).toBe('')
-    expect(root.dataset.theme).toBeUndefined()
+    // A theme with an odd scheme, or no id, is no theme: none of it goes on.
+    for (const odd of [{ id: 'x', scheme: 'dark;color:red' }, { scheme: 'dark' }]) {
+      root.removeAttribute('style')
+      root.removeAttribute('data-theme')
+      localStorage.setItem(THEME_KEY, JSON.stringify({ ...odd, tokens: many }))
+      new Function(themeScript())()
+      expect(token('--desk-x0')).toBe('')
+      expect(root.dataset.theme).toBeUndefined()
+    }
     localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'x', scheme: 'light', tokens: {}, wallpaper: 'linear-gradient(#000, #fff)' }))
     new Function(themeScript())()
     expect(token('--desk-wallpaper')).toBe('linear-gradient(#000, #fff)')
@@ -408,6 +445,7 @@ describe('rotation', () => {
     expect(rotationIndex('weekly', 3, new Date(2026, 11, 6, 23, 59))).not.toBe(rotationIndex('weekly', 3, at(0)))
     expect(rotationIndex('weekly', 3, at(0))).toBe(rotationIndex('weekly', 3, new Date(2026, 11, 13, 23, 59)))
     expect(rotationIndex('off', 3)).toBeNull()
+    expect(rotationIndex('daily', 0)).toBeNull()
     expect(untilNextRotation('hourly', new Date(2026, 11, 7, 10, 30))).toBe(30 * 60_000)
     expect(untilNextRotation('daily', new Date(2026, 11, 7, 23, 0))).toBe(60 * 60_000)
   })

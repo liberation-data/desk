@@ -16,7 +16,7 @@ export interface NamedTheme {
   readonly description?: string
   /** Light or dark. Left out, it is worked out from the theme's `--desk-ground`. */
   readonly scheme?: 'light' | 'dark'
-  /** The theme's own picture: a URL, a path or a `data:` image; or a colour or gradient. */
+  /** The theme's own picture: a URL, a path from the root (`/…`) or a `data:` image; or a colour or gradient. */
   readonly wallpaper?: string
   /** A few of its colours, for the picker to show. */
   readonly swatch?: readonly string[]
