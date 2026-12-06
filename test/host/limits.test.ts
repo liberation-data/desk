@@ -159,6 +159,20 @@ describe('rate limits on broadcasts', () => {
     expect(payloads()).toEqual([1])
     expect(clock.waiting()).toBe(0)
   })
+
+  it('sends nothing held for an app once it is unregistered, even when the host fails to clear its chrome', () => {
+    const chrome = () => {
+      throw new Error('window gone')
+    }
+    const { router, clock, say, listen, payloads } = setUp({ burst: 1, perSecond: 1 }, { chrome })
+    listen('note.*')
+    say('note.added', 1)
+    say('note.added', 2)
+    expect(() => router.unregister('main')).toThrow('window gone')
+    clock.advance(5000)
+    expect(payloads()).toEqual([1])
+    expect(router.kept('main', 'note.added')).toBeUndefined()
+  })
 })
 
 describe('rate limits on broadcasts, at their edges', () => {

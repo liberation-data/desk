@@ -61,6 +61,26 @@ describe('the role, refused or kept', () => {
     expect(deliver).toHaveBeenCalledTimes(2)
   })
 
+  it('is told after a registration has taken effect whole, so a transport that throws for a window gone leaves no grant behind', () => {
+    let gone = false
+    const router = createBroadcastRouter({
+      deliver: (to, message) => {
+        if (gone && to === 'old') throw new Error('window gone')
+        void message
+      },
+    })
+    router.register({ id: 'old', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'note.*'] })
+    router.receive('old', { desk: DESK_PROTOCOL, kind: 'hello' })
+    router.receive('old', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'theme', payload: { mode: 'dark', look: 'mac', tokens: {} } })
+    router.receive('old', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'note.added', payload: 'said' })
+    gone = true
+    // No longer the primary, and no longer granted notes: its role cannot be told, but the rest holds.
+    expect(() => router.register({ id: 'old', origin: 'http://127.0.0.1:1' })).toThrow('window gone')
+    expect(router.kept('old', 'note.added')).toBeUndefined()
+    expect(router.kept('old', 'theme')).toBeUndefined()
+    expect(router.primary()).toBeNull()
+  })
+
   it('is forgotten when the app closes its connection', () => {
     const host = createMemoryHost()
     const app = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:1', primary: true }))

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { topicMatches } from '../core/events.js'
-import { DESK_PROTOCOL } from '../core/hosted.js'
+import { DESK_PROTOCOL, MAX_TOPIC } from '../core/hosted.js'
 import type { DeskChrome } from '../core/hosted.js'
 import type { AppTheme } from '../core/theme.js'
 import type { DeskEvent } from '../core/events.js'
@@ -59,6 +59,7 @@ type AppMessage =
 const isAppMessage = (data: unknown): data is AppMessage =>
   typeof data === 'object' && data !== null && (data as { desk?: unknown }).desk === PROTOCOL && typeof (data as { kind?: unknown }).kind === 'string'
 
+/** What an `AppFrame` runs, and what it grants: by default, nothing beyond running its own scripts. */
 export interface AppFrameProps {
   /** The accessible name of the frame: what the app is. */
   readonly title: string
@@ -67,7 +68,7 @@ export interface AppFrameProps {
   readonly srcDoc?: string
   /** Topics the app may hear, e.g. `['ride.selected']` or `['ride.*']`. Default: none. */
   readonly listens?: readonly string[]
-  /** Topics the app may say. Anything else it publishes is dropped. Default: none. */
+  /** Topics the app may say. Anything else it publishes is dropped, and so is a topic longer than `MAX_TOPIC`. Default: none. */
   readonly says?: readonly string[]
   /** The desk's own look, offered to the app: it is applied to the app's root and re-sent on change. */
   readonly theme?: AppTheme
@@ -83,12 +84,22 @@ export interface AppFrameProps {
   readonly menus?: boolean
   /**
    * The frame's sandbox. The default lets the app run its own scripts and forms, and
-   * nothing more: no same-origin access, no top-level navigation, no pop-ups.
+   * nothing more: no same-origin access, no top-level navigation, no pop-ups. Never add
+   * `allow-same-origin` to a `srcDoc` app, or to a `src` on the host's own origin: with
+   * `allow-scripts` that gives the page the host's origin, from which it can reach into the
+   * host's page and take its own sandbox off. Grants travel to whatever page the frame holds:
+   * one the app navigates to is heard and answered as the app.
    */
   readonly sandbox?: string
   readonly className?: string
 }
 
+/**
+ * Runs a self-contained page (an app an assistant wrote, say) in a sandboxed frame inside a window, and
+ * lets it take part only as far as it was granted: the topics it hears and says, what may be dropped on
+ * it, the windows it may open, and its menus. The page needs the app's half of the bridge
+ * (`withAppBridge`); everything it sends is checked here, and it is told nothing it was not granted.
+ */
 export function AppFrame({
   title,
   src,
@@ -111,8 +122,13 @@ export function AppFrame({
   const post = (message: HostMessage) => {
     // A sandboxed frame without same-origin has an opaque origin, so '*' is the only
     // target that reaches it. It is safe here: the message goes to this frame's
-    // window and no other.
-    frame.current?.contentWindow?.postMessage(message, '*')
+    // window and no other. A payload that cannot be cloned (a function in an event,
+    // say) is not sent, rather than thrown into the bus or the drop that carried it.
+    try {
+      frame.current?.contentWindow?.postMessage(message, '*')
+    } catch {
+      // Not sent: it cannot cross to the frame.
+    }
   }
 
   const latest = useRef({ listens, says, opens, windowId, theme, addsMenus })
@@ -134,7 +150,8 @@ export function AppFrame({
         setMenus(null)
         post({ desk: PROTOCOL, kind: 'hello', window: granted.windowId, listens: granted.listens, says: granted.says, theme: granted.theme ?? null })
       } else if (message.kind === 'publish') {
-        if (typeof message.topic === 'string' && granted.says.some(pattern => topicMatches(pattern, message.topic))) {
+        // As long as a hosted app's topics may be, at most: under a granted branch, one is otherwise any length.
+        if (typeof message.topic === 'string' && message.topic.length <= MAX_TOPIC && granted.says.some(pattern => topicMatches(pattern, message.topic))) {
           bus.publish(message.topic, message.payload, { from: granted.windowId })
         }
       } else if (message.kind === 'chrome') {

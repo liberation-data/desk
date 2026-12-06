@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL, isAppToHost } from '../../src/core/index.js'
 import type { AppGesture } from '../../src/core/index.js'
 import { createBroadcastRouter } from '../../src/host/index.js'
@@ -96,6 +96,21 @@ describe('routing gestures', () => {
     router.receive('garage', swipe('move', -30))
     router.unregister('garage')
     expect(heard.map(h => `${h.appId} ${h.gesture.phase}:${amount(h.gesture)}`)).toEqual(['garage begin:0', 'garage move:-30', 'garage cancel:-30'])
+  })
+
+  it('takes an unregistered app’s chrome away even when the host fails to hear its swipe put back', () => {
+    const chrome = vi.fn()
+    const router = createBroadcastRouter({
+      deliver: () => {},
+      chrome,
+      gesture: (_, gesture) => {
+        if (gesture.phase === 'cancel') throw new Error('shell gone')
+      },
+    })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1' })
+    router.receive('notes', swipe('begin', 0))
+    expect(() => router.unregister('notes')).toThrow('shell gone')
+    expect(chrome).toHaveBeenCalledWith('notes', null, [])
   })
 
   it('cancels one app’s swipe before another’s begins, and never sends the first’s held move after', () => {

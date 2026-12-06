@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { connectHost, DESK_PROTOCOL } from '../../src/core/index.js'
+import { connectHost, DESK_PROTOCOL, findDeskHost, isAppToHost, isHostToApp, MAX_TOPIC } from '../../src/core/index.js'
 import { createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
 import type { Broadcast } from '../../src/core/index.js'
 
@@ -282,6 +282,40 @@ describe('broadcasts through a host', () => {
     expect(ears.list.map(e => e.payload)).toEqual([1])
   })
 
+  it('refuses a payload cheap to send but huge as JSON as too large, without building its JSON', () => {
+    const host = createMemoryHost()
+    const a = host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] })
+    // A sparse array crosses a clone as almost nothing; so does a shared object, once however often it is named.
+    let shared: unknown = { text: 'y'.repeat(1000) }
+    for (let i = 0; i < 40; i++) shared = [shared, shared]
+    for (const payload of [new Array(1e9), { list: new Array(1e8) }, shared]) {
+      const started = performance.now()
+      a.send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload })
+      expect(host.log.at(-1)?.refusal).toBe('too large')
+      expect(performance.now() - started).toBeLessThan(500)
+    }
+    // A payload just under the limit still goes.
+    a.send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: { list: Array.from({ length: 5900 }, (_, i) => ({ i })), text: 'y'.repeat(1000) } })
+    expect(host.log.at(-1)?.refusal).toBe(null)
+  })
+
+  it('refuses a payload whose bytes JSON does not count as malformed, so none passes the size limit as {}', () => {
+    const host = createMemoryHost({ maxPayload: 100 })
+    const a = host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] })
+    const big = 'y'.repeat(200)
+    const cycle: Record<string, unknown> = {}
+    cycle.self = cycle
+    // Each crosses a structured clone whole, yet takes `{}` or less as JSON, or none at all.
+    for (const payload of [cycle, new ArrayBuffer(1000), new Uint8Array(1000).buffer, new Map([['k', big]]), new Set([big]), { nested: [new RegExp(big)] }, new Error(big)]) {
+      a.send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload })
+      expect(host.log.at(-1)?.refusal).toBe('malformed')
+    }
+    expect(host.router.kept('a', 'x')).toBeUndefined()
+    // Plain data still goes, a date as JSON reads it.
+    a.send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: { at: new Date(0), list: [1, 'two', null, true] } })
+    expect(host.log.at(-1)?.refusal).toBe(null)
+  })
+
   it('calls no handler that an earlier one took away while a broadcast was being delivered', () => {
     const { main, quiet } = setUp()
     const second = heard()
@@ -343,6 +377,79 @@ describe('broadcasts through a host', () => {
     expect(() => host.connect({ id: 'two', origin: 'http://127.0.0.1:2', primary: true })).toThrow(/already the primary/)
     expect(host.router.receive('one', { desk: 2, kind: 'publish', topic: 'x' })).toBe('malformed')
     expect(host.router.receive('nobody', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: 1 })).toBe('unknown app')
+  })
+
+  it('refuses each kind of message without the fields it needs, acting on none', () => {
+    const chrome = vi.fn()
+    const router = createBroadcastRouter({ deliver: vi.fn(), chrome })
+    router.register({ id: 'one', origin: 'http://127.0.0.1:1', publishes: ['*'] })
+    const lists = { menus: [], dock: [], settings: [], about: null }
+    for (const message of [
+      null,
+      'hello',
+      { desk: DESK_PROTOCOL },
+      { desk: DESK_PROTOCOL, kind: 'shout' },
+      { desk: DESK_PROTOCOL, kind: 'chrome' },
+      { desk: DESK_PROTOCOL, kind: 'chrome', chrome: { ...lists, dock: {} } },
+      { desk: DESK_PROTOCOL, kind: 'chrome', chrome: { ...lists, about: 'x' } },
+      { desk: DESK_PROTOCOL, kind: 'publish', topic: '', payload: 1 },
+      { desk: DESK_PROTOCOL, kind: 'publish', topic: 7, payload: 1 },
+      { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 1, topic: 'x' },
+      { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'one', topic: '' },
+      { desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher: 'one' },
+    ]) {
+      expect(router.receive('one', message)).toBe('malformed')
+    }
+    expect(chrome).not.toHaveBeenCalled()
+  })
+
+  it('refuses a topic or publisher longer than MAX_TOPIC as malformed, so no app holds subscriptions of any length', () => {
+    const deliver = vi.fn()
+    const router = createBroadcastRouter({ deliver })
+    router.register({ id: 'one', origin: 'http://127.0.0.1:1', publishes: ['*'] })
+    const long = `own.${'x'.repeat(MAX_TOPIC)}`
+    const fits = 'x'.repeat(MAX_TOPIC)
+    for (const message of [
+      { desk: DESK_PROTOCOL, kind: 'publish', topic: long, payload: 1 },
+      { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'one', topic: long },
+      { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'p'.repeat(MAX_TOPIC + 1), topic: 'theme' },
+      { desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher: 'one', topic: long },
+      { desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher: 'p'.repeat(MAX_TOPIC + 1), topic: 'theme' },
+    ]) {
+      expect(isAppToHost(message)).toBe(false)
+      expect(router.receive('one', message)).toBe('malformed')
+    }
+    expect(deliver).not.toHaveBeenCalled()
+    // At the limit, both still go.
+    expect(router.receive('one', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'one', topic: fits })).toBeNull()
+    expect(router.receive('one', { desk: DESK_PROTOCOL, kind: 'publish', topic: fits, payload: 1 })).toBeNull()
+    expect(deliver).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses to register an app whose id no subscription could name', () => {
+    const router = createBroadcastRouter({ deliver: vi.fn() })
+    expect(() => router.register({ id: 'a'.repeat(MAX_TOPIC + 1), origin: 'http://127.0.0.1:1' })).toThrow(RangeError)
+    expect(router.receive('a'.repeat(MAX_TOPIC + 1), { desk: DESK_PROTOCOL, kind: 'hello' })).toBe('unknown app')
+    expect(() => router.register({ id: 'a'.repeat(MAX_TOPIC), origin: 'http://127.0.0.1:1' })).not.toThrow()
+  })
+
+  it('sends no topic over MAX_TOPIC from the app, and hears none from the host', () => {
+    const host = createMemoryHost()
+    const pub = connectHost(host.connect({ id: 'pub', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
+    const ear = connectHost(host.connect({ id: 'ear', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'pub', topic: '*' }] }))
+    const before = host.log.length
+    const ears = heard()
+    const long = 'x'.repeat(MAX_TOPIC + 1)
+    const stop = ear.subscribe('pub', long, ears.handler)
+    ear.subscribe('p'.repeat(MAX_TOPIC + 1), 'note.added', ears.handler)
+    pub.publish(long, 1)
+    // Neither goes: the host would refuse them, and the app keeps no subscription that can never be heard.
+    expect(host.log.length).toBe(before)
+    stop()
+    expect(host.log.length).toBe(before)
+    expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'broadcast', from: { id: 'pub' }, topic: long, payload: 1 })).toBe(false)
+    expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'broadcast', from: { id: 'pub' }, topic: long.slice(1), payload: 1 })).toBe(true)
+    expect(ears.list).toEqual([])
   })
 })
 
@@ -481,6 +588,48 @@ describe('subscribe grants', () => {
     expect(heard.map(h => h.payload)).toEqual(['before', 'granted', 'kept'])
   })
 
+  it('holds at most 256 subscriptions for an app at once, even of those that need no grant', () => {
+    const { router, heard, ear, say } = grants()
+    ear()
+    const listen = (publisher: string, topic: string) => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic })
+    // Its own topics and the theme need no grant, so without a cap an app could add subscriptions without end.
+    for (let i = 0; i < 255; i++) expect(listen('ear', `own.${i}`)).toBeNull()
+    expect(listen('primary', 'theme')).toBeNull()
+    expect(listen('nobody', 'theme')).toBe('rate limited')
+    expect(listen('ear', 'own.more')).toBe('rate limited')
+    // One let go makes room.
+    expect(router.receive('ear', { desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher: 'ear', topic: 'own.0' })).toBeNull()
+    expect(listen('ear', 'own.more')).toBeNull()
+    say('theme', { mode: 'dark', look: 'mac', tokens: {} })
+    expect(heard.map(h => h.topic)).toEqual(['theme'])
+  })
+
+  it('takes again, with its replay, a subscription it already holds at the cap', () => {
+    const { heard, ear, listen, say } = grants()
+    say('note.added', 'kept')
+    ear([{ from: 'pub', topic: '*' }])
+    expect(listen('note.added')).toBeNull()
+    for (let i = 0; i < 255; i++) expect(listen(`own.${i}`, 'ear')).toBeNull()
+    expect(listen('note.more')).toBe('rate limited')
+    // Held already, so it adds nothing to what the cap bounds.
+    expect(listen('note.added')).toBeNull()
+    expect(heard.map(h => h.payload)).toEqual(['kept', 'kept'])
+  })
+
+  it('keeps the cap across a registration while the app is known, and gives a fresh registration a fresh 256', () => {
+    const { router, ear } = grants()
+    ear()
+    const listen = (topic: string) => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'ear', topic })
+    for (let i = 0; i < 256; i++) expect(listen(`own.${i}`)).toBeNull()
+    // Registered again while it is still known: what it holds is still covered, so the cap still holds.
+    ear()
+    expect(listen('own.more')).toBe('rate limited')
+    router.unregister('ear')
+    ear()
+    for (let i = 0; i < 256; i++) expect(listen(`own.${i}`)).toBeNull()
+    expect(listen('own.more')).toBe('rate limited')
+  })
+
   it('drops an app’s subscriptions when it is unregistered', () => {
     const { router, heard, ear, listen, say } = grants()
     ear([{ from: 'pub', topic: '*' }])
@@ -489,5 +638,83 @@ describe('subscribe grants', () => {
     ear([{ from: 'pub', topic: '*' }])
     say('note.added')
     expect(heard).toEqual([])
+  })
+})
+
+describe("the app's end of the bridge", () => {
+  /** A bridge the test plays the host of: what the app sent, and a way to send it anything. */
+  function fakeHost(version = DESK_PROTOCOL) {
+    const listeners = new Set<(message: never) => void>()
+    const sent: unknown[] = []
+    const bridge = {
+      version,
+      send: (message: unknown) => void sent.push(message),
+      onMessage: (listener: (message: never) => void) => {
+        listeners.add(listener)
+        return () => void listeners.delete(listener)
+      },
+    }
+    const say = (message: unknown) => listeners.forEach(listener => listener(message as never))
+    return { bridge, sent, say, listeners }
+  }
+
+  it('acts on nothing from its host that is not a message of the protocol', async () => {
+    const { bridge, sent, say } = fakeHost()
+    const app = connectHost(bridge)
+    const command = vi.fn()
+    const role = vi.fn()
+    const broadcast = vi.fn()
+    app.onCommand('menu', command)
+    app.onRole(role)
+    app.subscribe('primary', 'theme', broadcast)
+    const asset = app.asset('fonts/a.woff2')
+    const { id } = sent.find(m => (m as { kind: string }).kind === 'asset') as { id: number }
+    for (const message of [
+      null,
+      'command',
+      { desk: 2, kind: 'command', target: 'menu', id: 'quit' },
+      { desk: DESK_PROTOCOL, kind: 'command', target: 'window', id: 'quit' },
+      { desk: DESK_PROTOCOL, kind: 'command', target: 'menu', id: 7 },
+      { desk: DESK_PROTOCOL, kind: 'role', primary: 'yes' },
+      { desk: DESK_PROTOCOL, kind: 'broadcast', topic: 'theme', payload: {} },
+      { desk: DESK_PROTOCOL, kind: 'broadcast', from: { role: 'primary' }, topic: 'theme', payload: {} },
+      { desk: DESK_PROTOCOL, kind: 'asset', id, asset: { type: 'font/woff2', bytes: 'not bytes' } },
+      { desk: DESK_PROTOCOL, kind: 'asset', id, asset: { type: 'font/woff2"', bytes: new ArrayBuffer(1) } },
+      { desk: DESK_PROTOCOL, kind: 'asset', id: String(id), asset: { type: 'font/woff2', bytes: new ArrayBuffer(1) } },
+      { desk: DESK_PROTOCOL, kind: 'unknown' },
+    ]) {
+      say(message)
+    }
+    expect(command).not.toHaveBeenCalled()
+    expect(role).not.toHaveBeenCalled()
+    expect(broadcast).not.toHaveBeenCalled()
+    expect(app.primary()).toBeNull()
+    // None of those answered the request: it is still waiting, and its answer comes now.
+    say({ desk: DESK_PROTOCOL, kind: 'asset', id, asset: { type: 'font/woff2', bytes: new ArrayBuffer(3) } })
+    expect((await asset)?.bytes.byteLength).toBe(3)
+    app.close()
+  })
+
+  it('stops listening to its host on close', () => {
+    const { bridge, listeners } = fakeHost()
+    const app = connectHost(bridge)
+    expect(listeners.size).toBe(1)
+    app.close()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('finds a host only on globalThis.deskHost, with a bridge of its shape that speaks its protocol', () => {
+    const global = globalThis as { deskHost?: unknown }
+    try {
+      for (const candidate of [undefined, null, {}, { version: DESK_PROTOCOL, send: 'x', onMessage: () => {} }, fakeHost(DESK_PROTOCOL + 1).bridge]) {
+        global.deskHost = candidate
+        expect(findDeskHost()).toBeNull()
+      }
+      const { bridge } = fakeHost()
+      global.deskHost = bridge
+      expect(findDeskHost()).toBe(bridge)
+    } finally {
+      delete global.deskHost
+    }
   })
 })

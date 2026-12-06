@@ -1,4 +1,4 @@
-import { topicMatches } from './events.js'
+import { tellEach, topicMatches } from './events.js'
 
 /*
  * HOSTED MODE: SEVERAL DESK APPS UNDER ONE MENU BAR AND DOCK.
@@ -115,6 +115,7 @@ export interface HostAboutFact {
   readonly copy?: false
 }
 
+/** A titled group of the app's About facts, as its About panel draws one, for the host's one About. */
 export interface HostAboutSection {
   readonly title?: string
   readonly facts: readonly HostAboutFact[]
@@ -286,6 +287,18 @@ export function findDeskHost(): DeskHostBridge | null {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
+
+/**
+ * The longest topic, or publisher of a subscription, in characters. A host matches every broadcast against
+ * each app's subscriptions: without a bound, one app's few hundred subscriptions of a megabyte each would make
+ * every broadcast slow, and hold that much of the host's memory. Real topics are a few words (`ride.selected`),
+ * and app ids short, so the limit is far above any. A message from an app with a
+ * longer one is refused (`'malformed'`); `connectHost` does not send one, nor hear one from its host.
+ */
+export const MAX_TOPIC = 256
+
+/** A topic or publisher a message may carry: a string of 1 to MAX_TOPIC characters. */
+const isTopic = (value: unknown): value is string => isString(value) && value.length > 0 && value.length <= MAX_TOPIC
 const isList = (value: unknown): value is unknown[] => Array.isArray(value)
 
 /** Whether a message from an app has the shape of one. A host checks before acting on it: the app is not trusted. */
@@ -297,10 +310,10 @@ export function isAppToHost(value: unknown): value is AppToHost {
       return isRecord(chrome) && isList(chrome.menus) && isList(chrome.dock) && isList(chrome.settings) && (chrome.about === null || isRecord(chrome.about))
     }
     case 'publish':
-      return isString(value.topic) && value.topic.length > 0
+      return isTopic(value.topic)
     case 'subscribe':
     case 'unsubscribe':
-      return isString(value.publisher) && isString(value.topic) && value.topic.length > 0
+      return isString(value.publisher) && value.publisher.length <= MAX_TOPIC && isTopic(value.topic)
     case 'hello':
       return true
     case 'gesture':
@@ -329,7 +342,7 @@ export function isHostToApp(value: unknown): value is HostToApp {
     case 'command':
       return (value.target === 'menu' || value.target === 'dock' || value.target === 'settings') && isString(value.id)
     case 'broadcast':
-      return isRecord(value.from) && isString(value.from.id) && isString(value.topic)
+      return isRecord(value.from) && isString(value.from.id) && isTopic(value.topic)
     case 'role':
       return typeof value.primary === 'boolean'
     case 'asset':
@@ -353,11 +366,17 @@ export interface HostClient {
   setChrome(part: Partial<DeskChrome>): void
   /** Calls the listener with the id of each menu item, dock item or Settings section the host says was chosen. */
   onCommand(target: CommandTarget, listener: (id: string) => void): () => void
-  /** Says something on a topic. The host passes it on only if this app may publish it. */
+  /**
+   * Says something on a topic. The host passes it on only if this app may publish it, and only plain JSON
+   * data (objects, arrays, strings, numbers, booleans, null) of at most its `maxPayload` as JSON: a buffer,
+   * typed array, map or set is dropped whatever its size, so send bytes as base64 or a list of numbers. A topic
+   * longer than MAX_TOPIC is not sent.
+   */
   publish(topic: string, payload: unknown): void
   /**
    * Hears `publisher`'s broadcasts on `topic` (`ride.*` takes a branch), if the host granted it. The
    * host replays the last one straight away, so an app that starts late still hears the current theme.
+   * A topic or publisher longer than MAX_TOPIC, which the host would refuse, is not asked for: it hears nothing.
    */
   subscribe<T = unknown>(publisher: Publisher, topic: string, handler: (broadcast: Broadcast<T>) => void): () => void
   /** Whether the host says this app is the primary; null until it has said. */
@@ -437,13 +456,11 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
     if (message.kind === 'role') {
       if (primary === message.primary) return
       primary = message.primary
-      for (const listener of [...roles]) if (roles.has(listener)) listener(message.primary)
+      tellEach(roles, listener => listener(message.primary))
       return
     }
     if (message.kind === 'command') {
-      const listeners = commands[message.target]
-      // Copied, and each still checked: a listener may take another away while this one runs.
-      for (const listener of [...listeners]) if (listeners.has(listener)) listener(message.id)
+      tellEach(commands[message.target], listener => listener(message.id))
       return
     }
     const { from, topic, payload } = message
@@ -452,7 +469,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       if (!fromThem || !topicMatches(pattern, topic)) continue
       const broadcast: Broadcast = { from, topic, payload }
       last.set(topic, broadcast)
-      for (const handler of [...handlers]) if (handlers.has(handler)) (handler as (b: Broadcast) => void)(broadcast)
+      tellEach(handlers, handler => (handler as (b: Broadcast) => void)(broadcast))
     }
   })
 
@@ -515,7 +532,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       }
     },
     publish(topic, payload) {
-      if (!closed) bridge.send({ desk: DESK_PROTOCOL, kind: 'publish', topic, payload })
+      // One the host would refuse is not sent.
+      if (!closed && isTopic(topic)) bridge.send({ desk: DESK_PROTOCOL, kind: 'publish', topic, payload })
     },
     gesture(gesture) {
       if (closed) return
@@ -530,7 +548,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
         // The host replayed to the first handler only: this one gets what was heard since, here.
         existing.handlers.add(own)
         for (const broadcast of existing.last.values()) (handler as (b: Broadcast) => void)(broadcast)
-      } else if (!closed) {
+      } else if (!closed && isTopic(topic) && publisher.length <= MAX_TOPIC) {
         // Added before the subscribe goes out, so a host that replays at once reaches it.
         subscriptions.set(key, { publisher, topic, handlers: new Set([own]), last: new Map() })
         bridge.send({ desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic })

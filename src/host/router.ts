@@ -1,7 +1,7 @@
 import { topicMatches } from '../core/events.js'
-import { cancelOf, DESK_PROTOCOL, isAppToHost, isHostAsset, THEME_TOPIC } from '../core/hosted.js'
+import { cancelOf, DESK_PROTOCOL, isAppToHost, isHostAsset, MAX_TOPIC, THEME_TOPIC } from '../core/hosted.js'
 import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, Publisher } from '../core/hosted.js'
-import { checkChrome } from './checkChrome.js'
+import { checkChrome, jsonSize } from './checkChrome.js'
 import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
 /*
@@ -17,7 +17,7 @@ import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
 /** An app as its host registers it. */
 export interface HostedApp {
-  /** Stable across runs. */
+  /** Stable across runs. At most `MAX_TOPIC` characters, since a subscription names it as its publisher. */
   readonly id: string
   /** Where the app is served: its theme's fonts and images, and its dock's images, must come from here. */
   readonly origin: string
@@ -28,7 +28,8 @@ export interface HostedApp {
   /**
    * Whose broadcasts it may hear: a publisher (an app's id, or `'primary'`) and topics (`ride.*` grants a
    * branch, `*` all). Granted by the host, never by the app. A subscription they don't cover is refused
-   * (`'not granted'`) and replays nothing. The theme needs no grant, nor an app's own broadcasts.
+   * (`'not granted'`) and replays nothing. The theme needs no grant, nor an app's own broadcasts. An app holds
+   * at most 256 subscriptions at once: past that, a new subscribe is refused (`'rate limited'`) until it unsubscribes.
    */
   readonly subscribes?: readonly SubscribeGrant[]
 }
@@ -91,7 +92,7 @@ export interface BroadcastRouterOptions {
   readonly gesture?: (appId: string, gesture: AppGesture) => void
   /** The app in front, whose swipes and pinches count. Without it, a gesture from any app does. */
   readonly front?: () => string | null
-  /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped. */
+  /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped (`'too large'`), and so is one that is not plain JSON data, a buffer or a map (`'malformed'`). */
   readonly maxPayload?: number
   /** How fast each publisher may broadcast on each topic: see `RateLimits`. */
   readonly limits?: RateLimits
@@ -151,7 +152,8 @@ export type Refusal = 'unknown app' | 'malformed' | 'not in front' | 'not grante
 /** The rules of a host's broadcasts, kept in one place so every transport keeps them alike. */
 export interface BroadcastRouter {
   /**
-   * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn. An update
+   * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn; and for an id
+   * longer than `MAX_TOPIC`, which no subscription could name. An update
    * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
    * It also drops the app's subscriptions its new `subscribes` no longer cover, and what it kept on topics
    * its new `publishes` no longer cover; its kept theme too, once it is not the primary or the theme fails
@@ -255,17 +257,11 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const deliver = (appId: string, from: BroadcastSender, topic: string, payload: unknown) =>
     options.deliver(appId, { desk: DESK_PROTOCOL, kind: 'broadcast', from, topic, payload })
 
-  const sizeOf = (payload: unknown) => {
-    try {
-      return JSON.stringify(payload ?? null).length
-    } catch {
-      return Infinity
-    }
-  }
-
   const publish = (app: HostedApp, topic: string, raw: unknown): Refusal => {
     if (!mayPublish(app, topic)) return 'not granted'
-    if (sizeOf(raw) > maxPayload) return 'too large'
+    const size = jsonSize(raw, maxPayload)
+    if (size === Infinity) return 'malformed'
+    if (size > maxPayload) return 'too large'
     let payload = raw
     if (topic === THEME_TOPIC) {
       if (!app.primary) return 'not the primary'
@@ -462,13 +458,13 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   return {
     register(app) {
       if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
+      if (app.id.length > MAX_TOPIC) throw new RangeError(`app id longer than ${MAX_TOPIC} characters`)
       dropHeld(app.id)
       const was = apps.get(app.id)
       apps.set(app.id, app)
       // Registered again with fewer grants: what they no longer cover stops being heard.
       const subs = subscriptions.get(app.id)
       if (subs) for (const [key, sub] of subs) if (!mayHear(app, sub.publisher, sub.topic)) subs.delete(key)
-      if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
       // A new primary while the last is down: the old one's theme is no longer the primary's, so it goes.
       if (app.primary && lastPrimary !== null && lastPrimary !== app.id) dropKept(lastPrimary, topic => topic === THEME_TOPIC)
       if (app.primary) lastPrimary = app.id
@@ -492,18 +488,25 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           if (payload !== undefined) kept.set(app.id, (kept.get(app.id) ?? new Map()).set(topic, { ...entry, payload }))
         }
       }
+      // Told last, once all of the above holds: a transport that throws for a window gone leaves nothing undone.
+      if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
     },
 
     unregister(appId) {
       greeted.delete(appId)
-      if (apps.delete(appId)) options.chrome?.(appId, null, [])
+      const known = apps.delete(appId)
       // What it had held goes with it, unsent; a swipe or pinch it had under way is put back.
       dropHeld(appId)
-      endGesture(appId)
       buckets.delete(appId)
       assetBuckets.delete(appId)
       subscriptions.delete(appId)
       dropKept(appId, topic => topic !== THEME_TOPIC)
+      // The host's callbacks last, so one that throws leaves nothing of the app behind, nor its chrome drawn.
+      try {
+        endGesture(appId)
+      } finally {
+        if (known) options.chrome?.(appId, null, [])
+      }
     },
 
     receive(appId, message) {
@@ -523,7 +526,11 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         case 'subscribe': {
           if (!mayHear(app, message.publisher, message.topic)) return 'not granted'
           const subs = subscriptions.get(appId) ?? new Map()
-          subs.set(`${message.publisher}\u0000${message.topic}`, { publisher: message.publisher, topic: message.topic })
+          // The theme and its own topics need no grant, so only a cap bounds what an app holds here, and what
+          // every broadcast is matched against. One it holds already adds nothing, so is taken again (and replayed).
+          const key = `${message.publisher}\u0000${message.topic}`
+          if (!subs.has(key) && subs.size > 255) return 'rate limited'
+          subs.set(key, { publisher: message.publisher, topic: message.topic })
           subscriptions.set(appId, subs)
           replay(appId, message.publisher, message.topic)
           return null
