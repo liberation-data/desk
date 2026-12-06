@@ -49,6 +49,16 @@ describe('the shell’s dock', () => {
     expect(within(dock).getByText('3')).toBeTruthy()
   })
 
+  it('adds up the counts in a stack, which cross from the app as text', () => {
+    const item = (id: string, badge: string) => ({ type: 'item', id, label: id, badge, running: false, focused: false, minimized: false }) as const
+    mount({ chrome: { notes: chrome([{ type: 'stack', id: 'inbox', label: 'Inbox', items: [item('a', '2'), item('b', '5'), item('c', '')] }]) } })
+    // A dot counts nothing: with one, the stack counts what is badged, as a drawn dock does.
+    expect(screen.getByRole('button', { name: 'Inbox' }).querySelector('.desk-dock-badge')?.textContent).toBe('3')
+    cleanup()
+    mount({ chrome: { notes: chrome([{ type: 'stack', id: 'letters', label: 'Letters', items: [item('a', '2'), item('b', '5')] }]) } })
+    expect(screen.getByRole('button', { name: 'Letters' }).querySelector('.desk-dock-badge')?.textContent).toBe('7')
+  })
+
   it('asks the host to run an item, naming the app and the app’s own id', () => {
     const { onCommand } = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))

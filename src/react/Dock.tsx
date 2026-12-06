@@ -2,17 +2,19 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { WindowId } from '../core/types.js'
 import { ABOUT_WINDOW, openAppSettings, openPanel, placeAppDockItems, useDeskApp } from './app.js'
-import { statusOf, windowOf } from './dockStatus.js'
+import { statusOf } from './dockStatus.js'
 import type { DockStatus } from './dockStatus.js'
 import { useHosted } from './hosted.js'
-import { HostedDock, selectDockItem } from './hostDock.js'
+import { badgeText, HostedDock, selectDockItem, tidyRules } from './hostDock.js'
 import { useDesk, useDeskState } from './context.js'
 import { useContextMenu } from './contextMenu.js'
 import { useDragSource, useDropTarget } from './dnd.js'
 import type { Accepts, Drag } from './dnd.js'
 import { accepted } from './dragContext.js'
+import { useLayer } from './layers.js'
 import type { MenuItem } from './MenuBar.js'
 
+/** One thing the dock opens: a window, or whatever its `onSelect` does. */
 export interface DockItem {
   readonly id: string
   readonly label: string
@@ -45,7 +47,7 @@ export interface DockItem {
 /** The drag type of an item carried along the dock; its payload is the item's id. */
 export const DOCK_ITEM = 'desk.dock-item'
 
-/*
+/**
  * Keeping things in the dock. The dock does not store what is kept: the app does, where it keeps its
  * other preferences, and passes the kept items back as entries. The dock reports what the person did:
  * dropped something on it, or carried a kept item to a new place. `before` is the id of the item it
@@ -58,6 +60,7 @@ export interface DockPins {
   readonly onMove?: (id: string, before: string | null) => void
 }
 
+/** Several items behind one icon, fanned out when it is pressed: the windows used less often. */
 export interface DockStack {
   readonly id: string
   readonly label: string
@@ -72,6 +75,7 @@ export interface DockStack {
   readonly movable?: boolean
 }
 
+/** What a dock is given, in order: items, stacks, separators, and where Settings and About go. */
 export type DockEntry =
   | ({ readonly type: 'item' } & DockItem)
   | ({ readonly type: 'stack' } & DockStack)
@@ -79,8 +83,11 @@ export type DockEntry =
   /** Where the app wants its Settings or About item: see `dockSettings()` and `dockAbout()`. */
   | { readonly type: 'settings' | 'about'; readonly id: string }
 
+/** A dock entry for one item. */
 export const dockItem = (item: DockItem): DockEntry => ({ type: 'item', ...item })
+/** A dock entry for a stack. */
 export const dockStack = (stack: DockStack): DockEntry => ({ type: 'stack', ...stack })
+/** A rule between groups of the dock: core windows, stacks, pins. Its id names it, as `system` does Settings and About's group. */
 export const dockSeparator = (id: string): DockEntry => ({ type: 'separator', id })
 
 /**
@@ -89,10 +96,11 @@ export const dockSeparator = (id: string): DockEntry => ({ type: 'separator', id
  */
 export type DockSide = 'left' | 'right' | 'bottom'
 
+/** The props of `Dock`. */
 export interface DockProps {
   readonly entries: readonly DockEntry[]
   readonly label?: string
-  /** `overlay` floats the dock over the bottom of its positioned parent; `inline` leaves layout to you. */
+  /** `overlay` floats the dock over its positioned parent, against the edge `side` names; `inline` leaves layout to you. */
   readonly placement?: 'overlay' | 'inline'
   /**
    * An overlay dock on the left or right stands in a column, and makes its own room: a stage beside
@@ -104,13 +112,28 @@ export interface DockProps {
 }
 
 
-/** Moves focus among the buttons in a container with arrow keys, Home and End. */
-export function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; previous: string[] }) {
-  // Only this container's own buttons: the dock must not rove into an open stack, nor a stack back out.
-  const container = event.currentTarget
-  const buttons = [...container.querySelectorAll<HTMLButtonElement>('[data-rove]:not(:disabled)')].filter(
+// Only this container's own buttons: the dock must not rove into an open stack, nor a stack back out.
+const roveButtons = (container: HTMLElement) =>
+  [...container.querySelectorAll<HTMLButtonElement>('[data-rove]:not(:disabled)')].filter(
     b => b.parentElement?.closest('[role="toolbar"], .desk-stack') === container,
   )
+
+/**
+ * Leaves exactly one of a container's own buttons in the tab order, after its items changed: the one that
+ * had it may have gone ("Remove from Dock"), or be disabled, and then the container could not be reached.
+ */
+function keepOneTabStop(container: HTMLElement | null) {
+  if (!container) return
+  const buttons = roveButtons(container)
+  const stops = buttons.filter(b => b.tabIndex === 0)
+  if (stops.length === 1) return
+  const keep = stops.find(b => b === document.activeElement) ?? stops[0] ?? buttons[0]
+  buttons.forEach(b => (b.tabIndex = b === keep ? 0 : -1))
+}
+
+/** Moves focus among the buttons in a container with arrow keys, Home and End. */
+export function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; previous: string[] }) {
+  const buttons = roveButtons(event.currentTarget)
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
   if (index < 0) return
   const target =
@@ -125,6 +148,10 @@ export function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: strin
   target.focus()
 }
 
+/**
+ * The dock: a toolbar of the windows people return to, one tab stop with arrow keys along it, showing which
+ * are open, focused or minimized. In hosted mode it draws nothing and sends its entries to the host.
+ */
 export function Dock(props: DockProps) {
   // In hosted mode the host draws one dock for every app, with its own Settings and About: this one
   // sends it the app's entries instead.
@@ -136,14 +163,19 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const desk = useDesk()
   const app = useDeskApp()
   // Settings and About, where every Desk app has them, when the app has declared itself.
-  const entries = placeAppDockItems(given, app, {
-    settings: () => openAppSettings(desk, app),
-    about: () => openPanel(desk, ABOUT_WINDOW),
-  })
+  const entries = tidyRules(
+    placeAppDockItems(given, app, {
+      settings: () => openAppSettings(desk, app),
+      about: () => openPanel(desk, ABOUT_WINDOW),
+    }),
+  )
   const [openStack, setOpenStack] = useState<string | null>(null)
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
   const firstFocusable = entries.find(e => e.type !== 'separator')?.id
+  const toolbar = useRef<HTMLDivElement>(null)
+  // Roving moves the tab stop by hand, out of React's sight: after each render, make sure there still is one.
+  useLayoutEffect(() => keepOneTabStop(toolbar.current))
   const { dropProps } = useDropTarget({
     accepts: pinAccepts(pins),
     onDrop: drag => deliver(pins, drag, null),
@@ -152,6 +184,7 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
 
   return (
     <div
+      ref={toolbar}
       role="toolbar"
       aria-label={label}
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
@@ -183,8 +216,16 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   )
 }
 
-function Badge({ children }: { readonly children: ReactNode }) {
-  return <span className="desk-dock-badge">{children}</span>
+/** Whether a badge is drawn: not for null, undefined or a boolean (`failed && '!'`), as a host's dock reads it. */
+const hasBadge = (badge: ReactNode) => badgeText(badge) !== undefined
+
+/** A badge, its id named by the button's `aria-describedby`: the button's label is all its name says. */
+function Badge({ id, children }: { readonly id: string; readonly children: ReactNode }) {
+  return (
+    <span id={id} className="desk-dock-badge">
+      {children}
+    </span>
+  )
 }
 
 // A kept item can be carried along the dock as well as whatever the app lets it keep.
@@ -208,6 +249,8 @@ interface DockButtonProps {
 function DockButton({ item, tabIndex, pins }: DockButtonProps) {
   const desk = useDesk()
   const { running, focused, minimized } = statusOf(useDeskState(), [item])
+  const badgeId = useId()
+  const badged = hasBadge(item.badge)
   const context = useContextMenu({ label: item.label, items: item.contextMenu ?? (() => []), disabled: !item.contextMenu })
   // Only kept items take drops, so something carried lands among them and never splits the fixed ones.
   const droppable = Boolean(pins && item.movable)
@@ -222,6 +265,7 @@ function DockButton({ item, tabIndex, pins }: DockButtonProps) {
       tabIndex={tabIndex}
       className="desk-dock-item"
       aria-label={item.label}
+      aria-describedby={badged ? badgeId : undefined}
       data-running={running || undefined}
       data-focused={focused || undefined}
       data-minimized={minimized || undefined}
@@ -237,7 +281,7 @@ function DockButton({ item, tabIndex, pins }: DockButtonProps) {
       <span className="desk-dock-icon" aria-hidden="true">
         {item.icon}
       </span>
-      {item.badge != null && <Badge>{item.badge}</Badge>}
+      {badged && <Badge id={badgeId}>{item.badge}</Badge>}
       <span className="desk-dock-tip" aria-hidden="true">
         {item.label}
       </span>
@@ -260,12 +304,13 @@ interface StackButtonProps {
  * What a stack is waiting on, gathered onto its closed icon. Numbers ADD UP — a stack hides its
  * items, so "2 of your items have something" answers a question nobody asked. A badge is a
  * ReactNode, so a non-numeric one cannot be summed and a partial sum would read as a total: a
- * stack holding one falls back to the count of badged items. Null when nothing is waiting.
+ * stack holding one falls back to the count of badged items. Null when nothing is waiting. A count
+ * written out ("3") is a number too: it is how a host's dock gets one, as `badgeText` sends it.
  */
 function stackBadge(items: readonly DockItem[]): ReactNode | null {
-  const badged = items.filter(i => i.badge != null)
+  const badged = items.filter(i => hasBadge(i.badge))
   if (badged.length === 0) return null
-  const numbers = badged.map(i => (typeof i.badge === 'number' ? i.badge : null))
+  const numbers = badged.map(({ badge: b }) => (typeof b === 'number' ? b : typeof b === 'string' && /^\d+$/.test(b) ? Number(b) : null))
   if (numbers.some(n => n === null)) return badged.length
   return (numbers as number[]).reduce((total, n) => total + n, 0)
 }
@@ -295,6 +340,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
   const state = useDeskState()
   const { running, focused, minimized } = statusOf(state, stack.items)
   const onOpenChange = (next: boolean) => setOpenStack(next ? stack.id : null)
+  const slot = useRef<HTMLSpanElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const panelId = useId()
@@ -319,10 +365,14 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
     onOpenChange(false)
     button.current?.focus()
   }
+  // A layer, as the overlays are: Escape folds it away from the panel or its button (where Shift+Tab out of the
+  // panel lands), ahead of a sheet open in some window behind it.
+  useLayer(panelId, open, close)
 
+  // Back to the stack first, as the panel goes: what the item opens may take focus from there, or may not.
   const select = (item: DockItem) => {
+    close()
     selectDockItem(desk, item)
-    onOpenChange(false)
   }
 
   const badges = stackBadge(stack.items)
@@ -341,7 +391,15 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
   const drag = droppable && pins?.onMove ? source.dragProps(stack.id, <span className="desk-dock-icon">{preview}</span>) : {}
 
   return (
-    <span className="desk-dock-slot">
+    <span
+      ref={slot}
+      className="desk-dock-slot"
+      // Focus leaving the panel and its button folds it away, as a pointer outside does, so it is not left open over what has focus.
+      onBlur={event => {
+        const to = event.relatedTarget
+        if (open && to instanceof Node && !slot.current?.contains(to)) onOpenChange(false)
+      }}
+    >
       <button
         ref={button}
         type="button"
@@ -352,6 +410,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         // A stack with no icon of its own previews its items in a 2×2 grid, drawn larger than one glyph.
         data-preview={stack.icon == null || undefined}
         aria-label={stack.label}
+        aria-describedby={badges != null ? `${panelId}-badge` : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -362,13 +421,13 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         {...drag}
         onClick={() => onOpenChange(!open)}
         onContextMenu={context.target.onContextMenu}
-        // The menu's keys first; Escape and the rest are the stack's own, on its panel.
+        // The menu's keys first; Escape and the rest are the stack's own, on its slot and panel.
         onKeyDown={context.target.onKeyDown}
       >
         <span className="desk-dock-icon" aria-hidden="true">
           {preview}
         </span>
-        {badges != null && <Badge>{badges}</Badge>}
+        {badges != null && <Badge id={`${panelId}-badge`}>{badges}</Badge>}
         <span className="desk-dock-tip" aria-hidden="true">
           {stack.label}
         </span>
@@ -380,19 +439,13 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
           role="dialog"
           aria-label={stack.label}
           className="desk-stack"
-          onKeyDown={event => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              close()
-              return
-            }
-            roveFocus(event, { next: ['ArrowRight', 'ArrowDown'], previous: ['ArrowLeft', 'ArrowUp'] })
-          }}
+          onKeyDown={event => roveFocus(event, { next: ['ArrowRight', 'ArrowDown'], previous: ['ArrowLeft', 'ArrowUp'] })}
         >
           <p className="desk-stack-title">{stack.label}</p>
           <div className="desk-stack-grid">
-            {stack.items.map(item => {
+            {stack.items.map((item, i) => {
               const status = statusOf(state, [item])
+              const badgeId = `${panelId}-${i}-badge`
               return (
                 <button
                   key={item.id}
@@ -402,11 +455,12 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
                   data-running={status.running || undefined}
                   data-minimized={status.minimized || undefined}
                   disabled={item.disabled}
+                  aria-describedby={hasBadge(item.badge) ? badgeId : undefined}
                   onClick={() => select(item)}
                 >
                   <span className="desk-dock-icon" aria-hidden="true">
                     {item.icon}
-                    {item.badge != null && <Badge>{item.badge}</Badge>}
+                    {hasBadge(item.badge) && <Badge id={badgeId}>{item.badge}</Badge>}
                   </span>
                   <span className="desk-stack-label">{item.label}</span>
                   {item.description && <span className="desk-stack-description">{item.description}</span>}

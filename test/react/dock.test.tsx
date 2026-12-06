@@ -3,10 +3,16 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
-import { Dock, DeskProvider, dockItem, dockSeparator, dockStack } from '../../src/react/index.js'
+import { Desktop, Dock, DeskProvider, dockAbout, dockItem, dockSeparator, dockSettings, dockStack, Sheet } from '../../src/react/index.js'
 import type { DockEntry, DockSide } from '../../src/react/index.js'
+import { hostDockModel, selectDockItem } from '../../src/react/hostDock.js'
 
-afterEach(cleanup)
+// A drag swallows the click that ends it, until a zero-delay timer drops the listener: let that timer run, so a
+// test that drags cannot eat the first click of the test after it.
+afterEach(async () => {
+  cleanup()
+  await new Promise(resolve => setTimeout(resolve, 0))
+})
 
 const icon = <svg />
 
@@ -63,6 +69,18 @@ describe('Dock', () => {
     expect(focusedId(desk.getState())).toBe('routes')
   })
 
+  it('marks an item that opens one window of a kind running and focused while that window is, and not for another of the kind', () => {
+    const desk = mount([dockItem({ id: 'app#rides', label: 'Rides', icon }), dockItem({ id: 'app#notes', label: 'Notes', icon })])
+    const rides = within(dock()).getByRole('button', { name: 'Rides' })
+    const notes = within(dock()).getByRole('button', { name: 'Notes' })
+    fireEvent.click(rides)
+    expect(focusedId(desk.getState())).toBe('app#rides')
+    expect(rides.dataset.running).toBe('true')
+    expect(rides.dataset.focused).toBe('true')
+    expect(notes.dataset.running).toBeUndefined()
+    expect(notes.dataset.focused).toBeUndefined()
+  })
+
   it('calls onSelect instead of opening a window', () => {
     const onSelect = vi.fn()
     const desk = mount([dockItem({ id: 'search', label: 'Search', icon, onSelect })])
@@ -99,6 +117,81 @@ describe('Dock', () => {
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(garage)
+  })
+
+  it('folds a stack away on Escape while a window has a sheet up, and leaves the sheet: the stack is in front of it', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    const onDismiss = vi.fn()
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <Sheet open onDismiss={onDismiss} title="Export rides" />} />
+        <Dock entries={ENTRIES} />
+      </DeskProvider>,
+    )
+    const garage = screen.getByRole('button', { name: 'Garage' })
+    fireEvent.click(garage)
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Garage' })).toBeNull()
+    expect(document.activeElement).toBe(garage)
+    expect(onDismiss).not.toHaveBeenCalled()
+  })
+
+  it('moves among a stack’s items with every arrow key, and never out into the dock', () => {
+    mount(ENTRIES, 'bottom')
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    const panel = screen.getByRole('dialog', { name: 'Garage' })
+    const [bikes, parts] = within(panel).getAllByRole('button') as [HTMLElement, HTMLElement]
+    expect(document.activeElement).toBe(bikes)
+    fireEvent.keyDown(bikes, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(parts)
+    fireEvent.keyDown(parts, { key: 'ArrowRight' }) // wraps within the stack, not on to the dock
+    expect(document.activeElement).toBe(bikes)
+    fireEvent.keyDown(bikes, { key: 'End' })
+    expect(document.activeElement).toBe(parts)
+    fireEvent.keyDown(parts, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(bikes)
+    expect(screen.getByRole('dialog', { name: 'Garage' })).toBe(panel)
+  })
+
+  it('folds a stack away when Tab takes focus out of it, and not while focus moves inside it', () => {
+    mount(ENTRIES, 'bottom')
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    const panel = screen.getByRole('dialog', { name: 'Garage' })
+    const [bikes, parts] = within(panel).getAllByRole('button') as [HTMLElement, HTMLElement]
+    act(() => parts.focus())
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    act(() => bikes.focus())
+    act(() => screen.getByRole('button', { name: 'Rides' }).focus())
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('folds a stack away on Escape, or when focus moves on along the dock, after Shift+Tab took focus back to its button', () => {
+    mount(ENTRIES, 'bottom')
+    const garage = screen.getByRole('button', { name: 'Garage' })
+    fireEvent.click(garage)
+    act(() => garage.focus()) // Shift+Tab out of the panel lands on its button: the stack stays open
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    fireEvent.keyDown(garage, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(garage)
+
+    fireEvent.click(garage)
+    act(() => garage.focus())
+    act(() => screen.getByRole('button', { name: 'Rides' }).focus())
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('gives focus back to the stack when an item chosen from it moves focus nowhere', () => {
+    // An onSelect that opens no window would otherwise leave focus on the body, as the panel goes.
+    const onSelect = vi.fn()
+    mount([dockStack({ id: 's', label: 'Stack', items: [{ id: 'find', label: 'Find', icon, onSelect }] })])
+    const stack = screen.getByRole('button', { name: 'Stack' })
+    fireEvent.click(stack)
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Stack' })).getByRole('button', { name: /Find/ }))
+    expect(onSelect).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(stack)
   })
 
   it('lifts a stack that would open past the bottom of the screen back inside it', () => {
@@ -188,6 +281,62 @@ describe('Dock', () => {
     mount([dockStack({ id: 's', label: 'Stack', items: [{ id: 'a', label: 'A', icon }] })])
     expect(screen.getByRole('button', { name: 'Stack' }).querySelector('.desk-dock-badge')).toBeNull()
   })
+
+  it('draws no badge for false, as `failed && "!"` gives, nor counts it in a stack, as the hosted dock does', () => {
+    mount([
+      dockItem({ id: 'a', label: 'A', icon, badge: false }),
+      dockStack({ id: 's', label: 'Stack', items: [{ id: 'b', label: 'B', icon, badge: false }, { id: 'c', label: 'C', icon, badge: 2 }] }),
+    ])
+    expect(screen.getByRole('button', { name: 'A' }).querySelector('.desk-dock-badge')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Stack' }).querySelector('.desk-dock-badge')?.textContent).toBe('2')
+  })
+
+  it('says what a badge counts to assistive technology, which hears only the label otherwise', () => {
+    mount(ENTRIES)
+    const description = (button: HTMLElement) =>
+      (button.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()
+    expect(description(screen.getByRole('button', { name: 'Service' }))).toBe('2')
+    expect(screen.getByRole('button', { name: 'Rides' }).hasAttribute('aria-describedby')).toBe(false)
+    mount([dockStack({ id: 's', label: 'Stack', items: [{ id: 'a', label: 'A', icon, badge: 3 }] })])
+    expect(description(screen.getByRole('button', { name: 'Stack' }))).toBe('3')
+  })
+
+  it('draws no rule at an end or doubled, as a kept group with nothing kept yet leaves', () => {
+    // The README's pattern: `...fixed, dockSeparator('kept'), ...kept`, with nothing kept.
+    const entries = [dockItem({ id: 'rides', label: 'Rides', icon }), dockSeparator('kept')]
+    mount(entries)
+    expect(within(dock()).queryAllByRole('separator')).toHaveLength(0)
+    cleanup()
+    // Declared, Desk adds its own system group after it: one rule before Settings and About, not two.
+    render(
+      <DeskProvider desk={createDesk()} app={{ name: 'Garage' }}>
+        <Dock entries={[dockSeparator('lead'), ...entries]} />
+      </DeskProvider>,
+    )
+    expect(within(dock()).queryAllByRole('separator')).toHaveLength(1)
+    expect(within(dock()).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Rides', 'About'])
+  })
+
+  it('keeps a tab stop on the first item that can be reached, when the first cannot', () => {
+    mount([dockItem({ id: 'off', label: 'Off', icon, disabled: true }), dockItem({ id: 'on', label: 'On', icon })])
+    expect(screen.getByRole('button', { name: 'On' }).tabIndex).toBe(0)
+  })
+
+  it('keeps one tab stop when the item that had it leaves the dock', () => {
+    // Arrow to a kept item, then "Remove from Dock" from its menu: the dock must still be reachable with Tab.
+    const desk = createDesk()
+    const view = (entries: readonly DockEntry[]) => (
+      <DeskProvider desk={desk}>
+        <Dock entries={entries} side="bottom" />
+      </DeskProvider>
+    )
+    const { rerender } = render(view(ENTRIES))
+    const rides = screen.getByRole('button', { name: 'Rides' })
+    rides.focus()
+    fireEvent.keyDown(rides, { key: 'ArrowRight' })
+    rerender(view(ENTRIES.filter(e => e.id !== 'service')))
+    expect(within(dock()).getAllByRole('button').filter(b => b.tabIndex === 0)).toHaveLength(1)
+  })
 })
 
 // A picture is sized like a drawn glyph: a 64 px PNG from a hosted app must not spill out of the dock, out of a
@@ -245,6 +394,41 @@ describe('a dock icon that is a picture', () => {
   })
 })
 
+// An item in a stack that cannot open says so, as one on the dock does: it is skipped, does nothing, and looks it.
+describe('a disabled item in a stack', () => {
+  it('cannot be chosen or reached with arrow keys, and is drawn dimmed', () => {
+    const onSelect = vi.fn()
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Dock
+          entries={[
+            dockStack({
+              id: 'more',
+              label: 'More',
+              items: [
+                { id: 'a', label: 'A', icon: <svg /> },
+                { id: 'off', label: 'Off', icon: <svg />, disabled: true, onSelect },
+                { id: 'b', label: 'B', icon: <svg /> },
+              ],
+            }),
+          ]}
+        />
+      </DeskProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    const off = screen.getByRole('button', { name: 'Off' })
+    expect((off as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(off)
+    expect(onSelect).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'A' }), { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'B' }))
+
+    const css = readFileSync('src/css/dock.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const dimmed = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find(([, list]) => list!.split(',').map(s => s.trim()).includes('.desk-stack-item:disabled'))
+    expect(dimmed?.[2]).toMatch(/opacity: \.45;[\s\S]*cursor: not-allowed;/)
+  })
+})
+
 // Only a stack's 2×2 preview is drawn larger than one glyph: a stack with an icon of its own (as a host's dock
 // always draws one) is the size of the items around it.
 describe('a stack’s glyph', () => {
@@ -288,5 +472,48 @@ describe('the running dot', () => {
     const dock = readFileSync('src/css/dock.css', 'utf8')
     expect(dock.slice(dock.indexOf('.desk-dock-icon {'), dock.indexOf('}', dock.indexOf('.desk-dock-icon {')))).toMatch(/width: 46%;/)
     expect(dock).toMatch(/\.desk-dock-item\[data-stack\]\[data-preview\] \.desk-dock-icon \{\s*width: 72%;/)
+  })
+})
+
+// What a hosted app's dock sends a host: every field the host draws, and a disabled item it cannot run.
+describe('hostDockModel', () => {
+  it('sends separators, descriptions and disabled items, and selecting a disabled one does nothing', () => {
+    const desk = createDesk()
+    const onSelect = vi.fn()
+    const { model, run } = hostDockModel(
+      [
+        dockItem({ id: 'rides', label: 'Rides', icon }),
+        dockSeparator('kept'),
+        dockStack({ id: 'more', label: 'More', image: '/more.png', items: [{ id: 'log', label: 'Log', icon, description: 'What happened', disabled: true, onSelect }] }),
+      ],
+      desk.getState(),
+    )
+    expect(model[1]).toEqual({ type: 'separator', id: 'kept' })
+    expect(model[2]).toEqual({
+      type: 'stack',
+      id: 'more',
+      label: 'More',
+      image: '/more.png',
+      items: [{ type: 'item', id: 'log', label: 'Log', description: 'What happened', disabled: true, running: false, focused: false, minimized: false }],
+    })
+    selectDockItem(desk, run.get('log')!)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('leaves no rule at an end or doubled where the host’s Settings and About were taken out', () => {
+    const desk = createDesk()
+    const ids = (entries: DockEntry[]) => hostDockModel(entries, desk.getState()).model.map(e => e.id)
+    // The system group as the README writes it, holding only Desk's own items: nothing left after its rule.
+    expect(ids([dockItem({ id: 'rides', label: 'Rides', icon }), dockSeparator('system'), dockSettings(), dockAbout()])).toEqual(['rides'])
+    // A System stack emptied between two groups: one rule left between them, not two.
+    expect(
+      ids([
+        dockItem({ id: 'rides', label: 'Rides', icon }),
+        dockSeparator('a'),
+        dockStack({ id: 'system', label: 'System', items: [dockSettings(), dockAbout()] }),
+        dockSeparator('b'),
+        dockItem({ id: 'log', label: 'Log', icon }),
+      ]),
+    ).toEqual(['rides', 'a', 'log'])
   })
 })

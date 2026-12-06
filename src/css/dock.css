@@ -129,7 +129,8 @@
 }
 
 .desk-dock-item:disabled,
-.desk-dock-item[aria-disabled="true"] {
+.desk-dock-item[aria-disabled="true"],
+.desk-stack-item:disabled {
   opacity: .45;
   cursor: not-allowed;
 }

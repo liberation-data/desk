@@ -3,18 +3,18 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, useCommand, useContextMenu } from '../../src/react/index.js'
+import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, Popover, useCommand, useContextMenu } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
 function RideLog({ onOpen, onPin, pinned = false }: { readonly onOpen: () => void; readonly onPin: () => void; readonly pinned?: boolean }) {
-  const { target, menu } = useContextMenu({
+  const { target, menu, open } = useContextMenu({
     label: 'Actions for Ride Log',
     items: () => [menuAction('Open', onOpen), menuSeparator(), menuAction(pinned ? 'Remove from Dock' : 'Keep in Dock', onPin), menuAction('Delete', () => {}, { disabled: true })],
   })
   return (
     <>
-      <button type="button" {...target}>Ride Log</button>
+      <button type="button" {...target} data-open={open || undefined}>Ride Log</button>
       {menu}
     </>
   )
@@ -46,6 +46,16 @@ describe('useContextMenu', () => {
     fireEvent.keyDown(menu(), { key: 'ArrowDown' })
     fireEvent.keyDown(menu(), { key: 'Enter' })
     expect(onPin).toHaveBeenCalledOnce()
+  })
+
+  it('says whether it is open, for a target that marks itself while its menu is up', () => {
+    render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+    const button = screen.getByRole('button', { name: 'Ride Log' })
+    expect(button.hasAttribute('data-open')).toBe(false)
+    fireEvent.contextMenu(button)
+    expect(button.hasAttribute('data-open')).toBe(true)
+    fireEvent.keyDown(menu(), { key: 'Escape' })
+    expect(button.hasAttribute('data-open')).toBe(false)
   })
 
   it('does not run a disabled item', () => {
@@ -115,5 +125,97 @@ describe('useContextMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Print' }).getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(screen.getByRole('menuitem', { name: 'Export' }))
     expect(screen.getByText('rides exported 1')).toBeTruthy()
+  })
+
+  it('opens nothing, and leaves the browser its own menu, when disabled or with no items', () => {
+    function Plain({ disabled, items }: { readonly disabled?: boolean; readonly items: () => ReturnType<typeof menuSeparator>[] }) {
+      const { target, menu: element } = useContextMenu({ label: 'Actions for Plain', items, ...(disabled ? { disabled } : {}) })
+      return (
+        <>
+          <button type="button" {...target}>Plain</button>
+          {element}
+        </>
+      )
+    }
+    const { rerender } = render(<Plain disabled items={() => [menuAction('Open', () => {})]} />)
+    const button = screen.getByRole('button', { name: 'Plain' })
+    expect(fireEvent.contextMenu(button)).toBe(true)
+    fireEvent.keyDown(button, { key: 'ContextMenu' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    rerender(<Plain items={() => []} />)
+    // An item that has nothing to offer right now (an icon view's `contextMenu` giving []) keeps the browser's.
+    expect(fireEvent.contextMenu(button)).toBe(true)
+    expect(fireEvent.keyDown(button, { key: 'ContextMenu' })).toBe(true)
+    expect(fireEvent.keyDown(button, { key: 'F10', shiftKey: true })).toBe(true)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('goes to the first and last item with Home and End, and on Tab closes and gives focus back', () => {
+    const onOpen = vi.fn()
+    render(<RideLog onOpen={onOpen} onPin={() => {}} />)
+    const button = screen.getByRole('button', { name: 'Ride Log' })
+    button.focus()
+    fireEvent.keyDown(button, { key: 'ContextMenu' })
+    const active = () => document.getElementById(menu().getAttribute('aria-activedescendant') ?? '')?.textContent
+    fireEvent.keyDown(menu(), { key: 'End' })
+    expect(active()).toContain('Keep in Dock') // Delete, after it, cannot be chosen
+    fireEvent.keyDown(menu(), { key: 'Home' })
+    expect(active()).toContain('Open')
+    fireEvent.keyDown(menu(), { key: 'Tab' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button)
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('opened inside a popover, Escape closes only the menu: it is the topmost layer', () => {
+    function InPopover() {
+      const [open, setOpen] = useState(true)
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Garage" trigger={props => <button type="button" {...props}>Garage</button>}>
+          <RideLog onOpen={() => {}} onPin={() => {}} />
+        </Popover>
+      )
+    }
+    render(<InPopover />)
+    const button = screen.getByRole('button', { name: 'Ride Log' })
+    button.focus()
+    fireEvent.keyDown(button, { key: 'ContextMenu' })
+    fireEvent.keyDown(menu(), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Garage' })).toBeTruthy()
+    expect(document.activeElement).toBe(button)
+    // The next Escape is the popover's.
+    fireEvent.keyDown(button, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Garage' })).toBeNull()
+  })
+
+  it('closes when the window loses focus or changes size, since what it was opened on may have moved', () => {
+    render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+    const button = screen.getByRole('button', { name: 'Ride Log' })
+    fireEvent.contextMenu(button)
+    fireEvent(window, new Event('blur'))
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.contextMenu(button)
+    fireEvent(window, new Event('resize'))
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('stays on screen: opened near the right edge it moves left, near the bottom it opens upward', () => {
+    vi.stubGlobal('innerWidth', 1024)
+    vi.stubGlobal('innerHeight', 768)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100))
+    try {
+      render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+      const button = screen.getByRole('button', { name: 'Ride Log' })
+      fireEvent.contextMenu(button, { clientX: 1000, clientY: 740 })
+      expect([menu().style.left, menu().style.top]).toEqual(['816px', '640px'])
+      fireEvent.keyDown(menu(), { key: 'Escape' })
+      // Where it fits, it opens right at the pointer.
+      fireEvent.contextMenu(button, { clientX: 120, clientY: 80 })
+      expect([menu().style.left, menu().style.top]).toEqual(['120px', '80px'])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    }
   })
 })
