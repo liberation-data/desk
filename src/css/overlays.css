@@ -46,6 +46,16 @@
   padding: var(--desk-space-4);
 }
 
+/*
+ * A sheet with no window to hang from belongs to the desk: centred on the page and over the dock and the menu bar,
+ * which it makes inert. Beneath an alert, which may still be asked from it.
+ */
+.desk-sheet-scrim[data-level="desk"] {
+  position: fixed;
+  z-index: 1350;
+  place-items: center;
+}
+
 .desk-alert-scrim {
   position: fixed;
   z-index: 1400;

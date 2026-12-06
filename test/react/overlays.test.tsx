@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Alert, Button, Desktop, DeskProvider, Popover, Sheet, TextField, ToastProvider, useToast } from '../../src/react/index.js'
+import { Alert, Button, Desktop, DeskProvider, Dock, dockItem, MenuBar, menuCommand, Popover, Sheet, TextField, ToastProvider, useCommand, useToast } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -285,6 +285,12 @@ describe('Sheet', () => {
     expect(onDismiss).toHaveBeenCalledOnce()
   })
 
+  it('leaves the rest of the desk free: nothing outside its window is made inert', () => {
+    render(<Harness />)
+    expect(screen.getByRole('dialog').parentElement?.dataset.level).toBe('window')
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
   it('shows its actions', () => {
     render(<Harness />)
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Export' })).toBeTruthy()
@@ -298,6 +304,118 @@ describe('Sheet', () => {
     // The title and description above it, and the actions below, stay put while it scrolls.
     expect(body?.previousElementSibling?.className).toBe('desk-sheet-description')
     expect(body?.nextElementSibling?.className).toBe('desk-sheet-actions')
+  })
+})
+
+describe('Sheet at the desk level, before any window', () => {
+  function NewRide({ onNew }: { readonly onNew: () => void }) {
+    const [open, setOpen] = useState(false)
+    const start = () => {
+      onNew()
+      setOpen(true)
+    }
+    useCommand('rides.new', start)
+    return (
+      <>
+        <Dock entries={[dockItem({ id: 'new-ride', label: 'New Ride', icon: <i />, onSelect: start })]} />
+        <Sheet
+          open={open}
+          onDismiss={() => setOpen(false)}
+          title="New ride"
+          actions={
+            <>
+              <Button onClick={() => setOpen(false)}>Cancel</Button>
+              <Button intent="default">Create</Button>
+            </>
+          }
+        >
+          <TextField label="Name" />
+        </Sheet>
+      </>
+    )
+  }
+
+  function Harness({ onNew }: { readonly onNew: () => void }) {
+    const [desk] = useState(() => createDesk())
+    return (
+      <DeskProvider desk={desk}>
+        <MenuBar menus={[{ id: 'rides', label: 'Rides', items: [menuCommand('New Ride…', 'rides.new', { shortcut: 'mod+n' })] }]} />
+        <Desktop title={id => id} renderWindow={() => null} />
+        <NewRide onNew={onNew} />
+      </DeskProvider>
+    )
+  }
+
+  const dockButton = () => within(screen.getByRole('toolbar', { name: 'Dock' })).getByRole('button', { name: /New Ride/ })
+  const openFromDock = () => {
+    const onNew = vi.fn()
+    render(<Harness onNew={onNew} />)
+    const opener = dockButton()
+    act(() => opener.focus())
+    fireEvent.click(opener)
+    return { opener, onNew }
+  }
+
+  it('opens with no window open, centred over the whole desk rather than in a window', () => {
+    openFromDock()
+    const sheet = screen.getByRole('dialog', { name: 'New ride' })
+    expect(sheet.getAttribute('aria-modal')).toBe('true')
+    expect(sheet.closest('[data-desk-window]')).toBeNull()
+    const scrim = sheet.parentElement as HTMLElement
+    expect(scrim.dataset.level).toBe('desk')
+    expect(scrim.parentElement).toBe(document.body)
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }))
+  })
+
+  it('closes on Escape, and focus goes back to the dock item that opened it', () => {
+    const { opener } = openFromDock()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('closes on Cancel, and focus goes back to the dock item that opened it', () => {
+    const { opener } = openFromDock()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('opened by a menu command, gives focus back to where the command was given from', () => {
+    const onNew = vi.fn()
+    render(<Harness onNew={onNew} />)
+    const before = screen.getByRole('button', { name: /New Ride/ })
+    act(() => before.focus())
+    fireEvent.keyDown(before, { key: 'n', ctrlKey: true })
+    expect(onNew).toHaveBeenCalledOnce()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(document.activeElement).toBe(before)
+  })
+
+  it('is modal to the dock and the menu bar: they are inert, and its keys do not reach their shortcuts', () => {
+    const { onNew } = openFromDock()
+    expect(onNew).toHaveBeenCalledOnce()
+    expect(screen.getByRole('toolbar', { name: 'Dock', hidden: true }).closest('[inert]')).toBeTruthy()
+    expect(screen.getByRole('menubar', { hidden: true }).closest('[inert]')).toBeTruthy()
+    expect(screen.getByRole('dialog').closest('[inert]')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), { key: 'n', ctrlKey: true })
+    expect(onNew).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('leaves alone what was inert before it', () => {
+    const elsewhere = document.createElement('div')
+    elsewhere.setAttribute('inert', '')
+    document.body.append(elsewhere)
+    try {
+      openFromDock()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(elsewhere.hasAttribute('inert')).toBe(true)
+    } finally {
+      elsewhere.remove()
+    }
   })
 })
 
