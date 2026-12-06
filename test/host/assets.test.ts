@@ -339,6 +339,12 @@ describe('a theme naming the host’s assets', () => {
       const failing = serveAssets(() => Promise.reject(new Error('gone')))
       expect(await hostAsset('fonts/inter.woff2')).toBeNull()
       failing()
+      // One that throws as it is called fails the same way, not into applyTheme's caller.
+      const throwing = serveAssets(() => {
+        throw new Error('gone')
+      })
+      expect(await hostAsset('fonts/inter.woff2')).toBeNull()
+      throwing()
       // A stop that is no longer the source leaves the current one be.
       const current = serveAssets(name => STORE[name] ?? null)
       stop()

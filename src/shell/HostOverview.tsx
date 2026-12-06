@@ -50,6 +50,7 @@ export interface HostOverviewProps {
   readonly snapshots?: Readonly<Record<string, string>>
   /** What to do; a new object starts a new move, null clears the overlay. */
   readonly request: OverviewRequest | null
+  /** The primary's theme, applied to this page. Its `asset:` fonts come from `serveAssets`, called before it is worn. */
   readonly theme?: DeskTheme | null
   /** Where the desktop area is, when the overlay shares the page with the chrome. */
   readonly insets?: ShellInsets

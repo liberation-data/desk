@@ -396,11 +396,15 @@ export const hostAsset = (name: string): Promise<HostAsset | null> => (assetSour
  * first theme is worn. Returns a stop.
  */
 export function serveAssets(read: (name: string) => HostAsset | null | PromiseLike<HostAsset | null>): () => void {
+  // Read in a step of its own, so a store that throws as it is called fails like one that rejects, and
+  // never into applyTheme's caller.
   const source = (name: string) =>
-    Promise.resolve(isAssetName(name) ? read(name) : null).then(
-      found => (isHostAsset(found) ? found : null),
-      () => null,
-    )
+    Promise.resolve()
+      .then(() => (isAssetName(name) ? read(name) : null))
+      .then(
+        found => (isHostAsset(found) ? found : null),
+        () => null,
+      )
   assetSource = source
   return () => {
     if (assetSource === source) assetSource = null

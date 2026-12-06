@@ -1127,7 +1127,8 @@ never for the page.
 `@liberation-data/desk/shell` draws the chrome a host shares among its apps: one dock (the current app's,
 from its `DeskChrome`) and a switcher between workspaces. Only the host's own page loads it, with
 `css/shell.css` after desk.css; no app does. `HostShell` draws and moves nothing: it says what the person
-asked for, and the host does it and then passes the new `current`.
+asked for, and the host does it and then passes the new `current`. The page has no host to ask for the
+`asset:` fonts a theme names, so it calls `serveAssets(assets.read)` before the first `theme` is worn.
 
 ```tsx
 import { HostShell } from '@liberation-data/desk/shell'
