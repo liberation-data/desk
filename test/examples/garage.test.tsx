@@ -263,6 +263,24 @@ describe('the garage sample', () => {
     expect((await screen.findAllByRole('option')).length).toBeGreaterThan(0)
   })
 
+  it('logs a ride from the menu in a sheet of the desk\'s own, then opens Rides', async () => {
+    const user = userEvent.setup()
+    await arrive(user)
+    await user.click(within(screen.getByRole('menubar', { hidden: true })).getByRole('menuitem', { name: 'Ride' }))
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Log a ride/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Log a ride' })
+    expect(sheet.closest('[data-desk-window]')).toBeNull()
+    expect(within(sheet).getByRole('button', { name: 'Log ride' })).toHaveProperty('disabled', true)
+    await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Sunday loop')
+    await user.click(within(sheet).getByRole('button', { name: 'Log ride' }))
+    expect(screen.queryByRole('dialog', { name: 'Log a ride' })).toBeNull()
+    expect(document.querySelector('[data-desk-window="rides"]')).toBeTruthy()
+    // The next ride starts blank.
+    await user.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Ride' }))
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Log a ride/ }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', '')
+  })
+
   it('runs setup again from the menu', async () => {
     const user = userEvent.setup()
     await arrive(user)

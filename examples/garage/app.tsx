@@ -1219,6 +1219,7 @@ function Garage({
   const [steps, setSteps] = useState(INITIAL_SERVICE)
   const [pending, setPending] = useState<string | null>(null)
   const [searching, setSearching] = useState(false)
+  const [logging, setLogging] = useState(false)
   // Straight after setup the tour is offered, so nobody lands on the desktop without a word.
   const [touring, setTouring] = useState(firstRun)
   const [offering, setOffering] = useState(firstRun)
@@ -1425,7 +1426,7 @@ function Garage({
     <DeskShell desk={desk} app={app}>
       <div className="garage">
         <BrowserTitle />
-        <GarageMenuBar desk={desk} steps={steps} widgets={widgets} touring={touring} onTour={() => { setOffering(false); setTouring(true) }} onSetupAgain={onSetupAgain} />
+        <GarageMenuBar desk={desk} steps={steps} widgets={widgets} touring={touring} onTour={() => { setOffering(false); setTouring(true) }} onSetupAgain={onSetupAgain} onLogRide={() => setLogging(true)} />
         <main className="screen">
           <Desktop
             title={windowTitle}
@@ -1449,6 +1450,14 @@ function Garage({
             shortcut={null}
           />
           <Dock entries={entries} label="Garage dock" side={side} />
+          {/* Outside any window, so it is the desk's sheet: it comes before the window it fills. */}
+          <LogRide
+            open={logging}
+            onDone={logged => {
+              setLogging(false)
+              if (logged) desk.open('rides')
+            }}
+          />
           <SearchPalette
             open={searching}
             onOpenChange={setSearching}
@@ -1463,6 +1472,35 @@ function Garage({
   )
 }
 
+/** A form before any window: it asks, then opens Rides. A sample, so nothing is kept. */
+function LogRide({ open, onDone }: { readonly open: boolean; readonly onDone: (logged: boolean) => void }) {
+  const [name, setName] = useState('')
+  const [distance, setDistance] = useState('')
+  // Each ride starts blank: what was typed last time is not this ride.
+  const finish = (logged: boolean) => {
+    setName('')
+    setDistance('')
+    onDone(logged)
+  }
+  return (
+    <Sheet
+      open={open}
+      onDismiss={() => finish(false)}
+      title="Log a ride"
+      description="Rides opens with it when you're done. This is a sample, so nothing is kept."
+      actions={
+        <>
+          <Button onClick={() => finish(false)}>Cancel</Button>
+          <Button intent="default" onClick={() => finish(true)} disabled={!name.trim()}>Log ride</Button>
+        </>
+      }
+    >
+      <TextField label="Name" value={name} onChange={e => setName(e.target.value)} placeholder="Sunday loop" />
+      <TextField label="Distance (km)" value={distance} onChange={e => setDistance(e.target.value)} inputMode="decimal" />
+    </Sheet>
+  )
+}
+
 function GarageMenuBar({
   desk,
   steps,
@@ -1470,6 +1508,7 @@ function GarageMenuBar({
   touring,
   onTour,
   onSetupAgain,
+  onLogRide,
 }: {
   readonly desk: Desk
   readonly steps: readonly Step[]
@@ -1477,6 +1516,7 @@ function GarageMenuBar({
   readonly touring: boolean
   readonly onTour: () => void
   readonly onSetupAgain: () => void
+  readonly onLogRide: () => void
 }) {
   useDeskState() // re-render as windows change, so the status menu and badge stay current
   const look = useLook()
@@ -1511,6 +1551,7 @@ function GarageMenuBar({
       id: 'ride',
       label: 'Ride',
       items: [
+        menuAction('Log a ride…', onLogRide),
         menuAction('Show rides', () => desk.open('rides')),
         menuCommand('Export rides…', Commands.exportRides, { shortcut: 'mod+e' }),
         menuSeparator(),
