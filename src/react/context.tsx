@@ -37,6 +37,7 @@ const FromHostContext = createContext(false)
 /** Every desk comes with a bus; <BusProvider> only matters when one has to be shared or supplied. */
 export const BusContext = createContext<Bus | null>(null)
 
+/** What a desk is given: the desk itself or its options, the app's declaration, its look, and a host to join. */
 export interface DeskProviderProps {
   /** An existing desk, e.g. one a tour runner or router also drives. */
   readonly desk?: Desk
@@ -265,6 +266,7 @@ export interface WindowBack {
   readonly label: string
   /** What the title says while this view shows, such as the section open in Settings. */
   readonly title: ReactNode
+  /** Leaves this view for its parent; the button calls it. */
   readonly onBack: () => void
 }
 

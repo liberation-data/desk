@@ -19,6 +19,7 @@ import { useDeskState } from './context.js'
  * signature `windowMenuItems` asks for, so an app with a Window menu already has one.
  */
 
+/** How `useDocumentTitle` names the page around the front window's name. */
 export interface DocumentTitleOptions {
   /** The app's name, kept after the window's: `Rides — Garage`. Defaults to the document's own title. */
   readonly app?: string

@@ -44,6 +44,9 @@ export const DragContext = createContext<DragContextValue | null>(null)
 
 export const TARGET_ATTRIBUTE = 'data-desk-drop'
 
+/** Whether a press has travelled far enough to be a drag (a window's or a carried thing's), not a click with a shaking hand. */
+export const dragged = (dx: number, dy: number) => Math.hypot(dx, dy) > 5
+
 /** Holds what is being carried. A desk provides one; this is for sharing or nesting. */
 export function DragProvider({ children }: { readonly children: ReactNode }) {
   const [state, setState] = useState<DragState | null>(null)

@@ -103,6 +103,29 @@ describe('a window that cannot open', () => {
     expect(attempts).toBe(2)
   })
 
+  it('tries again on Reload in each window, though another window of the same code failed its own try first', async () => {
+    let online = false
+    let attempts = 0
+    const Query = lazyWindow(async () => {
+      attempts += 1
+      if (!online) throw new Error('the network dropped')
+      return { default: Studio }
+    })
+    const desk = mount(id => <Query key={id} />)
+    await act(async () => {
+      desk.open('one')
+      desk.open('two')
+    })
+    const reload = (id: string) => act(async () => fireEvent.click(within(windowBody(id)).getByRole('button', { name: 'Reload' })))
+    // One window tries again while the network is still down; then it comes back, and the other tries.
+    await reload('one')
+    online = true
+    const before = attempts
+    await reload('two')
+    expect(attempts).toBe(before + 1)
+    expect(within(windowBody('two')).getByText('Route planner')).toBeTruthy()
+  })
+
   it('reports it, so it does not fail silently', () => {
     const desk = mount(id => (id === 'broken' ? <Broken /> : null))
     act(() => desk.open('broken'))

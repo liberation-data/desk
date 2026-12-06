@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useId, useRef, useState } from 'rea
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { useDesk, useWindowId } from './context.js'
-import { accepted, DragContext, TARGET_ATTRIBUTE } from './dragContext.js'
+import { accepted, DragContext, dragged, TARGET_ATTRIBUTE } from './dragContext.js'
 import type { Accepts, Drag } from './dragContext.js'
 
 export { DragProvider } from './dragContext.js'
@@ -81,7 +81,7 @@ export function useDragSource<T>({ type, disabled }: DragSourceOptions): DragSou
       }
 
       const onMove = (move: PointerEvent) => {
-        if (!started && Math.hypot(move.clientX - startX, move.clientY - startY) < 5) return
+        if (!started && !dragged(move.clientX - startX, move.clientY - startY)) return
         if (!started) {
           started = true
           setDragging(true)

@@ -16,6 +16,7 @@ import type { DeskApp } from './app.js'
 import { ABOUT_WINDOW, appWindowLimits, appWindowTitle, desksWindow, SETTINGS_WINDOW, useDeskApp } from './app.js'
 import { AboutContent, SettingsContent } from './appPanels.js'
 import { WindowBoundary } from './windowBoundary.js'
+import { dragged } from './dragContext.js'
 import { watchSwipes } from '../core/swipe.js'
 import { useHost } from './hosted.js'
 import { TitleProgress } from './windowProgress.js'
@@ -26,6 +27,7 @@ import type { WindowFailed, WindowLoading } from './windowBoundary.js'
 /** `desktop`: windows layered, filled or free, moved and resized. `fullscreen`: one window at a time, as on a phone. */
 export type DeskLayout = 'desktop' | 'fullscreen'
 
+/** What `Desktop` draws each window with, by its id, and how it lays the windows out. */
 export interface DesktopProps {
   /** What is inside each window. Called once per window and memoised: moving or focusing a window never re-renders it. */
   readonly renderWindow: (id: WindowId) => ReactNode
@@ -76,6 +78,17 @@ export interface DesktopProps {
 }
 
 const NO_WIDGETS: readonly Widget[] = []
+
+/*
+ * Tab is on its way to its next stop. Only that brings a window forward on focus: focus that code moves — a
+ * dialog giving it back to its opener, a field focusing itself — leaves the windows where the person put them.
+ */
+let tabbing = false
+const onTab = (event: KeyboardEvent) => {
+  if (event.key !== 'Tab') return
+  tabbing = true
+  setTimeout(() => (tabbing = false))
+}
 
 const MIN_WIDTH = 240
 const MIN_HEIGHT = 160
@@ -179,6 +192,11 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
   }, [desk, mode])
 
   useEffect(() => (stage.current ? addDeskCommands(stage.current, desk) : undefined), [desk])
+
+  useEffect(() => {
+    document.addEventListener('keydown', onTab, true)
+    return () => document.removeEventListener('keydown', onTab, true)
+  }, [])
 
   // Arrange lays every window out once, as free windows that can be moved again straight away.
   useEffect(() => {
@@ -458,7 +476,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     const onMove = (move: PointerEvent) => {
       const dx = move.clientX - startX
       const dy = move.clientY - startY
-      if (!travelled && Math.hypot(dx, dy) > 5) {
+      if (!travelled && dragged(dx, dy)) {
         travelled = true
         if (window.mode === 'filled') desk.float(window.id, origin)
       }
@@ -583,8 +601,9 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         aria-labelledby={titleId}
         style={style}
         onPointerDownCapture={bringForward}
-        // Tabbing into a window behind makes it the key window too, so Close Window and the rest reach it.
-        onFocusCapture={bringForward}
+        // Tabbing into a window behind makes it the key window too, so Close Window and the rest reach it. So does
+        // focus arriving in a frame it hosts: a press inside the frame is never seen here, only the focus it moves.
+        onFocusCapture={event => (tabbing || event.target.tagName === 'IFRAME') && bringForward()}
       >
           <header
           ref={bar}

@@ -172,7 +172,9 @@ describe('dragging between windows', () => {
     mount()
     pointAt(screen.getByTestId('map'))
     pickUp(screen.getByTestId('ride'))
-    release(10, 10)
+    // A shaking hand, as far as a window's title bar allows before it moves the window.
+    moveTo(15, 10)
+    release(15, 10)
     expect(screen.getByText('map: nothing')).toBeTruthy()
     expect(document.querySelector('.desk-drag-preview')).toBeNull()
   })

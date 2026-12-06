@@ -16,8 +16,10 @@ export type WindowLoading = (id: WindowId) => ReactNode
 /** What a window shows when its content threw: the error, and `reload` to mount it afresh (`Desktop`'s `failed`). */
 export type WindowFailed = (id: WindowId, error: Error, reload: () => void) => ReactNode
 
-/** How many times this window has been reloaded: a lazy window loads afresh for each. */
+/** Which try this window is on: a lazy window loads afresh for each. */
 const AttemptContext = createContext(0)
+/** Counted across every window, so a window's Reload never meets a failed try another window made. */
+let tries = 0
 
 /*
  * A window fetching its code says so the way any wait does. It was a line of text, which reads as
@@ -59,7 +61,7 @@ class WindowErrorBoundary extends Component<BoundaryProps, BoundaryState> {
     console.error(`desk: window "${this.props.id}" could not open`, error, info.componentStack)
   }
 
-  private readonly reload = () => this.setState(state => ({ error: null, attempt: state.attempt + 1 }))
+  private readonly reload = () => this.setState({ error: null, attempt: ++tries })
 
   override render() {
     const { error, attempt } = this.state

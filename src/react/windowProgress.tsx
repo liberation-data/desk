@@ -16,6 +16,7 @@ import { useReport } from './windowDescription.js'
  * sake.
  */
 
+/** A real count of the window's work, reported with `useWindowProgress`: so much done of so much. */
 export interface WindowProgress {
   /** How much is done. Clamped to 0…max when drawn. */
   readonly value: number

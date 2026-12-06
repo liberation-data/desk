@@ -212,7 +212,8 @@ that was not written.
   A background window's controls colour and show their marks while the pointer is over them, so a window can
   be closed without first being made key.
 - Keyboard input, menu commands and typed input go to the key window first (see §5).
-- Pressing anywhere in a window makes it key, and so does Tab moving the keyboard into it. Pressing a control in a background window also performs that
+- Pressing anywhere in a window makes it key, and so does Tab moving the keyboard into it. Focus that code moves
+  (a dialog giving it back to its opener, a field focusing itself) never does. Pressing a control in a background window also performs that
   control's action.
 
 ### Arrangement on pointer devices

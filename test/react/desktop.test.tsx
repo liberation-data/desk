@@ -64,6 +64,7 @@ describe('Desktop', () => {
       desk.open('clock')
     })
     // Tab into the window behind: commands such as Close Window now reach it, not the one that was in front.
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     act(() => screen.getAllByRole('button', { name: 'Close' })[0]?.focus())
     expect(focusedId(desk.getState())).toBe('notes')
   })
