@@ -81,7 +81,7 @@ export function isPlainValue(value: string): boolean {
 /**
  * The part of a theme every hosted app wears whatever else it does: light or dark, the
  * platform chrome, and the text size. One desktop light and the next dark would look broken as they slide past each
- * other, so these are not the app's to decline.
+ * other, so these are not the app's to decline. A new text size fires `desk-themechange`, as new colours do.
  */
 export function applyThemeBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { readonly tokens?: DeskTheme['tokens'] }, root: HTMLElement = document.documentElement): void {
   const was = root.style.getPropertyValue(TEXT_SCALE_TOKEN)
