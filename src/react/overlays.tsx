@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ReactElement, ReactNode, RefObject } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { Button } from './controls.js'
 import { useWindowId } from './context.js'
 import { useFocusTrap, useLayer } from './layers.js'
+import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
 
 /*
@@ -107,15 +108,20 @@ const POPOVER_MARGIN = 8
  * the other side when its side has no room, and held to the room its side has: what doesn't fit scrolls
  * within it, never off the screen.
  */
-function placePopover(anchor: HTMLElement, element: HTMLElement, placement: 'below' | 'above', align: 'start' | 'end') {
-  const box = anchor.getBoundingClientRect()
-  const frame = anchor.closest(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
-  const bounds = {
+/** The room inside the window `anchor` is in (or the viewport, without one) and inside the viewport, less a margin. */
+function windowBounds(anchor: HTMLElement | null) {
+  const frame = anchor?.closest(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
+  return {
     left: Math.max(frame?.left ?? 0, 0) + POPOVER_MARGIN,
     top: Math.max(frame?.top ?? 0, 0) + POPOVER_MARGIN,
     right: Math.min(frame?.right ?? innerWidth, innerWidth) - POPOVER_MARGIN,
     bottom: Math.min(frame?.bottom ?? innerHeight, innerHeight) - POPOVER_MARGIN,
   }
+}
+
+function placePopover(anchor: HTMLElement, element: HTMLElement, placement: 'below' | 'above', align: 'start' | 'end'): boolean {
+  const box = anchor.getBoundingClientRect()
+  const bounds = windowBounds(anchor)
   // Measured at its full height, which means letting go of its limit for a moment: that would reset where it is
   // scrolled to, so that is kept and given back.
   const scrolled = element.scrollTop
@@ -137,6 +143,8 @@ function placePopover(anchor: HTMLElement, element: HTMLElement, placement: 'bel
   element.style.maxHeight = `${room}px`
   element.scrollTop = scrolled
   element.dataset.side = side
+  // Whether it is shown whole, beside its control: an action sheet that isn't goes to the window's foot instead.
+  return shown === height && width <= bounds.right - bounds.left
 }
 
 /* ── Sheet: a task that belongs to one window, and blocks only that window ── */
@@ -183,6 +191,119 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
     </div>,
     host,
   )
+}
+
+/* ── ActionSheet: one thing that can be done several ways, beside the control that asked ── */
+
+export interface SheetAction {
+  readonly label: string
+  readonly onSelect: () => void
+  /** Can't be undone: drawn in the danger colour, and never focused first. */
+  readonly destructive?: boolean
+  readonly disabled?: boolean
+}
+
+export interface ActionSheetProps {
+  readonly open: boolean
+  /** Cancel, Escape or a click outside; also called after an action is chosen. */
+  readonly onDismiss: () => void
+  readonly actions: readonly SheetAction[]
+  readonly title?: string
+  readonly message?: ReactNode
+  /** The control it opened from, which it hangs beside when there is room. Without one, or without room, it rises from the window's foot. */
+  readonly anchor?: RefObject<HTMLElement | null>
+  readonly cancelLabel?: string
+}
+
+/** Narrow windows and phones: an action sheet there always rises from the foot, where a thumb reaches it. */
+const NARROW_SHEET = '(max-width: 600px)'
+
+/**
+ * A short list of actions, with Cancel always last (HIG.md §7: between a popover and a sheet). Focus starts on the
+ * first action that isn't destructive, the arrow keys move between them, Enter chooses, and focus goes back to the
+ * control on the way out. A menu to assistive tech, with its title as its name.
+ */
+export function ActionSheet({ open, onDismiss, actions, title, message, anchor, cancelLabel = 'Cancel' }: ActionSheetProps) {
+  const id = useId()
+  const panel = useRef<HTMLDivElement>(null)
+  const narrow = useMediaQuery(NARROW_SHEET)
+  useLayer(id, open, onDismiss)
+  useFocusTrap(panel, open)
+
+  useEffect(() => {
+    if (!open) return
+    const items = panel.current ? sheetItems(panel.current) : []
+    items.find(item => item.dataset.destructive === undefined)?.focus({ preventScroll: true })
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (!panel.current?.contains(target) && !anchor?.current?.contains(target)) onDismiss()
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+    // Focus is placed when it opens, not again when a caller passes a new onDismiss.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  useLayoutEffect(() => {
+    const element = panel.current
+    if (!open || !element) return
+    const place = () => {
+      element.style.width = ''
+      const beside = !narrow && anchor?.current ? placePopover(anchor.current, element, 'below', 'start') : false
+      element.dataset.mode = beside ? 'anchored' : 'bottom'
+      if (!beside) footOfWindow(anchor?.current ?? null, element)
+    }
+    place()
+    addEventListener('resize', place)
+    return () => removeEventListener('resize', place)
+  }, [open, narrow, anchor])
+
+  if (!open || typeof document === 'undefined') return null
+  const choose = (action: SheetAction) => () => {
+    onDismiss()
+    action.onSelect()
+  }
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    const items = panel.current ? sheetItems(panel.current) : []
+    const at = items.indexOf(document.activeElement as HTMLButtonElement)
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key]
+    if (to === undefined || !items.length) return
+    event.preventDefault()
+    items[(to + items.length) % items.length]?.focus()
+  }
+  const item = (label: string, onClick: () => void, extra: { destructive?: boolean; disabled?: boolean } = {}) => (
+    <button key={label} type="button" role="menuitem" className="desk-action-sheet-item" disabled={extra.disabled}
+      data-destructive={extra.destructive ? '' : undefined} onClick={onClick}>{label}</button>
+  )
+  return createPortal(
+    <div ref={panel} role="menu" aria-label={title ? undefined : 'Actions'}
+      aria-labelledby={title ? `${id}-title` : undefined} aria-describedby={message ? `${id}-message` : undefined}
+      className="desk-action-sheet" data-mode="anchored" onKeyDown={onKeyDown}>
+      {(title || message) && (
+        <div className="desk-action-sheet-head">
+          {title && <h2 id={`${id}-title`} className="desk-action-sheet-title">{title}</h2>}
+          {message && <p id={`${id}-message`} className="desk-action-sheet-message">{message}</p>}
+        </div>
+      )}
+      <div className="desk-action-sheet-actions">
+        {actions.map(action => item(action.label, choose(action), action))}
+      </div>
+      <div className="desk-action-sheet-cancel">{item(cancelLabel, onDismiss)}</div>
+    </div>,
+    document.body,
+  )
+}
+
+/** Its actions and Cancel, in order, leaving out the disabled ones the arrow keys skip. */
+const sheetItems = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')]
+
+/** Across the foot of the window it belongs to (or of the viewport), inside both. */
+function footOfWindow(anchor: HTMLElement | null, element: HTMLElement) {
+  const { left, top, right, bottom } = windowBounds(anchor)
+  element.style.left = `${left}px`
+  element.style.width = `${Math.max(right - left, 0)}px`
+  element.style.maxHeight = `${Math.max(bottom - top, 0)}px`
+  element.style.top = `${bottom - Math.min(element.getBoundingClientRect().height, bottom - top)}px`
 }
 
 /* ── Alert: the app cannot continue until this is decided. Rare. ── */

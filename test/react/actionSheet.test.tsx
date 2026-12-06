@@ -1,0 +1,181 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useRef, useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ActionSheet, Alert } from '../../src/react/index.js'
+import type { SheetAction } from '../../src/react/index.js'
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const rect = (left: number, top: number, width: number, height: number) =>
+  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
+
+/** A pinned model's Unload button, which asks how. */
+function Harness({ actions, anchored = true, onSelect = vi.fn() }: { actions?: readonly SheetAction[]; anchored?: boolean; onSelect?: (what: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <button ref={button} type="button" onClick={() => setOpen(true)}>Unload</button>
+      <button type="button">Elsewhere</button>
+      <ActionSheet
+        open={open}
+        onDismiss={() => setOpen(false)}
+        anchor={anchored ? button : undefined}
+        title="Qwen3 4B is pinned"
+        message="Unloading it frees 3 GB."
+        actions={actions ?? [
+          { label: 'Unload', destructive: true, onSelect: () => onSelect('unload') },
+          { label: 'Unpin only', onSelect: () => onSelect('unpin') },
+          { label: 'Keep for now', disabled: true, onSelect: () => onSelect('keep') },
+        ]}
+      />
+    </>
+  )
+}
+
+const open = () => fireEvent.click(screen.getByRole('button', { name: 'Unload' }))
+const items = () => screen.getAllByRole('menuitem').map(item => item.textContent)
+
+describe('ActionSheet', () => {
+  it('lists its actions, with Cancel last, as a menu named by its title', () => {
+    render(<Harness />)
+    expect(screen.queryByRole('menu')).toBeNull()
+    open()
+    const menu = screen.getByRole('menu', { name: 'Qwen3 4B is pinned' })
+    expect(menu.getAttribute('aria-describedby')).toBeTruthy()
+    expect(items()).toEqual(['Unload', 'Unpin only', 'Keep for now', 'Cancel'])
+  })
+
+  it('draws a destructive action in the danger style, and a disabled one disabled', () => {
+    render(<Harness />)
+    open()
+    const [unload, unpin, keep] = screen.getAllByRole('menuitem') as HTMLButtonElement[]
+    expect(unload?.hasAttribute('data-destructive')).toBe(true)
+    expect(unpin?.hasAttribute('data-destructive')).toBe(false)
+    expect(keep?.disabled).toBe(true)
+  })
+
+  it('starts on the first action that isn’t destructive, and the arrows move past disabled ones, round', () => {
+    render(<Harness />)
+    open()
+    expect(document.activeElement?.textContent).toBe('Unpin only')
+    const key = (k: string) => fireEvent.keyDown(document.activeElement as Element, { key: k })
+    key('ArrowDown')
+    expect(document.activeElement?.textContent).toBe('Cancel')
+    key('ArrowDown')
+    expect(document.activeElement?.textContent).toBe('Unload')
+    key('ArrowUp')
+    expect(document.activeElement?.textContent).toBe('Cancel')
+    key('Home')
+    expect(document.activeElement?.textContent).toBe('Unload')
+    key('End')
+    expect(document.activeElement?.textContent).toBe('Cancel')
+  })
+
+  it('starts on Cancel when every action is destructive', () => {
+    render(<Harness actions={[{ label: 'Delete', destructive: true, onSelect: () => {} }]} />)
+    open()
+    expect(document.activeElement?.textContent).toBe('Cancel')
+  })
+
+  it('does the chosen action and closes, giving focus back to its control', () => {
+    const onSelect = vi.fn()
+    render(<Harness onSelect={onSelect} />)
+    const trigger = screen.getByRole('button', { name: 'Unload' })
+    trigger.focus()
+    open()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unpin only' }))
+    expect(onSelect).toHaveBeenCalledWith('unpin')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('cancels on Cancel, Escape, or a click outside, doing nothing', () => {
+    const onSelect = vi.fn()
+    render(<Harness onSelect={onSelect} />)
+    open()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Cancel' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    open()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    open()
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Elsewhere' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('takes Escape before an alert under it', () => {
+    const onCancel = vi.fn()
+    render(<><Alert open title="Quit?" confirmLabel="Quit" onConfirm={() => {}} onCancel={onCancel} /><Harness /></>)
+    open()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  describe('where it appears', () => {
+    /** The window is 800 × 600; the sheet is `size` tall and 240 wide; the control is at (`x`, `y`). */
+    function layout(x: number, y: number, height: number) {
+      vi.stubGlobal('innerWidth', 800)
+      vi.stubGlobal('innerHeight', 600)
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('desk-action-sheet')) return rect(0, 0, 240, height)
+        if (this.textContent === 'Unload' && this.tagName === 'BUTTON' && !this.getAttribute('role')) return rect(x, y, 80, 24)
+        return rect(0, 0, 0, 0)
+      })
+    }
+    const sheet = () => screen.getByRole('menu')
+
+    it('hangs beside its control when there is room', () => {
+      layout(100, 100, 200)
+      render(<Harness />)
+      open()
+      expect(sheet().dataset.mode).toBe('anchored')
+      expect(sheet().style.top).toBe('130px')
+      expect(sheet().style.left).toBe('100px')
+    })
+
+    it('rises from the foot of the window when there is no room either side', () => {
+      layout(100, 280, 400)
+      render(<Harness />)
+      open()
+      expect(sheet().dataset.mode).toBe('bottom')
+      expect(sheet().style.left).toBe('8px')
+      expect(sheet().style.width).toBe('784px')
+      expect(sheet().style.top).toBe(`${592 - 400}px`)
+    })
+
+    it('rises from the foot without a control to hang from, and in a narrow window', () => {
+      layout(100, 100, 200)
+      const { unmount } = render(<Harness anchored={false} />)
+      open()
+      expect(sheet().dataset.mode).toBe('bottom')
+      unmount()
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener: () => {}, removeEventListener: () => {} }))
+      render(<Harness />)
+      open()
+      expect(sheet().dataset.mode).toBe('bottom')
+    })
+
+    it('moves to the foot when the window shrinks under it', () => {
+      layout(100, 100, 200)
+      render(<Harness />)
+      open()
+      expect(sheet().dataset.mode).toBe('anchored')
+      vi.stubGlobal('innerHeight', 250)
+      act(() => void dispatchEvent(new Event('resize')))
+      expect(sheet().dataset.mode).toBe('bottom')
+      act(() => void dispatchEvent(new Event('resize')))
+      vi.stubGlobal('innerHeight', 600)
+      act(() => void dispatchEvent(new Event('resize')))
+      expect(sheet().dataset.mode).toBe('anchored')
+      expect(sheet().style.width).toBe('')
+    })
+  })
+})

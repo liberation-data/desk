@@ -492,6 +492,7 @@ From least to most interrupting — use the least that works:
 | **Badge** | something is waiting, and the person will come to it |
 | **Toast** | a background action finished; it disappears on its own and offers Undo |
 | **Popover** | a small task tied to one control; dismissed by pressing outside |
+| **Action sheet** | one thing that can be done several ways, or a destructive choice that deserves a moment, asked beside the control |
 | **Sheet** | a task that belongs to one window and blocks only that window |
 | **Alert** | the whole app cannot continue until the person decides; rare |
 
