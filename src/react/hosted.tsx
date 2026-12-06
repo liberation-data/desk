@@ -41,8 +41,8 @@ export function useHostMenu(): MenuHost | null {
 }
 
 /**
- * Hears `publisher`'s broadcasts on `topic` while mounted, starting with the last one. `publisher` is
- * an app's id, or `'primary'`. Does nothing when not hosted.
+ * Hears `publisher`'s broadcasts on `topic` while mounted, if the host granted it, starting with the
+ * last one. `publisher` is an app's id, or `'primary'`. Does nothing when not hosted.
  */
 export function useHostBroadcast<T = unknown>(publisher: Publisher, topic: string, handler: (broadcast: Broadcast<T>) => void): void {
   const host = useHost()

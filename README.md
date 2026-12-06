@@ -934,18 +934,18 @@ The host's half is `@liberation-data/desk/host`, which no app loads. `createBroa
 rules above, so every transport keeps them alike:
 
 - The host registers each app (`id`, `origin`, `primary`, `publishes`, `subscribes`) and hands the router
-  every message the app sends, identified by the transport, never by the message. The primary's
-  `publishes` must include `theme`. `subscribes` lists whose broadcasts an app may hear, as
-  `{ from, topic }` (`from` an app's id or `'primary'`; `ride.*` a branch, `*` all). A subscription they
-  don't cover is refused (`'not granted'`) and nothing kept is replayed to it. Registering an app again
-  with fewer grants drops the subscriptions they no longer cover. The theme, and an app's own
-  broadcasts, need no grant; anything else no app hears unless granted. **Upgrading:** before
-  `subscribes`, any app could hear any other's broadcasts. Now an app registered without them hears only
-  the theme and its own, so grant each app what it listens to. The router answers an app's `hello` with its `role`, and tells it again when the host
+  every message the app sends, identified by the transport, never by the message. The primary's `publishes`
+  must include `theme`. `subscribes` lists whose broadcasts an app may hear, as `{ from, topic }` (`from` an
+  app's id or `'primary'`; `ride.*` a branch, `*` all). A subscription they don't cover is refused
+  (`'not granted'`) and nothing kept is replayed to it. Registering an app again with fewer grants drops the
+  subscriptions they no longer cover. The theme, and an app's own broadcasts, need no grant; anything else
+  no app hears unless granted. **Upgrading:** before `subscribes`, any app could hear any other's
+  broadcasts. Now an app registered without them hears only the theme and its own, so grant each app what it
+  listens to. The router answers an app's `hello` with its `role`, and tells it again when the host
   registers it with a different `primary`; register an app before it connects, since a `hello` from an app
   the router doesn't know is refused, unanswered. A host built without the router does the same: it sends
-  `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. When the host unregisters an app, `chrome` is called with null for it, and the host
-  stops drawing its menus and dock.
+  `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. When the host unregisters
+  an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
   lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
   wallpaper must come from the primary's own origin or be `data:` URIs.
