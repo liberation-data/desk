@@ -852,8 +852,9 @@ own their shortcuts, as in AppKit — a command item's `shortcut` is shown and b
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
 to an item, Enter chooses, Escape closes.
 
-Short of room, as on a phone, `trailing` gives way first: it shrinks to an ellipsis on one line, and the menus
-and status menus keep their width. Under 480px the bar also takes less padding and no gap, and its titles less
+Short of room, as on a phone, the text in `trailing` gives way first: it shrinks to an ellipsis on one line, and
+the menus and status menus keep their width. A control in `trailing` (a button, a link, an account menu) keeps
+its size too, and the area never clips, so a menu or popover it opens is drawn whole, its text wrapping as usual. Under 480px the bar also takes less padding and no gap, and its titles less
 padding.
 
 In a native shell, give the bar a `host` and its menus go in the system's menu bar instead. The bar draws

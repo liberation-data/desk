@@ -366,7 +366,7 @@ Pins: the app stores kept items and passes them back as entries. A drop on the d
 
 ```tsx
 <MenuBar menus={Menu[]} status?={Menu[]} leading?={ReactNode} trailing?={ReactNode} shortcuts?={true} host?={MenuHost} />
-// Narrow screen: trailing shrinks to an ellipsis on one line; menus and status menus keep their width; under 480px less padding, no gap.
+// Narrow screen: text in trailing shrinks to an ellipsis on one line; a control there keeps its size, and the area never clips what it opens; menus and status menus keep their width; under 480px less padding, no gap.
 // host: a native menu bar (Electron, Tauri). The bar draws nothing and publishes menus + status as data:
 interface MenuHost { publish(menus: HostMenu[]): void; onSelect(listener: (id: string) => void): () => void; ownsShortcut?(s: string): boolean }
 interface HostMenu { id; label; primary?; status?; items: { type: 'item'|'separator'|'header'; id?; label?; detail?; shortcut?; showOnly?; enabled?; checked? }[] }
