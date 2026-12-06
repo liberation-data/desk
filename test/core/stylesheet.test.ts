@@ -41,9 +41,9 @@ function splitTop(text: string): string[] {
   return parts.map(part => part.trim().replace(/\s+/g, ' ')).filter(Boolean)
 }
 
-function parse(): Rule[] {
+function parse(from: readonly { part: string; css: string }[] = sources): Rule[] {
   const rules: Rule[] = []
-  for (const { part, css } of sources) {
+  for (const { part, css } of from) {
     const stack: string[] = []
     let text = ''
     for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
@@ -282,19 +282,45 @@ describe('a narrow screen', () => {
 })
 
 describe('a declaration', () => {
-  it('is not repeated with the same value for the same selector in the same part, where one rule already says it', () => {
-    const seen = new Map<string, string>()
+  /**
+   * Each declaration that says again what a rule for the same selector in the same part already said, with nothing
+   * between: a rule in that part setting the property to something else, for any selector or in any at-rule, makes
+   * the repeat one that wins back over it, so it is not counted.
+   */
+  function repeats(rules: Rule[]): string[] {
+    const seen = new Map<string, { value: string; order: number }>()
+    /** For each part and property, the last rule to give it each value. */
+    const given = new Map<string, Map<string, number>>()
     const repeated: string[] = []
-    for (const rule of RULES) {
-      for (const selector of rule.selectors) {
-        for (const [property, value] of rule.decls) {
+    for (const rule of rules) {
+      for (const [property, value] of rule.decls) {
+        const values = given.get(`${rule.part} § ${property}`) ?? new Map<string, number>()
+        given.set(`${rule.part} § ${property}`, values)
+        for (const selector of rule.selectors) {
           const key = [rule.part, ...rule.at, selector, property].join(' § ')
-          if (seen.get(key) === value) repeated.push(`${rule.part}: ${selector} { ${property} }`)
-          seen.set(key, value)
+          const said = seen.get(key)
+          const overruled = [...values].some(([other, order]) => other !== value && order > (said?.order ?? Infinity))
+          if (said?.value === value && !overruled) repeated.push(`${rule.part}: ${selector} { ${property} }`)
+          seen.set(key, { value, order: rule.order })
         }
+        values.set(value, rule.order)
       }
     }
-    expect(repeated).toEqual([])
+    return repeated
+  }
+
+  it('is not repeated with the same value for the same selector in the same part, where one rule already says it', () => {
+    expect(repeats(RULES)).toEqual([])
+  })
+
+  it('may be said again after a rule that says otherwise, which it wins back over', () => {
+    const rules = (css: string) => parse([{ part: 'example', css }])
+    expect(repeats(rules('.a { color: red } .a { color: red }'))).toEqual(['example: .a { color }'])
+    expect(repeats(rules('.a { color: red } .b { color: blue } .a { color: red }'))).toEqual([])
+    expect(repeats(rules('.a { color: red } .b { color: blue } .c { color: red } .a { color: red }'))).toEqual([])
+    expect(repeats(rules('.a { color: red } @media (forced-colors: active) { .a { color: CanvasText } } .a { color: red }'))).toEqual([])
+    expect(repeats(rules('.a { color: red } @media (forced-colors: active) { .a { color: red } }'))).toEqual([])
+    expect(repeats(rules('.a { display: -webkit-box; display: flex }'))).toEqual([])
   })
 })
 
