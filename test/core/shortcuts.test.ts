@@ -151,6 +151,13 @@ describe('bindShortcuts', () => {
     press(document.getElementById('off') as HTMLElement, { key: 'j' })
     expect(next).toHaveBeenCalledOnce()
   })
+
+  it('passes over a keydown with no key, as a browser sends choosing an autofill entry', () => {
+    let heard: ((event: Event) => void) | undefined
+    const target = { addEventListener: (_: string, listener: (event: Event) => void) => (heard = listener), removeEventListener: () => {} }
+    removers.push(bindShortcuts(createDesk(), { j: 'next' }, { target: target as unknown as EventTarget, apple: true }))
+    expect(() => heard?.(new Event('keydown'))).not.toThrow()
+  })
 })
 
 describe('the platform', () => {

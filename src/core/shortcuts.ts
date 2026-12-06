@@ -122,7 +122,8 @@ export function bindShortcuts(desk: Desk | null, keymap: Keymap | (() => Keymap)
 
   const onKeyDown = (event: Event) => {
     const key = event as KeyboardEvent
-    if (key.defaultPrevented || key.isComposing) return
+    // No key at all: an autofill choice comes as a bare `keydown` Event.
+    if (key.defaultPrevented || key.isComposing || !key.key) return
     const bindings = fixed ?? bind((keymap as () => Keymap)())
     const binding = bindings.find(b => matchesShortcut(key, b.shortcut, options.apple))
     if (!binding) return
