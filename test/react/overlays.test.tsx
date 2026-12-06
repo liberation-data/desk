@@ -535,6 +535,33 @@ describe('Alert', () => {
     const buttons = within(screen.getByRole('alertdialog')).getAllByRole('button')
     expect(buttons[1]?.dataset.intent).toBe('default')
   })
+
+  it('asked from a popover that closes as it opens, gives focus back to the popover’s control', () => {
+    function Ask() {
+      const [filters, setFilters] = useState(false)
+      const [asking, setAsking] = useState(false)
+      const clear = () => {
+        setFilters(false)
+        setAsking(true)
+      }
+      return (
+        <>
+          <Popover open={filters} onOpenChange={setFilters} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+            <Button onClick={clear}>Clear all</Button>
+          </Popover>
+          <Alert open={asking} title="Clear every filter?" confirmLabel="Clear" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />
+        </>
+      )
+    }
+    render(<Ask />)
+    const trigger = screen.getByRole('button', { name: 'Filters' })
+    act(() => trigger.focus())
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+    const alert = screen.getByRole('alertdialog', { name: 'Clear every filter?' })
+    fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }))
+    expect(document.activeElement).toBe(trigger)
+  })
 })
 
 describe('Toast', () => {
