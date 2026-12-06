@@ -165,4 +165,23 @@ describe('useContextMenu', () => {
     fireEvent(window, new Event('resize'))
     expect(screen.queryByRole('menu')).toBeNull()
   })
+
+  it('stays on screen: opened near the right edge it moves left, near the bottom it opens upward', () => {
+    vi.stubGlobal('innerWidth', 1024)
+    vi.stubGlobal('innerHeight', 768)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100))
+    try {
+      render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+      const button = screen.getByRole('button', { name: 'Ride Log' })
+      fireEvent.contextMenu(button, { clientX: 1000, clientY: 740 })
+      expect([menu().style.left, menu().style.top]).toEqual(['816px', '640px'])
+      fireEvent.keyDown(menu(), { key: 'Escape' })
+      // Where it fits, it opens right at the pointer.
+      fireEvent.contextMenu(button, { clientX: 120, clientY: 80 })
+      expect([menu().style.left, menu().style.top]).toEqual(['120px', '80px'])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    }
+  })
 })

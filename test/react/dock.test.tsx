@@ -7,7 +7,12 @@ import { Dock, DeskProvider, dockItem, dockSeparator, dockStack } from '../../sr
 import type { DockEntry, DockSide } from '../../src/react/index.js'
 import { hostDockModel, selectDockItem } from '../../src/react/hostDock.js'
 
-afterEach(cleanup)
+// A drag swallows the click that ends it, until a zero-delay timer drops the listener: let that timer run, so a
+// test that drags cannot eat the first click of the test after it.
+afterEach(async () => {
+  cleanup()
+  await new Promise(resolve => setTimeout(resolve, 0))
+})
 
 const icon = <svg />
 
@@ -300,41 +305,6 @@ describe('Dock', () => {
   })
 })
 
-// An item in a stack that cannot open says so, as one on the dock does: it is skipped, does nothing, and looks it.
-describe('a disabled item in a stack', () => {
-  it('cannot be chosen or reached with arrow keys, and is drawn dimmed', () => {
-    const onSelect = vi.fn()
-    render(
-      <DeskProvider desk={createDesk()}>
-        <Dock
-          entries={[
-            dockStack({
-              id: 'more',
-              label: 'More',
-              items: [
-                { id: 'a', label: 'A', icon: <svg /> },
-                { id: 'off', label: 'Off', icon: <svg />, disabled: true, onSelect },
-                { id: 'b', label: 'B', icon: <svg /> },
-              ],
-            }),
-          ]}
-        />
-      </DeskProvider>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'More' }))
-    const off = screen.getByRole('button', { name: 'Off' })
-    expect((off as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.click(off)
-    expect(onSelect).not.toHaveBeenCalled()
-    fireEvent.keyDown(screen.getByRole('button', { name: 'A' }), { key: 'ArrowRight' })
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'B' }))
-
-    const css = readFileSync('src/css/dock.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    const dimmed = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find(([, list]) => list!.split(',').map(s => s.trim()).includes('.desk-stack-item:disabled'))
-    expect(dimmed?.[2]).toMatch(/opacity: \.45;[\s\S]*cursor: not-allowed;/)
-  })
-})
-
 // A picture is sized like a drawn glyph: a 64 px PNG from a hosted app must not spill out of the dock, out of a
 // stack's preview cell, or out of the picture carried while dragging.
 describe('a dock icon that is a picture', () => {
@@ -387,6 +357,41 @@ describe('a dock icon that is a picture', () => {
     act(() => {
       document.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200, bubbles: true }))
     })
+  })
+})
+
+// An item in a stack that cannot open says so, as one on the dock does: it is skipped, does nothing, and looks it.
+describe('a disabled item in a stack', () => {
+  it('cannot be chosen or reached with arrow keys, and is drawn dimmed', () => {
+    const onSelect = vi.fn()
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Dock
+          entries={[
+            dockStack({
+              id: 'more',
+              label: 'More',
+              items: [
+                { id: 'a', label: 'A', icon: <svg /> },
+                { id: 'off', label: 'Off', icon: <svg />, disabled: true, onSelect },
+                { id: 'b', label: 'B', icon: <svg /> },
+              ],
+            }),
+          ]}
+        />
+      </DeskProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    const off = screen.getByRole('button', { name: 'Off' })
+    expect((off as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(off)
+    expect(onSelect).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'A' }), { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'B' }))
+
+    const css = readFileSync('src/css/dock.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const dimmed = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find(([, list]) => list!.split(',').map(s => s.trim()).includes('.desk-stack-item:disabled'))
+    expect(dimmed?.[2]).toMatch(/opacity: \.45;[\s\S]*cursor: not-allowed;/)
   })
 })
 
