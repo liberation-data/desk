@@ -29,7 +29,10 @@ export type DeskLayout = 'desktop' | 'fullscreen'
 
 /** What `Desktop` draws each window with, by its id, and how it lays the windows out. */
 export interface DesktopProps {
-  /** What is inside each window. Called once per window and memoised: moving or focusing a window never re-renders it. */
+  /**
+   * What is inside each window. Memoised on this function, `loading` and `failed`: given the same ones, moving or
+   * focusing a window never re-renders it. A new function (made inline in a component that re-renders) is called again.
+   */
   readonly renderWindow: (id: WindowId) => ReactNode
   /** Each window's name, in its title bar; it is also what a screen reader hears the window called. */
   readonly title: (id: WindowId) => ReactNode
@@ -446,9 +449,10 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     event.preventDefault()
     const stageBox = event.currentTarget.closest<HTMLElement>(`[${STAGE_ATTRIBUTE}]`)?.getBoundingClientRect()
     const windowBox = event.currentTarget.closest<HTMLElement>(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
-    // A filled window is freed exactly where it already sits, so it does not jump under the pointer.
+    // A filled window is freed exactly where it already sits, so it does not jump under the pointer; a capped one
+    // is pulled from the size it is drawn at, which may not be its frame's.
     const origin: Frame =
-      window.mode === 'floating'
+      window.mode === 'floating' && !limits
         ? window.frame
         : {
             x: (windowBox?.left ?? 0) - (stageBox?.left ?? 0),

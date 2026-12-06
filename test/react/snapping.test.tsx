@@ -401,3 +401,26 @@ describe('a desk that gets smaller', () => {
     expect(frameOf(desk, 'a')).toEqual({ x: 240, y: 0, width: 240, height: 400 })
   })
 })
+
+describe('resizing a window that is capped', () => {
+  // Arranged into a cell wider than it may be, it is drawn at its cap: what is pulled is the window as drawn.
+  it('pulls the edge that is drawn, not the wider frame behind it', () => {
+    const desk = createDesk({ stage: () => STAGE })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} limits={() => ({ maxWidth: 400 })} renderWindow={id => <p>{id}</p>} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('a', { frame: { x: 0, y: 0, width: 800, height: 700 } }))
+    drawn.a = { x: 0, y: 0, width: 400, height: 700 }
+    const handle = document.querySelector<HTMLElement>('[data-desk-window="a"] [data-edge="right"]') as HTMLElement
+    fireEvent.pointerDown(handle, { button: 0, clientX: 400, clientY: 300, pointerId: 1 })
+    act(() => {
+      handle.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 300, bubbles: true }))
+    })
+    act(() => {
+      handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    })
+    expect(frameOf(desk, 'a')).toEqual({ x: 0, y: 0, width: 300, height: 700 })
+  })
+})

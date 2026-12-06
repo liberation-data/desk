@@ -73,11 +73,14 @@ export function useDragSource<T>({ type, disabled }: DragSourceOptions): DragSou
       const handle = event.currentTarget
       let started = false
 
+      // The nearest target around the pointer that takes it: one inside another that does not is passed through.
       const findTarget = (x: number, y: number) => {
-        const element = document.elementFromPoint(x, y)?.closest(`[${TARGET_ATTRIBUTE}]`)
-        const key = element?.getAttribute(TARGET_ATTRIBUTE) ?? null
-        const target = key ? targets.get(key) : undefined
-        return target && accepted(target.accepts, type) ? key : null
+        for (let element = document.elementFromPoint(x, y); (element = element?.closest(`[${TARGET_ATTRIBUTE}]`) ?? null); element = element.parentElement) {
+          const key = element.getAttribute(TARGET_ATTRIBUTE) as string
+          const target = targets.get(key)
+          if (target && accepted(target.accepts, type)) return key
+        }
+        return null
       }
 
       const onMove = (move: PointerEvent) => {

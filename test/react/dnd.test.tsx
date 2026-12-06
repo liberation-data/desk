@@ -255,3 +255,41 @@ describe('dragging one row of a list', () => {
     expect(screen.getByText('map: Bay trail from rides')).toBeTruthy()
   })
 })
+
+describe('a target inside another', () => {
+  function Attachments() {
+    const { dropProps } = useDropTarget({ accepts: 'document', onDrop: () => {} })
+    return <div {...dropProps} data-testid="attachments">attachments</div>
+  }
+
+  // A map with a strip for documents along its foot: a ride let go over the strip still lands on the map.
+  function MapWithStrip() {
+    const [drawn, setDrawn] = useState('nothing')
+    const { dropProps } = useDropTarget<Ride>({ accepts: 'ride', onDrop: drag => setDrawn(drag.payload.name) })
+    return (
+      <div {...dropProps} data-testid="map">
+        <p>{`map: ${drawn}`}</p>
+        <Attachments />
+      </div>
+    )
+  }
+
+  it('goes to the nearest target around the pointer that takes it', () => {
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <Rides /> : <MapWithStrip />)} />
+      </DeskShell>,
+    )
+    act(() => {
+      desk.open('rides')
+      desk.open('map')
+    })
+    pointAt(screen.getByTestId('attachments'))
+    pickUp(screen.getByTestId('ride'))
+    moveTo(200, 200)
+    expect(screen.getByTestId('map').dataset.over).toBe('true')
+    release(200, 200)
+    expect(screen.getByText('map: Dandenongs loop')).toBeTruthy()
+  })
+})

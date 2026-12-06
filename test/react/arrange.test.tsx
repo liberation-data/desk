@@ -50,6 +50,17 @@ describe('where Arrange puts windows', () => {
     expect(rest.every(f => f.x >= 350)).toBe(true)
     expect(new Set(rest.slice(0, 6).map(f => `${f.x},${f.y}`)).size).toBe(6)
   })
+
+  it('keeps every cascaded window inside the area, the last of the cascade too', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
+    const area = { ...AREA, width: 700, height: 500, gap: 8 }
+    const frames = Object.values(arrangement(ids, 'c', 'h', area, LIMITS))
+    for (const f of frames) {
+      expect(f.x + f.width).toBeLessThanOrEqual(area.width)
+      expect(f.y + f.height).toBeLessThanOrEqual(area.height)
+    }
+    expect(new Set(frames.map(f => `${f.x},${f.y}`)).size).toBe(8)
+  })
 })
 
 describe('the Arrange command', () => {

@@ -100,4 +100,36 @@ describe('Desktop', () => {
     act(() => desk.focus('notes'))
     expect(screen.getByText('Notes body')).toBe(body)
   })
+
+  it('does not draw a window’s content again when windows are focused, moved or zoomed', () => {
+    const desk = createDesk()
+    const drawn: string[] = []
+    const renderWindow = (id: string) => {
+      drawn.push(id)
+      return <p>{id}</p>
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={renderWindow} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('clock')
+    })
+    const before = drawn.length
+    act(() => desk.focus('notes'))
+    act(() => desk.float('clock', { x: 10, y: 10, width: 300, height: 200 }))
+    act(() => desk.toggleMode('clock'))
+    expect(drawn.length).toBe(before)
+  })
+
+  it('adds the app’s class to the stage', () => {
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Desktop className="garage-desk" title={id => id} renderWindow={id => id} />
+      </DeskProvider>,
+    )
+    expect(document.querySelector('[data-desk-stage]')?.className).toBe('desk-stage garage-desk')
+  })
 })
