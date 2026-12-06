@@ -19,7 +19,8 @@ const LOOKS: readonly string[] = ['mac', 'gnome', 'windows']
 
 export { isPlainValue }
 
-const MAX_FONTS = 16
+/** The most fonts a theme may have: with its wallpaper, also how many assets an app may ask for at once. */
+export const MAX_FONTS = 16
 
 /**
  * Whether `url` is on `origin`: the same scheme and host. Compared by hand rather than by `URL.origin`,

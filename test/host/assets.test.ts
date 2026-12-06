@@ -93,6 +93,17 @@ describe('asking the host for an asset', () => {
     expect(host.log.at(-1)?.refusal).toBeNull()
   })
 
+  it('answers at once every asset the fullest theme the check passes can name', async () => {
+    const fonts = Array.from({ length: 16 }, (_, i) => ({ family: `F${i}`, src: `asset:fonts/f${i}.woff2` }))
+    const theme: DeskTheme = { mode: 'dark', look: 'mac', tokens: {}, wallpaper: 'asset:wallpapers/dunes.jpg', fonts }
+    const names = ['wallpapers/dunes.jpg', ...fonts.map(font => font.src.slice('asset:'.length))]
+    expect(checkTheme(theme, ORIGIN, names).ok).toBe(true)
+    const host = createMemoryHost({ assets: { list: () => names, read: name => (name.startsWith('fonts/') ? STORE['fonts/inter.woff2']! : STORE[name]!) }, clock: { now: () => 0, later: () => () => {} } })
+    const bridge = host.connect({ id: 'app', origin: ORIGIN })
+    names.forEach((name, id) => bridge.send({ desk: DESK_PROTOCOL, kind: 'asset', id, name }))
+    expect(host.log.map(entry => entry.refusal)).toEqual(names.map(() => null))
+  })
+
   it('drops an answer read after the app has gone', async () => {
     let finish: (asset: HostAsset) => void = () => {}
     const delivered: HostToApp[] = []
@@ -108,6 +119,22 @@ describe('asking the host for an asset', () => {
     finish(STORE['fonts/inter.woff2']!)
     await settle()
     expect(delivered).toEqual([])
+  })
+
+  it('drops an answer read before the app was registered again on another origin', async () => {
+    let finish: (asset: HostAsset) => void = () => {}
+    const delivered: HostToApp[] = []
+    const router = createBroadcastRouter({
+      deliver: (_, message) => void delivered.push(message),
+      assets: store({ read: () => new Promise(resolve => (finish = resolve)) }),
+    })
+    router.register({ id: 'app', origin: ORIGIN })
+    router.receive('app', { desk: DESK_PROTOCOL, kind: 'asset', id: 1, name: 'fonts/inter.woff2' })
+    router.register({ id: 'app', origin: 'https://elsewhere.example' })
+    await settle()
+    finish(STORE['fonts/inter.woff2']!)
+    await settle()
+    expect(delivered.filter(message => message.kind === 'asset')).toEqual([])
   })
 
   it('drops an answer read before the page connected afresh, whose ids start again', async () => {

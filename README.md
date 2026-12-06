@@ -912,10 +912,10 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
   passes the host's check; fonts and a wallpaper that name the host's own assets go, by name (below).
   `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off; `usePublishTheme(theme)`
-  publishes a different theme instead while it is mounted (with `fonts` or a `wallpaper`, say). The primary declares `themeFromHost: false`: it keeps its Appearance and wears no
-  theme but its own. An app that keeps some
-  looks of its own passes `onTheme`; light or dark and the look apply whatever it does, since one
-  desktop light and the next dark would look broken side by side.
+  publishes a different theme instead while it is mounted (with `fonts` or a `wallpaper`, say). The
+  primary declares `themeFromHost: false`: it keeps its Appearance and wears no theme but its own. An
+  app that keeps some looks of its own passes `onTheme`; light or dark and the look apply whatever it
+  does, since one desktop light and the next dark would look broken side by side.
 - Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`,
   and `subscribe(publisher, topic, handler)` for another app's broadcasts, by its id or by `'primary'`
   (`useHostBroadcast` does it while a component is mounted). The host stamps who each broadcast came

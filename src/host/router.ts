@@ -2,7 +2,7 @@ import { topicMatches } from '../core/events.js'
 import { cancelOf, DESK_PROTOCOL, isAppToHost, isHostAsset, THEME_TOPIC } from '../core/hosted.js'
 import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, Publisher } from '../core/hosted.js'
 import { checkChrome } from './checkChrome.js'
-import { checkTheme } from './checkTheme.js'
+import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
 /*
  * THE HOST'S HALF: WHO MAY SAY WHAT, AND WHO HEARS IT.
@@ -109,8 +109,8 @@ export interface HostAssets {
 /** The types an asset may be: fonts, and the images a wallpaper may be. */
 export const ASSET_TYPES = /^(font\/(woff2?|ttf|otf|sfnt)|image\/(png|jpeg|webp|avif|gif))$/
 
-/** How often an app may ask for an asset: a theme's few fonts and its wallpaper at once, then a few a second. */
-export const ASSET_RATE: Rate = { burst: 16, perSecond: 4 }
+/** How often an app may ask for an asset: every font and the wallpaper of the fullest theme at once, then a few a second. */
+export const ASSET_RATE: Rate = { burst: MAX_FONTS + 1, perSecond: 4 }
 
 /** A token bucket: `burst` broadcasts at once, then `perSecond`. */
 export interface Rate {
