@@ -265,12 +265,15 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
     if (!open || !element) return
     const place = () => {
       // Measured as it would hang beside its control, under that mode's width cap, not the foot's full width.
+      // Placing it resets where it is scrolled to; a long sheet someone has scrolled keeps its place.
+      const scrolled = element.scrollTop
       element.style.width = ''
       element.dataset.mode = 'anchored'
       const beside = !narrow && anchor?.current ? placePopover(anchor.current, element, 'below', 'start') : false
       element.dataset.mode = beside ? 'anchored' : 'bottom'
       // Without a control, the foot of the window it is drawn for, found as Sheet finds it.
       if (!beside) footOfWindow(anchor?.current ?? (windowId ? windowElement(document, windowId) : null), element)
+      element.scrollTop = scrolled
     }
     return followAnchor(panel, place)
     // Placed again when what it shows changes: more actions are taller, and at the foot that must move it up.

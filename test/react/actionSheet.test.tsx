@@ -125,6 +125,13 @@ describe('ActionSheet', () => {
     expect(document.activeElement?.textContent).toBe('Move')
   })
 
+  it('is described by its message without a title', () => {
+    render(<ActionSheet open onDismiss={() => {}} message="Unloading it frees 3 GB." actions={[{ label: 'Unload', onSelect: () => {} }]} />)
+    const menu = screen.getByRole('menu', { name: 'Actions' })
+    expect(document.getElementById(menu.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Unloading it frees 3 GB.')
+    expect(menu.querySelector('h2')).toBeNull()
+  })
+
   it('wraps Up from the first item to Cancel, and leaves other keys alone', () => {
     render(<Harness />)
     open()
