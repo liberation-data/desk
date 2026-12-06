@@ -11,7 +11,8 @@ import { checkTheme } from './checkTheme.js'
  * broadcast with the app it really came from; it passes on only topics that app was granted, and
  * the theme only from the primary, checked; and it keeps the last broadcast of each publisher on each
  * topic, so an app that starts late, or one listening while the publisher is down, hears the latest
- * at once. A host builds its transport around this and hands it every message an app sends.
+ * at once. An app hears another's broadcasts only as far as it was granted (`subscribes`); the theme
+ * every app may hear. A host builds its transport around this and hands it every message an app sends.
  */
 
 /** An app as its host registers it. */
@@ -24,6 +25,32 @@ export interface HostedApp {
   readonly primary?: boolean
   /** Topics it may publish (`ride.*` grants a branch). Granted by the host, never by the app. The primary needs `theme` among them. */
   readonly publishes?: readonly string[]
+  /**
+   * Whose broadcasts it may hear: a publisher (an app's id, or `'primary'`) and topics (`ride.*` grants a
+   * branch, `*` all). Granted by the host, never by the app. A subscription they don't cover is refused
+   * (`'not granted'`) and replays nothing. The theme needs no grant, nor an app's own broadcasts.
+   */
+  readonly subscribes?: readonly SubscribeGrant[]
+}
+
+/** One `subscribes` grant: what an app may hear from one publisher. */
+export interface SubscribeGrant {
+  readonly from: Publisher
+  readonly topic: string
+}
+
+/** True when grant topic `granted` covers subscription topic `wanted`, itself maybe a branch (`ride.*`) or `*`. */
+function covers(granted: string, wanted: string): boolean {
+  if (granted === '*' || granted === wanted) return true
+  if (wanted === '*') return false
+  return topicMatches(granted, wanted.endsWith('.*') ? wanted.slice(0, -2) : wanted) && (!wanted.endsWith('.*') || granted.endsWith('.*'))
+}
+
+/** True when an app may subscribe to `topic` from `publisher`: the theme and its own broadcasts always, anything else as granted. */
+function mayHear(app: HostedApp, publisher: Publisher, topic: string): boolean {
+  // 'primary' always means the primary's broadcasts, even to an app given that id.
+  if (topic === THEME_TOPIC || (publisher === app.id && publisher !== 'primary')) return true
+  return (app.subscribes ?? []).some(grant => grant.from === publisher && covers(grant.topic, topic))
 }
 
 /** What a router needs from its host: a way to reach each app, and the host's own rules. */
@@ -92,7 +119,8 @@ export interface BroadcastRouter {
   /**
    * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn. An update
    * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
-   * One that changes `primary` tells the app its new `role`, if it has said `hello`.
+   * It also drops the app's subscriptions its new `subscribes` no longer cover. One that changes `primary`
+   * tells the app its new `role`, if it has said `hello`.
    */
   register(app: HostedApp): void
   /** Forgets an app: its chrome (`chrome` is called with null), its subscriptions, and what it published, except its last theme. */
@@ -358,6 +386,9 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       dropHeld(app.id)
       const was = apps.get(app.id)
       apps.set(app.id, app)
+      // Registered again with fewer grants: what they no longer cover stops being heard.
+      const subs = subscriptions.get(app.id)
+      if (subs) for (const [key, sub] of subs) if (!mayHear(app, sub.publisher, sub.topic)) subs.delete(key)
       if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
       if (app.primary) lastPrimary = app.id
       else if (lastPrimary === app.id) lastPrimary = null
@@ -395,6 +426,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         case 'publish':
           return publish(app, message.topic, message.payload)
         case 'subscribe': {
+          if (!mayHear(app, message.publisher, message.topic)) return 'not granted'
           const subs = subscriptions.get(appId) ?? new Map()
           subs.set(`${message.publisher}\u0000${message.topic}`, { publisher: message.publisher, topic: message.topic })
           subscriptions.set(appId, subs)

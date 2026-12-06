@@ -199,7 +199,7 @@ describe('hosted mode', () => {
       return null
     }
     const { unmount } = render(
-      <DeskShell host={host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
+      <DeskShell host={host.connect({ id: 'garage', origin: 'http://127.0.0.1:1', subscribes: [{ from: 'rides', topic: 'ride.*' }] })}>
         <Listener />
       </DeskShell>,
     )
