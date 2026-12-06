@@ -80,7 +80,7 @@ export function parseColour(value: string): [number, number, number] | null {
   if (!fn) return null
   // Commas or spaces, an optional `/ alpha` (ignored: the ground is what shows through).
   const parts = fn[2]!.split(/[\s,/]+/).filter(Boolean).slice(0, 3)
-  if (parts.length < 3 || parts.some(p => !/^-?[\d.]+(%|deg)?$/.test(p))) return null
+  if (parts.length < 3 || parts.some(p => !/^-?(\d+(\.\d*)?|\.\d+)(%|deg)?$/.test(p))) return null
   const n = parts.map(parseFloat) as [number, number, number]
   const pct = (p: string, v: number, whole: number) => (p.endsWith('%') ? v / 100 : v / whole)
   if (fn[1]!.startsWith('rgb')) return parts.map((p, i) => Math.min(1, Math.max(0, pct(p, n[i]!, 255)))) as [number, number, number]

@@ -416,6 +416,8 @@ describe('putting a named theme on', () => {
     expect(groundScheme({ '--desk-ground': 'hsl(40deg, 60%, 92%)' })).toBe('light')
     expect(groundScheme({ '--desk-ground': 'var(--desk-paper)', '--desk-paper': '#fffef8' })).toBe('light')
     expect(groundScheme({ '--desk-ground': 'oklch(0.2 0.02 250)' })).toBeNull()
+    // Numbers that aren't numbers can't be read either, rather than reading as light.
+    for (const ground of ['rgb(. . .)', 'hsl(. 50% 50%)', 'rgb(1.2.3 4 5)']) expect(groundScheme({ '--desk-ground': ground })).toBeNull()
     expect(groundScheme({})).toBeNull()
     root.dataset.theme = 'dark'
     const result = await applyNamedTheme(source({ load: async () => ({ tokens: { '--desk-ground': 'oklch(0.2 0.02 250)' } }) }), { id: 'dusk', name: 'Dusk' })
