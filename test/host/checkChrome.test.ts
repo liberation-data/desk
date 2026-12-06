@@ -220,6 +220,12 @@ describe('checkChrome', () => {
     }
   })
 
+  it('refuses chrome cheap to send but huge as JSON as too large, without building its JSON', () => {
+    const started = performance.now()
+    for (const dock of [new Array(1e8), new Array(1e9)]) expect(checkChrome({ ...realistic, dock }, ORIGIN)).toEqual({ ok: false, reason: 'too large' })
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+
   it('drops a dock entry that is not an object', () => {
     expect(dockOf('item', item({})).dock).toEqual([item({})])
   })

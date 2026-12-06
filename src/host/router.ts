@@ -258,7 +258,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
 
   const publish = (app: HostedApp, topic: string, raw: unknown): Refusal => {
     if (!mayPublish(app, topic)) return 'not granted'
-    const size = jsonSize(raw)
+    const size = jsonSize(raw, maxPayload)
     if (size === Infinity) return 'malformed'
     if (size > maxPayload) return 'too large'
     let payload = raw

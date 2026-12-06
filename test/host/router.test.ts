@@ -282,6 +282,23 @@ describe('broadcasts through a host', () => {
     expect(ears.list.map(e => e.payload)).toEqual([1])
   })
 
+  it('refuses a payload cheap to send but huge as JSON as too large, without building its JSON', () => {
+    const host = createMemoryHost()
+    const a = host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] })
+    // A sparse array crosses a clone as almost nothing; so does a shared object, once however often it is named.
+    let shared: unknown = { text: 'y'.repeat(1000) }
+    for (let i = 0; i < 40; i++) shared = [shared, shared]
+    for (const payload of [new Array(1e9), { list: new Array(1e8) }, shared]) {
+      const started = performance.now()
+      a.send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload })
+      expect(host.log.at(-1)?.refusal).toBe('too large')
+      expect(performance.now() - started).toBeLessThan(500)
+    }
+    // A payload just under the limit still goes.
+    a.send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: { list: Array.from({ length: 5900 }, (_, i) => ({ i })), text: 'y'.repeat(1000) } })
+    expect(host.log.at(-1)?.refusal).toBe(null)
+  })
+
   it('refuses a payload whose bytes JSON does not count as malformed, so none passes the size limit as {}', () => {
     const host = createMemoryHost({ maxPayload: 100 })
     const a = host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] })
