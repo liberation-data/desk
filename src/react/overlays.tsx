@@ -109,7 +109,7 @@ const POPOVER_MARGIN = 8
  * within it, never off the screen.
  */
 /** The room inside the window `anchor` is in (or the viewport, without one) and inside the viewport, less a margin. */
-function windowBounds(anchor: HTMLElement | null) {
+function windowBounds(anchor: Element | null) {
   const frame = anchor?.closest(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
   return {
     left: Math.max(frame?.left ?? 0, 0) + POPOVER_MARGIN,
@@ -232,6 +232,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
   const narrow = useMediaQuery(NARROW_SHEET)
+  const windowId = useWindowId()
   useLayer(id, open, onDismiss)
   useFocusTrap(panel, open)
 
@@ -239,15 +240,17 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
     if (!open) return
     const items = panel.current ? sheetItems(panel.current) : []
     items.find(item => item.dataset.destructive === undefined)?.focus({ preventScroll: true })
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node
       if (!panel.current?.contains(target) && !anchor?.current?.contains(target)) onDismiss()
     }
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
-    // Focus is placed when it opens, not again when a caller passes a new onDismiss.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }, [open, onDismiss, anchor])
 
   useLayoutEffect(() => {
     const element = panel.current
@@ -258,13 +261,14 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
       element.dataset.mode = 'anchored'
       const beside = !narrow && anchor?.current ? placePopover(anchor.current, element, 'below', 'start') : false
       element.dataset.mode = beside ? 'anchored' : 'bottom'
-      if (!beside) footOfWindow(anchor?.current ?? null, element)
+      // Without a control, the foot of the window it is drawn for, found as Sheet finds it.
+      if (!beside) footOfWindow(anchor?.current ?? (windowId ? windowElement(document, windowId) : null), element)
     }
     place()
     addEventListener('resize', place)
     return () => removeEventListener('resize', place)
     // Placed again when what it shows changes: more actions are taller, and at the foot that must move it up.
-  }, [open, narrow, anchor, actions, title, message])
+  }, [open, narrow, anchor, windowId, actions, title, message])
 
   if (!open || typeof document === 'undefined') return null
   // Closed, and focus given back, before the action runs, as a menu does: focus the action moves (a field to
@@ -281,8 +285,8 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
     event.preventDefault()
     items[(to + items.length) % items.length]?.focus()
   }
-  const item = (label: string, onClick: () => void, extra: { destructive?: boolean; disabled?: boolean } = {}) => (
-    <button key={label} type="button" role="menuitem" className="desk-action-sheet-item" disabled={extra.disabled}
+  const item = (key: number, label: string, onClick: () => void, extra: { destructive?: boolean; disabled?: boolean } = {}) => (
+    <button key={key} type="button" role="menuitem" className="desk-action-sheet-item" disabled={extra.disabled}
       data-destructive={extra.destructive ? '' : undefined} onClick={onClick}>{label}</button>
   )
   return createPortal(
@@ -296,9 +300,9 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
         </div>
       )}
       <div className="desk-action-sheet-actions">
-        {actions.map(action => item(action.label, choose(action), action))}
+        {actions.map((action, at) => item(at, action.label, choose(action), action))}
       </div>
-      <div className="desk-action-sheet-cancel">{item(cancelLabel, onDismiss)}</div>
+      <div className="desk-action-sheet-cancel">{item(0, cancelLabel, onDismiss)}</div>
     </div>,
     document.body,
   )
@@ -308,7 +312,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
 const sheetItems = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')]
 
 /** Across the foot of the window it belongs to (or of the viewport), inside both. */
-function footOfWindow(anchor: HTMLElement | null, element: HTMLElement) {
+function footOfWindow(anchor: Element | null, element: HTMLElement) {
   const { left, top, right, bottom } = windowBounds(anchor)
   element.style.left = `${left}px`
   element.style.width = `${Math.max(right - left, 0)}px`

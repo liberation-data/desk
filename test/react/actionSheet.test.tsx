@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ActionSheet, Alert } from '../../src/react/index.js'
+import { createDesk } from '../../src/core/index.js'
+import { ActionSheet, Alert, Desktop, DeskProvider } from '../../src/react/index.js'
 import type { SheetAction } from '../../src/react/index.js'
 
 afterEach(() => {
@@ -158,6 +159,17 @@ describe('ActionSheet', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }))
   })
 
+  it('calls the onDismiss it was last given on a click outside', () => {
+    const first = vi.fn()
+    const latest = vi.fn()
+    const actions = [{ label: 'Archive', onSelect: () => {} }]
+    const { rerender } = render(<><button type="button">Elsewhere</button><ActionSheet open onDismiss={first} actions={actions} /></>)
+    rerender(<><button type="button">Elsewhere</button><ActionSheet open onDismiss={latest} actions={actions} /></>)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Elsewhere' }))
+    expect(first).not.toHaveBeenCalled()
+    expect(latest).toHaveBeenCalledOnce()
+  })
+
   it('takes Escape before an alert under it', () => {
     const onCancel = vi.fn()
     render(<><Alert open title="Quit?" confirmLabel="Quit" onConfirm={() => {}} onCancel={onCancel} /><Harness /></>)
@@ -223,6 +235,27 @@ describe('ActionSheet', () => {
       expect(sheet().style.top).toBe(`${592 - 100}px`)
       rerender(<ActionSheet open onDismiss={() => {}} actions={[...one, { label: 'Delete', destructive: true, onSelect: () => {} }]} />)
       expect(sheet().style.top).toBe(`${592 - 150}px`)
+    })
+
+    it('rises from the foot of its own window, not the screen\'s, without a control', () => {
+      vi.stubGlobal('innerWidth', 800)
+      vi.stubGlobal('innerHeight', 600)
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('desk-action-sheet')) return rect(0, 0, 240, 100)
+        if (this.hasAttribute('data-desk-window')) return rect(200, 100, 300, 300)
+        return rect(0, 0, 0, 0)
+      })
+      const desk = createDesk()
+      desk.open('rides')
+      render(
+        <DeskProvider desk={desk}>
+          <Desktop title={id => id} renderWindow={() => <ActionSheet open onDismiss={() => {}} actions={[{ label: 'Archive', onSelect: () => {} }]} />} />
+        </DeskProvider>,
+      )
+      expect(sheet().dataset.mode).toBe('bottom')
+      expect(sheet().style.left).toBe('208px')
+      expect(sheet().style.width).toBe('284px')
+      expect(sheet().style.top).toBe(`${392 - 100}px`)
     })
 
     it('moves to the foot when the window shrinks under it', () => {
