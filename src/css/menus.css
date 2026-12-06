@@ -38,18 +38,30 @@
 }
 
 /* Short of room, as on a phone, the trailing text (a clock, a date) gives way first, on one line, and the
- * menus and status menus keep theirs: they cannot scroll, since their menus open inside the bar. */
+ * menus and status menus keep theirs: they cannot scroll, since their menus open inside the bar. Only text
+ * gives way: the trailing area itself never clips nor sets how text wraps, so a control there (an account
+ * menu, say) keeps its size, and a menu or popover it opens is drawn whole, its text wrapping as its own.
+ * A control is what takes focus; a role alone is not one, since a clock may be a role="timer" and should
+ * still give way. */
 .desk-menubar-trailing {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
 }
 
 .desk-menubar-trailing > * {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk-menubar-trailing > :is(button, a, input, select, textarea, [tabindex], [popover], summary),
+.desk-menubar-trailing > :has(button, a, input, select, textarea, [tabindex], [popover], summary) {
+  flex: none;
+  min-width: auto;
+  overflow: visible;
+  white-space: normal;
 }
 
 .desk-menubar-spacer {

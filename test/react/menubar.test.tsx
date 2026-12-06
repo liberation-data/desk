@@ -272,9 +272,43 @@ describe('the menu bar on a narrow screen', () => {
     [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, list]) => list!.split(',').map(s => s.trim()).includes(selector)).map(([, , body]) => body!)
 
   it('lets the trailing text shrink to an ellipsis on one line, and not the menus', () => {
-    expect(rules(css, '.desk-menubar-trailing').join('')).toMatch(/min-width: 0;[\s\S]*overflow: hidden;[\s\S]*white-space: nowrap;/)
-    expect(rules(css, '.desk-menubar-trailing > *').join('')).toMatch(/text-overflow: ellipsis;/)
+    expect(rules(css, '.desk-menubar-trailing').join('')).toMatch(/min-width: 0;/)
+    expect(rules(css, '.desk-menubar-trailing > *').join('')).toMatch(/min-width: 0;[\s\S]*overflow: hidden;[\s\S]*text-overflow: ellipsis;/)
     expect(rules(css, '.desk-menubar-slot').join('')).toMatch(/flex: none;/)
+  })
+
+  it('never clips the trailing area nor sets its wrapping, and keeps a control there whole, so what it opens is drawn whole', () => {
+    // The area itself: no overflow or white-space rule at any width. An account menu's dropdown, absolutely
+    // placed below its button inside the area, would be cut off, and the note in it held to one line.
+    const area = rules(css, '.desk-menubar-trailing').join('')
+    expect(area).not.toMatch(/overflow|white-space/)
+    // Text gives way on one line…
+    expect(rules(css, '.desk-menubar-trailing > *').join('')).toMatch(/white-space: nowrap;/)
+    // …and a control, or anything holding one, keeps its size, draws outside itself and wraps as its own.
+    const controls = css.match(/\.desk-menubar-trailing > :is\(([^)]*)\),\s*\.desk-menubar-trailing > :has\(([^)]*)\)\s*\{([^}]*)\}/)
+    expect(controls).not.toBeNull()
+    // No bare [role]: a clock with role="timer" is text, and still gives way.
+    for (const list of [controls![1]!, controls![2]!]) expect(list.split(',').map(x => x.trim())).toEqual(['button', 'a', 'input', 'select', 'textarea', '[tabindex]', '[popover]', 'summary'])
+    expect(controls![3]).toMatch(/flex: none;[\s\S]*min-width: auto;[\s\S]*overflow: visible;[\s\S]*white-space: normal;/)
+    // It comes after the rule that lets text give way, so it wins.
+    expect(css.indexOf('.desk-menubar-trailing > :is(')).toBeGreaterThan(css.indexOf('.desk-menubar-trailing > * {'))
+  })
+
+  it('puts bare trailing text in an element, so it can give way too', () => {
+    render(<DeskProvider desk={createDesk()}><MenuBar menus={[]} trailing="Sun 14 Sep" /></DeskProvider>)
+    expect(screen.getByText('Sun 14 Sep').tagName).toBe('SPAN')
+    expect(screen.getByText('Sun 14 Sep').parentElement!.className).toBe('desk-menubar-trailing')
+  })
+
+  it('wraps a bare 0 too, and keeps the keys and order of a list', () => {
+    const { container, unmount } = render(<DeskProvider desk={createDesk()}><MenuBar menus={[]} trailing={0} /></DeskProvider>)
+    expect(container.querySelector('.desk-menubar-trailing')!.innerHTML).toBe('<span>0</span>')
+    unmount()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<DeskProvider desk={createDesk()}><MenuBar menus={[]} trailing={[<b key="a">3 new</b>, null, 'Sun 14 Sep']} /></DeskProvider>)
+    expect(screen.getByText('3 new').parentElement!.innerHTML).toBe('<b>3 new</b><span>Sun 14 Sep</span>')
+    expect(error).not.toHaveBeenCalled()
+    error.mockRestore()
   })
 
   it('closes up the bar under 480px, after its own rules, and no look puts the padding back', () => {
