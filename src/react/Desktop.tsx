@@ -406,9 +406,9 @@ type Side = 'top' | 'bottom' | 'left' | 'right'
 type Corner = `${'top' | 'bottom'}-${'left' | 'right'}`
 type Gesture = 'move' | Side | Corner
 
-/** The frame a gesture makes of `origin` after the pointer has travelled dx, dy. */
-function reshape(gesture: Gesture, origin: Frame, dx: number, dy: number): Frame {
-  if (gesture === 'move') return { ...origin, x: origin.x + dx, y: Math.max(0, origin.y + dy) }
+/** The frame a gesture makes of `origin` after the pointer has travelled dx, dy; moved, its top is no lower than `lowest`. */
+function reshape(gesture: Gesture, origin: Frame, dx: number, dy: number, lowest: number): Frame {
+  if (gesture === 'move') return { ...origin, x: origin.x + dx, y: Math.max(0, Math.min(lowest, origin.y + dy)) }
   // A corner pulls its two sides at once; the sides opposite stay put, however far they are pulled.
   const sides = gesture.split('-') as Side[]
   const left = Math.min(dx, origin.width - MIN_WIDTH)
@@ -467,6 +467,9 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     const handle = event.currentTarget
     handle.setPointerCapture?.(event.pointerId)
     const stage = handle.closest<HTMLElement>(`[${STAGE_ATTRIBUTE}]`)
+    // The bar stays on the desk: a window let go of below it, past the browser even, could never be dragged back.
+    const area = stage && arrangementArea(stage)
+    const lowest = area ? area.y + area.height - handle.offsetHeight : Infinity
     let latest = origin
     let snap: 'start' | 'end' | null = null
 
@@ -486,7 +489,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         travelled = true
         if (window.mode === 'filled') desk.float(window.id, origin)
       }
-      latest = reshape(gesture, origin, dx, dy)
+      latest = reshape(gesture, origin, dx, dy, lowest)
       setLive(latest)
       snap = travelled ? snapAt(move.clientX) : null
       if (stage) {

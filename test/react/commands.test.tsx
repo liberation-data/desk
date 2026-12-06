@@ -111,3 +111,56 @@ describe('Desktop', () => {
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'a' }))
   })
 })
+
+describe('when a responder can act', () => {
+  function Draft({ dirty }: { readonly dirty: { current: boolean } }) {
+    const [saved, setSaved] = useState(0)
+    useCommand('save', () => setSaved(n => n + 1), { enabled: () => dirty.current })
+    useCommand('print', () => setSaved(-1), { enabled: false })
+    return <p>{`saved ${saved}`}</p>
+  }
+
+  function AppLevel() {
+    const [printed, setPrinted] = useState(false)
+    // Outside any window, it answers at the top of the chain.
+    useCommand('print', () => setPrinted(true))
+    useCommand('help', () => setPrinted(true))
+    return <p>{printed ? 'printed by the app' : 'nothing printed'}</p>
+  }
+
+  it('asks the handler when the command arrives, and stops the chain at one that cannot act', () => {
+    const desk = createDesk()
+    const dirty = { current: false }
+    let perform: ReturnType<typeof usePerform> = () => false
+    let can: ReturnType<typeof useCanPerform> = () => false
+    const send = (command: string) => {
+      let handled = false
+      act(() => void (handled = perform(command)))
+      return handled
+    }
+    function Probe() {
+      perform = usePerform()
+      can = useCanPerform()
+      return null
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Probe />
+        <AppLevel />
+        <Desktop title={id => id} renderWindow={() => <Draft dirty={dirty} />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('draft'))
+    expect(can('save')).toBe(false)
+    expect(send('save')).toBe(false)
+    dirty.current = true
+    expect(can('save')).toBe(true)
+    expect(send('save')).toBe(true)
+    expect(screen.getByText('saved 1')).toBeTruthy()
+    // The window's Print is turned off, so the app's, further along the chain, is not reached either.
+    expect(send('print')).toBe(false)
+    expect(screen.getByText('nothing printed')).toBeTruthy()
+    expect(send('help')).toBe(true)
+    expect(screen.getByText('printed by the app')).toBeTruthy()
+  })
+})

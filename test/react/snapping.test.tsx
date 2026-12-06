@@ -179,6 +179,20 @@ describe('dragging a window against an edge', () => {
     drop('b')
     expect(frameOf(desk, 'b')).toMatchObject({ x: 306, y: 190 })
   })
+
+  // The pointer is still followed past the bottom of the desk, out of the browser even: let go there, a window
+  // whose bar went with it could never be dragged back.
+  it('keeps the title bar on the desk when it is let go of below it', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: { x: 506, y: 100, width: 494, height: 400 } })
+    })
+    Object.defineProperty(titleBar('b'), 'offsetHeight', { configurable: true, value: 32 })
+    drag('b', { x: 700, y: 110 }, { x: 700, y: 2000 })
+    drop('b')
+    expect(frameOf(desk, 'b')).toEqual({ x: 506, y: 700 - 32, width: 494, height: 400 })
+  })
 })
 
 describe('resizing a window', () => {

@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
-import { Desktop, DeskShell, useDraggable, useDragging, useDragSource, useDropTarget } from '../../src/react/index.js'
+import { Desktop, DeskProvider, DeskShell, useDraggable, useDragging, useDragSource, useDropTarget } from '../../src/react/index.js'
+import type { Accepts } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -291,5 +292,64 @@ describe('a target inside another', () => {
     expect(screen.getByTestId('map').dataset.over).toBe('true')
     release(200, 200)
     expect(screen.getByText('map: Dandenongs loop')).toBeTruthy()
+  })
+})
+
+describe('what a target takes, and turning either end off', () => {
+  function Source({ type, disabled }: { readonly type: string; readonly disabled?: boolean }) {
+    const { dragProps } = useDraggable({ type, payload: type, ...(disabled ? { disabled } : {}) })
+    return <p {...dragProps} data-testid={type}>{type}</p>
+  }
+
+  function Target({ accepts, disabled }: { readonly accepts: Accepts; readonly disabled?: boolean }) {
+    const [taken, setTaken] = useState('nothing')
+    const { dropProps, ready } = useDropTarget<string>({ accepts, onDrop: drag => setTaken(`${drag.payload} from ${drag.from}`), ...(disabled ? { disabled } : {}) })
+    return (
+      <div {...dropProps} data-testid="target">
+        {`took ${taken}${ready ? ', ready' : ''}`}
+      </div>
+    )
+  }
+
+  const carry = (type: string) => {
+    pointAt(screen.getByTestId('target'))
+    pickUp(screen.getByTestId(type))
+    moveTo(200, 200)
+    const shown = screen.getByTestId('target').textContent
+    release(200, 200)
+    return { shown, took: screen.getByTestId('target').textContent }
+  }
+
+  const mountWith = (accepts: Accepts, options: { readonly target?: boolean; readonly source?: boolean } = {}) =>
+    render(
+      <DeskProvider>
+        <Source type="ride" disabled={options.source ?? false} />
+        <Source type="bike" />
+        <Target accepts={accepts} disabled={options.target ?? false} />
+      </DeskProvider>,
+    )
+
+  it('takes any of a list of kinds, and says it came from no window when it was picked up outside one', () => {
+    mountWith(['ride', 'route'])
+    expect(carry('ride')).toEqual({ shown: 'took nothing, ready', took: 'took ride from null' })
+    expect(carry('bike').took).toBe('took ride from null')
+  })
+
+  it('takes whatever its test passes', () => {
+    mountWith(type => type.startsWith('b'))
+    expect(carry('ride').took).toBe('took nothing')
+    expect(carry('bike').took).toBe('took bike from null')
+  })
+
+  it('neither lights up nor takes anything while it is turned off', () => {
+    mountWith('ride', { target: true })
+    expect(screen.getByTestId('target').hasAttribute('data-desk-drop')).toBe(false)
+    expect(carry('ride')).toEqual({ shown: 'took nothing', took: 'took nothing' })
+  })
+
+  it('picks nothing up from a source that is turned off', () => {
+    mountWith('ride', { source: true })
+    expect(carry('ride')).toEqual({ shown: 'took nothing', took: 'took nothing' })
+    expect(document.querySelector('.desk-drag-preview')).toBeNull()
   })
 })

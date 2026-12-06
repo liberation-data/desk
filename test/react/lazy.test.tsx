@@ -141,6 +141,16 @@ describe('a window that cannot open', () => {
     expect(within(windowBody('query')).getByText('Route planner')).toBeTruthy()
   })
 
+  // A load rejected with a reason that is not an Error, such as a string: there is still a message to show.
+  it('says what was thrown when it was not an Error', () => {
+    function ThrowsText(): React.JSX.Element {
+      throw 'the server is offline'
+    }
+    const desk = mount(() => <ThrowsText />)
+    act(() => desk.open('offline'))
+    expect(within(windowBody('offline')).getByRole('alert').textContent).toContain('the server is offline')
+  })
+
   it('reports it, so it does not fail silently', () => {
     const desk = mount(id => (id === 'broken' ? <Broken /> : null))
     act(() => desk.open('broken'))
