@@ -2,10 +2,10 @@
 /*
  * A narrow title bar, measured in a real browser: jsdom does no layout. In every look, at widths from the
  * least a window may be to a wide one, with and without each of the note, the count, the actions and the
- * (i): the controls stay on the bar, nothing runs past its end, a bar with More reaches its end and the (i)
- * keeps to More, a GNOME heading never runs under either end of the bar, GNOME's end is spaced evenly,
- * nothing spills above or below it at 150% text, and folding never trips the browser's ResizeObserver loop
- * error.
+ * (i): the controls stay on the bar, nothing runs past its end, every bar reaches its end (unless what ends it
+ * is centred), the (i) keeps to More, a GNOME heading never runs under either end of the bar, GNOME's end is
+ * spaced evenly, nothing spills above or below it at 150% text, and folding never trips the browser's
+ * ResizeObserver loop error.
  *
  *   npm run check:titlebar    # CHROME=/path/to/chrome to use another browser
  */
@@ -47,8 +47,12 @@ for (const look of ['mac', 'gnome', 'windows']) {
         const controls = box('.desk-controls')
         if (controls.left < edge.left - 0.5 || controls.right > edge.right + 0.5) found.push(`controls at ${controls.left}–${controls.right} on a bar at ${edge.left}–${edge.right}`)
         if (bar.scrollWidth > bar.clientWidth) found.push(`runs ${bar.scrollWidth - bar.clientWidth}px past the bar`)
-        const short = edge.right - parseFloat(getComputedStyle(bar).paddingRight) - bar.lastElementChild.getBoundingClientRect().right
-        if (bar.querySelector('.desk-window-more') && short > 0.5) found.push(`ends ${short}px short of the bar's end`)
+        // Whatever ends the bar reaches its end: the controls in the Windows look, More or the actions in the others.
+        // Only what the look centres may stop short: a title with nothing after it, or a count held in the middle.
+        const last = bar.lastElementChild
+        const short = edge.right - parseFloat(getComputedStyle(bar).paddingRight) - last.getBoundingClientRect().right
+        const centred = last.matches('.desk-title') || getComputedStyle(last).position === 'absolute'
+        if (!centred && short > 0.5) found.push(`ends ${short}px short of the bar's end`)
         // The spare room is before More, as it was before the actions: the (i) after it keeps to it.
         const afterMore = bar.querySelector('.desk-popover-anchor:has(> .desk-window-more) + .desk-popover-anchor:has(> .desk-window-info)')
         const space = parseFloat(getComputedStyle(bar).getPropertyValue('--desk-space-2'))
