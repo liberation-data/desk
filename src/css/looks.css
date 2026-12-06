@@ -13,26 +13,34 @@
 }
 
 /*
- * Title and note stacked in the middle of the bar, centred on the bar and not on the space left over,
- * as a GNOME header bar does. The end of the bar keeps room for the controls and a little more.
+ * A GNOME header bar: three parts, the middle one title over note. The ends take what they need and the
+ * middle is centred on the bar, not on the room left over, while both ends leave it room; when one end
+ * needs more, the middle moves over, and when neither leaves enough, it is cut. It never runs under them.
  */
 [data-look="gnome"] .desk-titlebar {
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
   min-height: 46px;
   padding: 0 11px;
+}
+
+[data-look="gnome"] .desk-titlebar-start,
+[data-look="gnome"] .desk-titlebar-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+[data-look="gnome"] .desk-titlebar-end {
   justify-content: flex-end;
 }
 
 [data-look="gnome"] .desk-titlebar-heading {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: calc(100% - 2 * 120px);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  pointer-events: none;
 }
 
 [data-look="gnome"] .desk-titlebar-heading > * {
@@ -49,47 +57,26 @@
   font-size: var(--desk-text-small);
 }
 
-/*
- * The end of the bar is the controls', so the (i) is at its start, on the far edge (it is first in the
- * document). It takes the spare room after it, and nothing else in the bar reaches for any: an auto
- * margin on both sides of it would centre it in the room, under the heading.
- */
-[data-look="gnome"] .desk-titlebar > .desk-popover-anchor:has(> .desk-window-info) {
-  margin-left: 0;
-  margin-right: auto;
-}
-
 [data-look="gnome"] .desk-window-actions {
   margin-left: 0;
 }
 
-/*
- * The middle is the heading's, so the count waits at the end of the bar, before the controls, and
- * the heading keeps clear of both. A narrow bar keeps the count and lets the track go.
- */
+/* The count waits at the end of the bar, before the actions; a narrow bar keeps the count and lets the track go. */
 [data-look="gnome"] .desk-window-progress {
   position: static;
   transform: none;
   margin-left: 0;
 }
 
-[data-look="gnome"] .desk-titlebar[data-progress] .desk-titlebar-heading {
-  max-width: calc(100% - 2 * 220px);
+[data-look="gnome"] .desk-titlebar[data-progress] .desk-title,
+[data-look="gnome"] .desk-titlebar[data-progress] .desk-window-note {
+  max-width: 100%;
 }
 
 @container (max-width: 640px) {
   [data-look="gnome"] .desk-window-progress-track {
     display: none;
   }
-
-  [data-look="gnome"] .desk-titlebar[data-progress] .desk-titlebar-heading {
-    max-width: calc(100% - 2 * 165px);
-  }
-}
-
-[data-look="gnome"] .desk-titlebar[data-progress] .desk-title,
-[data-look="gnome"] .desk-titlebar[data-progress] .desk-window-note {
-  max-width: 100%;
 }
 
 [data-look="gnome"] .desk-window .desk-controls {

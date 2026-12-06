@@ -76,6 +76,7 @@
     "size": "node scripts/size.mjs",
     "check": "npm run typecheck && npm test && npm run build && npm run size && node scripts/require.mjs",
     "check:browser": "node scripts/browser-check.mjs",
+    "check:titlebar": "node scripts/titlebar-check.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "peerDependencies": {

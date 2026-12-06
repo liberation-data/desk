@@ -275,6 +275,7 @@
 
   /* The count has taken the spare room, so what follows it keeps to it rather than splitting the room. */
   .desk-window-progress ~ .desk-window-actions,
+  .desk-titlebar:not([data-crowded]) .desk-window-progress ~ .desk-popover-anchor:has(> .desk-window-more),
   .desk-window-progress ~ .desk-popover-anchor:has(> .desk-window-info) {
     margin-left: var(--desk-space-2);
   }
@@ -306,6 +307,21 @@
   .desk-window-progress-fill { transition: none; }
 }
 
+/* Crowded, with the actions folded, the count's words go too: still read out, no longer drawn. */
+.desk-titlebar[data-crowded] .desk-window-progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* By then the note has given up all its room; it gives up its gap too. */
+.desk-titlebar[data-crowded] .desk-window-note {
+  display: none;
+}
+
 /* Narrower still, the count keeps its words and lets the track go, so the bar's far edge stays on the bar. */
 @container (max-width: 400px) {
   .desk-window-progress-track {
@@ -322,6 +338,24 @@
   display: flex;
   align-items: center;
   gap: var(--desk-space-1);
+}
+
+/*
+ * Folded: a narrow bar has the actions behind More, which stands where they stood, and they are listed
+ * down its popover, each the width of the longest.
+ */
+.desk-titlebar > .desk-popover-anchor:has(> .desk-window-more) {
+  margin-left: auto;
+}
+
+.desk-window-note + .desk-popover-anchor:has(> .desk-window-more) {
+  margin-left: var(--desk-space-1);
+}
+
+.desk-window-actions[data-folded] {
+  margin: 0;
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .desk-body {
