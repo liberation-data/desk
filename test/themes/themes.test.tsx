@@ -406,6 +406,28 @@ describe('the named theme rows', () => {
     expect(token('--desk-wallpaper')).toBe('url("/new.jpg")')
   })
 
+  it('take a picture that arrives after a cancelled Choose Picture… as unasked, when the app says it was cancelled', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
+    const paper: ThemeWallpaper = { choose: vi.fn(async () => false), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    await settle()
+    // The app's copy loads late, after the person cancelled the chooser: not the picture they asked for.
+    await view.rerender({ ...paper, own: '/me.jpg' })
+    expect(radio('None').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('')
+  })
+
+  it('let a wallpaper chosen after Choose Picture… stand over a picture that arrives later', async () => {
+    const paper: ThemeWallpaper = { choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    fireEvent.click(radio('None'))
+    await view.rerender({ ...paper, own: '/me.jpg' })
+    expect(radio('None').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('')
+  })
+
   it('show a picture that replaces the person’s own, though it arrives unasked', async () => {
     localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
     const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }

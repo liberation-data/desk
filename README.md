@@ -1573,7 +1573,8 @@ const wallpaper = { own: picture?.url, choose: () => pickAndKeepPicture(), clear
 The person's own is unavailable until there is one, so arrowing through the choices never opens a chooser;
 **Choose Picture…** calls `choose`, and the `own` that arrives next is shown. One that arrives unasked, such
 as the app's copy loading after the page, is shown only if the person's own was the choice, or if it replaces
-the picture they had. `own` is a URL,
+the picture they had. `choose` may return a promise of `false` when the person cancels the chooser, and a
+wallpaper chosen after Choose Picture… stands too: either way, a picture that arrives later is unasked. `own` is a URL,
 a path from the root (`/…`) or a `data:` image: it is kept for the next first paint, so a `blob:` URL, which
 dies with the page, is refused. Without `wallpaper`, the row offers the theme's picture or none, and only when
 some theme has one. The rows keep rotation going while Settings is open; call
