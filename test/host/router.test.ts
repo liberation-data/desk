@@ -605,21 +605,15 @@ describe('subscribe grants', () => {
   })
 
   it('takes again, with its replay, a subscription it already holds at the cap', () => {
-    vi.useFakeTimers()
-    try {
-      const { heard, ear, listen, say } = grants()
-      say('note.added', 'kept')
-      ear([{ from: 'pub', topic: '*' }])
-      expect(listen('note.added')).toBeNull()
-      for (let i = 0; i < 255; i++) expect(listen(`own.${i}`, 'ear')).toBeNull()
-      expect(listen('note.more')).toBe('rate limited')
-      // Held already, so it adds nothing to what the cap bounds; replayed again once the replay window ends.
-      expect(listen('note.added')).toBeNull()
-      vi.advanceTimersByTime(1000)
-      expect(heard.map(h => h.payload)).toEqual(['kept', 'kept'])
-    } finally {
-      vi.useRealTimers()
-    }
+    const { heard, ear, listen, say } = grants()
+    say('note.added', 'kept')
+    ear([{ from: 'pub', topic: '*' }])
+    expect(listen('note.added')).toBeNull()
+    for (let i = 0; i < 255; i++) expect(listen(`own.${i}`, 'ear')).toBeNull()
+    expect(listen('note.more')).toBe('rate limited')
+    // Held already, so it adds nothing to what the cap bounds.
+    expect(listen('note.added')).toBeNull()
+    expect(heard.map(h => h.payload)).toEqual(['kept', 'kept'])
   })
 
   it('keeps the cap across a registration while the app is known, and gives a fresh registration a fresh 256', () => {

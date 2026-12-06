@@ -1046,7 +1046,8 @@ rules above, so every transport keeps them alike:
   subscribe), so replaying all one publisher keeps once a second waits for nothing. Past the budget, what a
   subscribe covers is sent as the window ends, from the next window's budget, if the app still subscribes to
   it and it is still the latest; the first value of a window always goes, whatever its size. The theme is not counted:
-  it is replayed at once, always. A subscribe always stands and hears every new broadcast at once. So an app
+  it has an allowance of its own, `THEME_REPLAYS` (8) a window, past which it is owed once and sent as the window
+  ends. A subscribe always stands and hears every new broadcast at once. So an app
   subscribing and unsubscribing in a loop is replayed about one budget a second, while one taking many
   subscriptions as it starts, or taking one back (as under React's StrictMode), waits for nothing. No
   subscribe is refused for how often it comes. A topic, or a subscription's publisher, of more than `MAX_TOPIC` (256)

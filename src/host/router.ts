@@ -30,7 +30,7 @@ export interface HostedApp {
    * branch, `*` all). Granted by the host, never by the app. A subscription they don't cover is refused
    * (`'not granted'`) and replays nothing. The theme needs no grant, nor an app's own broadcasts. An app holds
    * at most 256 subscriptions at once: past that, a new subscribe is refused (`'rate limited'`) until it unsubscribes.
-   * Each subscribe replays what it covers at once, within the app's `limits.replayBudget`: see there.
+   * Each subscribe replays what it covers at once, within the app's `limits.replayBudget` and `THEME_REPLAYS`: see there.
    */
   readonly subscribes?: readonly SubscribeGrant[]
 }
@@ -127,6 +127,13 @@ export const ASSET_TYPES = /^(font\/(woff2?|ttf|otf|sfnt)|image\/(png|jpeg|webp|
 /** How often an app may ask for an asset: every font and the wallpaper of the fullest theme at once, then a few a second. */
 export const ASSET_RATE: Rate = { burst: MAX_FONTS + 1, perSecond: 4 }
 
+/**
+ * How often each app's subscribes replay the theme at once in a `replayWindow`: more than an app taking it again,
+ * as under React's StrictMode, ever needs. Past it, the theme is owed, once, and sent when the window ends; it is
+ * never counted against `replayBudget`.
+ */
+export const THEME_REPLAYS = 8
+
 /** A token bucket: `burst` broadcasts at once, then `perSecond`. */
 export interface Rate {
   readonly burst: number
@@ -167,8 +174,8 @@ export interface RateLimits extends Partial<Rate> {
    * `bytes` of them as JSON. Defaults: `keptTopics` and `keptBytes`, so replaying all one publisher keeps, once a
    * window, waits for nothing. Within it, a subscribe's replay goes at once; past it, what the subscribe covers is
    * owed, and sent when the window ends, from the next window's budget, if the app still subscribes to it and it is
-   * still the one kept. The first value of a window always goes, whatever its size. The theme is not counted: it is
-   * replayed at once, always. So an app subscribing and unsubscribing in a loop is replayed about one budget a
+   * still the one kept. The first value of a window always goes, whatever its size. The theme is not counted: it has
+   * an allowance of its own, `THEME_REPLAYS` a window, past which it too is owed, once. So an app subscribing and unsubscribing in a loop is replayed about one budget a
    * window, while one taking many subscriptions as it starts, or taking one back (as under React's StrictMode),
    * waits for nothing. A subscribe always stands, and hears every new broadcast at once, at the publisher's rate.
    */
@@ -439,19 +446,20 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
    * Per app, its replay window: when it began and what was replayed within it; the values the app is owed, past
    * the budget, once it ends; and the timer that sends them. Only values still kept are owed: `forget` takes the rest out.
    */
-  const replays = new Map<string, { start: number; values: number; bytes: number; readonly owed: Set<Kept>; cancel?: () => void }>()
+  const replays = new Map<string, { start: number; values: number; bytes: number; themes: number; readonly owed: Set<Kept>; cancel?: () => void }>()
   const replaysOf = (appId: string) => {
-    const r = replays.get(appId) ?? { start: clock.now(), values: 0, bytes: 0, owed: new Set<Kept>() }
+    const r = replays.get(appId) ?? { start: clock.now(), values: 0, bytes: 0, themes: 0, owed: new Set<Kept>() }
     replays.set(appId, r)
     return r
   }
 
-  /** Counts `entry` against an app's budget and says whether it fits; a window that has ended starts afresh. */
-  const spend = (r: { start: number; values: number; bytes: number }, entry: Kept) => {
+  /** Counts `entry` against an app's budget, the theme against `THEME_REPLAYS`, and says whether it fits; a window that has ended starts afresh. */
+  const spend = (r: { start: number; values: number; bytes: number; themes: number }, entry: Kept) => {
     const now = clock.now()
     // A clock gone back counts as no time passing: the window runs from now.
     r.start = Math.min(r.start, now)
-    if (now >= r.start + replayWindow) Object.assign(r, { start: now, values: 0, bytes: 0 })
+    if (now >= r.start + replayWindow) Object.assign(r, { start: now, values: 0, bytes: 0, themes: 0 })
+    if (entry.topic === THEME_TOPIC) return r.themes < THEME_REPLAYS && ++r.themes > 0
     // The first of a window goes whatever its size, so a value larger than the budget is still replayed.
     if (r.values > 0 && (r.values + 1 > budget.values || r.bytes + entry.size > budget.bytes)) return false
     r.values++
@@ -461,7 +469,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
 
   /**
    * Replays to a new subscription what it would have heard: the last broadcast on each topic it covers, at once
-   * within the app's `replayBudget`, the theme always; past it, owed until the window ends (`settle`). A delivery
+   * within the app's `replayBudget`, the theme within `THEME_REPLAYS`; past them, owed until the window ends (`settle`). A delivery
    * that throws keeps neither the rest nor what is owed from going: the first failure is thrown once all have.
    */
   const replay = (appId: string, publisher: Publisher, pattern: string) => {
@@ -471,7 +479,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     const failed: unknown[] = []
     for (const entry of kept.get(source)?.last.values() ?? []) {
       if (!topicMatches(pattern, entry.topic)) continue
-      if (entry.topic !== THEME_TOPIC && !spend(r, entry)) {
+      if (!spend(r, entry)) {
         r.owed.add(entry)
         continue
       }
@@ -482,7 +490,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         failed.push(error)
       }
     }
-    settle(appId)
+    // Only a timer: going through all it is owed on every subscribe would let a loop of them cost the host that each time.
+    awaitWindow(appId, r)
     if (failed.length > 0) throw failed[0]
   }
 
@@ -496,7 +505,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     const stop = () => (r.cancel?.(), delete r.cancel)
     stop()
     for (const entry of [...r.owed]) {
-      // Sent, or let go, by a settle a delivery led to.
+      // Sent by a subscribe's replay a delivery led to.
       if (!r.owed.has(entry)) continue
       if (!listens(appId, entry.from, entry.topic)) {
         r.owed.delete(entry)
@@ -510,9 +519,14 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         report(error)
       }
     }
-    // Taken after the deliveries, as one may subscribe again and so be owed more, settling meanwhile: its timer goes.
+    // Taken after the deliveries, as one may lead to a subscribe, and so to more owed and a timer: it goes for this one.
     stop()
-    if (r.owed.size > 0) r.cancel = clock.later(() => settle(appId), Math.max(0, r.start + replayWindow - clock.now()))
+    awaitWindow(appId, r)
+  }
+
+  /** Settles what an app is owed when its window ends, with one timer. */
+  const awaitWindow = (appId: string, r: { start: number; readonly owed: Set<Kept>; cancel?: () => void }) => {
+    if (r.owed.size > 0 && !r.cancel) r.cancel = clock.later(() => settle(appId), Math.max(0, r.start + replayWindow - clock.now()))
   }
 
   /**

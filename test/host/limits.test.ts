@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL } from '../../src/core/index.js'
 import type { HostToApp } from '../../src/core/index.js'
-import { createBroadcastRouter } from '../../src/host/index.js'
+import { createBroadcastRouter, THEME_REPLAYS } from '../../src/host/index.js'
 import type { BroadcastRouterOptions, RateLimits } from '../../src/host/index.js'
 
 /** A clock a test moves by hand: `later` runs when `advance` passes its time, in order. */
@@ -520,13 +520,34 @@ describe('subscribing, and its replay', () => {
     ask('subscribe', 'note.0')
     theme('ear'), theme('ear', 'unsubscribe'), theme('ear'), theme('other')
     expect(heard.filter(h => h.topic === 'theme').map(h => h.to)).toEqual(['ear', 'ear', 'other'])
-    for (let n = 0; n < 1000; n++) theme('ear', 'unsubscribe'), theme('ear')
-    expect(toEar().filter(h => h.topic === 'theme')).toHaveLength(1002)
     // A '*' from the primary covers the theme too: still at once, while what the budget can't take is owed.
     ask('subscribe', '*')
-    expect(toEar().filter(h => h.topic === 'theme')).toHaveLength(1003)
+    expect(toEar().filter(h => h.topic === 'theme')).toHaveLength(3)
     expect(toEar().filter(h => h.topic === 'note.0')).toHaveLength(1)
     expect(clock.waiting()).toBe(1)
+  })
+
+  it('replays the theme at once up to its own allowance a window, then owes it once, at the window end', () => {
+    const { router, clock, say, toEar } = keeping(1)
+    say('theme', THEME(1))
+    const theme = (kind: 'subscribe' | 'unsubscribe') => expect(router.receive('ear', { desk: DESK_PROTOCOL, kind, publisher: 'primary', topic: 'theme' })).toBeNull()
+    const themes = () => toEar().filter(h => h.topic === 'theme').length
+    for (let n = 0; n < 1000; n++) theme('subscribe'), theme('unsubscribe')
+    theme('subscribe')
+    expect(themes()).toBe(THEME_REPLAYS)
+    expect(clock.waiting()).toBe(1)
+    clock.advance(1000)
+    expect(themes()).toBe(THEME_REPLAYS + 1)
+    clock.advance(5000)
+    expect(themes()).toBe(THEME_REPLAYS + 1)
+    expect(clock.waiting()).toBe(0)
+    // Not owed past a window to an app no longer subscribed; and the main budget is untouched throughout.
+    for (let n = 0; n < 1000; n++) theme('subscribe'), theme('unsubscribe')
+    clock.advance(1000)
+    expect(themes()).toBe(2 * THEME_REPLAYS + 1)
+    expect(clock.waiting()).toBe(0)
+    router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.*' })
+    expect(toEar().filter(h => h.topic === 'note.0')).toHaveLength(1)
   })
 
   it('leaves the theme uncounted, so the budget is whole for what follows a theme loop', () => {
