@@ -1037,6 +1037,11 @@ mac     = base64url(HMAC-SHA256(secret, "v1." + payload))
 - The cookie is host-only, `Path=/`, `HttpOnly`, `SameSite=Strict`, and a session cookie (no `Max-Age`).
   The host removes any other cookie of that name before the first load. Accept a request if any copy of
   the cookie is valid.
+- **The host keeps each app's cookies from every other app's backend.** A browser sends a cookie for
+  `127.0.0.1` to every port there, and `SameSite` doesn't help (every app on loopback is the same site),
+  so without this one app's backend would receive another's session cookie and could replay it. Give each
+  hosted app its own cookie store, such as a session partition per app, so a cookie one backend sets only
+  ever goes back to that backend.
 
 **Test vector.** Check a backend against this, recomputed with three HMAC implementations:
 
