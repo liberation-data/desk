@@ -1,10 +1,11 @@
 # Releases @liberation-data/desk to npm. See RELEASING.md.
 #
-# Every merge to main that changes what the package ships starts a release, which waits for approval in the `release`
-# environment. Approving it releases everything merged since the last release, as one version: the last release bumped
-# by the biggest change merged (scripts/release-plan.sh). The job checks, packs and publishes its commit with
-# provenance, then commits the version to main, tags it, and creates the GitHub release. A pull request that touches
-# the release machinery, and a manual run, are dry runs.
+# A release starts only when someone runs this workflow on main (Run workflow, on the Actions tab). It waits for approval
+# in the `release` environment, then releases everything merged since the last release, as one version: the last
+# release bumped by the biggest change merged (scripts/release-plan.sh). The job checks, packs and publishes its commit
+# with provenance, then commits the version to main, tags it, and creates the GitHub release. A merge to main, a pull
+# request that touches the release machinery, and a run on any other branch are dry runs: they plan, check and pack,
+# and say what the next version would be, but open no release.
 #
 # It publishes with npm trusted publishing: npm is told, in the package's settings, that this repository's publish.yml
 # may publish it from the `release` environment, and GitHub proves that on each run. That is why the file keeps this
@@ -12,9 +13,10 @@
 name: Release
 
 on:
+  # A dry run, so the merge's run says what the next release would be. It releases nothing.
   push:
     branches: [main]
-    # What the package ships, and what builds it. A merge that changes none of these releases nothing.
+    # What the package ships, and what builds it.
     paths:
       - src/**
       - README.md
@@ -26,14 +28,8 @@ on:
       - tsconfig.json
       - tsconfig.build.json
       - scripts/css.mjs
-  # A dry run, unless `publish` is ticked on main: then it releases what main holds, as a merge would. For a merge
-  # that didn't start a release, or one whose release was rejected and is wanted after all.
+  # The release, on main: what main holds when it is run. On any other branch, a dry run.
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Release what main holds (on main only). Unticked, a dry run.
-        type: boolean
-        default: false
   # A dry run, so a change to the release machinery is tested on its pull request.
   pull_request:
     paths:
@@ -52,8 +48,7 @@ permissions:
   contents: read
 
 jobs:
-  # What this run's commit would release, said in the run's summary. The release itself plans again once approved,
-  # from main as it is then.
+  # What this run's commit would release, said in the run's summary. The release itself plans again once approved.
   check:
     runs-on: ubuntu-latest
     permissions:
@@ -73,7 +68,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          WANTED: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main') }}
+          WANTED: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         run: |
           scripts/release-plan.sh HEAD > plan.txt
           version=$(sed -n 's/^version=//p' plan.txt)
@@ -127,9 +122,9 @@ jobs:
           path: package/
           if-no-files-found: error
 
-  # The human checkpoint, and the release. One runs at a time and none is cancelled: GitHub keeps one more waiting
-  # behind it, a newer merge replacing that one. With several merges, an older one, approved,
-  # finds it has been overtaken and does nothing, and one approved after everything is released finds nothing new.
+  # The human checkpoint, and the release. Only a run someone started on main gets here, so the run waiting for approval
+  # is the release that was asked for. One runs at a time and none is cancelled; one approved after an earlier run
+  # released everything finds nothing new and does nothing.
   release:
     needs: [check, build]
     if: needs.check.outputs.publish == 'true'
@@ -159,17 +154,6 @@ jobs:
         run: |
           # A step's default shell has no pipefail, so without it tee would hide the plan failing.
           set -o pipefail
-          # Overtaken: a merge since this run's commit changed what the package ships, and so started a run of its own,
-          # which waits behind this one. That one releases it all, so this one releases nothing rather than an older
-          # main. A release commit merged meanwhile changes package.json too, but starts no run, so it doesn't count.
-          git fetch -q origin main
-          # Read in full, not with grep -q: under pipefail, git log cut off by grep would read as no newer merge.
-          newer=$(git log --first-parent --format=%s HEAD..origin/main -- src README.md LICENSE NOTICE llms.txt package.json package-lock.json tsconfig.json tsconfig.build.json scripts/css.mjs \
-            | { grep -Ev '^Release v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || true; })
-          if [[ -n "$newer" ]]; then
-            echo "::notice::More has merged since this run's commit. The release waiting behind this one releases all of it: approve that one. If none comes (its run failed, or was rejected), run Release from main with publish ticked."
-            exit 0
-          fi
           # The plan goes on without npm when it can't reach it. A release can't: npm's latest may be ahead of the tags.
           npm view @liberation-data/desk dist-tags.latest > /dev/null
           scripts/release-plan.sh HEAD | tee plan.txt
@@ -178,7 +162,7 @@ jobs:
           # npm ahead of the tags is a release that published and was never recorded. Releasing on top of it would
           # leave a version with no tag, so it stops for a person to tag that release first.
           if [[ "$base" != "${last#v}" ]]; then
-            echo "::error::npm's latest is $base, but the newest tag is ${last:-none}: a release published without being recorded. Tag the commit it was built from v$base, merge that tag into main, then run Release from main with publish ticked."
+            echo "::error::npm's latest is $base, but the newest tag is ${last:-none}: a release published without being recorded. Tag the commit it was built from v$base, merge that tag into main, then run Release from main again."
             exit 1
           fi
           cat plan.txt >> "$GITHUB_OUTPUT"
