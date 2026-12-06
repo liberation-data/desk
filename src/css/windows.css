@@ -9,7 +9,8 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   gap: var(--desk-gap);
   overflow: hidden;
-  background: var(--desk-ground);
+  /* The wallpaper (a colour, a gradient or a picture), or the ground without one. */
+  background: var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat;
   color: var(--desk-ink);
   font-family: var(--desk-font);
 }

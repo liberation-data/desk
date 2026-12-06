@@ -97,6 +97,90 @@ describe('broadcasts through a host', () => {
     expect(ears.list.map(b => b.topic)).toEqual(['theme'])
   })
 
+  it('forgets what a publisher kept on topics it may no longer publish when it is registered again', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    main.publish('note.added', 'said while granted')
+    // Registered again with the theme but not notes: the note goes, the theme stays.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'note.added')).toBeUndefined()
+    expect(host.router.kept('main', 'theme')).toEqual(theme)
+    const ears = heard()
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list.map(b => b.topic)).toEqual(['theme'])
+  })
+
+  it('keeps what a publisher kept on topics it still may publish when it is registered again', () => {
+    const { host, other, quiet } = setUp()
+    other.publish('note.added', 'still granted')
+    host.router.register({ id: 'other', origin: 'http://127.0.0.1:4001', publishes: ['note.added'] })
+    expect(host.router.kept('other', 'note.added')).toBe('still granted')
+    const ears = heard()
+    quiet.subscribe('other', 'note.*', ears.handler)
+    expect(ears.list.map(b => b.payload)).toEqual(['still granted'])
+    // And with no grants at all, nothing it kept is left.
+    host.router.register({ id: 'other', origin: 'http://127.0.0.1:4001' })
+    expect(host.router.kept('other', 'note.added')).toBeUndefined()
+  })
+
+  it('forgets the theme a primary kept when it is registered again as not the primary, whatever it may publish', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    main.publish('note.added', 'still granted')
+    // Still granted the theme, but only the primary may send one.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', publishes: ['theme', 'note.*'] })
+    expect(host.router.kept('main', 'theme')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('main', 'theme', ears.handler)
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list).toEqual([{ from: { id: 'main' }, topic: 'note.added', payload: 'still granted' }])
+  })
+
+  it('forgets the theme a primary kept while it was down once another app is registered as the primary', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    host.router.unregister('main')
+    host.connect({ id: 'next', origin: 'http://127.0.0.1:4005', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('main', 'theme', ears.handler)
+    quiet.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list).toEqual([])
+    // Nor does it come back if the old primary is registered again as not the primary.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', publishes: ['theme'] })
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list).toEqual([])
+  })
+
+  it('keeps the theme a primary kept when it is registered again as the primary, up or after it went', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toEqual(theme)
+    host.router.unregister('main')
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toEqual(theme)
+    const ears = heard()
+    quiet.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list).toEqual([{ from: { id: 'main', role: 'primary' }, topic: 'theme', payload: theme }])
+  })
+
+  it('forgets the theme a primary kept when it is registered again on an origin its fonts are not from, up or after it went', () => {
+    const { host, main, quiet } = setUp()
+    const fonted = { ...theme, fonts: [{ family: 'Brand', src: '/brand.woff2' }] }
+    main.publish('theme', fonted)
+    // The same origin: the theme still passes the check, so it stays.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toBeDefined()
+    host.router.unregister('main')
+    // Another origin: its font was checked against the one replaced, so the theme goes.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4009', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list).toEqual([])
+  })
+
   it("gives an app that starts while the primary is down the primary's last theme, then the theme it sends on coming back", () => {
     const { host, main } = setUp()
     main.publish('theme', theme)

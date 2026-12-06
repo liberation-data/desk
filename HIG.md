@@ -103,6 +103,11 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   themes, every state.
 - Light and dark are designed separately, not inverted. Each follows the system setting unless the person
   chose one.
+- **Named themes assign every role, and are light or dark themselves.** An app that offers them leaves the
+  light and dark choice out, and each theme meets the contrast above. A theme changes colours and the
+  wallpaper, never the look or the text size, which stay the person's. Rotation through themes is the
+  person's choice, off until they turn it on, and choosing a theme by hand turns it off. A wallpaper sits
+  behind the windows only, and the ground still shows where it doesn't reach.
 
 ### Materials
 
@@ -140,7 +145,8 @@ The desk wears the chrome of a platform: **Mac**, **GNOME** or **Windows** (`loo
 
 - **Detect, then let people choose.** A person on Linux should not have to learn a Mac's title bar to use
   the app, and a person who prefers another platform's chrome can have it. Offer the choice among the
-  app's settings, next to light and dark, never on first run.
+  app's settings, next to light and dark, never on first run. Say what each look is in a line, and which
+  one Automatic gives on this device, so the choice isn't a guess.
 - **A look is chrome, not brand.** It decides where a window's controls sit and how they are drawn, the
   title, the menu bar and the dock's material. It never changes the accent, the ground or the content —
   an app looks like itself in every look.

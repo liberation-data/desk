@@ -64,6 +64,11 @@
       "import": "./dist/fx/index.js",
       "default": "./dist/fx/index.js"
     },
+    "./themes": {
+      "types": "./dist/themes/index.d.ts",
+      "import": "./dist/themes/index.js",
+      "default": "./dist/themes/index.js"
+    },
     "./desk.css": "./dist/desk.css",
     "./css/*": "./dist/css/*"
   },

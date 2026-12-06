@@ -119,8 +119,10 @@ export interface BroadcastRouter {
   /**
    * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn. An update
    * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
-   * It also drops the app's subscriptions its new `subscribes` no longer cover. One that changes `primary`
-   * tells the app its new `role`, if it has said `hello`.
+   * It also drops the app's subscriptions its new `subscribes` no longer cover, and what it kept on topics
+   * its new `publishes` no longer cover; its kept theme too, once it is not the primary or the theme fails
+   * the check on its new `origin`, and a down primary's once another app is the primary. One that changes
+   * `primary` tells the app its new `role`, if it has said `hello`.
    */
   register(app: HostedApp): void
   /** Forgets an app: its chrome (`chrome` is called with null), its subscriptions, and what it published, except its last theme. */
@@ -184,6 +186,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const primaryId = () => [...apps.values()].find(app => app.primary)?.id ?? null
   const senderOf = (app: HostedApp): BroadcastSender => (app.primary ? { id: app.id, role: 'primary' } : { id: app.id })
   const hears = (publisher: Publisher, from: BroadcastSender) => (publisher === 'primary' ? from.role === 'primary' : publisher === from.id)
+  const mayPublish = (app: HostedApp, topic: string) => (app.publishes ?? []).some(pattern => topicMatches(pattern, topic))
 
   const deliver = (appId: string, from: BroadcastSender, topic: string, payload: unknown) =>
     options.deliver(appId, { desk: DESK_PROTOCOL, kind: 'broadcast', from, topic, payload })
@@ -197,7 +200,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   }
 
   const publish = (app: HostedApp, topic: string, raw: unknown): Refusal => {
-    if (!(app.publishes ?? []).some(pattern => topicMatches(pattern, topic))) return 'not granted'
+    if (!mayPublish(app, topic)) return 'not granted'
     if (sizeOf(raw) > maxPayload) return 'too large'
     let payload = raw
     if (topic === THEME_TOPIC) {
@@ -375,6 +378,14 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     return null
   }
 
+  /** Forgets what a publisher kept on the topics `goes` picks, and the publisher too once nothing is left. */
+  const dropKept = (appId: string, goes: (topic: string) => boolean) => {
+    const own = kept.get(appId)
+    if (!own) return
+    for (const topic of [...own.keys()]) if (goes(topic)) own.delete(topic)
+    if (own.size === 0) kept.delete(appId)
+  }
+
   /** Cancels what an app held over its rate. */
   const dropHeld = (appId: string) => {
     for (const bucket of buckets.get(appId)?.values() ?? []) bucket.held?.cancel(), delete bucket.held
@@ -390,9 +401,17 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       const subs = subscriptions.get(app.id)
       if (subs) for (const [key, sub] of subs) if (!mayHear(app, sub.publisher, sub.topic)) subs.delete(key)
       if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
+      // A new primary while the last is down: the old one's theme is no longer the primary's, so it goes.
+      if (app.primary && lastPrimary !== null && lastPrimary !== app.id) dropKept(lastPrimary, topic => topic === THEME_TOPIC)
       if (app.primary) lastPrimary = app.id
       else if (lastPrimary === app.id) lastPrimary = null
-      // A primary registered again after it went: what it kept still carries its role.
+      // What it kept on topics it may no longer publish goes, the theme too once it is not the primary or no
+      // longer passes the check on its new origin: it was said under a grant the host took away, and would
+      // otherwise be replayed as its latest for ever. A primary registered again after it went: what it kept
+      // still carries its role.
+      const keptTheme = kept.get(app.id)?.get(THEME_TOPIC)
+      const themeGoes = !app.primary || (keptTheme !== undefined && !checkTheme(keptTheme.payload, app.origin).ok)
+      dropKept(app.id, topic => !mayPublish(app, topic) || (topic === THEME_TOPIC && themeGoes))
       const own = kept.get(app.id)
       if (own) for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
     },
@@ -405,10 +424,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       endGesture(appId)
       buckets.delete(appId)
       subscriptions.delete(appId)
-      const own = kept.get(appId)
-      if (!own) return
-      for (const topic of [...own.keys()]) if (topic !== THEME_TOPIC) own.delete(topic)
-      if (own.size === 0) kept.delete(appId)
+      dropKept(appId, topic => topic !== THEME_TOPIC)
     },
 
     receive(appId, message) {
