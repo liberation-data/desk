@@ -154,6 +154,21 @@
   gap: 0;
 }
 
+/*
+ * A count holds the title back from the middle, so the title no longer fills the bar: with nothing between the
+ * count and the controls, the controls take the spare room and keep to the corner. Where the bar is too narrow
+ * to share the middle, the count has taken that room itself.
+ */
+[data-look="windows"] .desk-window-progress + .desk-controls {
+  margin-left: auto;
+}
+
+@container (max-width: 520px) {
+  [data-look="windows"] .desk-window-progress + .desk-controls {
+    margin-left: var(--desk-space-2);
+  }
+}
+
 [data-look="windows"] .desk-window .desk-control[data-control] {
   width: 46px;
   height: auto;
