@@ -263,6 +263,39 @@ describe('the garage sample', () => {
     expect((await screen.findAllByRole('option')).length).toBeGreaterThan(0)
   })
 
+  it('logs a ride from the menu in a sheet of the desk\'s own, then opens Rides', async () => {
+    const user = userEvent.setup()
+    await arrive(user)
+    const rides = () => document.querySelector('[data-desk-window="rides"]')
+    const logARide = async () => {
+      await user.click(within(screen.getByRole('menubar', { hidden: true })).getByRole('menuitem', { name: 'Ride' }))
+      await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Log a ride/ }))
+      return screen.getByRole('dialog', { name: 'Log a ride' })
+    }
+    // Rides is open on arrival: close it, so opening it is something the sheet did.
+    await user.click(within(rides() as HTMLElement).getByRole('button', { name: 'Close', hidden: true }))
+    expect(rides()).toBeNull()
+
+    // Cancelled, nothing opens, and what was typed goes.
+    let sheet = await logARide()
+    await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Abandoned')
+    await user.click(within(sheet).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog', { name: 'Log a ride' })).toBeNull()
+    expect(rides()).toBeNull()
+
+    sheet = await logARide()
+    expect(sheet.closest('[data-desk-window]')).toBeNull()
+    expect(within(sheet).getByRole('textbox', { name: 'Name' })).toHaveProperty('value', '')
+    expect(within(sheet).getByRole('button', { name: 'Log ride' })).toHaveProperty('disabled', true)
+    await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Sunday loop')
+    await user.click(within(sheet).getByRole('button', { name: 'Log ride' }))
+    expect(screen.queryByRole('dialog', { name: 'Log a ride' })).toBeNull()
+    expect(rides()?.hasAttribute('data-focused')).toBe(true)
+    expect(rides()?.contains(document.activeElement)).toBe(true)
+    // The next ride starts blank.
+    expect(within(await logARide()).getByRole('textbox', { name: 'Name' })).toHaveProperty('value', '')
+  })
+
   it('runs setup again from the menu', async () => {
     const user = userEvent.setup()
     await arrive(user)

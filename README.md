@@ -831,7 +831,9 @@ toast.show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: restore
 ```
 
 A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. A **sheet** belongs to one window
-and blocks only that window — it renders inside it, so the rest of the desk stays usable. An **alert** stops
+and blocks only that window — it renders inside it, so the rest of the desk stays usable. Rendered outside any
+window, for a form that comes before one ("New …"), it is the desk's sheet instead: centred, modal to the whole
+desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
 it. An **action sheet** is for one thing that can be done several ways, or a destructive choice that
