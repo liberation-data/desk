@@ -440,6 +440,13 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const info = reportedInfo ?? givenInfo
   // Not made from the window's id: two desks on a page may both open `notes`, and an id may hold a space.
   const titleId = useId()
+  // Back was pressed: should the button go with it, the keyboard stays in the window rather than dropping to the page.
+  const leaving = useRef(false)
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    if (leaving.current && !back && (!active || active === document.body)) element.current?.focus()
+    leaving.current = false
+  }, [back])
 
   const startGesture = (gesture: Gesture) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || layout === 'fullscreen') return
@@ -561,7 +568,15 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   )
   // A view one step in: the way back leads the title, as on a phone's navigation bar.
   const backButton = back && (
-    <button type="button" className="desk-window-back" aria-label={`Back to ${back.label}`} onClick={back.onBack}>
+    <button
+      type="button"
+      className="desk-window-back"
+      aria-label={`Back to ${back.label}`}
+      onClick={() => {
+        leaving.current = true
+        back.onBack()
+      }}
+    >
       <span aria-hidden="true">‹</span> {back.label}
     </button>
   )

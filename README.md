@@ -174,7 +174,7 @@ function Runs() {
 }
 ```
 
-`null` or `undefined` leaves the window's own; `false` takes the note away. The window's own comes back when the
+`null` or `undefined` leaves the window's own; `false` takes the note, or the (i), away. The window's own comes back when the
 view unmounts, so switching tabs switches the title bar with them.
 
 A view one step into its window, as a page a list led to on a phone, reports the way back:

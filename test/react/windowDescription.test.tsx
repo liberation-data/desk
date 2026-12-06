@@ -111,7 +111,18 @@ describe('an (i) reported from inside a window', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Logs' }))
     expect(infoOf('jobs')).toBe('About the window.')
   })
+
+  it('takes the (i) away when the view reports false', () => {
+    mount(<NoInfo />)
+    expect(document.querySelector('[data-desk-window="jobs"] .desk-window-info')).toBeNull()
+    expect(document.querySelector('[data-desk-window="other"] .desk-window-info')).toBeTruthy()
+  })
 })
+
+function NoInfo() {
+  useWindowInfo(false)
+  return null
+}
 
 function SteppedIn() {
   const [stepped, setStepped] = useState(true)
@@ -127,6 +138,14 @@ describe('the way back reported from a view one step in', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to Runs' }))
     expect(bar().querySelector('h2')?.textContent).toBe('jobs')
     expect(screen.queryByRole('button', { name: 'Back to Runs' })).toBeNull()
+  })
+
+  it('leaves the keyboard in the window when the way back goes with the press, not on the page', () => {
+    mount(<SteppedIn />)
+    const back = screen.getByRole('button', { name: 'Back to Runs' })
+    back.focus()
+    fireEvent.click(back)
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'jobs' }))
   })
 })
 
