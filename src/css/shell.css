@@ -103,7 +103,8 @@
  * one of the dock's items; in a corner it stands on its own, and the dock on that edge leaves it room.
  */
 .desk-shell {
-  --desk-shell-workspaces-size: 40px;
+  /* As thick as the dock, so beside a bottom dock it lines up with it. */
+  --desk-shell-workspaces-size: calc(var(--desk-dock-size) + 16px);
   --desk-shell-workspaces-room: calc(var(--desk-shell-workspaces-size) + var(--desk-dock-offset));
 }
 
@@ -111,13 +112,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  max-width: 100%;
+  gap: 4px;
 }
 
 .desk-shell-dots > span {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   flex: none;
   border-radius: 50%;
   border: 1.5px solid currentcolor;
@@ -130,9 +130,10 @@
   opacity: 1;
 }
 
-.desk-dock:not([data-side="bottom"]) .desk-shell-dots {
+/* Rows of up to four, to fit a dock's item. */
+.desk-shell-dots {
   flex-wrap: wrap;
-  width: 24px;
+  max-width: 40px;
 }
 
 .desk-shell-workspaces {
@@ -144,8 +145,8 @@
   box-sizing: border-box;
   width: var(--desk-shell-workspaces-size);
   height: var(--desk-shell-workspaces-size);
-  padding: 0 6px;
-  border-radius: 12px;
+  padding: 0;
+  border-radius: 20px;
   border: 1px solid var(--desk-rule);
   background: var(--desk-dock-glass);
   backdrop-filter: blur(28px) saturate(170%);
@@ -174,7 +175,7 @@
 
 /* A dock on the button's edge, or standing in its corner's column, keeps clear of it. */
 .desk-shell:has(> .desk-shell-workspaces) > .desk-dock[data-side="bottom"] {
-  max-width: calc(100% - 4 * var(--desk-shell-workspaces-room));
+  max-width: calc(100% - 2 * var(--desk-shell-workspaces-room) - 2 * var(--desk-dock-offset));
 }
 
 .desk-shell:has(> .desk-shell-workspaces[data-corner="bottom-left"]) > .desk-dock[data-side="left"],

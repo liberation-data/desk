@@ -270,11 +270,11 @@ function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onIns
         right: side === 'right' && gap ? Math.ceil(bounds.right - dock!.left) : 0,
         bottom: side === 'bottom' && gap ? Math.ceil(bounds.bottom - dock!.top) : 0,
       }
-      // A corner button the dock's room doesn't hold takes a column of its own, as wide as it and its margin.
+      // A corner button the dock's room doesn't hold takes a column of its own, to its far edge, as the dock's does.
       const corner = el.querySelector('.desk-shell-workspaces')?.getBoundingClientRect()
       if (corner && corner.width > 0 && corner.top < bounds.bottom - insets.bottom) {
-        if (corner.left - bounds.left < bounds.right - corner.right) insets.left = Math.max(insets.left, Math.ceil(corner.right + (corner.left - bounds.left) - bounds.left))
-        else insets.right = Math.max(insets.right, Math.ceil(bounds.right - corner.left + (bounds.right - corner.right)))
+        if (corner.left - bounds.left < bounds.right - corner.right) insets.left = Math.max(insets.left, Math.ceil(corner.right - bounds.left))
+        else insets.right = Math.max(insets.right, Math.ceil(bounds.right - corner.left))
       }
       const key = JSON.stringify(insets)
       if (key === last.current) return

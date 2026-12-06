@@ -319,7 +319,7 @@ describe('the Workspaces button', () => {
       // Under a left dock, the dock's column is the wider: it holds the button.
       expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 76, right: 0, bottom: 0 })
       act(() => rerender({ onInsets, onOverview: vi.fn(), workspacesButton: 'bottom-right' }))
-      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 76, right: 64, bottom: 0 })
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 76, right: 52, bottom: 0 })
       // Below a bottom dock's top, the dock's room holds it.
       act(() => rerender({ onInsets, onOverview: vi.fn(), workspacesButton: 'bottom-right', dockSide: 'bottom' }))
       expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 0, right: 0, bottom: 80 })
