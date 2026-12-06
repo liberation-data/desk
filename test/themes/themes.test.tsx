@@ -12,6 +12,8 @@ import {
   rotationIndex,
   THEME_KEY,
   THEME_ROTATION_KEY,
+  THEME_WALLPAPER_KEY,
+  showWallpaper,
   themeScript,
   untilNextRotation,
 } from '../../src/themes/index.js'
@@ -163,7 +165,7 @@ describe('the named theme rows', () => {
     const paper: ThemeWallpaper = { choose: vi.fn(), clear: vi.fn() }
     const view = await mount(source(), paper)
     expect(radio('The theme’s own').checked).toBe(true)
-    fireEvent.click(radio('Your own picture'))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
     expect(paper.choose).toHaveBeenCalled()
     await view.rerender({ ...paper, own: '/me.jpg' })
     expect(radio('Your own picture').checked).toBe(true)
@@ -181,6 +183,104 @@ describe('the named theme rows', () => {
     const own = radio('The theme’s own')
     expect(own.disabled).toBe(true)
     expect(document.getElementById(own.getAttribute('aria-describedby')!)!.textContent).toBe('Tide has no picture.')
+  })
+  it('let a later choice win over a slower earlier one, saying nothing of the earlier', async () => {
+    let release!: () => void
+    const slow = new Promise<void>(resolve => (release = resolve))
+    const from = source({ load: async id => (id === 'ember' && (await slow), { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }) })
+    await mount(from)
+    fireEvent.click(radio('Ember'))
+    fireEvent.click(radio('Tide'))
+    await settle()
+    release()
+    await settle()
+    expect(token('--desk-ground')).toBe('rgb(230 240 250)')
+    expect(radio('Tide').checked).toBe(true)
+    expect(screen.queryByText(/^Couldn’t change/)).toBeNull()
+  })
+
+  it('put the default on when the kept theme is no longer listed, and nothing without a default', async () => {
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'gone', scheme: 'dark', tokens: { '--desk-ground': '#000000' } }))
+    await mount(source())
+    expect(radio('Paper').checked).toBe(true)
+    expect(token('--desk-ground')).toBe('#f4efe6')
+    cleanup()
+    localStorage.clear()
+    root.removeAttribute('style')
+    const { default: _, ...from } = source()
+    await mount(from)
+    expect(THEMES.some(t => radio(t.name).checked)).toBe(false)
+    expect(token('--desk-ground')).toBe('')
+    expect(from.applied).not.toHaveBeenCalled()
+  })
+
+  it('draw no choices, and nothing on, for a source that lists none or fails to list', async () => {
+    await mount(source({ list: async () => [] }))
+    expect(screen.getByRole('group', { name: 'Theme' })).toBeTruthy()
+    expect(screen.queryAllByRole('radio', { name: /^(Paper|Ember|Tide)/ })).toEqual([])
+    cleanup()
+    await mount(source({ list: () => Promise.reject(new Error('offline')) }))
+    expect(screen.queryAllByRole('radio', { name: /^(Paper|Ember|Tide)/ })).toEqual([])
+    expect(token('--desk-ground')).toBe('')
+  })
+
+  it('stop the rotation timer when unmounted', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date(2026, 11, 7, 10, 30) })
+    localStorage.setItem(THEME_ROTATION_KEY, 'hourly')
+    const load = vi.fn(async (id: string) => ({ tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }))
+    await mount(source({ load }))
+    const loads = load.mock.calls.length
+    cleanup()
+    await act(async () => void vi.advanceTimersByTime(31 * 60_000))
+    expect(load.mock.calls.length).toBe(loads)
+  })
+
+  it('follow another tab’s theme only as far as it passes the check', async () => {
+    await mount(source())
+    const many = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`--desk-x${i}`, '#000000']))
+    const odd = JSON.stringify({
+      id: 'ember',
+      scheme: 'dark; color: red',
+      tokens: { ...many, '--desk-ground': 'url(https://elsewhere.example/x)', '--desk-text-scale': '9', '--other': 'red' },
+      wallpaper: 'url("https://elsewhere.example/a"), url("b")',
+    })
+    localStorage.setItem(THEME_KEY, odd)
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: odd })))
+    expect(root.dataset.theme).toBe('light')
+    expect(token('--desk-ground')).toBe('#f4efe6')
+    const ok = JSON.stringify({ id: 'ember', scheme: 'dark', tokens: { ...many, '--desk-ground': 'url(x)', '--desk-text-scale': '9', '--other': 'red' } })
+    localStorage.setItem(THEME_KEY, ok)
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: ok })))
+    expect(root.dataset.theme).toBe('dark')
+    expect(token('--desk-ground')).toBe('')
+    expect(token('--desk-text-scale')).toBe('')
+    expect(token('--other')).toBe('')
+    expect(token('--desk-x399')).toBe('#000000')
+    expect(token('--desk-x400')).toBe('')
+  })
+
+  it('keep the wallpaper chosen when the person’s picture arrives late, and offer their own only once there is one', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
+    const paper: ThemeWallpaper = { choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    expect(radio('Your own picture').disabled).toBe(true)
+    // The app's copy of the picture loads after the page: not a choice of the person's.
+    await view.rerender({ ...paper, own: '/me.jpg' })
+    expect(radio('None').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('')
+    // A picture chosen with the button is what it was chosen for.
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    expect(paper.choose).toHaveBeenCalled()
+    await view.rerender({ ...paper, own: '/new.jpg' })
+    expect(radio('Your own picture').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('url("/new.jpg")')
+  })
+
+  it('show only plain colours in a swatch', async () => {
+    await mount(source({ list: async () => [{ id: 'paper', name: 'Paper', swatch: ['#f4efe6', 'url(https://elsewhere.example/x)'] }] }))
+    const icon = radio('Paper').parentElement!.querySelector('.desk-choice-icon')!
+    expect(icon.firstElementChild!.children.length).toBe(1)
+    expect(icon.innerHTML).not.toContain('elsewhere')
   })
 })
 
@@ -246,6 +346,42 @@ describe('putting a named theme on', () => {
     expect(root.dataset.theme).toBe('dark')
     localStorage.setItem(THEME_KEY, 'not json')
     expect(() => new Function(themeScript())()).not.toThrow()
+  })
+  it('in the head script, takes no more tokens than a theme may carry, no odd scheme, and no wallpaper with anything to escape', () => {
+    const many = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`--desk-x${i}`, '#000000']))
+    for (const wallpaper of ['url("a\\"), url(b")', 'url("a\\a")', 'url(x)']) {
+      root.removeAttribute('style')
+      localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'x', scheme: 'dark;color:red', tokens: many, wallpaper }))
+      new Function(themeScript())()
+      expect(token('--desk-wallpaper')).toBe('')
+    }
+    expect(token('--desk-x399')).toBe('#000000')
+    expect(token('--desk-x400')).toBe('')
+    expect(root.dataset.theme).toBeUndefined()
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'x', scheme: 'light', tokens: {}, wallpaper: 'linear-gradient(#000, #fff)' }))
+    new Function(themeScript())()
+    expect(token('--desk-wallpaper')).toBe('linear-gradient(#000, #fff)')
+  })
+
+  it('splits light from dark where black and white text contrast equally', () => {
+    expect(groundScheme({ '--desk-ground': '#767676' })).toBe('light')
+    expect(groundScheme({ '--desk-ground': '#757575' })).toBe('dark')
+  })
+
+  it('takes the last theme’s tokens off for a theme with none, and keeps its scheme', async () => {
+    await applyNamedTheme(source(), THEMES[0]!)
+    const result = await applyNamedTheme(source({ load: async () => ({ tokens: {} }) }), { id: 'bare', name: 'Bare' })
+    expect(result).toEqual({ ok: true, id: 'bare', scheme: 'light', dropped: [] })
+    expect(token('--desk-ground')).toBe('')
+  })
+
+  it('shows a picture only when it is an image by reference or a plain value', () => {
+    for (const picture of ['red; background: url(https://elsewhere.example/x)', 'image-set("x.png" 1x)', 'url(https://elsewhere.example/x)']) {
+      showWallpaper(picture)
+      expect(token('--desk-wallpaper')).toBe('')
+    }
+    showWallpaper('/a")b.png')
+    expect(token('--desk-wallpaper')).toBe('url("/a\\")b.png")')
   })
 })
 

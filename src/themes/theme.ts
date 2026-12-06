@@ -28,7 +28,7 @@ export interface ThemeSource {
   load(id: string): Promise<{ readonly tokens: Readonly<Record<`--desk-${string}`, string>> }>
   /** Told after a theme is on, for an app that keeps or reports it somewhere of its own. */
   applied?(id: string): void
-  /** The theme worn until the person chooses one. Without it, the app's stylesheet stands. */
+  /** The theme worn until the person chooses one, or once theirs is no longer listed. Without it, the app's stylesheet stands. */
   readonly default?: string
 }
 
@@ -119,7 +119,9 @@ export function groundScheme(tokens: Readonly<Record<string, string>>): 'light' 
 export function cachedTheme(): CachedTheme | null {
   try {
     const kept = JSON.parse(getPreference(THEME_KEY) ?? 'null') as CachedTheme | null
-    return kept && typeof kept.id === 'string' && typeof kept.tokens === 'object' && kept.tokens !== null ? kept : null
+    // The scheme goes on the root as it is, so only light or dark: a copy from elsewhere may hold anything.
+    const scheme = kept?.scheme === 'light' || kept?.scheme === 'dark'
+    return kept && scheme && typeof kept.id === 'string' && typeof kept.tokens === 'object' && kept.tokens !== null ? kept : null
   } catch {
     return null
   }
@@ -136,11 +138,12 @@ const worn = new WeakMap<HTMLElement, readonly string[]>()
 export function wearTheme(theme: CachedTheme, root: HTMLElement = document.documentElement): void {
   watchThemeChanges(root.ownerDocument)
   const style = root.style
+  // Checked again, and no more than a theme may carry: the theme may be a cache from another tab or the app's own store.
+  const { tokens } = checkThemeTokens(theme.tokens)
   const before = worn.get(root) ?? Object.keys(cachedTheme()?.tokens ?? {})
-  for (const name of before) if (!(name in theme.tokens) && isThemeToken(name)) style.removeProperty(name)
-  // Checked again: the theme may be a cache that came from another tab or the app's own store.
-  for (const [name, value] of Object.entries(theme.tokens)) if (isThemeToken(name) && typeof value === 'string' && isPlainValue(value)) style.setProperty(name, value)
-  worn.set(root, Object.keys(theme.tokens))
+  for (const name of before) if (!(name in tokens) && isThemeToken(name)) style.removeProperty(name)
+  for (const [name, value] of Object.entries(tokens)) style.setProperty(name, value)
+  worn.set(root, Object.keys(tokens))
   root.dataset.theme = theme.scheme
   style.colorScheme = theme.scheme
   // Checked again, like the tokens: a cache can arrive from another tab or the app's own store.

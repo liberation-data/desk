@@ -65,8 +65,8 @@ export const hasRows = (rows: AppearanceRows): boolean => Boolean(rows.scheme ||
 /** Whether Appearance offers the text size: with any other row, unless the app says not. */
 export const showsTextSize = (rows: AppearanceRows): boolean => rows.textSize ?? hasRows(rows)
 
-/* A choice kept in the preference store, read by every part that shows it, here and in another tab. */
-function storedChoice<T extends string>(key: string, values: readonly T[]) {
+/** A choice kept in the preference store, read by every part that shows it, here and in another tab. */
+export function storedChoice<T extends string>(key: string, values: readonly T[]) {
   const now = (): T | null => values.find(v => v === getPreference(key)) ?? null
   const write = (value: T | null) => setPreference(key, value)
   const notify = () => preferenceChanged(key)

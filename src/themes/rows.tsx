@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { getPreference, setPreference, subscribePreferences } from '../core/preferences.js'
+import { setPreference, subscribePreferences } from '../core/preferences.js'
 import { isPlainValue } from '../core/theme.js'
+import { storedChoice } from '../react/appearance.js'
 import { Button, ChoiceGroup, RadioGroup, SegmentedControl } from '../react/controls.js'
 import { THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY } from './keys.js'
 import { rotationIndex, untilNextRotation } from './rotation.js'
@@ -19,7 +20,10 @@ export type WallpaperChoice = 'theme' | 'own' | 'none'
 
 /** The person's own picture: where it is kept is the app's business, so choosing and forgetting it are too. */
 export interface ThemeWallpaper {
-  /** The person's picture, a URL or path; none until they choose one. A new one is shown as it arrives. */
+  /**
+   * The person's picture, a URL or path; none until they choose one. One that arrives after `choose`, or
+   * replaces another, is shown; one that arrives unasked (the app's copy loading late) leaves the choice.
+   */
   readonly own?: string | undefined
   /** Asks the person for a picture (a file chooser, say); the app keeps it and passes it back as `own`. */
   readonly choose: () => void
@@ -43,12 +47,10 @@ export interface NamedThemes {
   setWallpaper(choice: WallpaperChoice): void
 }
 
-const ROTATIONS: readonly ThemeRotation[] = ['hourly', 'daily', 'weekly']
-const rotationNow = (): ThemeRotation => ROTATIONS.find(r => r === getPreference(THEME_ROTATION_KEY)) ?? 'off'
-const wallpaperNow = (): WallpaperChoice => {
-  const kept = getPreference(THEME_WALLPAPER_KEY)
-  return kept === 'own' || kept === 'none' ? kept : 'theme'
-}
+const rotationChoice = storedChoice<ThemeRotation>(THEME_ROTATION_KEY, ['hourly', 'daily', 'weekly'])
+const wallpaperChoice = storedChoice<WallpaperChoice>(THEME_WALLPAPER_KEY, ['own', 'none'])
+const rotationNow = (): ThemeRotation => rotationChoice.now() ?? 'off'
+const wallpaperNow = (): WallpaperChoice => wallpaperChoice.now() ?? 'theme'
 const currentNow = () => cachedTheme()?.id ?? null
 
 /* The picture to show with a theme, for a choice: the person's falls back to the one kept, for a keeper given none. */
@@ -57,6 +59,12 @@ function pictureFor(theme: NamedTheme | undefined, choice: WallpaperChoice, own:
   if (choice === 'own') return own ?? cachedTheme()?.wallpaper ?? null
   return theme?.wallpaper ?? null
 }
+
+/*
+ * Whether the person asked for a picture of their own (the rows' Choose Picture…), so the next one to arrive
+ * is shown. A picture that arrives unasked is the app's copy loading late, and the choice made stands.
+ */
+let pictureAsked = false
 
 /* Sources whose kept theme has been loaded afresh this page, so an app's changed palette reaches the cache once. */
 const refreshed = new WeakSet<ThemeSource>()
@@ -109,7 +117,8 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     if (!themes?.length) return
     const at = rotationIndex(rotation, themes.length)
     const kept = currentNow()
-    const theme = at !== null ? themes[at] : themes.find(t => t.id === (kept ?? source.default))
+    // A kept theme the source no longer lists gives way to the default, as if none were kept.
+    const theme = at !== null ? themes[at] : (themes.find(t => t.id === kept) ?? themes.find(t => t.id === source.default))
     if (theme && (theme.id !== kept || !refreshed.has(source))) {
       refreshed.add(source)
       put(theme)
@@ -121,12 +130,14 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     // Not on `put`: it changes with `own`, which is no reason to put a theme on again.
   }, [themes, rotation, tick, source])
 
-  // A new picture of the person's own is what they chose it for: show it.
+  // A picture the person asked for, or one replacing theirs, is what they chose it for: show it.
   const shownOwn = useRef(own)
   useEffect(() => {
     if (own === shownOwn.current) return
+    const chosen = pictureAsked || shownOwn.current !== undefined || wallpaperNow() === 'own'
     shownOwn.current = own
-    if (own) {
+    if (own && chosen) {
+      pictureAsked = false
       setPreference(THEME_WALLPAPER_KEY, 'own')
       showWallpaper(own)
     } else if (wallpaperNow() === 'own') {
@@ -175,6 +186,7 @@ const ROTATION_OPTIONS = [
   { value: 'weekly', label: 'Weekly' },
 ] as const satisfies readonly { value: ThemeRotation; label: string }[]
 
+/** What `NamedThemeRows` draws from: the app's themes, and which of the optional rows it wants. */
 export interface NamedThemeRowsProps {
   readonly source: ThemeSource
   /** The row that changes the theme by itself through the list. Shown unless `false`. */
@@ -225,16 +237,17 @@ export function NamedThemeRows({ source, rotation = true, wallpaper }: NamedThem
           <RadioGroup<WallpaperChoice>
             label="Wallpaper"
             value={named.wallpaper}
-            onChange={choice => (choice === 'own' && !wallpaper?.own ? wallpaper?.choose() : named.setWallpaper(choice))}
+            onChange={named.setWallpaper}
             options={[
               { value: 'theme', label: 'The theme’s own', ...(current?.wallpaper ? {} : { disabled: true, description: noPicture }) },
-              ...(wallpaper ? [{ value: 'own' as const, label: 'Your own picture', ...(wallpaper.own ? {} : { description: 'Choose one to use it.' }) }] : []),
+              // Unavailable until there is one, so arrowing through the choices never opens a file chooser.
+              ...(wallpaper ? [{ value: 'own' as const, label: 'Your own picture', ...(wallpaper.own ? {} : { disabled: true, description: 'Choose one to use it.' }) }] : []),
               { value: 'none', label: 'None' },
             ]}
           />
           {wallpaper && (
             <div style={{ display: 'flex', gap: 'var(--desk-space-2)' }}>
-              <Button size="small" onClick={wallpaper.choose}>Choose Picture…</Button>
+              <Button size="small" onClick={() => ((pictureAsked = true), wallpaper.choose())}>Choose Picture…</Button>
               {wallpaper.own && <Button size="small" onClick={wallpaper.clear}>Remove Picture</Button>}
             </div>
           )}

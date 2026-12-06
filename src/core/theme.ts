@@ -59,8 +59,9 @@ export const PLAIN_FUNCTIONS = [
 ]
 const FUNCTIONS = new Set(PLAIN_FUNCTIONS)
 
-/** The longest plain value, and the characters one may hold. */
+/** The longest plain value: a palette's colour or gradient, with room to spare, and no more to check. */
 export const MAX_PLAIN_VALUE = 300
+/** The characters a plain value may hold: no backslash to escape with, and nothing that ends a declaration (`;`, `}`). */
 export const PLAIN_CHARACTERS = /^[\w\s#.,%/'"+*()-]*$/
 
 /**
