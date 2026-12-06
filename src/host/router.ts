@@ -473,16 +473,13 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const settle = (appId: string) => {
     const r = replays.get(appId)
     if (!r) return
-    r.cancel?.()
-    delete r.cancel
+    const stop = () => (r.cancel?.(), delete r.cancel)
+    stop()
     const now = clock.now()
-    let next = Infinity
-    for (const [entry, at] of r.at) {
-      const ends = at + replayWindow
-      if (ends > now) {
-        if (r.owed.has(entry)) next = Math.min(next, ends)
-        continue
-      }
+    for (let [entry, at] of r.at) {
+      // A clock gone back counts as no time passing: the window runs from now.
+      if (at > now) r.at.set(entry, (at = now))
+      if (at + replayWindow > now) continue
       r.at.delete(entry)
       if (!r.owed.delete(entry) || !listens(appId, entry.from, entry.topic)) continue
       r.at.set(entry, now)
@@ -492,7 +489,11 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         report(error)
       }
     }
-    if (next < Infinity) r.cancel = clock.later(() => settle(appId), next - now)
+    // Taken after the deliveries, as one may subscribe again and so be owed more, settling meanwhile: its timer goes.
+    let next = Infinity
+    for (const entry of r.owed) next = Math.min(next, (r.at.get(entry) ?? now) + replayWindow)
+    stop()
+    if (next < Infinity) r.cancel = clock.later(() => settle(appId), Math.max(0, next - now))
     else if (r.at.size === 0) replays.delete(appId)
   }
 

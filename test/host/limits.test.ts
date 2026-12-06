@@ -670,6 +670,40 @@ describe('subscribing, and its replay', () => {
     expect(heard).toEqual([0, 1, 2, 3, 0, 1])
   })
 
+  it('keeps one timer for an app that subscribes again as what it is owed reaches it', () => {
+    let again = false
+    const heard: unknown[] = []
+    const ask = (kind: 'subscribe' | 'unsubscribe', topic = '*') => router.receive('ear', { desk: DESK_PROTOCOL, kind, publisher: 'main', topic })
+    const { router, clock, say } = setUp({}, {
+      deliver: (to, message) => {
+        if (message.kind !== 'broadcast' || to !== 'ear') return
+        heard.push(message.payload)
+        if (again && message.payload === 0) ask('subscribe', 'note.0')
+      },
+    })
+    say('note.0', 0)
+    say('note.1', 1)
+    ask('subscribe'), ask('unsubscribe'), ask('subscribe')
+    again = true
+    clock.advance(1000)
+    expect(heard).toEqual([0, 1, 0, 1])
+    expect(clock.waiting()).toBe(1)
+    again = false
+    clock.advance(1000)
+    expect(heard).toEqual([0, 1, 0, 1, 0])
+    expect(clock.waiting()).toBe(0)
+  })
+
+  it('counts a clock gone back as no time passing: what is owed still goes a window later', () => {
+    const { clock, ask, toEar } = keeping(1)
+    ask('subscribe'), ask('unsubscribe')
+    clock.back(60_000)
+    ask('subscribe')
+    expect(toEar()).toHaveLength(1)
+    clock.advance(1000)
+    expect(toEar()).toHaveLength(2)
+  })
+
   it('takes the window from the host: 0 replays on every subscribe', () => {
     const none = keeping(3, { replayWindow: 0 })
     for (let n = 0; n < 10; n++) none.ask('subscribe'), none.ask('unsubscribe')

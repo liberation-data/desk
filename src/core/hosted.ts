@@ -399,7 +399,8 @@ export interface HostClient {
   publish(topic: string, payload: unknown): void
   /**
    * Hears `publisher`'s broadcasts on `topic` (`ride.*` takes a branch), if the host granted it. The
-   * host replays the last one straight away, so an app that starts late still hears the current theme.
+   * host replays the last one straight away (one it replayed to this app within the last second, as that second
+   * ends), so an app that starts late still hears the current theme.
    * A topic or publisher longer than MAX_TOPIC, which the host would refuse, is not asked for: it hears nothing.
    */
   subscribe<T = unknown>(publisher: Publisher, topic: string, handler: (broadcast: Broadcast<T>) => void): () => void
