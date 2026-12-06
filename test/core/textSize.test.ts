@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   addCommandHandler,
   applyTheme,
@@ -167,6 +167,25 @@ describe('the keys before a desk', () => {
     stop()
     expect(press('=').defaultPrevented).toBe(false)
     expect(textScale()).toBe(1)
+  })
+
+  it('take ⌘ alone on a Mac and Ctrl alone elsewhere: the other modifier, or both, leave the browser its own', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get')
+    const stop = watchTextSizeKeys()
+    const press = (modifiers: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { key: '=', cancelable: true, ...modifiers })
+      dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    platform.mockReturnValue('MacIntel')
+    expect([press({ ctrlKey: true }), press({ metaKey: true, ctrlKey: true })]).toEqual([false, false])
+    expect(press({ metaKey: true })).toBe(true)
+    setTextScale(1)
+    platform.mockReturnValue('Linux x86_64')
+    expect([press({ metaKey: true }), press({ metaKey: true, ctrlKey: true })]).toEqual([false, false])
+    expect(textScale()).toBe(1)
+    stop()
+    platform.mockRestore()
   })
 
   it('step once with two watching: one of its own before the desk, and the desk’s', () => {

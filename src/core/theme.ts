@@ -123,8 +123,9 @@ export const appliedTokens = (root: HTMLElement = document.documentElement): rea
 
 /**
  * Wears a whole theme: the basics, every token on the root, its fonts, and its wallpaper as
- * `--desk-wallpaper`. Tokens a previous theme set and this one does not are removed, so switching
- * back and forth leaves nothing behind. The default way a hosted app takes the theme it is sent.
+ * `--desk-wallpaper` (with none, a `--desk-wallpaper` token stands, as `appliedTheme` sends a colour or
+ * gradient). Tokens a previous theme set and this one does not are removed, so switching back and forth
+ * leaves nothing behind. The default way a hosted app takes the theme it is sent.
  * New colours under the same scheme and look still fire `desk-themechange`, for a canvas to repaint.
  * A font or wallpaper named as one of the host's own assets (`asset:<name>`) is asked of the connected
  * host and worn when it comes, unless another theme was worn meanwhile; with no host, it is left off. One
@@ -143,7 +144,7 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   // them too: asked for again, they would blink off until they came.
   const kept = picture !== null && before?.assets.wallpaper === theme.wallpaper ? before?.picture : undefined
   if (before?.picture && kept === undefined) URL.revokeObjectURL(before.picture)
-  if (kept === undefined) {
+  if (kept === undefined && (theme.wallpaper !== undefined || !Object.hasOwn(theme.tokens, '--desk-wallpaper'))) {
     if (theme.wallpaper === undefined || picture !== null) root.style.removeProperty('--desk-wallpaper')
     else root.style.setProperty('--desk-wallpaper', wallpaperValue(theme.wallpaper))
   }
