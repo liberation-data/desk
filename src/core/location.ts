@@ -151,7 +151,7 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
   // The desk's own windows are known as well as the app's, asked at each read, so a declaration made later counts.
   const given = options.isKnown
   const reading: LocationOptions = given ? { ...options, isKnown: id => (deskWindows.get(desk)?.(id) ?? false) || given(id) } : options
-  const fromUrl = () => desk.restore(parse(read(), stage(), reading))
+  const fromUrl = () => desk.restore(parse(read(), stage(), reading), { place: true })
 
   const toUrl = (state: DeskState, previous: DeskState) => {
     const params = read()

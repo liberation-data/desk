@@ -115,6 +115,16 @@ describe('stepFrom', () => {
     const open = [{ x: 780, y: 480, width: 400, height: 300 }]
     expect(stepFrom(open[0]!, open, STAGE, { x: 30, y: 30 }, 16)).toEqual({ x: 16, y: 16, width: 400, height: 300 })
   })
+
+  it('stays whole on the desk, on whole pixels, however many are open', () => {
+    const size = { width: 400, height: 300 }
+    const open = [{ x: 16.4, y: 16.4, ...size }]
+    for (let i = 0; i < 40; i++) open.push(stepFrom(open[0]!, open, STAGE, { x: 30, y: 30 }, 16))
+    for (const f of open.slice(1)) {
+      expect([f.x, f.y].every(Number.isInteger)).toBe(true)
+      expect(f.x >= 16 && f.y >= 16 && f.x + f.width <= STAGE.width && f.y + f.height <= STAGE.height).toBe(true)
+    }
+  })
 })
 
 describe('localLayoutStore', () => {
