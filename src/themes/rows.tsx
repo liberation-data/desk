@@ -2,11 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { setPreference, subscribePreferences } from '../core/preferences.js'
 import { isPlainValue } from '../core/theme.js'
 import { storedChoice } from '../react/appearance.js'
+import { useWearsHostTheme } from '../react/context.js'
 import { Button, ChoiceGroup, RadioGroup, SegmentedControl } from '../react/controls.js'
 import { THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY } from './keys.js'
 import { rotationIndex, untilNextRotation } from './rotation.js'
 import type { ThemeRotation } from './rotation.js'
-import { applyNamedTheme, cachedTheme, showWallpaper, wearCachedTheme } from './theme.js'
+import { applyNamedTheme, cachedTheme, showWallpaper, takeOffNamedTheme, wearCachedTheme } from './theme.js'
 import type { NamedTheme, ThemeSource } from './theme.js'
 
 /*
@@ -75,6 +76,9 @@ const refreshed = new WeakSet<ThemeSource>()
  * `default` when nothing was chosen. The rows use it; mount it at the app's root as well, so rotation goes
  * on while Settings is closed. `own` is the person's picture, as `ThemeWallpaper.own`. Give the same `source`
  * each render (a module constant, or memoised): a new one is a new list, loaded again.
+ *
+ * In a desk that wears its host's theme (as `DeskProvider` decides), it puts nothing on and takes the named
+ * theme off, leaving the host's tokens: one desktop in a palette of its own would break the host's look.
  */
 export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   const [themes, setThemes] = useState<readonly NamedTheme[] | null>(null)
@@ -84,11 +88,17 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   const rotation = useSyncExternalStore<ThemeRotation>(subscribePreferences, rotationNow, () => 'off')
   const wallpaper = useSyncExternalStore<WallpaperChoice>(subscribePreferences, wallpaperNow, () => 'theme')
   const wanted = useRef<string | null>(null)
+  const hosted = useWearsHostTheme()
 
   useLayoutEffect(() => {
+    if (hosted) {
+      // A slower load put on before the host's theme came says nothing either.
+      wanted.current = null
+      return takeOffNamedTheme()
+    }
     wearCachedTheme()
     return subscribePreferences(key => void ((key === null || key === THEME_KEY) && wearCachedTheme()))
-  }, [])
+  }, [hosted])
 
   useEffect(() => {
     let live = true
@@ -101,6 +111,7 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
 
   const put = useCallback(
     (theme: NamedTheme) => {
+      if (hosted) return
       wanted.current = theme.id
       void applyNamedTheme(source, theme, pictureFor(theme, wallpaperNow(), own)).then(result => {
         // A slower, earlier choice says nothing once another was made.
@@ -109,12 +120,12 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
         setFailure(result.ok ? null : `Couldn’t change to ${theme.name}: ${result.reason}. ${stays ? `${stays} stays on.` : 'Nothing changed.'}`)
       })
     },
-    [source, own, themes],
+    [source, own, themes, hosted],
   )
 
   // What should be on: the clock's, else the kept one loaded afresh once, else the source's default.
   useEffect(() => {
-    if (!themes?.length) return
+    if (hosted || !themes?.length) return
     const at = rotationIndex(rotation, themes.length)
     const kept = currentNow()
     // A kept theme the source no longer lists gives way to the default, as if none were kept.
@@ -128,12 +139,12 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     const timer = setTimeout(() => setTick(n => n + 1), wait)
     return () => clearTimeout(timer)
     // Not on `put`: it changes with `own`, which is no reason to put a theme on again.
-  }, [themes, rotation, tick, source])
+  }, [themes, rotation, tick, source, hosted])
 
   // A picture the person asked for, or one replacing theirs, is what they chose it for: show it.
   const shownOwn = useRef(own)
   useEffect(() => {
-    if (own === shownOwn.current) return
+    if (hosted || own === shownOwn.current) return
     const chosen = pictureAsked || shownOwn.current !== undefined || wallpaperNow() === 'own'
     shownOwn.current = own
     if (own && chosen) {
@@ -144,7 +155,7 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
       setPreference(THEME_WALLPAPER_KEY, null)
       showWallpaper(pictureFor(themes?.find(t => t.id === currentNow()), 'theme', undefined))
     }
-  }, [own, themes])
+  }, [own, themes, hosted])
 
   return {
     themes,
@@ -163,7 +174,7 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     },
     setWallpaper(choice) {
       setPreference(THEME_WALLPAPER_KEY, choice === 'theme' ? null : choice)
-      showWallpaper(pictureFor(themes?.find(t => t.id === currentNow()), choice, own))
+      if (!hosted) showWallpaper(pictureFor(themes?.find(t => t.id === currentNow()), choice, own))
     },
   }
 }

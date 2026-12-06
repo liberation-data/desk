@@ -97,6 +97,12 @@ export function applyThemeBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { rea
 const applied = new WeakMap<HTMLElement, { tokens: readonly string[]; fonts: FontFace[] }>()
 
 /**
+ * The token names `applyTheme` last set on the root, or null when it has set none there: for a named theme,
+ * which must leave a host's tokens as they are when it takes its own off.
+ */
+export const appliedTokens = (root: HTMLElement = document.documentElement): readonly string[] | null => applied.get(root)?.tokens ?? null
+
+/**
  * Wears a whole theme: the basics, every token on the root, its fonts, and its wallpaper as
  * `--desk-wallpaper`. Tokens a previous theme set and this one does not are removed, so switching
  * back and forth leaves nothing behind. The default way a hosted app takes the theme it is sent.

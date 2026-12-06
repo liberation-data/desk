@@ -10,13 +10,19 @@ import { THEME_KEY, THEME_RESERVED, WALLPAPER_URL } from './keys.js'
  * may have come from the app's own store, written on another device or by a server, and this script puts
  * it on before any of Desk's code could look at it. The rules travel as constants, not as code, so the
  * script and `isPlainValue` cannot drift apart.
+ *
+ * It does nothing in a page with the frame bridge (`window.desk`): an `AppFrame`'s page wears its frame's
+ * theme. `withAppBridge` puts the bridge first in the `<head>`, and it sets `window.desk` as it runs, so
+ * it is there before this script. A hosted desk app (`globalThis.deskHost`) can't be told from the primary
+ * this early, so it wears its own named theme until its host's arrives, as `colorSchemeScript` does with
+ * the scheme; `useNamedThemes` then takes it off.
  */
 export function themeScript(): string {
   const plain =
     `p=function(v){if(typeof v!="string"||v.length>${MAX_PLAIN_VALUE}||!${PLAIN_CHARACTERS}.test(v))return!1;` +
     String.raw`var m,x=/([\w-]*)\s*\(/g;while(m=x.exec(v))if(F.indexOf(m[1].toLowerCase())<0)return!1;return!0}`
   return (
-    `try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(THEME_KEY)})),r=document.documentElement,s=r.style,` +
+    `if(!window.desk)try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(THEME_KEY)})),r=document.documentElement,s=r.style,` +
     `F=${JSON.stringify(PLAIN_FUNCTIONS)},R=${JSON.stringify(THEME_RESERVED)},n=0,k,w,${plain};` +
     // Only a theme `cachedTheme` reads as one: the app's code takes off what it wears, and nothing else.
     `if(c&&typeof c.id=="string"&&(c.scheme=="light"||c.scheme=="dark")&&c.tokens&&typeof c.tokens=="object"){` +

@@ -1,5 +1,5 @@
 import { getPreference, setPreference } from '../core/preferences.js'
-import { isImageRef, isPlainValue, MAX_THEME_TOKENS, wallpaperValue } from '../core/theme.js'
+import { appliedTokens, isImageRef, isPlainValue, MAX_THEME_TOKENS, wallpaperValue } from '../core/theme.js'
 import { drawnTheme, themeChanged, watchThemeChanges } from '../core/themeChange.js'
 import { THEME_KEY, THEME_RESERVED, WALLPAPER_URL } from './keys.js'
 
@@ -191,6 +191,32 @@ export function wearCachedTheme(root: HTMLElement = document.documentElement): b
 
 /* The one theme being put on: a later choice wins over a slower earlier one. */
 let latest: { readonly id: string; readonly ticket: object; readonly done: Promise<ThemeResult> } | undefined
+
+/* The names an `AppFrame`'s bridge (`window.desk`) set from its frame's theme: it sets them itself, not through `applyTheme`. */
+const bridgeTokens = (): string[] => {
+  const tokens = (globalThis as { desk?: { theme?: { tokens?: unknown } | null } }).desk?.theme?.tokens
+  return typeof tokens === 'object' && tokens !== null ? Object.keys(tokens) : []
+}
+
+/**
+ * Takes the named theme off for a desk that wears its host's theme: the tokens this page or its head
+ * script put on, except those the host's theme sets, which keep the host's values. Right whichever comes
+ * first: a host's theme put on later sets its own names anyway. Before a host's theme has come through
+ * `applyTheme`, the wallpaper goes too; after, it is the host's (`applyTheme` sets or removes it). A theme
+ * loading now is dropped, and the kept one is worn again by `wearCachedTheme` if the desk stops being hosted.
+ */
+export function takeOffNamedTheme(root: HTMLElement = document.documentElement): void {
+  const was = root.style.cssText
+  const host = appliedTokens(root)
+  const hosts = new Set([...(host ?? []), ...bridgeTokens()])
+  const named = worn.get(root) ?? Object.keys(cachedTheme()?.tokens ?? {})
+  for (const name of named) if (isThemeToken(name) && !hosts.has(name)) root.style.removeProperty(name)
+  if (host === null) root.style.removeProperty('--desk-wallpaper')
+  worn.delete(root)
+  latest = undefined
+  lastKept = undefined
+  if (root.style.cssText !== was) themeChanged(root.ownerDocument)
+}
 
 /**
  * Loads a theme from the source, checks it, puts it on and keeps it for the next first paint, then tells

@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setPreferenceStore } from '../../src/core/index.js'
-import type { PreferenceStore } from '../../src/core/index.js'
-import { AppearanceSettings } from '../../src/react/index.js'
+import { useState } from 'react'
+import { applyTheme, connectHost, setPreferenceStore } from '../../src/core/index.js'
+import type { DeskTheme, PreferenceStore } from '../../src/core/index.js'
+import { createMemoryHost } from '../../src/host/index.js'
+import { AppearanceSettings, DeskProvider } from '../../src/react/index.js'
 import {
   applyNamedTheme,
   checkThemeTokens,
   groundScheme,
   NamedThemeRows,
   rotationIndex,
+  useNamedThemes,
   THEME_KEY,
   THEME_ROTATION_KEY,
   THEME_WALLPAPER_KEY,
@@ -30,6 +33,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  delete root.dataset.look
 })
 
 const THEMES: NamedTheme[] = [
@@ -460,5 +464,124 @@ describe('the look row', () => {
     expect(description('Automatic')).toBe('GNOME on this device.')
     expect(description('Mac')).toBe('Coloured window buttons on the left.')
     expect(description('Windows')).toBe('Square buttons on the right, the title at the start.')
+  })
+})
+
+describe('a desk that wears its host’s theme', () => {
+  // Kept by this app on its own, and put on by the head script: `--desk-rule` is the named theme’s alone.
+  const keepPaper = () => {
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'paper', scheme: 'light', tokens: TOKENS.paper, wallpaper: 'url("/paper.jpg")' }))
+    new Function(themeScript())()
+    expect(token('--desk-rule')).toBe('#d9cfbf')
+  }
+  const hostTheme: DeskTheme = { mode: 'dark', look: 'windows', tokens: { '--desk-ground': '#101010', '--desk-accent': '#ff8800' }, wallpaper: '#203040' }
+  const expectHostOnly = () => {
+    expect(token('--desk-rule')).toBe('')
+    expect(token('--desk-ground')).toBe('#101010')
+    expect(token('--desk-accent')).toBe('#ff8800')
+    expect(token('--desk-wallpaper')).toBe('#203040')
+    expect(root.dataset.theme).toBe('dark')
+  }
+  function Keeper({ from }: { readonly from: ThemeSource }) {
+    useNamedThemes(from)
+    return null
+  }
+  // The keeper mounted at once, or only when asked, so the host’s theme can come before it.
+  function Later({ from, now }: { readonly from: ThemeSource; readonly now: boolean }) {
+    const [on, setOn] = useState(now)
+    return on ? <Keeper from={from} /> : <button onClick={() => setOn(true)}>keep</button>
+  }
+
+  // Before any `applyTheme`, which remembers the root it last wore a theme on for the rest of the file.
+  it('takes off a theme worn before a frame’s theme came, keeps the frame’s tokens, and none of a theme still loading', async () => {
+    let finish = () => {}
+    const from = source({ load: id => new Promise(resolve => (finish = () => resolve({ tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }))) })
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'paper', scheme: 'light', tokens: TOKENS.paper, wallpaper: '#eeeeee' }))
+    // The frame bridge, as `APP_BRIDGE_SCRIPT` makes it: it sets the frame's tokens itself, then says so.
+    const themed: ((theme: unknown) => void)[] = []
+    const bridge = { theme: null as unknown, onTheme: (handler: (theme: unknown) => void) => void themed.push(handler) }
+    vi.stubGlobal('desk', bridge)
+    render(
+      <DeskProvider host={null}>
+        <Keeper from={from} />
+      </DeskProvider>,
+    )
+    await settle()
+    expect(token('--desk-rule')).toBe('#d9cfbf')
+    act(() => {
+      bridge.theme = { mode: 'dark', tokens: { '--desk-accent': '#ff8800' } }
+      root.style.setProperty('--desk-accent', '#ff8800')
+      themed.forEach(handler => handler(bridge.theme))
+    })
+    await settle()
+    finish()
+    await settle()
+    expect(token('--desk-rule')).toBe('')
+    expect(token('--desk-ground')).toBe('')
+    expect(token('--desk-wallpaper')).toBe('')
+    expect(token('--desk-accent')).toBe('#ff8800')
+    expect(from.applied).not.toHaveBeenCalled()
+  })
+
+  // Before any `applyTheme`, which remembers the root it last wore a theme on for the rest of the file.
+  it('wears only the host’s theme when the keeper looks first, declared with themeFromHost', async () => {
+    keepPaper()
+    const from = source()
+    render(
+      <DeskProvider app={{ name: 'Garage', themeFromHost: true }}>
+        <Later from={from} now />
+      </DeskProvider>,
+    )
+    await settle()
+    expect(token('--desk-rule')).toBe('')
+    expect(token('--desk-wallpaper')).toBe('')
+    act(() => applyTheme(hostTheme))
+    await settle()
+    expectHostOnly()
+    expect(from.applied).not.toHaveBeenCalled()
+  })
+
+  it('wears only the host’s theme when the theme comes through the host bridge first', async () => {
+    keepPaper()
+    const host = createMemoryHost()
+    const primary = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:2', primary: true, publishes: ['theme'] }))
+    const from = source()
+    render(
+      <DeskProvider host={host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
+        <Later from={from} now={false} />
+      </DeskProvider>,
+    )
+    act(() => primary.publish('theme', hostTheme))
+    await settle()
+    expect(token('--desk-accent')).toBe('#ff8800')
+    fireEvent.click(screen.getByRole('button', { name: 'keep' }))
+    await settle()
+    expectHostOnly()
+    expect(from.applied).not.toHaveBeenCalled()
+  })
+
+  it('runs no rotation, and puts no default on', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date(2026, 11, 7, 23, 30) })
+    localStorage.setItem(THEME_ROTATION_KEY, 'hourly')
+    const from = source()
+    render(
+      <DeskProvider app={{ name: 'Garage', themeFromHost: true }}>
+        <Keeper from={from} />
+      </DeskProvider>,
+    )
+    await settle()
+    await act(async () => void vi.advanceTimersByTime(2 * 3_600_000))
+    await settle()
+    expect(from.applied).not.toHaveBeenCalled()
+    expect(token('--desk-ground')).toBe('')
+    expect(localStorage.getItem(THEME_KEY)).toBeNull()
+  })
+
+  it('in the head script, does nothing in a page with the frame bridge', () => {
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'paper', scheme: 'light', tokens: TOKENS.paper, wallpaper: 'url("/paper.jpg")' }))
+    vi.stubGlobal('desk', { theme: null })
+    new Function(themeScript())()
+    expect(root.getAttribute('style')).toBeNull()
+    expect(root.dataset.theme).toBeUndefined()
   })
 })

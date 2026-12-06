@@ -1501,6 +1501,12 @@ The script checks the kept tokens again by the same rules, since an app's own st
 from another device. The stage draws `--desk-wallpaper` in place of `--desk-ground`, covering it and
 centred; with no wallpaper it is the ground alone.
 
+**Hosted.** A desk that wears its host's theme wears no named theme: `useNamedThemes` puts nothing on, runs
+no rotation, and takes off the named theme's tokens, leaving those the host's theme sets with the host's
+values. `themeScript()` does nothing in an `AppFrame`'s page, which has the frame's bridge (`window.desk`)
+before its own head scripts run. A hosted desk app can't be told from the primary that early, so it wears
+its own kept theme until the host's arrives, as `colorSchemeScript()` does with the scheme.
+
 ## Commands and the responder chain
 
 Some commands name no target — Copy, Close, Find. They go to whoever is responsible, the way AppKit's
