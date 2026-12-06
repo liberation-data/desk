@@ -213,11 +213,13 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     const bucket = assetBuckets.get(app.id) ?? { tokens: ASSET_RATE.burst, at: clock.now(), rate: ASSET_RATE }
     assetBuckets.set(app.id, bucket)
     refill(bucket)
-    if (bucket.tokens < 1) return 'rate limited'
+    if (bucket.tokens < 1) return count(app.id), 'rate limited'
     bucket.tokens -= 1
+    const hello = greeted.get(app.id)
     const answer = (found: HostAsset | null) => {
-      // Gone, or registered afresh on another origin, while it was read: the answer is not for whoever is there now.
-      if (apps.get(app.id)?.origin !== app.origin) return
+      // Gone, registered afresh on another origin, or connected afresh, while it was read: the answer is not for
+      // whoever is there now.
+      if (apps.get(app.id)?.origin !== app.origin || greeted.get(app.id) !== hello) return
       const fits = found !== null && isHostAsset(found) && ASSET_TYPES.test(found.type) && found.bytes.byteLength <= maxAsset
       options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'asset', id, asset: fits ? { type: found.type, bytes: found.bytes } : null })
     }
@@ -355,8 +357,12 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     }
   }
 
-  /** Apps that have said hello, told their role again when it changes. */
-  const greeted = new Set<string>()
+  /**
+   * Apps that have said hello, told their role again when it changes, each with which hello it was: a page
+   * connecting afresh numbers its asset requests from 1 again, so an answer read for the page before is dropped.
+   */
+  const greeted = new Map<string, number>()
+  let hellos = 0
   const tellRole = (app: HostedApp) => options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary) })
   /** The app whose swipe or pinch is under way, and where it had got to, to cancel it should the app leave the front or go. */
   let open: { appId: string; last: AppGesture } | null = null
@@ -502,7 +508,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           subscriptions.get(appId)?.delete(`${message.publisher}\u0000${message.topic}`)
           return null
         case 'hello':
-          greeted.add(appId)
+          greeted.set(appId, ++hellos)
           // A page connecting afresh (reloaded) has no gesture under way, whatever its last one left open.
           dropGesture(appId)
           tellRole(app)

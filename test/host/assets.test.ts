@@ -87,6 +87,7 @@ describe('asking the host for an asset', () => {
     const bridge = host.connect({ id: 'app', origin: ORIGIN })
     for (let i = 0; i <= ASSET_RATE.burst; i++) bridge.send({ desk: DESK_PROTOCOL, kind: 'asset', id: i, name: 'fonts/inter.woff2' })
     expect(host.log.at(-1)?.refusal).toBe('rate limited')
+    expect(host.router.limited('app')).toBe(1)
     now += 1000 / ASSET_RATE.perSecond
     bridge.send({ desk: DESK_PROTOCOL, kind: 'asset', id: 99, name: 'fonts/inter.woff2' })
     expect(host.log.at(-1)?.refusal).toBeNull()
@@ -102,9 +103,29 @@ describe('asking the host for an asset', () => {
     router.register({ id: 'app', origin: ORIGIN })
     router.receive('app', { desk: DESK_PROTOCOL, kind: 'asset', id: 1, name: 'fonts/inter.woff2' })
     router.unregister('app')
+    // Read a turn later: until then there is nothing to finish.
+    await settle()
     finish(STORE['fonts/inter.woff2']!)
     await settle()
     expect(delivered).toEqual([])
+  })
+
+  it('drops an answer read before the page connected afresh, whose ids start again', async () => {
+    let finish: (asset: HostAsset) => void = () => {}
+    const delivered: HostToApp[] = []
+    const router = createBroadcastRouter({
+      deliver: (_, message) => void delivered.push(message),
+      assets: store({ read: () => new Promise(resolve => (finish = resolve)) }),
+    })
+    router.register({ id: 'app', origin: ORIGIN })
+    router.receive('app', { desk: DESK_PROTOCOL, kind: 'hello' })
+    router.receive('app', { desk: DESK_PROTOCOL, kind: 'asset', id: 1, name: 'fonts/inter.woff2' })
+    // Reloaded: the new page asks under the same id for something else.
+    router.receive('app', { desk: DESK_PROTOCOL, kind: 'hello' })
+    await settle()
+    finish(STORE['fonts/inter.woff2']!)
+    await settle()
+    expect(delivered.filter(message => message.kind === 'asset')).toEqual([])
   })
 
   it('gives up as none when the host never answers, or the client closes first', async () => {
@@ -173,6 +194,24 @@ describe('a theme naming the host’s assets', () => {
       const passed = appliedTheme()
       expect(passed.wallpaper).toBe('asset:wallpapers/dunes.jpg')
       expect(passed.fonts).toEqual([{ family: 'Inter', src: 'asset:fonts/inter.woff2' }])
+    })
+
+    it('keeps the assets it wears when the next theme names them too, rather than asking again', async () => {
+      const host = createMemoryHost({ assets: store() })
+      connect(host, 'app')
+      const deleted = vi.spyOn(document.fonts, 'delete')
+      applyTheme(named)
+      await settle()
+      const asked = host.log.length
+      applyTheme({ ...named, tokens: { '--desk-accent': '#ff0000' } })
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('url("blob:picture")')
+      await settle()
+      expect(host.log.length).toBe(asked)
+      expect(added.map(face => face.family)).toEqual(['Inter'])
+      expect(deleted).not.toHaveBeenCalled()
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+      applyTheme({ ...named, fonts: [] })
+      expect(deleted).toHaveBeenCalledWith(added[0])
     })
 
     it('drops a late answer once another theme is worn, and revokes the picture it made when it goes', async () => {
