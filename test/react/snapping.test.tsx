@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import type { Desk, DeskWindow, Frame } from '../../src/core/index.js'
@@ -35,11 +36,11 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.hasAttribute('data-desk-stage') ? STAGE.height : 0 } })
 })
 
-function mount(): Desk {
+function mount(actions?: (id: string) => ReactNode): Desk {
   const desk = createDesk({ stage: () => STAGE })
   render(
     <DeskProvider desk={desk}>
-      <Desktop title={id => id} renderWindow={id => <p>{id}</p>} />
+      <Desktop title={id => id} renderWindow={id => <p>{id}</p>} {...(actions ? { actions } : {})} />
     </DeskProvider>,
   )
   return desk
@@ -165,6 +166,23 @@ describe('dragging a window against an edge', () => {
       titleBar('b').dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 200, bubbles: true }))
     })
     drop('b')
+    expect(frameOf(desk, 'b')).toEqual(drawn.b)
+  })
+
+  // A link is a control as a button is, in the bar as behind More: pressing it never carries the window off.
+  it('leaves the window where it is when the press is on a link among its actions, and does not zoom on one', () => {
+    const desk = mount(() => <a href="#help">Help</a>)
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    const link = document.querySelector<HTMLElement>('[data-desk-window="b"] a[href]') as HTMLElement
+    fireEvent.pointerDown(link, { button: 0, clientX: 900, clientY: 10, pointerId: 1 })
+    act(() => {
+      titleBar('b').dispatchEvent(new PointerEvent('pointermove', { clientX: 600, clientY: 200, bubbles: true }))
+    })
+    drop('b')
+    act(() => fireEvent.doubleClick(link))
     expect(frameOf(desk, 'b')).toEqual(drawn.b)
   })
 

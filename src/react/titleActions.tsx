@@ -13,6 +13,9 @@ import { tabbable } from './layers.js'
  * that cannot say what it is has lost more than a Refresh button that is one click further away.
  */
 
+/** What in a title bar is a control: pressed, it acts, rather than moving or zooming the window or staying in More. */
+export const BAR_CONTROL = 'button, a[href]'
+
 /** How much of the title is kept before anything folds: enough to tell one window from another. */
 const TITLE_LEAST = 64
 
@@ -156,7 +159,7 @@ export function TitleActions({ actions, folded }: { readonly actions: ReactNode;
       )}
     >
       {/* A choice made here is done with, as from a menu: the popover closes behind it. */}
-      <div className="desk-window-actions" data-folded="" {...track} onClick={event => (event.target as HTMLElement).closest('button, a[href]') && setOpen(false)}>
+      <div className="desk-window-actions" data-folded="" {...track} onClick={event => (event.target as HTMLElement).closest(BAR_CONTROL) && setOpen(false)}>
         {actions}
       </div>
     </Popover>
