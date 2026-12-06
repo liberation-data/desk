@@ -100,7 +100,8 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   const current = useSyncExternalStore(subscribePreferences, currentNow, () => null)
   const rotation = useSyncExternalStore<ThemeRotation>(subscribePreferences, rotationNow, () => 'off')
   const wallpaper = useSyncExternalStore<WallpaperChoice>(subscribePreferences, wallpaperNow, () => 'theme')
-  const wanted = useRef<string | null>(null)
+  // The person's or the clock's latest ask, one per ask: the same theme asked again after another is a new one.
+  const wanted = useRef<{ readonly id: string } | null>(null)
   const hosted = useWearsHostTheme()
 
   useLayoutEffect(() => {
@@ -126,10 +127,11 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   const put = useCallback(
     (theme: NamedTheme) => {
       if (hosted) return
-      wanted.current = theme.id
+      const ask = { id: theme.id }
+      wanted.current = ask
       void applyNamedTheme(source, theme, pictureFor(theme, wallpaperNow(), own)).then(result => {
-        // A slower, earlier choice says nothing once another was made.
-        if (wanted.current !== theme.id) return
+        // A slower, earlier choice says nothing once another was made, even of this same theme.
+        if (wanted.current !== ask) return
         // Only one still loading or failed is held back from asking again: once on, it is the kept theme.
         if (result.ok) wanted.current = null
         const stays = themes?.find(t => t.id === currentNow())?.name
@@ -148,7 +150,7 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     const theme = at !== null ? themes[at] : (themes.find(t => t.id === kept) ?? themes.find(t => t.id === source.default))
     // One still loading, or asked for and failed, waits for the next period, a new list or the person: the
     // clock is checked every minute, and a source that is down should not be asked again each time.
-    if (theme && ((theme.id !== kept && theme.id !== wanted.current) || !refreshed.has(source))) {
+    if (theme && ((theme.id !== kept && theme.id !== wanted.current?.id) || !refreshed.has(source))) {
       refreshed.add(source)
       put(theme)
     } else if (!theme && kept !== null && !themes.some(t => t.id === kept)) {
@@ -251,6 +253,16 @@ export function NamedThemeRows({ source, rotation = true, wallpaper }: NamedThem
   const current = list.find(t => t.id === named.current)
   const showsWallpaper = wallpaper !== undefined || list.some(t => t.wallpaper)
   const noPicture = current ? `${current.name} has no picture.` : 'No theme is on.'
+  // Remove Picture goes with the picture: the keyboard it had moves to Choose Picture…, not to the page.
+  const choosePicture = useRef<HTMLButtonElement>(null)
+  const removing = useRef(false)
+  const own = wallpaper?.own
+  useEffect(() => {
+    if (own || !removing.current) return
+    removing.current = false
+    const active = document.activeElement
+    if (!active || active === document.body) choosePicture.current?.focus()
+  }, [own])
   return (
     <>
       <div className="desk-field">
@@ -291,8 +303,8 @@ export function NamedThemeRows({ source, rotation = true, wallpaper }: NamedThem
           />
           {wallpaper && (
             <div style={{ display: 'flex', gap: 'var(--desk-space-2)' }}>
-              <Button size="small" onClick={() => askForPicture(wallpaper)}>Choose Picture…</Button>
-              {wallpaper.own && <Button size="small" onClick={wallpaper.clear}>Remove Picture</Button>}
+              <Button ref={choosePicture} size="small" onClick={() => askForPicture(wallpaper)}>Choose Picture…</Button>
+              {wallpaper.own && <Button size="small" onClick={() => ((removing.current = true), wallpaper.clear())}>Remove Picture</Button>}
             </div>
           )}
         </div>

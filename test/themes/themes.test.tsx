@@ -292,6 +292,23 @@ describe('the named theme rows', () => {
     expect(screen.queryByText(/^Couldn’t change/)).toBeNull()
   })
 
+  it('say nothing of an earlier ask for a theme chosen again after another, while the later ask loads', async () => {
+    const gates: (() => void)[] = []
+    const from = source({ load: async id => (id === 'ember' && (await new Promise<void>(go => gates.push(go))), { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }) })
+    await mount(from)
+    fireEvent.click(radio('Ember'))
+    fireEvent.click(radio('Tide'))
+    fireEvent.click(radio('Ember'))
+    await settle()
+    gates[0]!()
+    await settle()
+    expect(screen.queryByText(/^Couldn’t change/)).toBeNull()
+    gates[1]!()
+    await settle()
+    expect(token('--desk-ground')).toBe('#1a1110')
+    expect(screen.queryByText(/^Couldn’t change/)).toBeNull()
+  })
+
   it('put the default on when the kept theme is no longer listed, and nothing without a default', async () => {
     localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'gone', scheme: 'dark', tokens: { '--desk-ground': '#000000' } }))
     await mount(source())
@@ -481,6 +498,19 @@ describe('the named theme rows', () => {
     await view.rerender({ ...paper, own: '/other.jpg' })
     expect(radio('Your own picture').checked).toBe(true)
     expect(token('--desk-wallpaper')).toBe('url("/other.jpg")')
+  })
+
+  it('keep the keyboard in the wallpaper row when Remove Picture goes with the picture', async () => {
+    const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    const remove = screen.getByRole('button', { name: 'Remove Picture' })
+    remove.focus()
+    fireEvent.click(remove)
+    expect(paper.clear).toHaveBeenCalled()
+    const { own: _, ...cleared } = paper
+    await view.rerender(cleared)
+    expect(screen.queryByRole('button', { name: 'Remove Picture' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose Picture…' }))
   })
 
   it('take the person’s picture away when it is removed, showing the theme’s own again', async () => {
