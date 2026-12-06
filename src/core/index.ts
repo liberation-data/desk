@@ -46,7 +46,7 @@ export { applyTheme, applyThemeBasics, appliedTheme } from './theme.js'
 export { drawnTheme, THEME_CHANGE, watchThemeChanges } from './themeChange.js'
 export type { ThemeChange } from './themeChange.js'
 export type { AppTheme, DeskTheme, ThemeFont } from './theme.js'
-export { connectHost, DESK_PROTOCOL, findDeskHost, isAppGesture, isAppToHost, isDeskHostBridge, isHostToApp, THEME_TOPIC } from './hosted.js'
+export { ASSET_PREFIX, ASSET_WAIT_MS, assetName, connectHost, DESK_PROTOCOL, findDeskHost, hostAsset, isAppGesture, isAppToHost, isAssetName, isDeskHostBridge, isHostAsset, isHostToApp, THEME_TOPIC } from './hosted.js'
 export type {
   AppGesture,
   AppPinch,
@@ -60,6 +60,7 @@ export type {
   HostAbout,
   HostAboutFact,
   HostAboutSection,
+  HostAsset,
   HostClient,
   HostDockEntry,
   HostDockItem,

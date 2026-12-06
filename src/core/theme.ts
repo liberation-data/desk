@@ -1,6 +1,7 @@
 import type { Look } from './look.js'
 import { TEXT_SCALE_TOKEN, textScaleOf } from './textSize.js'
 import { drawnTheme, themeChanged, watchThemeChanges } from './themeChange.js'
+import { assetName, hostAsset } from './hosted.js'
 
 /*
  * A LOOK ONE APP LENDS TO OTHERS.
@@ -101,7 +102,20 @@ function wearBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { readonly tokens?
   if (scale !== null) root.style.setProperty(TEXT_SCALE_TOKEN, String(scale))
 }
 
-const applied = new WeakMap<HTMLElement, { tokens: readonly string[]; fonts: FontFace[] }>()
+/**
+ * What `applyTheme` last put on a root: its token names, the fonts it added (those from host assets also by
+ * the font they wear), a wallpaper it made from a host asset (to revoke when it goes), and the host assets the
+ * theme named, which `appliedTheme` passes on.
+ */
+interface Applied {
+  readonly tokens: readonly string[]
+  readonly fonts: FontFace[]
+  readonly hosted: Map<string, FontFace>
+  picture?: string
+  readonly assets: Pick<DeskTheme, 'fonts' | 'wallpaper'>
+}
+
+const applied = new WeakMap<HTMLElement, Applied>()
 
 /**
  * The token names `applyTheme` last set on the root, or null when it has set none there: for a named theme,
@@ -114,6 +128,9 @@ export const appliedTokens = (root: HTMLElement = document.documentElement): rea
  * `--desk-wallpaper`. Tokens a previous theme set and this one does not are removed, so switching
  * back and forth leaves nothing behind. The default way a hosted app takes the theme it is sent.
  * New colours under the same scheme and look still fire `desk-themechange`, for a canvas to repaint.
+ * A font or wallpaper named as one of the host's own assets (`asset:<name>`) is asked of the connected
+ * host and worn when it comes, unless another theme was worn meanwhile; with no host, it is left off. One
+ * already worn stays as it is while the next theme names it too.
  */
 export function applyTheme(theme: DeskTheme, root: HTMLElement = document.documentElement): void {
   const was = root.style.cssText
@@ -122,23 +139,60 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   const before = applied.get(root)
   for (const name of before?.tokens ?? []) if (!(name in theme.tokens)) root.style.removeProperty(name)
   for (const [name, value] of Object.entries(theme.tokens)) root.style.setProperty(name, value)
-  if (theme.wallpaper === undefined) root.style.removeProperty('--desk-wallpaper')
-  else root.style.setProperty('--desk-wallpaper', wallpaperValue(theme.wallpaper))
+  const picture = theme.wallpaper === undefined ? null : assetName(theme.wallpaper)
+  // The host's assets this page wears already stay as they are when the next theme (new colours, say) names
+  // them too: asked for again, they would blink off until they came.
+  const kept = picture !== null && before?.assets.wallpaper === theme.wallpaper ? before?.picture : undefined
+  if (before?.picture && kept === undefined) URL.revokeObjectURL(before.picture)
+  if (kept === undefined) {
+    if (theme.wallpaper === undefined || picture !== null) root.style.removeProperty('--desk-wallpaper')
+    else root.style.setProperty('--desk-wallpaper', wallpaperValue(theme.wallpaper))
+  }
 
   const fonts = root.ownerDocument.fonts as FontFaceSet | undefined
-  for (const face of before?.fonts ?? []) fonts?.delete(face)
-  const faces: FontFace[] = []
+  const now: Applied = {
+    tokens: Object.keys(theme.tokens),
+    fonts: [],
+    hosted: new Map(),
+    ...(kept === undefined ? {} : { picture: kept }),
+    assets: {
+      ...(picture === null ? {} : { wallpaper: theme.wallpaper! }),
+      fonts: (theme.fonts ?? []).filter(font => assetName(font.src) !== null),
+    },
+  }
+  applied.set(root, now)
+  // A late answer is for this theme only: once another is worn, it is dropped.
+  const current = () => applied.get(root) === now
   if (fonts && typeof FontFace !== 'undefined') {
     for (const font of theme.fonts ?? []) {
-      const face = new FontFace(font.family, `url(${JSON.stringify(font.src)})`, {
-        ...(font.weight === undefined ? {} : { weight: font.weight }),
-        ...(font.style === undefined ? {} : { style: font.style }),
-      })
-      fonts.add(face)
-      faces.push(face)
+      const descriptors = { ...(font.weight === undefined ? {} : { weight: font.weight }), ...(font.style === undefined ? {} : { style: font.style }) }
+      const key = JSON.stringify([font.family, font.src, font.weight, font.style])
+      const name = assetName(font.src)
+      const keep = (face: FontFace) => {
+        now.fonts.push(face)
+        if (name !== null) now.hosted.set(key, face)
+      }
+      const add = (face: FontFace) => {
+        fonts.add(face)
+        keep(face)
+      }
+      const worn = name === null ? undefined : before?.hosted.get(key)
+      if (name === null) add(new FontFace(font.family, `url(${JSON.stringify(font.src)})`, descriptors))
+      else if (worn) keep(worn)
+      else
+        void hostAsset(name).then(asset => {
+          if (asset && asset.type.startsWith('font/') && current()) add(new FontFace(font.family, asset.bytes, descriptors))
+        })
     }
   }
-  applied.set(root, { tokens: Object.keys(theme.tokens), fonts: faces })
+  for (const face of before?.fonts ?? []) if (!now.fonts.includes(face)) fonts?.delete(face)
+  if (picture !== null && kept === undefined)
+    void hostAsset(picture).then(asset => {
+      if (!asset || !asset.type.startsWith('image/') || !current() || typeof URL.createObjectURL !== 'function') return
+      now.picture = URL.createObjectURL(new Blob([asset.bytes], { type: asset.type }))
+      root.style.setProperty('--desk-wallpaper', `url(${JSON.stringify(now.picture)})`)
+      themeChanged(root.ownerDocument)
+    })
   if (root.style.cssText !== was) themeChanged(root.ownerDocument)
 }
 
@@ -173,7 +227,8 @@ function rootTokens(root: HTMLElement): Set<string> {
 /**
  * The theme this page wears now, as data another page can wear: light or dark and the look as drawn,
  * and Desk's tokens as they apply on the root. Only what `checkTheme` would pass is taken: a token that
- * loads something (`url(…)`) is left out, and so are fonts, which the page loads its own way.
+ * loads something (`url(…)`) is left out, and so are fonts, which the page loads its own way, except the
+ * host's own assets a worn theme named (`asset:<name>`), which go by name.
  */
 export function appliedTheme(root: HTMLElement = document.documentElement): DeskTheme {
   const drawn = drawnTheme(root.ownerDocument)
@@ -183,5 +238,7 @@ export function appliedTheme(root: HTMLElement = document.documentElement): Desk
     const value = computed.getPropertyValue(name).trim()
     if (value && isPlainValue(value) && Object.keys(tokens).length < MAX_THEME_TOKENS) tokens[name] = value
   }
-  return { mode: drawn.scheme, look: drawn.look, tokens }
+  // The host's assets it wears go on by name: the other apps ask the host for them, as this page did.
+  const { fonts, wallpaper } = applied.get(root)?.assets ?? {}
+  return { mode: drawn.scheme, look: drawn.look, tokens, ...(fonts?.length ? { fonts } : {}), ...(wallpaper === undefined ? {} : { wallpaper }) }
 }

@@ -910,12 +910,12 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   (`appliedTheme()`: light or dark and the look as drawn, and Desk's tokens as they apply on its root)
   with no code of its own, at once and again on every change of scheme, look or tokens. A token that
   would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
-  passes the host's check. `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off;
-  `usePublishTheme(theme)` publishes a different theme instead while it is mounted (with `fonts` or a
-  `wallpaper`, say). The primary declares `themeFromHost: false`: it keeps its Appearance and wears no
-  theme but its own. An app that keeps some
-  looks of its own passes `onTheme`; light or dark and the look apply whatever it does, since one
-  desktop light and the next dark would look broken side by side.
+  passes the host's check; fonts and a wallpaper that name the host's own assets go, by name (below).
+  `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off; `usePublishTheme(theme)`
+  publishes a different theme instead while it is mounted (with `fonts` or a `wallpaper`, say). The
+  primary declares `themeFromHost: false`: it keeps its Appearance and wears no theme but its own. An
+  app that keeps some looks of its own passes `onTheme`; light or dark and the look apply whatever it
+  does, since one desktop light and the next dark would look broken side by side.
 - Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`,
   and `subscribe(publisher, topic, handler)` for another app's broadcasts, by its id or by `'primary'`
   (`useHostBroadcast` does it while a component is mounted). The host stamps who each broadcast came
@@ -955,7 +955,24 @@ rules above, so every transport keeps them alike:
   host unregisters an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
   lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
-  wallpaper must come from the primary's own origin or be `data:` URIs.
+  wallpaper must come from the primary's own origin, be `data:` URIs, or name one of the host's assets
+  (a host calling it itself passes the names it lists: `checkTheme(theme, origin, names)`).
+- **The host's own assets** are how fonts and wallpaper reach the other apps, which can't load anything
+  from the primary's origin. A theme names one as `asset:<name>` (`asset:wallpapers/dunes.jpg`, in a
+  font's `src` or as the `wallpaper`); `applyTheme` asks the connected host for it and wears it when it
+  comes, a font from its bytes and a picture as a `blob:` URL, keeping it while the next theme names it
+  too, and `appliedTheme` passes it on by name, so the others ask the host too. The router takes
+  `assets: { list(), read(name) }`: a theme naming an asset it doesn't list is refused, and an app's
+  request (`{ kind: 'asset', id, name }`) is answered with `{ kind: 'asset', id, asset: { type, bytes } }`
+  only for a listed name, a font or image type (`ASSET_TYPES`), and at most `maxAsset` bytes (16 MiB),
+  else `asset: null`. A request over `ASSET_RATE` is refused (`'rate limited'`, counted in `limited`) and
+  goes unanswered, and an answer read for a page that has since gone or connected afresh is dropped. Only
+  the host's own: nothing from an app's origin crosses. A host that lets a person choose their own
+  picture or font adopts it into its store first, copying it in and listing it, and the theme names that.
+  `read` hands over the whole ArrayBuffer it returns, so it returns one of the asset's own: a Node
+  `Buffer`'s `.buffer` may be a pool holding other data, so copy it out (`new Uint8Array(buf).buffer`).
+  `hostAsset(name)` and the connection's `asset(name)` ask for one directly, and give null when no
+  answer comes within `ASSET_WAIT_MS` (10 s).
 - An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
   lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
   the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved

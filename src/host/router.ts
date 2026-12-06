@@ -1,8 +1,8 @@
 import { topicMatches } from '../core/events.js'
-import { cancelOf, DESK_PROTOCOL, isAppToHost, THEME_TOPIC } from '../core/hosted.js'
-import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostToApp, Publisher } from '../core/hosted.js'
+import { cancelOf, DESK_PROTOCOL, isAppToHost, isHostAsset, THEME_TOPIC } from '../core/hosted.js'
+import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, Publisher } from '../core/hosted.js'
 import { checkChrome } from './checkChrome.js'
-import { checkTheme } from './checkTheme.js'
+import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
 /*
  * THE HOST'S HALF: WHO MAY SAY WHAT, AND WHO HEARS IT.
@@ -87,9 +87,35 @@ export interface BroadcastRouterOptions {
   readonly maxPayload?: number
   /** How fast each publisher may broadcast on each topic: see `RateLimits`. */
   readonly limits?: RateLimits
+  /**
+   * The host's own assets, which a theme names as `asset:<name>` for its fonts and wallpaper: what it has,
+   * and their bytes on request. A theme naming one the host doesn't list is refused; an app asks for one by
+   * name and gets it only if it is listed, of a font or image type, and no larger than `maxAsset`, at most
+   * ASSET_RATE a second. Without it, a theme naming any asset is refused and every request gets none.
+   */
+  readonly assets?: HostAssets
+  /** The most bytes one asset may have. Default 16 MiB; a larger one is handed over as none. */
+  readonly maxAsset?: number
   /** The time, for tests: `now` in milliseconds, and `later` to run something after a delay, returning a canceller. */
   readonly clock?: { readonly now: () => number; readonly later: (run: () => void, ms: number) => () => void }
 }
+
+/** A host's own assets: the names it has, and the bytes of one. Only its own: nothing an app sent it. */
+export interface HostAssets {
+  list(): readonly string[]
+  /**
+   * The asset's bytes, in an ArrayBuffer of its own: the whole buffer is handed over, and a Node `Buffer`'s
+   * `.buffer` may be a pool shared with other data (`readFileSync` of a small file gives 64 KiB), so copy it
+   * out (`new Uint8Array(buf).buffer`).
+   */
+  read(name: string): HostAsset | null | PromiseLike<HostAsset | null>
+}
+
+/** The types an asset may be: fonts, and the images a wallpaper may be. */
+export const ASSET_TYPES = /^(font\/(woff2?|ttf|otf|sfnt)|image\/(png|jpeg|webp|avif|gif))$/
+
+/** How often an app may ask for an asset: every font and the wallpaper of the fullest theme at once, then a few a second. */
+export const ASSET_RATE: Rate = { burst: MAX_FONTS + 1, perSecond: 4 }
 
 /** A token bucket: `burst` broadcasts at once, then `perSecond`. */
 export interface Rate {
@@ -138,6 +164,7 @@ export interface BroadcastRouter {
 }
 
 const DEFAULT_MAX_PAYLOAD = 64 * 1024
+const DEFAULT_MAX_ASSET = 16 * 1024 * 1024
 const RATE: Rate = { burst: 20, perSecond: 10 }
 const THEME_RATE: Rate = { burst: 2, perSecond: 1 }
 const GESTURE_RATE: Rate = { burst: 30, perSecond: 120 }
@@ -183,6 +210,34 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     b.at = Math.max(now, b.at)
   }
 
+  const listed = () => options.assets?.list() ?? []
+  const maxAsset = options.maxAsset ?? DEFAULT_MAX_ASSET
+  const assetBuckets = new Map<string, Bucket>()
+  /** Hands an app one of the host's assets, or none, under the same id it asked with. */
+  const asset = (app: HostedApp, id: number, name: string): Refusal => {
+    const bucket = assetBuckets.get(app.id) ?? { tokens: ASSET_RATE.burst, at: clock.now(), rate: ASSET_RATE }
+    assetBuckets.set(app.id, bucket)
+    refill(bucket)
+    if (bucket.tokens < 1) return count(app.id), 'rate limited'
+    bucket.tokens -= 1
+    const hello = greeted.get(app.id)
+    const answer = (found: HostAsset | null) => {
+      // Gone, registered afresh on another origin, or connected afresh, while it was read: the answer is not for
+      // whoever is there now.
+      if (apps.get(app.id)?.origin !== app.origin || greeted.get(app.id) !== hello) return
+      const fits = found !== null && isHostAsset(found) && ASSET_TYPES.test(found.type) && found.bytes.byteLength <= maxAsset
+      options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'asset', id, asset: fits ? { type: found.type, bytes: found.bytes } : null })
+    }
+    if (!options.assets || !listed().includes(name)) {
+      answer(null)
+      return 'not granted'
+    }
+    void Promise.resolve()
+      .then(() => options.assets!.read(name))
+      .then(answer, () => answer(null))
+    return null
+  }
+
   const primaryId = () => [...apps.values()].find(app => app.primary)?.id ?? null
   const senderOf = (app: HostedApp): BroadcastSender => (app.primary ? { id: app.id, role: 'primary' } : { id: app.id })
   const hears = (publisher: Publisher, from: BroadcastSender) => (publisher === 'primary' ? from.role === 'primary' : publisher === from.id)
@@ -205,7 +260,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     let payload = raw
     if (topic === THEME_TOPIC) {
       if (!app.primary) return 'not the primary'
-      const checked = checkTheme(payload, app.origin)
+      const checked = checkTheme(payload, app.origin, listed())
       if (!checked.ok) return 'refused by check'
       payload = checked.theme
     }
@@ -307,8 +362,12 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     }
   }
 
-  /** Apps that have said hello, told their role again when it changes. */
-  const greeted = new Set<string>()
+  /**
+   * Apps that have said hello, told their role again when it changes, each with which hello it was: a page
+   * connecting afresh numbers its asset requests from 1 again, so an answer read for the page before is dropped.
+   */
+  const greeted = new Map<string, number>()
+  let hellos = 0
   const tellRole = (app: HostedApp) => options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary) })
   /** The app whose swipe or pinch is under way, and where it had got to, to cancel it should the app leave the front or go. */
   let open: { appId: string; last: AppGesture } | null = null
@@ -410,7 +469,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       // otherwise be replayed as its latest for ever. A primary registered again after it went: what it kept
       // still carries its role.
       const keptTheme = kept.get(app.id)?.get(THEME_TOPIC)
-      const themeGoes = !app.primary || (keptTheme !== undefined && !checkTheme(keptTheme.payload, app.origin).ok)
+      const themeGoes = !app.primary || (keptTheme !== undefined && !checkTheme(keptTheme.payload, app.origin, listed()).ok)
       dropKept(app.id, topic => !mayPublish(app, topic) || (topic === THEME_TOPIC && themeGoes))
       const own = kept.get(app.id)
       if (own) for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
@@ -423,6 +482,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       dropHeld(appId)
       endGesture(appId)
       buckets.delete(appId)
+      assetBuckets.delete(appId)
       subscriptions.delete(appId)
       dropKept(appId, topic => topic !== THEME_TOPIC)
     },
@@ -453,13 +513,15 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           subscriptions.get(appId)?.delete(`${message.publisher}\u0000${message.topic}`)
           return null
         case 'hello':
-          greeted.add(appId)
+          greeted.set(appId, ++hellos)
           // A page connecting afresh (reloaded) has no gesture under way, whatever its last one left open.
           dropGesture(appId)
           tellRole(app)
           return null
         case 'gesture':
           return gesture(app, message.gesture)
+        case 'asset':
+          return asset(app, message.id, message.name)
       }
     },
 
@@ -490,7 +552,7 @@ export interface MemoryHost {
  * A host in memory. Messages are copied with `structuredClone` each way, as a real boundary would,
  * so an app that sends something that cannot cross fails here too.
  */
-export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'maxPayload' | 'gesture' | 'front' | 'limits' | 'clock'> = {}): MemoryHost {
+export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'maxPayload' | 'gesture' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset'> = {}): MemoryHost {
   const listeners = new Map<string, Set<(message: HostToApp) => void>>()
   const chromes = new Map<string, DeskChrome>()
   const log: { appId: string; message: unknown; refusal: Refusal }[] = []
