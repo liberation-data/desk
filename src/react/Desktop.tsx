@@ -447,6 +447,11 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     if (leaving.current && !back && (!active || active === document.body)) element.current?.focus()
     leaving.current = false
   }, [back])
+  // One window at a time offers no zoom, from the menu either: it would change a mode nobody can see.
+  useEffect(
+    () => (layout === 'fullscreen' && element.current ? addCommandHandler(element.current, DeskCommands.zoomWindow, () => {}, { enabled: () => false }) : undefined),
+    [layout],
+  )
 
   const startGesture = (gesture: Gesture) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || layout === 'fullscreen') return

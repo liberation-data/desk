@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { canPerform, createDesk, DeskCommands } from '../../src/core/index.js'
+import { canPerform, createDesk, DeskCommands, perform } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 import { Desktop, DeskProvider } from '../../src/react/index.js'
 
@@ -92,6 +92,15 @@ describe('one window at a time', () => {
       desk.open('b', { mode: 'floating' })
     })
     expect(canPerform(desk, DeskCommands.arrange)).toBe(false)
+  })
+
+  // Nor Zoom: it would change a mode nobody can see, and the window would come back free on a desktop.
+  it('does not offer Zoom', () => {
+    const desk = mount()
+    act(() => desk.open('a'))
+    expect(canPerform(desk, DeskCommands.zoomWindow)).toBe(false)
+    act(() => void perform(desk, DeskCommands.zoomWindow))
+    expect(desk.getState().windows[0]?.mode).toBe('filled')
   })
 
   it('still fills and floats on a desktop', () => {
