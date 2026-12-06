@@ -1498,8 +1498,8 @@ const head = `<script>${colorSchemeScript()}</script><script>${themeScript()}</s
 ```
 
 The script checks the kept tokens again by the same rules, since an app's own store may have brought them
-from another device. The stage draws `--desk-wallpaper` over `--desk-ground`, covering it and centred; with
-no wallpaper it is the ground alone.
+from another device. The stage draws `--desk-wallpaper` in place of `--desk-ground`, covering it and
+centred; with no wallpaper it is the ground alone.
 
 ## Commands and the responder chain
 

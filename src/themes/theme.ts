@@ -160,7 +160,12 @@ export function wallpaperOf(picture: string | null | undefined): string | undefi
   if (!picture) return undefined
   // Already as `--desk-wallpaper` holds it: the kept picture, carried over to the next theme.
   if (WALLPAPER_URL.test(picture)) return picture
-  return isImageRef(picture) || isPlainValue(picture) ? wallpaperValue(picture) : undefined
+  if (isPlainValue(picture) && !isImageRef(picture)) return picture
+  if (!isImageRef(picture)) return undefined
+  // A quote (common in an SVG `data:` image) as its URL escape, which means the same, so the picture shown is
+  // one that `WALLPAPER_URL` keeps for the next first paint; anything else it refuses is refused here too.
+  const value = wallpaperValue(picture.replaceAll('"', '%22'))
+  return WALLPAPER_URL.test(value) ? value : undefined
 }
 
 /* The cache as last worn or written here, so a change from elsewhere is told from this page's own. */

@@ -381,7 +381,20 @@ describe('putting a named theme on', () => {
       expect(token('--desk-wallpaper')).toBe('')
     }
     showWallpaper('/a")b.png')
-    expect(token('--desk-wallpaper')).toBe('url("/a\\")b.png")')
+    expect(token('--desk-wallpaper')).toBe('url("/a%22)b.png")')
+  })
+
+  it('shows a picture with a quote in it, such as an SVG, now and again on the next first paint', async () => {
+    const svg = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>'
+    await applyNamedTheme(source(), { ...THEMES[0]!, wallpaper: svg })
+    const shown = 'url("data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22/>")'
+    expect(token('--desk-wallpaper')).toBe(shown)
+    root.removeAttribute('style')
+    new Function(themeScript())()
+    expect(token('--desk-wallpaper')).toBe(shown)
+    // A backslash would be read as an escape, not as part of the address: refused rather than changed.
+    showWallpaper('/a\\b.png')
+    expect(token('--desk-wallpaper')).toBe('')
   })
 })
 
