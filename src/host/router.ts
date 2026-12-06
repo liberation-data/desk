@@ -103,6 +103,11 @@ export interface BroadcastRouterOptions {
 /** A host's own assets: the names it has, and the bytes of one. Only its own: nothing an app sent it. */
 export interface HostAssets {
   list(): readonly string[]
+  /**
+   * The asset's bytes, in an ArrayBuffer of its own: the whole buffer is handed over, and a Node `Buffer`'s
+   * `.buffer` may be a pool shared with other data (`readFileSync` of a small file gives 64 KiB), so copy it
+   * out (`new Uint8Array(buf).buffer`).
+   */
   read(name: string): HostAsset | null | PromiseLike<HostAsset | null>
 }
 

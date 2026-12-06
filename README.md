@@ -968,6 +968,8 @@ rules above, so every transport keeps them alike:
   goes unanswered, and an answer read for a page that has since gone or connected afresh is dropped. Only
   the host's own: nothing from an app's origin crosses. A host that lets a person choose their own
   picture or font adopts it into its store first, copying it in and listing it, and the theme names that.
+  `read` hands over the whole ArrayBuffer it returns, so it returns one of the asset's own: a Node
+  `Buffer`'s `.buffer` may be a pool holding other data, so copy it out (`new Uint8Array(buf).buffer`).
   `hostAsset(name)` and the connection's `asset(name)` ask for one directly.
 - An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
   lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
