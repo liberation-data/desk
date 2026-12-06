@@ -104,6 +104,18 @@ describe('Appearance', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
   })
 
+  it('ignores a kept scheme or look that is none of the choices: the defaults stand, and nothing odd goes on the page', () => {
+    localStorage.setItem('desk.scheme', 'purple')
+    localStorage.setItem('desk.look', 'beos')
+    const { desk } = mount({ ...BASE, settings: { appearance: { scheme: true, look: true } } }, 'mac')
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
+    expect(document.documentElement.dataset.look).toBe('mac')
+    act(() => desk.open('settings'))
+    const settings = within(settingsWindow())
+    expect((settings.getByRole('radio', { name: 'Follow the system' }) as HTMLInputElement).checked).toBe(true)
+    expect((settings.getByRole('radio', { name: 'Mac' }) as HTMLInputElement).checked).toBe(true)
+  })
+
   it('leaves the page’s theme alone in an app that does not offer the scheme', () => {
     setColorScheme('dark')
     mount({ ...BASE, settings: { appearance: { look: true } } })

@@ -129,6 +129,21 @@ describe('the named theme rows', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
+  it('say a failure in a status that was there before it, so a screen reader hears it come', async () => {
+    const from = source({ load: async id => (id === 'ember' ? Promise.reject(new Error('the network is down')) : { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }) })
+    await mount(from)
+    const failure = () => document.querySelector('.desk-help[role="status"]')
+    const status = failure()!
+    expect(status.textContent).toBe('')
+    fireEvent.click(radio('Ember'))
+    await settle()
+    expect(failure()).toBe(status)
+    expect(status.textContent).toMatch(/^Couldn’t change to Ember/)
+    fireEvent.click(radio('Tide'))
+    await settle()
+    expect(status.textContent).toBe('')
+  })
+
   it('keep the theme on when none of a theme’s tokens pass', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const from = source({ load: async id => ({ tokens: id === 'ember' ? { '--desk-ground': 'url(https://elsewhere.example/x.png)' } : TOKENS[id]! }) as never })
@@ -389,6 +404,16 @@ describe('the named theme rows', () => {
     await view.rerender({ ...paper, own: '/new.jpg' })
     expect(radio('Your own picture').checked).toBe(true)
     expect(token('--desk-wallpaper')).toBe('url("/new.jpg")')
+  })
+
+  it('show a picture that replaces the person’s own, though it arrives unasked', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
+    const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    expect(radio('None').checked).toBe(true)
+    await view.rerender({ ...paper, own: '/other.jpg' })
+    expect(radio('Your own picture').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('url("/other.jpg")')
   })
 
   it('take the person’s picture away when it is removed, showing the theme’s own again', async () => {

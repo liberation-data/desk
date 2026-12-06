@@ -110,6 +110,18 @@ describe('on a narrow screen', () => {
     expect(within(settings).getByRole('button', { name: 'Units' }).tabIndex).toBe(-1)
   })
 
+  it('puts focus on the section a row opens, named for it, rather than dropping it to the page', () => {
+    narrowScreen()
+    const desk = mount(SIDEBAR)
+    act(() => desk.open('settings'))
+    const settings = windowOf('settings')
+    const reminders = within(settings).getByRole('button', { name: 'Reminders' })
+    act(() => reminders.focus())
+    fireEvent.click(reminders)
+    expect(document.activeElement).toBe(settings.querySelector('.desk-pane-body'))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Reminders')
+  })
+
   it('opens on the section a link names', () => {
     narrowScreen()
     const desk = mount(SIDEBAR)

@@ -234,22 +234,23 @@ export function NamedThemeRows({ source, rotation = true, wallpaper }: NamedThem
   const noPicture = current ? `${current.name} has no picture.` : 'No theme is on.'
   return (
     <>
-      <ChoiceGroup
-        label="Theme"
-        value={named.current}
-        onChange={named.choose}
-        options={list.map(theme => ({
-          value: theme.id,
-          label: theme.name,
-          ...(theme.description ? { description: theme.description } : {}),
-          ...(theme.swatch?.length ? { icon: <Swatch colours={theme.swatch} /> } : {}),
-        }))}
-      />
-      {named.failure && (
+      <div className="desk-field">
+        <ChoiceGroup
+          label="Theme"
+          value={named.current}
+          onChange={named.choose}
+          options={list.map(theme => ({
+            value: theme.id,
+            label: theme.name,
+            ...(theme.description ? { description: theme.description } : {}),
+            ...(theme.swatch?.length ? { icon: <Swatch colours={theme.swatch} /> } : {}),
+          }))}
+        />
+        {/* There before it has anything to say, so a screen reader hears the failure when it comes. */}
         <p className="desk-help" role="status">
           {named.failure}
         </p>
-      )}
+      </div>
       {rotation && (
         <div className="desk-field">
           <span className="desk-label" aria-hidden="true">Change theme</span>
