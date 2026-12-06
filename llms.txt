@@ -116,12 +116,12 @@ openFrame({ room, size, windows: Frame[], focused?, gap, step }): Frame   // the
 
 A window opens filled, layered over the others; a filled window follows the stage's size. One whose limits say
 `preferredWidth`/`preferredHeight` opens free at that size (held between min and max; one dimension only: the room's
-other), where it covers no visible window, nearest the middle, deterministically; with no such place, a step down and
-right of the focused window, whole on the desk; filled if the desk is too small for it. Order: a frame or mode given
-to `open`, then the saved layout, then this. Minimized windows use no space, filled ones all of it. Opened before the
-desk is measured, it fills and is placed once it is. Opening never moves another window. Arrange
-lays windows out once as free windows (`placeAll`); moving or resizing one changes only that one. Dragging a
-filled window frees it where it sits. Edge drops take a half; double-click or the green control zooms. State is immutable; every mutator returns void and notifies
+other), where it covers no visible window, nearest the middle, deterministically; with no such place, a step down
+and right of the focused window, whole on the desk; filled if the desk is too small for it. Order: a frame or mode
+given to `open`, then the saved layout, then a size given to `open`, then this. Minimized windows use no space,
+filled ones all of it. Opened before the desk is measured, it fills and is placed once it is. Opening never moves
+another window. Arrange lays windows out once as free windows (`placeAll`); moving or resizing one changes only that
+one. Dragging a filled window frees it where it sits. Edge drops take a half; double-click or the green control zooms. State is immutable; every mutator returns void and notifies
 subscribers only when something actually changed.
 
 ### Minimizing

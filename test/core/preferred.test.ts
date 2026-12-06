@@ -391,6 +391,22 @@ describe('a desk not yet measured', () => {
     expect(desk.getState()).toBe(before)
   })
 
+  it('places one asked to open free, as it would have opened on a measured desk', () => {
+    const desk = createDesk({ limits })
+    desk.open('form', { mode: 'floating' })
+    desk.setStage(() => STAGE)
+    expect(frameOf(desk, 'form')).toEqual(MIDDLE)
+  })
+
+  it('and one asked to open free takes no place it was left in, as it would not have on a measured desk', () => {
+    const layouts = memory()
+    layouts.save('form', { mode: 'floating', frame: { x: 1400, y: 600, width: 480, height: 400 } })
+    const desk = createDesk({ limits, layouts })
+    desk.open('form', { mode: 'floating' })
+    desk.setStage(() => STAGE)
+    expect(frameOf(desk, 'form')).toEqual(MIDDLE)
+  })
+
   it('leaves alone a window opened filling, or where it was told', () => {
     const desk = createDesk({ limits })
     desk.open('form', { mode: 'filled' })
@@ -455,6 +471,19 @@ describe('the desk changing size afterwards', () => {
     stage = STAGE
     desk.fitToStage()
     expect(frameOf(desk, 'form')).toEqual(opened)
+  })
+
+  it('nor for a window that declares nothing, opened again where it is told', () => {
+    let stage = STAGE
+    const desk = make({ stage: () => stage })
+    desk.open('rides', { frame: { ...MIDDLE, x: 1400 } })
+    stage = { width: 800, height: 600 }
+    desk.fitToStage()
+    desk.close('rides')
+    desk.open('rides', { frame: MIDDLE })
+    stage = STAGE
+    desk.fitToStage()
+    expect(frameOf(desk, 'rides')).toEqual(MIDDLE)
   })
 
   it('nor does a URL, when it names the window again', () => {
