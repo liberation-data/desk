@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useRef, useState } from 'react'
+import { createElement, useRef, useState } from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, DeskCommands } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
@@ -284,5 +285,19 @@ describe('the menu bar on a narrow screen', () => {
     for (const selector of ['.desk-menubar', '.desk-menubar-title'])
       for (const body of rules(looks, `[data-look="gnome"] ${selector}`).concat(rules(looks, `[data-look="windows"] ${selector}`)))
         expect(body).not.toMatch(/(^|[\s;])(padding|gap):/)
+  })
+})
+
+describe('the menu bar on a server', () => {
+  it('renders, menus and all, with nothing in front', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const html = renderToString(
+      createElement(DeskProvider, {
+        desk: createDesk(),
+        children: createElement(MenuBar, { menus: [{ id: 'file', label: 'File', items: [menuAction('Export', () => {})] }] }),
+      }),
+    )
+    expect(html).toContain('File')
+    expect(errors).not.toHaveBeenCalled()
   })
 })
