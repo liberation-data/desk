@@ -10,8 +10,7 @@ import { applyTheme, applyThemeBasics } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import { deviceLook, resolveLook } from '../core/look.js'
 import { watchThemeChanges } from '../core/themeChange.js'
-import { isApplePlatform } from '../core/shortcuts.js'
-import { setTextScale, showTextScale, steppedTextScale, textScale, textSizeKey } from '../core/textSize.js'
+import { showTextScale, watchTextSizeKeys } from '../core/textSize.js'
 import { deskDrawsWindows } from '../core/location.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
@@ -150,18 +149,7 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
       if (!hostThemed()) showTextScale(1)
     }
   }, [fromHost])
-  useEffect(() => {
-    if (fromHost) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !(isApplePlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
-      const step = textSizeKey(event)
-      if (step === null) return
-      event.preventDefault()
-      setTextScale(step === 0 ? 1 : steppedTextScale(textScale(), step))
-    }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [fromHost])
+  useEffect(() => (fromHost ? undefined : watchTextSizeKeys()), [fromHost])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
     watchThemeChanges()
