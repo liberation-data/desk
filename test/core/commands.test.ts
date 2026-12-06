@@ -11,6 +11,7 @@ import {
   perform,
   STAGE_ATTRIBUTE,
   WINDOW_ATTRIBUTE,
+  windowElement,
 } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 
@@ -65,9 +66,40 @@ describe('chainStart', () => {
     expect(chainStart(desk)).toBe(map)
   })
 
+  it('finds a window whose id holds quotes and brackets a selector would trip on', () => {
+    notes.setAttribute(WINDOW_ATTRIBUTE, 'say "hi"]')
+    expect(windowElement(document, 'say "hi"]')).toBe(notes)
+    expect(windowElement(document, 'say')).toBeNull()
+  })
+
   it('starts at the stage when no window is open', () => {
     desk.closeAll()
     expect(chainStart(desk)).toBe(stage)
+  })
+
+  it('starts where it is told, a window that is not key or no desk at all, and from focus when told nothing', () => {
+    const inNotes = vi.fn()
+    on(notes, 'copy', inNotes)
+    expect(chainStart(desk, { from: field })).toBe(field)
+    expect(perform(desk, 'copy', undefined, { from: field })).toBe(true)
+    expect(perform(null, 'copy', undefined, { from: notes })).toBe(true)
+    expect(canPerform(desk, 'copy', { from: field })).toBe(true)
+    expect(inNotes).toHaveBeenCalledTimes(2)
+    expect(chainStart(desk, { from: null })).toBe(map)
+  })
+
+  it('reads the page it is given, not this one', () => {
+    const page = document.implementation.createHTMLDocument('')
+    page.body.innerHTML = `<div ${STAGE_ATTRIBUTE}><section ${WINDOW_ATTRIBUTE}="map"><input></section></div>`
+    const there = page.querySelector(`[${WINDOW_ATTRIBUTE}]`) as HTMLElement
+    expect(chainStart(desk, { document: page })).toBe(there)
+    const handler = vi.fn()
+    on(there, 'copy', handler)
+    expect(perform(desk, 'copy', 'text', { document: page })).toBe(true)
+    expect(handler).toHaveBeenCalledWith('text')
+    desk.closeAll()
+    expect(chainStart(desk, { document: page })).toBe(page.querySelector(`[${STAGE_ATTRIBUTE}]`))
+    expect(chainStart(null, { document: page.implementation.createHTMLDocument('') })).toBeInstanceOf(Document)
   })
 })
 
@@ -182,6 +214,19 @@ describe('desk commands', () => {
     perform(desk, DeskCommands.closeWindow)
     expect(confirmClose).toHaveBeenCalledOnce()
     expect(desk.getState().windows).toHaveLength(2)
+  })
+
+  it('minimizes the key window, handing the desk to the one behind', () => {
+    perform(desk, DeskCommands.minimizeWindow)
+    expect(desk.getState().minimized).toEqual(['map'])
+    expect(focusedId(desk.getState())).toBe('notes')
+  })
+
+  it('has nothing to cycle to with one window on the desk', () => {
+    desk.close('map')
+    expect(canPerform(desk, DeskCommands.nextWindow)).toBe(false)
+    expect(canPerform(desk, DeskCommands.previousWindow)).toBe(false)
+    expect(canPerform(desk, DeskCommands.closeWindow)).toBe(true)
   })
 
   it('disables window commands when nothing is open', () => {

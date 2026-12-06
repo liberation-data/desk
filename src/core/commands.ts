@@ -79,9 +79,11 @@ export function addCommandHandler<Args = unknown>(
   }
 }
 
+/** Where a command starts along the chain, when not at the focused element. */
 export interface ChainOptions {
   /** Start here instead of at the focused element. */
   readonly from?: Element | null
+  /** The page the chain is in, when it is not this one's: a test's own document, or a frame's. */
   readonly document?: Document
 }
 
@@ -96,6 +98,7 @@ export function chainStart(desk: Desk | null, options: ChainOptions = {}): Event
   return window ?? doc.querySelector(`[${STAGE_ATTRIBUTE}]`) ?? doc
 }
 
+/** A window's element by its id, compared as text: an id can hold quotes or brackets a selector would trip on. */
 export const windowElement = (doc: ParentNode, id: string): Element | null =>
   [...doc.querySelectorAll(`[${WINDOW_ATTRIBUTE}]`)].find(el => el.getAttribute(WINDOW_ATTRIBUTE) === id) ?? null
 
@@ -126,6 +129,10 @@ export const DeskCommands = {
   previousWindow: 'desk.window.previous',
 } as const
 
+/**
+ * Answers `DeskCommands` at the stage, for the key window: close, zoom, minimize, and cycling through the windows
+ * on the desk. Arrange is left to a mounted Desktop, which knows the space. Returns a function that removes them.
+ */
 export function addDeskCommands(stage: EventTarget, desk: Desk): () => void {
   const key = () => focusedId(desk.getState())
   // Only the windows on the desk: cycling through a minimized one would drag it back out by the way.

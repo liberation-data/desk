@@ -13,6 +13,7 @@ import { deskStorageKey } from './storageKey.js'
  * and to the right of it, as a cascade does, rather than opening exactly on top and hiding it.
  */
 
+/** How a kind of window was last left: filled, or free at a frame. What a `LayoutStore` keeps, per kind. */
 export type SavedLayout = { readonly mode: 'filled' } | { readonly mode: 'floating'; readonly frame: Frame }
 
 /** Where layouts are kept. Synchronous: a window opens now, not after a round trip. */
@@ -57,11 +58,14 @@ export function validLayout(layout: unknown): SavedLayout | undefined {
   return undefined
 }
 
-/** A remembered frame on today's desk: on screen, no bigger than the desk, or null if too small to use. */
+/**
+ * A remembered frame on today's desk: on screen, no bigger than the desk, or null if shrinking it would make it
+ * too small to use. A window opened smaller than `min` (a clock at its own size) stays that size while it fits.
+ */
 export function fitFrame(frame: Frame, stage: Size, min: Size = MIN): Frame | null {
   const width = Math.min(frame.width, stage.width)
   const height = Math.min(frame.height, stage.height)
-  if (width < min.width || height < min.height) return null
+  if (width < Math.min(min.width, Math.max(1, frame.width)) || height < Math.min(min.height, Math.max(1, frame.height))) return null
   return {
     x: Math.max(0, Math.min(frame.x, stage.width - width)),
     y: Math.max(0, Math.min(frame.y, stage.height - height)),

@@ -7,6 +7,7 @@
  * key: the app's store is the truth, and localStorage a copy for the first paint.
  */
 import { COLOR_SCHEME_KEY, LOOK_KEY } from './scheme.js'
+import { tellEach } from './events.js'
 
 export interface PreferenceStore {
   /**
@@ -87,7 +88,7 @@ function copy(key: string): void {
 /** Tells everything that shows a choice that it may have changed. Null: any of them. */
 export function preferenceChanged(key: string | null): void {
   ;(key === null ? [...keys] : [key]).forEach(copy)
-  listeners.forEach(listener => listener(key))
+  tellEach(listeners, listener => listener(key))
 }
 
 /** A remembered choice: the store's, or this browser's copy while the store does not know yet. */

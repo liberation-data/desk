@@ -1617,7 +1617,7 @@ const { open, focus, close, float, fill, toggleMode, closeAll, subscribe, getSta
 ```
 
 State is immutable. `windows` is the order windows were opened, which is the order Arrange lays them out,
-so focusing never reshuffles them. `stack` is back to front; `focusedId(state)` is its last entry.
+so focusing never reshuffles them. `stack` is back to front; `focusedId(state)` is its last entry not minimized.
 
 ## Links and Back
 
@@ -1671,7 +1671,8 @@ it is named in `state.minimized`, which is absent while nothing is. Minimizing i
 
 There is no un-minimize. `focus`, `open`, `fill` and `float` all bring a window back, because every way of
 choosing one means the same thing. `focusedId` skips minimized windows — a desk whose windows are all
-minimized has no key window, and shows `<Desktop empty>` — and so do Arrange, ⌘\` cycling and `fitToStage`.
+minimized has no key window, and shows `<Desktop empty>` — and so do Arrange and ⌘\` cycling. `fitToStage` still
+brings a minimized window onto a smaller desk, so it comes back where it can be reached.
 
 The hash carries it: `#w=rides,map~_` is Rides filling the desk and Map minimized, free. Which windows are
 open and how is not someone else's screen geometry, so unlike frames it travels.
@@ -1820,7 +1821,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 15 KiB, react 72.5, css 14, fx 4, host 7.5
+npm run size        # the budget, gzipped without comments: core 20 KiB, react 76, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

@@ -400,6 +400,62 @@ describe('a theme naming the host’s assets', () => {
       expect(deleted).toHaveBeenCalledWith(added[0])
     })
 
+    it('keeps wearing the picture it has when the next theme also carries a wallpaper token, as the field wins', async () => {
+      const stop = serveAssets({ read: name => STORE[name] ?? null })
+      applyTheme(named)
+      await settle()
+      applyTheme({ ...named, tokens: { '--desk-wallpaper': 'red' } })
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('url("blob:picture")')
+      stop()
+    })
+
+    it('keeps wearing the picture it has when the theme before carried a wallpaper token and the next does not', async () => {
+      // A host's theme sent before its picture came carries its stylesheet's wallpaper as a token; the next, after, does not.
+      const stop = serveAssets({ read: name => STORE[name] ?? null })
+      applyTheme({ ...named, tokens: { '--desk-wallpaper': 'red' } })
+      await settle()
+      applyTheme(named)
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('url("blob:picture")')
+      stop()
+    })
+
+    it('ends every change of wallpaper wearing the one the new theme names, and never a picture it revoked', async () => {
+      // Each kind of wallpaper a theme can carry, from each to each, with and without a `--desk-wallpaper` token beside it.
+      let made = 0
+      const revoked = new Set<string>()
+      URL.createObjectURL = vi.fn(() => `blob:picture-${++made}`)
+      URL.revokeObjectURL = vi.fn((url: string) => void revoked.add(url))
+      const stop = serveAssets({ read: name => (name === 'wallpapers/slow.jpg' ? new Promise<HostAsset>(() => {}) : STORE[name] ?? null) })
+      const base = { mode: 'dark', look: 'mac', tokens: {} } as const
+      const from: Record<string, DeskTheme> = {
+        none: base,
+        token: { ...base, tokens: { '--desk-wallpaper': 'red' } },
+        colour: { ...base, wallpaper: '#123456' },
+        pending: { ...base, wallpaper: 'asset:wallpapers/slow.jpg' },
+        loaded: { ...base, wallpaper: 'asset:wallpapers/dunes.jpg' },
+      }
+      const worn = () => document.documentElement.style.getPropertyValue('--desk-wallpaper')
+      for (const [was, before] of Object.entries(from))
+        for (const [to, after] of Object.entries(from))
+          for (const token of [false, true]) {
+            applyTheme(base)
+            await settle()
+            applyTheme(before)
+            await settle()
+            const picture = worn()
+            applyTheme(token ? { ...after, tokens: { '--desk-wallpaper': 'blue' } } : after)
+            await settle()
+            // A picture already worn stays; a new one is the last made; a field colour wins over the token; a token stands alone.
+            const expected =
+              to === 'loaded' ? (was === 'loaded' ? picture : `url("blob:picture-${made}")`) : to === 'colour' ? '#123456' : to === 'pending' ? '' : token ? 'blue' : to === 'token' ? 'red' : ''
+            const row = `${was} -> ${to}${token ? ' with a token' : ''}`
+            expect(worn(), row).toBe(expected)
+            if (to === 'loaded') expect(worn(), row).toMatch(/^url\("blob:/)
+            expect([...revoked].map(url => `url("${url}")`), row).not.toContain(worn())
+          }
+      stop()
+    })
+
     it('drops a late answer once another theme is worn, and revokes the picture it made when it goes', async () => {
       const host = createMemoryHost({ assets: store() })
       connect(host, 'app')

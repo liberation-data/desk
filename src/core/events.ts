@@ -27,6 +27,7 @@ export interface SubscribeOptions {
   readonly replay?: boolean
 }
 
+/** One desk's events: windows publish what happened and subscribe to what they care about. */
 export interface Bus {
   publish<T>(topic: string, payload: T, options?: { readonly from?: WindowId | null }): DeskEvent<T>
   subscribe<T>(topic: string, handler: EventHandler<T>, options?: SubscribeOptions): () => void
@@ -34,6 +35,15 @@ export interface Bus {
   last<T>(topic: string): DeskEvent<T> | undefined
 }
 
+/**
+ * Tells each listener as they stood when the change came: one added meanwhile waits for the next change, and
+ * one an earlier listener removed is not told.
+ */
+export function tellEach<L>(listeners: ReadonlySet<L>, tell: (listener: L) => void): void {
+  for (const listener of [...listeners]) if (listeners.has(listener)) tell(listener)
+}
+
+/** Whether a subscription takes a topic: the topic itself, `*` for all, or `a.*` for `a` and everything under it. */
 export function topicMatches(pattern: string, topic: string): boolean {
   if (pattern === '*' || pattern === topic) return true
   if (!pattern.endsWith('.*')) return false
@@ -41,6 +51,7 @@ export function topicMatches(pattern: string, topic: string): boolean {
   return topic === branch || topic.startsWith(`${branch}.`)
 }
 
+/** A bus for windows to publish what happened on, keeping the last event on each topic for a late subscriber's replay. */
 export function createBus(): Bus {
   const subscribers = new Set<{ pattern: string; handler: EventHandler<never> }>()
   const latest = new Map<string, DeskEvent<unknown>>()
@@ -48,13 +59,12 @@ export function createBus(): Bus {
   return {
     publish(topic, payload, options = {}) {
       const event: DeskEvent<typeof payload> = { topic, payload, from: options.from ?? null, at: Date.now() }
+      // Moved to the end, so the map runs oldest to newest: events in the same millisecond still have an order.
+      latest.delete(topic)
       latest.set(topic, event as DeskEvent<unknown>)
-      // Copy first: a handler may subscribe or unsubscribe while this one is being delivered.
-      for (const subscriber of [...subscribers]) {
-        if (subscribers.has(subscriber) && topicMatches(subscriber.pattern, topic)) {
-          ;(subscriber.handler as EventHandler<typeof payload>)(event)
-        }
-      }
+      tellEach(subscribers, subscriber => {
+        if (topicMatches(subscriber.pattern, topic)) (subscriber.handler as EventHandler<typeof payload>)(event)
+      })
       return event
     },
 
@@ -62,10 +72,7 @@ export function createBus(): Bus {
       const subscriber = { pattern: topic, handler: handler as EventHandler<never> }
       subscribers.add(subscriber)
       if (options.replay) {
-        const previous = [...latest.values()]
-          .filter(event => topicMatches(topic, event.topic))
-          .sort((a, b) => a.at - b.at)
-          .at(-1)
+        const previous = [...latest.values()].filter(event => topicMatches(topic, event.topic)).at(-1)
         if (previous) (handler as EventHandler<unknown>)(previous)
       }
       return () => {
@@ -81,6 +88,7 @@ export function createBus(): Bus {
 
 /* ── Typed input: text with no target, which goes to the key window ── */
 
+/** The commands the desk's input bar sends along the responder chain, so typed text reaches the key window. */
 export const InputCommands = {
   /** Brings up the bar. A menu item can perform this, as a shortcut does. */
   open: 'desk.input.open',
