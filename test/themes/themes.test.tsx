@@ -1,26 +1,34 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import { applyTheme, connectHost, setPreferenceStore } from '../../src/core/index.js'
 import type { DeskTheme, PreferenceStore } from '../../src/core/index.js'
-import { createMemoryHost } from '../../src/host/index.js'
-import { AppearanceSettings, DeskProvider } from '../../src/react/index.js'
-import {
-  applyNamedTheme,
-  checkThemeTokens,
-  groundScheme,
-  NamedThemeRows,
-  rotationIndex,
-  useNamedThemes,
-  THEME_KEY,
-  THEME_ROTATION_KEY,
-  THEME_WALLPAPER_KEY,
-  showWallpaper,
-  themeScript,
-  untilNextRotation,
-} from '../../src/themes/index.js'
 import type { NamedTheme, ThemeSource, ThemeWallpaper } from '../../src/themes/index.js'
+
+/*
+ * Desk remembers, for as long as its modules live, what it last put on the root: core the host's theme
+ * (`appliedTokens`), named themes the tokens worn and the theme last kept. So every test imports them
+ * afresh, and passes alone or in any order.
+ */
+type Core = typeof import('../../src/core/index.js')
+type Ui = typeof import('../../src/react/index.js')
+type Themes = typeof import('../../src/themes/index.js')
+let applyTheme: Core['applyTheme'], connectHost: Core['connectHost'], setPreferenceStore: Core['setPreferenceStore']
+let createMemoryHost: typeof import('../../src/host/index.js').createMemoryHost
+let AppearanceSettings: Ui['AppearanceSettings'], DeskProvider: Ui['DeskProvider']
+let applyNamedTheme: Themes['applyNamedTheme'], checkThemeTokens: Themes['checkThemeTokens'], groundScheme: Themes['groundScheme']
+let showWallpaper: Themes['showWallpaper'], themeScript: Themes['themeScript']
+let NamedThemeRows: Themes['NamedThemeRows'], useNamedThemes: Themes['useNamedThemes']
+let rotationIndex: Themes['rotationIndex'], untilNextRotation: Themes['untilNextRotation']
+let THEME_KEY: Themes['THEME_KEY'], THEME_ROTATION_KEY: Themes['THEME_ROTATION_KEY'], THEME_WALLPAPER_KEY: Themes['THEME_WALLPAPER_KEY']
+
+beforeEach(async () => {
+  vi.resetModules()
+  ;({ applyTheme, connectHost, setPreferenceStore } = await import('../../src/core/index.js'))
+  ;({ createMemoryHost } = await import('../../src/host/index.js'))
+  ;({ AppearanceSettings, DeskProvider } = await import('../../src/react/index.js'))
+  ;({ applyNamedTheme, checkThemeTokens, groundScheme, NamedThemeRows, rotationIndex, useNamedThemes, THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY, showWallpaper, themeScript, untilNextRotation } = await import('../../src/themes/index.js'))
+})
 
 const root = document.documentElement
 
@@ -492,7 +500,6 @@ describe('a desk that wears its host’s theme', () => {
     return on ? <Keeper from={from} /> : <button onClick={() => setOn(true)}>keep</button>
   }
 
-  // Before any `applyTheme`, which remembers the root it last wore a theme on for the rest of the file.
   it('takes off a theme worn before a frame’s theme came, keeps the frame’s tokens, and none of a theme still loading', async () => {
     let finish = () => {}
     const from = source({ load: id => new Promise(resolve => (finish = () => resolve({ tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }))) })
@@ -523,7 +530,6 @@ describe('a desk that wears its host’s theme', () => {
     expect(from.applied).not.toHaveBeenCalled()
   })
 
-  // Before any `applyTheme`, which remembers the root it last wore a theme on for the rest of the file.
   it('wears only the host’s theme when the keeper looks first, declared with themeFromHost', async () => {
     keepPaper()
     const from = source()
