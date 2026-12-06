@@ -181,7 +181,7 @@ formatShortcut('mod+comma', apple?): string        // '⌘,' or 'Ctrl+,'
 isApplePlatform(): boolean                         // the KEYBOARD; the look is separate
 isWindowsPlatform(): boolean                       // the same hint, for About's place in the menus; the look is separate
 deviceLook(): Look                                 // 'mac' | 'gnome' | 'windows' for this device
-lookFor(platform, userAgent): Look                 // the same, pure; resolveLook('auto' | Look): Look
+lookFor(platform, userAgent): Look                 // the same, pure; the platform first, then the user agent; resolveLook('auto' | Look): Look
 COLOR_SCHEME_KEY; LOOK_KEY; COLOR_SCHEME_SCRIPT; colorSchemeScript(default?)  // Appearance's storage keys and <head> script; see Settings and About
 isInstalledApp(): boolean                          // gate ⌘W / ⌘` on this; never take ⌘T or ⌘N
 titleCase('ride card'): string                    // 'Ride Card' — app and window names; a document keeps its own name
@@ -772,8 +772,9 @@ in the accessibility tree.
 
 ## Facts an agent should not guess
 
-- React 19 is a peer dependency; the core entry point imports no React and touches no DOM except through
-  the command helpers and `attentionOn`/`watchAttention`, which read the page when there is one.
+- React 19 is a peer dependency; the core entry point imports no React and touches no DOM on import: only
+  the functions that work on a page do (the command helpers, shortcuts, swipes, attention, location, the
+  theme and the text size), and the state functions (`createDesk`, `parse`, `serialize`…) need none.
 - A service runs only while held. Give it to the desk (`services`) or read it with `useService`; a
   service nobody holds never starts its `run`. `useServiceValue` does not hold.
 - Focus follows the key window when it changes, but never on first render.
@@ -783,7 +784,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 13.5 KiB, react 70.5, css 14, fx 4, host 7.5; each is the measured size plus 1 KiB, rounded up to a half.
+- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 20 KiB, react 76, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7; each is the measured size plus 1 KiB, rounded up to a half.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM, with `"sideEffects": ["**/*.css"]`. CommonJS code (an Electron main process) can `require()` every

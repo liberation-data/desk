@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, fitFrame, localLayoutStore, stepFrom } from '../../src/core/index.js'
 import type { LayoutStore, SavedLayout } from '../../src/core/index.js'
 
@@ -115,6 +115,17 @@ describe('stepFrom', () => {
     const open = [{ x: 780, y: 480, width: 400, height: 300 }]
     expect(stepFrom(open[0]!, open, STAGE, { x: 30, y: 30 }, 16)).toEqual({ x: 16, y: 16, width: 400, height: 300 })
   })
+
+  it('steps past a place another window of the kind already has, from the one in front', () => {
+    const size = { width: 400, height: 300 }
+    // The first brought back to the front: a step from it lands on the second, so it goes one further.
+    const open = [{ x: 130, y: 130, ...size }, { x: 100, y: 100, ...size }]
+    expect(stepFrom(open[1]!, open, STAGE, { x: 30, y: 30 }, 16)).toEqual({ x: 160, y: 160, ...size })
+  })
+
+  it('leaves the frame as it is when none of the kind is open', () => {
+    expect(stepFrom(CORNER, [], STAGE, { x: 30, y: 30 }, 16)).toBe(CORNER)
+  })
 })
 
 describe('localLayoutStore', () => {
@@ -131,6 +142,24 @@ describe('localLayoutStore', () => {
     localStorage.setItem('desk.layouts.rides', JSON.stringify({ query: { mode: 'floating', frame: { x: 'left' } } }))
     expect(localLayoutStore('rides').load('query')).toBeUndefined()
     localStorage.setItem('desk.layouts.rides', 'not json')
+    expect(localLayoutStore('rides').load('query')).toBeUndefined()
+  })
+
+  it('keeps nothing, and does not throw, where storage refuses a save', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage full')
+    })
+    try {
+      expect(() => localLayoutStore('rides').save('query', { mode: 'filled' })).not.toThrow()
+      expect(localLayoutStore('rides').load('query')).toBeUndefined()
+    } finally {
+      setItem.mockRestore()
+    }
+  })
+
+  it('keeps a scoped store apart from the unscoped one', () => {
+    localLayoutStore('rides', 'mail').save('query', { mode: 'filled' })
+    expect(localStorage.getItem('desk.mail.layouts.rides')).not.toBeNull()
     expect(localLayoutStore('rides').load('query')).toBeUndefined()
   })
 })

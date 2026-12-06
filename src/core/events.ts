@@ -83,6 +83,7 @@ export function createBus(): Bus {
 
 /* ── Typed input: text with no target, which goes to the key window ── */
 
+/** The commands the desk's input bar sends along the responder chain, so typed text reaches the key window. */
 export const InputCommands = {
   /** Brings up the bar. A menu item can perform this, as a shortcut does. */
   open: 'desk.input.open',

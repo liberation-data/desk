@@ -79,9 +79,11 @@ export function addCommandHandler<Args = unknown>(
   }
 }
 
+/** Where a command starts along the chain, when not at the focused element. */
 export interface ChainOptions {
   /** Start here instead of at the focused element. */
   readonly from?: Element | null
+  /** The page the chain is in, when it is not this one's: a test's own document, or a frame's. */
   readonly document?: Document
 }
 

@@ -20,13 +20,16 @@ export type LookChoice = Look | 'auto'
 export function lookFor(platform: string, userAgent: string): Look {
   // Android reports a Linux platform, and is not a Linux desktop.
   if (/android/i.test(userAgent)) return 'mac'
-  const device = `${platform} ${userAgent}`
-  if (/mac|iphone|ipad|ipod|ios/i.test(device)) return 'mac'
-  // At a word's start, as `isWindowsPlatform` reads it: `darwin` is a Mac.
-  if (/\bwin/i.test(device)) return 'windows'
-  if (/linux|cros|chrome os|x11|bsd/i.test(device)) return 'gnome'
-  return 'mac'
+  // The platform first: an installed app's user agent carries its own name, and one called Macaw runs on Linux.
+  return lookOf(platform) ?? lookOf(userAgent) ?? 'mac'
 }
+
+const lookOf = (device: string): Look | null =>
+  /mac|iphone|ipad|ipod|ios/i.test(device) ? 'mac'
+  // At a word's start, as `isWindowsPlatform` reads it: `darwin` is a Mac.
+  : /\bwin/i.test(device) ? 'windows'
+  : /linux|cros|chrome os|x11|bsd/i.test(device) ? 'gnome'
+  : null
 
 interface NavigatorWithHints {
   readonly platform?: string

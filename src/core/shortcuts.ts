@@ -9,6 +9,7 @@ import type { Desk } from './desk.js'
  * so ⌘C still copies when no window has claimed Copy.
  */
 
+/** Shortcuts as written, `mod+shift+z`, to the command each performs: the keys are text, so one keymap serves every platform. */
 export type Keymap = Readonly<Record<string, CommandId>>
 
 export interface Shortcut {
@@ -104,8 +105,11 @@ export function formatShortcut(text: string, apple = isApplePlatform()): string 
 const isEditable = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false" i])') !== null
 
+/** Where `bindShortcuts` listens, and which keyboard it reads. */
 export interface ShortcutOptions {
+  /** Where the key presses are heard: the window by default; an element to take keys only inside it. */
   readonly target?: EventTarget
+  /** Whether `mod` is ⌘, for a test or a host that knows better; by default the device says (`isApplePlatform`). */
   readonly apple?: boolean
 }
 

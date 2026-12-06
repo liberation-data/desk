@@ -26,6 +26,16 @@ describe('lookFor', () => {
     expect(lookFor('Linux armv8l', 'Mozilla/5.0 (Linux; Android 14; Pixel 8)')).toBe('mac')
   })
 
+  it('reads the platform before the user agent, which carries an installed app’s own name', () => {
+    // An Electron app puts its name in the user agent: one called Macaw on Linux is still a Linux desktop.
+    expect(lookFor('Linux x86_64', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Macaw/1.0 Chrome/120.0 Electron/28.0')).toBe('gnome')
+    expect(lookFor('Win32', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Macaw/1.0 Chrome/120.0 Electron/28.0')).toBe('windows')
+    expect(lookFor('MacIntel', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 Winch/1.0 Chrome/120.0')).toBe('mac')
+    expect(lookFor('Linux x86_64', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Windup/1.0 Chrome/120.0')).toBe('gnome')
+    // A platform it does not know still leaves the user agent to say.
+    expect(lookFor('', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('windows')
+  })
+
   it('keeps today’s look for a device it does not recognise', () => {
     expect(lookFor('', '')).toBe('mac')
   })

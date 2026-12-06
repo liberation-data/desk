@@ -13,6 +13,7 @@ import { deskStorageKey } from './storageKey.js'
  * and to the right of it, as a cascade does, rather than opening exactly on top and hiding it.
  */
 
+/** How a kind of window was last left: filled, or free at a frame. What a `LayoutStore` keeps, per kind. */
 export type SavedLayout = { readonly mode: 'filled' } | { readonly mode: 'floating'; readonly frame: Frame }
 
 /** Where layouts are kept. Synchronous: a window opens now, not after a round trip. */
