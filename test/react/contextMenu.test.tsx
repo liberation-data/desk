@@ -133,8 +133,10 @@ describe('useContextMenu', () => {
     fireEvent.keyDown(button, { key: 'ContextMenu' })
     expect(screen.queryByRole('menu')).toBeNull()
     rerender(<Plain items={() => []} />)
-    fireEvent.contextMenu(button)
-    fireEvent.keyDown(button, { key: 'ContextMenu' })
+    // An item that has nothing to offer right now (an icon view's `contextMenu` giving []) keeps the browser's.
+    expect(fireEvent.contextMenu(button)).toBe(true)
+    expect(fireEvent.keyDown(button, { key: 'ContextMenu' })).toBe(true)
+    expect(fireEvent.keyDown(button, { key: 'F10', shiftKey: true })).toBe(true)
     expect(screen.queryByRole('menu')).toBeNull()
   })
 

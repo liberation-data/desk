@@ -55,11 +55,13 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
   const menuId = useId()
   const apple = isApplePlatform()
 
+  // Whether it opened: with nothing to offer it does not, and the browser keeps its own menu.
   const show = useCallback(
-    (x: number, y: number, opener: HTMLElement, activeFirst: boolean) => {
+    (x: number, y: number, opener: HTMLElement, activeFirst: boolean): boolean => {
       const resolved = resolveMenuItems(desk, items())
-      if (!resolved.length) return
+      if (!resolved.length) return false
       setState({ x, y, items: resolved, active: activeFirst ? stepMenu(resolved, -1, 1) : -1, opener })
+      return true
     },
     [desk, items],
   )
@@ -86,17 +88,16 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
   const target: ContextMenuTargetProps = {
     onContextMenu: event => {
       if (disabled) return
-      event.preventDefault()
       const opener = event.currentTarget
+      if (!show(event.clientX, event.clientY, opener, false)) return
+      event.preventDefault()
       opener.focus({ preventScroll: true })
-      show(event.clientX, event.clientY, opener, false)
     },
     onKeyDown: event => {
       if (disabled) return
       if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
-        event.preventDefault()
         const box = event.currentTarget.getBoundingClientRect()
-        show(box.left + 8, box.bottom - 4, event.currentTarget, true)
+        if (show(box.left + 8, box.bottom - 4, event.currentTarget, true)) event.preventDefault()
       }
     },
   }
