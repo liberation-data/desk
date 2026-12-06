@@ -287,10 +287,17 @@ describe('the menu bar on a narrow screen', () => {
     // …and a control, or anything holding one, keeps its size, draws outside itself and wraps as its own.
     const controls = css.match(/\.desk-menubar-trailing > :is\(([^)]*)\),\s*\.desk-menubar-trailing > :has\(([^)]*)\)\s*\{([^}]*)\}/)
     expect(controls).not.toBeNull()
-    for (const list of [controls![1]!, controls![2]!]) expect(list.split(',').map(x => x.trim())).toEqual(['button', 'a', 'input', 'select', 'textarea', '[role]', '[tabindex]', '[popover]'])
+    // No bare [role]: a clock with role="timer" is text, and still gives way.
+    for (const list of [controls![1]!, controls![2]!]) expect(list.split(',').map(x => x.trim())).toEqual(['button', 'a', 'input', 'select', 'textarea', '[tabindex]', '[popover]'])
     expect(controls![3]).toMatch(/flex: none;[\s\S]*min-width: auto;[\s\S]*overflow: visible;[\s\S]*white-space: normal;/)
     // It comes after the rule that lets text give way, so it wins.
     expect(css.indexOf('.desk-menubar-trailing > :is(')).toBeGreaterThan(css.indexOf('.desk-menubar-trailing > * {'))
+  })
+
+  it('puts bare trailing text in an element, so it can give way too', () => {
+    render(<DeskProvider desk={createDesk()}><MenuBar menus={[]} trailing="Sun 14 Sep" /></DeskProvider>)
+    expect(screen.getByText('Sun 14 Sep').tagName).toBe('SPAN')
+    expect(screen.getByText('Sun 14 Sep').parentElement!.className).toBe('desk-menubar-trailing')
   })
 
   it('closes up the bar under 480px, after its own rules, and no look puts the padding back', () => {

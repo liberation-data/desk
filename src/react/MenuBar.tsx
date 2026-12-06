@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Children, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { canPerform, perform } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
@@ -530,7 +530,12 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
       {menus.map((menu, i) => renderMenu(menu, i))}
       <span className="desk-menubar-spacer" />
       {status.map((menu, i) => renderMenu(menu, menus.length + i))}
-      {trailing && <div className="desk-menubar-trailing">{trailing}</div>}
+      {trailing && (
+        <div className="desk-menubar-trailing">
+          {/* Bare text goes in a span, as only an element can give way to an ellipsis. */}
+          {Children.map(trailing, child => (typeof child === 'string' || typeof child === 'number' ? <span>{child}</span> : child))}
+        </div>
+      )}
     </div>
   )
 }
