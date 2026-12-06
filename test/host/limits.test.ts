@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL } from '../../src/core/index.js'
 import type { HostToApp } from '../../src/core/index.js'
-import { createBroadcastRouter } from '../../src/host/index.js'
+import { createBroadcastRouter, SUBSCRIBE_RATE } from '../../src/host/index.js'
 import type { BroadcastRouterOptions, RateLimits } from '../../src/host/index.js'
 
 /** A clock a test moves by hand: `later` runs when `advance` passes its time, in order. */
@@ -305,5 +305,216 @@ describe('rate limits on broadcasts, at their edges', () => {
     } finally {
       spy.mockRestore()
     }
+  })
+})
+
+/** A payload taking `bytes` as JSON: a string, with its two quotes. */
+const sized = (bytes: number, fill = 'x') => fill.repeat(bytes - 2)
+
+/**
+ * What a fresh subscriber to `publisher`'s `pattern` is replayed: how many broadcasts, and their bytes as JSON.
+ * Measured through replay, as an app would see it, by an app registered for the purpose and gone after.
+ */
+function replayed(router: ReturnType<typeof createBroadcastRouter>, heard: { to: string; topic: string; payload: unknown }[], publisher: string, pattern: string) {
+  const start = heard.length
+  router.register({ id: 'probe', origin: 'http://127.0.0.1:9', subscribes: [{ from: publisher, topic: pattern }] })
+  router.receive('probe', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic: pattern })
+  router.unregister('probe')
+  const got = heard.slice(start).filter(h => h.to === 'probe')
+  return { count: got.length, bytes: got.reduce((sum, h) => sum + JSON.stringify(h.payload).length, 0), topics: got.map(h => h.topic) }
+}
+
+describe('what a host keeps for replay', () => {
+  it('keeps at most keptTopics topics per publisher, forgetting the least recently published', () => {
+    const { router, say } = setUp({ keptTopics: 3 })
+    for (const topic of ['note.a', 'note.b', 'note.c', 'note.d']) expect(say(topic, topic)).toBeNull()
+    expect(router.kept('main', 'note.a')).toBeUndefined()
+    expect(['note.b', 'note.c', 'note.d'].map(t => router.kept('main', t))).toEqual(['note.b', 'note.c', 'note.d'])
+  })
+
+  it('counts a topic published again as the most recent', () => {
+    const { router, say } = setUp({ keptTopics: 3 })
+    for (const topic of ['note.a', 'note.b', 'note.c']) say(topic, 1)
+    say('note.a', 2)
+    say('note.d', 1)
+    expect(router.kept('main', 'note.a')).toBe(2)
+    expect(router.kept('main', 'note.b')).toBeUndefined()
+    say('note.e', 1)
+    expect(router.kept('main', 'note.c')).toBeUndefined()
+    expect(router.kept('main', 'note.a')).toBe(2)
+  })
+
+  it('keeps at most keptBytes per publisher, forgetting the least recently published to make room', () => {
+    const { router, heard, say } = setUp({ keptBytes: 100 })
+    say('note.a', sized(40))
+    say('note.b', sized(40))
+    say('note.c', sized(40))
+    expect(router.kept('main', 'note.a')).toBeUndefined()
+    expect(replayed(router, heard, 'main', 'note.*')).toEqual({ count: 2, bytes: 80, topics: ['note.b', 'note.c'] })
+    // One that fits beside the rest takes no room from them; one that doesn't, only what it needs.
+    say('note.d', sized(20))
+    expect(replayed(router, heard, 'main', 'note.*').count).toBe(3)
+    say('note.e', sized(30))
+    expect(replayed(router, heard, 'main', 'note.*').topics).toEqual(['note.c', 'note.d', 'note.e'])
+  })
+
+  it('passes on a payload larger than keptBytes but keeps none, nor the older value on its topic', () => {
+    const { router, say, listen, payloads } = setUp({ keptBytes: 100 })
+    listen('note.*')
+    say('note.a', 'small')
+    say('note.b', 'other')
+    say('note.a', sized(101))
+    expect(payloads('note.a')).toEqual(['small', sized(101)])
+    expect(router.kept('main', 'note.a')).toBeUndefined()
+    expect(router.kept('main', 'note.b')).toBe('other')
+  })
+
+  it('counts a replaced value at its new size', () => {
+    const { router, heard, say } = setUp({ keptBytes: 100 })
+    say('note.a', sized(60))
+    say('note.a', sized(10))
+    say('note.b', sized(40))
+    say('note.c', sized(40))
+    // 10 + 40 + 40: all fit, as they would not had the first 60 still been counted.
+    expect(replayed(router, heard, 'main', 'note.*')).toEqual({ count: 3, bytes: 90, topics: ['note.a', 'note.b', 'note.c'] })
+  })
+
+  it('always keeps the theme, without counting it', () => {
+    const { router, say } = setUp({ keptTopics: 1, keptBytes: 30 })
+    expect(say('theme', THEME(1))).toBeNull()
+    say('note.a', sized(20))
+    say('note.b', sized(20))
+    expect(router.kept('main', 'theme')).toEqual(THEME(1))
+    expect(router.kept('main', 'note.a')).toBeUndefined()
+    expect(router.kept('main', 'note.b')).toBe(sized(20))
+    const none = setUp({ keptTopics: 0, keptBytes: 0 })
+    none.say('theme', THEME(2))
+    none.say('note.a', 1)
+    expect(none.router.kept('main', 'theme')).toEqual(THEME(2))
+    expect(none.router.kept('main', 'note.a')).toBeUndefined()
+  })
+
+  it('gives back the room of what a registration with fewer grants drops', () => {
+    const { router, heard, say } = setUp({ keptTopics: 2, keptBytes: 100 })
+    say('note.a', sized(40))
+    say('ride.b', sized(40))
+    router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'ride.*'] })
+    expect(router.kept('main', 'note.a')).toBeUndefined()
+    say('ride.c', sized(40))
+    expect(replayed(router, heard, 'main', 'ride.*')).toEqual({ count: 2, bytes: 80, topics: ['ride.b', 'ride.c'] })
+  })
+
+  it('gives back the room of what an unregistered app kept, keeping its theme', () => {
+    const { router, heard, say } = setUp({ keptTopics: 2, keptBytes: 100 })
+    say('theme', THEME(1))
+    say('note.a', sized(50))
+    say('note.b', sized(50))
+    router.unregister('main')
+    router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'note.*', 'ride.*'] })
+    expect(router.kept('main', 'theme')).toEqual(THEME(1))
+    say('ride.c', sized(50))
+    say('ride.d', sized(50))
+    expect(replayed(router, heard, 'main', 'ride.*')).toEqual({ count: 2, bytes: 100, topics: ['ride.c', 'ride.d'] })
+  })
+
+  it('counts what a recheck passes at its new size', () => {
+    // The host's check shrinks note.a once main is registered again.
+    let shrink = false
+    const check = (topic: string, payload: unknown) => (shrink && topic === 'note.a' ? sized(10) : payload)
+    const { router, heard, say } = setUp({ keptBytes: 100 }, { check, recheckOnRegister: true })
+    say('note.a', sized(60))
+    say('note.b', sized(40))
+    shrink = true
+    router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'note.*', 'ride.*'] })
+    say('note.c', sized(40))
+    // 10 + 40 + 40 fits, as it would not had note.a's 60 still been counted.
+    expect(replayed(router, heard, 'main', 'note.*')).toEqual({ count: 3, bytes: 90, topics: ['note.a', 'note.b', 'note.c'] })
+  })
+
+  it('keeps 256 topics and 4 MiB per publisher by default, and refuses caps that cannot work', () => {
+    const { router, say } = setUp({ maxTopics: 1000 })
+    for (let n = 0; n <= 256; n++) say(`note.${n}`, n)
+    expect(router.kept('main', 'note.0')).toBeUndefined()
+    expect(router.kept('main', 'note.1')).toBe(1)
+    const big = setUp({}, { maxPayload: 2 * 1024 * 1024 })
+    for (let n = 0; n <= 4; n++) expect(big.say(`note.${n}`, sized(1024 * 1024))).toBeNull()
+    expect(big.router.kept('main', 'note.0') === undefined).toBe(true)
+    expect(big.router.kept('main', 'note.1') === sized(1024 * 1024)).toBe(true)
+    const make = (limits: RateLimits) => () => createBroadcastRouter({ deliver: () => {}, limits })
+    for (const limits of [{ keptTopics: -1 }, { keptTopics: NaN }, { keptBytes: -1 }, { keptBytes: NaN }, { subscribes: { perSecond: 0 } }, { subscribes: { burst: NaN } }]) {
+      expect(make(limits)).toThrow(RangeError)
+    }
+  })
+
+  it.each([
+    ['near the largest payload', 64 * 1024 - 64],
+    ['small', 16],
+  ])('stays within its caps while an app publishes on ever-new topics as fast as the limits allow, payloads %s', (_, bytes) => {
+    const clock = fakeClock()
+    const heard: { to: string; topic: string; payload: unknown }[] = []
+    const router = createBroadcastRouter({
+      deliver: (to, message) => void (message.kind === 'broadcast' && heard.push({ to, topic: message.topic, payload: message.payload })),
+      clock,
+    })
+    router.register({ id: 'flood', origin: 'http://127.0.0.1:1', publishes: ['x.*'] })
+    const payload = sized(bytes)
+    let next = 0
+    let sent = 0
+    let most = { count: 0, bytes: 0 }
+    // 30 seconds in steps of 10 ms, trying more new topics each step than the limits let through.
+    for (let ms = 0; ms < 30_000; ms += 10) {
+      for (let i = 0; i < 8; i++) if (router.receive('flood', { desk: DESK_PROTOCOL, kind: 'publish', topic: `x.${next++}`, payload }) === null) sent++
+      clock.advance(10)
+      if (ms % 500 === 0) {
+        const now = replayed(router, heard, 'flood', 'x.*')
+        heard.length = 0
+        expect(now.count).toBeLessThanOrEqual(256)
+        expect(now.bytes).toBeLessThanOrEqual(4 * 1024 * 1024)
+        most = { count: Math.max(most.count, now.count), bytes: Math.max(most.bytes, now.bytes) }
+      }
+    }
+    // The limits let through about 640 new topics a second (64 topics refilled every 100 ms).
+    expect(sent).toBeGreaterThan(600 * 30)
+    const last = replayed(router, heard, 'flood', 'x.*')
+    expect(last.count).toBe(Math.min(256, Math.floor((4 * 1024 * 1024) / bytes)))
+    expect(last.bytes).toBeLessThanOrEqual(4 * 1024 * 1024)
+    expect(most.count).toBeLessThanOrEqual(256)
+    // The latest is what is kept.
+    expect(router.kept('flood', last.topics.at(-1)!)).toBe(payload)
+  })
+})
+
+describe('subscribing, and its replay', () => {
+  it('lets an app subscribe SUBSCRIBE_RATE fast, refusing one over it, never an unsubscribe', () => {
+    const { router, clock, say, heard } = setUp({ maxTopics: 1000 })
+    for (let n = 0; n < 100; n++) say(`note.${n}`, n)
+    const ask = (kind: 'subscribe' | 'unsubscribe') => router.receive('ear', { desk: DESK_PROTOCOL, kind, publisher: 'main', topic: '*' })
+    // Subscribing and unsubscribing in a loop: each subscribe replays all 100, but only so many go.
+    let refused = 0
+    for (let n = 0; n < 1000; n++) {
+      if (ask('subscribe') === 'rate limited') refused++
+      expect(ask('unsubscribe')).toBeNull()
+    }
+    expect(refused).toBe(1000 - SUBSCRIBE_RATE.burst)
+    expect(heard.filter(h => h.to === 'ear')).toHaveLength(SUBSCRIBE_RATE.burst * 100)
+    expect(router.limited('ear')).toBe(refused)
+    clock.advance(1000 / SUBSCRIBE_RATE.perSecond)
+    expect(ask('subscribe')).toBeNull()
+    expect(ask('subscribe')).toBe('rate limited')
+    // A refused subscribe takes nothing: what it held before is still heard.
+    say('note.0', 'again')
+    expect(heard.at(-1)).toEqual({ to: 'ear', topic: 'note.0', payload: 'again' })
+  })
+
+  it('takes the subscribe rate from the host, and gives an app registered afresh a fresh one', () => {
+    const { router } = setUp({ subscribes: { burst: 2, perSecond: 1 } })
+    const listen = () => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.*' })
+    expect([listen(), listen(), listen()]).toEqual([null, null, 'rate limited'])
+    // Registered again while known: the same bucket.
+    router.register({ id: 'ear', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'main', topic: '*' }] })
+    expect(listen()).toBe('rate limited')
+    router.unregister('ear')
+    router.register({ id: 'ear', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'main', topic: '*' }] })
+    expect(listen()).toBeNull()
   })
 })

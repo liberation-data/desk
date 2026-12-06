@@ -1,3 +1,4 @@
+import { jsonSize } from '../core/hosted.js'
 import type { DeskChrome, HostAbout, HostAboutFact, HostDockEntry, HostDockItem, HostMenu, HostMenuItem, HostSettingsSection } from '../core/hosted.js'
 import { fromOriginOrData, IMAGE_DATA, onOrigin } from './checkTheme.js'
 
@@ -213,30 +214,6 @@ const about = (c: Check, value: unknown): HostAbout | null => {
     null,
   )
 }
-
-/**
- * How much `value` takes as JSON, or Infinity when it is not data (a cycle, a BigInt, or an object but a plain
- * one or an array): how the host bounds what an app sends. A buffer, map or set crosses a structured clone
- * whole yet takes `{}` as JSON, so counted it would carry any size past the limit. Past `max` it stops early
- * and answers more than `max`: a sparse array, or one object named many times, crosses a clone as almost
- * nothing yet would take gigabytes and seconds as JSON, so the JSON is never built for one.
- */
-export const jsonSize = (value: unknown, max: number): number => {
-  // A lower bound on the JSON so far: an array a character per element, counted before any is read; a property its key; a string its length.
-  let least = 0
-  try {
-    // Anything else is swapped for a BigInt, which JSON refuses.
-    return JSON.stringify(value ?? null, function (this: unknown, key: string, v: unknown) {
-      least += (Array.isArray(this) ? 0 : 1 + key.length) + (Array.isArray(v) ? v.length : typeof v == 'string' ? v.length : 0)
-      if (least > max) throw TOO_LARGE
-      return typeof v != 'object' || !v || /t (Object|Array)]/.test(Object.prototype.toString.call(v)) ? v : 0n
-    }).length
-  } catch (error) {
-    return error === TOO_LARGE ? max + 1 : Infinity
-  }
-}
-
-const TOO_LARGE = Symbol('too large')
 
 /** A top-level list: refused whole when it is not one. */
 const topList = <T,>(c: Check, value: unknown, max: number, what: string, check: (value: unknown) => T): T[] => {

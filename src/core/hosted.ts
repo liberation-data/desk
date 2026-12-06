@@ -352,6 +352,30 @@ export function isHostToApp(value: unknown): value is HostToApp {
   }
 }
 
+/**
+ * How much `value` takes as JSON, or Infinity when it is not data (a cycle, a BigInt, or an object but a plain
+ * one or an array): how the host bounds what an app sends, and an app what it keeps of what it hears. A buffer, map or set crosses a structured clone
+ * whole yet takes `{}` as JSON, so counted it would carry any size past the limit. Past `max` it stops early
+ * and answers more than `max`: a sparse array, or one object named many times, crosses a clone as almost
+ * nothing yet would take gigabytes and seconds as JSON, so the JSON is never built for one.
+ */
+export const jsonSize = (value: unknown, max: number): number => {
+  // A lower bound on the JSON so far: an array a character per element, counted before any is read; a property its key; a string its length.
+  let least = 0
+  try {
+    // Anything else is swapped for a BigInt, which JSON refuses.
+    return JSON.stringify(value ?? null, function (this: unknown, key: string, v: unknown) {
+      least += (Array.isArray(this) ? 0 : 1 + key.length) + (Array.isArray(v) ? v.length : typeof v == 'string' ? v.length : 0)
+      if (least > max) throw TOO_LARGE
+      return typeof v != 'object' || !v || /t (Object|Array)]/.test(Object.prototype.toString.call(v)) ? v : 0n
+    }).length
+  } catch (error) {
+    return error === TOO_LARGE ? max + 1 : Infinity
+  }
+}
+
+const TOO_LARGE = Symbol('too large')
+
 /** A broadcast as an app hears it. */
 export interface Broadcast<T = unknown> {
   readonly from: BroadcastSender
@@ -430,6 +454,34 @@ export function serveAssets(assets: { read(name: string): HostAsset | null | Pro
   }
 }
 
+/**
+ * How many topics, and how many bytes of payload as JSON, each subscription keeps the last broadcast of, for a
+ * handler that joins it later. A branch subscription (`ride.*`) can hear ever-new topics, so without a bound
+ * what it keeps would grow for as long as it listens. Past either, the topic heard least recently is forgotten;
+ * a payload larger than the bytes alone, or not JSON data, is heard but not kept. The theme is not counted,
+ * and never forgotten. As the host's own defaults for what it keeps for replay (`keptTopics`, `keptBytes`).
+ */
+const HEARD_TOPICS = 256
+const HEARD_BYTES = 4 * 1024 * 1024
+
+/** Keeps `broadcast` as the last heard on its topic, most recent last, forgetting the least recently heard to stay within the bounds above. */
+function remember(sub: { last: Map<string, { broadcast: Broadcast; size: number }>; bytes: number }, broadcast: Broadcast) {
+  const { topic } = broadcast
+  const forget = (old: string) => {
+    sub.bytes -= sub.last.get(old)?.size ?? 0
+    sub.last.delete(old)
+  }
+  forget(topic)
+  const size = topic === THEME_TOPIC ? 0 : jsonSize(broadcast.payload, HEARD_BYTES)
+  if (size > HEARD_BYTES) return
+  for (const old of [...sub.last.keys()]) {
+    if (topic === THEME_TOPIC || (sub.last.size - Number(sub.last.has(THEME_TOPIC)) < HEARD_TOPICS && sub.bytes + size <= HEARD_BYTES)) break
+    if (old !== THEME_TOPIC) forget(old)
+  }
+  sub.last.set(topic, { broadcast, size })
+  sub.bytes += size
+}
+
 /** Connects an app to its host over `bridge`. `DeskProvider` does this for a React app; a page without React calls it itself. */
 export function connectHost(bridge: DeskHostBridge): HostClient {
   let chrome = EMPTY_CHROME
@@ -437,8 +489,12 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   let closed = false
   const commands: Record<CommandTarget, Set<(id: string) => void>> = { menu: new Set(), dock: new Set(), settings: new Set() }
   type Handler = (broadcast: Broadcast<never>) => void
-  /** Per subscription, the broadcasts last heard on each topic it covers, for a second handler that joins later. */
-  const subscriptions = new Map<string, { publisher: Publisher; topic: string; handlers: Set<Handler>; last: Map<string, Broadcast> }>()
+  /**
+   * Per subscription, the broadcasts last heard on each topic it covers, for a second handler that joins later,
+   * the least recently heard first, each with its size as JSON; and the bytes of those, the theme aside.
+   */
+  type Subscription = { publisher: Publisher; topic: string; handlers: Set<Handler>; last: Map<string, { broadcast: Broadcast; size: number }>; bytes: number }
+  const subscriptions = new Map<string, Subscription>()
   const keyOf = (publisher: string, topic: string) => `${publisher}\u0000${topic}`
   let primary: boolean | null = null
   const roles = new Set<(primary: boolean) => void>()
@@ -464,12 +520,12 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       return
     }
     const { from, topic, payload } = message
-    for (const { publisher, topic: pattern, handlers, last } of [...subscriptions.values()]) {
-      const fromThem = publisher === 'primary' ? from.role === 'primary' : publisher === from.id
-      if (!fromThem || !topicMatches(pattern, topic)) continue
+    for (const sub of [...subscriptions.values()]) {
+      const fromThem = sub.publisher === 'primary' ? from.role === 'primary' : sub.publisher === from.id
+      if (!fromThem || !topicMatches(sub.topic, topic)) continue
       const broadcast: Broadcast = { from, topic, payload }
-      last.set(topic, broadcast)
-      tellEach(handlers, handler => (handler as (b: Broadcast) => void)(broadcast))
+      remember(sub, broadcast)
+      tellEach(sub.handlers, handler => (handler as (b: Broadcast) => void)(broadcast))
     }
   })
 
@@ -547,10 +603,10 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       if (existing) {
         // The host replayed to the first handler only: this one gets what was heard since, here.
         existing.handlers.add(own)
-        for (const broadcast of existing.last.values()) (handler as (b: Broadcast) => void)(broadcast)
+        for (const { broadcast } of existing.last.values()) (handler as (b: Broadcast) => void)(broadcast)
       } else if (!closed && isTopic(topic) && publisher.length <= MAX_TOPIC) {
         // Added before the subscribe goes out, so a host that replays at once reaches it.
-        subscriptions.set(key, { publisher, topic, handlers: new Set([own]), last: new Map() })
+        subscriptions.set(key, { publisher, topic, handlers: new Set([own]), last: new Map(), bytes: 0 })
         bridge.send({ desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic })
       }
       const handlers = subscriptions.get(key)?.handlers

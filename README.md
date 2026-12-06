@@ -1040,7 +1040,15 @@ rules above, so every transport keeps them alike:
   broadcast on another. A publisher may have 64 topics going at once (`maxTopics`), so a flood across
   topics is bounded too: past that, a new topic is refused (`'rate limited'`) unless an idle one makes
   room. An app may hold 256 subscriptions at once; past that, a new subscribe is refused (`'rate limited'`)
-  until it unsubscribes from one. A topic, or a subscription's publisher, of more than `MAX_TOPIC` (256)
+  until it unsubscribes from one. Each subscribe replays what it covers, so an app may subscribe 64 times at
+  once, then 8 a second (`SUBSCRIBE_RATE`; `limits.subscribes` sets another); over it a subscribe is refused
+  (`'rate limited'`). Unsubscribing is never refused.
+- What the host keeps for replay is bounded per publisher: the last broadcast on at most 256 topics
+  (`limits.keptTopics`) and 4 MiB as JSON (`limits.keptBytes`). A branch grant (`ride.*`) lets an app
+  publish on ever-new topics, so without a bound this would grow for as long as it publishes. Past either,
+  the topics it published least recently are no longer kept, nor replayed, oldest first; a payload larger
+  than `keptBytes` alone is passed on but not kept. The theme is not counted, and always kept. `connectHost`
+  bounds the same way, at the same numbers, what each subscription keeps for a handler that joins it later. A topic, or a subscription's publisher, of more than `MAX_TOPIC` (256)
   characters is refused (`'malformed'`), since every broadcast is matched against every subscription;
   `connectHost` doesn't send one, and `register` throws for an app id that long. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
   that floods. `topics` sets other rates by topic (`burst` and `perSecond` alone leave the theme's),

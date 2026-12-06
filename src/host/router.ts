@@ -1,7 +1,7 @@
 import { topicMatches } from '../core/events.js'
-import { cancelOf, DESK_PROTOCOL, isAppToHost, isHostAsset, MAX_TOPIC, THEME_TOPIC } from '../core/hosted.js'
+import { cancelOf, DESK_PROTOCOL, isAppToHost, isHostAsset, jsonSize, MAX_TOPIC, THEME_TOPIC } from '../core/hosted.js'
 import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, Publisher } from '../core/hosted.js'
-import { checkChrome, jsonSize } from './checkChrome.js'
+import { checkChrome } from './checkChrome.js'
 import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
 /*
@@ -30,6 +30,7 @@ export interface HostedApp {
    * branch, `*` all). Granted by the host, never by the app. A subscription they don't cover is refused
    * (`'not granted'`) and replays nothing. The theme needs no grant, nor an app's own broadcasts. An app holds
    * at most 256 subscriptions at once: past that, a new subscribe is refused (`'rate limited'`) until it unsubscribes.
+   * Each subscribe replays what it covers, so it may subscribe no faster than `limits.subscribes` (`SUBSCRIBE_RATE`).
    */
   readonly subscribes?: readonly SubscribeGrant[]
 }
@@ -126,6 +127,13 @@ export const ASSET_TYPES = /^(font\/(woff2?|ttf|otf|sfnt)|image\/(png|jpeg|webp|
 /** How often an app may ask for an asset: every font and the wallpaper of the fullest theme at once, then a few a second. */
 export const ASSET_RATE: Rate = { burst: MAX_FONTS + 1, perSecond: 4 }
 
+/**
+ * How often an app may subscribe, by default: enough for an app to take its subscriptions as it starts, and its
+ * components to come and go, then a few a second. Each subscribe replays what it covers, so this, with what a
+ * host keeps for replay (`keptTopics`, `keptBytes`), bounds how much an app can have it send again.
+ */
+export const SUBSCRIBE_RATE: Rate = { burst: 64, perSecond: 8 }
+
 /** A token bucket: `burst` broadcasts at once, then `perSecond`. */
 export interface Rate {
   readonly burst: number
@@ -144,6 +152,25 @@ export interface RateLimits extends Partial<Rate> {
   /** Rates for particular topics, by exact name. The theme keeps its own unless named here. */
   readonly topics?: Readonly<Record<string, Partial<Rate>>>
   readonly maxTopics?: number
+  /**
+   * How many topics of each publisher the host keeps the last broadcast of, for replay to a later subscriber.
+   * Default 256. A branch grant (`ride.*`) lets a publisher name ever-new topics, so without a bound what a host
+   * keeps for replay would grow for as long as it publishes. Past it, the topic it published least recently is
+   * no longer kept, nor replayed. The theme is not counted, and always kept.
+   */
+  readonly keptTopics?: number
+  /**
+   * How many bytes, as JSON, of each publisher's broadcasts the host keeps for replay. Default 4 MiB: 64 payloads
+   * of the most `maxPayload` allows by default. Past it, the least recently published topics are no longer
+   * kept, oldest first; a single payload larger than this is passed on but not kept. The theme is not counted.
+   */
+  readonly keptBytes?: number
+  /**
+   * How often an app may subscribe, each of which replays what it covers: `SUBSCRIBE_RATE` unless set. Over it a
+   * subscribe is refused (`'rate limited'`), so an app subscribing and unsubscribing in a loop can't make the host
+   * send all it keeps again each time. Unsubscribing is not counted: it costs the host nothing.
+   */
+  readonly subscribes?: Partial<Rate>
 }
 
 /** Why a message was not acted on, or null when it was. */
@@ -168,14 +195,16 @@ export interface BroadcastRouter {
   receive(appId: string, message: unknown): Refusal
   /** The primary's id, or null while none is registered. */
   primary(): string | null
-  /** The last broadcast `publisher` made on `topic` that went out, if it is kept. */
+  /** The last broadcast `publisher` made on `topic` that went out, if it is kept: see `keptTopics` and `keptBytes`. */
   kept(publisher: string, topic: string): unknown
-  /** How many of an app's broadcasts were held and replaced by a newer one, or refused for its rate. */
+  /** How many of an app's broadcasts were held and replaced by a newer one, or refused for its rate; and its subscribes and asset requests refused for theirs. */
   limited(appId: string): number
 }
 
 const DEFAULT_MAX_PAYLOAD = 64 * 1024
 const DEFAULT_MAX_ASSET = 16 * 1024 * 1024
+const DEFAULT_KEPT_TOPICS = 256
+const DEFAULT_KEPT_BYTES = 4 * 1024 * 1024
 const RATE: Rate = { burst: 20, perSecond: 10 }
 const THEME_RATE: Rate = { burst: 2, perSecond: 1 }
 const GESTURE_RATE: Rate = { burst: 30, perSecond: 120 }
@@ -194,8 +223,10 @@ interface Bucket {
 export function createBroadcastRouter(options: BroadcastRouterOptions): BroadcastRouter {
   const apps = new Map<string, HostedApp>()
   const subscriptions = new Map<string, Map<string, { publisher: Publisher; topic: string }>>()
-  /** Per publisher, its last broadcast on each topic. */
-  const kept = new Map<string, Map<string, { from: BroadcastSender; payload: unknown }>>()
+  /** Per publisher, its last broadcast on each topic, the least recently published first, with its size as JSON. */
+  const kept = new Map<string, Map<string, { from: BroadcastSender; payload: unknown; size: number }>>()
+  /** Per publisher, the bytes of what it keeps, the theme aside: with `kept`'s own count, held within `keptBytes` and `keptTopics`. */
+  const keptSize = new Map<string, number>()
   const maxPayload = options.maxPayload ?? DEFAULT_MAX_PAYLOAD
   /** Fan-outs waiting their turn; the first is the one being delivered. */
   const pending: (() => void)[] = []
@@ -207,9 +238,12 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   // setTimeout runs a delay past 2^31 - 1 ms at once, which would let a very slow rate send every held value.
   const clock = options.clock ?? { now: Date.now, later: (run: () => void, ms: number) => clearTimeout.bind(null, setTimeout(run, Math.min(ms, 2 ** 31 - 1))) }
   // A rate that cannot refill (0, negative, NaN) would hold a value for ever or, through setTimeout, not at all.
-  for (const rate of [limits, ...Object.values(limits.topics ?? {})]) {
-    if (!((rate.burst ?? 0) >= 0 && (rate.perSecond ?? 1) > 0 && (limits.maxTopics ?? 0) >= 0)) throw new RangeError('limits: burst and maxTopics >= 0, perSecond > 0')
+  for (const rate of [limits, limits.subscribes ?? {}, ...Object.values(limits.topics ?? {})]) {
+    if (!((rate.burst ?? 0) >= 0 && (rate.perSecond ?? 1) > 0)) throw new RangeError('limits: burst >= 0, perSecond > 0')
   }
+  const keptTopics = limits.keptTopics ?? DEFAULT_KEPT_TOPICS
+  const keptBytes = limits.keptBytes ?? DEFAULT_KEPT_BYTES
+  if (!(keptTopics >= 0 && keptBytes >= 0 && (limits.maxTopics ?? 0) >= 0)) throw new RangeError('limits: maxTopics, keptTopics and keptBytes >= 0')
   /** Per publisher, a bucket per topic; and how many of its broadcasts the limits held or refused. */
   const buckets = new Map<string, Map<string, Bucket>>()
   const overLimit = new Map<string, number>()
@@ -223,14 +257,22 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
 
   const listed = () => options.assets?.list() ?? []
   const maxAsset = options.maxAsset ?? DEFAULT_MAX_ASSET
+  /** Per app, a bucket for its asset requests, and one for its subscribes. */
   const assetBuckets = new Map<string, Bucket>()
+  const subscribeBuckets = new Map<string, Bucket>()
+  const subscribeRate: Rate = { ...SUBSCRIBE_RATE, ...limits.subscribes }
+  /** Takes a token from an app's bucket in `from`, at `rate`; false, counted in `limited`, when it has none. */
+  const take = (from: Map<string, Bucket>, appId: string, rate: Rate): boolean => {
+    const bucket = from.get(appId) ?? { tokens: rate.burst, at: clock.now(), rate }
+    from.set(appId, bucket)
+    refill(bucket)
+    if (bucket.tokens < 1) return count(appId), false
+    bucket.tokens -= 1
+    return true
+  }
   /** Hands an app one of the host's assets, or none, under the same id it asked with. */
   const asset = (app: HostedApp, id: number, name: string): Refusal => {
-    const bucket = assetBuckets.get(app.id) ?? { tokens: ASSET_RATE.burst, at: clock.now(), rate: ASSET_RATE }
-    assetBuckets.set(app.id, bucket)
-    refill(bucket)
-    if (bucket.tokens < 1) return count(app.id), 'rate limited'
-    bucket.tokens -= 1
+    if (!take(assetBuckets, app.id, ASSET_RATE)) return 'rate limited'
     const hello = greeted.get(app.id)
     const answer = (found: HostAsset | null) => {
       // Gone, registered afresh on another origin, or connected afresh, while it was read: the answer is not for
@@ -328,11 +370,42 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     return null
   }
 
+  /** Forgets what a publisher kept on `topic`, and its bytes; and the publisher too once nothing is left. */
+  const forget = (appId: string, topic: string) => {
+    const own = kept.get(appId)
+    const entry = own?.get(topic)
+    if (!own || !entry) return
+    own.delete(topic)
+    keptSize.set(appId, (keptSize.get(appId) ?? 0) - entry.size)
+    if (own.size === 0) kept.delete(appId), keptSize.delete(appId)
+  }
+
+  /**
+   * Keeps `payload` as the publisher's last on `topic`, as its most recent, within `keptTopics` and `keptBytes`:
+   * the topics it published least recently are forgotten to make room. One larger than `keptBytes` alone is not
+   * kept, and what was kept on its topic goes, being older. The theme neither counts nor is forgotten here.
+   */
+  const keep = (appId: string, topic: string, from: BroadcastSender, payload: unknown) => {
+    forget(appId, topic)
+    let size = 0
+    if (topic !== THEME_TOPIC) {
+      // A host's check may pass on what is not JSON data: counted as the most a payload may take.
+      size = jsonSize(payload, keptBytes)
+      if (size === Infinity) size = maxPayload
+      if (size > keptBytes || keptTopics < 1) return
+      for (const old of [...(kept.get(appId)?.keys() ?? [])]) {
+        const own = kept.get(appId)
+        if (!own || (own.size - Number(own.has(THEME_TOPIC)) < keptTopics && (keptSize.get(appId) ?? 0) + size <= keptBytes)) break
+        if (old !== THEME_TOPIC) forget(appId, old)
+      }
+    }
+    kept.set(appId, (kept.get(appId) ?? new Map()).set(topic, { from, payload, size }))
+    keptSize.set(appId, (keptSize.get(appId) ?? 0) + size)
+  }
+
   /** Keeps `payload` as the publisher's last on `topic` and passes it to every app that subscribed. */
   const send = (appId: string, topic: string, from: BroadcastSender, payload: unknown): Refusal => {
-    const own = kept.get(appId) ?? new Map()
-    own.set(topic, { from, payload })
-    kept.set(appId, own)
+    keep(appId, topic, from, payload)
     // One broadcast reaches everyone before the next goes out, even one published by a handler while
     // this one is delivered in-process; otherwise an app could hear the newer first and end on the older.
     // A transport that throws for one app (a window already gone) does not keep the rest from hearing:
@@ -444,10 +517,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
 
   /** Forgets what a publisher kept on the topics `goes` picks, and the publisher too once nothing is left. */
   const dropKept = (appId: string, goes: (topic: string) => boolean) => {
-    const own = kept.get(appId)
-    if (!own) return
-    for (const topic of [...own.keys()]) if (goes(topic)) own.delete(topic)
-    if (own.size === 0) kept.delete(appId)
+    for (const topic of [...(kept.get(appId)?.keys() ?? [])]) if (goes(topic)) forget(appId, topic)
   }
 
   /** Cancels what an app held over its rate. */
@@ -483,9 +553,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       // Each goes back only once passed, so a check that throws partway leaves nothing kept unasked.
       if (own && options.check && options.recheckOnRegister) {
         kept.delete(app.id)
+        keptSize.delete(app.id)
         for (const [topic, entry] of own) {
           const payload = options.check(topic, entry.payload, app)
-          if (payload !== undefined) kept.set(app.id, (kept.get(app.id) ?? new Map()).set(topic, { ...entry, payload }))
+          if (payload !== undefined) keep(app.id, topic, entry.from, payload)
         }
       }
       // Told last, once all of the above holds: a transport that throws for a window gone leaves nothing undone.
@@ -499,6 +570,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       dropHeld(appId)
       buckets.delete(appId)
       assetBuckets.delete(appId)
+      subscribeBuckets.delete(appId)
       subscriptions.delete(appId)
       dropKept(appId, topic => topic !== THEME_TOPIC)
       // The host's callbacks last, so one that throws leaves nothing of the app behind, nor its chrome drawn.
@@ -530,6 +602,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           // every broadcast is matched against. One it holds already adds nothing, so is taken again (and replayed).
           const key = `${message.publisher}\u0000${message.topic}`
           if (!subs.has(key) && subs.size > 255) return 'rate limited'
+          // Each subscribe replays what it covers: at most so many a second, so a loop can't have it all sent again and again.
+          if (!take(subscribeBuckets, appId, subscribeRate)) return 'rate limited'
           subs.set(key, { publisher: message.publisher, topic: message.topic })
           subscriptions.set(appId, subs)
           replay(appId, message.publisher, message.topic)
