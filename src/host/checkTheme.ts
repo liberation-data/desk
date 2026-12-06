@@ -1,6 +1,7 @@
 import { isImageRef, isPlainValue, MAX_THEME_TOKENS } from '../core/theme.js'
 import type { DeskTheme, ThemeFont } from '../core/theme.js'
 import type { Look } from '../core/look.js'
+import { ASSET_PREFIX, assetName } from '../core/hosted.js'
 
 /*
  * CHECKING A THEME BEFORE IT RESTYLES SOMEBODY ELSE'S PAGE.
@@ -49,12 +50,19 @@ export const IMAGE_DATA = /^image\/(png|jpeg|webp|avif|gif)[;,]/i
 /** A font family as CSS names one: words, spaces and hyphens, nothing to quote or escape. */
 const FAMILY = /^[\w -]{1,80}$/
 
+/** `src` as it is passed on when it names one of the host's `assets` (`asset:<name>`), else null. */
+const listedAsset = (src: string, assets: readonly string[]): string | null => {
+  const name = assetName(src)
+  return name !== null && assets.includes(name) ? src : null
+}
+
 /**
  * Checks a theme published by `origin` before it is passed to other pages, and returns a copy with
  * only the fields a `DeskTheme` has. Tokens must be custom properties with plain values
- * (`isPlainValue`); fonts and an image wallpaper must come from `origin` or be `data:` URIs.
+ * (`isPlainValue`); fonts and an image wallpaper must come from `origin`, be `data:` URIs, or name one
+ * of the host's own `assets` (`asset:<name>`), which is how they reach the other apps.
  */
-export function checkTheme(value: unknown, origin: string): ThemeCheck {
+export function checkTheme(value: unknown, origin: string, assets: readonly string[] = []): ThemeCheck {
   const fail = (reason: string): ThemeCheck => ({ ok: false, reason })
   if (typeof value !== 'object' || value === null) return fail('not an object')
   const theme = value as Record<string, unknown>
@@ -77,7 +85,7 @@ export function checkTheme(value: unknown, origin: string): ThemeCheck {
     for (const font of theme.fonts as unknown[]) {
       const f = font as Record<string, unknown> | null
       if (typeof f?.family !== 'string' || !FAMILY.test(f.family)) return fail('a font family is not plain')
-      const src = typeof f.src === 'string' ? fromOriginOrData(f.src, origin, FONT_DATA) : null
+      const src = typeof f.src === 'string' ? listedAsset(f.src, assets) ?? fromOriginOrData(f.src, origin, FONT_DATA) : null
       if (src === null) return fail(`font ${f.family} is not from the publisher`)
       if (f.weight !== undefined && (typeof f.weight !== 'string' || !/^\d{3}( \d{3})?$|^(normal|bold)$/.test(f.weight))) return fail(`font ${f.family} has a bad weight`)
       if (f.style !== undefined && f.style !== 'normal' && f.style !== 'italic') return fail(`font ${f.family} has a bad style`)
@@ -93,7 +101,11 @@ export function checkTheme(value: unknown, origin: string): ThemeCheck {
   let wallpaper: string | undefined
   if (theme.wallpaper !== undefined) {
     if (typeof theme.wallpaper !== 'string') return fail('wallpaper must be a string')
-    const image = isImageRef(theme.wallpaper) ? fromOriginOrData(theme.wallpaper, origin, IMAGE_DATA) : isPlainValue(theme.wallpaper) ? theme.wallpaper : null
+    const image =
+      theme.wallpaper.startsWith(ASSET_PREFIX) ? listedAsset(theme.wallpaper, assets)
+      : isImageRef(theme.wallpaper) ? fromOriginOrData(theme.wallpaper, origin, IMAGE_DATA)
+      : isPlainValue(theme.wallpaper) ? theme.wallpaper
+      : null
     if (image === null) return fail('wallpaper is not from the publisher')
     wallpaper = image
   }

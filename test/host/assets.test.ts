@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { appliedTheme, applyTheme, ASSET_WAIT_MS, assetName, connectHost, DESK_PROTOCOL, hostAsset, isAssetName } from '../../src/core/index.js'
+import type { DeskTheme, HostAsset, HostClient, HostToApp } from '../../src/core/index.js'
+import { ASSET_RATE, checkTheme, createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
+import type { HostAssets } from '../../src/host/index.js'
+
+const bytes = (...values: number[]) => new Uint8Array(values).buffer
+const STORE: Record<string, HostAsset> = {
+  'wallpapers/dunes.jpg': { type: 'image/jpeg', bytes: bytes(1, 2, 3) },
+  'fonts/inter.woff2': { type: 'font/woff2', bytes: bytes(4, 5) },
+  'notes/readme.txt': { type: 'text/plain', bytes: bytes(6) },
+}
+const store = (overrides: Partial<HostAssets> = {}): HostAssets => ({ list: () => Object.keys(STORE), read: name => STORE[name] ?? null, ...overrides })
+
+const ORIGIN = 'http://127.0.0.1:4000'
+const settle = () => new Promise(resolve => setTimeout(resolve, 0))
+const clients: HostClient[] = []
+const connect = (host: ReturnType<typeof createMemoryHost>, id: string, primary = false) => {
+  const client = connectHost(host.connect({ id, origin: `${ORIGIN}${id.length}`, ...(primary ? { primary: true, publishes: ['theme'] } : {}) }))
+  clients.push(client)
+  return client
+}
+
+afterEach(() => {
+  for (const client of clients.splice(0)) client.close()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('asset names', () => {
+  it('takes words, dots and hyphens in up to four parts, never a way out', () => {
+    for (const name of ['dunes.jpg', 'wallpapers/dunes.jpg', 'a/b/c/d.e-f']) expect(isAssetName(name)).toBe(true)
+    for (const name of ['', '../x', 'a/../b', '/abs', 'a//b', 'a/b/c/d/e', 'x y', 'a\\b', 'x'.repeat(121), 7]) expect(isAssetName(name)).toBe(false)
+    expect(assetName('asset:wallpapers/dunes.jpg')).toBe('wallpapers/dunes.jpg')
+    expect(assetName('asset:../x')).toBeNull()
+    expect(assetName('/dunes.jpg')).toBeNull()
+  })
+})
+
+describe('asking the host for an asset', () => {
+  it('hands over a listed font or image, as bytes', async () => {
+    const host = createMemoryHost({ assets: store() })
+    const app = connect(host, 'app')
+    const asset = await app.asset('wallpapers/dunes.jpg')
+    expect(asset?.type).toBe('image/jpeg')
+    expect([...new Uint8Array(asset!.bytes)]).toEqual([1, 2, 3])
+  })
+
+  it('hands over none for a name not listed, a type that is neither font nor image, or one too large', async () => {
+    const read = vi.fn((name: string) => STORE[name] ?? { type: 'image/png', bytes: bytes(9) })
+    const host = createMemoryHost({ assets: store({ read }), maxAsset: 2 })
+    const app = connect(host, 'app')
+    expect(await app.asset('secret.png')).toBeNull()
+    // Not listed, so never read: the host is asked only for what it says it has.
+    expect(read).not.toHaveBeenCalledWith('secret.png')
+    expect(await app.asset('notes/readme.txt')).toBeNull()
+    expect(await app.asset('wallpapers/dunes.jpg')).toBeNull()
+    expect(await app.asset('fonts/inter.woff2')).not.toBeNull()
+    expect(host.log.filter(entry => (entry.message as { kind: string }).kind === 'asset').map(entry => entry.refusal)).toEqual(['not granted', null, null, null])
+  })
+
+  it('hands over none with no store, and when reading fails', async () => {
+    const host = createMemoryHost()
+    expect(await connect(host, 'app').asset('wallpapers/dunes.jpg')).toBeNull()
+    const failing = createMemoryHost({ assets: store({ read: () => Promise.reject(new Error('gone')) }) })
+    expect(await connect(failing, 'app').asset('wallpapers/dunes.jpg')).toBeNull()
+  })
+
+  it('refuses a request with a name that is no name, as malformed', () => {
+    const host = createMemoryHost({ assets: store() })
+    host.connect({ id: 'app', origin: ORIGIN }).send({ desk: DESK_PROTOCOL, kind: 'asset', id: 1, name: '../etc/passwd' } as never)
+    expect(host.log.at(-1)?.refusal).toBe('malformed')
+  })
+
+  it('answers each request under its own id, so two at once reach the right askers', async () => {
+    const host = createMemoryHost({ assets: store() })
+    const app = connect(host, 'app')
+    const [picture, font] = await Promise.all([app.asset('wallpapers/dunes.jpg'), app.asset('fonts/inter.woff2')])
+    expect(picture?.type).toBe('image/jpeg')
+    expect(font?.type).toBe('font/woff2')
+  })
+
+  it('limits how fast an app may ask', () => {
+    let now = 0
+    const host = createMemoryHost({ assets: store(), clock: { now: () => now, later: () => () => {} } })
+    const bridge = host.connect({ id: 'app', origin: ORIGIN })
+    for (let i = 0; i <= ASSET_RATE.burst; i++) bridge.send({ desk: DESK_PROTOCOL, kind: 'asset', id: i, name: 'fonts/inter.woff2' })
+    expect(host.log.at(-1)?.refusal).toBe('rate limited')
+    now += 1000 / ASSET_RATE.perSecond
+    bridge.send({ desk: DESK_PROTOCOL, kind: 'asset', id: 99, name: 'fonts/inter.woff2' })
+    expect(host.log.at(-1)?.refusal).toBeNull()
+  })
+
+  it('drops an answer read after the app has gone', async () => {
+    let finish: (asset: HostAsset) => void = () => {}
+    const delivered: HostToApp[] = []
+    const router = createBroadcastRouter({
+      deliver: (_, message) => void delivered.push(message),
+      assets: store({ read: () => new Promise(resolve => (finish = resolve)) }),
+    })
+    router.register({ id: 'app', origin: ORIGIN })
+    router.receive('app', { desk: DESK_PROTOCOL, kind: 'asset', id: 1, name: 'fonts/inter.woff2' })
+    router.unregister('app')
+    finish(STORE['fonts/inter.woff2']!)
+    await settle()
+    expect(delivered).toEqual([])
+  })
+
+  it('gives up as none when the host never answers, or the client closes first', async () => {
+    vi.useFakeTimers()
+    const silent = { version: DESK_PROTOCOL, send() {}, onMessage: () => () => {} }
+    const waiting = connectHost(silent).asset('fonts/inter.woff2')
+    vi.advanceTimersByTime(ASSET_WAIT_MS)
+    expect(await waiting).toBeNull()
+    const closing = connectHost(silent)
+    const asked = closing.asset('fonts/inter.woff2')
+    closing.close()
+    expect(await asked).toBeNull()
+    expect(await closing.asset('fonts/inter.woff2')).toBeNull()
+  })
+})
+
+describe('a theme naming the host’s assets', () => {
+  const named: DeskTheme = { mode: 'dark', look: 'mac', tokens: {}, wallpaper: 'asset:wallpapers/dunes.jpg', fonts: [{ family: 'Inter', src: 'asset:fonts/inter.woff2' }] }
+
+  it('passes the check when the host lists them, and is refused when it doesn’t', () => {
+    const listed = Object.keys(STORE)
+    expect(checkTheme(named, ORIGIN, listed)).toEqual({ ok: true, theme: named })
+    expect(checkTheme(named, ORIGIN).ok).toBe(false)
+    expect(checkTheme({ ...named, fonts: [] }, ORIGIN, ['fonts/inter.woff2'])).toEqual({ ok: false, reason: 'wallpaper is not from the publisher' })
+    expect(checkTheme({ ...named, wallpaper: undefined }, ORIGIN, ['wallpapers/dunes.jpg']).ok).toBe(false)
+  })
+
+  it('is refused by the router when it names an asset the host doesn’t list', () => {
+    const host = createMemoryHost({ assets: store({ list: () => ['fonts/inter.woff2'] }) })
+    connect(host, 'main', true).publish('theme', named)
+    expect(host.log.at(-1)?.refusal).toBe('refused by check')
+  })
+
+  describe('worn', () => {
+    const added: { family: string; source: unknown }[] = []
+    beforeEach(() => {
+      added.length = 0
+      vi.stubGlobal(
+        'FontFace',
+        class {
+          constructor(
+            readonly family: string,
+            readonly source: unknown,
+          ) {}
+        },
+      )
+      Object.defineProperty(document, 'fonts', { configurable: true, value: { add: (face: { family: string; source: unknown }) => void added.push(face), delete: () => true } })
+      URL.createObjectURL = vi.fn(() => 'blob:picture')
+      URL.revokeObjectURL = vi.fn()
+    })
+    afterEach(() => {
+      applyTheme({ mode: 'light', look: 'mac', tokens: {} })
+      document.documentElement.removeAttribute('style')
+    })
+
+    it('asks the connected host for them and wears what comes, and passes them on by name', async () => {
+      const host = createMemoryHost({ assets: store() })
+      connect(host, 'app')
+      applyTheme(named)
+      // Not until it comes: never the name itself as CSS.
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('')
+      await settle()
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('url("blob:picture")')
+      expect(added.map(face => face.family)).toEqual(['Inter'])
+      expect(Object.prototype.toString.call(added[0]!.source)).toBe('[object ArrayBuffer]')
+      const passed = appliedTheme()
+      expect(passed.wallpaper).toBe('asset:wallpapers/dunes.jpg')
+      expect(passed.fonts).toEqual([{ family: 'Inter', src: 'asset:fonts/inter.woff2' }])
+    })
+
+    it('drops a late answer once another theme is worn, and revokes the picture it made when it goes', async () => {
+      const host = createMemoryHost({ assets: store() })
+      connect(host, 'app')
+      applyTheme(named)
+      applyTheme({ mode: 'dark', look: 'mac', tokens: {}, wallpaper: '#123456' })
+      await settle()
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('#123456')
+      expect(added).toEqual([])
+      applyTheme(named)
+      await settle()
+      applyTheme({ mode: 'dark', look: 'mac', tokens: {} })
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:picture')
+    })
+
+    it('leaves them off with no host, and wears no asset of the wrong kind', async () => {
+      expect(await hostAsset('wallpapers/dunes.jpg')).toBeNull()
+      applyTheme(named)
+      await settle()
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('')
+      const host = createMemoryHost({ assets: store({ read: () => ({ type: 'font/woff2', bytes: bytes(1) }) }) })
+      connect(host, 'app')
+      applyTheme(named)
+      await settle()
+      // A font handed over for the wallpaper is not a picture.
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('')
+    })
+  })
+})

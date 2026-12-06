@@ -27,6 +27,8 @@
  * `shell` went to 14.5 with the Workspaces button (#144): the button and its dots, in a corner or at the dock's end,
  *   its insets, and the overview growing out of it (13.3 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
+ * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
+ *   names as `asset:<name>` (18.6 measured).
  *
  * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
  * (1.8 measured), and no page.
@@ -39,7 +41,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 18.5, react: 76, css: 14, fx: 4, host: 7.5, shell: 14.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 20, react: 76, css: 14, fx: 4, host: 7.5, shell: 14.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

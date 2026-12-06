@@ -210,6 +210,8 @@ export type AppToHost =
   /** Sent on connecting: the host answers with the app's `role`. */
   | { readonly desk: 1; readonly kind: 'hello' }
   | { readonly desk: 1; readonly kind: 'gesture'; readonly gesture: AppGesture }
+  /** Asks for one of the host's own assets by name; the host answers with the same `id`. */
+  | { readonly desk: 1; readonly kind: 'asset'; readonly id: number; readonly name: string }
 
 /** What a host sends an app: a choice from the chrome it draws, or another app's broadcast, stamped. */
 export type HostToApp =
@@ -218,6 +220,45 @@ export type HostToApp =
   | { readonly desk: 1; readonly kind: 'broadcast'; readonly from: BroadcastSender; readonly topic: string; readonly payload: unknown }
   /** Whether the app is the primary, whose theme the others wear: the answer to `hello`, and again when it changes. */
   | { readonly desk: 1; readonly kind: 'role'; readonly primary: boolean }
+  /** The answer to an `asset` request: its bytes, or null for none the app may have. */
+  | { readonly desk: 1; readonly kind: 'asset'; readonly id: number; readonly asset: HostAsset | null }
+
+/*
+ * THE HOST'S OWN ASSETS.
+ *
+ * A theme passed from one app to another can't load anything from the app that made it: each app has its own
+ * origin, and one app must not make the others fetch from wherever it likes. Fonts and wallpaper reach them
+ * instead as the host's own assets, named in the theme as `asset:<name>`. The host lists the names it has,
+ * passes a theme only if every asset it names is one of them, and hands the bytes over on request; nothing
+ * from an app's origin crosses. A host that lets a person choose their own picture or font adopts it into
+ * its store first, and lists it.
+ */
+
+/** One of the host's assets, as it hands it over: its media type and its bytes. */
+export interface HostAsset {
+  readonly type: string
+  readonly bytes: ArrayBuffer
+}
+
+/** How a theme names a host asset: `asset:` and the name. */
+export const ASSET_PREFIX = 'asset:'
+
+/** A name a host may give an asset: words, dots and hyphens in up to four parts split by slashes, never `..`. */
+export const isAssetName = (name: unknown): name is string =>
+  typeof name === 'string' && name.length <= 120 && /^[\w-]+(\.[\w-]+)*(\/[\w-]+(\.[\w-]+)*){0,3}$/.test(name)
+
+/** The asset `ref` names (`asset:wallpapers/dunes.jpg` → `wallpapers/dunes.jpg`), or null when it names none. */
+export const assetName = (ref: string): string | null => {
+  const name = ref.startsWith(ASSET_PREFIX) ? ref.slice(ASSET_PREFIX.length) : null
+  return isAssetName(name) ? name : null
+}
+
+/**
+ * Whether `value` is an asset as a host hands one over: a short media type and its bytes. The bytes are told
+ * by their tag, not `instanceof`: copied across a bridge or a frame, they are another realm's ArrayBuffer.
+ */
+export const isHostAsset = (value: unknown): value is HostAsset =>
+  isRecord(value) && typeof value.type === 'string' && /^[\w.+-]+\/[\w.+-]+$/.test(value.type) && Object.prototype.toString.call(value.bytes) === '[object ArrayBuffer]'
 
 /**
  * The app's end of the connection to its host. The host provides it — an Electron preload through
@@ -264,6 +305,8 @@ export function isAppToHost(value: unknown): value is AppToHost {
       return true
     case 'gesture':
       return isAppGesture(value.gesture)
+    case 'asset':
+      return Number.isSafeInteger(value.id) && isAssetName(value.name)
     default:
       return false
   }
@@ -289,6 +332,8 @@ export function isHostToApp(value: unknown): value is HostToApp {
       return isRecord(value.from) && isString(value.from.id) && isString(value.topic)
     case 'role':
       return typeof value.primary === 'boolean'
+    case 'asset':
+      return Number.isSafeInteger(value.id) && (value.asset === null || isHostAsset(value.asset))
     default:
       return false
   }
@@ -321,11 +366,26 @@ export interface HostClient {
   onRole(listener: (primary: boolean) => void): () => void
   /** Passes a swipe or pinch on the desktop background to the host. `DeskProvider`'s `Desktop` does this itself. */
   gesture(gesture: AppGesture): void
+  /**
+   * One of the host's own assets, by name: null when the host has none by that name for this app, doesn't
+   * answer within ASSET_WAIT_MS, or the client closes first. `applyTheme` asks for the fonts and wallpaper a
+   * theme names this way.
+   */
+  asset(name: string): Promise<HostAsset | null>
   /** Stops listening, takes the chrome away, and puts back a swipe or pinch under way. */
   close(): void
 }
 
 const EMPTY_CHROME: DeskChrome = { menus: [], dock: [], settings: [], about: null }
+
+/** How long an asset request waits for the host's answer before it is given up as none. */
+export const ASSET_WAIT_MS = 10_000
+
+/** Where this page's assets come from: the connected host's client, while there is one. */
+let assetSource: ((name: string) => Promise<HostAsset | null>) | null = null
+
+/** One of the connected host's assets, by name; null with no host, or none by that name. */
+export const hostAsset = (name: string): Promise<HostAsset | null> => (assetSource ? assetSource(name) : Promise.resolve(null))
 
 /** Connects an app to its host over `bridge`. `DeskProvider` does this for a React app; a page without React calls it itself. */
 export function connectHost(bridge: DeskHostBridge): HostClient {
@@ -341,9 +401,16 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   const roles = new Set<(primary: boolean) => void>()
   /** A swipe or pinch under way, where it had got to, so closing puts it back: a watcher stopped after the close is not heard. */
   let open: AppGesture | null = null
+  /** Asset requests waiting for their answer, by id. */
+  const waiting = new Map<number, (asset: HostAsset | null) => void>()
+  let nextAsset = 1
 
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return
+    if (message.kind === 'asset') {
+      waiting.get(message.id)?.(message.asset)
+      return
+    }
     if (message.kind === 'role') {
       if (primary === message.primary) return
       primary = message.primary
@@ -369,8 +436,25 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   // Listening first, so a host that answers at once is heard.
   bridge.send({ desk: DESK_PROTOCOL, kind: 'hello' })
 
+  const asset = (name: string) =>
+    new Promise<HostAsset | null>(resolve => {
+      if (closed || !isAssetName(name)) return resolve(null)
+      const id = nextAsset++
+      const timer = setTimeout(() => answer(null), ASSET_WAIT_MS)
+      const answer = (found: HostAsset | null) => {
+        clearTimeout(timer)
+        waiting.delete(id)
+        resolve(found)
+      }
+      waiting.set(id, answer)
+      bridge.send({ desk: DESK_PROTOCOL, kind: 'asset', id, name })
+    })
+  // The page's assets come from here while it is connected: `applyTheme` asks wherever it is called from.
+  assetSource = asset
+
   return {
     bridge,
+    asset,
     setChrome(part) {
       if (closed) return
       chrome = { ...chrome, ...part }
@@ -436,6 +520,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       for (const { publisher, topic } of subscriptions.values()) bridge.send({ desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher, topic })
       closed = true
       stop()
+      if (assetSource === asset) assetSource = null
+      for (const answer of [...waiting.values()]) answer(null)
       subscriptions.clear()
       for (const listeners of Object.values(commands)) listeners.clear()
     },
