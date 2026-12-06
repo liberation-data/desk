@@ -383,6 +383,8 @@ export const ASSET_WAIT_MS = 10_000
 
 /** Where this page's assets come from: the connected host's client, while there is one. */
 let assetSource: ((name: string) => Promise<HostAsset | null>) | null = null
+/** The next asset request's id, counted across the page: two connections over one bridge both hear each answer. */
+let nextAsset = 1
 
 /** One of the connected host's assets, by name; null with no host, or none by that name. */
 export const hostAsset = (name: string): Promise<HostAsset | null> => (assetSource ? assetSource(name) : Promise.resolve(null))
@@ -403,7 +405,6 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   let open: AppGesture | null = null
   /** Asset requests waiting for their answer, by id. */
   const waiting = new Map<number, (asset: HostAsset | null) => void>()
-  let nextAsset = 1
 
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return

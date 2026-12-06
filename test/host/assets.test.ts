@@ -81,6 +81,21 @@ describe('asking the host for an asset', () => {
     expect(font?.type).toBe('font/woff2')
   })
 
+  it('answers each connection on one page only what it asked, and asks through the newest while it is open', async () => {
+    const host = createMemoryHost({ assets: store() })
+    const bridge = host.connect({ id: 'app', origin: ORIGIN })
+    const first = connectHost(bridge)
+    const second = connectHost(bridge)
+    clients.push(first, second)
+    const [picture, font] = await Promise.all([first.asset('wallpapers/dunes.jpg'), second.asset('fonts/inter.woff2')])
+    expect(picture?.type).toBe('image/jpeg')
+    expect(font?.type).toBe('font/woff2')
+    first.close()
+    expect((await hostAsset('fonts/inter.woff2'))?.type).toBe('font/woff2')
+    second.close()
+    expect(await hostAsset('fonts/inter.woff2')).toBeNull()
+  })
+
   it('limits how fast an app may ask', () => {
     let now = 0
     const host = createMemoryHost({ assets: store(), clock: { now: () => now, later: () => () => {} } })
