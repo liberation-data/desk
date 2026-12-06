@@ -12,7 +12,7 @@ import { fromOriginOrData, IMAGE_DATA, onOrigin } from './checkTheme.js'
  * One bad part costs only itself: a menu item, dock item, section, link or fact that fails is dropped,
  * and an image or a fact's link that fails is dropped from its item, which is kept. The rest is drawn,
  * and what was dropped is reported for the host to log. Only chrome of the wrong shape is refused
- * whole: not an object, top-level fields that are not lists, too large, or nested deeper than the
+ * whole: not an object, top-level fields that are not lists, too large, not plain data, or nested deeper than the
  * type goes (a stack in a stack, a menu in a menu).
  */
 
@@ -214,10 +214,15 @@ const about = (c: Check, value: unknown): HostAbout | null => {
   )
 }
 
-/** How much `value` takes as JSON, or Infinity when it is not data (a cycle, a BigInt): how the host bounds what an app sends. */
+/**
+ * How much `value` takes as JSON, or Infinity when it is not data (a cycle, a BigInt, or an object but a plain
+ * one or an array): how the host bounds what an app sends. A buffer, map or set crosses a structured clone
+ * whole yet takes `{}` as JSON, so counted it would carry any size past the limit.
+ */
 export const jsonSize = (value: unknown): number => {
   try {
-    return JSON.stringify(value ?? null).length
+    // Anything else is swapped for a BigInt, which JSON refuses.
+    return JSON.stringify(value ?? null, (_, v: unknown) => (typeof v != 'object' || !v || /t (Object|Array)]/.test(Object.prototype.toString.call(v)) ? v : 0n)).length
   } catch {
     return Infinity
   }

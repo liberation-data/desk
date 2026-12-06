@@ -137,6 +137,18 @@ describe('AppFrame', () => {
     expect(desk.getState().windows.map(w => w.id)).not.toContain('settings')
   })
 
+  it('keeps an event it cannot pass to the app from the rest of the desk, which still hears it', () => {
+    const { sent } = mount()
+    // As a browser's postMessage does: what cannot be cloned throws, here inside the bus's delivery.
+    sent.mockImplementation((message: unknown) => void structuredClone(message))
+    const after = vi.fn()
+    bus.subscribe('ride.*', after)
+    const payload = { name: 'Dandenongs loop', onPick: () => {} }
+    expect(() => act(() => void bus.publish('ride.selected', payload, { from: 'rides' }))).not.toThrow()
+    expect(sent).toHaveBeenCalledTimes(1)
+    expect(after).toHaveBeenCalledWith(expect.objectContaining({ payload }))
+  })
+
   it('makes its window a drop target for the types it accepts', () => {
     mount()
     expect(document.querySelector('.desk-app-frame')?.hasAttribute('data-desk-drop')).toBe(true)

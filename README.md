@@ -1028,7 +1028,7 @@ rules above, so every transport keeps them alike:
   against the app. A part that fails costs only itself: a menu item, dock item, Settings section, link or
   fact is dropped, a bad image or fact link is dropped from its item, and the rest is drawn. `chrome`
   gets the reasons as its third argument (`dropped`), for the host to log. Chrome of the wrong shape (a
-  top-level field that is not a list, over 2 MiB, or a stack in a stack) is not drawn at all, so the app
+  top-level field that is not a list, over 2 MiB, not plain JSON data, or a stack in a stack) is not drawn at all, so the app
   keeps what it last sent. A host opens About links in the system browser or mail app, or in a new
   window with `rel="noopener noreferrer"`, never in its own frame.
 - Broadcasts are rate limited per publisher and topic (`limits`): a burst of 20, then 10 a second, and
@@ -1043,7 +1043,8 @@ rules above, so every transport keeps them alike:
   that floods. `topics` sets other rates by topic (`burst` and `perSecond` alone leave the theme's),
   and `clock` is the time, for tests. Registering an app again drops what it held, since that was
   vetted under its old grants. A rate that cannot refill (`perSecond` 0, a negative or NaN) throws.
-- Payloads over 64 KiB (`maxPayload`) are refused, and `check` lets a host vet the topics it knows. A
+- Payloads over 64 KiB as JSON (`maxPayload`) are refused (`'too large'`), as is one that is not plain JSON data
+  (a buffer, map or set crosses whole while JSON counts it as `{}`). `check` lets a host vet the topics it knows. A
   `deliver` that throws for one app (a window already gone) does not keep the others from hearing: the
   first error is thrown once the broadcast has reached them.
 - Registering an app again drops what it kept under grants it no longer has, but doesn't run `check` again
@@ -1856,7 +1857,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 23 KiB, react 78.5, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 23 KiB, react 78.5, css 14, fx 4, host 9, shell 14.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

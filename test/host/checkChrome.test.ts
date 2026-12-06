@@ -212,6 +212,14 @@ describe('checkChrome', () => {
     expect(checkChrome({ menus: {}, dock: [], settings: [], about: null }, ORIGIN)).toEqual({ ok: false, reason: 'menus is not a list' })
   })
 
+  it('refuses chrome that is not data, whole: a cycle, or bytes JSON would not count', () => {
+    const cycle: Record<string, unknown> = { menus: [], dock: [], settings: [], about: null }
+    cycle.self = cycle
+    for (const value of [cycle, { ...realistic, extra: new ArrayBuffer(8) }, { ...realistic, dock: [new Map()] }]) {
+      expect(checkChrome(value, ORIGIN)).toEqual({ ok: false, reason: 'not data' })
+    }
+  })
+
   it('drops a dock entry that is not an object', () => {
     expect(dockOf('item', item({})).dock).toEqual([item({})])
   })

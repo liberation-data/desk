@@ -40,6 +40,10 @@
  * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
  * (1.8 measured), and no page.
  *
+ * `host` is what a host's page loads to route messages between apps. It went from 7.5 to 9 with the hosted
+ *   review (#83): payload sizes counting only plain data, the cap on an app's subscriptions, and chrome taken
+ *   away whatever the host's gesture callback does (7.55 measured).
+ *
  * `themes` is named themes (#86): the picker, rotation and wallpaper rows, applying a theme and its head
  * script (6.6 measured). Its rows import the controls from `react`, counted there; an app without named
  * themes loads none of it.
@@ -48,7 +52,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 23, react: 78.5, css: 14, fx: 4, host: 7.5, shell: 14.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 23, react: 78.5, css: 14, fx: 4, host: 9, shell: 14.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

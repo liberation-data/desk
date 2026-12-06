@@ -122,8 +122,13 @@ export function AppFrame({
   const post = (message: HostMessage) => {
     // A sandboxed frame without same-origin has an opaque origin, so '*' is the only
     // target that reaches it. It is safe here: the message goes to this frame's
-    // window and no other.
-    frame.current?.contentWindow?.postMessage(message, '*')
+    // window and no other. A payload that cannot be cloned (a function in an event,
+    // say) is not sent, rather than thrown into the bus or the drop that carried it.
+    try {
+      frame.current?.contentWindow?.postMessage(message, '*')
+    } catch {
+      // Not sent: it cannot cross to the frame.
+    }
   }
 
   const latest = useRef({ listens, says, opens, windowId, theme, addsMenus })

@@ -92,7 +92,7 @@ export interface BroadcastRouterOptions {
   readonly gesture?: (appId: string, gesture: AppGesture) => void
   /** The app in front, whose swipes and pinches count. Without it, a gesture from any app does. */
   readonly front?: () => string | null
-  /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped. */
+  /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped, and so is one that is not plain JSON data (a buffer, a map). */
   readonly maxPayload?: number
   /** How fast each publisher may broadcast on each topic: see `RateLimits`. */
   readonly limits?: RateLimits
@@ -497,9 +497,12 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       assetBuckets.delete(appId)
       subscriptions.delete(appId)
       dropKept(appId, topic => topic !== THEME_TOPIC)
-      // The host's callbacks last, so one that throws leaves nothing of the app behind.
-      endGesture(appId)
-      if (known) options.chrome?.(appId, null, [])
+      // The host's callbacks last, so one that throws leaves nothing of the app behind, nor its chrome drawn.
+      try {
+        endGesture(appId)
+      } finally {
+        if (known) options.chrome?.(appId, null, [])
+      }
     },
 
     receive(appId, message) {

@@ -282,6 +282,21 @@ describe('broadcasts through a host', () => {
     expect(ears.list.map(e => e.payload)).toEqual([1])
   })
 
+  it('refuses a payload whose bytes JSON does not count, so none passes the size limit as {}', () => {
+    const host = createMemoryHost({ maxPayload: 100 })
+    const a = host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] })
+    const big = 'y'.repeat(200)
+    // Each crosses a structured clone whole, yet takes `{}` or less as JSON.
+    for (const payload of [new ArrayBuffer(1000), new Uint8Array(1000).buffer, new Map([['k', big]]), new Set([big]), { nested: [new RegExp(big)] }, new Error(big)]) {
+      a.send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload })
+      expect(host.log.at(-1)?.refusal).toBe('too large')
+    }
+    expect(host.router.kept('a', 'x')).toBeUndefined()
+    // Plain data still goes, a date as JSON reads it.
+    a.send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: { at: new Date(0), list: [1, 'two', null, true] } })
+    expect(host.log.at(-1)?.refusal).toBe(null)
+  })
+
   it('calls no handler that an earlier one took away while a broadcast was being delivered', () => {
     const { main, quiet } = setUp()
     const second = heard()
@@ -343,6 +358,30 @@ describe('broadcasts through a host', () => {
     expect(() => host.connect({ id: 'two', origin: 'http://127.0.0.1:2', primary: true })).toThrow(/already the primary/)
     expect(host.router.receive('one', { desk: 2, kind: 'publish', topic: 'x' })).toBe('malformed')
     expect(host.router.receive('nobody', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: 1 })).toBe('unknown app')
+  })
+
+  it('refuses each kind of message without the fields it needs, acting on none', () => {
+    const chrome = vi.fn()
+    const router = createBroadcastRouter({ deliver: vi.fn(), chrome })
+    router.register({ id: 'one', origin: 'http://127.0.0.1:1', publishes: ['*'] })
+    const lists = { menus: [], dock: [], settings: [], about: null }
+    for (const message of [
+      null,
+      'hello',
+      { desk: DESK_PROTOCOL },
+      { desk: DESK_PROTOCOL, kind: 'shout' },
+      { desk: DESK_PROTOCOL, kind: 'chrome' },
+      { desk: DESK_PROTOCOL, kind: 'chrome', chrome: { ...lists, dock: {} } },
+      { desk: DESK_PROTOCOL, kind: 'chrome', chrome: { ...lists, about: 'x' } },
+      { desk: DESK_PROTOCOL, kind: 'publish', topic: '', payload: 1 },
+      { desk: DESK_PROTOCOL, kind: 'publish', topic: 7, payload: 1 },
+      { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 1, topic: 'x' },
+      { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'one', topic: '' },
+      { desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher: 'one' },
+    ]) {
+      expect(router.receive('one', message)).toBe('malformed')
+    }
+    expect(chrome).not.toHaveBeenCalled()
   })
 })
 
