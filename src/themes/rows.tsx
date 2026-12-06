@@ -31,7 +31,7 @@ export interface ThemeWallpaper {
    * Asks the person for a picture (a file chooser, say); the app keeps it and passes it back as `own`. It may
    * return a promise of `false` when the person cancels, so a picture that arrives after is taken as unasked.
    */
-  readonly choose: () => void | Promise<unknown>
+  readonly choose: () => void | PromiseLike<unknown>
   /** Forgets the person's picture. */
   readonly clear: () => void
 }
@@ -77,7 +77,7 @@ function askForPicture(wallpaper: ThemeWallpaper): void {
   pictureAsked = ask
   const asked = wallpaper.choose()
   // Only this ask's cancel: a later one is the person's newer ask. A chooser that fails still goes unhandled, as before.
-  if (asked instanceof Promise) void asked.then(chosen => void (chosen === false && pictureAsked === ask && (pictureAsked = null)))
+  void Promise.resolve(asked).then(chosen => void (chosen === false && pictureAsked === ask && (pictureAsked = null)))
 }
 
 /* Sources whose kept theme has been loaded afresh this page, so an app's changed palette reaches the cache once. */

@@ -418,6 +418,18 @@ describe('the named theme rows', () => {
     expect(token('--desk-wallpaper')).toBe('')
   })
 
+  it('take a cancel from a chooser that returns a thenable, not a Promise', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
+    const cancelled: PromiseLike<boolean> = { then: (done => Promise.resolve(done?.(false))) as PromiseLike<boolean>['then'] }
+    const paper: ThemeWallpaper = { choose: vi.fn(() => cancelled), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    await settle()
+    await view.rerender({ ...paper, own: '/me.jpg' })
+    expect(radio('None').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('')
+  })
+
   it('end only the ask that was cancelled, not a newer Choose Picture…', async () => {
     localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
     let cancel = () => {}
