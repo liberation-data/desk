@@ -7,7 +7,7 @@ import { Button, ChoiceGroup, RadioGroup, SegmentedControl } from '../react/cont
 import { THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY } from './keys.js'
 import { rotationIndex, untilNextRotation } from './rotation.js'
 import type { ThemeRotation } from './rotation.js'
-import { applyNamedTheme, cachedTheme, forgetNamedTheme, listedThemes, showWallpaper, takeOffNamedTheme, wearCachedTheme } from './theme.js'
+import { applyNamedTheme, cachedTheme, forgetNamedTheme, listedThemes, showWallpaper, takeOffNamedTheme, wallpaperOf, wearCachedTheme } from './theme.js'
 import type { NamedTheme, ThemeSource } from './theme.js'
 
 /*
@@ -103,6 +103,8 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   // The person's or the clock's latest ask, one per ask: the same theme asked again after another is a new one.
   const wanted = useRef<{ readonly id: string } | null>(null)
   const hosted = useWearsHostTheme()
+  // The person's picture as last seen: a theme that lands shows the wallpaper chosen then, not when it was asked for.
+  const shownOwn = useRef(own)
 
   useLayoutEffect(() => {
     if (hosted) {
@@ -133,7 +135,11 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
         // A slower, earlier choice says nothing once another was made, even of this same theme.
         if (wanted.current !== ask) return
         // Only one still loading or failed is held back from asking again: once on, it is the kept theme.
-        if (result.ok) wanted.current = null
+        if (result.ok) {
+          wanted.current = null
+          const picture = pictureFor(theme, wallpaperNow(), shownOwn.current)
+          if (wallpaperOf(picture) !== cachedTheme()?.wallpaper) showWallpaper(picture)
+        }
         const stays = themes?.find(t => t.id === currentNow())?.name
         setFailure(result.ok ? null : `Couldn’t change to ${theme.name}: ${result.reason}. ${stays ? `${stays} stays on.` : 'Nothing changed.'}`)
       })
@@ -167,7 +173,6 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   }, [themes, rotation, tick, source, hosted])
 
   // A picture the person asked for, or one replacing theirs, is what they chose it for: show it.
-  const shownOwn = useRef(own)
   useEffect(() => {
     if (hosted) return
     if (own === shownOwn.current) {
