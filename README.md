@@ -1206,6 +1206,13 @@ a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken 
 it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
 slide still settling, a key's included (`slideTo`). A host closing calls `stop()`: no more frames, and no `arrive`.
 
+- **The host decides what is a trackpad swipe.** A page's wheel events carry no device and no phase, so a
+  mouse's sideways scroll on the background looks like a swipe: a tilt wheel, or a high-resolution wheel
+  or scroll daemon sending sideways steps (Shift with a wheel is left alone, as it says it is a mouse). A
+  hosted app passes on every background swipe, and a host drops those that didn't come from a trackpad, as
+  its native input events can tell. A host that can't tell says so in its own docs.
+- **Known limit, standalone:** a Desk app in a browser, with no host, can't tell a trackpad from a wheel,
+  so its swipes are best-effort: a mouse's sideways scroll on the background may swipe.
 - **Known limit, macOS:** the trackpad's momentum after the fingers lift arrives as more wheel events, and a
   page is given nothing to tell them apart from the swipe itself, so they count as part of it and the swipe
   ends when they stop.
