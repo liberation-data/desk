@@ -203,7 +203,8 @@ interface Drag<T> { type: string; payload: T; from: string | null }
 type Accepts = string | string[] | ((type: string) => boolean)
 ```
 
-Pointer Events, so touch and pen work; Escape calls a drag off; the drop brings the receiving window
+Pointer Events, so touch and pen work; Escape, or the browser taking the pointer, calls a drag off; it goes to the nearest target
+around the pointer that takes its type; the drop brings the receiving window
 forward. `dropProps` carries `data-ready` and `data-over`, which the stylesheet already draws. A
 `DeskProvider` supplies the drag state, as it does the bus.
 
@@ -269,11 +270,11 @@ useWindowId(): string | null                        // inside a window's content
 useWindowRoute(): [route, setRoute]                 // where this window is inside itself; follows desk.open(id, { route }); outside a window, the component's own state
 useWindowProgress({ value, max, label } | null): boolean  // a real count in this window's title bar; false outside one
 useWindowNote(note: ReactNode): boolean             // this view's note in place of the window's; null defers, false hides
-useWindowInfo(info: ReactNode): boolean             // this view's (i) in place of the window's; null defers
+useWindowInfo(info: ReactNode): boolean             // this view's (i) in place of the window's; null defers, false hides
 useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: "‹ label" (named "Back to label") before the title, which becomes `title`
 
 <Desktop
-  renderWindow={(id) => ReactNode}                  // memoised: chrome re-renders, content does not
+  renderWindow={(id) => ReactNode}                  // memoised on it (and loading, failed): chrome re-renders, content does not; pass a stable function
   title={(id) => ReactNode}
   note?={(id) => ReactNode}                         // quiet text in the title bar: what this window is looking at
   info?={(id) => ReactNode}                         // an (i) on the bar's far edge from the controls (end on mac, start on gnome/windows): what this window IS
@@ -526,7 +527,8 @@ interface Drag<T> { type: string; payload: T; from: string | null }
 type Accepts = string | string[] | ((type: string) => boolean)
 ```
 
-Pointer Events, so touch and pen work; Escape calls a drag off; the drop brings the receiving window
+Pointer Events, so touch and pen work; Escape, or the browser taking the pointer, calls a drag off; it goes to the nearest target
+around the pointer that takes its type; the drop brings the receiving window
 forward. `dropProps` carries `data-ready` and `data-over`, which the stylesheet already draws. A
 `DeskProvider` supplies the drag state, as it does the bus.
 

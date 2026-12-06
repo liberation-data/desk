@@ -174,7 +174,7 @@ function Runs() {
 }
 ```
 
-`null` or `undefined` leaves the window's own; `false` takes the note away. The window's own comes back when the
+`null` or `undefined` leaves the window's own; `false` takes the note, or the (i), away. The window's own comes back when the
 view unmounts, so switching tabs switches the title bar with them.
 
 A view one step into its window, as a page a list led to on a phone, reports the way back:
@@ -616,9 +616,10 @@ const { dropProps, over, ready } = useDropTarget<Ride>({ accepts: 'ride', onDrop
 <div {...dropProps}>{ready && <p>Drop a ride here</p>}</div>
 ```
 
-Built on Pointer Events, so touch and pen work the same way, the preview is drawn by us, and Escape calls
-the drag off. A drag carries a `type` and a `payload` and says which window it came from; a target says which
-types it takes and lights up while something acceptable is in the air. Dropping brings the window that took
+Built on Pointer Events, so touch and pen work the same way, the preview is drawn by us, and Escape (or the
+browser taking the pointer for a scroll) calls the drag off. A drag carries a `type` and a `payload` and says which window it came from; a target says which
+types it takes and lights up while something acceptable is in the air. A target inside another that does not take
+the type passes it to the one around it. Dropping brings the window that took
 it forward. `useDraggable` is the single-item form of the same thing.
 
 ## Generated apps

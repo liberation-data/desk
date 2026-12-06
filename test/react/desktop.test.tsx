@@ -57,6 +57,39 @@ describe('Desktop', () => {
     expect(screen.getByRole('region', { name: 'Notes' }).dataset.focused).toBe('true')
   })
 
+  it('brings a window forward when the keyboard moves into it', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('notes')
+      desk.open('clock')
+    })
+    // Tab into the window behind: commands such as Close Window now reach it, not the one that was in front.
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    act(() => screen.getAllByRole('button', { name: 'Close' })[0]?.focus())
+    expect(focusedId(desk.getState())).toBe('notes')
+  })
+
+  it('names each window by its own title when two desks open the same id', () => {
+    const one = createDesk()
+    const two = createDesk()
+    render(
+      <>
+        <DeskProvider desk={one}>
+          <Desktop title={() => 'First'} renderWindow={() => null} />
+        </DeskProvider>
+        <DeskProvider desk={two}>
+          <Desktop title={() => 'Second'} renderWindow={() => null} />
+        </DeskProvider>
+      </>,
+    )
+    act(() => {
+      one.open('notes')
+      two.open('notes')
+    })
+    expect(screen.getByRole('region', { name: 'First' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Second' })).toBeTruthy()
+  })
+
   it('keeps each window’s DOM when focus changes', () => {
     const desk = mount()
     act(() => {
@@ -66,5 +99,37 @@ describe('Desktop', () => {
     const body = screen.getByText('Notes body')
     act(() => desk.focus('notes'))
     expect(screen.getByText('Notes body')).toBe(body)
+  })
+
+  it('does not draw a window’s content again when windows are focused, moved or zoomed', () => {
+    const desk = createDesk()
+    const drawn: string[] = []
+    const renderWindow = (id: string) => {
+      drawn.push(id)
+      return <p>{id}</p>
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={renderWindow} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('clock')
+    })
+    const before = drawn.length
+    act(() => desk.focus('notes'))
+    act(() => desk.float('clock', { x: 10, y: 10, width: 300, height: 200 }))
+    act(() => desk.toggleMode('clock'))
+    expect(drawn.length).toBe(before)
+  })
+
+  it('adds the app’s class to the stage', () => {
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Desktop className="garage-desk" title={id => id} renderWindow={id => id} />
+      </DeskProvider>,
+    )
+    expect(document.querySelector('[data-desk-stage]')?.className).toBe('desk-stage garage-desk')
   })
 })

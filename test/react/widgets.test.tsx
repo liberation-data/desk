@@ -198,7 +198,8 @@ describe('widgets and the keyboard', () => {
     await user.keyboard('{Enter}')
     expect(button('one').hasAttribute('data-pressed')).toBe(false)
     const css = readFileSync('src/css/windows.css', 'utf8')
-    expect(css).not.toMatch(/:has\(:focus/)
+    // No widget rule that reacts to focus within it (the window controls' marks may: they are not widgets).
+    expect(css).not.toMatch(/widget[^{}]*:has\(:focus/)
   })
 
   it('keep the keyboard, and the element, while their content changes', () => {

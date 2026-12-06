@@ -13,7 +13,7 @@ import type { WindowBack } from './context.js'
  * window's own note comes back when it stops.
  *
  * `undefined` and `null` report nothing, so the window's own note stands. `false` reports that this
- * view is looking at nothing in particular, and the bar carries no note at all.
+ * view is looking at nothing in particular, and the bar carries no note at all (or, from `useWindowInfo`, no (i)).
  */
 
 /** A note or an (i) as the content reports it: `null` and `undefined` defer to the window's own. */
@@ -51,7 +51,8 @@ export function useWindowBack(back: WindowBack | null | undefined): boolean {
   return useReport(setBack, back ?? undefined)
 }
 
-function useReport<T>(set: ((value: T | undefined) => void) | undefined, value: T | undefined): boolean {
+/** Reports `value` through `set` while it changes, and clears it once on unmount: the window hooks' one seam. */
+export function useReport<T>(set: ((value: T | undefined) => void) | undefined, value: T | undefined): boolean {
   useEffect(() => {
     set?.(value)
   }, [set, value])

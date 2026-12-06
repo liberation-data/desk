@@ -1,12 +1,12 @@
 import { createContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 
 /*
  * The state behind dragging, kept apart from the hooks that use it: a desk
  * provides this, and the hooks reach for the desk — so this file must not.
  */
 
+/** What is being carried: a kind, the thing, and where it came from. A drop target receives it. */
 export interface Drag<T = unknown> {
   readonly type: string
   readonly payload: T
@@ -14,6 +14,7 @@ export interface Drag<T = unknown> {
   readonly from: string | null
 }
 
+/** The kinds a target takes: one, a list, or a test. */
 export type Accepts = string | readonly string[] | ((type: string) => boolean)
 
 export const accepted = (accepts: Accepts, type: string) =>
@@ -42,7 +43,10 @@ export const DragContext = createContext<DragContextValue | null>(null)
 
 export const TARGET_ATTRIBUTE = 'data-desk-drop'
 
-/** Holds what is being carried. A desk provides one; this is for sharing or nesting. */
+/** Whether a press has travelled far enough to be a drag (a window's or a carried thing's), not a click with a shaking hand. */
+export const dragged = (dx: number, dy: number) => Math.hypot(dx, dy) > 5
+
+/** Holds what is being carried. Each desk provides its own, so this is for dragging where there is no desk. */
 export function DragProvider({ children }: { readonly children: ReactNode }) {
   const [state, setState] = useState<DragState | null>(null)
   const [targets] = useState(() => new Map<string, Target>())

@@ -16,6 +16,8 @@
  * react 72.5 → 74.5: ActionSheet (#125), 0.9 of it, after sharing the popover's window bounds with it.
  * react 74.5 → 76: a narrow title bar folds its actions behind More and keeps focus through it (#70, #71), measured
  *   75.0 after reusing the layers' tabbable(), and named themes' controls landing first; 75 + 1 = 76.
+ * react 76 → 77: the window review (#83): keyboard focus, drags kept on the desk, nested drop targets, Reload
+ *   keeping focus; measured 76.0 after dropping an unused import; 76 + 1 = 77.
  *
  * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
  * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
@@ -41,7 +43,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 20, react: 76, css: 14, fx: 4, host: 7.5, shell: 14.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 20, react: 77, css: 14, fx: 4, host: 7.5, shell: 14.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

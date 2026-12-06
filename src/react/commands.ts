@@ -6,6 +6,7 @@ import { bindShortcuts } from '../core/shortcuts.js'
 import type { Keymap, ShortcutOptions } from '../core/shortcuts.js'
 import { useDesk, WindowContext } from './context.js'
 
+/** When a `useCommand` handler can act, and where in the responder chain it answers. */
 export interface UseCommandOptions {
   /** Whether the handler can act right now. Read when the command arrives and when a menu opens. */
   readonly enabled?: boolean | (() => boolean)

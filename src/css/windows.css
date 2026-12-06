@@ -134,8 +134,8 @@
 
 /*
  * The mark inside a dot says what pressing it does. It is there only while the pointer is over
- * the cluster, or while a control has the keyboard: a dot carrying its mark all the time is
- * three icons in a title bar, and the colours stop being the quiet thing they are for.
+ * the cluster, or while one of its controls has the keyboard, and then on all three: a dot carrying its
+ * mark all the time is three icons in a title bar, and the colours stop being the quiet thing they are for.
  */
 .desk-control-glyph {
   width: 12px;
@@ -150,7 +150,7 @@
 }
 
 .desk-controls:hover .desk-control-glyph,
-.desk-control:focus-visible .desk-control-glyph {
+.desk-controls:has(:focus-visible) .desk-control-glyph {
   opacity: 1;
 }
 
