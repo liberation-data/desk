@@ -3,10 +3,11 @@ import type { RefObject } from 'react'
 import type { CommandTarget, DeskChrome, HostDockEntry, HostDockItem } from '../core/hosted.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
+import type { Frame } from '../core/types.js'
 import { DeskProvider } from '../react/context.js'
 import { Dock, roveFocus } from '../react/Dock.js'
 import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
-import { useMediaQuery } from '../react/mediaQuery.js'
+import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
@@ -38,12 +39,7 @@ export interface ShellWorkspace {
 }
 
 /** Where on the window something is, in CSS pixels: what the overview grows out of. */
-export interface ShellRect {
-  readonly x: number
-  readonly y: number
-  readonly width: number
-  readonly height: number
-}
+export type ShellRect = Frame
 
 /**
  * Where the Workspaces button stands: at the end of the dock, as part of it (it moves and hides with the
@@ -126,9 +122,6 @@ export function HostShell(props: HostShellProps) {
   )
 }
 
-/** Touch-first, as the desk decides its full-screen layout: there, the overview is a gesture away. */
-const TOUCH = '(pointer: coarse) and (hover: none)'
-
 const rectOf = (element: Element | null | undefined): ShellRect | undefined => {
   const box = element?.getBoundingClientRect()
   return box && { x: box.x, y: box.y, width: box.width, height: box.height }
@@ -160,7 +153,9 @@ function Shell(props: HostShellProps) {
     if (!button || place !== 'dock') return own
     // At the foot of the dock, as a dash's Show Apps button: one of its items, so it moves and hides with it.
     const item: DockItem = { id: WORKSPACES_ITEM, label: button.label, icon: button.icon, onSelect: () => openFrom(root.current?.querySelector('.desk-shell-dots')?.closest('button')) }
-    return [...own, { type: 'separator', id: `${WORKSPACES_ITEM}-rule` }, { type: 'item', ...item }] satisfies DockEntry[]
+    // The rule parts it from the app's items; an app with none has nothing to part it from.
+    const rule: DockEntry[] = own.length > 0 ? [{ type: 'separator', id: `${WORKSPACES_ITEM}-rule` }] : []
+    return [...own, ...rule, { type: 'item', ...item }] satisfies DockEntry[]
     // `button` is rebuilt each render; its label says all that changes about it.
   }, [chrome, current, onCommand, button?.label, place, onOverview])
 

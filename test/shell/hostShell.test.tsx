@@ -291,6 +291,43 @@ describe('the Workspaces button', () => {
     expect(within(moved).getAllByRole('button').at(-1)?.getAttribute('aria-label')).toBe('Workspaces: Mail (3 of 3)')
   })
 
+  it('at the end of an empty dock, stands alone, with no rule before it', () => {
+    mount({ onOverview: vi.fn(), workspacesButton: 'dock', current: 'mail' })
+    const dock = screen.getByRole('toolbar', { name: 'Mail dock' })
+    expect(dock.querySelector('.desk-dock-separator')).toBeNull()
+    expect(within(dock).getByRole('button', { name: 'Workspaces: Mail (3 of 3)' })).toBeTruthy()
+  })
+
+  it('in a corner, takes its column into the insets, unless the dock’s room already holds it', () => {
+    const onInsets = vi.fn()
+    const rect = (r: Partial<DOMRect>) => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {}, ...r }) as DOMRect
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('desk-shell')) return rect({ right: 1440, bottom: 900, width: 1440, height: 900 })
+      if (this.classList.contains('desk-shell-bar')) return rect({ bottom: 40, right: 1440, width: 1440, height: 40 })
+      if (this.classList.contains('desk-shell-workspaces')) {
+        if (this.dataset.corner === 'bottom-right') return rect({ left: 1388, right: 1428, top: 848, bottom: 888, width: 40, height: 40 })
+        return rect({ left: 12, right: 52, top: 848, bottom: 888, width: 40, height: 40 })
+      }
+      if (this.classList.contains('desk-dock')) {
+        if (this.dataset.side === 'bottom') return rect({ left: 400, right: 1040, top: 820, bottom: 888, width: 640, height: 68 })
+        return rect({ left: 12, right: 76, top: 300, bottom: 600, width: 64, height: 300 })
+      }
+      return rect({})
+    })
+    try {
+      const { rerender } = mount({ onInsets, onOverview: vi.fn() })
+      // Under a left dock, the dock's column is the wider: it holds the button.
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 76, right: 0, bottom: 0 })
+      act(() => rerender({ onInsets, onOverview: vi.fn(), workspacesButton: 'bottom-right' }))
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 76, right: 64, bottom: 0 })
+      // Below a bottom dock's top, the dock's room holds it.
+      act(() => rerender({ onInsets, onOverview: vi.fn(), workspacesButton: 'bottom-right', dockSide: 'bottom' }))
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 0, right: 0, bottom: 80 })
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('is reachable by keyboard in the dock, as its other items are', () => {
     mount({ onOverview: vi.fn(), workspacesButton: 'dock' })
     const dock = screen.getByRole('toolbar', { name: 'Notes dock' })
