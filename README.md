@@ -1389,7 +1389,8 @@ the primary's size with its theme, whatever its `onTheme` does, and offers no sl
 `textScale()`, `setTextScale()` and `useTextScale()` read and set it. The keys are bound while a desk is
 mounted; a screen before it, such as a splash or a sign-in, calls `watchTextSizeKeys()` and the stop it
 returns as the desk mounts, or the keys reach the browser's zoom, which the browser keeps for the site. Left
-running, it comes before the app's own shortcuts and would take a menu's ⌘=.
+running, it comes before the app's own shortcuts and would take a menu's ⌘=. A hosted app doesn't: its size is
+its host's, and the watcher would put the one kept here over it.
 
 Both choices are remembered in this browser, under `desk.scheme` and `desk.look` (`COLOR_SCHEME_KEY` and
 `LOOK_KEY`, for an app moving a choice it kept under its own key). The scheme is `data-theme`
