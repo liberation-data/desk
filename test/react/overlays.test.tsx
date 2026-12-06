@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Alert, Button, Desktop, DeskProvider, Dock, dockItem, MenuBar, menuCommand, Popover, Sheet, TextField, ToastProvider, useCommand, useToast } from '../../src/react/index.js'
+import { Alert, Button, Desktop, DeskProvider, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, Sheet, TextField, ToastProvider, useCommand, useDraggable, useToast } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -447,7 +447,7 @@ describe('Sheet at the desk level, before any window', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     const alert = screen.getByRole('alertdialog', { name: 'Replace the ride?' })
     expect(alert.closest('[inert]')).toBeNull()
-    expect(document.activeElement).toBe(within(alert).getByRole('button', { name: 'Cancel' }))
+    expect(document.activeElement).toBe(within(alert).getByRole('button', { name: 'Replace' }))
     fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('dialog', { name: 'New ride' }).closest('[inert]')).toBeNull()
   })
@@ -575,6 +575,14 @@ describe('Alert', () => {
     expect(buttons[1]?.dataset.intent).toBe('default')
   })
 
+  it('starts on the default button, so Return performs it; a destructive alert starts on Cancel', () => {
+    setup(false)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete ride' }))
+    cleanup()
+    setup(true)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
   it('asked from a popover that closes as it opens, gives focus back to the popover’s control', () => {
     function Ask() {
       const [filters, setFilters] = useState(false)
@@ -662,5 +670,84 @@ describe('Toast', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('Layers stacked on a popover', () => {
+  /** An outer popover holding a second one, which draws into the body as a context menu does. */
+  function Nested({ onPick = () => {} }: { readonly onPick?: () => void }) {
+    const [outer, setOuter] = useState(false)
+    const [inner, setInner] = useState(false)
+    const [, setTicks] = useState(0)
+    return (
+      <Popover open={outer} onOpenChange={setOuter} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+        <Button onClick={() => setTicks(n => n + 1)}>Tick</Button>
+        <Popover open={inner} onOpenChange={setInner} label="Bike" trigger={props => <Button {...props}>Bike</Button>}>
+          <Button onClick={onPick}>Road</Button>
+        </Popover>
+      </Popover>
+    )
+  }
+
+  const openBoth = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bike' }))
+  }
+
+  it('lets the pointer choose in a layer opened above it: that is not outside the popover', () => {
+    const onPick = vi.fn()
+    render(<Nested onPick={onPick} />)
+    openBoth()
+    const road = screen.getByRole('button', { name: 'Road' })
+    fireEvent.pointerDown(road)
+    fireEvent.click(road)
+    expect(onPick).toHaveBeenCalledOnce()
+    expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+  })
+
+  it('still closes when the pointer goes down outside it with nothing above', () => {
+    render(<Nested />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps its place under a layer opened after it, however often it renders again', () => {
+    render(<Nested />)
+    openBoth()
+    // The outer popover renders again while the inner one is open: Escape still folds the inner one first.
+    fireEvent.click(screen.getByRole('button', { name: 'Tick' }))
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Bike' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+  })
+})
+
+describe('Escape while something is carried out of a layer', () => {
+  function Carry() {
+    const [open, setOpen] = useState(true)
+    const { dragProps } = useDraggable({ type: 'ride', payload: 'Morning loop', preview: 'Morning loop' })
+    return (
+      <Popover open={open} onOpenChange={setOpen} label="Rides" trigger={props => <Button {...props}>Rides</Button>}>
+        <span data-testid="ride" {...dragProps}>Morning loop</span>
+      </Popover>
+    )
+  }
+
+  it('calls the drag off first, and only the next Escape folds the layer', () => {
+    Element.prototype.setPointerCapture = () => {}
+    // jsdom has no layout: nothing is under the pointer.
+    document.elementFromPoint = () => null
+    render(<DragProvider><Carry /></DragProvider>)
+    fireEvent.pointerDown(screen.getByTestId('ride'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    act(() => {
+      document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200, bubbles: true, cancelable: true }))
+    })
+    expect(document.querySelector('.desk-drag-preview')).toBeTruthy()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(document.querySelector('.desk-drag-preview')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Rides' })).toBeTruthy()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Rides' })).toBeNull()
   })
 })

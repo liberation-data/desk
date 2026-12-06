@@ -4,7 +4,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { Button } from './controls.js'
 import { useWindowId } from './context.js'
-import { useFocusTrap, useLayer } from './layers.js'
+import { hasLayerAbove, useFocusTrap, useLayer } from './layers.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
 
@@ -37,6 +37,10 @@ export interface PopoverProps {
   readonly children: ReactNode
 }
 
+/**
+ * A small task tied to one control (HIG.md §7): non-modal, so a press outside or Escape closes it, while focus
+ * is held inside it and goes back to the control on the way out.
+ */
 export function Popover({ open, onOpenChange, label, trigger, placement = 'below', align = 'start', children }: PopoverProps) {
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
@@ -44,15 +48,7 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
   useLayer(id, open, () => onOpenChange(false))
   useFocusTrap(panel, open)
 
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (!panel.current?.contains(target) && !button.current?.contains(target)) onOpenChange(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    return () => document.removeEventListener('pointerdown', onPointerDown, true)
-  }, [open, onOpenChange])
+  useDismissOutside(id, open, panel, button, () => onOpenChange(false))
 
   const place = useCallback(() => {
     const anchor = button.current
@@ -87,6 +83,26 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
       )}
     </span>
   )
+}
+
+/**
+ * Dismisses on a press outside `panel` and the control it hangs from. A press in a layer opened above it (a
+ * context menu, a popover of its own) is not outside: that layer is drawn in the body, apart from this one, and
+ * the press is its to handle, so this stays open beneath it.
+ */
+function useDismissOutside(id: string, open: boolean, panel: RefObject<HTMLElement | null>, control: RefObject<HTMLElement | null> | undefined, onDismiss: () => void) {
+  const dismiss = useRef(onDismiss)
+  dismiss.current = onDismiss
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (panel.current?.contains(target) || control?.current?.contains(target) || hasLayerAbove(id)) return
+      dismiss.current()
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [id, open, panel, control])
 }
 
 /** Places `panel` now, and again when the viewport resizes or anything under it scrolls; returns how to stop. */
@@ -298,15 +314,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
     items.find(item => item.dataset.destructive === undefined)?.focus({ preventScroll: true })
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (!panel.current?.contains(target) && !anchor?.current?.contains(target)) onDismiss()
-    }
-    document.addEventListener('pointerdown', onPointerDown, true)
-    return () => document.removeEventListener('pointerdown', onPointerDown, true)
-  }, [open, onDismiss, anchor])
+  useDismissOutside(id, open, panel, anchor, onDismiss)
 
   useLayoutEffect(() => {
     const element = panel.current
@@ -392,11 +400,21 @@ export interface AlertProps {
   readonly destructive?: boolean
 }
 
+/**
+ * The app cannot continue until this is decided: an alert dialog, modal to everything, with Cancel before the
+ * action and Escape performing Cancel. Rare: most questions belong in a sheet or an undo.
+ */
 export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel, cancelLabel = 'Cancel', destructive }: AlertProps) {
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
+  const confirm = useRef<HTMLButtonElement>(null)
   useLayer(id, open, onCancel)
   useFocusTrap(panel, open)
+  // Return performs the default button (HIG.md §6), so focus starts there; a destructive action is never the
+  // default, and focus stays on Cancel, where the trap put it.
+  useEffect(() => {
+    if (open && !destructive) confirm.current?.focus({ preventScroll: true })
+  }, [open, destructive])
   if (!open) return null
 
   return createPortal(
@@ -413,7 +431,7 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
         {message && <p id={`${id}-message`} className="desk-alert-message">{message}</p>}
         <div className="desk-alert-actions">
           <Button onClick={onCancel}>{cancelLabel}</Button>
-          <Button intent={destructive ? 'destructive' : 'default'} onClick={onConfirm}>{confirmLabel}</Button>
+          <Button ref={confirm} intent={destructive ? 'destructive' : 'default'} onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </div>
     </div>,
@@ -423,6 +441,7 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
 
 /* ── Toast: a background action finished; it interrupts nothing ── */
 
+/** A note that a background action finished, with at most one action to take about it (usually Undo). */
 export interface Toast {
   readonly id: string
   readonly message: ReactNode
@@ -442,6 +461,7 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null)
 
+/** Holds the toasts shown with `useToast` and draws them as live regions, so they are heard without taking focus. */
 export function ToastProvider({ children }: { readonly children: ReactNode }) {
   const [toasts, setToasts] = useState<readonly Toast[]>([])
   const counter = useRef(0)
@@ -462,6 +482,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
   )
 }
 
+/** Shows a toast for something finished in the background (it interrupts nothing), or dismisses one by id. */
 export function useToast(): ToastApi {
   const api = useContext(ToastContext)
   if (!api) throw missingProvider('useToast', 'a <ToastProvider>')

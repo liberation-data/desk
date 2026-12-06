@@ -17,6 +17,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly icon?: ReactNode
 }
 
+/** A push button that never submits a form unless given `type="submit"`; its look comes from `intent` alone. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { intent = 'normal', size = 'regular', icon, children, type = 'button', className, ...rest },
   ref,
@@ -65,6 +66,7 @@ export interface SegmentedControlProps<T extends string> {
   readonly width?: 'fit' | 'fill'
 }
 
+/** A few exclusive choices side by side: a radio group that is one tab stop, the arrows moving the selection. */
 export function SegmentedControl<T extends string>({ options, value, onChange, label, size = 'regular', disabled, width = 'fit' }: SegmentedControlProps<T>) {
   const group = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLSpanElement>(null)
@@ -348,6 +350,7 @@ export interface SliderProps {
   readonly format?: (value: number) => string
 }
 
+/** A value along a range, labelled, with the value shown beside the label and read out as `format` gives it. */
 export function Slider({ value, onChange, label, min = 0, max = 100, step = 1, disabled, format }: SliderProps) {
   const id = useId()
   const shown = format ? format(value) : String(value)
@@ -383,6 +386,7 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   readonly error?: ReactNode
 }
 
+/** A labelled text input whose help or error is linked to it, so assistive technology reads them with the field. */
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
   { label, labelHidden, help, error, type = 'text', ...rest },
   ref,

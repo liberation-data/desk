@@ -79,6 +79,16 @@ describe('TourBar', () => {
     expect(screen.getByText('Step 2 of 3')).toBeTruthy()
   })
 
+  it('says each new step aloud: its caption is a polite live region', async () => {
+    mount()
+    await settle()
+    const caption = screen.getByText('Here is what the bikes need.')
+    expect(caption.getAttribute('aria-live')).toBe('polite')
+    next()
+    await settle()
+    expect(screen.getByText('Wear is counted from the rides.')).toBe(caption)
+  })
+
   it('goes back, and cannot go back from the first step', async () => {
     mount()
     await settle()
@@ -113,6 +123,17 @@ describe('TourBar', () => {
     expect(screen.getByText('Step 1 of 3')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Stop the tour' }))
     expect(onStop).toHaveBeenCalledOnce()
+  })
+
+  it('shows the step again: its window is opened once more and its control pointed at again', async () => {
+    const { desk } = mount()
+    await settle()
+    desk.close('service')
+    expect(desk.getState().windows.some(w => w.id === 'service')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Show me again' }))
+    await settle()
+    expect(focusedId(desk.getState())).toBe('service')
+    expect(pointed()?.textContent).toBe('Replace the road chain')
   })
 
   it('leaves nothing pointed at once it is gone', async () => {

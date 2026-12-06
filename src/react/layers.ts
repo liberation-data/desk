@@ -9,15 +9,31 @@ import type { RefObject } from 'react'
 const layers: string[] = []
 const isTopLayer = (id: string) => layers.at(-1) === id
 
+/** Whether another layer was opened above this one and is open still: a click there is that layer's, not outside this. */
+export const hasLayerAbove = (id: string) => layers.includes(id) && !isTopLayer(id)
+
+/*
+ * Something carried is above every layer: Escape calls the drag off, and only the next one folds a layer. The
+ * drag listens on the document, after this capture-phase listener, so while one is under way (its preview is
+ * drawn) the key is left to it.
+ */
+const dragging = () => document.querySelector('.desk-drag-preview') !== null
+
+/**
+ * Puts an overlay on the shared stack while `open`, so Escape reaches only the topmost one. Its place is kept for
+ * as long as it stays open: an overlay that renders again is not brought back above one opened after it.
+ */
 export function useLayer(id: string, open: boolean, onEscape: () => void) {
+  const escape = useRef(onEscape)
+  escape.current = onEscape
   useEffect(() => {
     if (!open) return
     layers.push(id)
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !isTopLayer(id)) return
+      if (event.key !== 'Escape' || !isTopLayer(id) || dragging()) return
       event.preventDefault()
       event.stopPropagation()
-      onEscape()
+      escape.current()
     }
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
@@ -25,7 +41,7 @@ export function useLayer(id: string, open: boolean, onEscape: () => void) {
       if (at >= 0) layers.splice(at, 1)
       document.removeEventListener('keydown', onKeyDown, true)
     }
-  })
+  }, [id, open])
 }
 
 const TABBABLE =

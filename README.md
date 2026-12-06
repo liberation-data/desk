@@ -625,7 +625,7 @@ const TOUR: Tour = {
 ```
 
 A tour drives the desk: each step opens the window it is about and points at the control it is talking
-about (`point` is a `data-tour` name or any selector), so the person watches the real app rather than
+about (`point` is a `data-tour` name, or a selector with `[`, `.` or `#` in it), so the person watches the real app rather than
 reading about it. A `yourTurn` step hands over and waits, offering Done and Skip. Give it `until` — an event
 topic, or a topic and a test — and it moves on by itself when the person has done it, with no Done to press.
 `offer` asks first ("Show me" or "Not now") and opens nothing until the person says yes: use it the first time

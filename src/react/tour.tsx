@@ -17,7 +17,7 @@ import { useBus } from './events.js'
 export interface TourStep {
   /** Opened and made key before the step is shown. */
   readonly window?: WindowId
-  /** What to point at: a `data-tour` name, or any CSS selector. */
+  /** What to point at: a `data-tour` name, or a CSS selector with `[`, `.` or `#` in it (a bare word is a name). */
   readonly point?: string
   readonly caption: ReactNode
   /** Hands over: the bar offers Done and Skip instead of Next. */
@@ -63,11 +63,14 @@ function point(step: TourStep | undefined): () => void {
   return () => element.removeAttribute(POINTED)
 }
 
+/** The bar that runs a tour: where it is, the step's caption, and the way on, back, again or out. */
 export function TourBar({ tour, onFinish, onStop, offer, className }: TourBarProps) {
   const desk = useDesk()
   const bus = useBus()
   const [offered, setOffered] = useState(offer ?? false)
   const [index, setIndex] = useState(0)
+  // Bumped by "Show me again" (and Restart from the first step), which enter the same step once more.
+  const [entered, setEntered] = useState(0)
   const step = offered ? undefined : tour.steps[index]
   const total = tour.steps.length
   const stop = useRef<() => void>(() => {})
@@ -86,7 +89,7 @@ export function TourBar({ tour, onFinish, onStop, offer, className }: TourBarPro
       stop.current()
       stop.current = () => {}
     }
-  }, [desk, step, index])
+  }, [desk, step, index, entered])
 
   const go = useCallback(
     (to: number) => {
@@ -146,15 +149,19 @@ export function TourBar({ tour, onFinish, onStop, offer, className }: TourBarPro
       <div className="desk-tour-progress" role="presentation">
         <i style={{ width: `${((index + 1) / total) * 100}%` }} />
       </div>
-      <p className="desk-tour-caption" data-your-turn={step.yourTurn || undefined}>
+      {/* The same element from step to step, so a screen reader hears each new step while focus stays on Next. */}
+      <p className="desk-tour-caption" data-your-turn={step.yourTurn || undefined} aria-live="polite">
         {step.yourTurn && <span className="desk-tour-turn">Your turn</span>}
         {step.caption}
       </p>
       <div className="desk-tour-actions">
-        <Button size="small" intent="quiet" onClick={() => setIndex(0)}>
+        <Button size="small" intent="quiet" onClick={() => {
+          setIndex(0)
+          setEntered(n => n + 1)
+        }}>
           Restart
         </Button>
-        <Button size="small" intent="quiet" onClick={() => setIndex(index)}>
+        <Button size="small" intent="quiet" onClick={() => setEntered(n => n + 1)}>
           Show me again
         </Button>
         <span className="desk-tour-spacer" />
