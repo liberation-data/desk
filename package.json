@@ -1,7 +1,7 @@
 {
   "name": "@liberation-data/desk",
-  "version": "0.40.1",
-  "description": "A desktop for the web, for React: windows, a dock, menus and commands, controls, tours and setup assistants.",
+  "version": "0.50.0",
+  "description": "A desktop environment for React apps: windows, a dock, menus and commands, controls, tours and setup assistants.",
   "keywords": [
     "react",
     "desktop",
@@ -36,15 +36,38 @@
   "exports": {
     ".": {
       "types": "./dist/core/index.d.ts",
-      "import": "./dist/core/index.js"
+      "import": "./dist/core/index.js",
+      "default": "./dist/core/index.js"
     },
     "./react": {
       "types": "./dist/react/index.d.ts",
-      "import": "./dist/react/index.js"
+      "import": "./dist/react/index.js",
+      "default": "./dist/react/index.js"
+    },
+    "./host": {
+      "types": "./dist/host/index.d.ts",
+      "import": "./dist/host/index.js",
+      "default": "./dist/host/index.js"
+    },
+    "./shell": {
+      "types": "./dist/shell/index.d.ts",
+      "import": "./dist/shell/index.js",
+      "default": "./dist/shell/index.js"
+    },
+    "./backend": {
+      "types": "./dist/backend/index.d.ts",
+      "import": "./dist/backend/index.js",
+      "default": "./dist/backend/index.js"
     },
     "./fx": {
       "types": "./dist/fx/index.d.ts",
-      "import": "./dist/fx/index.js"
+      "import": "./dist/fx/index.js",
+      "default": "./dist/fx/index.js"
+    },
+    "./themes": {
+      "types": "./dist/themes/index.d.ts",
+      "import": "./dist/themes/index.js",
+      "default": "./dist/themes/index.js"
     },
     "./desk.css": "./dist/desk.css",
     "./css/*": "./dist/css/*"
@@ -56,8 +79,9 @@
     "example": "vite examples/garage",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "size": "node scripts/size.mjs",
-    "check": "npm run typecheck && npm test && npm run build && npm run size",
+    "check": "npm run typecheck && npm test && npm run build && npm run size && node scripts/require.mjs",
     "check:browser": "node scripts/browser-check.mjs",
+    "check:titlebar": "node scripts/titlebar-check.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "peerDependencies": {
@@ -78,6 +102,7 @@
     "puppeteer-core": "^25.11.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "rolldown": "~1.2.8",
     "typescript": "^7.0.2",
     "vite": "^8.3.0",
     "vitest": "^5.0.0"

@@ -43,6 +43,9 @@ export const isInstalledApp = (): boolean =>
 export const isApplePlatform = (): boolean =>
   typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent)
 
+/** Windows, read from the same hint as `isApplePlatform`, so About's place and the modifier agree. */
+export const isWindowsPlatform = (): boolean => typeof navigator !== 'undefined' && /\bwin/i.test(navigator.platform || navigator.userAgent)
+
 interface KeyLike {
   readonly key: string
   readonly code?: string

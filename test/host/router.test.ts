@@ -1,0 +1,493 @@
+import { describe, expect, it, vi } from 'vitest'
+import { connectHost, DESK_PROTOCOL } from '../../src/core/index.js'
+import { createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
+import type { Broadcast } from '../../src/core/index.js'
+
+const theme = { mode: 'dark', look: 'mac', tokens: { '--desk-accent': '#ff8800' } }
+
+/** A host with a primary that may publish the theme and notes, a second app that may publish notes, and a third that may publish nothing. */
+function setUp() {
+  const host = createMemoryHost()
+  const main = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme', 'note.*'], subscribes: [{ from: 'other', topic: 'note.*' }] }))
+  const other = connectHost(host.connect({ id: 'other', origin: 'http://127.0.0.1:4001', publishes: ['note.*'], subscribes: [{ from: 'quiet', topic: '*' }, { from: 'main', topic: 'note.*' }] }))
+  const quiet = connectHost(host.connect({ id: 'quiet', origin: 'http://127.0.0.1:4002', subscribes: [{ from: 'main', topic: '*' }, { from: 'other', topic: 'note.*' }, { from: 'liar', topic: 'note.*' }] }))
+  return { host, main, other, quiet }
+}
+
+const heard = () => {
+  const list: Broadcast[] = []
+  return { list, handler: (b: Broadcast) => list.push(b) }
+}
+
+describe('broadcasts through a host', () => {
+  it("stamps the sender the host knows, whatever the app's message says", () => {
+    const { host, other, quiet } = setUp()
+    const ears = heard()
+    quiet.subscribe('other', 'note.*', ears.handler)
+    const fromLiar = heard()
+    quiet.subscribe('liar', 'note.*', fromLiar.handler)
+    // A sender written into the message is not part of the protocol, and is never what is passed on.
+    host.connect({ id: 'liar', origin: 'http://127.0.0.1:4003', publishes: ['note.*'] }).send({
+      desk: DESK_PROTOCOL,
+      kind: 'publish',
+      topic: 'note.added',
+      payload: 'x',
+      from: { id: 'other' },
+    } as never)
+    other.publish('note.added', 'real')
+    expect(fromLiar.list).toEqual([{ from: { id: 'liar' }, topic: 'note.added', payload: 'x' }])
+    expect(ears.list).toEqual([{ from: { id: 'other' }, topic: 'note.added', payload: 'real' }])
+  })
+
+  it('passes on only granted topics', () => {
+    const { host, other, quiet } = setUp()
+    const ears = heard()
+    other.subscribe('quiet', '*', ears.handler)
+    quiet.publish('note.added', 'not mine to say')
+    expect(ears.list).toEqual([])
+    expect(host.log.at(-1)?.refusal).toBe('not granted')
+  })
+
+  it('takes the theme only from the primary, and only once checked', () => {
+    const { host, main, quiet } = setUp()
+    const ears = heard()
+    quiet.subscribe('primary', 'theme', ears.handler)
+    main.publish('theme', { ...theme, tokens: { '--desk-ground': 'url(https://elsewhere.example/t.png)' } })
+    expect(host.log.at(-1)?.refusal).toBe('refused by check')
+    // Even granted, an app that is not the primary cannot set everyone's look.
+    host.connect({ id: 'pretender', origin: 'http://127.0.0.1:4004', publishes: ['theme'] }).send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'theme', payload: theme })
+    expect(host.log.at(-1)?.refusal).toBe('not the primary')
+    main.publish('theme', theme)
+    expect(ears.list).toEqual([{ from: { id: 'main', role: 'primary' }, topic: 'theme', payload: theme }])
+  })
+
+  it('keeps the last broadcast per publisher and topic, and replays it to a late subscriber', () => {
+    const { main, other, quiet } = setUp()
+    main.publish('note.added', 'from main')
+    other.publish('note.added', 'from other, first')
+    other.publish('note.added', 'from other, last')
+    const fromMain = heard()
+    const fromOther = heard()
+    quiet.subscribe('main', 'note.added', fromMain.handler)
+    quiet.subscribe('other', 'note.added', fromOther.handler)
+    // Two publishers on one topic do not overwrite each other.
+    expect(fromMain.list.map(b => b.payload)).toEqual(['from main'])
+    expect(fromOther.list.map(b => b.payload)).toEqual(['from other, last'])
+  })
+
+  it("follows the primary role, and gives a second handler what the first heard", () => {
+    const { main, quiet } = setUp()
+    main.publish('theme', theme)
+    const first = heard()
+    const second = heard()
+    quiet.subscribe('primary', 'theme', first.handler)
+    quiet.subscribe('primary', 'theme', second.handler)
+    expect(first.list).toHaveLength(1)
+    expect(second.list).toHaveLength(1)
+  })
+
+  it('forgets what an app published when it goes, except its theme', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    main.publish('note.added', 'gone with it')
+    host.router.unregister('main')
+    expect(host.router.kept('main', 'note.added')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list.map(b => b.topic)).toEqual(['theme'])
+  })
+
+  it('forgets what a publisher kept on topics it may no longer publish when it is registered again', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    main.publish('note.added', 'said while granted')
+    // Registered again with the theme but not notes: the note goes, the theme stays.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'note.added')).toBeUndefined()
+    expect(host.router.kept('main', 'theme')).toEqual(theme)
+    const ears = heard()
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list.map(b => b.topic)).toEqual(['theme'])
+  })
+
+  it('keeps what a publisher kept on topics it still may publish when it is registered again', () => {
+    const { host, other, quiet } = setUp()
+    other.publish('note.added', 'still granted')
+    host.router.register({ id: 'other', origin: 'http://127.0.0.1:4001', publishes: ['note.added'] })
+    expect(host.router.kept('other', 'note.added')).toBe('still granted')
+    const ears = heard()
+    quiet.subscribe('other', 'note.*', ears.handler)
+    expect(ears.list.map(b => b.payload)).toEqual(['still granted'])
+    // And with no grants at all, nothing it kept is left.
+    host.router.register({ id: 'other', origin: 'http://127.0.0.1:4001' })
+    expect(host.router.kept('other', 'note.added')).toBeUndefined()
+  })
+
+  it('forgets the theme a primary kept when it is registered again as not the primary, whatever it may publish', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    main.publish('note.added', 'still granted')
+    // Still granted the theme, but only the primary may send one.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', publishes: ['theme', 'note.*'] })
+    expect(host.router.kept('main', 'theme')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('main', 'theme', ears.handler)
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list).toEqual([{ from: { id: 'main' }, topic: 'note.added', payload: 'still granted' }])
+  })
+
+  it('forgets the theme a primary kept while it was down once another app is registered as the primary', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    host.router.unregister('main')
+    host.connect({ id: 'next', origin: 'http://127.0.0.1:4005', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('main', 'theme', ears.handler)
+    quiet.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list).toEqual([])
+    // Nor does it come back if the old primary is registered again as not the primary.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', publishes: ['theme'] })
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list).toEqual([])
+  })
+
+  it('keeps the theme a primary kept when it is registered again as the primary, up or after it went', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toEqual(theme)
+    host.router.unregister('main')
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toEqual(theme)
+    const ears = heard()
+    quiet.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list).toEqual([{ from: { id: 'main', role: 'primary' }, topic: 'theme', payload: theme }])
+  })
+
+  it('forgets the theme a primary kept when it is registered again on an origin its fonts are not from, up or after it went', () => {
+    const { host, main, quiet } = setUp()
+    const fonted = { ...theme, fonts: [{ family: 'Brand', src: '/brand.woff2' }] }
+    main.publish('theme', fonted)
+    // The same origin: the theme still passes the check, so it stays.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toBeDefined()
+    host.router.unregister('main')
+    // Another origin: its font was checked against the one replaced, so the theme goes.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4009', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list).toEqual([])
+  })
+
+  describe("the host's own check, when an app is registered again", () => {
+    // A check that depends on the registration: notes only from an app on a trusted origin.
+    const trusted = 'http://127.0.0.1:4001'
+    const rule = (topic: string, payload: unknown, from: { origin: string }) => (topic.startsWith('note.') && from.origin !== trusted ? undefined : payload)
+    const check = vi.fn(rule)
+    const start = (recheckOnRegister?: boolean) => {
+      check.mockReset().mockImplementation(rule)
+      const host = createMemoryHost({ check, ...(recheckOnRegister === undefined ? {} : { recheckOnRegister }) })
+      const other = connectHost(host.connect({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] }))
+      const quiet = connectHost(host.connect({ id: 'quiet', origin: 'http://127.0.0.1:4002', subscribes: [{ from: 'other', topic: '*' }] }))
+      other.publish('note.added', 'said on the trusted origin')
+      other.publish('status', 'busy')
+      return { host, quiet }
+    }
+
+    it('is not run again by default, so what it passed stays and is replayed', () => {
+      const { host, quiet } = start()
+      const calls = check.mock.calls.length
+      host.router.register({ id: 'other', origin: 'http://127.0.0.1:4009', publishes: ['note.*', 'status'] })
+      expect(check.mock.calls.length).toBe(calls)
+      expect(host.router.kept('other', 'note.added')).toBe('said on the trusted origin')
+      const ears = heard()
+      quiet.subscribe('other', '*', ears.handler)
+      expect(ears.list.map(b => b.topic).sort()).toEqual(['note.added', 'status'])
+    })
+
+    it('with recheckOnRegister, drops what it now refuses, and no longer replays it', () => {
+      const { host, quiet } = start(true)
+      host.router.register({ id: 'other', origin: 'http://127.0.0.1:4009', publishes: ['note.*', 'status'] })
+      expect(host.router.kept('other', 'note.added')).toBeUndefined()
+      expect(host.router.kept('other', 'status')).toBe('busy')
+      // Asked of the new registration.
+      expect(check).toHaveBeenLastCalledWith('status', 'busy', expect.objectContaining({ origin: 'http://127.0.0.1:4009' }))
+      const ears = heard()
+      quiet.subscribe('other', '*', ears.handler)
+      expect(ears.list.map(b => b.topic)).toEqual(['status'])
+    })
+
+    it('with recheckOnRegister, keeps what it passes as passed, and forgets an app left with nothing', () => {
+      const { host } = start(true)
+      check.mockImplementation((_topic, payload) => (payload === 'busy' ? 'busy, rechecked' : undefined))
+      host.router.register({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] })
+      expect(host.router.kept('other', 'status')).toBe('busy, rechecked')
+      check.mockImplementation(() => undefined)
+      host.router.register({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] })
+      // Given the value as it last passed it.
+      expect(check).toHaveBeenLastCalledWith('status', 'busy, rechecked', expect.objectContaining({ origin: trusted }))
+      expect(host.router.kept('other', 'status')).toBeUndefined()
+    })
+
+    it("with recheckOnRegister, asks it of the primary's kept theme too, which then no longer reaches new apps", () => {
+      const host = createMemoryHost({ check: (topic, payload, from) => (topic === 'theme' && from.origin !== trusted ? undefined : payload), recheckOnRegister: true })
+      const main = connectHost(host.connect({ id: 'main', origin: trusted, primary: true, publishes: ['theme'] }))
+      main.publish('theme', theme)
+      host.router.register({ id: 'main', origin: 'http://127.0.0.1:4009', primary: true, publishes: ['theme'] })
+      expect(host.router.kept('main', 'theme')).toBeUndefined()
+      const ears = heard()
+      connectHost(host.connect({ id: 'late', origin: 'http://127.0.0.1:4002', subscribes: [{ from: 'primary', topic: 'theme' }] })).subscribe('primary', 'theme', ears.handler)
+      expect(ears.list).toEqual([])
+    })
+
+    it('with recheckOnRegister, keeps only what the check passed when it throws partway', () => {
+      const { host } = start(true)
+      check.mockImplementation((topic, payload) => {
+        if (topic === 'status') throw new Error('check is down')
+        return payload
+      })
+      expect(() => host.router.register({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] })).toThrow('check is down')
+      expect(host.router.kept('other', 'note.added')).toBe('said on the trusted origin')
+      expect(host.router.kept('other', 'status')).toBeUndefined()
+    })
+  })
+
+  it("gives an app that starts while the primary is down the primary's last theme, then the theme it sends on coming back", () => {
+    const { host, main } = setUp()
+    main.publish('theme', theme)
+    host.router.unregister('main')
+    const late = connectHost(host.connect({ id: 'late', origin: 'http://127.0.0.1:4005' }))
+    const ears = heard()
+    late.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list.map(b => b.payload)).toEqual([theme])
+    const back = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] }))
+    const light = { ...theme, mode: 'light' }
+    back.publish('theme', light)
+    expect(ears.list.map(b => b.payload)).toEqual([theme, light])
+  })
+
+  it('stops delivering after unsubscribe, and refuses payloads that are too large', () => {
+    const host = createMemoryHost({ maxPayload: 100 })
+    const a = connectHost(host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
+    const b = connectHost(host.connect({ id: 'b', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'a', topic: 'x' }] }))
+    const ears = heard()
+    const stop = b.subscribe('a', 'x', ears.handler)
+    a.publish('x', 'y'.repeat(200))
+    expect(host.log.at(-1)?.refusal).toBe('too large')
+    a.publish('x', 1)
+    stop()
+    a.publish('x', 2)
+    expect(ears.list.map(e => e.payload)).toEqual([1])
+  })
+
+  it('calls no handler that an earlier one took away while a broadcast was being delivered', () => {
+    const { main, quiet } = setUp()
+    const second = heard()
+    let stopSecond = () => {}
+    quiet.subscribe('main', 'note.added', () => stopSecond())
+    stopSecond = quiet.subscribe('main', 'note.added', second.handler)
+    main.publish('note.added', 'x')
+    expect(second.list).toEqual([])
+  })
+
+  it('delivers a broadcast made while another is being delivered after it, so every app ends on the latest', () => {
+    const { main, other, quiet } = setUp()
+    // other answers each tick; main ticks again on the first answer, from inside the first delivery.
+    other.subscribe('main', 'note.tick', ({ payload }) => other.publish('note.ack', payload))
+    main.subscribe('other', 'note.ack', ({ payload }) => {
+      if (payload === 1) main.publish('note.tick', 2)
+    })
+    const ears = heard()
+    quiet.subscribe('main', 'note.tick', ears.handler)
+    main.publish('note.tick', 1)
+    expect(ears.list.map(b => b.payload)).toEqual([1, 2])
+  })
+
+  it('still reaches every other app when delivering to one fails, then reports the failure', () => {
+    // A transport can throw for one app, a window already gone: the rest still hear the broadcast.
+    const deliver = vi.fn((appId: string) => {
+      if (appId === 'gone') throw new Error('gone')
+    })
+    const router = createBroadcastRouter({ deliver })
+    router.register({ id: 'main', origin: 'http://127.0.0.1:1', publishes: ['note.*'] })
+    for (const id of ['gone', 'here']) {
+      router.register({ id, origin: 'http://127.0.0.1:2', subscribes: [{ from: 'main', topic: 'note.*' }] })
+      router.receive(id, { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.*' })
+    }
+    expect(() => router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'note.added', payload: 1 })).toThrow('gone')
+    expect(deliver.mock.calls.map(([appId]) => appId)).toEqual(['gone', 'here'])
+    // Nothing is left waiting: the next broadcast goes out as usual.
+    deliver.mockClear()
+    expect(() => router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'note.added', payload: 2 })).toThrow('gone')
+    expect(deliver.mock.calls.map(([appId]) => appId)).toEqual(['gone', 'here'])
+  })
+
+  it('tells the host on close that it no longer listens', () => {
+    const host = createMemoryHost()
+    const a = connectHost(host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
+    const bridge = host.connect({ id: 'b', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'a', topic: 'x' }] })
+    const b = connectHost(bridge)
+    b.subscribe('a', 'x', () => {})
+    const deliver = vi.fn()
+    bridge.onMessage(deliver)
+    b.close()
+    a.publish('x', 1)
+    expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it('refuses a second primary, a malformed message and an app it does not know', () => {
+    const host = createMemoryHost()
+    host.connect({ id: 'one', origin: 'http://127.0.0.1:1', primary: true })
+    expect(() => host.connect({ id: 'two', origin: 'http://127.0.0.1:2', primary: true })).toThrow(/already the primary/)
+    expect(host.router.receive('one', { desk: 2, kind: 'publish', topic: 'x' })).toBe('malformed')
+    expect(host.router.receive('nobody', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: 1 })).toBe('unknown app')
+  })
+})
+
+describe('the chrome', () => {
+  it('goes to the host as one message per task, and is taken away on close', async () => {
+    const host = createMemoryHost()
+    const bridge = host.connect({ id: 'app', origin: 'http://127.0.0.1:1' })
+    const send = vi.spyOn(bridge, 'send')
+    const app = connectHost(bridge)
+    app.setChrome({ menus: [{ id: 'm', label: 'App', items: [] }] })
+    app.setChrome({ dock: [{ type: 'separator', id: 's' }] })
+    await Promise.resolve()
+    // The hello on connecting, then the chrome once.
+    expect(send.mock.calls.map(([m]) => m.kind)).toEqual(['hello', 'chrome'])
+    expect(host.chrome('app')).toEqual({ menus: [{ id: 'm', label: 'App', items: [] }], dock: [{ type: 'separator', id: 's' }], settings: [], about: null })
+    app.close()
+    expect(host.chrome('app')).toEqual({ menus: [], dock: [], settings: [], about: null })
+  })
+
+  it('stops being drawn when the app is unregistered, whatever it last sent', async () => {
+    const host = createMemoryHost()
+    const app = connectHost(host.connect({ id: 'app', origin: 'http://127.0.0.1:1' }))
+    app.setChrome({ menus: [{ id: 'm', label: 'App', items: [] }] })
+    await Promise.resolve()
+    expect(host.chrome('app')?.menus).toHaveLength(1)
+    host.router.unregister('app')
+    expect(host.chrome('app')).toBeUndefined()
+  })
+
+  it('tells the router\'s host to clear an unregistered app\'s chrome, and only for an app it knew', () => {
+    const chrome = vi.fn()
+    const router = createBroadcastRouter({ deliver: () => {}, chrome })
+    router.register({ id: 'app', origin: 'http://127.0.0.1:1' })
+    router.unregister('app')
+    router.unregister('app')
+    router.unregister('nobody')
+    expect(chrome.mock.calls).toEqual([['app', null, []]])
+  })
+
+  it("delivers the host's commands to the app's listeners", () => {
+    const host = createMemoryHost()
+    const app = connectHost(host.connect({ id: 'app', origin: 'http://127.0.0.1:1' }))
+    const menu = vi.fn()
+    const dock = vi.fn()
+    app.onCommand('menu', menu)
+    app.onCommand('dock', dock)
+    host.command('app', 'dock', 'notes')
+    expect(dock).toHaveBeenCalledWith('notes')
+    expect(menu).not.toHaveBeenCalled()
+  })
+})
+
+describe('subscribe grants', () => {
+  /** A router whose 'pub' may publish anything, and a way to register 'ear' with grants and subscribe it. */
+  function grants() {
+    const heard: { to: string; topic: string; payload: unknown }[] = []
+    const router = createBroadcastRouter({
+      deliver: (to, message) => void (message.kind === 'broadcast' && heard.push({ to, topic: message.topic, payload: message.payload })),
+    })
+    router.register({ id: 'pub', origin: 'http://127.0.0.1:1', primary: true, publishes: ['*'] })
+    const ear = (subscribes?: { from: string; topic: string }[]) => router.register({ id: 'ear', origin: 'http://127.0.0.1:2', ...(subscribes ? { subscribes } : {}) })
+    const listen = (topic: string, publisher = 'pub') => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic })
+    const say = (topic: string, payload: unknown = topic) => router.receive('pub', { desk: DESK_PROTOCOL, kind: 'publish', topic, payload })
+    return { router, heard, ear, listen, say }
+  }
+
+  it('refuses a subscription no grant covers, and replays nothing to it', () => {
+    const { heard, ear, listen, say } = grants()
+    say('note.added', 'kept')
+    ear()
+    expect(listen('note.*')).toBe('not granted')
+    expect(listen('*')).toBe('not granted')
+    say('note.added', 'later')
+    expect(heard).toEqual([])
+  })
+
+  it('lets every app hear the theme and its own broadcasts without a grant', () => {
+    const { router, heard, ear, listen, say } = grants()
+    say('theme', { mode: 'dark', look: 'mac', tokens: {} })
+    ear()
+    expect(listen('theme', 'primary')).toBeNull()
+    expect(heard.map(h => h.topic)).toEqual(['theme'])
+    router.register({ id: 'ear', origin: 'http://127.0.0.1:2', publishes: ['own.*'] })
+    expect(listen('own.*', 'ear')).toBeNull()
+  })
+
+  it('gives an app with the id primary no way round its grants', () => {
+    const { router, heard, say } = grants()
+    // Its own broadcasts need no grant, but 'primary' names the primary's, not an app called that.
+    router.register({ id: 'primary', origin: 'http://127.0.0.1:3' })
+    say('note.added', 'kept')
+    expect(router.receive('primary', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'primary', topic: '*' })).toBe('not granted')
+    say('note.added', 'later')
+    expect(heard).toEqual([])
+  })
+
+  it('covers a branch with a branch or *, and a topic with its branch, never more than granted', () => {
+    const { ear, listen } = grants()
+    ear([{ from: 'pub', topic: 'ride.*' }, { from: 'pub', topic: 'note.added' }, { from: 'primary', topic: 'fare.*' }])
+    expect(listen('ride.started')).toBeNull()
+    expect(listen('ride.*')).toBeNull()
+    expect(listen('ride.leg.*')).toBeNull()
+    expect(listen('note.added')).toBeNull()
+    // An exact grant is not its branch; a branch grant is not the whole; one publisher's grant is not another's.
+    expect(listen('note.*')).toBe('not granted')
+    expect(listen('note.removed')).toBe('not granted')
+    expect(listen('ride')).toBeNull()
+    expect(listen('rides.x')).toBe('not granted')
+    expect(listen('*')).toBe('not granted')
+    expect(listen('ride.started', 'other')).toBe('not granted')
+    expect(listen('fare.paid', 'primary')).toBeNull()
+    expect(listen('fare.paid')).toBe('not granted')
+    ear([{ from: 'pub', topic: '*' }])
+    expect(listen('*')).toBeNull()
+  })
+
+  it('lets a grant added later through on the next subscribe, and stops what a grant taken away covered', () => {
+    const { heard, ear, listen, say } = grants()
+    ear()
+    expect(listen('note.*')).toBe('not granted')
+    ear([{ from: 'pub', topic: 'note.*' }])
+    say('note.added', 'before')
+    expect(listen('note.*')).toBeNull()
+    expect(heard.map(h => h.payload)).toEqual(['before'])
+    say('note.added', 'granted')
+    // Narrowed: a subscription still covered keeps hearing, one no longer covered stops.
+    ear([{ from: 'pub', topic: 'note.*' }, { from: 'pub', topic: 'ride.*' }])
+    expect(listen('ride.*')).toBeNull()
+    ear([{ from: 'pub', topic: 'ride.*' }])
+    say('ride.started', 'kept')
+    say('note.added', 'narrowed')
+    // Registered again without it: the subscription it covered is dropped, so nothing more arrives.
+    ear([])
+    say('note.added', 'revoked')
+    say('ride.started', 'revoked')
+    expect(heard.map(h => h.payload)).toEqual(['before', 'granted', 'kept'])
+  })
+
+  it('drops an app’s subscriptions when it is unregistered', () => {
+    const { router, heard, ear, listen, say } = grants()
+    ear([{ from: 'pub', topic: '*' }])
+    listen('note.*')
+    router.unregister('ear')
+    ear([{ from: 'pub', topic: '*' }])
+    say('note.added')
+    expect(heard).toEqual([])
+  })
+})

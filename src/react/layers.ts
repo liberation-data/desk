@@ -31,7 +31,7 @@ export function useLayer(id: string, open: boolean, onEscape: () => void) {
 const TABBABLE =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
-const tabbable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => !el.closest('[inert]'))
+export const tabbable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => !el.closest('[inert]'))
 
 /** Holds keyboard focus inside `panel` while open, and gives it back on close. */
 export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean) {
@@ -45,10 +45,15 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || !panel.current) return
       const stops = tabbable(panel.current)
-      if (!stops.length) return
+      // Nothing to tab to: focus that is in it (a popover holding only text has it on itself) stays there.
+      if (!stops.length) {
+        if (panel.current.contains(document.activeElement)) event.preventDefault()
+        return
+      }
       const [first, last] = [stops[0] as HTMLElement, stops.at(-1) as HTMLElement]
       const active = document.activeElement
-      if (event.shiftKey && (active === first || !panel.current.contains(active))) {
+      // The panel itself can hold focus (a popover is focusable so its keys scroll it): back from it is out of it.
+      if (event.shiftKey && (active === first || active === panel.current || !panel.current.contains(active))) {
         event.preventDefault()
         last.focus()
       } else if (!event.shiftKey && active === last) {

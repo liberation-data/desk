@@ -75,6 +75,11 @@ export interface OpenOptions {
   /** Open as a free window rather than filling the desk. Given a frame, it floats there. */
   readonly mode?: WindowMode
   readonly frame?: Frame
+  /**
+   * A window that is best free at a size of its own, such as a big Settings: unless the person left it filled
+   * or at a frame last time, it opens free at this size, centred and fitted to the desk.
+   */
+  readonly size?: Size
   /** Where inside the window: given to a window already open, it moves there as it comes forward. */
   readonly route?: string
 }
@@ -93,6 +98,12 @@ export interface WindowLimits {
   readonly minHeight?: number
   readonly maxWidth?: number
   readonly maxHeight?: number
+  /**
+   * As tall as its content, up to `maxHeight`, while it sits centred: a short form is not a tall window with
+   * room to spare under it. Taller content scrolls inside it as usual. A window dragged or resized free takes
+   * the height it is given.
+   */
+  readonly fitContent?: boolean
   /**
    * How wide the window likes to open. No limit: it can be dragged bigger, zoomed, filled and arranged as
    * any other. A window that says either of these opens free, where it covers no visible window if there

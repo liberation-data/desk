@@ -1,11 +1,15 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { topicMatches } from '../core/events.js'
+import { DESK_PROTOCOL } from '../core/hosted.js'
+import type { DeskChrome } from '../core/hosted.js'
+import type { AppTheme } from '../core/theme.js'
 import type { DeskEvent } from '../core/events.js'
 import { useDragging, useDropTarget } from './dnd.js'
 import type { Accepts } from './dnd.js'
 import { useDesk, useWindowId } from './context.js'
 import { useBus } from './events.js'
+import { frameMenus, useFrameMenus } from './frameMenus.js'
 
 /*
  * A generated app — a self-contained page — running inside a window, and taking
@@ -17,8 +21,8 @@ import { useBus } from './events.js'
  * which it may say, and what may be dropped on it. Nothing else crosses.
  */
 
-/** The protocol version. Every message carries it, so a mismatch is ignored rather than misread. */
-const PROTOCOL = 1
+/** Every message carries the protocol version, shared with hosted mode, so a mismatch is ignored rather than misread. */
+const PROTOCOL = DESK_PROTOCOL
 
 /*
  * THE HOST'S LOOK, OFFERED TO THE APP.
@@ -27,31 +31,30 @@ const PROTOCOL = 1
  * page inside a dark desk, a dark one inside a light desk. Switching the desk's theme should carry
  * the app too — the person switched the whole thing, not the chrome around it.
  *
- * So the host offers its palette, and the app takes it or ignores it. `mode` says which way round
- * the page is, for an app that decides its own colours but wants to know; `tokens` are custom
- * properties the bridge sets on the app's own root, so an app that reads them gets the desk's
- * colours with nothing to write.
+ * So the host offers its palette (an `AppTheme`), and the app takes it or ignores it. `mode` says
+ * which way round the page is, for an app that decides its own colours but wants to know; `tokens`
+ * are custom properties the bridge sets on the app's own root, so an app that reads them gets the
+ * desk's colours with nothing to write.
  *
  * The mode is stamped as `data-theme`, which is the attribute desk's own stylesheet reads and the
  * one the HIG tells app authors to honour — so a page already written that way follows the desk
  * with nothing added to it.
  */
-export interface AppTheme {
-  readonly mode: 'light' | 'dark'
-  /** Custom properties, named as they will be set: `{ '--sb-bg-dark': '#0b0f1a' }`. */
-  readonly tokens: Readonly<Record<string, string>>
-}
 
 type HostMessage =
   | { readonly desk: 1; readonly kind: 'hello'; readonly window: string | null; readonly listens: readonly string[]; readonly says: readonly string[]; readonly theme: AppTheme | null }
   | { readonly desk: 1; readonly kind: 'theme'; readonly theme: AppTheme }
   | { readonly desk: 1; readonly kind: 'event'; readonly topic: string; readonly payload: unknown; readonly from: string | null }
   | { readonly desk: 1; readonly kind: 'drop'; readonly type: string; readonly payload: unknown; readonly from: string | null }
+  /** A menu item the app sent was chosen: hosted mode's command, with the app's own id. */
+  | { readonly desk: 1; readonly kind: 'command'; readonly target: 'menu'; readonly id: string }
 
 type AppMessage =
   | { readonly desk: 1; readonly kind: 'ready' }
   | { readonly desk: 1; readonly kind: 'publish'; readonly topic: string; readonly payload: unknown }
   | { readonly desk: 1; readonly kind: 'open'; readonly window: string }
+  /** The app's menus, as hosted mode's apps send theirs. Only `menus` is read. */
+  | { readonly desk: 1; readonly kind: 'chrome'; readonly chrome: Partial<DeskChrome> }
 
 const isAppMessage = (data: unknown): data is AppMessage =>
   typeof data === 'object' && data !== null && (data as { desk?: unknown }).desk === PROTOCOL && typeof (data as { kind?: unknown }).kind === 'string'
@@ -73,6 +76,12 @@ export interface AppFrameProps {
   /** Windows the app may ask to open. Default: none. */
   readonly opens?: readonly string[]
   /**
+   * The app may add menus to the bar, which join it while this frame's window is in front. Its items
+   * go back to it alone when chosen, and never take a shortcut the page uses, nor one without a modifier
+   * (only `mod`, `ctrl`, `alt` or F1–F24 bind). Default: false.
+   */
+  readonly menus?: boolean
+  /**
    * The frame's sandbox. The default lets the app run its own scripts and forms, and
    * nothing more: no same-origin access, no top-level navigation, no pop-ups.
    */
@@ -89,6 +98,7 @@ export function AppFrame({
   theme,
   accepts,
   opens = [],
+  menus: addsMenus = false,
   sandbox = 'allow-scripts allow-forms',
   className,
 }: AppFrameProps) {
@@ -105,8 +115,13 @@ export function AppFrame({
     frame.current?.contentWindow?.postMessage(message, '*')
   }
 
-  const latest = useRef({ listens, says, opens, windowId, theme })
-  latest.current = { listens, says, opens, windowId, theme }
+  const latest = useRef({ listens, says, opens, windowId, theme, addsMenus })
+  latest.current = { listens, says, opens, windowId, theme, addsMenus }
+
+  // The app's menus, named for this frame so they never meet the page's or another frame's.
+  const prefix = `frame${useId()}`
+  const [menus, setMenus] = useState<ReturnType<typeof frameMenus>>(null)
+  useFrameMenus(desk, addsMenus ? windowId : null, menus, id => post({ desk: PROTOCOL, kind: 'command', target: 'menu', id }))
 
   // What the app says: only from this frame, only on topics it was granted.
   useEffect(() => {
@@ -115,11 +130,15 @@ export function AppFrame({
       const message = event.data
       const granted = latest.current
       if (message.kind === 'ready') {
+        // A page loading in the frame, perhaps a new one: the menus it had are gone with the old.
+        setMenus(null)
         post({ desk: PROTOCOL, kind: 'hello', window: granted.windowId, listens: granted.listens, says: granted.says, theme: granted.theme ?? null })
       } else if (message.kind === 'publish') {
         if (typeof message.topic === 'string' && granted.says.some(pattern => topicMatches(pattern, message.topic))) {
           bus.publish(message.topic, message.payload, { from: granted.windowId })
         }
+      } else if (message.kind === 'chrome') {
+        if (granted.addsMenus) setMenus(frameMenus(message.chrome?.menus, prefix))
       } else if (message.kind === 'open') {
         if (typeof message.window === 'string' && granted.opens.includes(message.window)) desk.open(message.window)
       }
@@ -182,11 +201,14 @@ export function AppFrame({
  *   desk.onDrop(drop => …)                   take what is dropped on the window
  *   desk.publish('ride.selected', ride)      say something, if it was granted
  *   desk.open('map')                         ask for a window, if it was granted
+ *   desk.setMenus([{ id, label, items }])    add menus to the bar, if it was granted
+ *   desk.onCommand(id => …)                  hear which of its menu items was chosen
  *   desk.window                              which window this is, once connected
  */
 export const APP_BRIDGE_SCRIPT = `(() => {
   const handlers = new Map();
   const drops = [];
+  const commands = [];
   const send = message => parent.postMessage(Object.assign({ desk: ${PROTOCOL} }, message), '*');
   const applyTheme = theme => {
     if (!theme) return;
@@ -208,6 +230,8 @@ export const APP_BRIDGE_SCRIPT = `(() => {
     onDrop(handler) { drops.push(handler); },
     publish(topic, payload) { send({ kind: 'publish', topic, payload }); },
     open(window) { send({ kind: 'open', window }); },
+    setMenus(menus) { send({ kind: 'chrome', chrome: { menus } }); },
+    onCommand(handler) { commands.push(handler); },
   };
   const matches = (pattern, topic) =>
     pattern === '*' || pattern === topic || (pattern.endsWith('.*') && (topic === pattern.slice(0, -2) || topic.startsWith(pattern.slice(0, -1))));
@@ -218,6 +242,7 @@ export const APP_BRIDGE_SCRIPT = `(() => {
     if (message.kind === 'theme') applyTheme(message.theme);
     if (message.kind === 'event') for (const [pattern, list] of handlers) if (matches(pattern, message.topic)) list.forEach(h => h(message));
     if (message.kind === 'drop') drops.forEach(h => h(message));
+    if (message.kind === 'command' && message.target === 'menu') commands.forEach(h => h(message.id));
   });
   window.desk = desk;
   send({ kind: 'ready' });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { focusedId } from '../core/desk.js'
 import type { WindowId } from '../core/types.js'
+import { appWindowTitle, useDeskApp } from './app.js'
 import { useDeskState } from './context.js'
 
 /*
@@ -32,13 +33,15 @@ export function useDocumentTitle(title: (id: WindowId) => string, options: Docum
   const { app, separator = DEFAULT_SEPARATOR } = options
   const state = useDeskState()
   const id = focusedId(state)
+  // Desk names its own About and Settings, so the app's title function need not.
+  const declared = useDeskApp()
 
   // What the page was called before the desk took it over: the app's name by default, and what
   // is put back on the way out. Read once, so a title this hook set is never mistaken for it.
   const [original] = useState(() => (typeof document === 'undefined' ? '' : document.title))
   const base = app ?? original
 
-  const front = id === null ? '' : title(id)
+  const front = id === null ? '' : (appWindowTitle(declared, id) ?? title(id))
   const next = front && base ? `${front}${separator}${base}` : front || base
 
   useEffect(() => {

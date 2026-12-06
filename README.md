@@ -1,6 +1,6 @@
 # desk
 
-A desktop for the web, in React: windows that fill the desk, layered, and arrange when asked.
+A desktop environment for React apps: windows that fill the desk, layered, and arrange when asked.
 
 ![Four windows arranged on the desk, with a menu bar and a dock](https://raw.githubusercontent.com/liberation-data/desk/main/docs/screenshots/arrange.png)
 
@@ -9,6 +9,9 @@ A desktop for the web, in React: windows that fill the desk, layered, and arrang
 ```bash
 npm install @liberation-data/desk
 ```
+
+It is an ES module. CommonJS code, such as an Electron main process, can `require()` it too on Node 22.12
+or later.
 
 ## Window manager defaults
 
@@ -53,7 +56,9 @@ filling the desk. It is remembered per kind of window, so `query#2` opens where 
 has shrunk since, the window is moved back on and made smaller, and opens filled if it would be too small to
 use. Another window of a kind already open steps down and to the right of it, wrapping to the top-left at the
 edge. Arrange and a frame passed to `open` are not remembered. `LayoutStore` is two synchronous functions,
-`load(type)` and `save(type, layout)`, for keeping layouts somewhere other than this browser.
+`load(type)` and `save(type, layout)`, for keeping layouts somewhere other than this browser. What `load`
+gives back is checked: anything that is not a layout, or a `load` that throws, opens the window as if nothing
+were kept. A `save` that throws keeps nothing, and the window still moves.
 
 ## Use it
 
@@ -108,7 +113,8 @@ Most windows want the whole desk when filled and whatever they are dragged to wh
 what `null` says. A window whose content has a natural size — an About box, a short form — says so
 and is never stretched past it, however it is filled, arranged or dragged; filled, it sits in the
 middle of the room it was given rather than in a corner of it. `minWidth` and `minHeight` work the
-same way.
+same way. `fitContent` makes such a window as tall as its content, up to `maxHeight`, while it sits in the
+middle, so a short form is not a tall window with room to spare under it; longer content scrolls inside it.
 
 A window that only *likes* a size says that instead:
 
@@ -147,15 +153,18 @@ limits unless it is given its own, which replace them. Without `<Desktop>`, the 
 />
 ```
 
-`info` puts an (i) at the end of the title bar — at the start on GNOME and Windows, whose end is the controls' — holding what this window is. Every window that has one
-keeps it in the same place, so somebody who wonders what they are looking at always knows where to ask;
+`info` puts an (i) on the far edge of the title bar, opposite the controls — at the end on a Mac, at the
+start on GNOME and Windows — holding what this window is. Every window that has one keeps it in the same place, so somebody who wonders what they are looking at always knows where to ask;
 a window with nothing to explain has none. Explanation only, as with `InfoTip` — a warning belongs in the
 window itself.
 
 `note` puts a quiet line on the trailing side of a window's title bar: the request behind it, the file being
 edited, how many rows were found. It is text, not a control — the title names the window, the note says what
 this one is looking at, and in a narrow window the note is cut before the title is. Return null for a window
-with nothing to say. Controls belong in `actions`, which sits after it.
+with nothing to say. Controls belong in `actions`, which sits after it. In a bar too narrow for them, the
+actions fold behind a More button (⋯) whose popover lists them; choosing one closes it. They fold only once the
+note has given up its room and the count its track, and come back when the bar is wide enough again or the text
+smaller (HIG.md, Title bars).
 
 A window whose content holds a real count — steps done out of steps declared, files imported out of files
 chosen — reports it from inside, and the title bar draws a bar and "3 of 8" in its middle (at the end on GNOME, whose middle is the title):
@@ -185,6 +194,11 @@ function Runs() {
 
 `null` or `undefined` leaves the window's own; `false` takes the note away. The window's own comes back when the
 view unmounts, so switching tabs switches the title bar with them.
+
+A view one step into its window, as a page a list led to on a phone, reports the way back:
+`useWindowBack({ label: 'Settings', title: 'Maps', onBack })` puts "‹ Settings" before the title, as a button
+read "Back to Settings", and makes the title the view's own until it unmounts or reports `null`. It returns
+false outside a window, where the view draws its own way back.
 
 ## Touch: one window at a time
 
@@ -216,7 +230,8 @@ import { Dock, dockItem, dockSeparator, dockStack } from '@liberation-data/desk/
 ```
 
 An item opens the window with its id (or `window`), and shows a dot while that window is open. A stack fans
-its items out toward the desk and previews the first four icons. `onSelect` replaces opening a window.
+its items out toward the desk and previews the first four icons, drawn larger than one glyph; given an `icon` of
+its own, it is drawn the size of an item's. `onSelect` replaces opening a window.
 
 `side` puts the dock on the `left` (the default), `right` or `bottom` of the desk. Left, because a bottom
 dock takes height from every window — which is what a laptop has least of — and on a Mac it sits on top
@@ -257,6 +272,56 @@ a menu stays reachable, so something that can no longer open can still be remove
 
 A stack can be kept the same way: `dockStack({ …, movable: true, contextMenu })` takes drops, is carried
 along the dock, and offers its own right-click menu.
+
+## Widgets
+
+Glances on the desk itself, for state that is always there and is not worth a window: what is loaded, a
+job's progress, a connection. Each opens the window it is about, which says the same in full.
+
+```tsx
+const widgets: Widget[] = [
+  {
+    id: 'due',
+    label: 'Service',
+    content: <><Led color="amber" /> 2 jobs due</>,
+    onSelect: () => desk.open('service'),
+  },
+  { id: 'distance', label: 'This fortnight', content: <b>231 km</b>, onSelect: () => desk.open('rides') },
+]
+
+<Desktop title={id => TITLES[id]} renderWindow={renderWindow} widgets={widgets} />
+
+// The Window menu: "Widgets in front", a tick for each.
+{ id: 'window', label: 'Window', items: () => [
+  menuCommand('Arrange', DeskCommands.arrange, { shortcut: 'mod+alt+a' }),
+  ...(widgets.length ? [menuSeparator(), ...widgetMenuItems(widgets)] : []),
+] }
+```
+
+They stack in a corner of the desk, `top-right` unless `widgetCorner` says `top-left`, `bottom-left` or
+`bottom-right`, in the order given, clear of the dock wherever `<Desktop>` does. Each is as tall as its content
+and `--desk-widget-width` (200px) wide; more than the desk is tall scroll. A desk 640px wide or less, or 400px
+tall or less, and the one-window-at-a-time layout, show none.
+
+**Behind the windows** is where they are, on the desk surface. `widgetMenuItems(widgets)` gives the Window
+menu a "Widgets in front" header and a checkable item for each (`menuitemcheckbox`); a tick keeps that widget
+in front of the windows, in a frame of the dock's glass around an opaque surface, and nearest the corner, ahead of
+those behind; it is remembered in this browser under `desk.widgets.<id>`.
+`isWidgetInFront(id)`, `setWidgetInFront(id, front)` and `useWidgetsInFront()` read and change the same choice.
+It returns nothing when there are no widgets, so the section goes with them. Window → Arrange leaves the corner of
+the widgets in front to them, taking a column or a strip along the edge, whichever leaves the windows more room,
+and the strip stops where the widgets behind begin, so the windows cover those whole; widgets behind take nothing.
+
+With `onSelect` a widget is a button, so its `content` holds no controls of its own; without it, it only
+shows. `label` says what it is: it is read before the content and not drawn, so don't repeat it there; it is
+also the widget's name in the Window menu. A widget behind the windows that a window covers is `inert`, so Tab
+and a screen reader pass it by; one with no window over it, or kept in front, can be reached. Those that can be
+clicked are one tab stop, with the arrow keys along them; Escape goes back to the key window. A widget taken
+away while it has the keyboard hands it to the next one, or to the key window, and so does one a window comes
+over.
+
+Nothing is read out as content changes. `announce` is said, politely, when it changes: give it for what
+somebody would want to hear, such as "Backup finished", and not for every percent of the way there.
 
 ## Inside a window: a pane
 
@@ -367,7 +432,9 @@ tab stop whose arrow keys move the selection past disabled options. Its selectio
 than the track on a dark ground and on a light one, which slides to the option chosen. Tabs look similar and are not the same
 thing: a segmented control chooses a value and what it governs stays on screen, while tabs switch the view
 beneath them, which sits in a panel the selected tab names. `actions` puts controls for the whole window,
-such as Refresh, at the end of the strip, so a window with tabs needs no header row above them. A toggle is a `switch` for settings that
+such as Refresh, at the end of the strip, so a window with tabs needs no header row above them. A tab that
+can't be chosen yet takes `disabled`, or a string saying why (`disabled: 'Waiting for the aerial photo'`),
+which a screen reader hears and a pointer sees on hover. A toggle is a `switch` for settings that
 apply at once — a checkbox is for one that waits for Save. A text field always has a label (`labelHidden`
 keeps it for screen readers), and an `error` marks it invalid and replaces the help text. A choice group
 is the handful of cards a setup step turns on — an icon, a label, a line of why — with native radios
@@ -608,6 +675,9 @@ Inside the page, the bridge gives it a small `desk` object: `desk.on(topic, …)
 origin, and talks only through messages. The host grants each app its topics, drop types and windows;
 anything else it sends is dropped, and messages from anywhere but its own frame are ignored.
 
+An app its window allows to (`menus`) can add menus to the bar while that window is in front: see
+[Menus from the window in front](#menus-from-the-window-in-front).
+
 ## Search
 
 ![A search palette over the desk, showing matching windows](https://raw.githubusercontent.com/liberation-data/desk/main/docs/screenshots/search.png)
@@ -740,7 +810,8 @@ arriving.
 
 A **table** renders what it is given — no paging, no fetching — and is one tab stop: arrow keys move the
 selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. A
-**sidebar** is navigation, so where you are is `aria-current` and stays put. An **outline** is a
+**sidebar** is navigation, so where you are is `aria-current` and stays put. Shown alone, where choosing
+takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. An **outline** is a
 hierarchy — a document's headings, a schema — given as a flat list in reading order with a `depth` on each
 row. It is a tree to the keyboard: up and down through the rows, left out to the parent, right in to the first
 child. Depth shows as weight, colour and a small indent, and stops changing at the fourth level, so a deep
@@ -756,12 +827,18 @@ and can stand for a mixed set. A **slider** reads its value in words for people 
 Least interrupting to most (see [HIG.md](HIG.md) §7):
 
 ```tsx
-import { Alert, Popover, Sheet, ToastProvider, useToast } from '@liberation-data/desk/react'
+import { ActionSheet, Alert, Popover, Sheet, ToastProvider, useToast } from '@liberation-data/desk/react'
 
 <Popover open={open} onOpenChange={setOpen} label="More filters"
          trigger={props => <Button {...props}>Filters</Button>}>…</Popover>
 
 <Sheet open={exporting} onDismiss={cancel} title="Export rides" actions={…}>…</Sheet>
+
+<ActionSheet open={asking} onDismiss={() => setAsking(false)} anchor={unloadButton}
+             title="Qwen3 4B is pinned" actions={[
+               { label: 'Unload', destructive: true, onSelect: unload },
+               { label: 'Unpin only', onSelect: unpin },
+             ]} />
 
 <Alert open={confirming} title="Clear these notes?" confirmLabel="Clear notes" destructive
        onConfirm={clear} onCancel={stop} />
@@ -774,12 +851,16 @@ A **popover** belongs to one control and closes when you press outside. It float
 and blocks only that window — it renders inside it, so the rest of the desk stays usable. An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
-it. All three overlays trap focus, give it back on close, and answer Escape topmost-first.
+it. An **action sheet** is for one thing that can be done several ways, or a destructive choice that
+deserves a moment: a short list beside the control that asked (its `anchor`), or across the window's foot
+when there is no room beside it, in a narrow window, or with no anchor. Cancel is always added, last;
+focus starts on the first action that isn't destructive, and the arrow keys move between them. All of
+these overlays trap focus, give it back on close, and answer Escape topmost-first.
 
 ## Menu bar
 
 ```tsx
-import { MenuBar, menuAction, menuCommand, menuSeparator, windowMenuItems } from '@liberation-data/desk/react'
+import { MenuBar, menuAction, menuCommand, menuSeparator, widgetMenuItems, windowMenuItems } from '@liberation-data/desk/react'
 
 <MenuBar
   leading={<AppMark />}
@@ -788,6 +869,7 @@ import { MenuBar, menuAction, menuCommand, menuSeparator, windowMenuItems } from
                                            menuCommand('Settings…', 'app.settings', { shortcut: 'mod+comma' })] },
     { id: 'window', label: 'Window', items: () => [                // a function: re-read each time it opens
         menuCommand('Arrange', DeskCommands.arrange),
+        ...(widgets.length ? [menuSeparator(), ...widgetMenuItems(widgets)] : []),   // "Widgets in front"
         menuSeparator(),
         ...windowMenuItems(desk.getState(), desk.focus, titleOf),
     ] },
@@ -803,6 +885,11 @@ own their shortcuts, as in AppKit — a command item's `shortcut` is shown and b
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
 to an item, Enter chooses, Escape closes.
 
+Short of room, as on a phone, the text in `trailing` gives way first: it shrinks to an ellipsis on one line, and
+the menus and status menus keep their width. A control in `trailing` (a button, a link, an account menu) keeps
+its size too, and the area never clips, so a menu or popover it opens is drawn whole, its text wrapping as usual. Under 480px the bar also takes less padding and no gap, and its titles less
+padding.
+
 In a native shell, give the bar a `host` and its menus go in the system's menu bar instead. The bar draws
 nothing: it publishes its menus and status menus to the host as plain data (`HostMenu[]`, each item under an
 id), again whenever they change or focus moves, runs the item whose id the host sends back, and publishes an
@@ -810,8 +897,8 @@ empty list when it unmounts. A status menu crosses with its `label`, since a nat
 `leading` and `trailing` do not cross at all, so anything the host should show is a menu. The host gives a
 shortcut with `mod` in it a key of its own and the page binds the rest, unless the host says otherwise with
 `ownsShortcut`; `shortcuts={false}` stops only the page's binding, as the host still gets every shortcut to show.
-An action item's shortcut crosses too, and a host that binds it runs the action, where the drawn bar only shows
-it: an app that binds that key itself, for the drawn bar, leaves it to the host in a shell or it fires twice.
+An action item's shortcut crosses marked `showOnly`: as in the drawn bar, it is a label for a key the app binds
+itself, so the host shows it and gives it no key of its own.
 Enablement is published on each render and focus move, so one that changes through app state alone shows
 stale in the host until the next; a stale item the host sends back is asked again and does nothing.
 
@@ -823,6 +910,424 @@ const host: MenuHost = {
 <MenuBar menus={menus} status={status} host={window.inShell ? host : undefined} />
 ```
 
+### Hosted mode
+
+A host — a native shell, or a web page that frames several apps — can run more than one Desk app side by
+side and draw one menu bar and one dock above all of them, so that moving between apps changes only what
+fills the desktop. Each app is hosted when the page has a `globalThis.deskHost` (a `DeskHostBridge`, which
+the host provides: an Electron preload, or `postMessage` between frames), or when `DeskProvider` or
+`DeskShell` is given one as `host`. Nothing else in the app changes:
+
+- `MenuBar` and `Dock` draw nothing, and send their contents to the host as data (`DeskChrome`). The host
+  sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
+  bar: the host gives those with `mod` a key, as a native menu's key equivalents work whichever app has
+  focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the host to
+  draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
+- The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
+  About item, in its app menu or its Help menu. It sends what its `app` declares instead: its Settings
+  sections by id, title, group and badge (their controls stay in the app, which opens its own Settings
+  at a section when the host asks), and its name, version, links, note (when it is text) and facts,
+  each fact's link and `copy: false` kept. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
+  bound once.
+- One app, the primary, sets the look every app wears, and every other app wears it through
+  `applyTheme`, so their Appearance offers no scheme, look or theme of its own. An app says `hello` when it
+  connects, and the host answers with its `role` (`{ primary: true }` or `false`), and says it again when
+  it changes; `primary()` and `onRole(listener)` on the connection read it. Until the host has said, the
+  app publishes nothing, so under a host that never answers (one built before `role`) the primary
+  publishes only through `usePublishTheme`. The primary publishes the theme it wears as a `DeskTheme`
+  (`appliedTheme()`: light or dark and the look as drawn, and Desk's tokens as they apply on its root)
+  with no code of its own, at once and again on every change of scheme, look or tokens. A token that
+  would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
+  passes the host's check; fonts and a wallpaper that name the host's own assets go, by name (below).
+  `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off; `usePublishTheme(theme)`
+  publishes a different theme instead while it is mounted (with `fonts` or a `wallpaper`, say). The
+  primary declares `themeFromHost: false`: it keeps its Appearance and wears no theme but its own. An
+  app that keeps some looks of its own passes `onTheme`; light or dark and the look apply whatever it
+  does, since one desktop light and the next dark would look broken side by side.
+- Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`,
+  and `subscribe(publisher, topic, handler)` for another app's broadcasts, by its id or by `'primary'`
+  (`useHostBroadcast` does it while a component is mounted). The host stamps who each broadcast came
+  from and passes on only topics that app was granted to publish, and only to apps granted to hear them:
+  a subscription the host didn't grant gets nothing (the theme, and an app's own broadcasts, need no
+  grant). It keeps the last broadcast of each publisher on each topic, so an app that starts late hears it
+  at once. The primary's theme outlives it: an app that starts while the primary is down still wears its last
+  look, until another app is registered as the primary.
+
+A page without React connects with `connectHost(bridge)`, from the core entry, and passes its background's
+swipes and pinches on with `watchSwipes(element, gesture => client.gesture(gesture))`.
+
+```tsx
+<DeskShell onTheme={theme => keepMyAccent(theme)}>   {/* hosted when the page has a deskHost */}
+  <MenuBar menus={menus} />
+  <Dock entries={[dockItem({ id: 'notes', label: 'Notes', icon: <NotesIcon />, image: '/notes.png' })]} />
+  <Desktop … />
+</DeskShell>
+```
+
+The host's half is `@liberation-data/desk/host`, which no app loads. `createBroadcastRouter` holds the
+rules above, so every transport keeps them alike:
+
+- The host registers each app (`id`, `origin`, `primary`, `publishes`, `subscribes`) and hands the router
+  every message the app sends, identified by the transport, never by the message. The primary's `publishes`
+  must include `theme`. `subscribes` lists whose broadcasts an app may hear, as `{ from, topic }` (`from` an
+  app's id or `'primary'`; `ride.*` a branch, `*` all). A subscription they don't cover is refused
+  (`'not granted'`) and nothing kept is replayed to it. Registering an app again with fewer grants drops the
+  subscriptions they no longer cover, and what it kept on topics it may no longer publish (its theme, once it
+  is not the primary or its fonts and images are not from its new `origin`). The theme, and an app's own
+  broadcasts, need no grant; anything else no app hears unless granted. **Upgrading:** before `subscribes`,
+  any app could hear any other's broadcasts. Now an app registered without them hears only the theme and its
+  own, so grant each app what it listens to. The router answers an app's `hello` with its `role`, and tells
+  it again when the host registers it with a different `primary`; register an app before it connects, since a
+  `hello` from an app the router doesn't know is refused, unanswered. A host built without the router does
+  the same: it sends `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. When the
+  host unregisters an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
+- A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
+  lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
+  wallpaper must come from the primary's own origin, be `data:` URIs, or name one of the host's assets
+  (a host calling it itself passes the names it lists: `checkTheme(theme, origin, names)`).
+- **The host's own assets** are how fonts and wallpaper reach the other apps, which can't load anything
+  from the primary's origin. A theme names one as `asset:<name>` (`asset:wallpapers/dunes.jpg`, in a
+  font's `src` or as the `wallpaper`); `applyTheme` asks the connected host for it and wears it when it
+  comes, a font from its bytes and a picture as a `blob:` URL, keeping it while the next theme names it
+  too, and `appliedTheme` passes it on by name, so the others ask the host too. The router takes
+  `assets: { list(), read(name) }`: a theme naming an asset it doesn't list is refused, and an app's
+  request (`{ kind: 'asset', id, name }`) is answered with `{ kind: 'asset', id, asset: { type, bytes } }`
+  only for a listed name, a font or image type (`ASSET_TYPES`), and at most `maxAsset` bytes (16 MiB),
+  else `asset: null`. A request over `ASSET_RATE` is refused (`'rate limited'`, counted in `limited`) and
+  goes unanswered, and an answer read for a page that has since gone or connected afresh is dropped. Only
+  the host's own: nothing from an app's origin crosses. A host that lets a person choose their own
+  picture or font adopts it into its store first, copying it in and listing it, and the theme names that.
+  `read` hands over the whole ArrayBuffer it returns, so it returns one of the asset's own: a Node
+  `Buffer`'s `.buffer` may be a pool holding other data, so copy it out (`new Uint8Array(buf).buffer`).
+  `hostAsset(name)` and the connection's `asset(name)` ask for one directly, and give null when no
+  answer comes within `ASSET_WAIT_MS` (10 s). The host's own page has no host to ask, so before it wears
+  the theme (`HostShell`, `HostOverview`) it serves the same store itself: `serveAssets(assets)`, which
+  returns a stop.
+- An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
+  lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
+  the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved
+  against the app. A part that fails costs only itself: a menu item, dock item, Settings section, link or
+  fact is dropped, a bad image or fact link is dropped from its item, and the rest is drawn. `chrome`
+  gets the reasons as its third argument (`dropped`), for the host to log. Chrome of the wrong shape (a
+  top-level field that is not a list, over 2 MiB, or a stack in a stack) is not drawn at all, so the app
+  keeps what it last sent. A host opens About links in the system browser or mail app, or in a new
+  window with `rel="noopener noreferrer"`, never in its own frame.
+- Broadcasts are rate limited per publisher and topic (`limits`): a burst of 20, then 10 a second, and
+  for the theme 2 then 1 a second, since it changes on a person's choice. Over the limit nothing is
+  queued or lost: the latest payload is held, replacing any held before, and goes out when the bucket
+  allows, so every subscriber still ends on the last value, and so does the kept one. Order holds within a
+  topic; across topics only while under the limits, since a held topic's latest can go out after a later
+  broadcast on another. A publisher may have 64 topics going at once (`maxTopics`), so a flood across
+  topics is bounded too: past that, a new topic is refused (`'rate limited'`) unless an idle one makes
+  room. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
+  that floods. `topics` sets other rates by topic (`burst` and `perSecond` alone leave the theme's),
+  and `clock` is the time, for tests. Registering an app again drops what it held, since that was
+  vetted under its old grants. A rate that cannot refill (`perSecond` 0, a negative or NaN) throws.
+- Payloads over 64 KiB (`maxPayload`) are refused, and `check` lets a host vet the topics it knows. A
+  `deliver` that throws for one app (a window already gone) does not keep the others from hearing: the
+  first error is thrown once the broadcast has reached them.
+- Registering an app again drops what it kept under grants it no longer has, but doesn't run `check` again
+  by default: the router can't know the check is pure, and would otherwise call it, once for each kept
+  value, at a time the host didn't choose. A host whose check depends on the app's registration (its
+  origin, say) should set `recheckOnRegister: true`: then what the check now refuses is dropped and no
+  longer replayed, and what it passes is kept as it passed it. It is given each value as it last passed
+  it, so a check that changes payloads must pass its own output unchanged, or it changes them again. A
+  check that throws there leaves kept only what it had passed.
+
+`createMemoryHost` is a whole host in one page, for tests.
+
+### A hosted app's backend
+
+A host that starts an app's backend on loopback and shows its page must know that each response came from
+the backend it started, not from another process that took the port after the backend died, or from a page
+of another site rebound to loopback. Every hosted backend proves it, on every response, with a MAC only it
+can make (attestation v1). There is no mode that trusts a backend without it.
+
+**The secret.** The host makes one per backend per launch: 32 random bytes, as unpadded base64url (43
+characters). It hands the secret over when it starts the backend, on a channel no other process can read,
+such as a pipe it opened for the launch: never an environment variable, the command line, a file others can
+read, or a log. The backend keeps it in memory only. A new launch means a new secret.
+
+**On every request.** The host sends one header on every request to the backend's origin: pages, frames,
+scripts, fetch and XHR, EventSource, WebSocket handshakes, CORS preflights, and its own probes.
+
+```
+X-Desk-Challenge: <nonce>.<mac>
+nonce = base64url(16 random bytes)                                    22 characters
+mac   = base64url(HMAC-SHA256(secret, "desk-challenge.v1." + nonce))  43 characters
+```
+
+The backend, in this order:
+
+1. **Checks Host.** It must be one of the backend's own authorities (`127.0.0.1:<port>`, and
+   `localhost:<port>` if it serves that). Otherwise it refuses the request, unanswered. This stops DNS
+   rebinding.
+2. **Checks Origin.** A request whose `Origin` is not the backend's own is refused, unanswered, unless its
+   method is GET, HEAD or OPTIONS.
+3. **Checks the challenge.** There must be exactly one challenge header, of the form `<nonce>.<mac>`, with
+   a 22-character nonce and a 43-character mac equal to the HMAC above, compared in constant time.
+   Anything else gets no answer, and the request is served as if it carried no challenge.
+4. **Answers,** before anything else writes the response, so that every response carries it: errors,
+   redirects, 304s, streams, and the framework's own refusals.
+
+   ```
+   X-Desk-Attestation: base64url(HMAC-SHA256(secret, "desk-attest.v1." + nonce))
+   ```
+
+The host accepts a response only if it carries exactly one attestation, and that is the answer to the
+nonce it sent on that request; any other response is cancelled before the page sees it. Each request has
+a fresh nonce, so an answer read from one response is worth nothing for the next.
+
+- base64url is unpadded everywhere, and MACs are compared as text, in constant time.
+- The labels (`desk-challenge.v1.`, `desk-attest.v1.`, and the token's `v1.` below) keep the three MACs
+  apart: never accept an answer as a challenge, or the reverse.
+- Don't cache an attested response for reuse; the host sends `Cache-Control: no-cache` on challenged
+  requests.
+- Register no service worker. The host refuses them, since a worker answers requests the host never sees.
+- Requests the HTTP server refuses before any of the backend's code runs (a malformed URL, oversized
+  headers) go unanswered, and the host cancels them. Keep that set small, for example by relaxing the
+  server's URL parsing and raising its header limit, so the backend's own checks refuse those requests,
+  answered.
+
+**Signing in.** A hosted page gets a one-time login token from the host (a `deskHost.token()` the host's
+bridge adds, which gives it once, then `null`; `DeskHostBridge` does not declare it) and trades it at its
+backend, on a path the backend chooses (`POST /desk/session`, say), for a session cookie.
+
+```
+v1.<payload>.<mac>
+payload = base64url(JSON { w: workspace id, o: origin, e: expiry in epoch ms, n: base64url(16 random bytes) })
+mac     = base64url(HMAC-SHA256(secret, "v1." + payload))
+```
+
+- Check the MAC over the exact payload string before reading any JSON.
+- Refuse a token over 1024 characters, one whose `w` or `o` is not this backend's, one carried by a request
+  whose `Origin` is not this backend's, one whose `e` has passed or is more than 60 seconds ahead (tokens
+  live 60 seconds), and one whose `n` was used before.
+- The cookie is host-only, `Path=/`, `HttpOnly`, `SameSite=Strict`, and a session cookie (no `Max-Age`).
+  The host removes any other cookie of that name before the first load. Accept a request if any copy of
+  the cookie is valid.
+- **The host keeps each app's cookies from every other app's backend.** A browser sends a cookie for
+  `127.0.0.1` to every port there, and `SameSite` doesn't help (all its ports are one site),
+  so without this one app's backend would receive another's session cookie and could replay it. Give each
+  hosted app its own cookie store, such as a session partition per app, so a cookie one backend sets only
+  ever goes back to that backend.
+
+**Test vector.** Check a backend against this, recomputed with three HMAC implementations:
+
+| | |
+|---|---|
+| secret | `BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc` (32 bytes of 0x07) |
+| nonce | `AAECAwQFBgcICQoLDA0ODw` (bytes 0x00–0x0f) |
+| challenge | `AAECAwQFBgcICQoLDA0ODw.zQw3csr8rrxwtjPoKo_8-sc6u8YnQhMmfNBtE2saLyQ` |
+| answer | `i9qQf_yXB0RtVttuXfjE1AiDBdYA39vQ2ZnLazHi2pM` |
+
+A backend's tests check that:
+
+- it answers that challenge with exactly that answer;
+- it gives no answer when the challenge's mac is wrong;
+- it gives no answer when the answer is offered as a challenge;
+- it gives no answer when two challenge headers are sent;
+- it gives no answer when the Host or Origin check fails.
+
+`@liberation-data/desk/backend` is the reference implementation of this section, for a backend in
+JavaScript: Web Crypto only, so it runs in Node, Deno, Bun and edge runtimes, with no dependency, and
+tested against the vector above. A backend in another language follows the section and checks itself
+against the same vector.
+
+```ts
+import { ATTESTATION_HEADER, answerChallenge, checkToken, requestAllowed, sessionCookie, SpentNonces } from '@liberation-data/desk/backend'
+
+const seen = new SpentNonces()
+// On every request, before anything else writes the response:
+if (!requestAllowed({ method: req.method, host: req.headers.host, origin: req.headers.origin }, ORIGIN)) return refuse(res, 403)
+const answer = await answerChallenge(secret, req.headers['x-desk-challenge'])
+if (answer) res.setHeader(ATTESTATION_HEADER, answer)
+// At POST /desk/session, with the token from the body:
+const refusal = await checkToken(token, { secret, workspace, origin: ORIGIN, requestOrigin: req.headers.origin, seen })
+if (refusal === null) res.setHeader('Set-Cookie', sessionCookie('studio-session', newSessionId()))
+```
+
+`checkToken` says why it refused (`'bad mac'`, `'expired'`, `'replayed'` and so on), for the backend's log,
+never for the page.
+
+### The host's shell
+
+`@liberation-data/desk/shell` draws the chrome a host shares among its apps: one dock (the current app's,
+from its `DeskChrome`) and a switcher between workspaces. Only the host's own page loads it, with
+`css/shell.css` after desk.css; no app does. `HostShell` draws and moves nothing: it says what the person
+asked for, and the host does it and then passes the new `current`. The page has no host to ask for the
+`asset:` fonts a theme names, so it calls `serveAssets(assets)` before the first `theme` is worn.
+
+```tsx
+import { HostShell } from '@liberation-data/desk/shell'
+import '@liberation-data/desk/css/shell.css'
+
+<HostShell
+  workspaces={[{ id: 'notes', title: 'Notes', primary: true, state: 'live' }, …]}  // switcher order
+  current="notes"
+  chrome={chromeByApp}            // each app's DeskChrome, as the router's `chrome` hands it over
+  theme={primaryTheme}
+  onSwitch={(id, how) => …}       // how: 'slide' (the keys), or 'zoom' (a click: through HostOverview)
+  clickSwitch="slide"             // optional: a click slides too, for a host without HostOverview
+  onOverview={from => …}          // the overview key, or the Workspaces button (`from`: where it is): open HostOverview
+  workspacesButton="dock"         // optional: at the end of the dock; 'bottom-left' (the default) or 'bottom-right'
+  onCommand={(appId, target, itemId) => …}
+  onInsets={insets => …}          // bound the apps' views inside these
+/>
+```
+
+- The switcher is one Tab stop, moved through with the arrow keys, Home and End; arriving on a workspace
+  says its title once through a polite live region.
+- The **Workspaces button** is the dependable way in for a mouse, whose own swipes belong to the system's
+  spaces. It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
+  3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
+  It is host chrome, always there, with no setting to hide it; it hides only with one workspace, on a
+  touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,
+  after a rule, as a dash's Show Apps button, so it moves and hides with the dock. In a corner, a dock on
+  that edge leaves it room, and the insets take it in.
+- The switching keys step around each OS's own: Ctrl+Option+←/→ on a Mac, Super+Alt+←/→ on Linux,
+  Ctrl+Alt+←/→ on Windows (`switchKeys(platform)`; pass `keys` for others, or null for none). A key goes
+  to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
+  `switchKeyAction(input, keys)`, which reads a page's key event and Electron's input alike and ignores
+  the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end.
+- The host moves the views itself, on the shell's curve: `slidePlan(reducedMotion)` is a 350 ms slide or,
+  under reduced motion, a 120 ms fade; `spring(duration, from, velocity)` arrives without overshooting and
+  can start mid-flight; `slideOffsets(progress, direction, width)` places both views in whole pixels with
+  no gap. Mid-slide they reach past the desktop area, so the host clips them to it, or they cover the
+  dock. `animate({ durationMs, step, clock: timerClock() })` steps them from a main process, and jumps to
+  the end if frames stop, as they do for a hidden window.
+
+`HostOverview` is the overview, and the zoom between workspaces through it. A live view can't be scaled,
+so it is drawn with pictures, on an overlay over the apps' views: in an app host, a transparent view of its
+own on top; in a page, a layer over the desktop area (`insets`). The host asks for a move with `request`
+and does what the overlay says:
+
+```tsx
+<HostOverview
+  workspaces={workspaces}  current="notes"  theme={primaryTheme}  insets={insets}
+  snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its title ("Live" if awake)
+  request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open', from? }, or { kind: 'pinch', feed }; a new object starts a new move, null clears
+  onWantCapture={id => …}                     // capture this workspace's view now, pass it in `snapshots`, and return a promise of its URL
+  onCover={() => …}                           // the overlay covers the desktop: the live views may hide
+  onArrive={id => …}                          // a full-size picture of it shows: swap its view in, clear `request`
+  onDismiss={() => …}                         // a pinch went nowhere: show the views again if covered, clear `request`
+/>
+```
+
+- Only the current workspace is captured, and waited for at most `CAPTURE_WAIT_MS` (100 ms): with no
+  picture by then it goes on with the one it holds, and a late one restarts nothing. A promise returned by
+  `onWantCapture` says when the picture is ready, so an unchanged workspace, which captures the same
+  picture as last time, needn't wait the 100 ms out; without one, only a changed picture in `snapshots`
+  counts. The fog comes in from the first frame. `onCover` and `onArrive` are each said once per move; a request that comes mid-flight
+  carries on from where the tiles are, with no new capture, and a move cut short by a cleared request or
+  an unmount arrives nowhere. The pictures stay the host's: revoke an object URL once its replacement is
+  passed in.
+- A click on another workspace is out, across and in, about 650 ms (`ZOOM_OUT_MS`, `ZOOM_ACROSS_MS`,
+  `ZOOM_IN_MS`); under reduced motion (`reducedMotion`, else the system's) a 120 ms fade in place
+  (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
+- Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
+  keys, Home and End move the focus (the row follows it), Enter or a click goes there, and Escape or a
+  click beside the tiles goes back to the current workspace. The focus goes back where it was when the
+  overlay clears. Opened `from` a button, the fog grows out of it; under reduced motion it fades in place.
+- The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion)` gives the
+  phases between two poses (`{ zoom, centre, fog, opacity }`), `poseAt(plan, ms)` where they stand, and
+  `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
+  gesture that drives the overview by hand or a still.
+
+The swipe between workspaces comes from the apps. A hosted app passes on a two-finger sideways swipe that
+starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
+starts in a window stays the window's, and three and four fingers stay the system's. The router passes
+gestures from the app in front only (`createBroadcastRouter({ gesture, front })`), holding back moves over
+the rate (30 at once then 120 a second, `limits.topics.gesture`), refusing a begin over it (`'rate limited'`, its
+app's gesture under way put back and the moves after it dropped) but never holding an end or cancel, and cancels
+a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:
+it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
+slide still settling, a key's included (`slideTo`). A host closing calls `stop()`: no more frames, and no `arrive`.
+
+- **The host decides what is a trackpad swipe.** A page's wheel events carry no device and no phase, so a
+  mouse's sideways scroll on the background looks like a swipe: a tilt wheel, or a high-resolution wheel
+  or scroll daemon sending sideways steps (Shift with a wheel is left alone, as it says it is a mouse). A
+  hosted app passes on every background swipe, and a host drops those that didn't come from a trackpad, as
+  its native input events can tell. A host that can't tell says so in its own docs.
+- **Known limit, in a browser:** a host that is itself a page has no native input events either, so it
+  can't tell a trackpad from a wheel, and its swipes are best-effort: a mouse's sideways scroll on the
+  background may swipe. So are a page's own swipes from `watchSwipes` with no host (a `Desktop` with no
+  host passes on none).
+- **Known limit, macOS:** the trackpad's momentum after the fingers lift arrives as more wheel events, and a
+  page is given nothing to tell them apart from the swipe itself, so they count as part of it and the swipe
+  ends when they stop.
+
+A pinch on the desktop background opens the overview, by the same path: `watchSwipes` passes it on as a
+`pinch` gesture with its total `scale` (below 1 is pinching in), a pinch in a window stays the window's,
+and the router applies the same rules, putting a pinch back at its last scale when its app leaves the
+front, is unregistered or connects again. A host passes all the router's gestures to `createGestureGate({
+swipes, overview, start })`, which keeps to one driver at a time (`overview` must say whether a request is
+showing now: the gate is made once, so read it from a ref, not a value captured then): a swipe goes to the
+swipe controller unless the overview is up or a pinch is open, and each pinch gets a `PinchFeed` to show
+as `request={{ kind: 'pinch', feed }}` unless the overview is up or a swipe or slide is moving; a gesture
+that begins while the other drives is ignored, all of it. The overlay asks for the current workspace's
+picture at once, follows the fingers 1:1 (`pinchZoom(scale)`: fully open at `OPEN_SCALE`), covers the live
+view only once the picture is in, and on release settles open past half way or on a quick pinch, closed
+otherwise, on the shared spring. In a page, the overlay is on top of the app once it shows, so the rest of
+the pinch may reach it rather than the app: it watches for that and takes the pinch up from there, then
+owns it: the app's end or cancel after that is not the pinch's, which ends on the overlay's own pause,
+blur or hidden page (an app host's views may keep the pinch going to the app instead, which works the
+same). So until the overlay takes a pinch over, the app's gestures drive it, and the router's cancel (the
+app left the front, was unregistered or connected again) puts it back; after, the overlay alone does, and
+that cancel is ignored, since the app's view is behind the overlay and what it reports is stale. A move
+still on its way from the app when the overlay takes over is dropped: the zoom can be behind by that move,
+typically one wheel step. While it shows, a ctrl+wheel on it never zooms the host page. Under reduced
+motion nothing follows:
+it fades open, or closes at once. A pinch cancelled, or let go short with nothing covered (before its
+picture came; under reduced motion; or with the overlay not visible), arrives nowhere, springing back to
+the desktop first (the picture to full size, or the fog out) unless nothing followed: the overlay calls
+`onDismiss`, and the host shows its live views again and clears `request`; with no `onDismiss`, it arrives
+back at `current` through `onArrive`: after `onCover` if the picture had covered the views, with none
+before it if not.
+
+- A pinch is passed on from when it has pinched in past where it started, so a spread on the background
+  opens nothing (it is only kept from zooming the page). The option `pinchBegins: 'any'` begins at the
+  first step either way instead, for a surface already showing what the pinch drives, as the overlay does.
+  A mouse's ctrl+wheel arrives the same way, a notch at a time, and one notch down is far enough to open
+  the overview.
+
+### Menus from the window in front
+
+As on a Mac, the menu bar follows what is in front. A window, or an app embedded in one, can add menus of
+its own, which join the bar while that window has focus and leave when it loses it. They go after the
+app's own menus and before Window and Help (the menus with ids `window` and `help`), by the same path
+whether Desk draws the bar or a host does:
+
+- A window adds them with `useWindowMenus(menus)` inside its content, passing a stable array (`useMemo`).
+  Each menu's id is given the window's in front of it, so two windows, or a window and the app, can each
+  have an "Edit". Their command shortcuts are bound while the menus are shown.
+- An embedded app adds them through its `AppFrame`, when the window allows it with `menus`. Inside the
+  page, `desk.setMenus(menus)` sends them as hosted mode's apps send theirs (`HostMenu` data, in a
+  `chrome` message), and `desk.onCommand(id => …)` hears which item was chosen. The frame checks them as
+  a host checks any app's chrome (`checkChrome`): a bad menu or item is dropped and the rest kept, and a
+  frame adds four menus at most. Each item becomes a command named for its frame, enabled only while the
+  frame's window is in front, so its shortcut works through the bar like any other (while focus is in the
+  page around the frame: keys pressed inside the frame stay in the frame, which handles its own), its ids never meet
+  the page's or another frame's, and a choice goes back to that frame alone. An embedded app's shortcut
+  must hold ⌘/Ctrl (`mod` or `ctrl`) or ⌥ (`alt`), or be a function key (F1–F24): a bare letter, Enter,
+  Escape or an arrow belongs to whatever has focus, so such an item keeps its label and loses the key, said
+  once on the console. A window's own menus, from the app's code, are not held to this.
+- Nothing added this way takes a shortcut from the app. An item that asks for a key the app's own menus
+  (status menus too) or Desk (⌘, for Settings) already use keeps its label and loses the key, and the clash is said once on
+  the console. A host's menu bar gets the joined menus through `hostMenuModel`, with the usual shortcut
+  ownership.
+
+```tsx
+function RideWindow() {
+  useWindowMenus(useMemo(() => [{ id: 'ride', label: 'Ride', items: [menuCommand('Next Ride', 'rides.next', { shortcut: 'mod+j' })] }], []))
+  …
+}
+
+<AppFrame title="Ride Card" srcDoc={RIDE_CARD} menus />
+// in the card's page:
+desk.setMenus([{ id: 'card', label: 'Card', items: [{ type: 'item', id: 'clear', label: 'Clear Card', shortcut: 'mod+k' }] }])
+desk.onCommand(id => { if (id === 'clear') clearCard() })
+```
 
 ### Context menus
 
@@ -861,6 +1366,234 @@ opens the item's context menu. With `drag`, an icon can be carried to a drop tar
 
 With `drag`, every icon can be picked up except one whose item says `draggable: false`: something no
 target would take stays where it is.
+
+## Settings and About
+
+```tsx
+const GARAGE: DeskApp = {
+  name: 'Garage',
+  icon: <GarageMark />,
+  wordmark: <GarageWordmark />,               // optional: the name as a wide mark, beside the icon
+  version: '2.1.0',
+  description: 'Rides, bikes and what they need next.',
+  links: [{ label: 'Website', url: 'https://example.com' }, { label: 'Mastodon', url: 'https://example.social/@garage', group: 'Social' }],
+  facts: useRunningFacts,                     // optional: a hook returning AboutSection[], or null while reading
+  settings: { sections: [
+    { id: 'units', title: 'Units', content: <Units /> },
+    { id: 'reminders', title: 'Reminders', content: <Reminders /> },
+  ] },
+}
+
+<DeskShell desk={desk} app={GARAGE}>…</DeskShell>
+```
+
+Every app has an About and many have Settings, and each used to wire up its own: a gear in the dock, a
+menu item, ⌘, and a window of the right size. Declared once, Desk puts them where every Desk app has
+them. The dock's system group (the entries after `dockSeparator('system')`, or a group of its own when
+there is none) ends with the gear and then About. The app menu, the first with `emphasis`, starts with
+"About Garage", a separator and "Settings…" with ⌘,, as on a Mac and Linux. On Windows "About Garage" ends
+the Help menu (id `help`) instead, after a separator, and an app with no Help menu gets one, last. The
+platform is read the way the shortcut modifier is, so About's place and ⌘ or Ctrl agree; `aboutIn: 'app'`,
+`'help'` or `'both'` chooses for the app. Each opens as a panel of one size, centred, and is brought forward
+if it is open already. ⌘, is bound on the Settings command itself, so it works in an app with
+no `MenuBar`; the menu item shows it and does not bind it again.
+
+**An app with no settings shows none of it**: no gear, no menu item and no ⌘,, as a Mac app without
+preferences leaves the item out. About is always there, built from the name, icon, version and links.
+A brand that is a wordmark gives `wordmark`, drawn under the icon at its own width rather than squeezed into
+a square; the name stays as the heading, for screen readers. A link with a `group` (`'Social'`) is listed
+under that heading, after the links with none. `legal` adds the small print at its foot.
+
+`facts` is what is running, for a bug report: engines, versions, the machine. It is a hook, called inside
+the About panel, so it can read state and follow it; return `null` while it is still being read, and `[]`
+when there is nothing to report. With facts, About has **Copy**, which copies the name, the version and every
+fact as text. A fact with `copy: false` is shown and not copied: a path with someone's name in it, an
+account. Never put a key or a password in a fact. A fact's `copyValue` is copied in place of the `value`
+shown: a short commit shown, the full one copied. A section still being worked out sets `pending: true`: it
+shows "Checking" under its title while the others are shown, and Copy leaves it out until it is ready. A fact's `note` says what someone might want to know of it,
+and its `link` (`{ label, url }`, as the app's links are) where to read more; neither is copied. The names of
+every section line up in one column. `note` on the declaration is a short line under the links, also not
+copied, for what this build cannot say: that the desktop app reports what is running, and this is a browser.
+
+A handful of settings sit on one page. Many take `layout: 'sidebar'`: a list of sections, grouped by each
+section's `group`, beside the one chosen, in a window like any other. It opens free at 720 × 640, or as the
+person last left it, and can be resized and filled; `limits` gives it the app's own. On a narrow screen, such
+as an upright phone, the list and the section take turns: the list, then the section, titled in the title row with
+"‹ Settings" before it (read as "Back to Settings"), which returns focus to the row chosen; in the list the arrow keys move and Enter opens. A section's `note` says
+something of the section as a whole, such as that a change waits for a restart: in the sidebar layout it is
+the window's note while the section is open, and on one page it stands under the heading. Sections may change while the app runs, such
+as a group that grows as plugins are installed. A section's `id` is its route, so
+`useOpenSettings()('plugins')` opens Settings on it, as the gear does, and the address says where Settings
+is. `openAbout(desk)` opens About as the dock does, for a link that names it, and `openSettings(desk, route?)`
+opens Settings, for a caller outside React such as a search result; inside, `useOpenSettings()` does the same.
+Both do nothing that the gear would not: no Settings when the app has none to show. `syncWithLocation` keeps a
+link to `settings` or `about` once the app is declared, so its `isKnown` lists only the app's own windows. The one-page panel and About are
+as tall as their content, up to the panel's height.
+`badge` puts a count on the gear, as on any dock item.
+
+The gear goes just before About unless the app puts `dockSettings()` somewhere else among its system
+items, and About goes last unless it puts `dockAbout()` somewhere. Either may go in a stack too, a System
+stack beside the app's own Shortcuts, which keeps a long dock short; what the app placed, Desk does not add
+again. The app's own items keep their order.
+
+```tsx
+dockStack({ id: 'system', label: 'System', items: [shortcuts, dockSettings(), dockAbout()] })
+```
+
+An app whose Settings window is its own code keeps it: `settings: { open: route => … }` and the gear, the
+menu item and ⌘, call that instead, and Desk draws no window. `<SettingsContent />` draws the declared
+sections inside a window of the app's, if it wants them.
+
+### Appearance
+
+```tsx
+settings: { appearance: true }                                          // light, dark or the system's
+settings: { appearance: { scheme: true, look: true, sounds: fx, theme: <Palette /> }, sections }
+settings: { appearance: { scheme: true, defaultScheme: 'dark' } }        // dark until someone chooses
+```
+
+Desk owns the theme and the look, so it can offer them as a ready-made first section of Settings, and a small
+app whose only setting is how it looks gets a Settings window with nothing written. The app chooses the rows:
+`scheme` (light, dark or follow the system), `look` (the window chrome: automatic, Mac, GNOME or Windows, each
+with a line saying what it looks like, and Automatic naming the look it gives on this device), `sounds` (the
+one `SoundsToggle` for its `createFx`), and `theme`, a slot for a picker such as [named
+themes](#named-themes). An app whose named themes decide light or dark leaves `scheme` out. Any of them brings
+a **Text size** slider too, from 90% to 150% (`textSize: false` leaves it out, `textSize: true` offers it
+alone): every Desk text size, and the heights that hold text, follow it, and ⌘= ⌘- ⌘0 (Ctrl on Linux and
+Windows) step it and reset it, in place of the browser's zoom. It is remembered under `desk.textScale`
+(`TEXT_SCALE_KEY`), put on the root as `--desk-text-scale`, and the head script applies it before the app
+loads. A hosted app wears the primary's size with its theme, whatever its `onTheme` does, and offers no slider
+or keys of its own; `textScale()`, `setTextScale()` and `useTextScale()` read and set it. The keys are bound
+while a desk is mounted; a screen before it, such as a splash or a sign-in, calls `watchTextSizeKeys()` and
+the stop it returns as the desk mounts, or the keys reach the browser's zoom, which the browser keeps for the
+site. Left running, it comes before the app's own shortcuts and would take a menu's ⌘=. A hosted app doesn't:
+its size is its host's, and the watcher would put the one kept here over it.
+
+Both choices are remembered in this browser, under `desk.scheme` and `desk.look` (`COLOR_SCHEME_KEY` and
+`LOOK_KEY`, for an app moving a choice it kept under its own key). The scheme is `data-theme`
+on the root, which the stylesheet already reads, and the chosen look stands in for the one the app passes.
+`useColorScheme()` and `useLookChoice()` follow them, for an app that tells a native shell or themes
+something of its own. While nothing is chosen, `defaultScheme` applies: the system's unless the app says, as an
+app made dark does. Put `COLOR_SCHEME_SCRIPT` in the page's `<head>` so a dark choice does not open light
+for a moment while the app loads, or `colorSchemeScript('dark')` for an app whose default is dark. The keys and the script are in the core entry too, which has no React, for
+a layout rendered on a server.
+
+Choices are kept in this browser's localStorage, following other tabs. An app that keeps preferences with
+the person's account gives `DeskShell` a store of its own, used for every choice Desk remembers (the scheme,
+the look, the text size, the sounds' mute) under the same keys: `COLOR_SCHEME_KEY`, `LOOK_KEY`,
+`TEXT_SCALE_KEY` and `createFx`'s `storageKey`:
+
+```tsx
+const preferences: PreferenceStore = {
+  get: key => account.preferences.get(key),        // undefined while not loaded yet: Desk uses this browser's copy
+  set: (key, value) => account.preferences.set(key, value),   // null forgets it
+  subscribe: listener => account.preferences.onChange(listener),   // a value arrived; listener(null) for any
+}
+<DeskShell preferences={preferences}>…</DeskShell>
+```
+
+`get` is synchronous, so a remote store keeps a local copy and calls `subscribe`'s listeners when the
+server's value arrives. The head script can only read localStorage, so Desk writes each of the store's
+values through to localStorage under the same key: the store is the truth, localStorage the copy the next
+first paint reads. `setPreferenceStore(store)` in the core entry does the same without React.
+
+An app that **receives** its theme from a host, such as one in an `AppFrame` given a `theme`, does not
+choose it: the scheme, the look and the theme slot are neither offered nor applied, and only sounds stay.
+Desk finds this from the bridge once the first theme arrives; `themeFromHost` on the declaration says it
+outright. The app that is the theme's source keeps them all. If that leaves no section, the gear and the
+menu item go too.
+
+The window ids are `settings` and `about`, and Desk draws and names those two (`settings` only for an app that declares settings without an `open` of its own). A Window menu's title function
+can name them with `appWindowTitle(GARAGE, id)`; `useDocumentTitle` already does. With a `host`, About and
+Settings… are published with the other menus, and the host owns ⌘, as it owns every `mod` shortcut, so
+they are in the native menu once and the key works once.
+
+### Named themes
+
+Many apps want a few named palettes, not only light and dark. Desk owns the `--desk-*` tokens, so it owns
+named themes too: the picker, putting one on, working out whether it is light or dark, and keeping it for
+the next first paint. They are in their own entry, `@liberation-data/desk/themes` (about 6 KiB gzipped), so
+an app with none loads none of it. The app says where its themes come from:
+
+```tsx
+import { NamedThemeRows, useNamedThemes } from '@liberation-data/desk/themes'
+import type { ThemeSource } from '@liberation-data/desk/themes'
+
+const themes: ThemeSource = {
+  list: async () => [
+    { id: 'paper', name: 'Paper', description: 'Warm and light', scheme: 'light', wallpaper: '/paper.jpg',
+      swatch: ['#f4efe6', '#b5542b'] },
+    { id: 'ember', name: 'Ember', swatch: ['#1a1110', '#ff7a3d'] },   // no scheme: worked out from its ground
+  ],
+  load: async id => (await fetch(`/themes/${id}.json`)).json(),   // { tokens: { '--desk-ground': '#1a1110' } }
+  applied: id => analytics.track('theme', id),                         // optional: told after one is on
+  default: 'paper',                                                    // optional: worn until someone chooses
+}
+
+settings: { appearance: { look: true, theme: <NamedThemeRows source={themes} wallpaper={wallpaper} /> } }
+```
+
+`NamedThemeRows` goes in Appearance's `theme` slot, and leaves the `scheme` row out, since each theme decides
+light or dark. It draws three rows. **Theme** lists each theme's name, description and swatches, one tab
+stop with the arrow keys moving the choice. **Change theme** goes through the list by itself, hourly, daily
+or weekly (`rotation={false}` leaves it out); which theme is on is worked out from the local clock, so every
+tab agrees, and choosing a theme by hand turns it off. **Wallpaper** shows the theme's own picture, the
+person's own, or none; a theme with no picture says so and that choice is unavailable. Where a person's
+picture is kept is the app's business, so it passes the picture and the ways to change it:
+
+```tsx
+const wallpaper = { own: picture?.url, choose: () => pickAndKeepPicture(), clear: () => forgetPicture() }
+```
+
+The person's own is unavailable until there is one, so arrowing through the choices never opens a chooser;
+**Choose Picture…** calls `choose`, and the `own` that arrives next is shown. One that arrives unasked, such
+as the app's copy loading after the page, is shown only if the person's own was the choice. `own` is a URL,
+a path from the root (`/…`) or a `data:` image: it is kept for the next first paint, so a `blob:` URL, which
+dies with the page, is refused. Without `wallpaper`, the row offers the theme's picture or none, and only when
+some theme has one. The rows keep rotation going while Settings is open; call
+`useNamedThemes(themes, picture?.url)` once at the app's root as well so it goes on while Settings is closed.
+Give the same source each render, a module constant or memoised: a new one is a new list, loaded again.
+The list is read as far as it reads: a theme without a text `id` and `name` is left out, and so is any other
+field of the wrong type, so a list from a server or a file can't break the picker.
+
+**Putting a theme on.** A theme only sets custom properties, on the root's own style, so it comes last in
+the cascade, and the last theme's are taken off first. Its tokens are checked as a host checks a broadcast
+theme: Desk's own names (`--desk-*`), plain values (`url()`, `image-set()` and anything that could load or
+escape are refused), at most 400. A token that fails is dropped, never set, and named in the result of
+`applyNamedTheme` and in a console warning; `--desk-wallpaper` and `--desk-text-scale` are the person's
+choices, so a theme can't set them. A theme with no `scheme` gets one from the luminance of its
+`--desk-ground` (a hex, `rgb()` or `hsl()` colour, or a `var()` to another of its tokens); a ground that
+can't be read keeps the scheme now shown. The scheme goes on the root as `data-theme` and `color-scheme`,
+as the scheme row's does. A load that fails (it rejects, throws, or gives back no `tokens` object), or a
+theme whose tokens all fail, leaves the current one on, and the picker says so under the list. A `list` that
+rejects or throws lists no themes. A kept theme the source no longer lists gives way to its `default`; with
+none, it comes off and is forgotten, and the person's scheme comes back, as a reload would give.
+
+**First paint.** The theme on (its id, scheme, checked tokens and wallpaper) is kept through the
+preference store under `desk.theme` (`THEME_KEY`), with rotation under `desk.theme.rotation`
+(`THEME_ROTATION_KEY`) and the wallpaper choice under `desk.theme.wallpaper` (`THEME_WALLPAPER_KEY`). Put
+`themeScript()` in the page's `<head>` after `colorSchemeScript()`, and the first frame wears the theme:
+
+```ts
+const head = `<script>${colorSchemeScript()}</script><script>${themeScript()}</script>`
+```
+
+The script checks the kept tokens again by the same rules, since an app's own store may have brought them
+from another device. The stage draws `--desk-wallpaper` in place of `--desk-ground`, covering it and
+centred; with no wallpaper it is the ground alone.
+
+**Hosted.** A desk that wears its host's theme wears no named theme: `useNamedThemes` puts nothing on, runs
+no rotation, and takes off the named theme's tokens, leaving those the host's theme sets with the host's
+values. `themeScript()` does nothing in an `AppFrame`'s page, which has the frame's bridge (`window.desk`)
+before its own head scripts run. A hosted desk app can't be told from the primary that early, so it wears
+its own kept theme until the host's arrives, as `colorSchemeScript()` does with the scheme.
+
+**A picker of its own.** An app that draws its own takes `useNamedThemes(source, own?)`, which gives the
+list (`themes`, null until it arrives), the `current` id, the last `failure`, the `rotation` and `wallpaper`
+choices, and `choose(id)`, `setRotation()` and `setWallpaper()`, keeping everything above. The parts are
+exported too: `cachedTheme()` reads the kept theme, `showWallpaper(picture)` shows another picture with it
+(null for none), `checkThemeTokens()` and `groundScheme()` are the check and the light or dark, and
+`rotationIndex()` and `untilNextRotation()` say which theme the clock gives and when it next changes.
 
 ## Commands and the responder chain
 
@@ -997,9 +1730,39 @@ import '@liberation-data/desk/css/overlays.css'  // popovers, sheets, alerts, to
 import '@liberation-data/desk/css/conversation.css'
 import '@liberation-data/desk/css/search.css'
 import '@liberation-data/desk/css/setup.css'     // the wizard and tours
-import '@liberation-data/desk/css/apps.css'      // app frames and dragging between windows
+import '@liberation-data/desk/css/apps.css'      // app frames, About and Settings, and dragging between windows
 import '@liberation-data/desk/css/looks.css'     // GNOME and Windows chrome: last, it restyles the rest
-``` Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins.
+``` Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins. [Appearance](#appearance) lets
+the person choose, and sets it.
+
+A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
+three tokens of its own, so the background matches whichever theme is on without each theme writing one:
+
+- `--desk-overview-fog`: the background's centre. By default the ground with 18% of the accent, moved a
+  little toward mid grey so it reads as haze rather than as the desktop.
+- `--desk-overview-fog-far`: its edge, for a radial gradient from one to the other with no image. By
+  default the fog 8% darker in light, 10% in dark.
+- `--desk-overview-shadow`: the tiles' shadow colour, for a tinted shadow drawn once rather than a
+  `box-shadow` on a full-size layer. `rgb(0 0 0 / 0.28)` in light, `0.55` in dark.
+
+The defaults are worked out in CSS from `--desk-ground` and `--desk-accent`, in every look. A theme may set
+any of them itself, and its value wins. In hosted mode they travel in the published theme like any other
+token, and the host's theme check takes them as plain colours.
+
+In React, the hooks are the way to follow a change: `useLook()`, `useColorScheme()`, and in hosted mode the
+theme the provider wears, each re-render what reads them. Code outside React that draws its own pixels, such
+as a canvas, listens for `desk-themechange` on `document` instead. It fires once whenever the scheme or look
+drawn changes, whatever changed it: a host's theme (through Desk's handler or the app's own), the person's
+light, dark or system choice, the system flipping while the page follows it, or a change of look. A change
+of text size fires too, with the scheme and look unchanged (a host's, through Desk's handler). A host's
+theme with new colours under the same scheme and look fires too, through Desk's handler; an app's own
+handler that sets colours repaints itself. Its `detail` is the scheme and look now drawn; `drawnTheme()`
+reads them at any time. Desk starts listening when a desk mounts or a theme is applied; a page with neither
+calls `watchThemeChanges()` to start it.
+
+```ts
+document.addEventListener('desk-themechange', event => repaint(event.detail))   // { scheme: 'light' | 'dark', look }
+```
 
 ## Looks
 
@@ -1022,7 +1785,8 @@ are drawn: that is the look. It is separate from the theme, so every look comes 
 `auto` reads the device: Macs, iPhones and iPads get `mac`, Windows gets `windows`, Linux and ChromeOS get
 `gnome`, and anything else gets `mac`. The look is set as `data-look` on the root, so menus and popovers
 portalled out of the desk get it too. The desk does not remember a choice: keep it where the app keeps its
-other preferences and pass it back in, as the garage sample's Settings does.
+other preferences and pass it back in, as the garage sample's Settings does, or offer the `look` row of
+[Appearance](#appearance), which remembers it for you.
 
 A look changes chrome, not brand: it never touches `--desk-accent` or `--desk-ground`. Nor the keyboard —
 somebody on a Mac who picks the GNOME look still presses ⌘, and menus still say so. An app drawing chrome
@@ -1071,9 +1835,10 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the gzipped budget: core 16 KiB, react 62, css 20, fx 5
+npm run size        # the budget, gzipped without comments: core 15 KiB, react 72.5, css 14, fx 4, host 7.5
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
+npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
 npm run build       # dist/
 ```
 

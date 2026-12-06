@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { DeskProvider, Desktop, Tabs, useWindowInfo, useWindowNote } from '../../src/react/index.js'
+import { DeskProvider, Desktop, Tabs, useWindowBack, useWindowInfo, useWindowNote } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -110,6 +110,23 @@ describe('an (i) reported from inside a window', () => {
     expect(took?.info).toBe(true)
     fireEvent.click(screen.getByRole('tab', { name: 'Logs' }))
     expect(infoOf('jobs')).toBe('About the window.')
+  })
+})
+
+function SteppedIn() {
+  const [stepped, setStepped] = useState(true)
+  useWindowBack(stepped ? { label: 'Runs', title: 'Run 42', onBack: () => setStepped(false) } : null)
+  return <p>{stepped ? 'run' : 'runs'}</p>
+}
+
+describe('the way back reported from a view one step in', () => {
+  it('leads the title until the view reports null, then the window has its own title again', () => {
+    mount(<SteppedIn />)
+    const bar = () => document.querySelector<HTMLElement>('[data-desk-window="jobs"] .desk-titlebar')!
+    expect(bar().querySelector('h2')?.textContent).toBe('Run 42')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Runs' }))
+    expect(bar().querySelector('h2')?.textContent).toBe('jobs')
+    expect(screen.queryByRole('button', { name: 'Back to Runs' })).toBeNull()
   })
 })
 

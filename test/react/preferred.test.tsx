@@ -9,17 +9,18 @@ import type { DesktopProps } from '../../src/react/index.js'
 
 /* jsdom has no layout, so the stage says how big it is, and its padding comes from a stylesheet. */
 let stage = { width: 0, height: 0 }
-let observed: (() => void) | null = null
+/* Every observer made: the stage's is one of several (a title bar watches its own width too). */
+const observers: (() => void)[] = []
 let style: HTMLStyleElement
 
 beforeEach(() => {
   stage = { width: 1920, height: 1032 }
-  observed = null
+  observers.length = 0
   style = document.head.appendChild(document.createElement('style'))
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.hasAttribute('data-desk-stage') ? stage.width : 0 } })
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.hasAttribute('data-desk-stage') ? stage.height : 0 } })
   vi.stubGlobal('ResizeObserver', class {
-    constructor(callback: () => void) { observed = callback }
+    constructor(callback: () => void) { observers.push(callback) }
     observe() {}
     disconnect() {}
   })
@@ -94,7 +95,7 @@ describe('a preferred size given to <Desktop>', () => {
     act(() => desk.open('form'))
     expect(frameOf(desk, 'form')).toBe('filled')
     stage = { width: 1920, height: 1032 }
-    act(() => observed?.())
+    act(() => observers.forEach(observed => observed()))
     expect(frameOf(desk, 'form')).toEqual(MIDDLE)
   })
 

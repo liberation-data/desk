@@ -1,0 +1,341 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CAPTURE_WAIT_MS, HostOverview } from '../../src/shell/index.js'
+import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+const WORKSPACES: readonly ShellWorkspace[] = [
+  { id: 'notes', title: 'Notes', primary: true, state: 'live' },
+  { id: 'garage', title: 'Garage', state: 'live' },
+  { id: 'mail', title: 'Mail', state: 'discarded' },
+]
+
+const SNAPSHOTS = { garage: 'data:image/png;base64,AAAA', mail: 'data:image/png;base64,BBBB' }
+
+function mount(request: OverviewRequest | null, overrides: Partial<HostOverviewProps> = {}) {
+  const onArrive = vi.fn()
+  const onCover = vi.fn()
+  const onWantCapture = vi.fn()
+  const props: HostOverviewProps = { workspaces: WORKSPACES, current: 'notes', snapshots: SNAPSHOTS, request, onArrive, onCover, onWantCapture, reducedMotion: false, ...overrides }
+  const view = render(<HostOverview {...props} />)
+  return { onArrive, onCover, onWantCapture, unmount: view.unmount, rerender: (more: Partial<HostOverviewProps>) => view.rerender(<HostOverview {...props} {...more} />) }
+}
+
+const tilesOf = () => within(screen.getByRole('dialog', { name: 'Overview' })).getAllByRole('button')
+const wait = (ms: number) => act(() => new Promise(resolve => setTimeout(resolve, ms)))
+const isOpen = () => waitFor(() => expect(screen.getByRole('status').textContent).toBe('Overview, 3 workspaces'), { timeout: 2000 })
+
+describe('the overview overlay', () => {
+  it('draws nothing with no request', () => {
+    mount(null)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows each workspace’s picture, or a note for one with none', () => {
+    mount({ kind: 'open' })
+    const [notes, garage] = tilesOf()
+    expect(within(notes!).getByText('Live')).toBeTruthy()
+    expect(garage!.querySelector('img')!.getAttribute('src')).toBe(SNAPSHOTS.garage)
+  })
+})
+
+describe('switching through the overview', () => {
+  it('asks for the current workspace’s capture at once, covers once it lands, and arrives at the target', async () => {
+    const { onWantCapture, onCover, onArrive, rerender } = mount({ kind: 'switch', to: 'garage' })
+    expect(onWantCapture).toHaveBeenCalledWith('notes')
+    expect(onWantCapture).toHaveBeenCalledTimes(1)
+    // The fog is there from the first frame, before the capture.
+    expect(document.querySelector('.desk-overview-fog')).toBeTruthy()
+    expect(onCover).not.toHaveBeenCalled()
+    rerender({ snapshots: { ...SNAPSHOTS, notes: 'data:image/png;base64,CCCC' } })
+    await waitFor(() => expect(onCover).toHaveBeenCalledTimes(1))
+    expect(onArrive).not.toHaveBeenCalled()
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('garage'), { timeout: 2000 })
+  })
+
+  it('counts a capture identical to the last one as fresh when the host returns its promise', async () => {
+    vi.useFakeTimers()
+    // A workspace that has not changed captures byte for byte the same picture as last time.
+    const same = 'data:image/png;base64,SAME'
+    const onCover = vi.fn()
+    const onWantCapture = vi.fn(() => Promise.resolve(same))
+    mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: same }, onWantCapture, onCover })
+    expect(onWantCapture).toHaveBeenCalledWith('notes')
+    await act(() => vi.advanceTimersByTimeAsync(5))
+    // Covered at once, not after waiting out CAPTURE_WAIT_MS for a change that never comes.
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('without a promise, waits out the capture time for a picture that does not change', async () => {
+    vi.useFakeTimers()
+    const same = 'data:image/png;base64,SAME'
+    const onCover = vi.fn()
+    mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: same }, onCover })
+    await act(() => vi.advanceTimersByTimeAsync(5))
+    expect(onCover).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS))
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes on at once from the picture it has when the promised capture fails', async () => {
+    vi.useFakeTimers()
+    const onCover = vi.fn()
+    mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.reject(new Error('no capture')), onCover })
+    await act(() => vi.advanceTimersByTimeAsync(5))
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a promised capture for a request that has since changed', async () => {
+    vi.useFakeTimers()
+    let first: (url: string) => void = () => {}
+    const onCover = vi.fn()
+    const onWantCapture = vi
+      .fn<(id: string) => Promise<string>>()
+      .mockReturnValueOnce(new Promise(resolve => (first = resolve)))
+      .mockReturnValue(new Promise(() => {}))
+    const { rerender } = mount({ kind: 'switch', to: 'garage' }, { onWantCapture, onCover })
+    act(() => rerender({ request: { kind: 'switch', to: 'mail' } }))
+    first('data:image/png;base64,SAME')
+    await act(() => vi.advanceTimersByTimeAsync(5))
+    // The new request's own capture has not come, so it waits it out.
+    expect(onCover).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS))
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('covers once and arrives once under StrictMode with a promised capture', async () => {
+    const onCover = vi.fn()
+    const onArrive = vi.fn()
+    render(
+      <StrictMode>
+        <HostOverview workspaces={WORKSPACES} current="notes" snapshots={SNAPSHOTS} request={{ kind: 'switch', to: 'garage' }} reducedMotion={false} onWantCapture={() => Promise.resolve(SNAPSHOTS.garage)} onCover={onCover} onArrive={onArrive} />
+      </StrictMode>,
+    )
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('garage'), { timeout: 2000 })
+    await wait(400)
+    expect(onCover).toHaveBeenCalledTimes(1)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes on from the picture it has when no capture comes', async () => {
+    const { onCover, onArrive } = mount({ kind: 'switch', to: 'mail' })
+    await waitFor(() => expect(onCover).toHaveBeenCalled())
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
+  })
+
+  it('jumps when the window can’t be seen', async () => {
+    const { onArrive, onWantCapture } = mount({ kind: 'switch', to: 'garage' }, { visible: false })
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('garage'))
+    expect(onWantCapture).not.toHaveBeenCalled()
+  })
+
+  it('fades in place under reduced motion, with no capture', async () => {
+    const { onArrive, onWantCapture } = mount({ kind: 'switch', to: 'garage' }, { reducedMotion: true })
+    expect(onWantCapture).not.toHaveBeenCalled()
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('garage'), { timeout: 1000 })
+  })
+})
+
+describe('the open overview', () => {
+  async function opened(overrides: Partial<HostOverviewProps> = {}) {
+    const m = mount({ kind: 'open' }, overrides)
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Overview, 3 workspaces'), { timeout: 2000 })
+    return m
+  }
+
+  it('says so once, politely, and puts the focus on the current workspace', async () => {
+    await opened()
+    expect(screen.getByRole('status').getAttribute('aria-live')).toBe('polite')
+    const tiles = tilesOf()
+    expect(document.activeElement).toBe(tiles[0])
+    expect(tiles.map(t => t.tabIndex)).toEqual([0, -1, -1])
+    expect(tiles.every(t => !t.hasAttribute('disabled'))).toBe(true)
+  })
+
+  it('moves the focus with the arrow keys, and goes to the tile chosen', async () => {
+    const { onArrive } = await opened()
+    const tiles = tilesOf()
+    fireEvent.keyDown(tiles[0]!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(tiles[1])
+    fireEvent.keyDown(tiles[1]!, { key: 'End' })
+    expect(document.activeElement).toBe(tiles[2])
+    fireEvent.click(tiles[2]!)
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
+  })
+
+  it('closes on Escape, back into the current workspace', async () => {
+    const { onArrive } = await opened()
+    fireEvent.keyDown(tilesOf()[0]!, { key: 'Escape' })
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('notes'), { timeout: 2000 })
+  })
+
+  it('opens in place under reduced motion', async () => {
+    const { onCover } = await opened({ reducedMotion: true })
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears when the host clears the request', async () => {
+    const { rerender } = await opened()
+    act(() => rerender({ request: null }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('a held pose', () => {
+  it('draws the pose given and starts nothing', () => {
+    const { onWantCapture } = mount({ kind: 'open' }, { pose: { zoom: 1, centre: 1, fog: 1, opacity: 1 } })
+    expect(onWantCapture).not.toHaveBeenCalled()
+    const [, garage] = tilesOf()
+    expect(garage!.style.transform).toContain('scale(0.62)')
+    expect((document.querySelector('.desk-overview-fog') as HTMLElement).style.opacity).toBe('1')
+  })
+})
+
+describe('a move cut short', () => {
+  it('covers before it jumps, and arrives once under StrictMode', async () => {
+    const onCover = vi.fn()
+    const onArrive = vi.fn(() => expect(onCover).toHaveBeenCalledTimes(1))
+    render(
+      <StrictMode>
+        <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'switch', to: 'garage' }} visible={false} onCover={onCover} onArrive={onArrive} />
+      </StrictMode>,
+    )
+    await wait(50)
+    expect(onCover).toHaveBeenCalledTimes(1)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the current workspace’s capture, not another’s, and a late one restarts nothing', async () => {
+    const { onCover, onArrive, onWantCapture, rerender } = mount({ kind: 'switch', to: 'garage' })
+    act(() => rerender({ snapshots: { ...SNAPSHOTS, mail: 'data:image/png;base64,DDDD' } }))
+    await wait(50)
+    expect(onCover).not.toHaveBeenCalled()
+    await waitFor(() => expect(onCover).toHaveBeenCalledTimes(1))
+    act(() => rerender({ snapshots: { ...SNAPSHOTS, notes: 'data:image/png;base64,CCCC' } }))
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('garage'), { timeout: 2000 })
+    await wait(400)
+    expect([onWantCapture.mock.calls.length, onCover.mock.calls.length, onArrive.mock.calls.length]).toEqual([1, 1, 1])
+  })
+
+  it('a new request during the capture wait asks again, and goes only to the new one', async () => {
+    const { onCover, onArrive, onWantCapture, rerender } = mount({ kind: 'switch', to: 'garage' })
+    act(() => rerender({ request: { kind: 'switch', to: 'mail' } }))
+    expect(onWantCapture).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
+    await wait(400)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not arrive when the host clears the request mid-choice', async () => {
+    const { onArrive, rerender } = mount({ kind: 'open' })
+    await isOpen()
+    fireEvent.click(tilesOf()[2]!)
+    act(() => rerender({ request: null }))
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+
+  it('does not arrive after unmounting mid-choice', async () => {
+    const { onArrive, unmount } = mount({ kind: 'open' })
+    await isOpen()
+    fireEvent.click(tilesOf()[2]!)
+    unmount()
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+
+  it('a new switch mid-zoom carries on from where it is: no fresh capture, no blank', async () => {
+    const { onArrive, onCover, onWantCapture, rerender } = mount({ kind: 'switch', to: 'garage' })
+    await waitFor(() => expect(onCover).toHaveBeenCalledTimes(1))
+    await wait(100)
+    const [notes] = tilesOf()
+    expect(Number(notes!.style.opacity)).toBeGreaterThan(0)
+    act(() => rerender({ request: { kind: 'switch', to: 'mail' } }))
+    expect(Number(notes!.style.opacity)).toBeGreaterThan(0)
+    expect(onWantCapture).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
+    await wait(400)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves the Tab stop with the focus, and gives the focus back on Escape', async () => {
+    const before = document.createElement('button')
+    document.body.append(before)
+    before.focus()
+    const { onArrive, rerender } = mount({ kind: 'open' })
+    await isOpen()
+    const tiles = tilesOf()
+    fireEvent.keyDown(tiles[0]!, { key: 'ArrowRight' })
+    expect(tiles.map(t => t.tabIndex)).toEqual([-1, 0, -1])
+    fireEvent.keyDown(tiles[1]!, { key: 'Escape' })
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('notes'), { timeout: 2000 })
+    act(() => rerender({ request: null }))
+    expect(document.activeElement).toBe(before)
+    before.remove()
+  })
+
+  it('says nothing more once unmounted mid-capture', async () => {
+    vi.useFakeTimers()
+    const { onCover, onArrive, onWantCapture, unmount } = mount({ kind: 'switch', to: 'garage' })
+    unmount()
+    await vi.runAllTimersAsync()
+    expect(onWantCapture).toHaveBeenCalledTimes(1)
+    expect(onCover).not.toHaveBeenCalled()
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+})
+
+describe('opened from a button', () => {
+  const FROM = { x: 12, y: 700, width: 40, height: 40 }
+
+  it('grows the fog out of the button, and covers everything once it is in', async () => {
+    mount({ kind: 'open', from: FROM })
+    const fog = document.querySelector<HTMLElement>('.desk-overview-fog')!
+    // jsdom lays out nothing, so the layer is at 0,0 with no size: the circle stands at the button's centre.
+    expect(fog.style.clipPath).toBe('circle(0px at 32px 720px)')
+    await isOpen()
+    // Grown, it clips nothing, so a window made bigger while it is open is still all fog.
+    expect(fog.style.clipPath).toBe('')
+  })
+
+  it('draws a held pose afterwards with no circle', async () => {
+    const { rerender } = mount({ kind: 'open', from: FROM })
+    await isOpen()
+    rerender({ request: null, pose: { zoom: 1, centre: 0, fog: 0.3, opacity: 1 } })
+    expect(document.querySelector<HTMLElement>('.desk-overview-fog')!.style.clipPath).toBe('')
+  })
+
+  it('fades in place under reduced motion, with no circle', async () => {
+    mount({ kind: 'open', from: FROM }, { reducedMotion: true })
+    await isOpen()
+    expect(document.querySelector<HTMLElement>('.desk-overview-fog')!.style.clipPath).toBe('')
+  })
+
+  it('opened by the key, has no circle', async () => {
+    mount({ kind: 'open' })
+    await isOpen()
+    expect(document.querySelector<HTMLElement>('.desk-overview-fog')!.style.clipPath).toBe('')
+  })
+
+  it('goes back into the current workspace on a click beside the tiles', async () => {
+    const { onArrive } = mount({ kind: 'open', from: FROM })
+    await isOpen()
+    fireEvent.click(document.querySelector('.desk-overview-fog')!)
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('notes'), { timeout: 2000 })
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no click beside the tiles until it is open', () => {
+    const { onArrive } = mount({ kind: 'open', from: FROM })
+    fireEvent.click(document.querySelector('.desk-overview-fog')!)
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+})

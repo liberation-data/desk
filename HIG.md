@@ -60,11 +60,15 @@ can be undone, or ask first — never both, and never neither.
 
 - One family for interface text: the system font (`--desk-font`). A second, monospaced family
   (`--desk-font-mono`) for code, identifiers and aligned figures. No display faces inside the desk.
-- Type scale, in px: **11 · 12 · 13 · 15 · 17 · 22 · 28**.
-  - 13 is body text in windows, the default.
-  - 11 is the smallest size anywhere, and is for labels and captions only.
-  - 17 titles a section; 22 and 28 title an empty state or a sheet. A window title is 13, semibold.
-  - 17 is `PaneHeader`, 15 is a `Section` inside it.
+- Type scale, in px at the default text size: **12 · 13 · 14 · 16 · 18 · 24 · 30**.
+  - 14 is body text in windows, the default.
+  - 12 is the smallest size anywhere, and is for labels and captions only.
+  - 18 titles a section; 24 and 30 title an empty state or a sheet. A window title is 14, semibold.
+  - 18 is `PaneHeader`, 16 is a `Section` inside it.
+  - The person chooses the text size, from 90% to 150%, and every size is multiplied by it
+    (`--desk-text-scale`). So is a fixed height that holds text, such as the menu bar's and a badge's:
+    give text room with `min-height` and padding, or a `calc(… * var(--desk-text-scale))`, never a height
+    that crops it at 150%.
   - The sizes are tokens, `--desk-text-caption` … `--desk-text-hero`. Use the token or a `desk-text-*`
     class, never a px value. Differing from the scale is done by redefining a token, where it can be seen.
     The desk's own stylesheets are held to this: the build fails on a `font-size` that is not a token.
@@ -99,11 +103,16 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   themes, every state.
 - Light and dark are designed separately, not inverted. Each follows the system setting unless the person
   chose one.
+- **Named themes assign every role, and are light or dark themselves.** An app that offers them leaves the
+  light and dark choice out, and each theme meets the contrast above. A theme changes colours and the
+  wallpaper, never the look or the text size, which stay the person's. Rotation through themes is the
+  person's choice, off until they turn it on, and choosing a theme by hand turns it off. A wallpaper sits
+  behind the windows only, and the ground still shows where it doesn't reach.
 
 ### Materials
 
 - **Translucent glass** (`--desk-dock-glass`, backdrop blur) is for things that float over content: the dock,
-  stacks, menus, popovers. It shows that the content is still there underneath.
+  a widget kept in front, stacks, menus, popovers. It shows that the content is still there underneath.
 - **Opaque surfaces** are for things people read and work in: window bodies, sheets, tables.
 - **A page** (`Page`, `--desk-page`) is for text read at length: a document's section, an answer, a report.
   It is a neutral sheet, a shade off the window in a light theme and a terminal's grey in a dark one,
@@ -136,7 +145,8 @@ The desk wears the chrome of a platform: **Mac**, **GNOME** or **Windows** (`loo
 
 - **Detect, then let people choose.** A person on Linux should not have to learn a Mac's title bar to use
   the app, and a person who prefers another platform's chrome can have it. Offer the choice among the
-  app's settings, next to light and dark, never on first run.
+  app's settings, next to light and dark, never on first run. Say what each look is in a line, and which
+  one Automatic gives on this device, so the choice isn't a guess.
 - **A look is chrome, not brand.** It decides where a window's controls sit and how they are drawn, the
   title, the menu bar and the dock's material. It never changes the accent, the ground or the content —
   an app looks like itself in every look.
@@ -220,7 +230,9 @@ Nobody has to arrange windows, and nobody is stopped from arranging them.
    always gives the same result: one fills the desk, two sit side by side, three go one tall and two stacked,
    four make a 2 × 2 grid, and more make a grid while every cell stays usable. Past that, the focused window
    and the one used before it share the desk and the rest cascade over the second half. The focused window
-   takes the first place. Arrange belongs in the Window menu with the shortcut ⌥⌘A.
+   takes the first place. Widgets kept in front keep their corner: the windows are laid out in the rest of
+   the desk, and a single window is freed into it rather than filling the desk. Arrange belongs in the Window
+   menu with the shortcut ⌥⌘A.
 3. **An arrangement is placed, not held.** After Arrange every window is an ordinary window; moving or
    resizing one changes that window and nothing else. Nothing reflows into the space — as on a Mac.
 4. Dragging a filled window by its title bar frees it where it sits, so it never jumps under the pointer.
@@ -265,11 +277,23 @@ the stage.
 - A title is the name of the thing, not the app: **Dandenongs loop**, not **Garage — Map**.
 - A title bar may hold at most one or two window-wide actions on its trailing side. Anything more belongs
   in a toolbar inside the window.
-- The trailing side may also carry, in this order: a **note** saying what this window is looking at — the
-  request behind it, the file it is editing — and an **(i)** holding what the window is. Both are quiet, and
-  the note is cut before the title is when the window is narrow.
+- A narrow title bar gives up its room in this order: the note shrinks, then the count drops its track,
+  then the actions fold behind a **More** button (⋯) that lists them, and last the count's words and what is
+  left of the note go — the count is still read out. The controls never leave the bar, and the title keeps
+  enough of itself to tell the window apart before anything folds. GNOME's centred title moves over when
+  one end of the bar needs more room, and is cut, never overlapped, when neither leaves enough.
+- A title bar may also carry a **note** saying what this window is looking at — the request behind it, the
+  file it is editing — and an **(i)** holding what the window is. Both are quiet, and the note is cut before
+  the title is when the window is narrow.
+- The (i) sits on the far edge of the bar, opposite the controls: last on a Mac, after the note and the
+  actions; first on GNOME and Windows. Nothing in the bar covers it, and GNOME's centred title and note keep
+  clear of it however narrow the window.
 - A window with views — tabs, a sidebar — describes the view that is showing. Its note names what that view
   is looking at, and its (i) what that view is; a view with nothing of its own leaves the window's.
+- A view that isn't ready yet keeps its tab, greyed, and says why ("Waiting for the aerial photo"), and the
+  reason is visible in the window too, not only on hover. Never hidden, so the window's shape doesn't change
+  under people. When it becomes ready, the window moves to it only if the person is still where it started
+  them; a tab they chose is theirs.
 - An (i) is for explanation only, and always in the same corner, so somebody who wonders what they are
   looking at knows where to ask without hunting. A warning never goes behind one: put it in the window,
   where it will be read.
@@ -320,6 +344,34 @@ the stage.
 - The dock is one tab stop. Arrow keys move along it; Enter opens; Escape folds a stack away.
 - Magnification on hover is for pointer devices only.
 
+### Widgets
+
+A glance at something live, on the desk itself, in one corner. The desk surface is where it lives: **behind
+the windows**, seen when they leave room for it.
+
+- A widget is for **state that is always there**: what is loaded, a job's progress, a connection. A list
+  to work through is a window; a count waiting for the person is a badge; something that just happened is a
+  toast.
+- **A glance, about three lines at most.** More is a window trying to happen.
+- Its **only action opens the window it is about**. A widget with nothing to open is not clickable, and looks
+  it; it never holds controls of its own.
+- **It is never the only place.** Windows cover it, and a touch or small desk shows none, so what it says is
+  also in a window, or on a dock badge, in full.
+- **Behind by default. In front only by the person's choice**, one widget at a time, from **Window → Widgets
+  in front**, and remembered. The app never brings one forward itself: not for news, not for focus, not to be
+  noticed.
+- **In front, it is quiet.** It is a frame of the dock's glass around an opaque surface for its words, as a
+  stack's panel is, and nothing about it moves except its value changing. It stands nearest the corner, ahead
+  of the widgets behind, and Arrange leaves it that corner, so the windows tile around it and cover the rest whole.
+- Behind and covered, it is out of reach: Tab and a screen reader pass it by, as the eye does. Kept in front,
+  it is a tab stop again.
+- **One corner per app**, and the app's default layout keeps that corner clear: a Studio whose windows
+  open on the left keeps the top right for its widgets.
+- **Hidden on small stages**, and in the one-window-at-a-time layout. A desk that small belongs to the windows.
+- It changes **in place**: no motion to catch the eye, no sound. Nothing is read out unless it is worth
+  interrupting a sentence for, and then politely: that a job finished, not each step of it.
+- Words with a lamp or a colour, never the lamp or the colour alone.
+
 ---
 
 ## 5. Menus and commands
@@ -346,6 +398,8 @@ open.
 - An unavailable command is **disabled**, not hidden, so people learn where it lives.
 - Group related items; separate groups with a rule. At most seven or so items per group.
 - Show the keyboard shortcut on the trailing side.
+- Short of room, the menu bar's trailing text (a clock, a date) gives way first, to an ellipsis; menus,
+  status menus and any control in the trailing area keep their width, since their menus open from the bar.
 - A checkmark shows a state that the item toggles.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
@@ -365,6 +419,7 @@ Use the platform's modifier (⌘ on Apple devices, Ctrl elsewhere). Don't reassi
 | Copy / Cut / Paste / Select all | ⌘C / ⌘X / ⌘V / ⌘A |
 | Find in window | ⌘F |
 | Next window | ⌘\` |
+| Text size larger / smaller / default | ⌘= / ⌘- / ⌘0 — Desk's, in place of the browser's zoom; an app's own menu shortcut for them (a canvas's zoom) wins |
 
 **Shortcuts the browser owns** — ⌘W, ⌘T, ⌘N, ⌘` and the number keys — are the browser's while the app runs
 in a tab, and taking them there breaks what people expect of every other tab. An app **installed** to the
@@ -434,7 +489,7 @@ at all.
 - Empty lists show an empty state, not a blank.
 - A hierarchy is an **outline**, not a sidebar with deeper items: a sidebar is a few places at one level.
   - Depth is shown by weight, colour and indent together: the top level semibold, the next indented one
-    step, the third and fourth indented further and muted. Never by size; 13 is body text at every level.
+    step, the third and fourth indented further and muted. Never by size; 14 is body text at every level.
   - When the page beside it holds more than the chosen row, every row on the page is marked, in the one
     colour. The outline says what is in front of the reader, not only where they started.
   - Nothing changes after the fourth level. A hierarchy of any depth fits the list it is shown in.
@@ -453,6 +508,7 @@ From least to most interrupting — use the least that works:
 | **Badge** | something is waiting, and the person will come to it |
 | **Toast** | a background action finished; it disappears on its own and offers Undo |
 | **Popover** | a small task tied to one control; dismissed by pressing outside |
+| **Action sheet** | one thing that can be done several ways, or a destructive choice that deserves a moment, asked beside the control |
 | **Sheet** | a task that belongs to one window and blocks only that window |
 | **Alert** | the whole app cannot continue until the person decides; rare |
 

@@ -1,6 +1,6 @@
 # @liberation-data/desk
 
-A desktop for the web, in React: windows that fill the desk, layered, and arrange when asked, with a dock, a menu bar,
+A desktop environment for React apps: windows that fill the desk, layered, and arrange when asked, with a dock, a menu bar,
 commands routed to whoever is responsible, and the controls to fill the windows. Apache-2.0.
 
 This file is the whole public surface in one place, for a coding agent. Prose for people:
@@ -16,6 +16,7 @@ npm install @liberation-data/desk        # peer: react ^19
 import { createDesk }                    from '@liberation-data/desk'        // no DOM, no React
 import { Desktop, DeskProvider }         from '@liberation-data/desk/react'  // components and hooks
 import { createFx }                      from '@liberation-data/desk/fx'     // sounds; opt-in, no React
+import { NamedThemeRows, themeScript }   from '@liberation-data/desk/themes' // named themes; opt-in
 import '@liberation-data/desk/desk.css'                                      // tokens and styles
 // or only the parts you draw: css/tokens.css (required) + windows|dock|menus|controls|overlays|
 // conversation|search|setup|apps.css, then looks.css last
@@ -59,14 +60,15 @@ interface Stage extends Size { area?: Frame; guess?: boolean }   // area: inside
 // layouts: remembers each window type's last mode/frame (saved by float/fill/zoom, not placeAll or open frames);
 // open() without mode/frame restores it, fitted to the stage (fills if too small); more instances step +x,+y.
 localLayoutStore(key): LayoutStore   // localStorage 'desk.layouts.<key>'
-interface LayoutStore { load(type): SavedLayout | undefined; save(type, layout: SavedLayout): void }
+interface LayoutStore { load(type): SavedLayout | undefined; save(type, layout: SavedLayout): void }   // what load returns is checked: not a layout, or a throw, opens as if none were kept; a save that throws keeps nothing
 fitFrame(frame, stage, min?): Frame | null; stepFrom(frame, open: Frame[], stage, step, margin): Frame
 
 interface Desk {
   getState(): DeskState
   subscribe(listener: (state: DeskState) => void): () => void
-  open(id: string, options?: { mode?: 'filled' | 'floating'; frame?: Frame; route?: string }): void   // default fills, or opens at its
+  open(id: string, options?: { mode?: 'filled' | 'floating'; frame?: Frame; size?: Size; route?: string }): void   // default fills, or opens at its
                                                   // preferred size in unused space; a frame floats;
+                                                  // size: free, centred at that size, unless left filled or placed last time;
                                                   // a route moves it there, open already or not
   openInstance(type: string, options?): string    // 'query', then 'query#2' — returns the id it opened
   close(id: string): void
@@ -187,8 +189,10 @@ parseShortcut('mod+shift+z'): Shortcut
 matchesShortcut(event, shortcut, apple?): boolean
 formatShortcut('mod+comma', apple?): string        // '⌘,' or 'Ctrl+,'
 isApplePlatform(): boolean                         // the KEYBOARD; the look is separate
+isWindowsPlatform(): boolean                       // the same hint, for About's place in the menus; the look is separate
 deviceLook(): Look                                 // 'mac' | 'gnome' | 'windows' for this device
 lookFor(platform, userAgent): Look                 // the same, pure; resolveLook('auto' | Look): Look
+COLOR_SCHEME_KEY; LOOK_KEY; COLOR_SCHEME_SCRIPT; colorSchemeScript(default?)  // Appearance's storage keys and <head> script; see Settings and About
 isInstalledApp(): boolean                          // gate ⌘W / ⌘` on this; never take ⌘T or ⌘N
 titleCase('ride card'): string                    // 'Ride Card' — app and window names; a document keeps its own name
 isTitleCase(name): boolean                         // for a test over the names an app defines
@@ -265,8 +269,8 @@ watchAttention(desk, id, onAttended): () => void     // at once if attended, the
 ### Shell
 
 ```tsx
-<DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]}>
-<DeskProvider desk={desk} look?={'auto'} services?={Service[]}>  // or options={…} to make one
+<DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]} app?={DeskApp}>  // app: see Settings and About
+<DeskProvider desk={desk} look?={'auto'} services?={Service[]} app?={DeskApp}>  // or options={…} to make one
 useDesk(): Desk
 useLook(): 'mac' | 'gnome' | 'windows'              // resolved; the device's outside a desk
 useDeskState(): DeskState
@@ -275,24 +279,51 @@ useWindowRoute(): [route, setRoute]                 // where this window is insi
 useWindowProgress({ value, max, label } | null): boolean  // a real count in this window's title bar; false outside one
 useWindowNote(note: ReactNode): boolean             // this view's note in place of the window's; null defers, false hides
 useWindowInfo(info: ReactNode): boolean             // this view's (i) in place of the window's; null defers
+useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: "‹ label" (named "Back to label") before the title, which becomes `title`
 
 <Desktop
   renderWindow={(id) => ReactNode}                  // memoised: chrome re-renders, content does not
   title={(id) => ReactNode}
   note?={(id) => ReactNode}                         // quiet text in the title bar: what this window is looking at
-  info?={(id) => ReactNode}                         // an (i) at the end of the title bar (start on gnome/windows): what this window IS
-  limits?={(id) => WindowLimits | null}             // { maxWidth?, maxHeight?, minWidth?, minHeight? }: a window with a
-                                                    // natural size is never stretched past it; filled, it centres.
+  info?={(id) => ReactNode}                         // an (i) on the bar's far edge from the controls (end on mac, start on gnome/windows): what this window IS
+  limits?={(id) => WindowLimits | null}             // { maxWidth?, maxHeight?, minWidth?, minHeight?, fitContent? }: a window with a
+                                                    // natural size is never stretched past it; filled, it centres; fitContent:
+                                                    // centred, it is as tall as its content up to maxHeight.
                                                     // { preferredWidth?, preferredHeight? }: no limit, the size it opens
                                                     // at, free. Replaces createDesk({ limits }) while given
-  actions?={(id) => ReactNode}                      // window-wide controls in the title bar
+  actions?={(id) => ReactNode}                      // window-wide controls in the title bar; a bar too narrow folds them behind More (⋯), a popover listing them
   loading?={(id) => ReactNode}                      // inside a window while its code loads
   failed?={(id, error, reload) => ReactNode}        // inside a window that could not open
   empty?={ReactNode}
   layout?={'auto' | 'desktop' | 'fullscreen'}       // auto: touch screens get one window at a time
+  widgets?={Widget[]}                               // glances in a corner of the desk, behind the windows unless kept in front
+  widgetCorner?={'top-right' | 'top-left' | 'bottom-right' | 'bottom-left'}   // default top-right
   className?={string}
 />
 ```
+
+### Widgets
+
+```ts
+interface Widget { id: string; label: string; content: ReactNode; onSelect?: () => void; announce?: string }
+widgetMenuItems(widgets): MenuItem[]       // [] for none; else header "Widgets in front" + a checkable item each
+isWidgetInFront(id): boolean
+setWidgetInFront(id, front: boolean): void // remembered in localStorage under `desk.widgets.<id>`
+useWidgetsInFront(): (id) => boolean       // re-renders when a tick changes, here or in another tab
+```
+
+`<Desktop widgets>` stacks them in order, in one corner, clear of the dock and of each other, **behind the
+windows**. Only the person brings one in front: put `...(widgets.length ? [menuSeparator(), ...widgetMenuItems(widgets)] : [])`
+in the Window menu; a tick keeps that widget in front (a dock-glass frame round an opaque surface; those in front stand nearest the
+corner, ahead of those behind, in DOM order too), and Arrange then lays the windows out
+around its corner (a column or a strip, whichever leaves more room). Widgets behind take no room from Arrange.
+A widget behind that a window covers is `inert`: out of Tab order and the accessibility tree. `onSelect` makes one
+a button (so no controls in `content`) and should open the window it is about; without it, it only shows. `label`
+is read before the content and not drawn (don't repeat it in the content), and names it in the menu. Content
+changes are not announced; `announce` is said politely when it changes. The buttons within reach are one tab stop
+(Up/Down, Home/End; Escape to the key window). Not shown in the fullscreen layout, or when the stage is at most
+640px wide or 400px tall, so never the only place something is said. Width: `--desk-widget-width`. Too many for
+the height scroll.
 
 ### Loading and failing, per window
 
@@ -321,7 +352,7 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 <Page label?={string} fill?>{long text}</Page>   // a sheet for text read at length, on --desk-page; fill = at least the room's height
 // --desk-page-tint (4% light, 5% dark) is how much --desk-accent is mixed into the page; 0% for the neutral alone.
 // text size by class, never px: desk-text-body | desk-text-small | desk-text-caption, plus desk-text-muted.
-// the scale is tokens: --desk-text-caption 11, -small 12, -body 13, -lead 15, -title 17, -display 22, -hero 28.
+// the scale is tokens: --desk-text-caption 12, -small 13, -body 14, -lead 16, -title 18, -display 24, -hero 30 (px at text size 100%, times --desk-text-scale).
 <InfoTip label={string} placement?={'below'|'above'} align?={'start'|'end'}>{explanation}</InfoTip>
 // the (i) wears --desk-info (the title bar's green) so it is seen; retint it there, not in the selector.
 ```
@@ -335,7 +366,7 @@ explanation only — never a warning, which belongs in front of people.
 ```tsx
 <Dock entries={DockEntry[]} label?="Dock" placement?={'overlay' | 'inline'} side?={'left' | 'right' | 'bottom'}
   pins?={{ accepts, onPin: (drag, before: id | null) => void, onMove?: (id, before: id | null) => void }} />
-dockItem({ id, label, icon, window?, description?, badge?, onSelect?, disabled?, contextMenu?: () => MenuItem[], movable? })
+dockItem({ id, label, icon, window?, description?, badge?, onSelect?, disabled?, contextMenu?: () => MenuItem[], movable?, status?: { running, focused, minimized } })  // status: told by a host drawing a hosted app's item, instead of read from this desk
 dockStack({ id, label, items: DockItem[], icon?, contextMenu?: () => MenuItem[], movable? })
 dockSeparator(id)
 ```
@@ -350,20 +381,58 @@ Pins: the app stores kept items and passes them back as entries. A drop on the d
 
 ```tsx
 <MenuBar menus={Menu[]} status?={Menu[]} leading?={ReactNode} trailing?={ReactNode} shortcuts?={true} host?={MenuHost} />
+// Narrow screen: text in trailing shrinks to an ellipsis on one line; a control there keeps its size, and the area never clips what it opens; menus and status menus keep their width; under 480px less padding, no gap.
 // host: a native menu bar (Electron, Tauri). The bar draws nothing and publishes menus + status as data:
 interface MenuHost { publish(menus: HostMenu[]): void; onSelect(listener: (id: string) => void): () => void; ownsShortcut?(s: string): boolean }
-interface HostMenu { id; label; primary?; status?; items: { type: 'item'|'separator'|'header'; id?; label?; detail?; shortcut?; enabled?; checked? }[] }
+interface HostMenu { id; label; primary?; status?; items: { type: 'item'|'separator'|'header'; id?; label?; detail?; shortcut?; showOnly?; enabled?; checked? }[] }
 // leading/trailing do not cross; a status menu crosses with its label, not its title. Default: host owns `mod` shortcuts.
-// An action's shortcut is bound by the host (the drawn bar only shows it). shortcuts={false} stops the page binding, not the host.
+// An action's shortcut crosses showOnly: the host shows it, the app binds it, as with the drawn bar. shortcuts={false} stops the page binding, not the host.
 // Republished on render and focus move only; a choice is re-checked before it runs.
 hostMenuModel(menus, status, canPerform): { model: HostMenu[]; run: Map<id, MenuItem> }  // the same data, for a host built by hand
 hasModKey(shortcut): boolean  // the default ownsShortcut: has `mod` in it
+useWindowMenus(menus: Menu[])  // inside a window: its menus join the bar while it is in front, after the app's own, before menus with ids 'window'/'help'; drawn bar and host alike
+// A window's item never takes the app's shortcut (or Desk's mod+comma): it keeps its label, loses the key, and the clash is warned once.
+// Hosted mode: a host draws one menu bar and dock for several Desk apps. Hosted when globalThis.deskHost is a DeskHostBridge, or <DeskProvider|DeskShell host={bridge}>.
+// MenuBar and Dock then draw nothing and send DeskChrome { menus, dock, settings, about } to the host; shortcuts are shared as with any MenuHost (the host owns `mod` ones, ⌘, included). DockItem.image?: string for the host.
+// The host's frame has the one Settings and About: no gear or About item in the app. settings: { id, title, group?, badge? }[] from app.settings.sections; host command 'settings' with a section id opens the app's own Settings there.
+// about: { name, version?, links, note? (text only), facts: { title?, facts: { name, value, link?, copy?: false }[] }[] | null } from the app declaration; facts null while read, [] for nothing to report. Hosted implies themeFromHost; the primary declares themeFromHost: false to keep its Appearance and its own theme.
+interface DeskHostBridge { version: 1; send(m: AppToHost): void; onMessage(l: (m: HostToApp) => void): () => void }
+connectHost(bridge): HostClient  // core, for a page without React; DeskProvider calls it
+useHost(): HostClient | null   // publish(topic, payload); subscribe(publisher: appId | 'primary', topic, handler); onCommand; setChrome; primary(): boolean | null; onRole(l: (primary) => void); gesture(AppGesture) (a hosted Desktop calls it)
+// connectHost sends { kind: 'hello' }; the host answers { kind: 'role', primary: boolean }, again on any change (createBroadcastRouter does; a host without it must). No answer: nothing published by default.
+// Host assets: a theme's font src or wallpaper 'asset:<name>' is the host's own asset; applyTheme asks the connected host (client.asset(name) / hostAsset(name) → { type, bytes } | null; { kind: 'asset', id, name } ↔ { kind: 'asset', id, asset }) and wears a font from bytes, a picture as blob:; appliedTheme passes the names on. The router refuses a theme naming an unlisted asset, and answers only listed font/image types (ASSET_TYPES) ≤ maxAsset, at ASSET_RATE. Nothing from an app's origin crosses; a host adopts a person's own picture or font into its store and lists it. The host's own page (HostShell, HostOverview) has no host to ask: call serveAssets(assets) → stop before it wears a theme.
+// The primary publishes appliedTheme(root?) (scheme, look, --desk-* tokens as worn; url() tokens and fonts left out, but asset: ones go by name) by default, again on change; <DeskShell|DeskProvider publishTheme={false}> turns it off
+useHosted(): boolean; useHostBroadcast(publisher, topic, handler); usePublishTheme(theme: DeskTheme | null)  // publishes this theme instead of appliedTheme while mounted
+interface DeskTheme { mode: 'light'|'dark'; look: Look; tokens: Record<`--${string}`, string>; fonts?: { family; src; weight?; style? }[]; wallpaper?: string }
+<DeskShell onTheme={theme => …}>  // keep some looks of your own; mode and look always apply. Default: applyTheme(theme)
+hostDockModel(entries, state): { model: HostDockEntry[]; run: Map<id, DockItem> }  // the dock as data, as HostedDock sends it
+// '@liberation-data/desk/host' (the host's half): createBroadcastRouter({ deliver, chrome?: (appId, chrome, dropped: string[]) => void, check?, recheckOnRegister? (run check again on what an app kept when it is registered again; off by default, as check may not be pure), gesture?: (appId, AppGesture) => void, front?: () => appId | null, maxPayload?, limits?: { burst?, perSecond?, topics?, maxTopics? }, assets?: { list(): string[], read(name) => { type, bytes: ArrayBuffer of its own, never a pooled Buffer's .buffer } | null | Promise }, maxAsset? = 16 MiB, clock? }), router.limited(appId), checkTheme(theme, origin, assetNames?), checkChrome(chrome, origin): { ok: true, chrome, dropped } | { ok: false, reason }, createMemoryHost()
+// '@liberation-data/desk/backend' (a hosted app's server; README "A hosted app's backend" is the spec): requestAllowed({ method, host, origin }, ownOrigin, { localhost? }) first; then await answerChallenge(secret, req X-Desk-Challenge) → set X-Desk-Attestation before writing; await checkToken(token, { secret, workspace, origin, requestOrigin, seen: new SpentNonces(), now? }) → null | refusal; sessionCookie(name, value). The host gives each app its own cookie store, so one backend never gets another's cookie. CHALLENGE_HEADER, ATTESTATION_HEADER, TOKEN_LIFETIME_MS, MAX_TOKEN_LENGTH.
+// '@liberation-data/desk/shell' (the host's page only, with css/shell.css): <HostShell workspaces={{ id, title, accent?, icon?, primary?, state: 'live'|'suspended'|'discarded' }[]} current chrome={Record<appId, DeskChrome|null>} theme? snapshots?={Record<id, imageUrl>} keys?={SwitchKeys|null} clickSwitch?={'zoom'|'slide'} dockSide? workspacesButton?={'dock'|'bottom-left'|'bottom-right'} onSwitch={(id, how) => …} onOverview?={(from?: { x, y, width, height }) => …} onCommand={(appId, 'dock'|'menu'|'settings', itemId) => …} onInsets?={({ top, right, bottom, left }) => …} />
+// It draws the current app's dock and a switcher (one Tab stop, arrows/Home/End, title announced once on arrival); the host moves the views and passes the new current.
+// The Workspaces button (dots, current filled; named 'Workspaces: <title> (n of N)') calls onOverview(its rect) for HostOverview's { kind: 'open', from }; always on, hidden only with one workspace, on a touch-first screen, or with no onOverview; 'dock' makes it the dock's last item after a rule; in a corner the dock on that edge leaves it room and the insets take it in.
+// switchKeys(platformOf(process.platform)): mac Ctrl+Opt+←/→/↑, Linux Super+Alt, Windows Ctrl+Alt; switchKeyAction(pageEvent | electronInput, keys): 'previous'|'next'|'overview'|null (key releases ignored); neighbour(workspaces, current, step) | null at the ends
+// slidePlan(reducedMotion): { kind: 'slide', 350 } | { kind: 'fade', 120 }; spring(ms, from?, velocity?) → t => progress, no overshoot; slideOffsets(progress, 1|-1, width): { leaving, arriving } whole px, no gap: clip views to the desktop area or they cover the dock
+// animate({ durationMs, step, curve?, clock?: pageClock()|timerClock(), timeoutMs? = 250 }): { done: 'finished'|'jumped'|'stopped', progress(), stop() }; jumps to 1 when frames stop
+// createSwipeController({ count(), current(), width(), reducedMotion?(), clock? = timerClock(), frame: (SlideFrame { from, to, progress, offsets, fade? }) => …, arrive: index => … }): { gesture(AppGesture), slideTo(index), busy(), stop() }  // follows 1:1 (rubber band at the ends), goes on past COMMIT_DISTANCE 0.5 or a COMMIT_SPEED 0.5 widths/s flick, else springs back; catches a settling slide, a key's too; arrive once per landing, at rest (a slideTo from it starts afresh); stop() on closing: no more frames or arrive. swipeProgress, swipeDecision
+// <HostOverview workspaces current snapshots?={Record<id, imageUrl>} request={{ kind: 'open', from?: { x, y, width, height } } | { kind: 'switch', to } | { kind: 'pinch', feed } | null} theme? insets? visible? reducedMotion? pose? onWantCapture?={id => …} onCover?={() => …} onArrive={id => …} onDismiss?={() => …} />  // an overlay over the views; capture on onWantCapture into snapshots and return a promise of its URL (an identical picture still counts; waits 100 ms at most), hide views on onCover, swap the view in and clear request on onArrive; on onDismiss (a pinch cancelled, or let go short with nothing covered: before its picture, under reduced motion, or not visible; it springs back to the desktop first unless nothing followed) show the views again and clear request (without it, such a pinch arrives back at current, after onCover only if its picture had come); a ctrl+wheel on the overlay never zooms the page; Escape or a click beside the tiles goes back to current; opened from a button, the fog grows out of it; each once per move; the host revokes its own snapshot URLs
+// createGestureGate({ swipes: controller, overview: () => requestRef.current !== null, start: feed => setRequest({ kind: 'pinch', feed }) })  (made once: overview must read the current request, as from a ref, not one captured when the gate was made): { gesture(AppGesture) }  // the host passes every router gesture here: one driver at a time (a swipe ignored while the overview is up or a pinch is open; a pinch while the overview is up or a swipe or slide moves; ignored all of it). The pinch follows 1:1 (pinchZoom(scale): 1 → 0, OPEN_SCALE 0.6 → 1), asks for the current capture at begin and covers once it is in, settles open past half way or above OPEN_SPEED (pinchOpens), else closed; fades under reduced motion. Ownership: until the overlay takes a pinch over (its wheel events reach the overlay once it shows), the app's gestures drive it and a router cancel (app left the front, unregistered, reconnected) puts it back; after takeover the overlay alone drives and ends it (its own pause, blur, hidden page), and such a cancel is ignored, and a move in flight at takeover is dropped (the zoom stays behind by it, typically one wheel step). createPinchFeed, pinchSpeed
+// planZoom(from, to, reducedMotion?): { phases: out 200 / across 250 / in 200 | fade 120, durationMs, to }; poseAt(plan, ms): { zoom, centre, fog, opacity }; overviewTiles(count, pose, width): { x, z, scale, opacity, layer }[]
+// Rate limits per publisher+topic: 20 then 10/s (theme 2 then 1/s), 64 topics at once; over it the latest is held (never queued), so subscribers end on the last value; order holds within a topic.
+// Swipes: a hosted <Desktop> passes a two-finger sideways wheel run that starts on its background (not in a window or the widget list) to the host: AppGesture = AppSwipe { type: 'swipe', phase: 'begin'|'move'|'end'|'cancel', delta: total px since begin (+ toward the next workspace), velocity?: px/s at end } | AppPinch { type: 'pinch', phase, scale: total since begin (< 1 pinching in; held to 0.001–1000), velocity?: scale/s at end } (a ctrl wheel run on the background, passed on once it has pinched in past where it started, so a spread opens nothing; a mouse's ctrl+wheel notch counts, one down opens; one in a window is the window's); isAppGesture(value). watchSwipes(element, send, { isBackground?, endAfterMs? = 120, pinchBegins? = 'inward' | 'any' (begin a pinch at its first step either way, for a surface already showing it) }) → stop, for a page without React: send = g => client.gesture(g). Lines and pages taken as px; Shift wheels ignored; a swipe and a pinch each wait for the other's pause; cancel on blur or a hidden page.
+// The router passes gestures from front() only ('not in front' otherwise; a swipe or pinch under way is cancelled at its last delta or scale, its held move dropped, if its app leaves the front, is unregistered or says hello again, or another begin comes, its own app's too; a move, end or cancel with no gesture of its app and type under way is dropped); moves 30 then 120/s (limits.topics.gesture), the latest held; a begin counts against the same rate and is refused over it ('rate limited'; its app's gesture under way is still put back, so the moves after it are dropped, never applied to the one before); begin/end/cancel never held, and sent after any held move.
+// The host decides what is a trackpad swipe: wheel events carry no device or phase, so a mouse's sideways scroll (tilt wheel, a hi-res wheel or scroll daemon; Shift wheels are already ignored) looks like one; an app passes on every background swipe and a host drops those not from a trackpad (from its native input events), or says in its docs that it can't tell. A host that is itself a page (no native input), or a page calling watchSwipes with no host, can't tell: there swipes are best-effort, a mouse's sideways scroll on the background may swipe (a <Desktop> with no host passes on none).
+// Known limit, macOS: momentum wheel events after lift-off count as part of the swipe, which ends when they stop.
+// register({ id, origin, primary?, publishes?, subscribes?: { from: appId | 'primary', topic }[] }): the primary's publishes must include 'theme'. A subscribe no grant covers → 'not granted', no replay; the theme and an app's own broadcasts need none; registering again with fewer grants drops what they no longer cover, subscriptions and kept broadcasts alike (a theme kept by an app no longer the primary, or failing the check on its new origin, goes too). A deliver that throws for one app still lets the rest hear; the error is thrown after.
+// chrome(appId, null) when an app is unregistered: stop drawing its chrome. The primary's last theme is kept while it is down and replayed to subscribers of 'primary', until another app is registered as the primary.
+// The router checks chrome before chrome() sees it: bounded text and lists, links http(s), mailto: or the app's origin, dock images from the app's origin or data: raster (no SVG). A bad part (menu item, dock item, section, link, fact; an image or fact link from its item) is dropped and named in dropped; the rest is drawn. Only the wrong shape (not lists, too large, a stack in a stack) refuses it whole. Open About links in the system browser, rel="noopener noreferrer".
 interface Menu { id: string; label: string; title?: ReactNode; emphasis?: boolean; items: MenuItem[] | (() => MenuItem[]) }
 // emphasis: the app's own menu, its name in bold, conventionally first
 menuCommand(label, command, { shortcut?, checked?, detail?, args? })
 menuAction(label, onSelect, { disabled?, shortcut?, checked?, detail? })
 menuSeparator(); menuHeader(label)
 windowMenuItems(state, focus, title): MenuItem[]
+widgetMenuItems(widgets): MenuItem[]   // "Widgets in front" + a checkable item per widget; [] for none (see Widgets)
 
 const { target, menu, open } = useContextMenu({ label, items: () => MenuItem[], disabled? })
 // spread `target` (onContextMenu, onKeyDown) on the element; render `menu` anywhere (portal).
@@ -378,6 +447,68 @@ const { target, menu, open } = useContextMenu({ label, items: () => MenuItem[], 
 Command items are enabled via `canPerform` as the menu opens, and menus bind their own shortcuts. Opening a
 menu does not take focus from the key window, so a chosen command reaches the same responder a shortcut
 would. `items` as a function is re-read on every open.
+
+### Settings and About
+
+```tsx
+<DeskShell app={DeskApp}>   // or DeskProvider app={…}; read on every render, so it may change
+interface DeskApp { name; icon?; wordmark?: ReactNode; version?; description?; links?: { label, url, group? }[]; legal?;   // wordmark: a wide mark under the icon; group: links under their heading, ungrouped first
+                    note?: ReactNode;                      // a line under the links, not copied
+                    facts?: () => AboutSection[] | null;   // a HOOK, called inside the About panel; null = still reading, [] = nothing, no Copy
+                    settings?: AppSettings }               // leave out: no gear, no "Settings…", no ⌘,
+interface AboutSection { title?; pending?: boolean; facts: { name; value: string; copyValue?: string; note?: ReactNode; link?: { label, url }; copy?: false }[] }  // copy:false = shown, not copied; note and link never copied; copyValue copied in place of value; pending = "Checking", left out of Copy
+interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode; limits?: WindowLimits;   // limits: the sidebar layout's
+                        open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
+interface SettingsSection { id; title; group?; icon?; badge?; note?: ReactNode; content: ReactNode }   // id = the route of `settings`; note: the window's note while open (one page: under the heading)
+// AppSettings.appearance?: true | { scheme?; defaultScheme?: 'system'|'light'|'dark'; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode; textSize?: boolean }  // Desk's first section
+// Text size: a slider (90–150%) with any other row; ⌘= ⌘- ⌘0 / Ctrl step it; --desk-text-scale on the root multiplies every --desk-text-*; key desk.textScale; a hosted app wears the primary's. textScale(), setTextScale(step), useTextScale(), TEXT_SCALES. watchTextSizeKeys() → stop: the keys on a screen before the desk mounts (a mounted DeskProvider binds them itself; stop it as the desk mounts, or it comes before the app's own shortcuts and takes a menu's ⌘=; not in a hosted app, which wears its host's size).
+//   defaultScheme: what applies while nothing is chosen (default 'system'); give colorSchemeScript the same
+// DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge
+// DeskApp.aboutIn?: 'app' | 'help' | 'both'  // where the menu bar puts About; default: Help on Windows, the app menu elsewhere
+useColorScheme(): 'system'|'light'|'dark'; colorScheme(); setColorScheme(s)   // the preference store, desk.scheme (absent = the default); data-theme on the root
+useLookChoice(): LookChoice | null; lookChoice(); setLookChoice(l)             // the preference store, desk.look; replaces the `look` prop
+COLOR_SCHEME_SCRIPT; colorSchemeScript(defaultScheme?); COLOR_SCHEME_KEY = 'desk.scheme'; LOOK_KEY = 'desk.look'   // also from the core entry (no React)
+                                   // script: for <head>, the remembered scheme (or the default) and text size before first paint; keys: for migrations
+interface PreferenceStore { get(key): string | null | undefined; set(key, value: string | null): void; subscribe?(fn: (key | null) => void): () => unsubscribe }
+<DeskShell preferences={store}>    // every remembered choice (COLOR_SCHEME_KEY, LOOK_KEY, TEXT_SCALE_KEY, createFx's storageKey) in the app's store; default localStorage (+ other tabs)
+                                   // get is sync; undefined = not loaded yet → this browser's copy; Desk writes values through to localStorage for the head script
+setPreferenceStore(store?); getPreference(key); setPreference(key, value); subscribePreferences(fn); localPreferences   // core entry, no React
+<AppearanceSettings rows look />   // the rows, for an app's own Settings window
+// Look row: a radio per look with a line each; Automatic says what it gives here ("GNOME on this device.").
+// Named themes, '@liberation-data/desk/themes' (React for the rows; leave the scheme row out, themes decide it):
+interface NamedTheme { id; name; description?; scheme?: 'light'|'dark'; wallpaper?: string; swatch?: string[] }
+interface ThemeSource { list(): Promise<NamedTheme[]>; load(id): Promise<{ tokens: Record<`--desk-${string}`, string> }>; applied?(id): void; default?: string }
+<NamedThemeRows source rotation?={false} wallpaper?={{ own?: url (https:, /… or data:; not blob:), choose(), clear() }} />   // for appearance.theme: Theme (name, description, swatches; one tab stop), Change theme (off|hourly|daily|weekly, from the local clock; a hand choice turns it off), Wallpaper (theme's own | own | none; theme's own unavailable, with why, for a theme with none; own unavailable until there is one, and Choose Picture… shows the next own, while one arriving unasked leaves the choice)
+useNamedThemes(source, own?): { themes, current, failure, rotation, wallpaper, choose(id), setRotation(r), setWallpaper(c) }   // also mount once at the root: keeps rotation going with Settings closed
+applyNamedTheme(source, theme, wallpaper?, root?): Promise<{ ok: true, id, scheme, dropped: string[] } | { ok: false, id, reason }>   // load, check, wear, keep, then applied(id)
+// Applying: inline custom properties on the root (last in the cascade), the last theme's removed; tokens checked as checkTheme does (--desk-* only, isPlainValue, ≤400), a failing token dropped and named (console.warn too); --desk-wallpaper and --desk-text-scale are not a theme's. scheme ?? luminance of --desk-ground (hex, rgb(), hsl(), var() to another token) ?? the scheme now drawn → data-theme + color-scheme. A load that rejects, throws or gives back no { tokens } object, or all tokens failing, keeps the current theme; the picker says so inline. A list that rejects or throws lists none. A kept theme no longer listed → the default; with none, off and forgotten, the person's scheme back.
+// Kept through the preference store: THEME_KEY 'desk.theme' ({ id, scheme, tokens, wallpaper? }), THEME_ROTATION_KEY, THEME_WALLPAPER_KEY. themeScript(): for <head> after colorSchemeScript(); wears the kept theme before first paint, re-checking it (it may come from the app's store).
+// Hosted (the desk wears its host's theme): useNamedThemes puts nothing on, no rotation, and takes the named tokens off except those the host's theme sets. themeScript() does nothing with an AppFrame's bridge (window.desk); a hosted desk app wears its kept theme until the host's arrives.
+checkThemeTokens(tokens): { tokens, dropped }; groundScheme(tokens): 'light'|'dark'|null; cachedTheme(); showWallpaper(picture | null); rotationIndex(rotation, count, now?); untilNextRotation(rotation, now?)
+// The stage draws --desk-wallpaper (a colour, a gradient or url(…)) in place of --desk-ground, cover, centred.
+dockSettings(); dockAbout()        // markers: where the gear / About go, among dock entries OR in a stack's items
+                                   // (a System stack); placed, Desk adds no loose one. Default: end of the system group
+SETTINGS_WINDOW = 'settings'; ABOUT_WINDOW = 'about'; SettingsCommand = 'desk.settings'; SYSTEM_GROUP = 'system'
+PANEL_LIMITS; SIDEBAR_LIMITS; SIDEBAR_SIZE   // the panel fits its content; the sidebar layout opens free at SIDEBAR_SIZE (720 × 640), resizable and fillable; Desktop `limits` for those ids overrides
+openAbout(desk)                    // About as the dock opens it: a centred panel, or forward where it is
+useOpenSettings(): (route?) => void   // Settings as the gear opens it (the app's own `open` too); nothing without settings
+openSettings(desk, route?)         // the same, outside React (search results, link handlers); reads the provider's declaration
+appWindowTitle(app, id): string | null   // 'Settings' / 'About' for Desk's windows, for a Window menu's title function
+<AboutContent />; <SettingsContent />; aboutText(app, sections): string
+useDeskApp(): DeskApp | null
+```
+
+Declared, Desk adds: in the Dock, the gear (when there are settings) and About as the last items of the system
+group (entries after `dockSeparator('system')`; a separator and group of their own when there is none); in the
+MenuBar's app menu (first with `emphasis`, else one is made, named `name`) "About <name>", separator,
+"Settings…" (mod+comma), separator, then the app's items; on Windows (isWindowsPlatform, the same hint as isApplePlatform) "About <name>" ends the Help menu instead (id 'help', after a separator; one is added, last, if absent); `aboutIn: 'app'|'help'|'both'` overrides; hosted: neither, the host has the one About; Desktop draws the `about` and (with `settings` and no `open`) `settings` windows as
+centred panels (sidebar layout: a window like any other, with a Sidebar grouped by `group`; on a narrow screen,
+(max-width: 600px), the list alone, then the section, its title in the title row after "‹ Settings"; arrows move, Enter opens). Gear, menu and ⌘, focus an
+open panel where it is. ⌘, is bound by the provider on the command, so it works with no MenuBar; the menu item only
+shows it. A `host` menu bar gets the same items through the same publish; the host owns ⌘, while it is up.
+With facts, About has Copy: name + version, then each section's copyable facts. Never put credentials in facts.
+Don't also add your own About/Settings dock or menu items: they would be there twice.
+`syncWithLocation` keeps links to `settings` and `about` once a provider has declared the app: `isKnown` lists only the app's own ids.
 
 ### Commands and input
 
@@ -430,7 +561,7 @@ useServiceValue(service): T                          // the value, live, without
 ### Generated apps
 
 ```tsx
-<AppFrame title src?|srcDoc? listens?={string[]} says?={string[]} accepts?={Accepts} opens?={string[]}
+<AppFrame title src?|srcDoc? listens?={string[]} says?={string[]} accepts?={Accepts} opens?={string[]} menus?={boolean}
           theme?={{ mode: 'light'|'dark', tokens: Record<string,string> }}
           sandbox?="allow-scripts allow-forms" />
 // theme: sent with hello and again on change; the bridge sets the tokens as custom properties on the
@@ -440,7 +571,7 @@ APP_BRIDGE_SCRIPT                    // the same script, to include some other w
 ```
 
 Inside the page: `desk.on(topic, message => …)`, `desk.onDrop(message => …)`, `desk.publish(topic, payload)`,
-`desk.open(window)`, `desk.theme`, `desk.onTheme(fn)`, and `desk.window` once connected. Messages carry `desk: 1`. The host ignores anything not
+`desk.open(window)`, `desk.theme`, `desk.onTheme(fn)`, `desk.setMenus(HostMenu[])` and `desk.onCommand(id => …)` (with `menus`: they join the bar while the frame's window is in front; checked with checkChrome, at most 4 menus; ids namespaced per frame; a shortcut needs mod/ctrl/alt or is F1–F24, else the item loses its key (warned once); a choice goes back to that frame only), and `desk.window` once connected. Messages carry `desk: 1`. The host ignores anything not
 from its own frame, drops publishes outside `says` and opens outside `opens`, never echoes an app its own
 events, and sets the frame's `pointer-events: none` while a drag is in the air so drops reach it.
 
@@ -463,7 +594,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // on dark it is the surface lightened and tinted 14% with the accent;
                                                   // --desk-segment-thumb replaces its fill
                                                   // track is 32px tall (26 small), 4 more than a button
-<Tabs tabs={{value,label,badge?,disabled?}[]} value onChange label actions?>{selected view}</Tabs>
+<Tabs tabs={{value,label,badge?,disabled?: true | "why"}[]} value onChange label actions?>{selected view}</Tabs>
                                                   // switches the view below; a segmented control chooses
 <Toggle checked onChange label? description? disabled? aria-label? />        // applies at once
 <Checkbox checked indeterminate? onChange label? description? disabled? />   // waits for Save
@@ -532,7 +663,7 @@ interface Column<Row> { key; header; render?; align?; numeric?; sortable?; width
 interface Sort { key: string; direction: 'ascending' | 'descending' }
 
 <Sidebar sections={{ id, label?, items: { id, label, icon?, badge?, disabled? }[] }[]}
-         value onChange label footer? />
+         value onChange label footer? focusOnly? />   // focusOnly: arrows move focus only, Enter/click chooses (a list shown alone)
 
 <Outline rows={{ id, label, depth, disabled? }[]} value={string | null} onChange showing? label />
 ```
@@ -555,11 +686,13 @@ sortable headings. It renders what it is given — no paging, no fetching.
 <Popover open onOpenChange label trigger={(props) => <Button {...props} />} placement? align? />  // floats over its window, clamped to it; never resizes it
 <Sheet open onDismiss title description? actions? />        // renders inside its own window
 <Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />
+<ActionSheet open onDismiss actions={[{ label, onSelect, destructive?, disabled? }]} title? message? anchor?={ref} cancelLabel? />
+  // beside `anchor` when it fits, else across the window's foot (always when narrow); Cancel added last; role menu
 <ToastProvider>; useToast(): { show(toast): string; dismiss(id): void }
 toast.show({ message, tone?: 'neutral'|'ok'|'bad', action?: { label, onSelect }, duration?: 6000 })
 ```
 
-All share one layer stack: Escape dismisses the topmost. Popover, Sheet and Alert trap focus and return it.
+All share one layer stack: Escape dismisses the topmost. Popover, Sheet, Alert and ActionSheet trap focus and return it.
 A toast pauses while the pointer or focus is on it.
 
 ### Conversation
@@ -612,10 +745,13 @@ Every value reads a `--desk-*` token; redefine tokens, never override selectors.
 `--desk-ok|warn|bad`, `--desk-on-accent`. Spacing `--desk-space-1..7` = 4, 8, 12, 16, 24, 32, 48 px. Also
 `--desk-radius`, `--desk-control-height`, `--desk-control-radius`, `--desk-font`, `--desk-font-mono`,
 `--desk-ease`, `--desk-dock-size`, `--desk-dock-glass`, `--desk-dock-offset`, `--desk-dock-room`,
-`--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`. Code colours (`CodeBlock`, on `--desk-page`):
+`--desk-widget-width`, `--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`. Code colours (`CodeBlock`, on `--desk-page`):
 `--desk-code-comment|string|keyword|number|key`, 4.5:1 in light and dark.
+An overview background for a workspace switcher: `--desk-overview-fog` (centre; default ground 82% + accent 18%,
+nudged toward mid grey), `--desk-overview-fog-far` (edge; the fog 8% darker light, 10% dark) and `--desk-overview-shadow`
+(tile shadow colour; `rgb(0 0 0 / 0.28)` light, `0.55` dark). Derived in CSS; a theme's own values win; checkTheme takes them.
 
-Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on the root wins. The look is
+Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on the root wins. Outside React (a canvas), listen for `desk-themechange` on `document`: once per change to the drawn scheme or look, from any source (host theme, new colours included through Desk's handler, its text size through any, the person's choice or text size, the system flipping, a look change), `detail: { scheme, look }`; `drawnTheme()` reads them; with no desk mounted and no theme applied, call `watchThemeChanges()` first. In React use the hooks. The look is
 `data-look="mac" | "gnome" | "windows"` on the root, set by the desk; don't set it yourself — pass `look`.
 
 ## Sounds: `@liberation-data/desk/fx`
@@ -658,7 +794,8 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a gzipped budget: core 16 KiB, react 62 KiB, css 20 KiB, fx 5 KiB.
+- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 13.5 KiB, react 70.5, css 14, fx 4, host 7.5; each is the measured size plus 1 KiB, rounded up to a half.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
-- The package is ESM only, with `"sideEffects": ["**/*.css"]`.
+- The package is ESM, with `"sideEffects": ["**/*.css"]`. CommonJS code (an Electron main process) can `require()` every
+  entry on Node 22.12 or later.

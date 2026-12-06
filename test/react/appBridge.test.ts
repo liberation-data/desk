@@ -70,4 +70,17 @@ describe('the app side of the bridge', () => {
     expect(withAppBridge('<html><head><title>a</title></head><body>b</body></html>')).toContain('<head><script>')
     expect(withAppBridge('<p>bare</p>').startsWith('<script>')).toBe(true)
   })
+
+  it("sends its menus as hosted mode's chrome, and hears which of its items was chosen", () => {
+    const { sent, desk } = runBridge()
+    const menus = [{ id: 'card', label: 'Card', items: [{ type: 'item', id: 'clear', label: 'Clear card' }] }]
+    ;(desk.setMenus as (m: unknown) => void)(menus)
+    expect(sent.at(-1)).toEqual({ desk: 1, kind: 'chrome', chrome: { menus } })
+    const chosen: string[] = []
+    ;(desk.onCommand as (fn: (id: string) => void) => void)(id => chosen.push(id))
+    fromHost({ kind: 'command', target: 'menu', id: 'clear' })
+    // Another target is not a menu item, and is not this app's to hear.
+    fromHost({ kind: 'command', target: 'dock', id: 'other' })
+    expect(chosen).toEqual(['clear'])
+  })
 })

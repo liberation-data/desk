@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import { Dock, DeskProvider, dockItem, dockSeparator, dockStack } from '../../src/react/index.js'
@@ -186,5 +187,106 @@ describe('Dock', () => {
     // Null rather than zero: an icon that always carries a badge is one people stop reading.
     mount([dockStack({ id: 's', label: 'Stack', items: [{ id: 'a', label: 'A', icon }] })])
     expect(screen.getByRole('button', { name: 'Stack' }).querySelector('.desk-dock-badge')).toBeNull()
+  })
+})
+
+// A picture is sized like a drawn glyph: a 64 px PNG from a hosted app must not spill out of the dock, out of a
+// stack's preview cell, or out of the picture carried while dragging.
+describe('a dock icon that is a picture', () => {
+  const css = readFileSync('src/css/dock.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  // The declarations of the rule whose selector list includes every one of `selectors`.
+  const declarations = (...selectors: string[]) => {
+    for (const [, list, body] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const names = list!.split(',').map(name => name.trim())
+      if (selectors.every(selector => names.includes(selector))) return body!
+    }
+    throw new Error(`no rule for ${selectors.join(', ')}`)
+  }
+
+  it('fills the glyph’s share of the tile, as an svg does, without stretching', () => {
+    expect(declarations('.desk-dock-icon > svg', '.desk-dock-icon > img')).toMatch(/width: 100%;[\s\S]*height: 100%;[\s\S]*object-fit: contain;/)
+  })
+
+  it('fits a stack preview’s cell, which may shrink below the picture’s own size', () => {
+    expect(declarations('.desk-dock-preview svg', '.desk-dock-preview img')).toMatch(/width: 100%;[\s\S]*height: 100%;[\s\S]*object-fit: contain;/)
+    expect(declarations('.desk-dock-preview > span')).toMatch(/min-width: 0;[\s\S]*min-height: 0;/)
+  })
+
+  it('is carried at a fixed size while dragging, as an icon view’s is', () => {
+    expect(declarations('.desk-drag-preview > .desk-dock-icon')).toMatch(/width: 40px;[\s\S]*height: 40px;/)
+  })
+
+  // The rules above are child selectors: they hold only while the dock draws the picture straight inside its glyph.
+  it('is drawn where those rules reach: a tile, a stack’s preview cell and its popup, and the drag picture', () => {
+    Element.prototype.setPointerCapture = () => {}
+    document.elementFromPoint = () => null
+    const picture = <img src="data:image/png;base64,AA" alt="" />
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk}>
+        <Dock
+          entries={[dockItem({ id: 'p', label: 'Paint', icon: picture, movable: true }), dockStack({ id: 's', label: 'More', items: [{ id: 'm', label: 'Mixer', icon: picture }] })]}
+          pins={{ accepts: 'app', onPin: () => {}, onMove: () => {} }}
+        />
+      </DeskProvider>,
+    )
+    expect(screen.getByRole('button', { name: 'Paint' }).querySelector('.desk-dock-icon > img')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'More' }).querySelector('.desk-dock-preview > span > img')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('button', { name: 'Mixer' }).querySelector('.desk-dock-icon > img')).toBeTruthy()
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Paint' }), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    act(() => {
+      document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200, bubbles: true }))
+    })
+    expect(document.querySelector('.desk-drag-preview > .desk-dock-icon > img')).toBeTruthy()
+    act(() => {
+      document.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200, bubbles: true }))
+    })
+  })
+})
+
+// Only a stack's 2×2 preview is drawn larger than one glyph: a stack with an icon of its own (as a host's dock
+// always draws one) is the size of the items around it.
+describe('a stack’s glyph', () => {
+  it('is marked as a preview only when the stack has no icon of its own', () => {
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Dock
+          entries={[
+            dockStack({ id: 'grid', label: 'Grid', items: [{ id: 'a', label: 'A', icon: <svg /> }] }),
+            dockStack({ id: 'own', label: 'Own', icon: <svg />, items: [{ id: 'b', label: 'B', icon: <svg /> }] }),
+          ]}
+        />
+      </DeskProvider>,
+    )
+    expect(screen.getByRole('button', { name: 'Grid' }).hasAttribute('data-preview')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Own' }).hasAttribute('data-preview')).toBe(false)
+  })
+})
+
+// The running dot belongs to its tile: a 4px dot 2px off it, under a bottom dock and beside a side one alike.
+describe('the running dot', () => {
+  it('sits 2px off its tile on every side', () => {
+    const css = readFileSync('src/css/dock.css', 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
+    expect(rule('.desk-dock-item[data-running]::after {')).toMatch(/bottom: -6px;/)
+    expect(rule('.desk-dock[data-side="left"] .desk-dock-item[data-running]::after {')).toMatch(/left: -6px;/)
+    expect(rule('.desk-dock[data-side="right"] .desk-dock-item[data-running]::after {')).toMatch(/right: -6px;/)
+  })
+
+  // GNOME's tiles are transparent, so its dot stands by the glyph: 46% of the item (a stack's 2×2 preview 72%),
+  // centred, so 27% (14%) in; 4px off it, and 4px wide.
+  it('sits 4px off the glyph in the GNOME look, where no tile shows', () => {
+    const css = readFileSync('src/css/looks.css', 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)))
+    expect(rule('[data-look="gnome"] .desk-dock {\n  --desk-dock-dot-glyph')).toMatch(/--desk-dock-dot-glyph: calc\(27% - 8px\)/)
+    expect(rule('[data-look="gnome"] .desk-dock .desk-dock-item[data-stack][data-preview] {')).toMatch(/--desk-dock-dot-glyph: calc\(14% - 8px\)/)
+    for (const [side, edge] of [['bottom', 'bottom'], ['left', 'left'], ['right', 'right']])
+      expect(rule(`[data-look="gnome"] .desk-dock[data-side="${side}"] .desk-dock-item[data-running]::after {`))
+        .toMatch(new RegExp(`${edge}: var\\(--desk-dock-dot-glyph\\)`))
+    // the glyph's share of its item, which the 27% and 14% come from
+    const dock = readFileSync('src/css/dock.css', 'utf8')
+    expect(dock.slice(dock.indexOf('.desk-dock-icon {'), dock.indexOf('}', dock.indexOf('.desk-dock-icon {')))).toMatch(/width: 46%;/)
+    expect(dock).toMatch(/\.desk-dock-item\[data-stack\]\[data-preview\] \.desk-dock-icon \{\s*width: 72%;/)
   })
 })

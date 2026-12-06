@@ -20,6 +20,12 @@
   background: var(--desk-surface);
   box-shadow: var(--desk-shadow-floating);
   animation: desk-menu-in .14s var(--desk-ease);
+  overscroll-behavior: contain;
+}
+
+/* Focused only so its keys scroll it (see Popover); the open dialog is its own sign of where focus is. */
+.desk-popover:focus {
+  outline: none;
 }
 
 /* A sheet belongs to its window: the scrim covers that window and nothing else. */
@@ -132,6 +138,101 @@
   justify-content: center;
 }
 
+/* An action sheet: a popover of choices beside its control, or a panel across the window's foot (data-mode). */
+.desk-action-sheet {
+  position: fixed;
+  z-index: 1350;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--desk-space-2);
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 24px));
+  overflow: auto;
+  padding: var(--desk-space-2);
+  border: 1px solid var(--desk-rule);
+  border-radius: 12px;
+  background: var(--desk-surface);
+  box-shadow: var(--desk-shadow-floating);
+  color: var(--desk-ink);
+  /* In the body, outside the app's root: its type comes with it. */
+  font-family: var(--desk-font);
+  animation: desk-menu-in .14s var(--desk-ease);
+  overscroll-behavior: contain;
+}
+
+.desk-action-sheet[data-mode="bottom"] {
+  /* As wide as its window's foot, however narrow: the script sets the width. */
+  min-width: 0;
+  max-width: none;
+  animation-name: desk-action-sheet-up;
+}
+
+@keyframes desk-action-sheet-up {
+  from { transform: translateY(12px); opacity: 0; }
+}
+
+.desk-action-sheet-head {
+  padding: var(--desk-space-1) var(--desk-space-3) 0;
+  text-align: center;
+}
+
+.desk-action-sheet-title {
+  margin: 0;
+  font-size: var(--desk-text-body);
+  font-weight: 600;
+}
+
+.desk-action-sheet-message {
+  margin: 2px 0 0;
+  color: var(--desk-muted);
+  font-size: var(--desk-text-small);
+  line-height: 1.4;
+}
+
+.desk-action-sheet-actions,
+.desk-action-sheet-cancel {
+  display: grid;
+  gap: 1px;
+}
+
+.desk-action-sheet-cancel {
+  padding-top: var(--desk-space-2);
+  border-top: 1px solid var(--desk-rule);
+}
+
+.desk-action-sheet-item {
+  min-height: calc(30px * var(--desk-text-scale));
+  padding: 4px var(--desk-space-3);
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--desk-accent);
+  font: inherit;
+  font-size: var(--desk-text-body);
+  text-align: center;
+  cursor: default;
+}
+
+.desk-action-sheet-cancel .desk-action-sheet-item {
+  color: var(--desk-ink);
+  font-weight: 600;
+}
+
+.desk-action-sheet-item[data-destructive] {
+  color: var(--desk-bad);
+}
+
+.desk-action-sheet-item:hover:not(:disabled),
+.desk-action-sheet-item:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
+}
+
+.desk-action-sheet-item:disabled {
+  color: var(--desk-muted);
+  opacity: .55;
+}
+
 .desk-toasts {
   position: fixed;
   z-index: 1500;
@@ -181,6 +282,7 @@
   .desk-inputbar,
   .desk-inputbar-scrim,
   .desk-popover,
+  .desk-action-sheet,
   .desk-sheet,
   .desk-alert,
   .desk-toast,
@@ -196,8 +298,8 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--desk-text-scale));
+  height: calc(18px * var(--desk-text-scale));
   padding: 0;
   /* The title bar's own green, the one the zoom control wears: a muted grey (i) sat in a muted
      trailing edge and went unseen, which defeats the point of having one place to ask. */

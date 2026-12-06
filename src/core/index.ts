@@ -27,14 +27,50 @@ export {
 } from './commands.js'
 export type { ChainOptions, CommandHandler, CommandId, CommandOptions } from './commands.js'
 export { createService, holdAll } from './services.js'
+export { watchSwipes } from './swipe.js'
+export type { SwipeOptions } from './swipe.js'
 export type { Holdable, Service, ServiceOptions, ServiceRun } from './services.js'
 export { attended, attentionOn, becomesNews, watchAttention } from './attention.js'
 export type { Attention } from './attention.js'
 export { createBus, InputCommands, topicMatches } from './events.js'
 export type { Bus, DeskEvent, EventHandler, InputDescription, SubscribeOptions } from './events.js'
-export { bindShortcuts, formatShortcut, isApplePlatform, isInstalledApp, matchesShortcut, parseShortcut } from './shortcuts.js'
+export { bindShortcuts, formatShortcut, isApplePlatform, isInstalledApp, isWindowsPlatform, matchesShortcut, parseShortcut } from './shortcuts.js'
 export type { Keymap, Shortcut, ShortcutOptions } from './shortcuts.js'
 export { deviceLook, lookFor, resolveLook } from './look.js'
+export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, colorSchemeScript, LOOK_KEY } from './scheme.js'
+export { setTextScale, showTextScale, steppedTextScale, TEXT_SCALE_KEY, TEXT_SCALE_TOKEN, TEXT_SCALES, textScale, textScaleOf, textSizeKey, watchTextSizeKeys } from './textSize.js'
+export { getPreference, localPreferences, setPreference, setPreferenceStore, subscribePreferences } from './preferences.js'
+export type { PreferenceStore } from './preferences.js'
+export type { ColorScheme } from './scheme.js'
+export { applyTheme, applyThemeBasics, appliedTheme } from './theme.js'
+export { drawnTheme, THEME_CHANGE, watchThemeChanges } from './themeChange.js'
+export type { ThemeChange } from './themeChange.js'
+export type { AppTheme, DeskTheme, ThemeFont } from './theme.js'
+export { ASSET_PREFIX, ASSET_WAIT_MS, assetName, connectHost, DESK_PROTOCOL, findDeskHost, hostAsset, isAppGesture, isAppToHost, isAssetName, isDeskHostBridge, isHostAsset, isHostToApp, serveAssets, THEME_TOPIC } from './hosted.js'
+export type {
+  AppGesture,
+  AppPinch,
+  AppSwipe,
+  AppToHost,
+  Broadcast,
+  BroadcastSender,
+  CommandTarget,
+  DeskChrome,
+  DeskHostBridge,
+  HostAbout,
+  HostAboutFact,
+  HostAboutSection,
+  HostAsset,
+  HostClient,
+  HostDockEntry,
+  HostDockItem,
+  HostDockStack,
+  HostMenu,
+  HostMenuItem,
+  HostSettingsSection,
+  HostToApp,
+  Publisher,
+} from './hosted.js'
 export type { Look, LookChoice } from './look.js'
 export { parse, serialize, syncWithLocation } from './location.js'
 export { isTitleCase, titleCase } from './titles.js'

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { addCommandHandler, addDeskCommands, DeskCommands, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
@@ -6,11 +6,21 @@ import type { Desk } from '../core/desk.js'
 import type { Look } from '../core/look.js'
 import type { DeskWindow, Frame, WindowId, WindowLimits } from '../core/types.js'
 import { MIN } from '../core/placement.js'
-import { arrangement } from './arrange.js'
+import { Widgets, widgetsKeptClear } from './widgets.js'
+import type { Widget, WidgetCorner } from './widgets.js'
+import { arrangement, areaAround } from './arrange.js'
 import { InfoTip } from './infoTip.js'
 import { useDesk, useDeskState, useLook, WindowContext } from './context.js'
+import type { WindowBack } from './context.js'
+import { TOUCH, useMediaQuery } from './mediaQuery.js'
+import type { DeskApp } from './app.js'
+import { ABOUT_WINDOW, appWindowLimits, appWindowTitle, desksWindow, SETTINGS_WINDOW, useDeskApp } from './app.js'
+import { AboutContent, SettingsContent } from './appPanels.js'
 import { WindowBoundary } from './windowBoundary.js'
+import { watchSwipes } from '../core/swipe.js'
+import { useHost } from './hosted.js'
 import { TitleProgress } from './windowProgress.js'
+import { TitleActions, useTitleFold } from './titleActions.js'
 import type { WindowProgress } from './windowProgress.js'
 import type { WindowFailed, WindowLoading } from './windowBoundary.js'
 
@@ -34,8 +44,8 @@ export interface DesktopProps {
    */
   readonly limits?: (id: WindowId) => WindowLimits | null
   /**
-   * What this window is, behind an (i) at the end of its title bar — the same place in every window,
-   * so a person who wonders what they are looking at always knows where to ask. Explanation only: a
+   * What this window is, behind an (i) on the far edge of its title bar, opposite the controls — the
+   * same place in every window, so a person who wonders what they are looking at always knows where to ask. Explanation only: a
    * warning, or anything that changes what someone is about to do, belongs in the window itself.
    */
   readonly info?: (id: WindowId) => ReactNode
@@ -52,27 +62,18 @@ export interface DesktopProps {
    * window at a time; anything with a pointer gets the layered `desktop`.
    */
   readonly layout?: DeskLayout | 'auto'
+  /**
+   * Glances stacked in a corner of the desk, clear of the dock: behind the windows, unless the person keeps
+   * one in front from the Window menu (`widgetMenuItems`). Not shown in the fullscreen layout, or on a desk
+   * too small to spare the room.
+   */
+  readonly widgets?: readonly Widget[]
+  /** The corner they stand in: `top-right` unless said. Keep it clear in the app's default layout. */
+  readonly widgetCorner?: WidgetCorner
   readonly className?: string
 }
 
-/** Touch-first: a coarse pointer that cannot hover. A tablet with a trackpad reports otherwise. */
-const TOUCH = '(pointer: coarse) and (hover: none)'
-
-function useMediaQuery(query: string): boolean {
-  const subscribe = useCallback(
-    (onChange: () => void) => {
-      const list = globalThis.matchMedia?.(query)
-      list?.addEventListener('change', onChange)
-      return () => list?.removeEventListener('change', onChange)
-    },
-    [query],
-  )
-  return useSyncExternalStore(
-    subscribe,
-    () => globalThis.matchMedia?.(query).matches ?? false,
-    () => false,
-  )
-}
+const NO_WIDGETS: readonly Widget[] = []
 
 const { width: MIN_WIDTH, height: MIN_HEIGHT } = MIN
 /** How close to the edge a dragged window has to get before it takes that half. */
@@ -89,18 +90,37 @@ function arrangementArea(stage: HTMLElement) {
   return { x: left, y: top, width: stage.clientWidth - left - right, height: stage.clientHeight - top - bottom, gap }
 }
 
+const systemLimits = (app: DeskApp | null, id: WindowId): WindowLimits | null => {
+  const which = desksWindow(app, id)
+  return which ? appWindowLimits(app, which) : null
+}
+
 const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
   const area = arrangementArea(stage)
   const width = (area.width - area.gap) / 2
   return { x: side === 'start' ? area.x : area.x + width + area.gap, y: area.y, width, height: area.height }
 }
 
-export function Desktop({ renderWindow, title, note, info, actions, limits, empty, loading, failed, layout = 'auto', className }: DesktopProps) {
+export function Desktop({ renderWindow, title, note, info, actions, limits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className }: DesktopProps) {
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
+  // About and Settings, when the app has declared itself: Desk draws them, unless the app's Settings is its own.
+  const app = useDeskApp()
+  const ownsAbout = app !== null
+  const ownsSettings = desksWindow(app, SETTINGS_WINDOW) !== null
+  const render = useCallback(
+    (id: WindowId): ReactNode =>
+      ownsAbout && id === ABOUT_WINDOW ? <AboutContent /> : ownsSettings && id === SETTINGS_WINDOW ? <SettingsContent /> : renderWindow(id),
+    [renderWindow, ownsAbout, ownsSettings],
+  )
+
+  // Hosted: a two-finger swipe on the background moves between the host's apps, and a pinch opens its
+  // overview, so both go to the host.
+  const host = useHost()
+  useEffect(() => (host && stage.current ? watchSwipes(stage.current, gesture => host.gesture(gesture)) : undefined), [host])
 
   // Before the stage: a window already open is placed as soon as the desk has both.
   useLayoutEffect(() => desk.setLimits(limits), [desk, limits])
@@ -197,6 +217,8 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
       data-layout={mode}
       {...{ [STAGE_ATTRIBUTE]: '' }}
     >
+      {/* Still there with none to draw, so one taken away while it had the keyboard can hand it on. */}
+      <Widgets widgets={mode === 'desktop' ? widgets : NO_WIDGETS} corner={widgetCorner} />
       {onDesk(state).length === 0 && empty}
       {state.windows.map(window => (
         <WindowView
@@ -209,15 +231,15 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
           // touch, and minimizing, are the same thing to everything below this line.
           hidden={(mode === 'fullscreen' && window.id !== focused) || isMinimized(state, window.id)}
           minimized={isMinimized(state, window.id)}
-          title={title(window.id)}
+          title={appWindowTitle(app, window.id) ?? title(window.id)}
           note={note?.(window.id)}
           info={info?.(window.id)}
-          limits={limits ? limits(window.id) : desk.limits(window.id)}
+          limits={(limits ? limits(window.id) : desk.limits(window.id)) ?? systemLimits(app, window.id)}
           actions={actions?.(window.id)}
         >
           {/* Memoised on the id and the render function: moving or focusing a window
               re-renders its chrome, never the app's content inside it. */}
-          <WindowContent id={window.id} render={renderWindow} loading={loading} failed={failed} />
+          <WindowContent id={window.id} render={render} loading={loading} failed={failed} />
         </WindowView>
       ))}
     </div>
@@ -336,7 +358,10 @@ function arrangeNow(desk: Desk, element: HTMLElement) {
   const windows = onDesk(state)
   const stack = state.stack.filter(id => !isMinimized(state, id))
   const [focused, previous] = [stack.at(-1), stack.at(-2)]
-  if (windows.length === 1) {
+  // Widgets kept in front have their corner; the windows are laid out in the rest.
+  const area = arrangementArea(element)
+  const clear = widgetsKeptClear(element, area.gap)
+  if (windows.length === 1 && !clear) {
     if (focused) desk.fill(focused)
     return
   }
@@ -344,7 +369,7 @@ function arrangeNow(desk: Desk, element: HTMLElement) {
     windows.map(w => w.id),
     focused ?? null,
     previous ?? null,
-    arrangementArea(element),
+    clear ? areaAround(area, clear) : area,
     { minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT },
   )
   desk.placeAll(frames)
@@ -381,11 +406,13 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   // re-renders one window rather than notifying every subscriber per pixel.
   const [live, setLive] = useState<Frame | null>(null)
   const element = useRef<HTMLElement>(null)
+  const bar = useRef<HTMLElement>(null)
   const [progress, setProgress] = useState<WindowProgress | null>(null)
   // What the content reports in place of the note and the (i) it was given: nothing, until it does.
   const [reportedNote, setNote] = useState<ReactNode>(undefined)
   const [reportedInfo, setInfo] = useState<ReactNode>(undefined)
-  const context = useMemo(() => ({ id: window.id, element, setProgress, setNote, setInfo }), [window.id])
+  const [back, setBack] = useState<WindowBack | undefined>(undefined)
+  const context = useMemo(() => ({ id: window.id, element, setProgress, setNote, setInfo, setBack }), [window.id])
   const note = reportedNote ?? givenNote
   const info = reportedInfo ?? givenInfo
   const titleId = `desk-title-${window.id}`
@@ -393,6 +420,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const startGesture = (gesture: Gesture) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || layout === 'fullscreen') return
     if (gesture === 'move' && (event.target as HTMLElement).closest('button')) return
+    // A popover from the bar (More, the (i)) is drawn elsewhere, but React passes its events up through the bar.
+    if (!event.currentTarget.contains(event.target as Node)) return
     event.preventDefault()
     const stageBox = event.currentTarget.closest<HTMLElement>(`[${STAGE_ATTRIBUTE}]`)?.getBoundingClientRect()
     const windowBox = event.currentTarget.closest<HTMLElement>(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
@@ -465,13 +494,15 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
    * the desk, being arranged into a cell and being dragged wider all end at the same place, and the
    * window sits in the middle of whatever room it was given rather than pinned to a corner of it.
    */
+  // Filled and capped: it sits in the middle of the room, not in the corner of it.
+  const centred = Boolean(limits && (limits.maxWidth || limits.maxHeight) && !frame)
   const capped: CSSProperties = {
     ...(limits?.maxWidth ? { maxWidth: limits.maxWidth } : {}),
     ...(limits?.maxHeight ? { maxHeight: limits.maxHeight } : {}),
-    ...(limits?.minWidth ? { minWidth: limits.minWidth } : {}),
-    ...(limits?.minHeight ? { minHeight: limits.minHeight } : {}),
-    // Filled and capped: it sits in the middle of the room, not in the corner of it.
-    ...(limits && (limits.maxWidth || limits.maxHeight) && !frame ? { margin: 'auto' } : {}),
+    // Never wider or taller than the room: a phone is narrower than many windows' least.
+    ...(limits?.minWidth ? { minWidth: `min(${limits.minWidth}px, 100%)` } : {}),
+    ...(limits?.minHeight ? { minHeight: `min(${limits.minHeight}px, 100%)` } : {}),
+    ...(centred ? { margin: 'auto' } : {}),
   }
   const style: CSSProperties | undefined =
     layout !== 'desktop'
@@ -492,12 +523,32 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   )
   const heading = (
     <h2 id={titleId} className="desk-title">
-      {title}
+      {back ? back.title : title}
     </h2>
   )
+  // A view one step in: the way back leads the title, as on a phone's navigation bar.
+  const backButton = back && (
+    <button type="button" className="desk-window-back" aria-label={`Back to ${back.label}`} onClick={back.onBack}>
+      <span aria-hidden="true">‹</span> {back.label}
+    </button>
+  )
   const windowNote = note != null && note !== false && <p className="desk-window-note">{note}</p>
+  // A narrow bar folds the actions behind More, then is crowded: the count's words and the note go (titleActions.tsx).
+  const hasActions = actions != null && actions !== false
+  // What the bar holds besides the actions, title and note (read from the bar), and the look that lays it out:
+  // when any of it changes, what was measured no longer holds. A count that ends, an (i) or a way back that goes,
+  // or a look with less around the title, each leaves room a folded bar would otherwise never take back.
+  const content = [look, back?.label, progress && 'count', info != null && info !== false && 'info']
+  const folded = useTitleFold(bar, Number(hasActions) + 1, content.map(part => part || '').join('\n'))
+  const actionsFolded = hasActions && folded >= 1
+  const crowded = folded > Number(hasActions)
+  const windowActions = hasActions && <TitleActions actions={actions} folded={actionsFolded} />
 
-  // At the end of a Mac bar, beside the note; at the start of the others, whose end is the controls'.
+  /*
+   * The (i) is on the bar's far edge, opposite the controls: last on a Mac bar, whose start is the
+   * controls', and first on the others, whose end is. It is put there in the document, not moved there
+   * by CSS, so Tab reaches it where it is seen, and it is in the same corner of every window of a look.
+   */
   const windowInfo = info != null && info !== false && (
     <InfoTip
       className="desk-window-info"
@@ -516,6 +567,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         {...{ [WINDOW_ATTRIBUTE]: window.id }}
         className="desk-window"
         data-mode={layout === 'fullscreen' ? 'fullscreen' : live ? 'floating' : window.mode}
+        data-centred={centred || undefined}
+        data-fit={(centred && limits?.fitContent) || undefined}
         data-hidden={hidden || undefined}
         data-minimized={minimized || undefined}
         inert={hidden || undefined}
@@ -528,34 +581,48 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         }}
       >
           <header
+          ref={bar}
           className="desk-titlebar"
           onPointerDown={startGesture('move')}
           onDoubleClick={event => {
-            if (!(event.target as HTMLElement).closest('button')) zoom()
+            if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest('button')) zoom()
           }}
           data-draggable={layout === 'desktop' || undefined}
           data-progress={progress ? true : undefined}
+          data-crowded={crowded || undefined}
         >
-          {look === 'mac' ? controls : windowInfo}
           {look === 'gnome' ? (
-            // Title and note stacked in the middle of the bar, as a GNOME header bar carries them.
+            /*
+             * A GNOME header bar: the (i) and the way back at the start, title over note in the middle, and the
+             * count, the actions and the controls at the end. The middle is centred on the bar while the ends
+             * leave it room, and cut, never overlapped, when they don't.
+             */
             <>
+              <div className="desk-titlebar-start">
+                {windowInfo}
+                {backButton}
+              </div>
               <div className="desk-titlebar-heading">
                 {heading}
                 {windowNote}
               </div>
-              {progress && <TitleProgress progress={progress} />}
+              <div className="desk-titlebar-end">
+                {progress && <TitleProgress progress={progress} />}
+                {windowActions}
+                {controls}
+              </div>
             </>
           ) : (
             <>
+              {look === 'mac' ? controls : windowInfo}
+              {backButton}
               {heading}
               {progress && <TitleProgress progress={progress} />}
               {windowNote}
+              {windowActions}
+              {look === 'mac' ? windowInfo : controls}
             </>
           )}
-          {look === 'mac' && windowInfo}
-          {actions && <div className="desk-window-actions">{actions}</div>}
-          {look !== 'mac' && controls}
         </header>
         <div className="desk-body">{children}</div>
         {layout === 'desktop' && (

@@ -11,7 +11,8 @@ import type {
   WindowId,
   WindowLimits,
 } from './types.js'
-import { fitFrame, stepFrom } from './layouts.js'
+import { fitFrame, stepFrom, validLayout } from './layouts.js'
+import type { LayoutStore, SavedLayout } from './layouts.js'
 import { held, openFrame, preferredSize, prefers, whole } from './placement.js'
 
 export interface Desk {
@@ -150,6 +151,15 @@ export function nextCascadeFrame(windows: readonly DeskWindow[], stage: Size, op
   return cascadeFrame(taken.size % options.wrap, stage, options)
 }
 
+/** A frame of this size in the middle of the stage, made smaller where the stage is, keeping a margin. */
+export function centredFrame(size: Size, stage: Size, margin: number): Frame {
+  // A stage not measured yet has no size to fit to: the size as asked, at the margin.
+  if (stage.width <= 0 || stage.height <= 0) return { x: margin, y: margin, ...size }
+  const width = Math.max(0, Math.min(size.width, stage.width - margin * 2))
+  const height = Math.max(0, Math.min(size.height, stage.height - margin * 2))
+  return { x: Math.round((stage.width - width) / 2), y: Math.round((stage.height - height) / 2), width, height }
+}
+
 /** Is this frame wholly on a desk of this size? */
 const withinStage = (frame: Frame, stage: Size) =>
   frame.x >= 0 && frame.y >= 0 && frame.x + frame.width <= stage.width && frame.y + frame.height <= stage.height
@@ -190,6 +200,27 @@ function withRoute(state: DeskState, id: WindowId, route: string): DeskState {
   if (Object.keys(routes).length) return { ...state, routes }
   const { routes: _none, ...rest } = state
   return rest
+}
+
+/**
+ * A window's kept layout, or none: a store is the app's, and what it gives back (damaged storage, a store of its own) is
+ * checked as storage is. One that throws is no layout too, since a window that can't open is a poor way to find out.
+ */
+function loadLayout(store: LayoutStore | undefined, type: string): SavedLayout | undefined {
+  try {
+    return validLayout(store?.load(type))
+  } catch {
+    return undefined
+  }
+}
+
+/** Keeps a window's layout if the store can: one that throws mustn't stop the window floating or filling. */
+function saveLayout(store: LayoutStore | undefined, type: string, layout: SavedLayout): void {
+  try {
+    store?.save(type, layout)
+  } catch {
+    // Not kept, so it opens next time as if nothing were.
+  }
 }
 
 export function createDesk(options: DeskOptions = {}): Desk {
@@ -261,7 +292,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
 
   /** Where a kind of window was left, on today's desk: a step on from any of its kind already free on it. */
   const leftAt = (s: DeskState, id: WindowId): Frame | null => {
-    const saved = layouts?.load(windowType(id))
+    const saved = loadLayout(layouts, windowType(id))
     const kept = saved?.mode === 'floating' ? fitFrame(saved.frame, stage()) : null
     if (!kept) return null
     const siblings = s.stack.flatMap(other => {
@@ -344,7 +375,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
       // Put here on purpose, so this is where it belongs now.
       beforeShrink.delete(id)
     }
-    layouts?.save(windowType(id), { mode: 'floating', frame: next })
+    saveLayout(layouts, windowType(id), { mode: 'floating', frame: next })
     commit(toFront(replace(state, { id, mode: 'floating', frame: next }), id))
   }
 
@@ -354,7 +385,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
     waiting.delete(id)
     if (window.mode === 'filled') return restoreIfMinimized(id)
     remembered.set(id, window.frame)
-    layouts?.save(windowType(id), { mode: 'filled' })
+    saveLayout(layouts, windowType(id), { mode: 'filled' })
     commit(toFront(replace(state, { id, mode: 'filled' }), id))
   }
 
@@ -375,13 +406,16 @@ export function createDesk(options: DeskOptions = {}): Desk {
         return
       }
       const asked = opts.mode || opts.frame
-      const saved = asked ? undefined : layouts?.load(windowType(id))
-      // What was asked for, then where it was left, then where a window of its size has space.
-      const given = opts.frame ?? (saved ? leftAt(state, id) : opts.mode === 'filled' ? null : spot(state, id))
+      const saved = asked ? undefined : loadLayout(layouts, windowType(id))
+      // What was asked for, then where it was left, then a size asked for, centred, then where a window of its
+      // preferred size has space.
+      const given =
+        opts.frame ??
+        (saved ? leftAt(state, id) : opts.mode === 'filled' ? null : opts.size ? centredFrame(opts.size, stage(), cascade.margin) : spot(state, id))
       const mode = opts.mode ?? (given ? 'floating' : 'filled')
       const window: DeskWindow = mode === 'filled' ? { id, mode } : { id, mode, frame: given ?? nextFrame(state) }
       if (prefers(limitsOf(id))) beforeShrink.delete(id)
-      if (!asked && saved?.mode !== 'filled' && !ready()) waiting.set(id, window)
+      if (!asked && !opts.size && saved?.mode !== 'filled' && !ready()) waiting.set(id, window)
       // Spread, not a fresh pair: a state literal here drops `minimized`, and every window off the desk comes back.
       const opened = { ...state, windows: [...state.windows, window], stack: [...state.stack, id] }
       commit(opts.route ? withRoute(opened, id, opts.route) : opened)

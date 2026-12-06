@@ -32,13 +32,18 @@ async function chord(page, ...keys) {
 async function open(windows, { look = 'mac', side = 'left', theme = 'dark' } = {}) {
   const page = await browser.newPage()
   page.on('pageerror', error => console.log('PAGE ERROR', error.message))
+  // The scheme and the look as Settings' Appearance keeps them; the dock's side is the garage's own.
   await page.evaluateOnNewDocument(
-    (look, side) => localStorage.setItem('garage.appearance', JSON.stringify({ look, side })),
+    (look, side, theme) => {
+      localStorage.setItem('desk.look', look)
+      localStorage.setItem('desk.scheme', theme)
+      localStorage.setItem('garage.dock', side)
+    },
     look,
     side,
+    theme,
   )
   await page.goto(`${url}/#w=${windows.join(',')}&f=${windows[0]}`, { waitUntil: 'networkidle0' })
-  await page.evaluate(theme => (document.documentElement.dataset.theme = theme), theme)
   await settle()
   return page
 }
