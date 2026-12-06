@@ -1,11 +1,11 @@
 # Releases @liberation-data/desk to npm. See RELEASING.md.
 #
-# A release starts only when someone runs this workflow on main (Run workflow, on the Actions tab). It waits for approval
-# in the `release` environment, then releases everything merged since the last release, as one version: the last
-# release bumped by the biggest change merged (scripts/release-plan.sh). The job checks, packs and publishes its commit
-# with provenance, then commits the version to main, tags it, and creates the GitHub release. A merge to main, a pull
-# request that touches the release machinery, and a run on any other branch are dry runs: they plan, check and pack,
-# and say what the next version would be, but open no release.
+# A release starts only when someone runs this workflow on main (Run workflow, on the Actions tab). It waits for
+# approval in the `release` environment, then releases everything merged since the last release, as one version: the
+# last release bumped by the biggest change merged (scripts/release-plan.sh). The job checks, packs and publishes its
+# commit with provenance, then commits the version to main, tags it, and creates the GitHub release. A merge to main, a
+# pull request that touches the release machinery, and a run on any other branch are dry runs: they plan, check and
+# pack, and say what the next version would be, but open no release.
 #
 # It publishes with npm trusted publishing: npm is told, in the package's settings, that this repository's publish.yml
 # may publish it from the `release` environment, and GitHub proves that on each run. That is why the file keeps this
@@ -123,8 +123,9 @@ jobs:
           if-no-files-found: error
 
   # The human checkpoint, and the release. Only a run someone started on main gets here, so the run waiting for approval
-  # is the release that was asked for. One runs at a time and none is cancelled; one approved after an earlier run
-  # released everything finds nothing new and does nothing.
+  # is the release that was asked for. One runs at a time and none that has started is cancelled, but GitHub keeps only
+  # one more waiting behind it: a newer run replaces that one. One approved after an earlier run released everything
+  # finds nothing new and does nothing.
   release:
     needs: [check, build]
     if: needs.check.outputs.publish == 'true'

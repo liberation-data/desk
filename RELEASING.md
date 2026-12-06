@@ -14,8 +14,8 @@ by hand.
 2. **Run Release when you want it out.** On the Actions tab, choose Release, then **Run workflow** on `main`. It runs
    CI and the dry run, then waits for approval in the `release` environment. Approve it. It releases everything
    merged since the last release, as one version: what `main` held when you ran it. Anything merged while it waits
-   goes in the next release. One run releases at a time; one approved after another has released everything finds
-   nothing new and does nothing.
+   goes in the next release. One run releases at a time, and GitHub keeps one more waiting behind it, a newer run
+   replacing that one. One approved after another has released everything finds nothing new and does nothing.
 3. **CI releases.** Approved, the job plans the version, runs `npm run check`, packs and checks the
    package, installs it alone and loads it, and publishes it with provenance. Then it commits the version to `main`
    ("Release vX.Y.Z", changing only `package.json` and `package-lock.json`), tags that commit `vX.Y.Z`, and creates
