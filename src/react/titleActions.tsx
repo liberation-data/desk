@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { THEME_CHANGE } from '../core/themeChange.js'
 import { Button } from './controls.js'
 import { Popover } from './overlays.js'
 import { tabbable } from './layers.js'
@@ -34,15 +35,17 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
   // needed[n]: how wide the bar had to be with n steps folded, measured when the next one folded.
   const needed = useRef<number[]>([])
   // What it was folded for. A step that comes or goes changes what each fold means, and a shorter title or
-  // note needs less than was measured, so either starts it again from nothing folded. The title and note are
-  // read as drawn: either may be markup, not a string, and still change.
+  // note, or smaller text, needs less than was measured, so any of them starts it again from nothing folded.
+  // The title and note are read as drawn: either may be markup, not a string, and still change; and the text
+  // size is the title's own, however it was set (the person's choice, or a host's theme).
   const at = useRef('')
   const shown = Math.min(folded, steps)
 
   const check = useCallback(() => {
     const element = bar.current
     if (!element) return
-    const key = [steps, content, ...['.desk-title', '.desk-window-note'].map(part => element.querySelector(part)?.textContent)].join('\n')
+    const title = element.querySelector('.desk-title')
+    const key = [steps, content, title && getComputedStyle(title).fontSize, ...[title, element.querySelector('.desk-window-note')].map(part => part?.textContent)].join('\n')
     if (at.current !== key) {
       at.current = key
       needed.current = []
@@ -69,18 +72,22 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
   /*
    * A resize is checked at the next frame, not in the observer's report: folding changes the bar, and a
    * change to what is watched, made while the observer is telling of one, is an error in the browser. One
-   * observer for the bar's life, calling whichever check is current.
+   * observer for the bar's life, calling whichever check is current. A new text size or theme is checked
+   * the same way: it changes what the bar needs with no render here, and often no change to its width.
    */
   useLayoutEffect(() => {
     const element = bar.current
     if (!element || typeof ResizeObserver === 'undefined') return
     let frame = 0
-    const watcher = (observer.current = new ResizeObserver(() => {
+    const later = () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => latest.current())
-    }))
+    }
+    const watcher = (observer.current = new ResizeObserver(later))
     watcher.observe(element)
+    document.addEventListener(THEME_CHANGE, later)
     return () => {
+      document.removeEventListener(THEME_CHANGE, later)
       watcher.disconnect()
       // A new observer (StrictMode sets this up twice) watches nothing yet, so the actions are watched again.
       observer.current = watched.current = null

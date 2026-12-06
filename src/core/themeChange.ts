@@ -7,8 +7,8 @@ import type { Look } from './look.js'
  * change ends on the root: a host's theme and the person's choice stamp `data-theme`, a look stamps
  * `data-look`, and with neither the system's scheme shows through the stylesheet's media query. So one
  * watcher of those, not a dispatch from each path, sees them all, and fires only when the scheme or
- * look actually drawn has changed. The one change the root's attributes don't show is a host's theme
- * with new colours under the same scheme and look, so `applyTheme` says so itself (`themeChanged`).
+ * look actually drawn has changed. The changes the root's attributes don't show, new colours or a new
+ * text size under the same scheme and look, are said by what made them (`themeChanged`).
  */
 
 /** The event's name, on `document`. */

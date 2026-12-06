@@ -135,8 +135,8 @@ edited, how many rows were found. It is text, not a control — the title names 
 this one is looking at, and in a narrow window the note is cut before the title is. Return null for a window
 with nothing to say. Controls belong in `actions`, which sits after it. In a bar too narrow for them, the
 actions fold behind a More button (⋯) whose popover lists them; choosing one closes it. They fold only once the
-note has given up its room and the count its track, and come back when the bar is wide enough again
-(HIG.md, Title bars).
+note has given up its room and the count its track, and come back when the bar is wide enough again or the text
+smaller (HIG.md, Title bars).
 
 A window whose content holds a real count — steps done out of steps declared, files imported out of files
 chosen — reports it from inside, and the title bar draws a bar and "3 of 8" in its middle (at the end on GNOME, whose middle is the title):

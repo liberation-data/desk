@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyTheme, connectHost, drawnTheme, THEME_CHANGE } from '../../src/core/index.js'
+import { applyTheme, connectHost, drawnTheme, showTextScale, THEME_CHANGE } from '../../src/core/index.js'
 import type { DeskTheme, ThemeChange } from '../../src/core/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
 import { DeskShell, setColorScheme, setTextScale } from '../../src/react/index.js'
@@ -70,6 +70,40 @@ describe('desk-themechange', () => {
     act(() => publish())
     await settle()
     expect(events).toEqual([{ scheme: 'dark', look: 'windows' }])
+  })
+
+  it("fires once for a host's text size through an app's own handler, with the scheme and look unchanged", async () => {
+    const publish = await hosted(() => {})
+    const sized: DeskTheme = { mode: 'light', look: 'mac', tokens: { '--desk-text-scale': '0.9' } }
+    act(() => publish(sized))
+    await settle()
+    expect(events).toEqual([{ scheme: 'light', look: 'mac' }])
+    act(() => publish(sized))
+    await settle()
+    expect(events).toHaveLength(1)
+  })
+
+  it("fires once for a host's new scheme and text size together, through either handler", async () => {
+    const both: DeskTheme = { ...theme, tokens: { ...theme.tokens, '--desk-text-scale': '1.1' } }
+    for (const onTheme of [undefined, () => {}]) {
+      const publish = await hosted(onTheme)
+      act(() => publish(both))
+      await settle()
+      expect(events).toEqual([{ scheme: 'dark', look: 'windows' }])
+      cleanup()
+      delete document.documentElement.dataset.theme
+      document.documentElement.removeAttribute('style')
+      await settle()
+    }
+  })
+
+  it('fires for a text size shown before anything watched the document, as a desk mounting shows it', async () => {
+    const doc = document.implementation.createHTMLDocument('')
+    const seen: ThemeChange[] = []
+    doc.addEventListener(THEME_CHANGE, event => seen.push((event as CustomEvent<ThemeChange>).detail))
+    act(() => showTextScale(0.9, doc.documentElement))
+    await settle()
+    expect(seen).toEqual([{ scheme: 'light', look: 'mac' }])
   })
 
   it("fires once for a host's new colours under the same scheme and look, and not for the same theme again", async () => {

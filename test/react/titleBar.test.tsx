@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createDesk } from '../../src/core/index.js'
+import { createDesk, THEME_CHANGE } from '../../src/core/index.js'
 import type { Look } from '../../src/core/look.js'
 import { StrictMode, useState } from 'react'
 import { Button, Desktop, DeskProvider, useWindowBack, useWindowNote, useWindowProgress } from '../../src/react/index.js'
@@ -288,6 +288,54 @@ describe('a title bar whose steps change while folded', () => {
     extra = 0
     rerender(<DeskProvider desk={desk} look="mac"><Rides actions /></DeskProvider>)
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+  })
+
+  it('starts again when the text gets smaller, so a bar folded at a larger size unfolds', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    render(<DeskProvider desk={desk}><Rides actions /></DeskProvider>)
+    const size = document.createElement('style')
+    size.textContent = '.desk-title { font-size: 20px }'
+    document.head.append(size)
+    try {
+      // Folded at the larger size, which needed more than the bar has.
+      extra = 60
+      resize(NEED + ACTIONS + 30)
+      expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
+      // Smaller text needs less, but the bar is no wider and nothing renders: only the theme change says so.
+      extra = 0
+      size.textContent = '.desk-title { font-size: 14px }'
+      act(() => void document.dispatchEvent(new CustomEvent(THEME_CHANGE)))
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+    } finally {
+      size.remove()
+    }
+  })
+
+  it('stops listening for theme changes once the window goes', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    const view = render(<DeskProvider desk={desk}><Rides actions /></DeskProvider>)
+    const added = new Set<EventListenerOrEventListenerObject>()
+    const add = document.addEventListener.bind(document)
+    const remove = document.removeEventListener.bind(document)
+    document.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => {
+      if (type === THEME_CHANGE) added.add(listener)
+      add(type, listener, options as AddEventListenerOptions)
+    }) as typeof document.addEventListener
+    document.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => {
+      if (type === THEME_CHANGE) added.delete(listener)
+      remove(type, listener, options as EventListenerOptions)
+    }) as typeof document.removeEventListener
+    try {
+      view.rerender(<DeskProvider desk={desk}><Rides actions key="again" /></DeskProvider>)
+      expect(added.size).toBe(1)
+      view.unmount()
+      expect(added.size).toBe(0)
+    } finally {
+      document.addEventListener = add
+      document.removeEventListener = remove
+    }
   })
 
   it('folds as it renders where there is no ResizeObserver', () => {
