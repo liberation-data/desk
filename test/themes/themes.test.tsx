@@ -342,6 +342,25 @@ describe('the named theme rows', () => {
     expect(icon.firstElementChild!.children.length).toBe(1)
     expect(icon.innerHTML).not.toContain('elsewhere')
   })
+  it('draw a list of the wrong shape as far as it reads, and wear only what passes', async () => {
+    await mount(source({ list: async () => ({ paper: THEMES[0] }) as never }))
+    expect(screen.queryAllByRole('radio', { name: /^Paper/ })).toEqual([])
+    cleanup()
+    const odd = [
+      null,
+      'paper',
+      { id: 7, name: 'Seven' },
+      { id: 'nameless', name: { text: 'Nameless' } },
+      { id: 'tide', name: 'Tide', description: { text: 'Sea' }, swatch: 'rgb(0 0 0)', wallpaper: 7, scheme: 'blue' },
+      { id: 'ember', name: 'Ember', swatch: [7, { colour: 'red' }, '#1a1110'] },
+    ]
+    await mount(source({ list: async () => odd as never, default: 'tide' }))
+    expect(screen.queryAllByRole('radio', { name: /^(Seven|Nameless)/ })).toEqual([])
+    expect(radio('Tide').checked).toBe(true)
+    expect(root.dataset.theme).toBe('light')
+    expect(token('--desk-wallpaper')).toBe('')
+    expect(radio('Ember').parentElement!.querySelector('.desk-choice-icon')!.firstElementChild!.children.length).toBe(1)
+  })
 })
 
 describe('putting a named theme on', () => {
@@ -370,6 +389,14 @@ describe('putting a named theme on', () => {
     root.dataset.theme = 'dark'
     const result = await applyNamedTheme(source({ load: async () => ({ tokens: { '--desk-ground': 'oklch(0.2 0.02 250)' } }) }), { id: 'dusk', name: 'Dusk' })
     expect(result.ok && result.scheme).toBe('dark')
+  })
+
+  it('wears only light or dark, and a picture only of text, from a theme given straight from an unchecked list', async () => {
+    const odd = { id: 'tide', name: 'Tide', scheme: 'blue', wallpaper: { url: '/tide.jpg' } } as unknown as NamedTheme
+    const result = await applyNamedTheme(source(), odd)
+    expect(result.ok && result.scheme).toBe('light')
+    expect(root.dataset.theme).toBe('light')
+    expect(token('--desk-wallpaper')).toBe('')
   })
 
   it('keeps the theme through the preference store, and the head script puts it on before the app loads', async () => {

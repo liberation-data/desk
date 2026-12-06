@@ -115,13 +115,36 @@ export function groundScheme(tokens: Readonly<Record<string, string>>): 'light' 
   return rgb === null ? null : luminance(rgb) < 0.179 ? 'dark' : 'light'
 }
 
+const isScheme = (scheme: unknown): scheme is 'light' | 'dark' => scheme === 'light' || scheme === 'dark'
+
+/**
+ * A source's list as far as it reads: the themes with a text id and name, each without any other field of
+ * the wrong type. The list is the app's, but may come from a server or a file, and the picker draws it.
+ */
+export function listedThemes(list: unknown): NamedTheme[] {
+  if (!Array.isArray(list)) return []
+  const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+  return list.flatMap((theme: Partial<Record<keyof NamedTheme, unknown>> | null) => {
+    if (typeof theme?.id !== 'string' || typeof theme.name !== 'string') return []
+    const { id, name, description, scheme, wallpaper, swatch } = theme
+    const colours = Array.isArray(swatch) ? swatch.filter((c): c is string => typeof c === 'string') : []
+    return [{
+      id,
+      name,
+      ...(text(description) ? { description: description as string } : {}),
+      ...(isScheme(scheme) ? { scheme } : {}),
+      ...(text(wallpaper) ? { wallpaper: wallpaper as string } : {}),
+      ...(colours.length ? { swatch: colours } : {}),
+    }]
+  })
+}
+
 /** The theme kept for the next first paint, if any and if it reads as one. */
 export function cachedTheme(): CachedTheme | null {
   try {
     const kept = JSON.parse(getPreference(THEME_KEY) ?? 'null') as CachedTheme | null
     // The scheme goes on the root as it is, so only light or dark: a copy from elsewhere may hold anything.
-    const scheme = kept?.scheme === 'light' || kept?.scheme === 'dark'
-    if (!kept || !scheme || typeof kept.id !== 'string' || typeof kept.tokens !== 'object' || kept.tokens === null) return null
+    if (!kept || !isScheme(kept.scheme) || typeof kept.id !== 'string' || typeof kept.tokens !== 'object' || kept.tokens === null) return null
     // A wallpaper that isn't text is none, as the head script reads it: the theme is still the theme.
     if (typeof kept.wallpaper === 'string') return kept
     const { wallpaper: _, ...rest } = kept
@@ -161,7 +184,8 @@ export function wearTheme(theme: CachedTheme, root: HTMLElement = document.docum
  * image by reference, or a colour or gradient that passes `isPlainValue`.
  */
 export function wallpaperOf(picture: string | null | undefined): string | undefined {
-  if (!picture) return undefined
+  // Text only: the picture may be a source's list item's, unchecked.
+  if (!picture || typeof picture !== 'string') return undefined
   // Already as `--desk-wallpaper` holds it: the kept picture, carried over to the next theme.
   if (WALLPAPER_URL.test(picture)) return picture
   if (isPlainValue(picture) && !isImageRef(picture)) return picture
@@ -255,7 +279,8 @@ export function applyNamedTheme(
     if (dropped.length && !Object.keys(tokens).length) return { ok: false, id: theme.id, reason: 'none of its colours could be used' }
     if (latest?.ticket !== ticket) return { ok: false, id: theme.id, reason: 'another theme was chosen' }
     // An unreadable ground keeps the scheme now drawn: its tokens were written for one, and the page shows one.
-    const scheme = theme.scheme ?? groundScheme(tokens) ?? drawnTheme(root.ownerDocument).scheme
+    // Light or dark only, as the root wears it: the theme may be a source's list item, unchecked.
+    const scheme = (isScheme(theme.scheme) ? theme.scheme : null) ?? groundScheme(tokens) ?? drawnTheme(root.ownerDocument).scheme
     const picture = wallpaperOf(wallpaper)
     const cached: CachedTheme = { id: theme.id, scheme, tokens, ...(picture ? { wallpaper: picture } : {}) }
     wearTheme(cached, root)

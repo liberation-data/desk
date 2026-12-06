@@ -1477,6 +1477,8 @@ dies with the page, is refused. Without `wallpaper`, the row offers the theme's 
 some theme has one. The rows keep rotation going while Settings is open; call
 `useNamedThemes(themes, picture?.url)` once at the app's root as well so it goes on while Settings is closed.
 Give the same source each render, a module constant or memoised: a new one is a new list, loaded again.
+The list is read as far as it reads: a theme without a text `id` and `name` is left out, and so is any other
+field of the wrong type, so a list from a server or a file can't break the picker.
 
 **Putting a theme on.** A theme only sets custom properties, on the root's own style, so it comes last in
 the cascade, and the last theme's are taken off first. Its tokens are checked as a host checks a broadcast

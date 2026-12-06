@@ -7,7 +7,7 @@ import { Button, ChoiceGroup, RadioGroup, SegmentedControl } from '../react/cont
 import { THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY } from './keys.js'
 import { rotationIndex, untilNextRotation } from './rotation.js'
 import type { ThemeRotation } from './rotation.js'
-import { applyNamedTheme, cachedTheme, forgetNamedTheme, showWallpaper, takeOffNamedTheme, wearCachedTheme } from './theme.js'
+import { applyNamedTheme, cachedTheme, forgetNamedTheme, listedThemes, showWallpaper, takeOffNamedTheme, wearCachedTheme } from './theme.js'
 import type { NamedTheme, ThemeSource } from './theme.js'
 
 /*
@@ -104,7 +104,7 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   useEffect(() => {
     let live = true
     source.list().then(
-      list => live && setThemes(list),
+      list => live && setThemes(listedThemes(list)),
       () => live && setThemes([]),
     )
     return () => void (live = false)
