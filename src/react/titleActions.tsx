@@ -63,6 +63,8 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
   const latest = useRef(check)
   latest.current = check
   const observer = useRef<ResizeObserver | null>(null)
+  // The actions the observer watches besides the bar (see below).
+  const watched = useRef<Element | null>(null)
 
   /*
    * A resize is checked at the next frame, not in the observer's report: folding changes the bar, and a
@@ -80,7 +82,8 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
     watcher.observe(element)
     return () => {
       watcher.disconnect()
-      observer.current = null
+      // A new observer (StrictMode sets this up twice) watches nothing yet, so the actions are watched again.
+      observer.current = watched.current = null
       cancelAnimationFrame(frame)
     }
   }, [bar])
@@ -88,7 +91,6 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
   // After every render: a longer title, a count that appears or new actions can each take the room. An
   // action can also grow by itself ("Refresh" becoming "Refreshing…") with no render here and the bar no
   // wider, so the actions standing in the bar are watched too.
-  const watched = useRef<Element | null>(null)
   useLayoutEffect(() => {
     check()
     const actions = bar.current?.querySelector('.desk-window-actions') ?? null

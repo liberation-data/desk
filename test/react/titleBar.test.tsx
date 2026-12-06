@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import type { Look } from '../../src/core/look.js'
-import { useState } from 'react'
+import { StrictMode, useState } from 'react'
 import { Button, Desktop, DeskProvider, useWindowBack, useWindowNote, useWindowProgress } from '../../src/react/index.js'
 
 /*
@@ -69,8 +69,11 @@ beforeEach(() => {
     }
     disconnect() {
       observers.delete(this.callback)
+      for (const [target, callback] of watching) if (callback === this.callback) watching.delete(target)
     }
-    unobserve() {}
+    unobserve(target: Element) {
+      if (watching.get(target) === this.callback) watching.delete(target)
+    }
   } as unknown as typeof ResizeObserver
 })
 
@@ -200,7 +203,7 @@ describe('a narrow title bar', () => {
     expect(screen.queryByRole('dialog', { name: 'More actions' })).toBeNull()
   })
 
-  it('folds when an action grows on its own, though the bar stays the same width', () => {
+  it.each([false, true])('folds when an action grows on its own, though the bar stays the same width (StrictMode: %s)', strict => {
     let setBusy: (busy: boolean) => void = () => {}
     function Refresh() {
       const [busy, set] = useState(false)
@@ -209,11 +212,13 @@ describe('a narrow title bar', () => {
     }
     const desk = createDesk()
     desk.open('rides')
-    render(
+    const desktop = (
       <DeskProvider desk={desk} look="windows">
         <Desktop layout="desktop" title={() => 'Rides'} actions={() => <Refresh />} renderWindow={() => <p>body</p>} />
-      </DeskProvider>,
+      </DeskProvider>
     )
+    // StrictMode sets the hook up, takes it down and sets it up again: the second observer must watch the actions too.
+    render(strict ? <StrictMode>{desktop}</StrictMode> : desktop)
     resize(NEED + ACTIONS)
     const actions = document.querySelector('.desk-window-actions')!
     // Its longer label needs more than the bar has: only the actions say they changed size.
