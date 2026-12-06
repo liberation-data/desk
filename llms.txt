@@ -58,7 +58,7 @@ interface DeskOptions { cascade?: Partial<CascadeOptions>; stage?: () => Size; i
 // layouts: remembers each window type's last mode/frame (saved by float/fill/zoom, not placeAll or open frames);
 // open() without mode/frame restores it, fitted to the stage (fills if too small); more instances step +x,+y.
 localLayoutStore(key): LayoutStore   // localStorage 'desk.layouts.<key>'
-interface LayoutStore { load(type): SavedLayout | undefined; save(type, layout: SavedLayout): void }
+interface LayoutStore { load(type): SavedLayout | undefined; save(type, layout: SavedLayout): void }   // what load returns is checked: not a layout, or a throw, opens as if none were kept; a save that throws keeps nothing
 fitFrame(frame, stage, min?): Frame | null; stepFrom(frame, open: Frame[], stage, step, margin): Frame
 
 interface Desk {

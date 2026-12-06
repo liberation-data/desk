@@ -8,7 +8,8 @@ import type {
   Size,
   WindowId,
 } from './types.js'
-import { fitFrame, stepFrom } from './layouts.js'
+import { fitFrame, stepFrom, validLayout } from './layouts.js'
+import type { LayoutStore, SavedLayout } from './layouts.js'
 
 export interface Desk {
   getState(): DeskState
@@ -190,6 +191,27 @@ function withRoute(state: DeskState, id: WindowId, route: string): DeskState {
   return rest
 }
 
+/**
+ * A window's kept layout, or none: a store is the app's, and what it gives back (damaged storage, a store of its own) is
+ * checked as storage is. One that throws is no layout too, since a window that can't open is a poor way to find out.
+ */
+function loadLayout(store: LayoutStore | undefined, type: string): SavedLayout | undefined {
+  try {
+    return validLayout(store?.load(type))
+  } catch {
+    return undefined
+  }
+}
+
+/** Keeps a window's layout if the store can: one that throws mustn't stop the window floating or filling. */
+function saveLayout(store: LayoutStore | undefined, type: string, layout: SavedLayout): void {
+  try {
+    store?.save(type, layout)
+  } catch {
+    // Not kept, so it opens next time as if nothing were.
+  }
+}
+
 export function createDesk(options: DeskOptions = {}): Desk {
   const cascade: CascadeOptions = { ...DEFAULT_CASCADE, ...options.cascade }
   let stage = options.stage ?? (() => DEFAULT_STAGE)
@@ -257,7 +279,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
       // Put here on purpose, so this is where it belongs now.
       beforeShrink.delete(id)
     }
-    layouts?.save(windowType(id), { mode: 'floating', frame: next })
+    saveLayout(layouts, windowType(id), { mode: 'floating', frame: next })
     commit(toFront(replace(state, { id, mode: 'floating', frame: next }), id))
   }
 
@@ -266,7 +288,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
     if (!window) return
     if (window.mode === 'filled') return restoreIfMinimized(id)
     remembered.set(id, window.frame)
-    layouts?.save(windowType(id), { mode: 'filled' })
+    saveLayout(layouts, windowType(id), { mode: 'filled' })
     commit(toFront(replace(state, { id, mode: 'filled' }), id))
   }
 
@@ -286,7 +308,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
         commit(opts.route === undefined ? forward : withRoute(forward, id, opts.route))
         return
       }
-      const saved = opts.mode || opts.frame ? undefined : layouts?.load(windowType(id))
+      const saved = opts.mode || opts.frame ? undefined : loadLayout(layouts, windowType(id))
       const kept = saved?.mode === 'floating' ? fitFrame(saved.frame, stage()) : null
       const mode = opts.mode ?? (opts.frame || kept || (opts.size && !saved) ? 'floating' : 'filled')
       const frame = () => {

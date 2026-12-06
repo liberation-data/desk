@@ -55,7 +55,9 @@ filling the desk. It is remembered per kind of window, so `query#2` opens where 
 has shrunk since, the window is moved back on and made smaller, and opens filled if it would be too small to
 use. Another window of a kind already open steps down and to the right of it, wrapping to the top-left at the
 edge. Arrange and a frame passed to `open` are not remembered. `LayoutStore` is two synchronous functions,
-`load(type)` and `save(type, layout)`, for keeping layouts somewhere other than this browser.
+`load(type)` and `save(type, layout)`, for keeping layouts somewhere other than this browser. What `load`
+gives back is checked: anything that is not a layout, or a `load` that throws, opens the window as if nothing
+were kept. A `save` that throws keeps nothing, and the window still moves.
 
 ## Use it
 
