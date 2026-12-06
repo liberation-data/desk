@@ -108,14 +108,6 @@ function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void) {
 const POPOVER_GAP = 6
 const POPOVER_MARGIN = 8
 
-/*
- * A popover floats OVER its window rather than inside it. Drawn in the window's content it made that
- * content taller or wider, so opening an (i) grew a scrollbar or pushed the layout — the window
- * changed size to make room for a note about it. Here it is fixed to the viewport, kept inside the
- * window it belongs to and inside the viewport (a window can reach past the screen's foot), flipped to
- * the other side when its side has no room, and held to the room its side has: what doesn't fit scrolls
- * within it, never off the screen.
- */
 /** The room inside the window `anchor` is in (or the viewport, without one) and inside the viewport, less a margin. */
 function windowBounds(anchor: Element | null) {
   const frame = anchor?.closest(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
@@ -127,6 +119,14 @@ function windowBounds(anchor: Element | null) {
   }
 }
 
+/*
+ * A popover floats OVER its window rather than inside it. Drawn in the window's content it made that
+ * content taller or wider, so opening an (i) grew a scrollbar or pushed the layout — the window
+ * changed size to make room for a note about it. Here it is fixed to the viewport, kept inside the
+ * window it belongs to and inside the viewport (a window can reach past the screen's foot), flipped to
+ * the other side when its side has no room, and held to the room its side has: what doesn't fit scrolls
+ * within it, never off the screen.
+ */
 function placePopover(anchor: HTMLElement, element: HTMLElement, placement: 'below' | 'above', align: 'start' | 'end'): boolean {
   const box = anchor.getBoundingClientRect()
   const bounds = windowBounds(anchor)

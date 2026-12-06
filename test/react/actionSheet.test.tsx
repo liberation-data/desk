@@ -170,6 +170,22 @@ describe('ActionSheet', () => {
     expect(latest).toHaveBeenCalledOnce()
   })
 
+  it('names Cancel as asked, and stays open on a press on its own control', () => {
+    function Labelled() {
+      const [open, setOpen] = useState(true)
+      const button = useRef<HTMLButtonElement>(null)
+      return <><button ref={button} type="button">Unload</button>
+        <ActionSheet open={open} onDismiss={() => setOpen(false)} anchor={button} cancelLabel="Keep it"
+          actions={[{ label: 'Unload', onSelect: () => {} }]} /></>
+    }
+    render(<Labelled />)
+    expect(items()).toEqual(['Unload', 'Keep it'])
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Unload' }))
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Keep it' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('takes Escape before an alert under it', () => {
     const onCancel = vi.fn()
     render(<><Alert open title="Quit?" confirmLabel="Quit" onConfirm={() => {}} onCancel={onCancel} /><Harness /></>)
@@ -209,6 +225,15 @@ describe('ActionSheet', () => {
       expect(sheet().style.left).toBe('8px')
       expect(sheet().style.width).toBe('784px')
       expect(sheet().style.top).toBe(`${592 - 400}px`)
+    })
+
+    it('rises from the foot when it is wider than its window has room for', () => {
+      layout(10, 100, 200)
+      vi.stubGlobal('innerWidth', 250)
+      render(<Harness />)
+      open()
+      expect(sheet().dataset.mode).toBe('bottom')
+      expect(sheet().style.width).toBe('234px')
     })
 
     it('rises from the foot without a control to hang from, and in a narrow window', () => {
