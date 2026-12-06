@@ -182,6 +182,22 @@ describe('MenuBar', () => {
     expect(within(menu()).getByRole('menuitem', { name: 'Arrange' })).toBeTruthy()
   })
 
+  it('lights the row under the pointer and lets it go as the pointer leaves, but keeps a row the keyboard chose', () => {
+    mount()
+    fireEvent.click(title('Garage'))
+    fireEvent.pointerMove(item('About Garage'))
+    expect(menu().getAttribute('aria-activedescendant')).toBe(item('About Garage').id)
+    fireEvent.pointerLeave(item('About Garage'))
+    expect(menu().hasAttribute('aria-activedescendant')).toBe(false)
+    fireEvent.click(title('Garage'))
+
+    act(() => title('Garage').focus())
+    key('ArrowDown')
+    const chosen = menu().getAttribute('aria-activedescendant')!
+    fireEvent.pointerLeave(document.getElementById(chosen)!)
+    expect(menu().getAttribute('aria-activedescendant')).toBe(chosen)
+  })
+
   it('closes when the pointer goes down outside', () => {
     mount()
     fireEvent.click(title('Garage'))

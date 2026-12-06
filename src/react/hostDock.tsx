@@ -72,7 +72,9 @@ export function hostDockModel(entries: readonly DockEntry[], state: DeskState): 
       }
     }
   })
-  return { model, run }
+  // What was taken out can leave a rule with nothing on one side (a system group of only Settings and About).
+  const ruled = model.filter((e, i) => e.type !== 'separator' || (i > 0 && model[i - 1]?.type !== 'separator' && i < model.length - 1))
+  return { model: ruled.at(-1)?.type === 'separator' ? ruled.slice(0, -1) : ruled, run }
 }
 
 /** Opens a dock item's window, or runs its own `onSelect`, as clicking it on a drawn dock does. */

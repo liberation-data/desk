@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
-import { Dock, DeskProvider, dockItem, dockSeparator, dockStack } from '../../src/react/index.js'
+import { Dock, DeskProvider, dockAbout, dockItem, dockSeparator, dockSettings, dockStack } from '../../src/react/index.js'
 import type { DockEntry, DockSide } from '../../src/react/index.js'
 import { hostDockModel, selectDockItem } from '../../src/react/hostDock.js'
 
@@ -464,5 +464,22 @@ describe('hostDockModel', () => {
     })
     selectDockItem(desk, run.get('log')!)
     expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('leaves no rule at an end or doubled where the host’s Settings and About were taken out', () => {
+    const desk = createDesk()
+    const ids = (entries: DockEntry[]) => hostDockModel(entries, desk.getState()).model.map(e => e.id)
+    // The system group as the README writes it, holding only Desk's own items: nothing left after its rule.
+    expect(ids([dockItem({ id: 'rides', label: 'Rides', icon }), dockSeparator('system'), dockSettings(), dockAbout()])).toEqual(['rides'])
+    // A System stack emptied between two groups: one rule left between them, not two.
+    expect(
+      ids([
+        dockItem({ id: 'rides', label: 'Rides', icon }),
+        dockSeparator('a'),
+        dockStack({ id: 'system', label: 'System', items: [dockSettings(), dockAbout()] }),
+        dockSeparator('b'),
+        dockItem({ id: 'log', label: 'Log', icon }),
+      ]),
+    ).toEqual(['rides', 'a', 'log'])
   })
 })
