@@ -377,6 +377,20 @@ describe('what a host keeps for replay', () => {
     say('note.c', sized(40))
     // 10 + 40 + 40: all fit, as they would not had the first 60 still been counted.
     expect(replayed(router, heard, 'main', 'note.*')).toEqual({ count: 3, bytes: 90, topics: ['note.a', 'note.b', 'note.c'] })
+    // One growing makes room by forgetting the least recently published.
+    say('note.b', sized(60))
+    expect(replayed(router, heard, 'main', 'note.*')).toEqual({ count: 2, bytes: 100, topics: ['note.c', 'note.b'] })
+  })
+
+  it('counts what a check passes on that is not JSON data as the largest payload', () => {
+    const check = (topic: string, payload: unknown) => (topic.startsWith('ride.') ? new Map([[topic, payload]]) : payload)
+    const { router, say } = setUp({ keptBytes: 100 }, { check, maxPayload: 40 })
+    say('ride.a', 1)
+    say('ride.b', 1)
+    expect(router.kept('main', 'ride.a')).toBeInstanceOf(Map)
+    say('ride.c', 1)
+    expect(router.kept('main', 'ride.a')).toBeUndefined()
+    expect(router.kept('main', 'ride.c')).toBeInstanceOf(Map)
   })
 
   it('always keeps the theme, without counting it', () => {

@@ -75,4 +75,17 @@ describe('what a subscription keeps for a handler that joins later', () => {
     expect(topics[0]).toBe('theme')
     expect(topics).toHaveLength(1 + Math.floor((4 * 1024 * 1024) / (64 * 1024)))
   })
+
+  it('measures a broadcast once, however many of its subscriptions hear it', () => {
+    const { client, hear } = bridge()
+    for (const topic of ['*', 'x.*', 'x.a']) client.subscribe('pub', topic, () => {})
+    let reads = 0
+    hear('x.a', {
+      get value() {
+        return ++reads
+      },
+    })
+    expect(reads).toBe(1)
+    expect(late(client, 'pub', 'x.a')).toEqual(['x.a'])
+  })
 })

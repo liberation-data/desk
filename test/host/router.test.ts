@@ -504,10 +504,10 @@ describe('the chrome', () => {
 })
 
 describe('subscribe grants', () => {
-  /** A router whose 'pub' may publish anything, and a way to register 'ear' with grants and subscribe it. */
   /** Subscribes faster than SUBSCRIBE_RATE allows, to reach the cap on what an app holds in one go. */
   const ALL_AT_ONCE: RateLimits = { subscribes: { burst: 1024 } }
 
+  /** A router whose 'pub' may publish anything, and a way to register 'ear' with grants and subscribe it. */
   function grants(limits: RateLimits = {}) {
     const heard: { to: string; topic: string; payload: unknown }[] = []
     const router = createBroadcastRouter({

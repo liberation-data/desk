@@ -464,15 +464,14 @@ export function serveAssets(assets: { read(name: string): HostAsset | null | Pro
 const HEARD_TOPICS = 256
 const HEARD_BYTES = 4 * 1024 * 1024
 
-/** Keeps `broadcast` as the last heard on its topic, most recent last, forgetting the least recently heard to stay within the bounds above. */
-function remember(sub: { last: Map<string, { broadcast: Broadcast; size: number }>; bytes: number }, broadcast: Broadcast) {
+/** Keeps `broadcast`, of `size` as JSON (the theme 0), as the last heard on its topic, most recent last, forgetting the least recently heard to stay within the bounds above. */
+function remember(sub: { last: Map<string, { broadcast: Broadcast; size: number }>; bytes: number }, broadcast: Broadcast, size: number) {
   const { topic } = broadcast
   const forget = (old: string) => {
     sub.bytes -= sub.last.get(old)?.size ?? 0
     sub.last.delete(old)
   }
   forget(topic)
-  const size = topic === THEME_TOPIC ? 0 : jsonSize(broadcast.payload, HEARD_BYTES)
   if (size > HEARD_BYTES) return
   for (const old of [...sub.last.keys()]) {
     if (topic === THEME_TOPIC || (sub.last.size - Number(sub.last.has(THEME_TOPIC)) < HEARD_TOPICS && sub.bytes + size <= HEARD_BYTES)) break
@@ -520,11 +519,13 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       return
     }
     const { from, topic, payload } = message
+    // Measured once, however many subscriptions hear it.
+    let size: number | undefined
     for (const sub of [...subscriptions.values()]) {
       const fromThem = sub.publisher === 'primary' ? from.role === 'primary' : sub.publisher === from.id
       if (!fromThem || !topicMatches(sub.topic, topic)) continue
       const broadcast: Broadcast = { from, topic, payload }
-      remember(sub, broadcast)
+      remember(sub, broadcast, (size ??= topic === THEME_TOPIC ? 0 : jsonSize(payload, HEARD_BYTES)))
       tellEach(sub.handlers, handler => (handler as (b: Broadcast) => void)(broadcast))
     }
   })
