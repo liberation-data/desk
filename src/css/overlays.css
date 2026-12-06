@@ -48,11 +48,11 @@
 
 /*
  * A sheet with no window to hang from belongs to the desk: centred on the page and over the dock and the menu bar,
- * which it makes inert. Beneath an alert, which may still be asked from it.
+ * which it makes inert. At the sheet's own layer, beneath an alert, and beneath a popover, action sheet or context
+ * menu opened from it, which are drawn in the body after it.
  */
 .desk-sheet-scrim[data-level="desk"] {
   position: fixed;
-  z-index: 1350;
   place-items: center;
 }
 

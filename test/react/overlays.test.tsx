@@ -405,6 +405,25 @@ describe('Sheet at the desk level, before any window', () => {
     expect(document.querySelector('[inert]')).toBeNull()
   })
 
+  it('lets an alert asked from it be answered: the alert is not made inert', () => {
+    function Ask() {
+      const [asking, setAsking] = useState(false)
+      return (
+        <>
+          <Sheet open onDismiss={() => {}} title="New ride" actions={<Button onClick={() => setAsking(true)}>Create</Button>} />
+          <Alert open={asking} title="Replace the ride?" confirmLabel="Replace" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />
+        </>
+      )
+    }
+    render(<DeskProvider desk={createDesk()}><Ask /></DeskProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    const alert = screen.getByRole('alertdialog', { name: 'Replace the ride?' })
+    expect(alert.closest('[inert]')).toBeNull()
+    expect(document.activeElement).toBe(within(alert).getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('dialog', { name: 'New ride' }).closest('[inert]')).toBeNull()
+  })
+
   it('leaves alone what was inert before it', () => {
     const elsewhere = document.createElement('div')
     elsewhere.setAttribute('inert', '')
