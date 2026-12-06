@@ -253,9 +253,10 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       // Its keys stay its own: a shortcut must not reach the menu bar or the desk behind it.
       onKeyDown={level === 'desk' ? event => event.stopPropagation() : undefined}
     >
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className="desk-sheet">
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
+        aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet">
         <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
-        {description && <p className="desk-sheet-description">{description}</p>}
+        {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
         {/* Only this scrolls, so a sheet taller than its window keeps its title and its buttons in sight. */}
         <div className="desk-sheet-body">{children}</div>
         {actions && <div className="desk-sheet-actions">{actions}</div>}
@@ -452,6 +453,7 @@ export interface Toast {
   readonly duration?: number
 }
 
+/** What `show` takes: an id is optional, and a toast shown with one already up replaces it in place. */
 export type ToastInput = Omit<Toast, 'id'> & { readonly id?: string }
 
 interface ToastApi {
@@ -494,22 +496,24 @@ function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly Toast[]; 
   return createPortal(
     <div className="desk-toasts">
       {toasts.map(toast => (
-        <ToastView key={toast.id} toast={toast} onDismiss={() => onDismiss(toast.id)} />
+        <ToastView key={toast.id} toast={toast} onDismiss={onDismiss} />
       ))}
     </div>,
     document.body,
   )
 }
 
-function ToastView({ toast, onDismiss }: { readonly toast: Toast; readonly onDismiss: () => void }) {
+function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; readonly onDismiss: (id: string) => void }) {
   const [paused, setPaused] = useState(false)
   const duration = toast.duration ?? 6000
+  const onDismiss = () => dismissById(toast.id)
 
+  // Its clock starts again only when it is paused or replaced, not when another toast comes or goes.
   useEffect(() => {
     if (!duration || paused) return
-    const timer = setTimeout(onDismiss, duration)
+    const timer = setTimeout(() => dismissById(toast.id), duration)
     return () => clearTimeout(timer)
-  }, [duration, paused, onDismiss])
+  }, [toast, duration, paused, dismissById])
 
   return (
     <div

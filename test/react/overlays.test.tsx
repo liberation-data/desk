@@ -103,6 +103,24 @@ describe('Popover placement', () => {
     expect(dialog.dataset.side).toBe('above')
   })
 
+  it('opens above its control and lines up with its far edge when asked, where there is room', () => {
+    render(
+      <div data-desk-window="docs">
+        <Popover open onOpenChange={() => {}} label="About dates" placement="above" align="end" trigger={props => <Button {...props}>i</Button>}>
+          <p>Dates are the document's own.</p>
+        </Popover>
+      </div>,
+    )
+    const dialog = screen.getByRole('dialog', { name: 'About dates' })
+    vi.spyOn(document.querySelector('[data-desk-window]') as HTMLElement, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 1024, 768))
+    vi.spyOn(screen.getByRole('button', { name: 'i' }), 'getBoundingClientRect').mockReturnValue(rect(400, 300, 18, 18))
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 240, 120))
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(dialog.style.left).toBe(`${418 - 240}px`)
+    expect(dialog.style.top).toBe(`${300 - 6 - 120}px`)
+    expect(dialog.dataset.side).toBe('above')
+  })
+
   function Long({ lines = 40 }: { readonly lines?: number }) {
     return (
       <div data-desk-window="readout">
@@ -272,7 +290,7 @@ describe('Sheet', () => {
 
   it('is a modal dialog inside its own window, not over the whole app', () => {
     render(<Harness />)
-    const sheet = screen.getByRole('dialog', { name: 'Export rides' })
+    const sheet = screen.getByRole('dialog', { name: 'Export rides', description: 'Choose what the file holds.' })
     expect(sheet.getAttribute('aria-modal')).toBe('true')
     expect(sheet.closest('[data-desk-window="rides"]')).toBeTruthy()
   })
@@ -670,6 +688,71 @@ describe('Toast', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('Toasts shown through the API', () => {
+  let api: ReturnType<typeof useToast> | null = null
+  function Grab() {
+    api = useToast()
+    return null
+  }
+  const show = (toast: Parameters<ReturnType<typeof useToast>['show']>[0]) => {
+    let id = ''
+    act(() => { id = (api as ReturnType<typeof useToast>).show(toast) })
+    return id
+  }
+
+  it('keeps each toast to its own time, however many come after it', () => {
+    vi.useFakeTimers()
+    try {
+      render(<ToastProvider><Grab /></ToastProvider>)
+      show({ message: 'Ride saved' })
+      act(() => vi.advanceTimersByTime(4000))
+      show({ message: 'Route saved' })
+      act(() => vi.advanceTimersByTime(2000))
+      expect(screen.queryByText('Ride saved')).toBeNull()
+      expect(screen.getByText('Route saved')).toBeTruthy()
+      act(() => vi.advanceTimersByTime(4000))
+      expect(screen.queryByText('Route saved')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says a failure as an alert, keeps one with no duration, replaces one by its id, and dismisses by id', () => {
+    vi.useFakeTimers()
+    try {
+      render(<ToastProvider><Grab /></ToastProvider>)
+      show({ message: 'Upload failed', tone: 'bad' })
+      expect(screen.getByRole('alert').textContent).toContain('Upload failed')
+      const id = show({ id: 'sync', message: 'Syncing…', duration: 0 })
+      expect(id).toBe('sync')
+      show({ id: 'sync', message: 'Synced', duration: 0 })
+      expect(screen.queryByText('Syncing…')).toBeNull()
+      act(() => vi.advanceTimersByTime(60000))
+      expect(screen.getByText('Synced')).toBeTruthy()
+      act(() => (api as ReturnType<typeof useToast>).dismiss('sync'))
+      expect(screen.queryByText('Synced')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits while focus is on it', () => {
+    vi.useFakeTimers()
+    try {
+      render(<ToastProvider><Grab /></ToastProvider>)
+      show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: () => {} } })
+      act(() => screen.getByRole('button', { name: 'Undo' }).focus())
+      act(() => vi.advanceTimersByTime(20000))
+      expect(screen.getByRole('status')).toBeTruthy()
+      act(() => screen.getByRole('button', { name: 'Undo' }).blur())
+      act(() => vi.advanceTimersByTime(6000))
+      expect(screen.queryByRole('status')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

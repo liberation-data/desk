@@ -69,6 +69,21 @@ describe('TourBar', () => {
     expect(pointed()?.textContent).toBe('Chain: 95% worn')
   })
 
+  it('points at what a CSS selector finds, and a bare word only by its data-tour name', async () => {
+    const tour: Tour = { id: 'pick', name: 'Pick', steps: [{ point: '#ride-total', caption: 'The total.' }, { point: 'ride-total', caption: 'Not by id.' }] }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <p id="ride-total">412 km</p>
+        <TourBar tour={tour} />
+      </DeskProvider>,
+    )
+    await settle()
+    expect(pointed()?.textContent).toBe('412 km')
+    next()
+    await settle()
+    expect(pointed()).toBeNull()
+  })
+
   it('counts the steps and says where it is', async () => {
     mount()
     await settle()

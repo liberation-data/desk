@@ -14,6 +14,7 @@ import { useBus } from './events.js'
  * The bar holds no content of its own: the steps are the app's.
  */
 
+/** One step of a tour: the window it opens, what it points at and says, and whether it waits for the person. */
 export interface TourStep {
   /** Opened and made key before the step is shown. */
   readonly window?: WindowId
@@ -29,6 +30,7 @@ export interface TourStep {
   readonly until?: string | { readonly topic: string; readonly when: (event: DeskEvent) => boolean }
 }
 
+/** A tour the TourBar runs, step by step, over the real app. */
 export interface Tour {
   readonly id: string
   readonly name: string

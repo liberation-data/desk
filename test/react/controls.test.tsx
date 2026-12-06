@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Button, ChoiceGroup, SegmentedControl, TextField, Toggle } from '../../src/react/index.js'
+import { Button, ChoiceGroup, RadioGroup, SegmentedControl, TextField, Toggle } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -234,10 +234,41 @@ describe('ChoiceGroup', () => {
     expect(screen.getByRole('radio', { name: /On this machine/ })).toHaveProperty('checked', true)
   })
 
+  it('links each card to its description whatever its value holds', () => {
+    render(<ChoiceGroup label="Map source" value={null} onChange={() => {}} options={[{ value: 'on this machine', label: 'Offline', description: 'Works with no signal.' }]} />)
+    expect(screen.getByRole('radio', { name: /Offline/, description: 'Works with no signal.' })).toBeTruthy()
+  })
+
   it('does not choose a disabled card', () => {
     const onChange = vi.fn()
     render(<Maps onChange={onChange} />)
     fireEvent.click(screen.getByText('Not now'))
     expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('RadioGroup', () => {
+  // Values are any string: one with a space in it must not break the link to its description.
+  const OPTIONS = [
+    { value: 'road', label: 'Road', description: 'Tarmac only.' },
+    { value: 'gravel and dirt', label: 'Gravel', description: 'Anything with a surface.' },
+    { value: 'mtb', label: 'Mountain', disabled: true },
+  ]
+
+  it('is a named group of radios, each described by its note, that chooses on click, with a disabled one out of reach', () => {
+    const onChange = vi.fn()
+    render(<RadioGroup label="Surface" labelHidden options={OPTIONS} value="road" onChange={onChange} />)
+    const group = screen.getByRole('group', { name: 'Surface' })
+    expect(group.querySelector('legend')?.dataset.hidden).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Road', description: 'Tarmac only.' })).toHaveProperty('checked', true)
+    const gravel = screen.getByRole('radio', { name: 'Gravel', description: 'Anything with a surface.' })
+    fireEvent.click(gravel)
+    expect(onChange).toHaveBeenCalledWith('gravel and dirt')
+    expect(screen.getByRole('radio', { name: 'Mountain' })).toHaveProperty('disabled', true)
+  })
+
+  it('disables every choice when the group is disabled', () => {
+    render(<RadioGroup label="Surface" options={OPTIONS} value="road" onChange={() => {}} disabled />)
+    expect(screen.getAllByRole('radio').every(radio => (radio as HTMLInputElement).matches(':disabled'))).toBe(true)
   })
 })

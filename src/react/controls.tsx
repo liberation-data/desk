@@ -255,8 +255,9 @@ export function RadioGroup<T extends string>({ options, value, onChange, label, 
   return (
     <fieldset className="desk-radiogroup" disabled={disabled}>
       <legend className="desk-label" data-hidden={labelHidden || undefined}>{label}</legend>
-      {options.map(option => {
-        const id = `${name}-${option.value}`
+      {options.map((option, at) => {
+        // By place, not value: a value may hold a space, which would split the id aria-describedby names.
+        const id = `${name}-${at}`
         return (
           <div className="desk-check-row" key={option.value}>
             <input
@@ -309,8 +310,8 @@ export function ChoiceGroup<T extends string>({ options, value, onChange, label,
   return (
     <fieldset className="desk-choices">
       <legend className="desk-label" data-hidden={labelHidden || undefined}>{label}</legend>
-      {options.map(option => {
-        const id = `${name}-${option.value}`
+      {options.map((option, at) => {
+        const id = `${name}-${at}`
         const chosen = option.value === value
         return (
           <label key={option.value} htmlFor={id} className="desk-choice" data-chosen={chosen || undefined} data-disabled={option.disabled || undefined}>
