@@ -389,6 +389,24 @@ let nextAsset = 1
 /** One of the connected host's assets, by name; null with no host, or none by that name. */
 export const hostAsset = (name: string): Promise<HostAsset | null> => (assetSource ? assetSource(name) : Promise.resolve(null))
 
+/**
+ * Serves a host's own assets to its own page, which has no host to ask: `applyTheme` there (the host's
+ * shell and overview wearing the theme it publishes) then wears `asset:` fonts and wallpaper too. `read` is
+ * the store the host gives its router; what it gives that is no asset counts as none. Call it before the
+ * first theme is worn. Returns a stop.
+ */
+export function serveAssets(read: (name: string) => HostAsset | null | PromiseLike<HostAsset | null>): () => void {
+  const source = (name: string) =>
+    Promise.resolve(isAssetName(name) ? read(name) : null).then(
+      found => (isHostAsset(found) ? found : null),
+      () => null,
+    )
+  assetSource = source
+  return () => {
+    if (assetSource === source) assetSource = null
+  }
+}
+
 /** Connects an app to its host over `bridge`. `DeskProvider` does this for a React app; a page without React calls it itself. */
 export function connectHost(bridge: DeskHostBridge): HostClient {
   let chrome = EMPTY_CHROME

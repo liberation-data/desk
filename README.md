@@ -972,7 +972,9 @@ rules above, so every transport keeps them alike:
   `read` hands over the whole ArrayBuffer it returns, so it returns one of the asset's own: a Node
   `Buffer`'s `.buffer` may be a pool holding other data, so copy it out (`new Uint8Array(buf).buffer`).
   `hostAsset(name)` and the connection's `asset(name)` ask for one directly, and give null when no
-  answer comes within `ASSET_WAIT_MS` (10 s).
+  answer comes within `ASSET_WAIT_MS` (10 s). The host's own page has no host to ask, so before it wears
+  the theme (`HostShell`, `HostOverview`) it serves its store itself: `serveAssets(assets.read)`, which
+  returns a stop.
 - An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
   lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
   the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved
