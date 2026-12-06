@@ -161,6 +161,8 @@
 }
 
 .desk-action-sheet[data-mode="bottom"] {
+  /* As wide as its window's foot, however narrow: the script sets the width. */
+  min-width: 0;
   max-width: none;
   animation-name: desk-action-sheet-up;
 }

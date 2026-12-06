@@ -258,6 +258,26 @@ describe('ActionSheet', () => {
       expect(sheet().style.top).toBe(`${392 - 100}px`)
     })
 
+    it('follows its control when what is under it scrolls, but not when it scrolls itself', () => {
+      let y = 100
+      vi.stubGlobal('innerWidth', 800)
+      vi.stubGlobal('innerHeight', 600)
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('desk-action-sheet')) return rect(0, 0, 240, 200)
+        if (this.textContent === 'Unload' && this.tagName === 'BUTTON' && !this.getAttribute('role')) return rect(100, y, 80, 24)
+        return rect(0, 0, 0, 0)
+      })
+      render(<Harness />)
+      open()
+      expect(sheet().style.top).toBe('130px')
+      y = 50
+      fireEvent.scroll(screen.getByRole('button', { name: 'Elsewhere' }))
+      expect(sheet().style.top).toBe('80px')
+      y = 20
+      fireEvent.scroll(sheet())
+      expect(sheet().style.top).toBe('80px')
+    })
+
     it('moves to the foot when the window shrinks under it', () => {
       layout(100, 100, 200)
       render(<Harness />)

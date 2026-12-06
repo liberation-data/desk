@@ -64,20 +64,12 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
   // when what it shows changes size: content that grows after opening (a live note) still fits, or scrolls.
   useLayoutEffect(() => {
     if (!open) return
-    place()
-    // Scrolling under it moves its control, so it follows. Its own scrolling doesn't: placing it again then would
-    // lose where it was scrolled to (see placePopover), so a popover that scrolls could never be scrolled.
-    const onScroll = (event: Event) => {
-      if (!panel.current?.contains(event.target as Node)) place()
-    }
-    addEventListener('resize', place)
-    document.addEventListener('scroll', onScroll, true)
+    const unfollow = followAnchor(panel, place)
     const content = panel.current?.firstElementChild
     const observer = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())
     if (observer && content) observer.observe(content)
     return () => {
-      removeEventListener('resize', place)
-      document.removeEventListener('scroll', onScroll, true)
+      unfollow()
       observer?.disconnect()
     }
   }, [open, place])
@@ -95,6 +87,22 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
       )}
     </span>
   )
+}
+
+/** Places `panel` now, and again when the viewport resizes or anything under it scrolls; returns how to stop. */
+function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void) {
+  place()
+  // Scrolling under it moves its control, so it follows. Its own scrolling doesn't: placing it again then would
+  // lose where it was scrolled to (see placePopover), so a panel that scrolls could never be scrolled.
+  const onScroll = (event: Event) => {
+    if (!panel.current?.contains(event.target as Node)) place()
+  }
+  addEventListener('resize', place)
+  document.addEventListener('scroll', onScroll, true)
+  return () => {
+    removeEventListener('resize', place)
+    document.removeEventListener('scroll', onScroll, true)
+  }
 }
 
 const POPOVER_GAP = 6
@@ -264,9 +272,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
       // Without a control, the foot of the window it is drawn for, found as Sheet finds it.
       if (!beside) footOfWindow(anchor?.current ?? (windowId ? windowElement(document, windowId) : null), element)
     }
-    place()
-    addEventListener('resize', place)
-    return () => removeEventListener('resize', place)
+    return followAnchor(panel, place)
     // Placed again when what it shows changes: more actions are taller, and at the foot that must move it up.
   }, [open, narrow, anchor, windowId, actions, title, message])
 
