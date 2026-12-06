@@ -216,6 +216,20 @@ describe('a theme naming the host’s assets', () => {
     expect(host.log.at(-1)?.refusal).toBe('refused by check')
   })
 
+  it('is kept through the primary registered again while the host lists its assets, and goes once it doesn’t', () => {
+    let names = Object.keys(STORE)
+    const host = createMemoryHost({ assets: store({ list: () => names }) })
+    const main = { id: 'main', origin: ORIGIN, primary: true, publishes: ['theme'] } as const
+    const client = connectHost(host.connect(main))
+    clients.push(client)
+    client.publish('theme', named)
+    host.router.register(main)
+    expect(host.router.kept('main', 'theme')).toEqual(named)
+    names = ['fonts/inter.woff2']
+    host.router.register(main)
+    expect(host.router.kept('main', 'theme')).toBeUndefined()
+  })
+
   describe('worn', () => {
     const added: { family: string; source: unknown }[] = []
     beforeEach(() => {
