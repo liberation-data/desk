@@ -152,6 +152,19 @@ describe('broadcasts through a host', () => {
     expect(ears.list).toEqual([])
   })
 
+  it('keeps the theme a primary kept when it is registered again as the primary, up or after it went', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toEqual(theme)
+    host.router.unregister('main')
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toEqual(theme)
+    const ears = heard()
+    quiet.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list).toEqual([{ from: { id: 'main', role: 'primary' }, topic: 'theme', payload: theme }])
+  })
+
   it("gives an app that starts while the primary is down the primary's last theme, then the theme it sends on coming back", () => {
     const { host, main } = setUp()
     main.publish('theme', theme)
