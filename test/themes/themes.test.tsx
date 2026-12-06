@@ -533,6 +533,23 @@ describe('the named theme rows', () => {
     expect(token('--desk-wallpaper')).toBe('')
   })
 
+  it('show a picture chosen while a theme loads, not the one before it, once the theme is on', async () => {
+    let go = () => {}
+    const from = source({ load: async id => (id === 'tide' && (await new Promise<void>(resolve => (go = resolve))), { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }) })
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'own')
+    const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(from, paper)
+    fireEvent.click(radio('Tide'))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    await view.rerender({ ...paper, own: '/new.jpg' })
+    go()
+    await settle()
+    expect(token('--desk-ground')).toBe('rgb(230 240 250)')
+    expect(token('--desk-wallpaper')).toBe('url("/new.jpg")')
+    expect(JSON.parse(localStorage.getItem(THEME_KEY)!).wallpaper).toBe('url("/new.jpg")')
+  })
+
   it('keep the keyboard in the wallpaper row when Remove Picture goes with the picture', async () => {
     const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }
     const view = await mount(source(), paper)

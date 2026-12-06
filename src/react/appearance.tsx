@@ -60,7 +60,9 @@ export function shownRows(rows: AppearanceRows, fromHost: boolean): AppearanceRo
 }
 
 /** Whether any row is left to show: with none, Appearance is no section at all. */
-export const hasRows = (rows: AppearanceRows): boolean => Boolean(rows.scheme || rows.look || rows.sounds || rows.theme != null || rows.textSize)
+export const hasRows = (rows: AppearanceRows): boolean =>
+  // A picker left out as `false` (`offers && <Picker />`) draws nothing, so it is no row.
+  Boolean(rows.scheme || rows.look || rows.sounds || (rows.theme != null && typeof rows.theme !== 'boolean') || rows.textSize)
 
 /** Whether Appearance offers the text size: with any other row, unless the app says not. */
 export const showsTextSize = (rows: AppearanceRows): boolean => rows.textSize ?? hasRows(rows)

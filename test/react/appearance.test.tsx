@@ -137,6 +137,12 @@ describe('Appearance', () => {
     expect(localStorage.getItem('desk.look')).toBe('gnome')
   })
 
+  it('has no theme row for a picker left out as `false`, so with no other row there is no Settings', () => {
+    const offersThemes = false
+    mount({ ...BASE, settings: { appearance: { theme: offersThemes && <p>Ember theme</p> } } })
+    expect(dockNames()).toEqual(['Rides', 'About'])
+  })
+
   it('comes before the app’s own sections', () => {
     const { desk } = mount({ ...BASE, settings: { appearance: true, sections: [{ id: 'units', title: 'Units', content: <p>km</p> }] } })
     act(() => desk.open('settings'))
