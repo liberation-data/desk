@@ -91,7 +91,11 @@ function fakeEnv(hash = '') {
     index -= 1
     onPop?.()
   }
-  return { env, entries: () => entries.slice(0, index + 1), back }
+  const forward = () => {
+    index += 1
+    onPop?.()
+  }
+  return { env, entries: () => entries.slice(0, index + 1), back, forward }
 }
 
 describe('syncWithLocation', () => {
@@ -145,6 +149,19 @@ describe('syncWithLocation', () => {
     expect(env.location.hash).toBe('#w=notes,clock&f=clock')
     back()
     expect(desk.getState().windows.map(w => w.id)).toEqual(['notes'])
+  })
+
+  it('tidies a hand-written link in place on Back, so Forward still goes forward', () => {
+    const { env, entries, back, forward } = fakeEnv('#w=rides,map~_')
+    const desk = createDesk()
+    syncWithLocation(desk, () => stage, {}, env)
+    desk.open('notes')
+    back()
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides', 'map'])
+    expect(entries()).toHaveLength(1)
+    expect(env.location.hash).toBe('#w=rides,map~_&f=rides')
+    forward()
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['rides', 'map', 'notes'])
   })
 
   it('replaces rather than pushes on focus and mode changes', () => {

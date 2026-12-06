@@ -181,8 +181,10 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
     previous = state
   })
   const onPop = () => {
-    fromUrl()
-    previous = desk.getState()
+    // Back or Forward: the open windows are the entry's, so a link written by hand (`#w=a`, no `f`) is tidied in
+    // place, not pushed over the entries ahead.
+    previous = parse(read(), stage(), reading)
+    desk.restore(previous)
   }
   target.addEventListener('popstate', onPop)
 
