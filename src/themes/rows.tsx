@@ -118,6 +118,8 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
       void applyNamedTheme(source, theme, pictureFor(theme, wallpaperNow(), own)).then(result => {
         // A slower, earlier choice says nothing once another was made.
         if (wanted.current !== theme.id) return
+        // Only one still loading or failed is held back from asking again: once on, it is the kept theme.
+        if (result.ok) wanted.current = null
         const stays = themes?.find(t => t.id === currentNow())?.name
         setFailure(result.ok ? null : `Couldn’t change to ${theme.name}: ${result.reason}. ${stays ? `${stays} stays on.` : 'Nothing changed.'}`)
       })
@@ -132,8 +134,8 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     const kept = currentNow()
     // A kept theme the source no longer lists gives way to the default, as if none were kept; with none, it goes.
     const theme = at !== null ? themes[at] : (themes.find(t => t.id === kept) ?? themes.find(t => t.id === source.default))
-    // One that was asked for and failed waits for the next period or a new list: the clock is checked every
-    // minute, and a source that is down should not be asked again each time.
+    // One still loading, or asked for and failed, waits for the next period, a new list or the person: the
+    // clock is checked every minute, and a source that is down should not be asked again each time.
     if (theme && ((theme.id !== kept && theme.id !== wanted.current) || !refreshed.has(source))) {
       refreshed.add(source)
       put(theme)
@@ -179,6 +181,8 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
       put(theme)
     },
     setRotation(next) {
+      // The person asking for the clock's theme again asks again for one that failed.
+      wanted.current = null
       setPreference(THEME_ROTATION_KEY, next === 'off' ? null : next)
     },
     setWallpaper(choice) {

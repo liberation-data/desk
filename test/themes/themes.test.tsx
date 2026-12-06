@@ -189,6 +189,45 @@ describe('the named theme rows', () => {
     expect(load.mock.calls.filter(([id]) => id === today.id)).toHaveLength(1)
   })
 
+  it('put the clock’s theme back on when rotation is turned on again after another tab chose one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date(2026, 11, 7, 21, 0) })
+    localStorage.setItem(THEME_ROTATION_KEY, 'daily')
+    await mount(source())
+    const today = THEMES[rotationIndex('daily', 3)!]!
+    expect(radio(today.name).checked).toBe(true)
+    // Another tab chooses a theme by hand, which turns rotation off there and here.
+    const other = THEMES.find(t => t !== today)!
+    const kept = JSON.stringify({ id: other.id, scheme: 'light', tokens: TOKENS[other.id] })
+    localStorage.setItem(THEME_KEY, kept)
+    localStorage.removeItem(THEME_ROTATION_KEY)
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: kept })))
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: THEME_ROTATION_KEY, newValue: null })))
+    await settle()
+    expect(radio(other.name).checked).toBe(true)
+    fireEvent.click(radio('Daily'))
+    await settle()
+    expect(radio(today.name).checked).toBe(true)
+    expect(token('--desk-ground')).toBe(TOKENS[today.id]!['--desk-ground'])
+  })
+
+  it('ask again for a rotated-to theme that failed when the person turns rotation on again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date(2026, 11, 7, 21, 0) })
+    localStorage.setItem(THEME_ROTATION_KEY, 'daily')
+    const today = THEMES[rotationIndex('daily', 3)!]!
+    const other = THEMES.find(t => t !== today)!
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: other.id, scheme: 'light', tokens: TOKENS[other.id] }))
+    let down = true
+    const load = vi.fn(async (id: string) => (id === today.id && down ? Promise.reject(new Error('offline')) : { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }))
+    await mount(source({ load }))
+    expect(radio(other.name).checked).toBe(true)
+    down = false
+    fireEvent.click(radio('Off'))
+    await settle()
+    fireEvent.click(radio('Daily'))
+    await settle()
+    expect(radio(today.name).checked).toBe(true)
+  })
+
   it('follow a theme put on in another tab', async () => {
     await mount(source())
     const ember = JSON.stringify({ id: 'ember', scheme: 'dark', tokens: TOKENS.ember })
