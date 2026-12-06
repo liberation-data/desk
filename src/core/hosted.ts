@@ -444,8 +444,10 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
    */
   const asking = new Map<string, Promise<HostAsset | null>>()
   const asset = (name: string): Promise<HostAsset | null> => {
+    // A caller that joins gets a copy, made before any caller's code runs: one that transfers or writes its
+    // bytes spoils no other's.
     const already = asking.get(name)
-    if (already) return already
+    if (already) return already.then(found => found && { type: found.type, bytes: found.bytes.slice(0) })
     let pending = false
     const asked = new Promise<HostAsset | null>(resolve => {
       if (closed || !isAssetName(name)) return resolve(null)
@@ -463,8 +465,10 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       bridge.send({ desk: DESK_PROTOCOL, kind: 'asset', id, name })
     })
     // Only a request still on its way is shared: one refused here, or answered within the send, has settled.
-    if (pending) asking.set(name, asked)
-    return asked
+    if (!pending) return asked
+    asking.set(name, asked)
+    // Through a step of its own, so the copies above are all made before the first caller holds the bytes.
+    return asked.then()
   }
   // The page's assets come from here while it is connected: `applyTheme` asks wherever it is called from.
   assetSource = asset

@@ -127,12 +127,35 @@ describe('asking the host for an asset', () => {
     clients.push(app)
     const first = app.asset('fonts/inter.woff2')
     const again = app.asset('fonts/inter.woff2')
-    expect(again).toBe(first)
     expect(asked).toHaveLength(1)
     hear({ desk: DESK_PROTOCOL, kind: 'asset', id: asked[0]!, asset: STORE['fonts/inter.woff2']! })
     expect((await again)?.type).toBe('font/woff2')
     void app.asset('fonts/inter.woff2')
     expect(asked).toHaveLength(2)
+  })
+
+  it('hands each caller of a shared request bytes of its own, so one that transfers or writes them spoils no other', async () => {
+    const asked: number[] = []
+    let hear: (message: HostToApp) => void = () => {}
+    const bridge = {
+      version: DESK_PROTOCOL,
+      send: (message: { kind: string; id?: number }) => {
+        if (message.kind === 'asset') asked.push(message.id ?? -1)
+      },
+      onMessage: (listener: (message: HostToApp) => void) => ((hear = listener), () => {}),
+    }
+    const app = connectHost(bridge)
+    clients.push(app)
+    const first = app.asset('fonts/inter.woff2').then(found => {
+      // Transferred away: this caller's buffer is detached.
+      structuredClone(found!.bytes, { transfer: [found!.bytes] })
+      return found
+    })
+    const again = app.asset('fonts/inter.woff2')
+    expect(asked).toHaveLength(1)
+    hear({ desk: DESK_PROTOCOL, kind: 'asset', id: asked[0]!, asset: { type: 'font/woff2', bytes: bytes(4, 5) } })
+    await first
+    expect([...new Uint8Array((await again)!.bytes)]).toEqual([4, 5])
   })
 
   it('asks afresh after an answer that came within the send', async () => {
