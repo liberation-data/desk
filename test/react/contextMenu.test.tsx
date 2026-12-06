@@ -8,13 +8,13 @@ import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, Popover,
 afterEach(cleanup)
 
 function RideLog({ onOpen, onPin, pinned = false }: { readonly onOpen: () => void; readonly onPin: () => void; readonly pinned?: boolean }) {
-  const { target, menu } = useContextMenu({
+  const { target, menu, open } = useContextMenu({
     label: 'Actions for Ride Log',
     items: () => [menuAction('Open', onOpen), menuSeparator(), menuAction(pinned ? 'Remove from Dock' : 'Keep in Dock', onPin), menuAction('Delete', () => {}, { disabled: true })],
   })
   return (
     <>
-      <button type="button" {...target}>Ride Log</button>
+      <button type="button" {...target} data-open={open || undefined}>Ride Log</button>
       {menu}
     </>
   )
@@ -46,6 +46,16 @@ describe('useContextMenu', () => {
     fireEvent.keyDown(menu(), { key: 'ArrowDown' })
     fireEvent.keyDown(menu(), { key: 'Enter' })
     expect(onPin).toHaveBeenCalledOnce()
+  })
+
+  it('says whether it is open, for a target that marks itself while its menu is up', () => {
+    render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+    const button = screen.getByRole('button', { name: 'Ride Log' })
+    expect(button.hasAttribute('data-open')).toBe(false)
+    fireEvent.contextMenu(button)
+    expect(button.hasAttribute('data-open')).toBe(true)
+    fireEvent.keyDown(menu(), { key: 'Escape' })
+    expect(button.hasAttribute('data-open')).toBe(false)
   })
 
   it('does not run a disabled item', () => {

@@ -100,7 +100,7 @@ export type DockSide = 'left' | 'right' | 'bottom'
 export interface DockProps {
   readonly entries: readonly DockEntry[]
   readonly label?: string
-  /** `overlay` floats the dock over the bottom of its positioned parent; `inline` leaves layout to you. */
+  /** `overlay` floats the dock over its positioned parent, against the edge `side` names; `inline` leaves layout to you. */
   readonly placement?: 'overlay' | 'inline'
   /**
    * An overlay dock on the left or right stands in a column, and makes its own room: a stage beside

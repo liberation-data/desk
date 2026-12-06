@@ -23,7 +23,7 @@ export interface HostDockModel {
   readonly run: ReadonlyMap<string, DockItem>
 }
 
-/** A badge as text: numbers and strings as they are, anything else drawn as a dot. */
+/** A badge as text: none for null, undefined or a boolean; numbers and strings as they are; anything else drawn as a dot. */
 export const badgeText = (badge: ReactNode): string | undefined =>
   badge == null || typeof badge === 'boolean' ? undefined : typeof badge === 'string' || typeof badge === 'number' ? String(badge) : ''
 
