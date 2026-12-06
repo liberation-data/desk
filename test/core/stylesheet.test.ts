@@ -125,6 +125,9 @@ describe('a forced palette', () => {
     '.desk-window-progress-fill',
     '.desk-tour-progress i',
     '.desk-page-dot[data-current]',
+    '.desk-wizard-dot[data-state="now"]',
+    '.desk-choice[data-chosen] .desk-choice-mark::after',
+    '.desk-typing-dots i',
     '.desk-popup-option[data-active]',
     ':root .desk-menu .desk-menu-item[data-active]',
     '.desk-search-row[data-active]',
@@ -134,6 +137,7 @@ describe('a forced palette', () => {
     '.desk-icon-cell[aria-selected="true"] .desk-icon-label',
     '.desk-shell-workspace[aria-current="true"]',
     '.desk-shell-dots > span[data-current]',
+    '.desk-shell-dot',
     '.desk-dock-item[data-running]::after',
     '.desk-dock-item[data-focused]::after',
   ]
@@ -146,6 +150,9 @@ describe('a forced palette', () => {
     const rivals: Record<string, string> = {
       '.desk-toggle[aria-checked] .desk-toggle-knob': '.desk-toggle-knob',
       ':root .desk-menu .desk-menu-item[data-active]': '.desk-menu-item[data-active]',
+      '.desk-wizard-dot[data-state="now"]': '.desk-wizard-dot[data-state="now"]',
+      '.desk-choice[data-chosen] .desk-choice-mark::after': '.desk-choice-mark::after',
+      '.desk-typing-dots i': '.desk-typing-dots i',
     }
     for (const [selector, part] of Object.entries(rivals)) {
       const mine = forcedRule(selector)

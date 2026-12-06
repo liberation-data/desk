@@ -258,6 +258,11 @@
   background: var(--desk-accent);
 }
 
+/* A forced palette takes every fill, and the step you are on is only that: the highlight, as a page dot's. */
+@media (forced-colors: active) {
+  .desk-wizard-dot[data-state="now"] { background: Highlight; }
+}
+
 .desk-wizard-dot-name {
   position: absolute;
   width: 1px;

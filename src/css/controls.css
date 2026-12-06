@@ -1382,7 +1382,8 @@
   .desk-popup-list { animation: none; }
 }
 
-/* A forced palette takes every fill, and these are only a fill: the dot, the row reached or chosen, the knob, the bar. */
+/* A forced palette takes every fill, and these are only a fill: the dot, the row reached or chosen, the knob, the bar,
+   and a chosen choice's mark, whose ring alone is every choice's. */
 @media (forced-colors: active) {
   .desk-page-dot[data-current],
   .desk-popup-option[data-active],
@@ -1394,7 +1395,8 @@
   .desk-popup-option[data-active] .desk-help,
   .desk-sidebar-item[data-current] .desk-sidebar-icon { color: HighlightText; }
   .desk-toggle[aria-checked] .desk-toggle-knob,
-  .desk-progress i { background: CanvasText; }
+  .desk-progress i,
+  .desk-choice[data-chosen] .desk-choice-mark::after { background: CanvasText; }
 }
 
 @keyframes desk-spin { to { transform: rotate(360deg); } }

@@ -147,6 +147,11 @@
   animation-delay: .3s;
 }
 
+/* A forced palette takes every fill, and the dots are only that. */
+@media (forced-colors: active) {
+  .desk-typing-dots i { background: CanvasText; }
+}
+
 @keyframes desk-typing {
   0%, 60%, 100% {
     opacity: .3;
