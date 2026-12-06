@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appliedTheme, applyTheme, ASSET_WAIT_MS, assetName, connectHost, DESK_PROTOCOL, hostAsset, isAssetName } from '../../src/core/index.js'
+import { appliedTheme, applyTheme, ASSET_WAIT_MS, assetName, connectHost, DESK_PROTOCOL, hostAsset, isAppToHost, isAssetName, isHostToApp } from '../../src/core/index.js'
 import type { DeskTheme, HostAsset, HostClient, HostToApp } from '../../src/core/index.js'
 import { ASSET_RATE, checkTheme, createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
 import type { HostAssets } from '../../src/host/index.js'
@@ -58,6 +58,21 @@ describe('asking the host for an asset', () => {
     expect(await app.asset('wallpapers/dunes.jpg')).toBeNull()
     expect(await app.asset('fonts/inter.woff2')).not.toBeNull()
     expect(host.log.filter(entry => (entry.message as { kind: string }).kind === 'asset').map(entry => entry.refusal)).toEqual(['not granted', null, null, null])
+  })
+
+  it('takes a request or an answer only in its own shape', () => {
+    expect(isAppToHost({ desk: DESK_PROTOCOL, kind: 'asset', id: 1, name: 'fonts/inter.woff2' })).toBe(true)
+    for (const id of ['1', 1.5, Number.NaN, null]) expect(isAppToHost({ desk: DESK_PROTOCOL, kind: 'asset', id, name: 'fonts/inter.woff2' })).toBe(false)
+    expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'asset', id: 1, asset: null })).toBe(true)
+    expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'asset', id: 1, asset: STORE['fonts/inter.woff2'] })).toBe(true)
+    // Bytes as a view, a string or a list, or a type that isn't one: not an asset.
+    for (const asset of [{ type: 'font/woff2', bytes: new Uint8Array(2) }, { type: 'font/woff2', bytes: 'AAEC' }, { type: 'font/woff2', bytes: [1] }, { type: 'font woff2', bytes: bytes(1) }, { bytes: bytes(1) }])
+      expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'asset', id: 1, asset })).toBe(false)
+  })
+
+  it('hands over none when the store gives bytes that are no ArrayBuffer of their own, such as a Node Buffer', async () => {
+    const host = createMemoryHost({ assets: store({ read: () => ({ type: 'font/woff2', bytes: new Uint8Array([4, 5]) }) as unknown as HostAsset }) })
+    expect(await connect(host, 'app').asset('fonts/inter.woff2')).toBeNull()
   })
 
   it('hands over none with no store, and when reading fails', async () => {
