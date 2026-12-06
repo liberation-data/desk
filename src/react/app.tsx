@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import { isOpen } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
-import { bindShortcuts } from '../core/shortcuts.js'
+import { bindShortcuts, isWindowsPlatform } from '../core/shortcuts.js'
 import type { Keymap } from '../core/shortcuts.js'
 import type { Size, WindowId, WindowLimits } from '../core/types.js'
 import type { AppearanceRows } from './appearance.js'
@@ -136,6 +136,12 @@ export interface DeskApp {
    * every fact not marked `copy: false`, as text.
    */
   readonly facts?: () => readonly AboutSection[] | null
+  /**
+   * Where the menu bar puts "About <App>": at the top of the app menu (`app`), as a Mac and Linux have it, at
+   * the end of Help (`help`), as Windows has it, or in both. Left out, it follows the platform, as the
+   * shortcut modifier does. A hosted app's About is the host's either way.
+   */
+  readonly aboutIn?: 'app' | 'help' | 'both'
   /** Leave out for an app with no settings: then there is no gear, no menu item and no ⌘,. */
   readonly settings?: AppSettings
   /**
@@ -357,22 +363,27 @@ export function placeAppDockItems(entries: readonly DockEntry[], app: DeskApp | 
 const SEPARATOR: MenuItem = { type: 'separator' }
 
 /**
- * The app's menus with About and Settings at the top of the app menu, as a Mac app has them: "About <App>",
- * a separator, "Settings…" (⌘,), a separator, then the app's own items. The app menu is the first one with
- * `emphasis`; an app with none gets one, named for the app, in front. "About <App>" ends the Help menu too
- * (id `help`), after a separator, where Linux and Windows apps keep it; an app with no Help menu gets one,
- * last. Items given as a function stay one, so a menu that is re-read on opening still is.
+ * The app's menus with About and Settings placed as the platform has them. "Settings…" (⌘,) heads the app
+ * menu, the first with `emphasis`; an app with none gets one, named for the app, in front. "About <App>" goes
+ * where `app.aboutIn` says: by default at the top of the app menu on a Mac and on Linux, and at the end of the
+ * Help menu (id `help`, after a separator; one is added, last, if there is none) on Windows. Items given as a
+ * function stay one, so a menu that is re-read on opening still is.
  */
 export function placeAppMenuItems(menus: readonly Menu[], app: DeskApp | null, openAbout: () => void): Menu[] {
   if (!app) return [...menus]
+  const aboutIn = app.aboutIn ?? (isWindowsPlatform() ? 'help' : 'app')
   const about: MenuItem = { type: 'action', label: `About ${app.name}`, onSelect: openAbout }
-  const head: MenuItem[] = [about]
-  if (hasSettings(app)) head.push(SEPARATOR, { type: 'command', label: 'Settings…', command: SettingsCommand, shortcut: 'mod+comma' })
+  const settings: MenuItem[] = hasSettings(app) ? [{ type: 'command', label: 'Settings…', command: SettingsCommand, shortcut: 'mod+comma' }] : []
   // The two lists, a separator between them unless one is empty or already has one there.
   const join = (a: readonly MenuItem[], b: readonly MenuItem[]): MenuItem[] =>
     [...a, ...(a.length && b.length && a[a.length - 1]?.type !== 'separator' && b[0]?.type !== 'separator' ? [SEPARATOR] : []), ...b]
+  const head = aboutIn === 'help' ? settings : join([about], settings)
   const at = menus.findIndex(m => m.emphasis)
-  const placed = at < 0 ? [{ id: 'app', label: app.name, emphasis: true, items: head }, ...menus] : menus.map((menu, i) => (i === at ? mapMenuItems(menu, items => join(head, items)) : menu))
+  const placed =
+    at >= 0 ? menus.map((menu, i) => (i === at ? mapMenuItems(menu, items => join(head, items)) : menu))
+    : head.length ? [{ id: 'app', label: app.name, emphasis: true, items: head }, ...menus]
+    : [...menus]
+  if (aboutIn === 'app') return placed
   const help = placed.findIndex(m => m.id === 'help')
   return help < 0 ? [...placed, { id: 'help', label: 'Help', items: [about] }] : placed.map((menu, i) => (i === help ? mapMenuItems(menu, items => join(items, [about])) : menu))
 }

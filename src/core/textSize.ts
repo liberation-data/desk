@@ -6,6 +6,7 @@
 import { getPreference, setPreference } from './preferences.js'
 import { TEXT_SCALE_KEY, TEXT_SCALE_TOKEN, TEXT_SCALES } from './scheme.js'
 import { themeChanged } from './themeChange.js'
+import { isApplePlatform } from './shortcuts.js'
 
 export { TEXT_SCALE_KEY, TEXT_SCALE_TOKEN, TEXT_SCALES }
 
@@ -54,4 +55,20 @@ export function textSizeKey(event: Pick<KeyboardEvent, 'key' | 'code' | 'altKey'
   if ((event.key === '-' || event.key === '_' || event.code === 'NumpadSubtract') && !event.shiftKey) return -1
   if ((event.key === '0' || event.code === 'Numpad0') && !event.shiftKey) return 0
   return null
+}
+
+/**
+ * ⌘= ⌘- ⌘0 (Ctrl elsewhere) step the text size and reset it, as a browser's zoom does, in place of that zoom;
+ * on the window, after an app's own shortcuts there, so a menu's ⌘= stays the app's. Returns the stop.
+ */
+export function watchTextSizeKeys(): () => void {
+  const onKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || !(isApplePlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
+    const step = textSizeKey(event)
+    if (step === null) return
+    event.preventDefault()
+    setTextScale(step === 0 ? 1 : steppedTextScale(textScale(), step))
+  }
+  addEventListener('keydown', onKey)
+  return () => removeEventListener('keydown', onKey)
 }

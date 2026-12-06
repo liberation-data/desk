@@ -199,7 +199,7 @@ export function MenuBar(given: MenuBarProps) {
   const app = useDeskApp()
   const hosted = useHosted()
   const hostMenu = useHostMenu()
-  // About and Settings at the top of the app menu, and About at the end of Help, before either bar sees the
+  // About and Settings in the app menu, or About at the end of Help on Windows, before either bar sees the
   // menus: drawn or in a host's menu bar, they are placed once. The item shows ⌘,; Desk binds it on the
   // command, or the host owns it. In hosted mode they are the host's, which has one About and one Settings
   // for every app it runs.
