@@ -167,7 +167,12 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   // A picture the person asked for, or one replacing theirs, is what they chose it for: show it.
   const shownOwn = useRef(own)
   useEffect(() => {
-    if (hosted || own === shownOwn.current) return
+    if (hosted) return
+    if (own === shownOwn.current) {
+      // With no theme on, none keeps the person's picture for the page: shown here, as it was chosen.
+      if (own && wallpaperNow() === 'own' && !cachedTheme()) showWallpaper(own)
+      return
+    }
     const chosen = pictureAsked !== null || shownOwn.current !== undefined || wallpaperNow() === 'own'
     shownOwn.current = own
     if (own && chosen) {

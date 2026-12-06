@@ -418,6 +418,39 @@ describe('the named theme rows', () => {
     expect(token('--desk-wallpaper')).toBe('')
   })
 
+  it('end only the ask that was cancelled, not a newer Choose Picture…', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
+    let cancel = () => {}
+    const asks = [new Promise<boolean>(resolve => (cancel = () => resolve(false))), new Promise<boolean>(() => {})]
+    const paper: ThemeWallpaper = { choose: vi.fn(() => asks.shift()!), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    // The first chooser says it was cancelled after the second was asked for: the second still stands.
+    cancel()
+    await settle()
+    await view.rerender({ ...paper, own: '/me.jpg' })
+    expect(radio('Your own picture').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('url("/me.jpg")')
+  })
+
+  it('show the person’s own picture after a reload with no theme on', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'own')
+    const { default: _, ...from } = source()
+    await mount(from, { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() })
+    expect(radio('Your own picture').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('url("/me.jpg")')
+  })
+
+  it('keep the person’s own picture when a kept theme no longer listed comes off', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'own')
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'gone', scheme: 'dark', tokens: { '--desk-ground': '#000' }, wallpaper: 'url("/me.jpg")' }))
+    const { default: _, ...from } = source()
+    await mount(from, { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() })
+    expect(token('--desk-ground')).toBe('')
+    expect(token('--desk-wallpaper')).toBe('url("/me.jpg")')
+  })
+
   it('let a wallpaper chosen after Choose Picture… stand over a picture that arrives later', async () => {
     const paper: ThemeWallpaper = { choose: vi.fn(), clear: vi.fn() }
     const view = await mount(source(), paper)
