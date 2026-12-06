@@ -986,6 +986,15 @@ describe('About, wider', () => {
     expect(name.className).toContain('desk-about-name-hidden')
   })
 
+  it('takes a slot left out as false or empty for none: the name shows, and no empty icon, line or small print', () => {
+    const facts = (): readonly AboutSection[] => [{ facts: [{ name: 'Engine', value: 'Vulkan', note: false }] }]
+    const { desk } = mount({ app: { ...GARAGE, icon: false, wordmark: false, description: '', note: false, legal: '', facts } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(within(about).getByRole('heading', { name: 'Garage' }).className).not.toContain('desk-about-name-hidden')
+    for (const part of ['icon', 'wordmark', 'description', 'note', 'legal', 'fact-note']) expect(about.querySelector(`.desk-about-${part}`)).toBeNull()
+  })
+
   it('shows a short value and copies the full one', async () => {
     const writeText = vi.fn(() => Promise.resolve())
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })

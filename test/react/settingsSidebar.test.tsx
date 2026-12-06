@@ -85,6 +85,21 @@ describe('a section’s note', () => {
   })
 })
 
+describe('a slot left out as false or empty', () => {
+  it('is no note and no badge', () => {
+    const desk = mount({ name: 'Garage', settings: { layout: 'sidebar', sections: [{ ...UNITS, note: false, badge: '' }, { ...MAPS, badge: false }] } })
+    act(() => desk.open('settings', { route: 'units' }))
+    expect(windowOf('settings').querySelector('.desk-window-note')).toBeNull()
+    expect(windowOf('settings').querySelector('.desk-sidebar-badge')).toBeNull()
+  })
+
+  it('is no note under the heading on one page', () => {
+    const desk = mount({ name: 'Garage', settings: { sections: [{ ...UNITS, note: '' }] } })
+    act(() => desk.open('settings'))
+    expect(windowOf('settings').querySelector('.desk-settings-note')).toBeNull()
+  })
+})
+
 describe('on a narrow screen', () => {
   it('shows the list alone, then the section with Back, and Back returns focus to the row', () => {
     narrowScreen()

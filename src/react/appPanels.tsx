@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { openAppSettings, useDeskApp } from './app.js'
 import type { AboutSection, DeskApp, SettingsSection } from './app.js'
+import { drawsSomething } from './appearance.js'
 import { useOptionalDesk, useWindowRoute } from './context.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { Button } from './controls.js'
@@ -82,11 +83,11 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
     >
       <div className="desk-about-body">
         <div className="desk-about-brand">
-          {app.icon != null && <div className="desk-about-icon" aria-hidden="true">{app.icon}</div>}
-          {app.wordmark != null && <div className="desk-about-wordmark" aria-hidden="true">{app.wordmark}</div>}
-          <h2 className={app.wordmark != null ? 'desk-about-name desk-about-name-hidden' : 'desk-about-name'}>{app.name}</h2>
+          {drawsSomething(app.icon) && <div className="desk-about-icon" aria-hidden="true">{app.icon}</div>}
+          {drawsSomething(app.wordmark) && <div className="desk-about-wordmark" aria-hidden="true">{app.wordmark}</div>}
+          <h2 className={drawsSomething(app.wordmark) ? 'desk-about-name desk-about-name-hidden' : 'desk-about-name'}>{app.name}</h2>
           {app.version && <p className="desk-about-version desk-text-muted">Version {app.version}</p>}
-          {app.description != null && <p className="desk-about-description">{app.description}</p>}
+          {drawsSomething(app.description) && <p className="desk-about-description">{app.description}</p>}
         </div>
         {byGroup(app.links ?? [], link => link.group).map(({ group, items }) => (
           <nav key={group} className="desk-about-links" aria-label={group || 'Links'}>
@@ -97,7 +98,7 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
             ))}
           </nav>
         ))}
-        {app.note != null && <p className="desk-about-note desk-text-small desk-text-muted">{app.note}</p>}
+        {drawsSomething(app.note) && <p className="desk-about-note desk-text-small desk-text-muted">{app.note}</p>}
         {hasFacts && !sections && <Loading label="Reading what is running" />}
         {sections?.length ? (
           // One grid for every section, so the names make one column down the panel, as wide as the longest.
@@ -109,7 +110,7 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
           </div>
         ) : null}
       </div>
-      {app.legal != null && <p className="desk-about-legal desk-text-small desk-text-muted">{app.legal}</p>}
+      {drawsSomething(app.legal) && <p className="desk-about-legal desk-text-small desk-text-muted">{app.legal}</p>}
     </Pane>
   )
 }
@@ -140,10 +141,10 @@ function AboutFacts({ section }: { readonly section: AboutSection }) {
           <dt>{name}</dt>
           <dd>
             {value}
-            {(note != null || link) && (
+            {(drawsSomething(note) || link) && (
               <span className="desk-about-fact-note desk-text-small desk-text-muted">
                 {note}
-                {note != null && link && ' '}
+                {drawsSomething(note) && link && ' '}
                 {link && <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>}
               </span>
             )}
@@ -160,7 +161,7 @@ export function settingsGroups(sections: readonly SettingsSection[]): SidebarSec
   return byGroup(sections, section => section.group).map(({ group, items }) => ({
     id: group || 'settings',
     ...(group ? { label: group } : {}),
-    items: items.map(s => ({ id: s.id, label: s.title, ...(s.icon != null ? { icon: s.icon } : {}), ...(s.badge != null ? { badge: s.badge } : {}) })),
+    items: items.map(s => ({ id: s.id, label: s.title, ...(s.icon != null ? { icon: s.icon } : {}), ...(drawsSomething(s.badge) ? { badge: s.badge } : {}) })),
   }))
 }
 
@@ -267,7 +268,7 @@ function SettingsSectionView({ section, windowNote, heading = true }: { readonly
   const inTitleBar = useWindowNote(windowNote ? section.note : undefined) && windowNote
   const body = (
     <>
-      {section.note != null && !inTitleBar && <p className="desk-settings-note">{section.note}</p>}
+      {drawsSomething(section.note) && !inTitleBar && <p className="desk-settings-note">{section.note}</p>}
       {section.content}
     </>
   )
