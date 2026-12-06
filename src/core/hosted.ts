@@ -391,16 +391,16 @@ export const hostAsset = (name: string): Promise<HostAsset | null> => (assetSour
 
 /**
  * Serves a host's own assets to its own page, which has no host to ask: `applyTheme` there (the host's
- * shell and overview wearing the theme it publishes) then wears `asset:` fonts and wallpaper too. `read` is
- * the store the host gives its router; what it gives that is no asset counts as none. Call it before the
- * first theme is worn. Returns a stop.
+ * shell and overview wearing the theme it publishes) then wears `asset:` fonts and wallpaper too. `assets` is
+ * the store the host gives its router, read as a method the way the router reads it; what it gives that is
+ * no asset counts as none. Call it before the first theme is worn. Returns a stop.
  */
-export function serveAssets(read: (name: string) => HostAsset | null | PromiseLike<HostAsset | null>): () => void {
+export function serveAssets(assets: { read(name: string): HostAsset | null | PromiseLike<HostAsset | null> }): () => void {
   // Read in a step of its own, so a store that throws as it is called fails like one that rejects, and
   // never into applyTheme's caller.
   const source = (name: string) =>
     Promise.resolve()
-      .then(() => (isAssetName(name) ? read(name) : null))
+      .then(() => (isAssetName(name) ? assets.read(name) : null))
       .then(
         found => (isHostAsset(found) ? found : null),
         () => null,

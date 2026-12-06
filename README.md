@@ -973,7 +973,7 @@ rules above, so every transport keeps them alike:
   `Buffer`'s `.buffer` may be a pool holding other data, so copy it out (`new Uint8Array(buf).buffer`).
   `hostAsset(name)` and the connection's `asset(name)` ask for one directly, and give null when no
   answer comes within `ASSET_WAIT_MS` (10 s). The host's own page has no host to ask, so before it wears
-  the theme (`HostShell`, `HostOverview`) it serves its store itself: `serveAssets(assets.read)`, which
+  the theme (`HostShell`, `HostOverview`) it serves the same store itself: `serveAssets(assets)`, which
   returns a stop.
 - An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
   lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
@@ -1128,7 +1128,7 @@ never for the page.
 from its `DeskChrome`) and a switcher between workspaces. Only the host's own page loads it, with
 `css/shell.css` after desk.css; no app does. `HostShell` draws and moves nothing: it says what the person
 asked for, and the host does it and then passes the new `current`. The page has no host to ask for the
-`asset:` fonts a theme names, so it calls `serveAssets(assets.read)` before the first `theme` is worn.
+`asset:` fonts a theme names, so it calls `serveAssets(assets)` before the first `theme` is worn.
 
 ```tsx
 import { HostShell } from '@liberation-data/desk/shell'
