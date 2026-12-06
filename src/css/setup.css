@@ -46,6 +46,11 @@
   transition: width .3s var(--desk-ease);
 }
 
+/* A forced palette takes the fill, which is all the bar is. */
+@media (forced-colors: active) {
+  .desk-tour-progress i { background: CanvasText; }
+}
+
 .desk-tour-caption {
   margin: 0 0 var(--desk-space-2);
   font-size: var(--desk-text-body);

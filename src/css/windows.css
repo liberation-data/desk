@@ -313,6 +313,11 @@
   .desk-window-progress-fill { transition: none; }
 }
 
+/* A forced palette takes the fill, which is all the bar is. */
+@media (forced-colors: active) {
+  .desk-window-progress-fill { background: CanvasText; }
+}
+
 /* Crowded, with the actions folded, the count's words go too: still read out, no longer drawn. */
 .desk-titlebar[data-crowded] .desk-window-progress {
   position: absolute;

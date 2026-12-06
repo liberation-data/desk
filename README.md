@@ -1778,7 +1778,10 @@ import '@liberation-data/desk/css/search.css'
 import '@liberation-data/desk/css/setup.css'     // the wizard and tours
 import '@liberation-data/desk/css/apps.css'      // app frames, About and Settings, and dragging between windows
 import '@liberation-data/desk/css/looks.css'     // GNOME and Windows chrome: last, it restyles the rest
-``` Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins. [Appearance](#appearance) lets
+```
+
+Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins; the browser's own
+parts (a checkbox, a slider, a scroll bar) follow too, through `color-scheme`. [Appearance](#appearance) lets
 the person choose, and sets it.
 
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has

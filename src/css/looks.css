@@ -245,6 +245,12 @@
   color: var(--desk-ink);
 }
 
+/* Not on the accent, so a detail and a shortcut stay muted, as in a row that is not active. */
+[data-look="gnome"] .desk-menu-item[data-active] :is(.desk-menu-detail, .desk-menu-shortcut),
+[data-look="windows"] .desk-menu-item[data-active] :is(.desk-menu-detail, .desk-menu-shortcut) {
+  color: var(--desk-muted);
+}
+
 /* A widget kept in front is the dash's material too. */
 [data-look="gnome"] .desk-dock,
 [data-look="gnome"] .desk-widget[data-front] {

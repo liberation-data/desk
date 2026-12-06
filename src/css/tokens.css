@@ -3,6 +3,8 @@
  * app restyles the desk by redefining tokens, never by overriding selectors.
  */
 :root {
+  /* Native parts (a checkbox, a slider, a scroll bar) drawn in the scheme the tokens are in. */
+  color-scheme: light dark;
   --desk-ground: #eef0f4;
   --desk-surface: #ffffff;
   --desk-titlebar: #f6f7f9;
@@ -132,7 +134,12 @@
   }
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --desk-ground: #07090f;
   --desk-surface: #101828;
   --desk-titlebar: #0b111d;

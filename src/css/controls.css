@@ -345,8 +345,13 @@
   .desk-button,
   .desk-segment-thumb,
   .desk-toggle,
-  .desk-toggle-knob {
+  .desk-toggle-knob,
+  .desk-progress i {
     transition: none;
+  }
+
+  .desk-popup-list {
+    animation: none;
   }
 }
 
@@ -555,11 +560,6 @@
   font-weight: 700;
 }
 
-@keyframes desk-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 .desk-task-text {
   flex: 1;
@@ -744,7 +744,7 @@
 }
 
 .desk-popup-option[data-active] .desk-help {
-  color: rgb(255 255 255 / 80%);
+  color: color-mix(in srgb, var(--desk-on-accent) 80%, transparent);
 }
 
 .desk-popup-option[aria-disabled] {
@@ -1199,7 +1199,7 @@
   padding: 0 5px;
   border-radius: 999px;
   background: var(--desk-accent);
-  color: #fff;
+  color: var(--desk-on-accent);
   font-size: var(--desk-text-caption);
   line-height: calc(18px * var(--desk-text-scale));
 }
@@ -1232,7 +1232,7 @@
 
 .desk-icon-cell[aria-selected="true"] .desk-icon-label {
   background: var(--desk-accent);
-  color: #fff;
+  color: var(--desk-on-accent);
 }
 
 .desk-icon-view-empty {
@@ -1384,8 +1384,12 @@
   .desk-page-dot { transition: none; }
 }
 
+/* A forced palette takes every fill, and these are only a fill: the dot, the row reached, the knob, the bar. */
 @media (forced-colors: active) {
-  .desk-page-dot[data-current] { background: Highlight; }
+  .desk-page-dot[data-current],
+  .desk-popup-option[data-active] { background: Highlight; color: HighlightText; }
+  .desk-toggle[aria-checked] .desk-toggle-knob,
+  .desk-progress i { background: CanvasText; }
 }
 
 @keyframes desk-spin { to { transform: rotate(360deg); } }
