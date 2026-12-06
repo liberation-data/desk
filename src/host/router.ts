@@ -184,6 +184,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const primaryId = () => [...apps.values()].find(app => app.primary)?.id ?? null
   const senderOf = (app: HostedApp): BroadcastSender => (app.primary ? { id: app.id, role: 'primary' } : { id: app.id })
   const hears = (publisher: Publisher, from: BroadcastSender) => (publisher === 'primary' ? from.role === 'primary' : publisher === from.id)
+  const mayPublish = (app: HostedApp, topic: string) => (app.publishes ?? []).some(pattern => topicMatches(pattern, topic))
 
   const deliver = (appId: string, from: BroadcastSender, topic: string, payload: unknown) =>
     options.deliver(appId, { desk: DESK_PROTOCOL, kind: 'broadcast', from, topic, payload })
@@ -197,7 +198,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   }
 
   const publish = (app: HostedApp, topic: string, raw: unknown): Refusal => {
-    if (!(app.publishes ?? []).some(pattern => topicMatches(pattern, topic))) return 'not granted'
+    if (!mayPublish(app, topic)) return 'not granted'
     if (sizeOf(raw) > maxPayload) return 'too large'
     let payload = raw
     if (topic === THEME_TOPIC) {
@@ -392,12 +393,12 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
       if (app.primary) lastPrimary = app.id
       else if (lastPrimary === app.id) lastPrimary = null
-      // What it kept on topics it may no longer publish goes: it was said under a grant the host took away, and
-      // would otherwise be replayed as its latest for ever. A primary registered again after it went: what it
-      // kept still carries its role.
+      // What it kept on topics it may no longer publish goes, the theme too once it is not the primary: it was
+      // said under a grant the host took away, and would otherwise be replayed as its latest for ever. A
+      // primary registered again after it went: what it kept still carries its role.
       const own = kept.get(app.id)
       if (own) {
-        for (const topic of [...own.keys()]) if (!(app.publishes ?? []).some(pattern => topicMatches(pattern, topic))) own.delete(topic)
+        for (const topic of [...own.keys()]) if (!mayPublish(app, topic) || (topic === THEME_TOPIC && !app.primary)) own.delete(topic)
         for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
         if (own.size === 0) kept.delete(app.id)
       }

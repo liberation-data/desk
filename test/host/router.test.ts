@@ -123,6 +123,19 @@ describe('broadcasts through a host', () => {
     expect(host.router.kept('other', 'note.added')).toBeUndefined()
   })
 
+  it('forgets the theme a primary kept when it is registered again as not the primary, whatever it may publish', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    main.publish('note.added', 'still granted')
+    // Still granted the theme, but only the primary may send one.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', publishes: ['theme', 'note.*'] })
+    expect(host.router.kept('main', 'theme')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('main', 'theme', ears.handler)
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list).toEqual([{ from: { id: 'main' }, topic: 'note.added', payload: 'still granted' }])
+  })
+
   it("gives an app that starts while the primary is down the primary's last theme, then the theme it sends on coming back", () => {
     const { host, main } = setUp()
     main.publish('theme', theme)
