@@ -47,7 +47,7 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
       // Folded, it unfolds and is checked again as it renders; with nothing folded, the bar is checked now.
       if (folded > 0) return setFolded(0)
     }
-  const width = element.clientWidth
+    const width = element.clientWidth
     if (shown > 0 && width >= (needed.current[shown - 1] ?? Infinity)) return setFolded(shown - 1)
     if (shown < steps) {
       const lack = lacking(element)
@@ -133,7 +133,7 @@ export function TitleActions({ actions, folded }: { readonly actions: ReactNode;
       )}
     >
       {/* A choice made here is done with, as from a menu: the popover closes behind it. */}
-      <div className="desk-window-actions" data-folded="" {...track} onClick={event => (event.target as HTMLElement).closest('button') && setOpen(false)}>
+      <div className="desk-window-actions" data-folded="" {...track} onClick={event => (event.target as HTMLElement).closest('button, a[href]') && setOpen(false)}>
         {actions}
       </div>
     </Popover>

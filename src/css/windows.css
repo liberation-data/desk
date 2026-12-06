@@ -223,7 +223,8 @@
   margin-left: auto;
 }
 
-.desk-window-note ~ .desk-popover-anchor:has(> .desk-window-info),
+/* A crowded bar has hidden its note, so the note takes no room and what follows it takes the spare room. */
+.desk-titlebar:not([data-crowded]) .desk-window-note ~ .desk-popover-anchor:has(> .desk-window-info),
 .desk-window-actions ~ .desk-popover-anchor:has(> .desk-window-info) {
   margin-left: var(--desk-space-2);
 }
@@ -348,7 +349,7 @@
   margin-left: auto;
 }
 
-.desk-window-note + .desk-popover-anchor:has(> .desk-window-more) {
+.desk-titlebar:not([data-crowded]) .desk-window-note + .desk-popover-anchor:has(> .desk-window-more) {
   margin-left: var(--desk-space-1);
 }
 

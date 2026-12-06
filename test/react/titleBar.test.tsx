@@ -274,4 +274,29 @@ describe('a title bar whose steps change while folded', () => {
     act(() => setNote('short'))
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
   })
+
+  it('starts again when the count ends, so the note and the actions come back to a bar with room for them', () => {
+    let setDone: (done: boolean) => void = () => {}
+    function Counting() {
+      const [done, set] = useState(false)
+      setDone = set
+      useWindowProgress(done ? null : { value: 3, max: 12, label: 'Steps done' })
+      return <p>body</p>
+    }
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk} look="windows">
+        <Desktop layout="desktop" title={() => 'Rides'} note={() => 'GET /api/v1/rides'} actions={() => <Button>Refresh</Button>} renderWindow={() => <Counting />} />
+      </DeskProvider>,
+    )
+    resize(NEED + MORE + COUNT - 1)
+    const bar = document.querySelector('.desk-titlebar')!
+    expect(bar.hasAttribute('data-crowded')).toBe(true)
+    // The count is done and gone: without it the bar has room for the note and the actions.
+    resize(NEED + ACTIONS)
+    act(() => setDone(true))
+    expect(bar.hasAttribute('data-crowded')).toBe(false)
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+  })
 })
