@@ -919,8 +919,8 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   from and passes on only topics that app was granted to publish, and only to apps granted to hear them:
   a subscription the host didn't grant gets nothing (the theme, and an app's own broadcasts, need no
   grant). It keeps the last broadcast of each publisher on each topic, so an app that starts late hears it
-  at once. The primary's theme outlives it: an app that
-  starts while the primary is down still wears its last look.
+  at once. The primary's theme outlives it: an app that starts while the primary is down still wears its last
+  look, until another app is registered as the primary.
 
 A page without React connects with `connectHost(bridge)`, from the core entry, and passes its background's
 swipes and pinches on with `watchSwipes(element, gesture => client.gesture(gesture))`.
