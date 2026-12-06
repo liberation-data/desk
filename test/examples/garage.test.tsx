@@ -291,6 +291,7 @@ describe('the garage sample', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Log ride' }))
     expect(screen.queryByRole('dialog', { name: 'Log a ride' })).toBeNull()
     expect(rides()?.hasAttribute('data-focused')).toBe(true)
+    expect(rides()?.contains(document.activeElement)).toBe(true)
     // The next ride starts blank.
     expect(within(await logARide()).getByRole('textbox', { name: 'Name' })).toHaveProperty('value', '')
   })
