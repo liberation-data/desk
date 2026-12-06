@@ -308,6 +308,27 @@ describe('Sheet', () => {
 })
 
 describe('Sheet at the desk level, before any window', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  /**
+   * jsdom keeps focus where inert would take it away, so this does as a browser does: an inert element can't take
+   * focus, and one made inert loses it at once, before the sheet's passive effects run.
+   */
+  function focusLikeABrowser() {
+    const focus = HTMLElement.prototype.focus
+    const setAttribute = Element.prototype.setAttribute
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+      if (!this.closest('[inert]')) focus.call(this, options)
+    })
+    vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name: string, value: string) {
+      setAttribute.call(this, name, value)
+      const active = document.activeElement
+      if (name === 'inert' && active instanceof HTMLElement && this.contains(active)) active.blur()
+    })
+  }
+
   function NewRide({ onNew }: { readonly onNew: () => void }) {
     const [open, setOpen] = useState(false)
     const start = () => {
@@ -375,20 +396,10 @@ describe('Sheet at the desk level, before any window', () => {
   })
 
   it('gives focus back to its opener even where a browser drops focus from what turns inert at once', () => {
-    // As a browser may: an element made inert loses focus straight away, before the sheet's passive effects run.
-    const setAttribute = Element.prototype.setAttribute
-    const spy = vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name: string, value: string) {
-      setAttribute.call(this, name, value)
-      const active = document.activeElement
-      if (name === 'inert' && active instanceof HTMLElement && this.contains(active)) active.blur()
-    })
-    try {
-      const { opener } = openFromDock()
-      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
-      expect(document.activeElement).toBe(opener)
-    } finally {
-      spy.mockRestore()
-    }
+    focusLikeABrowser()
+    const { opener } = openFromDock()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(document.activeElement).toBe(opener)
   })
 
   it('closes on Cancel, and focus goes back to the dock item that opened it', () => {
@@ -481,19 +492,7 @@ describe('Sheet at the desk level, before any window', () => {
   })
 
   it('asked from a popover that closes as it opens, gives focus back to the popover’s control', () => {
-    // As a browser does: an inert element can't take focus, and one made inert loses it at once.
-    const focus = HTMLElement.prototype.focus
-    const setAttribute = Element.prototype.setAttribute
-    const spies = [
-      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
-        if (!this.closest('[inert]')) focus.call(this, options)
-      }),
-      vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name: string, value: string) {
-        setAttribute.call(this, name, value)
-        const active = document.activeElement
-        if (name === 'inert' && active instanceof HTMLElement && this.contains(active)) active.blur()
-      }),
-    ]
+    focusLikeABrowser()
     function Ask() {
       const [menu, setMenu] = useState(false)
       const [asking, setAsking] = useState(false)
@@ -510,18 +509,14 @@ describe('Sheet at the desk level, before any window', () => {
         </>
       )
     }
-    try {
-      render(<DeskProvider desk={createDesk()}><Ask /></DeskProvider>)
-      const trigger = screen.getByRole('button', { name: 'Rides' })
-      act(() => trigger.focus())
-      fireEvent.click(trigger)
-      fireEvent.click(screen.getByRole('button', { name: 'New ride…' }))
-      expect(screen.getByRole('dialog', { name: 'New ride' }).parentElement?.dataset.level).toBe('desk')
-      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
-      expect(document.activeElement).toBe(trigger)
-    } finally {
-      for (const spy of spies) spy.mockRestore()
-    }
+    render(<DeskProvider desk={createDesk()}><Ask /></DeskProvider>)
+    const trigger = screen.getByRole('button', { name: 'Rides' })
+    act(() => trigger.focus())
+    fireEvent.click(trigger)
+    fireEvent.click(screen.getByRole('button', { name: 'New ride…' }))
+    expect(screen.getByRole('dialog', { name: 'New ride' }).parentElement?.dataset.level).toBe('desk')
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(document.activeElement).toBe(trigger)
   })
 
   it('renders closed on a server, where there is no document', async () => {
