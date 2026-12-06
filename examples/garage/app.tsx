@@ -1487,7 +1487,7 @@ function LogRide({ open, onDone }: { readonly open: boolean; readonly onDone: (l
       open={open}
       onDismiss={() => finish(false)}
       title="Log a ride"
-      description="Rides opens with it when you're done. This is a sample, so nothing is kept."
+      description="Rides opens when you're done. This is a sample, so nothing is kept."
       actions={
         <>
           <Button onClick={() => finish(false)}>Cancel</Button>
