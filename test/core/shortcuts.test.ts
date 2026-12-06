@@ -16,6 +16,9 @@ describe('parseShortcut', () => {
     expect(parseShortcut('mod+shift+Z')).toEqual({ key: 'z', mod: true, shift: true, alt: false, ctrl: false })
     expect(parseShortcut('mod+comma').key).toBe(',')
     expect(parseShortcut('esc').key).toBe('escape')
+    // `option` is `alt` by its Mac name; `ctrl` is Control everywhere, not `mod`.
+    expect(parseShortcut('ctrl+option+return')).toEqual({ key: 'enter', mod: false, shift: false, alt: true, ctrl: true })
+    expect([parseShortcut('mod+space').key, parseShortcut('mod+backquote').key]).toEqual([' ', '`'])
   })
 })
 

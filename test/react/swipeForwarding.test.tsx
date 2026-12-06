@@ -69,6 +69,26 @@ describe('watchSwipes', () => {
     expect(end.velocity).toBeCloseTo(625, 0)
   })
 
+  it('takes the background from isBackground, and ends after endAfterMs', () => {
+    const root = document.createElement('div')
+    const own = document.createElement('div')
+    const other = document.createElement('div')
+    root.append(own, other)
+    document.body.append(root)
+    const sent: AppGesture[] = []
+    const clock = fakeClock()
+    const stop = watchSwipes(root, g => sent.push(g), { clock, isBackground: t => t === own, endAfterMs: 500 })
+    wheel(other, { deltaX: 30 })
+    clock.advance(600)
+    expect(sent).toEqual([])
+    wheel(own, { deltaX: 30 })
+    clock.advance(400)
+    expect(sent.map(g => g.phase)).toEqual(['begin', 'move'])
+    clock.advance(100)
+    expect(sent.at(-1)).toMatchObject({ phase: 'end', delta: 30 })
+    stop()
+  })
+
   it('leaves a run that starts in a window to the window', () => {
     const { inWin, sent, clock } = watched()
     const event = wheel(inWin, { deltaX: 30 })

@@ -99,6 +99,17 @@ function fakeEnv(hash = '') {
 }
 
 describe('syncWithLocation', () => {
+  it('reads and writes the windows and the focus under keys of its own, leaving the others alone', () => {
+    const { env, entries } = fakeEnv('#w=mine&win=notes,clock~&top=notes')
+    const desk = createDesk()
+    syncWithLocation(desk, () => stage, { key: 'win', focusKey: 'top', isKnown: () => true }, env)
+    expect(desk.getState().windows.map(w => `${w.id}:${w.mode}`)).toEqual(['notes:filled', 'clock:floating'])
+    expect(focusedId(desk.getState())).toBe('notes')
+    desk.focus('clock')
+    const params = new URLSearchParams(entries().at(-1)!.slice(1))
+    expect([params.get('w'), params.get('win'), params.get('top'), params.has('f')]).toEqual(['mine', 'notes,clock~', 'clock', false])
+  })
+
   it("keeps a link to the desk's own windows beside the app's, until the desk forgets them", () => {
     const desk = createDesk()
     const forget = deskDrawsWindows(desk, id => id === 'settings')
