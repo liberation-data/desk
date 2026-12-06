@@ -157,19 +157,34 @@ function placePopover(anchor: HTMLElement, element: HTMLElement, placement: 'bel
 
 /* ── Sheet: a task that belongs to one window, and blocks only that window; with no window, the desk's ── */
 
+/** How many desk sheets hold each element they made inert, so one closing doesn't free what another still holds. */
+const deskHolds = new Map<Element, number>()
+
 /**
  * Makes everything else on the page inert while a desk-level sheet is up, as a modal dialog does: the dock,
  * the menu bar and the windows can be neither pressed nor reached with Tab. Returns a function that gives back
- * only what it took, so an overlay opened above it, and anything inert already, are left as they are.
+ * only what it took, so an overlay opened above it, and anything inert already, are left as they are. Holds are
+ * counted: with two desk sheets up, what both hold stays inert until both have closed, in either order.
  */
 function holdDesk(scrim: HTMLElement | null): (() => void) | undefined {
   if (!scrim) return undefined
   const held = [...document.body.children].filter(
-    element => !element.contains(scrim) && !element.hasAttribute('inert'),
+    element => !element.contains(scrim) && (deskHolds.has(element) || !element.hasAttribute('inert')),
   )
-  for (const element of held) element.setAttribute('inert', '')
+  for (const element of held) {
+    deskHolds.set(element, (deskHolds.get(element) ?? 0) + 1)
+    element.setAttribute('inert', '')
+  }
   return () => {
-    for (const element of held) element.removeAttribute('inert')
+    for (const element of held) {
+      const holds = (deskHolds.get(element) ?? 1) - 1
+      if (holds > 0) {
+        deskHolds.set(element, holds)
+        continue
+      }
+      deskHolds.delete(element)
+      element.removeAttribute('inert')
+    }
   }
 }
 
@@ -206,8 +221,9 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   }, [open, windowId])
   useLayer(id, open, onDismiss)
   useFocusTrap(panel, open && host !== null)
-  // With no window to hang from, it is the desk's sheet: centred, and modal to the whole desk.
-  const level = host === document.body ? 'desk' : 'window'
+  // With no window to hang from, it is the desk's sheet: centred, and modal to the whole desk. (No host yet, as on
+  // a server, means no document to ask.)
+  const level = host !== null && host === document.body ? 'desk' : 'window'
   const scrim = useRef<HTMLDivElement>(null)
   // Given back as it closes, in the same commit, so focus can return to the opener (an inert one can't take it).
   useLayoutEffect(() => (open && host && level === 'desk' ? holdDesk(scrim.current) : undefined), [open, host, level])

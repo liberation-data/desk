@@ -417,6 +417,41 @@ describe('Sheet at the desk level, before any window', () => {
       elsewhere.remove()
     }
   })
+
+  it('keeps the desk held while another desk sheet is up, whichever closes first', () => {
+    function Two() {
+      const [first, setFirst] = useState(true)
+      const [second, setSecond] = useState(false)
+      return (
+        <>
+          <Dock entries={[dockItem({ id: 'more', label: 'More', icon: <i />, onSelect: () => setSecond(true) })]} />
+          <Sheet open={first} onDismiss={() => setFirst(false)} title="First"
+            actions={<Button onClick={() => setFirst(false)}>Close first</Button>} />
+          <Sheet open={second} onDismiss={() => setSecond(false)} title="Second"
+            actions={<Button onClick={() => setSecond(false)}>Close second</Button>} />
+        </>
+      )
+    }
+    const desk = createDesk()
+    render(<DeskProvider desk={desk}><Two /></DeskProvider>)
+    const dock = screen.getByRole('toolbar', { name: 'Dock', hidden: true })
+    fireEvent.click(within(dock).getByRole('button', { name: /More/, hidden: true }))
+    expect(screen.getByRole('dialog', { name: 'Second' }).closest('[inert]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Close first', hidden: true }))
+    expect(dock.closest('[inert]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close second' }))
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('renders closed on a server, where there is no document', async () => {
+    const { renderToString } = await import('react-dom/server')
+    vi.stubGlobal('document', undefined)
+    try {
+      expect(renderToString(<Sheet open={false} onDismiss={() => {}} title="New ride" />)).toBe('')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe('Alert', () => {
