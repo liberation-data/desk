@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { connectHost, DESK_PROTOCOL } from '../../src/core/index.js'
+import { connectHost, DESK_PROTOCOL, findDeskHost } from '../../src/core/index.js'
 import { createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
 import type { Broadcast } from '../../src/core/index.js'
 
@@ -481,6 +481,22 @@ describe('subscribe grants', () => {
     expect(heard.map(h => h.payload)).toEqual(['before', 'granted', 'kept'])
   })
 
+  it('holds at most 256 subscriptions for an app at once, even of those that need no grant', () => {
+    const { router, heard, ear, say } = grants()
+    ear()
+    const listen = (publisher: string, topic: string) => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic })
+    // Its own topics and the theme need no grant, so without a cap an app could add subscriptions without end.
+    for (let i = 0; i < 255; i++) expect(listen('ear', `own.${i}`)).toBeNull()
+    expect(listen('primary', 'theme')).toBeNull()
+    expect(listen('nobody', 'theme')).toBe('rate limited')
+    expect(listen('ear', 'own.more')).toBe('rate limited')
+    // One let go makes room.
+    expect(router.receive('ear', { desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher: 'ear', topic: 'own.0' })).toBeNull()
+    expect(listen('ear', 'own.more')).toBeNull()
+    say('theme', { mode: 'dark', look: 'mac', tokens: {} })
+    expect(heard.map(h => h.topic)).toEqual(['theme'])
+  })
+
   it('drops an app’s subscriptions when it is unregistered', () => {
     const { router, heard, ear, listen, say } = grants()
     ear([{ from: 'pub', topic: '*' }])
@@ -489,5 +505,83 @@ describe('subscribe grants', () => {
     ear([{ from: 'pub', topic: '*' }])
     say('note.added')
     expect(heard).toEqual([])
+  })
+})
+
+describe("the app's end of the bridge", () => {
+  /** A bridge the test plays the host of: what the app sent, and a way to send it anything. */
+  function fakeHost(version = DESK_PROTOCOL) {
+    const listeners = new Set<(message: never) => void>()
+    const sent: unknown[] = []
+    const bridge = {
+      version,
+      send: (message: unknown) => void sent.push(message),
+      onMessage: (listener: (message: never) => void) => {
+        listeners.add(listener)
+        return () => void listeners.delete(listener)
+      },
+    }
+    const say = (message: unknown) => listeners.forEach(listener => listener(message as never))
+    return { bridge, sent, say, listeners }
+  }
+
+  it('acts on nothing from its host that is not a message of the protocol', async () => {
+    const { bridge, sent, say } = fakeHost()
+    const app = connectHost(bridge)
+    const command = vi.fn()
+    const role = vi.fn()
+    const broadcast = vi.fn()
+    app.onCommand('menu', command)
+    app.onRole(role)
+    app.subscribe('primary', 'theme', broadcast)
+    const asset = app.asset('fonts/a.woff2')
+    const { id } = sent.find(m => (m as { kind: string }).kind === 'asset') as { id: number }
+    for (const message of [
+      null,
+      'command',
+      { desk: 2, kind: 'command', target: 'menu', id: 'quit' },
+      { desk: DESK_PROTOCOL, kind: 'command', target: 'window', id: 'quit' },
+      { desk: DESK_PROTOCOL, kind: 'command', target: 'menu', id: 7 },
+      { desk: DESK_PROTOCOL, kind: 'role', primary: 'yes' },
+      { desk: DESK_PROTOCOL, kind: 'broadcast', topic: 'theme', payload: {} },
+      { desk: DESK_PROTOCOL, kind: 'broadcast', from: { role: 'primary' }, topic: 'theme', payload: {} },
+      { desk: DESK_PROTOCOL, kind: 'asset', id, asset: { type: 'font/woff2', bytes: 'not bytes' } },
+      { desk: DESK_PROTOCOL, kind: 'asset', id, asset: { type: 'font/woff2"', bytes: new ArrayBuffer(1) } },
+      { desk: DESK_PROTOCOL, kind: 'asset', id: String(id), asset: { type: 'font/woff2', bytes: new ArrayBuffer(1) } },
+      { desk: DESK_PROTOCOL, kind: 'unknown' },
+    ]) {
+      say(message)
+    }
+    expect(command).not.toHaveBeenCalled()
+    expect(role).not.toHaveBeenCalled()
+    expect(broadcast).not.toHaveBeenCalled()
+    expect(app.primary()).toBeNull()
+    // None of those answered the request: it is still waiting, and its answer comes now.
+    say({ desk: DESK_PROTOCOL, kind: 'asset', id, asset: { type: 'font/woff2', bytes: new ArrayBuffer(3) } })
+    expect((await asset)?.bytes.byteLength).toBe(3)
+    app.close()
+  })
+
+  it('stops listening to its host on close', () => {
+    const { bridge, listeners } = fakeHost()
+    const app = connectHost(bridge)
+    expect(listeners.size).toBe(1)
+    app.close()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('finds a host only on globalThis.deskHost, with a bridge of its shape that speaks its protocol', () => {
+    const global = globalThis as { deskHost?: unknown }
+    try {
+      for (const candidate of [undefined, null, {}, { version: DESK_PROTOCOL, send: 'x', onMessage: () => {} }, fakeHost(DESK_PROTOCOL + 1).bridge]) {
+        global.deskHost = candidate
+        expect(findDeskHost()).toBeNull()
+      }
+      const { bridge } = fakeHost()
+      global.deskHost = bridge
+      expect(findDeskHost()).toBe(bridge)
+    } finally {
+      delete global.deskHost
+    }
   })
 })

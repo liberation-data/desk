@@ -15,6 +15,10 @@ import type { MenuHost } from './hostMenu.js'
  * a client: `client` is null then, and the chrome draws nothing rather than flash its own.
  */
 
+/**
+ * Whether this app is hosted, and its client once connected: null outside a host. `DeskProvider` provides
+ * it; an app reads it through `useHosted` and `useHost`, never directly.
+ */
 export const HostContext = createContext<{ readonly client: HostClient | null } | null>(null)
 
 /** Whether this app runs in a host, connected yet or not. */

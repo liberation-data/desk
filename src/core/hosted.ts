@@ -1,4 +1,4 @@
-import { topicMatches } from './events.js'
+import { tellEach, topicMatches } from './events.js'
 
 /*
  * HOSTED MODE: SEVERAL DESK APPS UNDER ONE MENU BAR AND DOCK.
@@ -437,13 +437,11 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
     if (message.kind === 'role') {
       if (primary === message.primary) return
       primary = message.primary
-      for (const listener of [...roles]) if (roles.has(listener)) listener(message.primary)
+      tellEach(roles, listener => listener(message.primary))
       return
     }
     if (message.kind === 'command') {
-      const listeners = commands[message.target]
-      // Copied, and each still checked: a listener may take another away while this one runs.
-      for (const listener of [...listeners]) if (listeners.has(listener)) listener(message.id)
+      tellEach(commands[message.target], listener => listener(message.id))
       return
     }
     const { from, topic, payload } = message
@@ -452,7 +450,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       if (!fromThem || !topicMatches(pattern, topic)) continue
       const broadcast: Broadcast = { from, topic, payload }
       last.set(topic, broadcast)
-      for (const handler of [...handlers]) if (handlers.has(handler)) (handler as (b: Broadcast) => void)(broadcast)
+      tellEach(handlers, handler => (handler as (b: Broadcast) => void)(broadcast))
     }
   })
 

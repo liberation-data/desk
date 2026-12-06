@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
-import { AppFrame, Desktop, DeskShell, useBus, withAppBridge } from '../../src/react/index.js'
+import { AppFrame, Desktop, DeskShell, useBus, useDraggable, withAppBridge } from '../../src/react/index.js'
 import type { Bus } from '../../src/core/index.js'
 
 /*
@@ -140,6 +140,62 @@ describe('AppFrame', () => {
   it('makes its window a drop target for the types it accepts', () => {
     mount()
     expect(document.querySelector('.desk-app-frame')?.hasAttribute('data-desk-drop')).toBe(true)
+  })
+
+  it('passes what is dropped on it to the app, with its type and where it came from', () => {
+    cleanup()
+    const desk = createDesk()
+    function Rides() {
+      const { dragProps } = useDraggable({ type: 'ride', payload: { name: 'Dandenongs loop' }, preview: 'Dandenongs loop' })
+      return <p {...dragProps} data-testid="ride">ride</p>
+    }
+    render(
+      <DeskShell desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={id => (id === 'rides' ? <Rides /> : <AppFrame title="Ride card" srcDoc="<p>card</p>" accepts="ride" />)}
+        />
+      </DeskShell>,
+    )
+    act(() => {
+      desk.open('rides')
+      desk.open('card')
+    })
+    const sent = vi.fn()
+    const frame = document.querySelector('iframe') as HTMLIFrameElement
+    ;(frame.contentWindow as Window).postMessage = sent as unknown as Window['postMessage']
+    Element.prototype.setPointerCapture = () => {}
+    document.elementFromPoint = () => document.querySelector('.desk-app-frame')
+    fireEvent.pointerDown(screen.getByTestId('ride'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    act(() => {
+      document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200, bubbles: true, cancelable: true }))
+    })
+    // While something is carried the frame lets the pointer through, so the desk sees it over the app.
+    expect(frame.style.pointerEvents).toBe('none')
+    act(() => {
+      document.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200, bubbles: true }))
+    })
+    expect(sent).toHaveBeenCalledWith({ desk: 1, kind: 'drop', type: 'ride', payload: { name: 'Dandenongs loop' }, from: 'rides' }, '*')
+    expect(frame.style.pointerEvents).toBe('auto')
+    // The click a drag's release makes is swallowed: made here, so the next test's click is not.
+    fireEvent.click(document.body)
+    delete (document as { elementFromPoint?: unknown }).elementFromPoint
+  })
+
+  it('stops hearing its frame and the bus once it is gone', () => {
+    const { frame, sent } = mount()
+    const removed = vi.spyOn(window, 'removeEventListener')
+    const contentWindow = frame.contentWindow
+    cleanup()
+    expect(removed).toHaveBeenCalledWith('message', expect.any(Function))
+    const heard = vi.fn()
+    bus.subscribe('*', heard)
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', { data: { desk: 1, kind: 'publish', topic: 'ride.selected', payload: {} }, source: contentWindow }))
+      bus.publish('ride.selected', {}, { from: 'rides' })
+    })
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(sent).not.toHaveBeenCalled()
   })
 
   it('is no drop target when it accepts nothing', () => {

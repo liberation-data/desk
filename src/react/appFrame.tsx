@@ -59,6 +59,7 @@ type AppMessage =
 const isAppMessage = (data: unknown): data is AppMessage =>
   typeof data === 'object' && data !== null && (data as { desk?: unknown }).desk === PROTOCOL && typeof (data as { kind?: unknown }).kind === 'string'
 
+/** What an `AppFrame` runs, and what it grants: by default, nothing beyond running its own scripts. */
 export interface AppFrameProps {
   /** The accessible name of the frame: what the app is. */
   readonly title: string
@@ -83,12 +84,22 @@ export interface AppFrameProps {
   readonly menus?: boolean
   /**
    * The frame's sandbox. The default lets the app run its own scripts and forms, and
-   * nothing more: no same-origin access, no top-level navigation, no pop-ups.
+   * nothing more: no same-origin access, no top-level navigation, no pop-ups. Never add
+   * `allow-same-origin` to a `srcDoc` app, or to a `src` on the host's own origin: with
+   * `allow-scripts` that gives the page the host's origin, from which it can reach into the
+   * host's page and take its own sandbox off. Grants travel to whatever page the frame holds:
+   * one the app navigates to is heard and answered as the app.
    */
   readonly sandbox?: string
   readonly className?: string
 }
 
+/**
+ * Runs a self-contained page (an app an assistant wrote, say) in a sandboxed frame inside a window, and
+ * lets it take part only as far as it was granted: the topics it hears and says, what may be dropped on
+ * it, the windows it may open, and its menus. The page needs the app's half of the bridge
+ * (`withAppBridge`); everything it sends is checked here, and it is told nothing it was not granted.
+ */
 export function AppFrame({
   title,
   src,
