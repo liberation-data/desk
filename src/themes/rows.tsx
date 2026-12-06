@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { setPreference, subscribePreferences } from '../core/preferences.js'
 import { isPlainValue } from '../core/theme.js'
-import { storedChoice } from '../react/appearance.js'
+import { colorScheme, showColorScheme, storedChoice } from '../react/appearance.js'
 import { useWearsHostTheme } from '../react/context.js'
 import { Button, ChoiceGroup, RadioGroup, SegmentedControl } from '../react/controls.js'
 import { THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY } from './keys.js'
@@ -135,7 +135,11 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     if (theme && (theme.id !== kept || !refreshed.has(source))) {
       refreshed.add(source)
       put(theme)
-    } else if (!theme && kept !== null && !themes.some(t => t.id === kept)) forgetNamedTheme()
+    } else if (!theme && kept !== null && !themes.some(t => t.id === kept)) {
+      forgetNamedTheme()
+      // The theme's light or dark goes with it: the person's scheme, as a reload's head script would give.
+      showColorScheme(colorScheme())
+    }
     const wait = untilNextRotation(rotation)
     if (wait === null) return
     const timer = setTimeout(() => setTick(n => n + 1), wait)

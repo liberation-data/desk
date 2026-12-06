@@ -250,10 +250,12 @@ export function takeOffNamedTheme(root: HTMLElement = document.documentElement):
 
 /**
  * Takes the named theme off and forgets it, so the app's stylesheet stands: for a kept theme the source no
- * longer lists, with no default to wear in its place.
+ * longer lists, with no default to wear in its place. Its `color-scheme` goes too; `data-theme` is left for
+ * the caller to give back the person's scheme, which Appearance keeps.
  */
 export function forgetNamedTheme(root: HTMLElement = document.documentElement): void {
   takeOffNamedTheme(root)
+  root.style.removeProperty('color-scheme')
   setPreference(THEME_KEY, null)
 }
 

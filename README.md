@@ -1490,7 +1490,8 @@ choices, so a theme can't set them. A theme with no `scheme` gets one from the l
 can't be read keeps the scheme now shown. The scheme goes on the root as `data-theme` and `color-scheme`,
 as the scheme row's does. A load that fails (it rejects, throws, or gives back no `tokens` object), or a
 theme whose tokens all fail, leaves the current one on, and the picker says so under the list. A `list` that
-rejects or throws lists no themes.
+rejects or throws lists no themes. A kept theme the source no longer lists gives way to its `default`; with
+none, it comes off and is forgotten, and the person's scheme comes back, as a reload would give.
 
 **First paint.** The theme on (its id, scheme, checked tokens and wallpaper) is kept through the
 preference store under `desk.theme` (`THEME_KEY`), with rotation under `desk.theme.rotation` and the

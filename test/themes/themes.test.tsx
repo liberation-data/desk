@@ -235,6 +235,23 @@ describe('the named theme rows', () => {
     expect(localStorage.getItem(THEME_KEY)).toBeNull()
   })
 
+  it('give the person’s scheme back when a forgotten theme was worn, as a reload would', async () => {
+    const gone = JSON.stringify({ id: 'gone', scheme: 'dark', tokens: { '--desk-ground': '#000000' } })
+    localStorage.setItem(THEME_KEY, gone)
+    new Function(themeScript())()
+    expect(root.dataset.theme).toBe('dark')
+    const { default: _, ...from } = source()
+    await mount(from)
+    expect(root.dataset.theme).toBeUndefined()
+    expect(root.style.colorScheme).toBe('')
+    cleanup()
+    localStorage.setItem('desk.scheme', 'light')
+    localStorage.setItem(THEME_KEY, gone)
+    new Function(themeScript())()
+    await mount(from)
+    expect(root.dataset.theme).toBe('light')
+  })
+
   it('draw no choices, and nothing on, for a source that lists none or fails to list', async () => {
     await mount(source({ list: async () => [] }))
     expect(screen.getByRole('group', { name: 'Theme' })).toBeTruthy()

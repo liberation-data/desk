@@ -28,7 +28,7 @@
  * (1.8 measured), and no page.
  *
  * `themes` is named themes (#86): the picker, rotation and wallpaper rows, applying a theme and its head
- * script (6.1 measured). Its rows import the controls from `react`, counted there; an app without named
+ * script (6.5 measured). Its rows import the controls from `react`, counted there; an app without named
  * themes loads none of it.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
