@@ -185,7 +185,7 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
     // Back or Forward: the open windows are the entry's, so a link written by hand (`#w=a`, no `f`) is tidied in
     // place, not pushed over the entries ahead. A link carries no frames, so a window free now and in the entry stays put,
     // and one freed by the entry takes a cascade step none of those holds, not one under them; one that likes a size
-    // goes where opening it would put it, as on a reload.
+    // goes back to where it was last free, or else where opening it would put it, as on a reload.
     const popped = parse(read(), stage(), reading)
     const now = desk.getState().windows
     const stays = (w: DeskWindow) => w.mode === 'floating' && now.find(o => o.id === w.id && o.mode === 'floating')

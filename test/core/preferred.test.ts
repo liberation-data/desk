@@ -634,6 +634,39 @@ describe('windows named by a URL', () => {
     expect(frameOf(desk, 'rides')).toEqual({ ...step!, x: step!.x + 32, y: step!.y + 28 })
   })
 
+  it('places one that likes a size and one that says nothing, coming back together, around the one that stays, telling once', () => {
+    const { env, back, forward } = fakeEnv('#w=rides~')
+    const desk = make()
+    syncWithLocation(desk, () => STAGE, options, env)
+    const rides = frameOf(desk, 'rides')!
+    env.history.pushState(null, '', '#w=rides~,form~,map~')
+    back()
+    const seen: unknown[] = []
+    desk.subscribe(s => seen.push(s))
+    forward()
+    expect(seen).toHaveLength(1)
+    expect(frameOf(desk, 'rides')).toEqual(rides)
+    const map = frameOf(desk, 'map')!
+    expect(map).not.toEqual(rides)
+    const opened = make()
+    opened.open('rides', { frame: rides })
+    opened.open('map', { frame: map })
+    opened.open('form')
+    expect(frameOf(desk, 'form')).toEqual(frameOf(opened, 'form'))
+  })
+
+  it('goes back on Back to where it was free before it filled the desk', () => {
+    const { env, back } = fakeEnv('')
+    const desk = make()
+    syncWithLocation(desk, () => STAGE, options, env)
+    const spot = { ...MIDDLE, x: 100 }
+    desk.open('form', { frame: spot })
+    desk.open('chat')
+    desk.fill('form')
+    back()
+    expect(desk.getState().windows).toEqual([{ id: 'form', mode: 'floating', frame: spot }])
+  })
+
   it('goes back to where it was free before it filled the desk', () => {
     const desk = make()
     const spot = { ...MIDDLE, x: 100 }
