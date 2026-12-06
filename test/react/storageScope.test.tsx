@@ -113,6 +113,24 @@ describe('a storage scope', () => {
     expect(localStorage.getItem('desk.setup.app')).toBeNull()
   })
 
+  it('keeps the unscoped keys outside a desk, and an app’s own setup store as given', async () => {
+    const Setup = ({ store }: { store?: ReturnType<typeof localSetupStore<object>> }) => {
+      const setup = useSetupProgress(store ? { key: 'app', initial: {}, store } : { key: 'app', initial: {} })
+      return setup.loaded ? <button type="button" onClick={setup.finish}>Finish</button> : null
+    }
+    const { unmount } = render(<>{split}<Setup /></>)
+    widen(400)
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }))
+    expect(localStorage.getItem('desk.split.main')).toBe('400')
+    expect(localStorage.getItem('desk.setup.app')).not.toBeNull()
+    unmount()
+    localStorage.clear()
+    render(inDesk('mail', <Setup store={localSetupStore('own')} />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }))
+    expect(localStorage.getItem('desk.setup.own')).not.toBeNull()
+    expect(localStorage.getItem('desk.mail.setup.app')).toBeNull()
+  })
+
   it('scopes layouts and setup when given one', () => {
     localLayoutStore('app', 'mail').save('notes', { mode: 'filled' })
     expect(localStorage.getItem('desk.mail.layouts.app')).not.toBeNull()

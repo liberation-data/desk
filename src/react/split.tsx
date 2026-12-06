@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { deskStorageKey } from '../core/storageKey.js'
-import { useOptionalDesk } from './context.js'
+import { useStorageScope } from './context.js'
 
 /*
  * Two panels in one window, with the edge between them to drag: a list beside its detail, a picker
@@ -70,7 +70,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   const initial = Math.max(min, size)
   // The side panel's width, or its height when vertical.
   // Under the desk's scope, where there is a desk: a Split works outside one too.
-  const scope = useOptionalDesk()?.storageScope ?? ''
+  const scope = useStorageScope()
   const [extent, setExtent] = useState(() => recall(remember, scope, initial, min))
   const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)

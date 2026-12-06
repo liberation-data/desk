@@ -226,6 +226,9 @@ export const useWearsHostTheme = (): boolean => useContext(FromHostContext)
 /** The desk above, or null outside one: for parts that work on a desk and off one, like a context menu. */
 export const useOptionalDesk = (): Desk | null => useContext(DeskContext)
 
+/** The desk's `storageScope`, or none outside a desk: what a part remembers in the browser goes under it. */
+export const useStorageScope = (): string => useOptionalDesk()?.storageScope ?? ''
+
 export function useDesk(): Desk {
   const desk = useContext(DeskContext)
   if (!desk) throw missingProvider('useDesk', 'a <DeskProvider>')

@@ -4,7 +4,7 @@ import { STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/comman
 import { focusedId } from '../core/desk.js'
 import type { Frame } from '../core/types.js'
 import { deskStorageKey } from '../core/storageKey.js'
-import { useDesk, useOptionalDesk } from './context.js'
+import { useDesk, useStorageScope } from './context.js'
 
 /** A glance on the desk itself, under the windows: what is loaded, a job's progress, a connection. */
 export interface Widget {
@@ -71,7 +71,7 @@ function subscribe(listener: () => void) {
 /** Re-renders when a widget is brought in front or sent back, here or in another tab; returns `isWidgetInFront`. */
 export function useWidgetsInFront(): (id: string) => boolean {
   const now = useSyncExternalStore(subscribe, () => version, () => -1)
-  const scope = useOptionalDesk()?.storageScope ?? ''
+  const scope = useStorageScope()
   // A new function each time the answer may have changed, so it can be a dependency.
   return useCallback((id: string) => now >= 0 && isWidgetInFront(id, scope), [now, scope])
 }
