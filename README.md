@@ -121,27 +121,28 @@ A window that only *likes* a size says that instead:
 ```tsx
 const LIMITS = {
   chat: { preferredWidth: 860, preferredHeight: 820, minWidth: 480, minHeight: 400 },
-  settings: { preferredWidth: 480 },
+  search: { preferredWidth: 480 },
 }
 <Desktop limits={id => LIMITS[windowType(id)] ?? null} title={title} renderWindow={render} />
 ```
 
-`preferredWidth` and `preferredHeight` limit nothing: the window is dragged bigger, zoomed, filled and arranged
-as any other. They are the size it opens at, free, where it covers no visible window: the nearest such place to
-the middle of the desk, the same every time. If it would cover one wherever it went, it opens in front of the
-focused window, a step down and to the right and whole on the desk. A minimized window uses no space, and one that
-fills the desk uses all of it. On a desk too small for it and a margin around it, it opens filling. The preferred
-size is held between the minimum and the maximum; given in one dimension only, the window opens as big as the desk
-allows in the other. Opening a window never moves or resizes another.
+`preferredWidth` and `preferredHeight` limit nothing: the window is dragged bigger, zoomed, filled and
+arranged as any other. They are the size it opens at, free, where it covers no visible window: the nearest
+such place to the middle of the desk, the same every time. If it would cover one wherever it went, it opens in
+front of the focused window, a step down and to the right and whole on the desk. A minimized window uses no
+space, and one that fills the desk uses all of it. On a desk too small for it and a margin around it, it opens
+filling. The preferred size is held between the minimum and the maximum; given in one dimension only, the
+window opens as big as the desk allows in the other. Opening a window never moves or resizes another.
 
 A frame or mode given to `open` comes first, then the place the window was left in, if the desk keeps layouts,
-then this. So a free window in a URL opens at its preferred size, and one the URL says fills the desk fills it. A
-window opened before the desk is measured opens filling, and takes its place as soon as it is.
+then a `size` given to `open`, centred, then this. So a free window in a URL opens at its preferred size, and
+one the URL says fills the desk fills it. A window opened before the desk is measured opens filling, and takes
+its place as soon as it is.
 
-`createDesk({ limits })` says the same without React, and before `<Desktop>` mounts; `<Desktop>` then draws those
-limits unless it is given its own, which replace them. Without `<Desktop>`, the desk also needs to be told its size
-(`stage` or `setStage`): its `area` is the part to keep to, inside any padding and clear of a dock.
-`openFrame` is the placement on its own, a pure function.
+`createDesk({ limits })` says the same without React, and before `<Desktop>` mounts; `<Desktop>` then draws
+those limits unless it is given its own, which replace them. Without `<Desktop>`, the desk also needs to be
+told its size (`stage` or `setStage`): its `area` is the part to keep to, inside any padding and clear of a
+dock. `openFrame` is the placement on its own, a pure function.
 
 ### What a window is looking at
 
