@@ -1,13 +1,27 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { addCommandHandler } from '../core/commands.js'
 import { createBus } from '../core/events.js'
 import type { Bus } from '../core/events.js'
 import { createDesk, routeOf } from '../core/desk.js'
+import { connectHost, findDeskHost, THEME_TOPIC } from '../core/hosted.js'
+import type { DeskHostBridge, HostClient } from '../core/hosted.js'
+import { applyTheme, applyThemeBasics } from '../core/theme.js'
+import type { DeskTheme } from '../core/theme.js'
 import { deviceLook, resolveLook } from '../core/look.js'
+import { watchThemeChanges } from '../core/themeChange.js'
+import { showTextScale, watchTextSizeKeys } from '../core/textSize.js'
+import { deskDrawsWindows } from '../core/location.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
 import type { Look, LookChoice } from '../core/look.js'
+import { AppProvider, bindDeskShortcuts, declareOn, desksWindow, hasSettings, openAppSettings, SettingsCommand } from './app.js'
+import { AppearanceSettings, hasRows, hostThemed, rowsOf, showColorScheme, shownRows, useChosenColorScheme, useDefaultColorScheme, useLookChoice, useTextScale, useThemeFromHost } from './appearance.js'
+import type { DeskApp, SettingsSection } from './app.js'
+import type { AppearanceRows } from './appearance.js'
 import { DragProvider } from './dragContext.js'
+import { HostedApp } from './hostApp.js'
+import { HostContext } from './hosted.js'
 import { missingProvider } from './missingProvider.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskOptions, DeskState, WindowId } from '../core/types.js'
@@ -16,6 +30,9 @@ import type { WindowProgress } from './windowProgress.js'
 const DeskContext = createContext<Desk | null>(null)
 
 const LookContext = createContext<Look | null>(null)
+
+/* Whether the desk wears its host's theme, as `DeskProvider` decides it, for named themes to stand aside. */
+const FromHostContext = createContext(false)
 
 /** Every desk comes with a bus; <BusProvider> only matters when one has to be shared or supplied. */
 export const BusContext = createContext<Bus | null>(null)
@@ -28,6 +45,7 @@ export interface DeskProviderProps {
   /**
    * The platform chrome: `auto` (the default) matches the device, or the app passes the one its user
    * chose. The app keeps that choice where it keeps its other preferences; the desk does not store it.
+   * With Appearance's `look` row, the person's choice there, remembered by Desk, stands in for this one.
    */
   readonly look?: LookChoice
   /**
@@ -35,35 +53,175 @@ export interface DeskProviderProps {
    * so the array need not be stable.
    */
   readonly services?: readonly Holdable[]
+  /**
+   * What the app says about itself: its name, icon, version and links, which give it an About, and its
+   * settings, if it has any, which give it Settings. The dock, the menu bar and the desktop put both in their
+   * standard places. Read on every render, so it may change.
+   */
+  readonly app?: DeskApp
+  /**
+   * Hosted mode: a host that draws one menu bar and dock for several apps. The app's `MenuBar` and
+   * `Dock` then draw nothing and send their contents to the host, and the app wears the theme the
+   * host passes on. Left out, the app is hosted when the page has a `globalThis.deskHost` that speaks
+   * this protocol; `null` keeps it unhosted whatever the page has. Read once.
+   */
+  readonly host?: DeskHostBridge | null
+  /**
+   * How a hosted app wears the theme it is sent, for one that keeps some looks of its own. Light or
+   * dark and the platform chrome apply whatever this does; the default, `applyTheme`, takes all of it.
+   */
+  readonly onTheme?: (theme: DeskTheme) => void
+  /**
+   * Hosted, the primary publishes the theme it wears (`appliedTheme`) for the other apps, at once and
+   * on every change. False publishes nothing; `usePublishTheme` publishes another theme instead.
+   */
+  readonly publishTheme?: boolean
   readonly children: ReactNode
 }
 
-export function DeskProvider({ desk, options, look = 'auto', services, children }: DeskProviderProps) {
+/**
+ * Connects to the host while mounted, and wears the theme it passes on unless `wears` is false: the
+ * primary, whose theme it is, keeps its own. Null client until connected.
+ */
+function useHostConnection(bridge: DeskHostBridge | null, wears: boolean, onTheme: ((theme: DeskTheme) => void) | undefined) {
+  const [client, setClient] = useState<HostClient | null>(null)
+  const [theme, setTheme] = useState<DeskTheme | null>(null)
+  const wear = useRef(onTheme)
+  wear.current = onTheme
+  useEffect(() => {
+    if (!bridge) return
+    const connected = connectHost(bridge)
+    const stop = !wears ? () => {} : connected.subscribe<DeskTheme>('primary', THEME_TOPIC, ({ payload }) => {
+      // The primary hears its own theme back: it is already wearing it.
+      if (connected.primary()) return
+      ;(wear.current ?? applyTheme)(payload)
+      // After the app's own handler, so light or dark and the look hold whatever it did.
+      applyThemeBasics(payload)
+      setTheme(payload)
+    })
+    setClient(connected)
+    return () => {
+      stop()
+      connected.close()
+      setClient(null)
+      setTheme(null)
+    }
+  }, [bridge, wears])
+  return { client, theme }
+}
+
+export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, host, onTheme, publishTheme = true, children }: DeskProviderProps) {
   const [value] = useState(() => desk ?? createDesk(options))
   const [bus] = useState(createBus)
   const [held] = useState(() => services ?? [])
   useEffect(() => holdAll(held), [held])
-  const resolved = resolveLook(look)
+  const [bridge] = useState(() => (host === undefined ? findDeskHost() : host))
+  // The primary declares `themeFromHost: false`: the theme is its own, so it keeps its Appearance.
+  const hosted = useHostConnection(bridge, declared?.themeFromHost !== false, onTheme)
+  const hosting = useMemo(() => (bridge ? { client: hosted.client } : null), [bridge, hosted.client])
+  // Appearance: the rows the app asked for, less the theme's when a host chooses it. A hosted app's
+  // host always does, so it offers no scheme, look or theme of its own.
+  const fromHost = useThemeFromHost(declared?.themeFromHost ?? (bridge ? true : undefined))
+  const rows = shownRows(rowsOf(declared?.settings?.appearance), fromHost)
+  const app = useMemo(() => withAppearance(declared, rows, appLook), [declared, rows.scheme, rows.defaultScheme, rows.look, rows.sounds, rows.theme, rows.soundsDescription, rows.textSize, appLook])
+  const chosenLook = useLookChoice()
+  const defaultScheme = useDefaultColorScheme(Boolean(rows.scheme), rows.defaultScheme)
+  const scheme = useChosenColorScheme() ?? defaultScheme
+  const look = (rows.look && chosenLook) || appLook
+  // A hosted app wears the look of the theme it was sent, once there is one.
+  const resolved = hosted.theme?.look ?? resolveLook(look)
+  useLayoutEffect(() => {
+    if (!rows.scheme) return
+    showColorScheme(scheme)
+    // Hiding because a host's theme arrived: the attribute is the host's now, so it stays.
+    return () => {
+      if (!hostThemed()) showColorScheme('system')
+    }
+  }, [rows.scheme, scheme])
+  // The text size the person chose, unless a host's theme sets it (applyThemeBasics).
+  // ⌘= ⌘- ⌘0 (Ctrl elsewhere) step it and reset it, as a browser's zoom does, in place of that zoom; on the
+  // window, after the app's own shortcuts there, so a menu's ⌘= stays the app's.
+  const chosenScale = useTextScale()
+  useLayoutEffect(() => {
+    if (!fromHost) showTextScale(chosenScale)
+  }, [fromHost, chosenScale])
+  // Taken off only as the desk goes or a host takes over, so a step is one change, not two.
+  useLayoutEffect(() => {
+    if (fromHost) return
+    return () => {
+      if (!hostThemed()) showTextScale(1)
+    }
+  }, [fromHost])
+  useEffect(() => (fromHost ? undefined : watchTextSizeKeys()), [fromHost])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
+    watchThemeChanges()
     document.documentElement.dataset.look = resolved
     return () => {
       delete document.documentElement.dataset.look
     }
   }, [resolved])
+  // "Settings…" and ⌘, perform this; it answers at the top of the chain, so a window can still take it.
+  const latestApp = useRef(app ?? null)
+  latestApp.current = app ?? null
+  // Outside React, openSettings(desk) and syncWithLocation read the declaration from the desk. Said as the
+  // provider renders, so a link read in the app's first effect already knows Settings and About, and again
+  // in an effect, which a remount in development runs after the cleanup that forgot it.
+  const [declaration] = useState(() => ({ app: () => latestApp.current, draws: (id: WindowId) => desksWindow(latestApp.current, id) !== null }))
+  declareOn(value, declaration.app)
+  deskDrawsWindows(value, declaration.draws)
+  useLayoutEffect(() => {
+    const forgetApp = declareOn(value, declaration.app)
+    const forgetWindows = deskDrawsWindows(value, declaration.draws)
+    return () => {
+      forgetApp()
+      forgetWindows()
+    }
+  }, [value, declaration])
+  const hasApp = app !== undefined
+  useEffect(() => {
+    if (!hasApp) return
+    const remove = addCommandHandler(document, SettingsCommand, (route?: unknown) => openAppSettings(value, latestApp.current, typeof route === 'string' ? route : undefined), {
+      enabled: () => hasSettings(latestApp.current),
+    })
+    // ⌘, here, not only in the menu bar's keymap, so it works in an app that has none. Not when hosted:
+    // the host's frame owns it, menu bar or not, connected yet or not.
+    const unbind = bridge ? () => {} : bindDeskShortcuts(value)
+    return () => {
+      remove()
+      unbind()
+    }
+  }, [value, hasApp, bridge])
   return (
     <DeskContext.Provider value={value}>
       <BusContext.Provider value={bus}>
         <LookContext.Provider value={resolved}>
-          <DragProvider>{children}</DragProvider>
+          <FromHostContext.Provider value={fromHost}>
+            <AppProvider value={app ?? null}>
+              <HostContext.Provider value={hosting}>
+                {bridge && <HostedApp publishTheme={publishTheme} />}
+                <DragProvider>{children}</DragProvider>
+              </HostContext.Provider>
+            </AppProvider>
+          </FromHostContext.Provider>
         </LookContext.Provider>
       </BusContext.Provider>
     </DeskContext.Provider>
   )
 }
 
+/** The app's declaration with Desk's Appearance as its first section, when it has rows to show. */
+function withAppearance(app: DeskApp | undefined, rows: AppearanceRows, look: LookChoice): DeskApp | undefined {
+  if (!app?.settings || !hasRows(rows)) return app
+  const appearance: SettingsSection = { id: 'appearance', title: 'Appearance', content: <AppearanceSettings rows={rows} look={look} /> }
+  return { ...app, settings: { ...app.settings, sections: [appearance, ...(app.settings.sections ?? [])] } }
+}
+
 /** The look the desk is wearing, for an app that draws chrome of its own. Outside a desk, the device's. */
 export const useLook = (): Look => useContext(LookContext) ?? deviceLook()
+
+/** Whether the desk above wears its host's theme rather than its own; false outside a desk. */
+export const useWearsHostTheme = (): boolean => useContext(FromHostContext)
 
 /** The desk above, or null outside one: for parts that work on a desk and off one, like a context menu. */
 export const useOptionalDesk = (): Desk | null => useContext(DeskContext)
@@ -88,6 +246,17 @@ export interface WindowContextValue {
   readonly setNote: (note: ReactNode) => void
   /** Where `useWindowInfo` reports to, the same way. */
   readonly setInfo: (info: ReactNode) => void
+  /** Where `useWindowBack` reports to: `undefined` puts the window's own title back. */
+  readonly setBack: (back: WindowBack | undefined) => void
+}
+
+/** A view one step into the window: the way back, named for where it leads, and the title while it shows. */
+export interface WindowBack {
+  /** The parent, as the button names it: "‹ Settings", read as "Back to Settings". */
+  readonly label: string
+  /** What the title says while this view shows, such as the section open in Settings. */
+  readonly title: ReactNode
+  readonly onBack: () => void
 }
 
 /** Present inside a window's content: which window this is, and its element. */

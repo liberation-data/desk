@@ -80,3 +80,26 @@ export function arrangement(
     ),
   }
 }
+
+/**
+ * The area without a rectangle in one of its corners, such as the one widgets kept in front stand in, so
+ * windows laid out in it tile around them. Windows are rectangles, so the corner takes a whole column or a
+ * whole row with it: whichever leaves more room. A rectangle that misses the area leaves it as it is.
+ */
+export function areaAround(area: Area, clear: Frame): Area {
+  const right = area.x + area.width
+  const bottom = area.y + area.height
+  const left = Math.max(area.x, clear.x)
+  const top = Math.max(area.y, clear.y)
+  const end = Math.min(right, clear.x + clear.width)
+  const foot = Math.min(bottom, clear.y + clear.height)
+  if (end <= left || foot <= top) return area
+  // A rectangle in a corner touches two sides; the room left beside it, and above or below it.
+  const column =
+    left > area.x ? { ...area, width: left - area.x }
+    : { ...area, x: end, width: right - end }
+  const row =
+    top > area.y ? { ...area, height: top - area.y }
+    : { ...area, y: foot, height: bottom - foot }
+  return column.width * column.height >= row.width * row.height ? column : row
+}

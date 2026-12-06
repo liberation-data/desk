@@ -1,7 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { focusedId, instancesOf, isMinimized, windowType } from '../core/desk.js'
-import type { DeskState, WindowId } from '../core/types.js'
+import type { WindowId } from '../core/types.js'
+import { ABOUT_WINDOW, openAppSettings, openPanel, placeAppDockItems, useDeskApp } from './app.js'
+import { statusOf, windowOf } from './dockStatus.js'
+import type { DockStatus } from './dockStatus.js'
+import { useHosted } from './hosted.js'
+import { HostedDock, selectDockItem } from './hostDock.js'
 import { useDesk, useDeskState } from './context.js'
 import { useContextMenu } from './contextMenu.js'
 import { useDragSource, useDropTarget } from './dnd.js'
@@ -13,6 +17,12 @@ export interface DockItem {
   readonly id: string
   readonly label: string
   readonly icon: ReactNode
+  /**
+   * The icon as an image URL or `data:` URI, for a host that draws the dock in hosted mode: `icon`
+   * is a React node and cannot cross to it. Without one a host draws the label. It must be on the
+   * app's origin, or a `data:` PNG, JPEG, WebP or GIF: a host drops an SVG or another origin's image and draws the label.
+   */
+  readonly image?: string
   /** The window this item opens and reports as running. Defaults to the item's id. */
   readonly window?: WindowId
   /** One line under the label inside a stack. */
@@ -25,6 +35,11 @@ export interface DockItem {
   readonly contextMenu?: () => readonly MenuItem[]
   /** Can be dragged along the dock to a new place, when the dock has `pins.onMove`. */
   readonly movable?: boolean
+  /**
+   * Whether its windows are open, said by someone else rather than read from this desk: a host's
+   * dock, drawing an item for an app it runs, shows what the app reported.
+   */
+  readonly status?: DockStatus
 }
 
 /** The drag type of an item carried along the dock; its payload is the item's id. */
@@ -49,6 +64,8 @@ export interface DockStack {
   readonly items: readonly DockItem[]
   /** Defaults to the first four item icons, the way a folder previews its contents. */
   readonly icon?: ReactNode
+  /** The icon as an image, for a host that draws the dock. See `DockItem.image`. */
+  readonly image?: string
   /** What a right-click (or the Menu key) offers for the stack itself: Remove from Dock. */
   readonly contextMenu?: () => readonly MenuItem[]
   /** A kept stack: it takes drops and can be carried along the dock, as a `movable` item can. */
@@ -59,6 +76,8 @@ export type DockEntry =
   | ({ readonly type: 'item' } & DockItem)
   | ({ readonly type: 'stack' } & DockStack)
   | { readonly type: 'separator'; readonly id: string }
+  /** Where the app wants its Settings or About item: see `dockSettings()` and `dockAbout()`. */
+  | { readonly type: 'settings' | 'about'; readonly id: string }
 
 export const dockItem = (item: DockItem): DockEntry => ({ type: 'item', ...item })
 export const dockStack = (stack: DockStack): DockEntry => ({ type: 'stack', ...stack })
@@ -84,22 +103,9 @@ export interface DockProps {
   readonly pins?: DockPins
 }
 
-const windowOf = (item: DockItem) => item.window ?? item.id
-
-const statusOf = (state: DeskState, items: readonly DockItem[]) => {
-  const key = focusedId(state)
-  const windows = items.flatMap(i => instancesOf(state, windowOf(i)))
-  return {
-    // Any window of this kind counts: a second query window is still Query, running.
-    running: windows.length > 0,
-    focused: items.some(i => key !== null && windowType(key) === windowOf(i)),
-    // Open, and none of it on the desk. One window of a kind still showing means the item is not.
-    minimized: windows.length > 0 && windows.every(w => isMinimized(state, w.id)),
-  }
-}
 
 /** Moves focus among the buttons in a container with arrow keys, Home and End. */
-function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; previous: string[] }) {
+export function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; previous: string[] }) {
   // Only this container's own buttons: the dock must not rove into an open stack, nor a stack back out.
   const container = event.currentTarget
   const buttons = [...container.querySelectorAll<HTMLButtonElement>('[data-rove]:not(:disabled)')].filter(
@@ -119,9 +125,24 @@ function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; pr
   target.focus()
 }
 
-export function Dock({ entries, label = 'Dock', placement = 'overlay', side = 'left', className, pins }: DockProps) {
+export function Dock(props: DockProps) {
+  // In hosted mode the host draws one dock for every app, with its own Settings and About: this one
+  // sends it the app's entries instead.
+  return useHosted() ? <HostedDock entries={props.entries} /> : <DrawnDock {...props} />
+}
+
+function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side = 'left', className, pins }: DockProps) {
   const vertical = side !== 'bottom'
+  const desk = useDesk()
+  const app = useDeskApp()
+  // Settings and About, where every Desk app has them, when the app has declared itself.
+  const entries = placeAppDockItems(given, app, {
+    settings: () => openAppSettings(desk, app),
+    about: () => openPanel(desk, ABOUT_WINDOW),
+  })
   const [openStack, setOpenStack] = useState<string | null>(null)
+  // A stack that went while open, as one Settings left empty, comes back closed.
+  if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
   const firstFocusable = entries.find(e => e.type !== 'separator')?.id
   const { dropProps } = useDropTarget({
     accepts: pinAccepts(pins),
@@ -209,11 +230,7 @@ function DockButton({ item, tabIndex, pins }: DockButtonProps) {
       aria-disabled={(item.disabled && item.contextMenu && true) || undefined}
       {...dropProps}
       {...drag}
-      onClick={() => {
-        if (item.disabled) return
-        if (item.onSelect) item.onSelect()
-        else desk.open(windowOf(item))
-      }}
+      onClick={() => selectDockItem(desk, item)}
       onContextMenu={context.target.onContextMenu}
       onKeyDown={context.target.onKeyDown}
     >
@@ -304,8 +321,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
   }
 
   const select = (item: DockItem) => {
-    if (item.onSelect) item.onSelect()
-    else desk.open(windowOf(item))
+    selectDockItem(desk, item)
     onOpenChange(false)
   }
 
@@ -333,6 +349,8 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         tabIndex={tabIndex}
         className="desk-dock-item"
         data-stack
+        // A stack with no icon of its own previews its items in a 2×2 grid, drawn larger than one glyph.
+        data-preview={stack.icon == null || undefined}
         aria-label={stack.label}
         aria-haspopup="dialog"
         aria-expanded={open}

@@ -34,14 +34,17 @@
   --desk-space-6: 32px;
   --desk-space-7: 48px;
 
-  /* The type scale (HIG.md §2). Nothing between these sizes. */
-  --desk-text-caption: 11px;
-  --desk-text-small: 12px;
-  --desk-text-body: 13px;
-  --desk-text-lead: 15px;
-  --desk-text-title: 17px;
-  --desk-text-display: 22px;
-  --desk-text-hero: 28px;
+  /* The type scale (HIG.md §2). Nothing between these sizes. Each is multiplied by the text size the person
+   * chose in Appearance (`--desk-text-scale`, 1 unless chosen), and so are the rows and controls that hold
+   * text at a fixed height, so a larger size never crops a label. */
+  --desk-text-scale: 1;
+  --desk-text-caption: calc(12px * var(--desk-text-scale));
+  --desk-text-small: calc(13px * var(--desk-text-scale));
+  --desk-text-body: calc(14px * var(--desk-text-scale));
+  --desk-text-lead: calc(16px * var(--desk-text-scale));
+  --desk-text-title: calc(18px * var(--desk-text-scale));
+  --desk-text-display: calc(24px * var(--desk-text-scale));
+  --desk-text-hero: calc(30px * var(--desk-text-scale));
   --desk-weight-title: 600;
 
   /* State, kept apart from the accent. */
@@ -84,8 +87,15 @@
   --desk-dock-icon: linear-gradient(160deg, #ffffff, #eceff5);
   --desk-badge: #ef4444;
   --desk-badge-ink: #ffffff;
+  --desk-widget-width: 200px;
   /* Room the stage leaves at the bottom for something of the app's own. An overlay dock makes its own. */
   --desk-inset-bottom: 0px;
+  /* An overview of workspaces: tiles over a radial haze from fog to its far edge, in the theme's own
+     colours. The ground with a trace of the accent, moved toward mid grey so it reads as haze rather
+     than as the desktop; the far edge darker; the tiles' shadow a tint, not a box-shadow. */
+  --desk-overview-fog: color-mix(in oklab, color-mix(in oklab, var(--desk-ground) 82%, var(--desk-accent) 18%) 88%, #808080);
+  --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 92%, #000);
+  --desk-overview-shadow: rgb(0 0 0 / 0.28);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -117,6 +127,8 @@
     --desk-code-keyword: #d2a8ff;
     --desk-code-number: #ffab70;
     --desk-code-key: #7cc4ff;
+    --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 90%, #000);
+    --desk-overview-shadow: rgb(0 0 0 / 0.55);
   }
 }
 
@@ -148,4 +160,6 @@
   --desk-code-keyword: #d2a8ff;
   --desk-code-number: #ffab70;
   --desk-code-key: #7cc4ff;
+  --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 90%, #000);
+  --desk-overview-shadow: rgb(0 0 0 / 0.55);
 }

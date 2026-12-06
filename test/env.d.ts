@@ -1,8 +1,30 @@
 /*
- * The one piece of Node a test uses, for reading a stylesheet's text: Vitest hands a test an empty
- * string for any CSS it imports, `?raw` included. Declared here rather than installing Node's types,
+ * The pieces of Node tests use: reading a stylesheet's text, since Vitest hands a test an empty
+ * string for any CSS it imports, `?raw` included; and listing a folder's sources, for a test about
+ * what they import. Declared here rather than installing Node's types,
  * which would let a test reach the rest of Node without anyone deciding it should.
  */
 declare module 'node:fs' {
   export function readFileSync(path: string, encoding: 'utf8'): string
+  export function readdirSync(path: string, options: { recursive: true }): string[]
+}
+
+/*
+ * And a second HMAC implementation, Node's own, for the backend entry's tests to check Web Crypto's
+ * against, with the bytes they compare.
+ */
+declare module 'node:crypto' {
+  interface Hmac {
+    update(text: string): Hmac
+    digest(encoding: 'base64url'): string
+  }
+  export function createHmac(algorithm: 'sha256', key: Uint8Array): Hmac
+  export function randomBytes(size: number): { toString(encoding: 'base64url'): string }
+}
+
+declare class Buffer extends Uint8Array {
+  static from(text: string, encoding?: 'base64url' | 'utf8'): Buffer
+  static from(bytes: readonly number[]): Buffer
+  static alloc(size: number, fill: number): Buffer
+  toString(encoding?: 'base64url'): string
 }

@@ -61,6 +61,8 @@ describe('the garage sample', () => {
     expect(dock()).toBeTruthy()
     expect(screen.getByRole('menubar')).toBeTruthy()
     expect(document.querySelector('[data-desk-window="rides"]')?.hasAttribute('data-focused')).toBe(true)
+    // Dark until someone chooses, as the garage always opened.
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark')
   })
 
   it('resumes setup where it was after a reload, and skips it once finished', async () => {
@@ -124,14 +126,60 @@ describe('the garage sample', () => {
       ['Plan', 'Routes'],
       ['Plan', 'Weather'],
       ['Plan', 'Calendar'],
-      ['System', 'Settings'],
       ['System', 'Shortcuts'],
+      ['System', 'Settings'],
       ['System', 'About'],
     ] as const) {
       await user.click(within(dock()).getByRole('button', { name: stack }))
       await user.click(within(screen.getByRole('dialog', { name: stack })).getByRole('button', { name: new RegExp(item) }))
     }
     expect(screen.getByRole('menubar')).toBeTruthy()
+  })
+
+  it('declares itself: About and Settings come from Desk, in its System stack and at the top of the Garage menu, and not in Help', async () => {
+    const user = userEvent.setup()
+    await arrive(user)
+    // Placed in the garage's own stack, so Desk adds no loose ones.
+    expect(within(dock()).queryByRole('button', { name: /^About/ })).toBeNull()
+    await user.click(within(dock()).getByRole('button', { name: 'System' }))
+    const system = within(screen.getByRole('dialog', { name: 'System' })).getAllByRole('button').map(b => b.textContent)
+    expect(system.map(text => text?.match(/Shortcuts|Settings|About/)?.[0])).toEqual(['Shortcuts', 'Settings', 'About'])
+    await user.keyboard('{Escape}')
+    await user.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Garage' }))
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent)
+    expect(items[0]).toContain('About Garage')
+    expect(items[1]).toContain('Settings…')
+    expect(items.filter(i => i?.includes('About')).length).toBe(1)
+    await user.keyboard('{Escape}')
+    await user.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Help' }))
+    const help = within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent)
+    // On a Mac or Linux (the test's platform) About is in the app menu alone, not in Help.
+    expect(help.filter(i => i?.includes('About')).length).toBe(0)
+  })
+
+  it('says what is running in About, and copies it without the rider’s name', async () => {
+    const user = userEvent.setup()
+    await arrive(user)
+    await user.click(within(dock()).getByRole('button', { name: 'System' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'System' })).getByRole('button', { name: /About/ }))
+    const about = document.querySelector('[data-desk-window="about"]') as HTMLElement
+    expect(within(about).getByRole('heading', { name: 'Garage' })).toBeTruthy()
+    expect(within(about).getByText('Jasper Blues')).toBeTruthy()
+    const copied = about.querySelector('.desk-about-copied')?.textContent ?? ''
+    expect(copied).toContain('Windows open')
+    expect(copied).not.toContain('Jasper Blues')
+  })
+
+  it('opens Settings on a section from a link in the garage', async () => {
+    const user = userEvent.setup()
+    await arrive(user)
+    await user.click(within(dock()).getByRole('button', { name: 'Garage' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Garage' })).getByRole('button', { name: /Parts & Wear/ }))
+    await user.click(screen.getByRole('button', { name: 'When to warn…' }))
+    const settings = document.querySelector('[data-desk-window="settings"]') as HTMLElement
+    expect(within(settings).getByRole('switch', { name: 'Warn me before a part wears out' })).toBeTruthy()
+    // The sidebar lists Desk's Appearance first, then the garage's groups.
+    expect(within(settings).getByRole('button', { name: /Appearance/ })).toBeTruthy()
   })
 
   it('lights each part by its wear, and says what the lamp means', async () => {
@@ -149,12 +197,14 @@ describe('the garage sample', () => {
     await arrive(user)
     await user.click(within(dock()).getByRole('button', { name: 'System' }))
     await user.click(within(screen.getByRole('dialog', { name: 'System' })).getByRole('button', { name: /Settings/ }))
-    const sounds = screen.getByRole('switch', { name: 'Play sounds' })
+    // Desk's Appearance, first in the sidebar, has the switch.
+    const sounds = screen.getByRole('switch', { name: /sounds/i })
     expect(sounds.getAttribute('aria-checked')).toBe('true')
     await user.click(sounds)
     expect(sounds.getAttribute('aria-checked')).toBe('false')
     expect(localStorage.getItem('garage.sounds-muted')).toBe('yes')
-    // Each can be heard from here, and nowhere else plays one unasked. jsdom has no audio: silent.
+    // Each can be heard from Reminders, and nowhere else plays one unasked. jsdom has no audio: silent.
+    await user.click(screen.getByRole('button', { name: /Reminders/ }))
     for (const name of ['Attention', 'Ready', 'Failed']) expect(screen.getByRole('button', { name })).toBeTruthy()
   })
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Children, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { canPerform, perform } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
@@ -7,9 +7,14 @@ import { bindShortcuts, formatShortcut, isApplePlatform } from '../core/shortcut
 import type { Keymap } from '../core/shortcuts.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
+import { ABOUT_WINDOW, boundByDesk, hostOwnsShortcuts, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
 import { useDesk, useDeskState } from './context.js'
 import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
+import { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.js'
+import type { Widget } from './widgets.js'
 import type { HostMenu, MenuHost } from './hostMenu.js'
+import { useHosted, useHostMenu } from './hosted.js'
+import { joinFrontMenus, useFrontMenus } from './windowMenus.js'
 
 /*
  * A menu bar in the AppKit manner. Menus never take keyboard focus from the
@@ -77,6 +82,21 @@ export function windowMenuItems(state: DeskState, focus: (id: WindowId) => void,
   )
 }
 
+/**
+ * "Widgets in front", and an item for each widget, ticked while it is kept in front of the windows: the
+ * section a Window menu carries, after a separator. Nothing at all when the app has no widgets, so the
+ * section is not there either. Choosing one brings it in front or sends it back, and that is remembered.
+ */
+export function widgetMenuItems(widgets: readonly Widget[]): MenuItem[] {
+  if (!widgets.length) return []
+  return [
+    menuHeader('Widgets in front'),
+    ...widgets.map(({ id, label }) =>
+      menuAction(label, () => setWidgetInFront(id, !isWidgetInFront(id)), { checked: () => isWidgetInFront(id) }),
+    ),
+  ]
+}
+
 export interface MenuBarProps {
   /** Menus on the leading side, in order. The first is conventionally the app's own. */
   readonly menus: readonly Menu[]
@@ -90,8 +110,8 @@ export interface MenuBarProps {
    * A native menu bar to put the menus in instead. The bar then draws nothing: it publishes the
    * menus and status menus to the host as data, again whenever they change or focus moves, and runs
    * the item the host says was chosen. Anything that should reach the host is a menu or a status
-   * menu, since `leading` and `trailing` cannot cross. Every item's shortcut crosses, an action's
-   * included, so a host that binds it runs the action, which the drawn bar only shows. Enablement
+   * menu, since `leading` and `trailing` cannot cross. An action's shortcut crosses `showOnly`, a label
+   * for a key the app binds, as the drawn bar treats it. Enablement
    * that changes through app state alone, with no render or focus move, shows stale until the next.
    */
   readonly host?: MenuHost
@@ -160,16 +180,40 @@ export const typeAhead = (items: readonly Resolved[], from: number, letter: stri
   return -1
 }
 
-/** The shortcut of every command item in these menus, as `bindShortcuts` takes them; `keep` leaves some out. */
+/**
+ * The shortcut of every command item in these menus, as `bindShortcuts` takes them; `keep` leaves some out.
+ * So do those Desk binds on the command itself (⌘, for Settings): the item shows it, and binding it here too would be twice.
+ */
 const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean = () => true): Keymap =>
   Object.fromEntries(
     menus
       .flatMap(m => (typeof m.items === 'function' ? m.items() : m.items))
-      .flatMap(i => (i.type === 'command' && i.shortcut && keep(i.shortcut) ? [[i.shortcut, i.command] as const] : [])),
+      .flatMap(i => (i.type === 'command' && i.shortcut && !boundByDesk(i.shortcut, i.command) && keep(i.shortcut) ? [[i.shortcut, i.command] as const] : [])),
   )
 
-export function MenuBar(props: MenuBarProps) {
-  return props.host ? <HostedMenuBar {...props} host={props.host} /> : <DrawnMenuBar {...props} />
+/** Whether a host gives this shortcut a key of its own: those it says, or else every one with `mod` in it. */
+const ownedBy = (host: MenuHost) => (shortcut: string) => (host.ownsShortcut ? host.ownsShortcut(shortcut) : hasModKey(shortcut))
+
+export function MenuBar(given: MenuBarProps) {
+  const desk = useDesk()
+  const app = useDeskApp()
+  const hosted = useHosted()
+  const hostMenu = useHostMenu()
+  // About and Settings in the app menu, or About at the end of Help on Windows, before either bar sees the
+  // menus: drawn or in a host's menu bar, they are placed once. The item shows ⌘,; Desk binds it on the
+  // command, or the host owns it. In hosted mode they are the host's, which has one About and one Settings
+  // for every app it runs.
+  // The window in front adds its menus, after the app's own and before Window and Help, in either bar.
+  const front = useFrontMenus(desk)
+  const menus = useMemo(
+    () => joinFrontMenus(hosted ? given.menus : placeAppMenuItems(given.menus, app, () => openPanel(desk, ABOUT_WINDOW)), front, given.status),
+    [given.menus, given.status, app, desk, hosted, front],
+  )
+  const props = menus === given.menus ? given : { ...given, menus }
+  // In hosted mode the host's menu bar is the default `host`: one given here still wins.
+  const host = props.host ?? hostMenu
+  if (host) return <HostedMenuBar {...props} host={host} />
+  return hosted ? null : <DrawnMenuBar {...props} />
 }
 
 /**
@@ -182,6 +226,7 @@ export function MenuBar(props: MenuBarProps) {
 function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarProps & { readonly host: MenuHost }) {
   const desk = useDesk()
   useDeskState() // a menu that lists the open windows changes when they do
+  useWidgetsInFront() // and one that ticks the widgets in front, when one is ticked
   const apple = useMemo(isApplePlatform, [])
   const model = hostMenuModel(menus, status, command => canPerform(desk, command))
 
@@ -242,10 +287,12 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
     }
   }, [desk, host, publish, refresh])
 
-  // The host gives its own shortcuts a key; the page binds the rest, read at each key press.
+  // The host gives its own shortcuts a key; the page binds the rest, read at each key press. Desk's own
+  // shortcuts (⌘,) step aside for the host's too, while it is up.
+  useEffect(() => hostOwnsShortcuts(desk, ownedBy(host)), [desk, host])
   useEffect(() => {
     if (!shortcuts) return undefined
-    const owns = (shortcut: string) => (host.ownsShortcut ? host.ownsShortcut(shortcut) : hasModKey(shortcut))
+    const owns = ownedBy(host)
     return bindShortcuts(desk, () => menuKeymap([...latest.current.menus, ...latest.current.status], shortcut => !owns(shortcut)), { apple })
   }, [desk, host, shortcuts, apple])
 
@@ -305,6 +352,11 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
   useEffect(() => {
     if (!open) return
     const menuIndex = all.findIndex(m => m.id === open.id)
+    // Its menu left the bar while open (its window left the front): close it, or it takes keys unseen.
+    if (menuIndex < 0) {
+      setOpen(null)
+      return
+    }
     const move = (active: number) => {
       setOpen({ ...open, active })
       revealMenuItem(`${baseId}-menu-${open.id}-${active}`)
@@ -478,7 +530,12 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
       {menus.map((menu, i) => renderMenu(menu, i))}
       <span className="desk-menubar-spacer" />
       {status.map((menu, i) => renderMenu(menu, menus.length + i))}
-      {trailing && <div className="desk-menubar-trailing">{trailing}</div>}
+      {(trailing || trailing === 0) && (
+        <div className="desk-menubar-trailing">
+          {/* Bare text goes in a span, as only an element can give way to an ellipsis. */}
+          {Children.map(trailing, child => (typeof child === 'string' || typeof child === 'number' ? <span>{child}</span> : child))}
+        </div>
+      )}
     </div>
   )
 }

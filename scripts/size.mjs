@@ -1,109 +1,47 @@
 #!/usr/bin/env node
 /*
- * A budget, so the package cannot quietly grow. Numbers are the shipped bytes
- * (gzipped) of what a consumer loads; raise them deliberately, in a commit that
- * says why.
+ * A budget, so the package cannot quietly grow. Numbers are KiB gzipped of what a consumer loads, measured
+ * without comments (`measure.mjs`): the shipped files keep theirs, and the .d.ts files their docs, so an
+ * explanation costs nothing while code, a stray dependency or a duplicated module counts in full. `css` is
+ * the whole stylesheet, which is what an app that imports `desk.css` loads; the parts are printed under
+ * it, because an app can import only the ones it draws, and because a part growing is easier to notice
+ * than a total growing.
+ *
+ * Each budget is its entry's measured size plus 1 KiB, rounded up to the next half KiB. A KiB is room for
+ * a feature or two of the size Desk adds, and less than any dependency worth noticing or a module bundled
+ * twice; a percentage would give the big entries room to hide one. When a budget is reached, set it to
+ * the measured size plus the same margin, in a commit that says what grew; the history is in git.
+ * core 13.5 → 15: the preference store (#85), shared by Appearance and the sounds' mute.
+ * react 70.5 → 72.5: Settings as a resizable window, section notes, the phone layout and useWindowBack (#87).
+ * react 72.5 → 74.5: ActionSheet (#125), 0.9 of it, after sharing the popover's window bounds with it.
+ * react 74.5 → 76: a narrow title bar folds its actions behind More and keeps focus through it (#70, #71), measured
+ *   75.0 after reusing the layers' tabbable(), and named themes' controls landing first; 75 + 1 = 76.
+ *
+ * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
+ * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
+ * drawn dock from `react`, which that page loads too, and is counted there. It went from 5.5 to 9.5 with
+ * the overview and the zoom (HostOverview, the zoom plan and their styles): 8.5 measured, plus the margin;
+ * and to 11.5 with the swipe controller (10.1 measured). `core` went from 15 to 17 with the swipe a
+ * hosted desktop passes to its host: the wheel watcher and the gesture message (15.9 measured, with #107's theme publishing in).
+ * `shell` went to 13 with the pinch: its numbers and gate, and HostOverview's driven mode (12.0 measured).
+ * `shell` went to 14.5 with the Workspaces button (#144): the button and its dots, in a corner or at the dock's end,
+ *   its insets, and the overview growing out of it (13.3 measured).
+ * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
+ * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
+ *   names as `asset:<name>` (18.9 measured).
+ *
+ * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
+ * (1.8 measured), and no page.
+ *
+ * `themes` is named themes (#86): the picker, rotation and wallpaper rows, applying a theme and its head
+ * script (6.6 measured). Its rows import the controls from `react`, counted there; an app without named
+ * themes loads none of it.
  */
-import { gzipSync } from 'node:zlib'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { measure } from './measure.mjs'
 
-/*
- * KiB gzipped. `css` is the whole stylesheet, which is what an app that imports `desk.css` loads;
- * the parts are printed under it, because an app can import only the ones it draws, and because a
- * part growing is easier to notice than a total growing.
- */
-/*
- * Raised for minimizing (0.9 core, 0.3 react) and the browser title (0.4 react): a window kept
- * loaded off the desk is a third state that the desk, the URL, the dock and the Window menu all
- * have to know about. Still tight — a budget with room in it is not one.
- */
-/*
- * Raised 0.5 react for the caller in a missing-provider error: an error boundary shows the
- * message and not the stack, so the frame that has to change is read off the stack and put in
- * the message. Half a KiB is the whole cost of a blank page being traceable to a line.
- */
-/*
- * Raised react 48 → 52. Not for one feature: 48 was reached with 0.0 spare, which is a budget that
- * fails on the next commit whatever that commit is, and the three notes above are the same 0.x raise
- * three times. 9 KiB of the react bundle is comments — tsc emits them and `removeComments` would
- * take the `.d.ts` docs with them — so in this package prose costs budget, and a budget that makes
- * explaining a decision expensive buys bytes with the thing the bytes are for. 52 is room for the
- * features in front of us; it still catches what this is actually for, which is a stray dependency
- * or a duplicated module arriving unnoticed. Core 12 → 13 for the same reason and not for a change
- * of its own: it stood at 0.1 spare, so the next commit to touch it was red whatever it did.
- */
-/*
- * Raised css 12 → 14. Not for the two rules that crossed the line — `.desk-fields` and a segmented
- * control that can fill its row are 0.2 KiB between them — but because 12 had 0.1 spare, so the next
- * commit to touch any stylesheet was red whatever it did, which is the same failure the react and
- * core notes above describe. The parts line under the total is what actually catches growth here: a
- * single part doubling is visible, a total creeping by 0.1 is not.
- */
-/*
- * Raised css 14 → 16 for looks: GNOME and Windows chrome (1.9 KiB) and a dock that stands on any side
- * (0.7). Both are in desk.css rather than an opt-in part because the look is detected: an app on a
- * Linux machine that had not imported the GNOME part would render GNOME's title bar with the Mac's
- * styles. The looks part is printed on its own line below, so it growing is visible.
- */
-/*
- * fx 5 for sounds, an entry of its own so an app that makes no sound loads none of it. It is 4.4 at
- * birth, much of that the comments saying why each sound is built as it is; 5 rather than 4.5 for
- * the reason the notes above give, that a budget with no room fails the next commit whatever it is.
- */
-/*
- * Raised react 52 → 56 for Tabs (0.8 KiB) — and again not for Tabs alone: react stood at 51.9 of 52,
- * so the next component was red whatever it was, which is the failure the 48 → 52 note describes.
- * 56 is room for the next few components; a stray dependency or a duplicated module still costs
- * more than that and still fails.
- */
-/*
- * Raised css 16 → 18. The menu detail that can no longer run past the menu's edge took css to 15.9
- * of 16, and that only after trimming its rule and its comment to fit — the same 0.1 spare the notes
- * above describe, where the next commit to touch any stylesheet is red whatever it does. The parts
- * line still shows where growth lands.
- */
-/*
- * Raised react 56 → 60. A wizard that takes Return and a window that resizes from every corner left
- * react at 55.9 of 56, so the segmented control's sliding thumb (0.7 KiB, most of it the comment
- * saying why it is one thumb and not a fill per option) was red before it was written — the same 0.1
- * spare the notes above describe. 60 is room for the next few components, and no more than that.
- */
-/*
- * Raised css 18 → 20. The outline is 0.4 KiB and css stood at 17.9 of 18 before it — the same 0.1
- * spare the notes above describe, so the outline was red before it was written. Its rules repeat
- * the sidebar's hover, focus and disabled states, which gzip already folds; merging the selectors
- * would not have fitted it in 0.1. The parts line still shows where growth lands.
- */
-/*
- * Raised core 13 → 16 for services and attention (2.2 KiB): what the desk keeps going that is not a
- * window, and the rule for whether somebody is looking at one. Both are core because neither needs
- * React: a service is held by a test or a router as readily as by a component. Raised react 60 → 62
- * for the two hooks that read a service and the desk holding its own (0.3 KiB), because 60 stood at
- * 0.1 spare, which is the failure the notes above describe.
- */
-/*
- * Raised react 62 → 68 for CodeBlock (4.6 KiB with its variants): a highlighter for seven languages
- * is a scanner and a list of keywords for each, and it is in desk so that code shown in a window is
- * highlighted without a dependency. React stood at 0.9 spare, short of it whatever it was trimmed
- * to, and 66 would have left the 0.2 the notes above describe as red on the next commit.
- */
-/*
- * Raised css 20 → 22 for Split (0.2 KiB): two panels in one window and the edge between them. It took
- * css to 19.9 of 20, the 0.1 spare the notes above describe as red on the next commit whatever it is.
- */
-/*
- * Raised react 68 → 72 for a menu bar a native shell draws (2.2 KiB): the menus handed to a host as
- * data, kept fresh as commands register and focus moves, and the chosen item asked again and run when
- * the host names it. It took react to 69.9, so 70 would have left the 0.1 the notes above call red on
- * the next commit.
- */
-/*
- * Raised core 16 → 20 for preferred sizes (3.2 KiB): where a window opens among the others, and placing
- * one once the desk is measured, both core because a desk opens windows without React. It took core to
- * 18.8, and 19 would have left the 0.2 the notes above call red on the next commit.
- */
-const BUDGETS = { core: 20, react: 72, css: 22, fx: 5 }
+const BUDGETS = { core: 20, react: 76, css: 14, fx: 4, host: 7.5, shell: 14.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -111,14 +49,18 @@ const walk = dir =>
     return statSync(path).isDirectory() ? walk(path) : [path]
   })
 
-const sizeOf = paths => paths.reduce((total, path) => total + gzipSync(readFileSync(path)).length, 0) / 1024
+const sizeOf = paths => measure(paths.map(path => ({ name: path, code: readFileSync(path, 'utf8') })))
 
 const js = walk('dist').filter(path => path.endsWith('.js'))
-const parts = walk('dist/css').filter(path => path.endsWith('.css')).sort()
+const parts = walk('dist/css').filter(path => path.endsWith('.css') && !path.endsWith('/shell.css')).sort()
 const measured = {
   core: sizeOf(js.filter(path => path.includes('/core/'))),
   react: sizeOf(js.filter(path => path.includes('/react/'))),
   fx: sizeOf(js.filter(path => path.includes('/fx/'))),
+  host: sizeOf(js.filter(path => path.includes('/host/'))),
+  backend: sizeOf(js.filter(path => path.includes('/backend/'))),
+  themes: sizeOf(js.filter(path => path.includes('/themes/'))),
+  shell: sizeOf([...js.filter(path => path.includes('/shell/')), 'dist/css/shell.css']),
   css: sizeOf(['dist/desk.css']),
 }
 
@@ -136,6 +78,6 @@ console.log(
 )
 
 if (over) {
-  console.error('\nOver budget. Trim it, or raise the budget in scripts/size.mjs and say why.')
+  console.error('\nOver budget. Trim the code, or set the budget to the measured size plus the margin, and say what grew.')
   process.exit(1)
 }

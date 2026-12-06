@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { formatShortcut } from '../core/shortcuts.js'
+import { useCopy } from './copy.js'
 import { Button, SegmentedControl } from './controls.js'
 
 /*
@@ -262,11 +262,6 @@ const NAMES: Record<CodeLanguage, string> = {
   shell: 'Shell', json: 'JSON', text: '',
 }
 
-/** How long "Copied" stays before the button says Copy again. */
-const COPIED_MS = 2000
-
-type Copying = 'idle' | 'copied' | 'select'
-
 /** A framed block of code to copy, highlighted for its language, with a Copy button in its corner. */
 export function CodeBlock(props: CodeBlockProps) {
   const { label, copy = true, highlight, className, variants, value, onValueChange } = props
@@ -279,72 +274,19 @@ export function CodeBlock(props: CodeBlockProps) {
   const code = (variants ? variant?.code : props.code) ?? ''
   const language: CodeLanguage = (variants ? variant?.language : props.language) ?? 'text'
   const body = useRef<HTMLElement>(null)
-  const [copying, setCopying] = useState<Copying>('idle')
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const alive = useRef(true)
-  const copied = useRef(code)
+  // The selection, where there is no clipboard, is the code as drawn: without the trailing newline,
+  // and with whatever a host's `highlight` adds to it.
+  const copying = useCopy(code, body)
   const shown = code.endsWith('\n') ? code.slice(0, -1) : code
   const content = useMemo(() => (highlight ?? highlighted)(shown, language), [shown, language, highlight])
 
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-      clearTimeout(timer.current)
-    }
-  }, [])
-  // Copied or selected says something about this code; new code has been neither. Put back while
-  // rendering, so not one frame says Copied over code nobody copied.
-  if (copied.current !== code) {
-    copied.current = code
-    clearTimeout(timer.current)
-    if (copying !== 'idle') setCopying('idle')
-  }
-
-  const settle = (next: Copying) => {
-    // A copy that finishes after the block has gone has nothing left to say it in.
-    if (!alive.current) return
-    clearTimeout(timer.current)
-    setCopying(next)
-    if (next === 'copied') timer.current = setTimeout(() => setCopying('idle'), COPIED_MS)
-  }
-
-  /*
-   * THE CLIPBOARD IS NOT ALWAYS THERE: a page over plain http has none, and a browser may refuse
-   * it. Then the code is selected and the older copy command tried; where that fails too, the
-   * selection stays and the button says which keys copy it, so the person is one keystroke away.
-   * The selection is the code as drawn: without the trailing newline, and with whatever a host's
-   * `highlight` adds to it.
-   */
-  const onCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(code)
-      settle('copied')
-    } catch {
-      const selection = window.getSelection()
-      if (body.current && selection) selection.selectAllChildren(body.current)
-      let copied = false
-      try {
-        copied = document.execCommand('copy')
-      } catch {
-        // Unsupported: the selection is the way.
-      }
-      settle(copied ? 'copied' : 'select')
-    }
-  }
-
-  const keys = formatShortcut('mod+c')
   const name = variant
     ? label ? `${label}, ${variant.label}` : `${variant.label} code`
     : label ?? (NAMES[language] ? `${NAMES[language]} code` : 'Code')
   const actions = copy && (
     <div className="desk-code-actions">
-      <Button intent="quiet" size="small" onClick={onCopy}>
-        {copying === 'copied' ? 'Copied' : copying === 'select' ? `Press ${keys}` : 'Copy'}
-      </Button>
-      <span className="desk-code-status" role="status">
-        {copying === 'copied' ? 'Copied' : copying === 'select' ? `Selected. Press ${keys} to copy.` : ''}
-      </span>
+      <Button intent="quiet" size="small" onClick={() => void copying.copy()}>{copying.button}</Button>
+      <span className="desk-code-status" role="status">{copying.status}</span>
     </div>
   )
   return (

@@ -1,5 +1,5 @@
-# Typecheck, tests, build and the size budget, on every push to main and every pull request. publish.yml calls it as
-# the gate before a release.
+# Typecheck, tests, build, the size budget and require() of every entry, on every push to main and every pull
+# request. publish.yml calls it as the gate before a release.
 name: CI
 
 on:
@@ -22,3 +22,4 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run size
+      - run: node scripts/require.mjs

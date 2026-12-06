@@ -40,10 +40,24 @@ const decodeRoute = (route: string) => {
 
 const warned = new Set<string>()
 /** Said once per message: a warning on every parse would be noise, not help. */
-const warnOnce = (message: string) => {
+export const warnOnce = (message: string) => {
   if (warned.has(message)) return
   warned.add(message)
   console.warn(message)
+}
+
+/*
+ * Windows a desk draws for itself, such as Settings and About for an app that declared itself. The React
+ * provider says which; the core reads only the answer, so it needs no React and no app declaration.
+ */
+const deskWindows = new WeakMap<Desk, (id: WindowId) => boolean>()
+
+/** Says which windows this desk draws itself, so a link to them is kept. Returns a function that forgets it. */
+export function deskDrawsWindows(desk: Desk, draws: (id: WindowId) => boolean): () => void {
+  deskWindows.set(desk, draws)
+  return () => {
+    if (deskWindows.get(desk) === draws) deskWindows.delete(desk)
+  }
 }
 
 export interface LocationOptions {
@@ -51,7 +65,10 @@ export interface LocationOptions {
   readonly key?: string
   /** Hash parameter that holds the focused window. Default `f`. */
   readonly focusKey?: string
-  /** Ids the app can render. Anything else in a URL is dropped. */
+  /**
+   * Ids the app can render. Anything else in a URL is dropped. With `syncWithLocation`, the windows the desk
+   * draws itself (Settings and About, for an app declared on its provider) are known too, unlisted.
+   */
   readonly isKnown?: (id: WindowId) => boolean
 }
 
@@ -131,7 +148,10 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
   const keys = [options.key ?? 'w', options.focusKey ?? 'f']
   const read = () => new URLSearchParams(target.location.hash.replace(/^#/, ''))
 
-  const fromUrl = () => desk.restore(parse(read(), stage(), options), { place: true })
+  // The desk's own windows are known as well as the app's, asked at each read, so a declaration made later counts.
+  const given = options.isKnown
+  const reading: LocationOptions = given ? { ...options, isKnown: id => (deskWindows.get(desk)?.(id) ?? false) || given(id) } : options
+  const fromUrl = () => desk.restore(parse(read(), stage(), reading), { place: true })
 
   const toUrl = (state: DeskState, previous: DeskState) => {
     const params = read()

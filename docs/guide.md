@@ -78,6 +78,23 @@ Two rules worth knowing:
   focusing, filling, arranging, dragging and minimizing. Closing a window unmounts it; if state has to
   outlive that, keep it above the desk.
 
+### Widgets: what is on the desk when no window is in the way
+
+A glance at live state, such as what is loaded or how far a job has got, can sit on the desk itself:
+
+```tsx
+<Desktop
+  …
+  widgets={[{ id: 'due', label: 'Service', content: '2 jobs due', onSelect: () => desk.open('service') }]}
+/>
+```
+
+The desk stacks them in a corner (`widgetCorner`, top right by default), clear of the dock and behind the
+windows. Put `widgetMenuItems(widgets)` in the Window menu: it lists them under "Widgets in front", and a
+tick keeps that one in front of the windows, remembered, with Arrange leaving its corner free. `label` names
+the widget for a screen reader and in the menu, and is not drawn. Changes are not read out; `announce` is,
+politely, for the few worth hearing.
+
 ## 4. Links, history and reloads
 
 ```ts
@@ -176,6 +193,7 @@ value without being the thing that keeps the service running.
 | Rows people sort and choose from | `<Table>` |
 | The places inside a window | `<Sidebar>` |
 | Two sections of one app, such as a picker beside its canvas | `<Split>` (one window, a draggable edge) |
+| A little state, always there, on the desk itself | `<Desktop widgets>` |
 | What a window is, for whoever asks | `<Desktop info>` (an (i) in the title bar) |
 | What a view would explain if asked | `<InfoTip>` |
 | Controls that stay while content scrolls | `<Pane>` and `<Toolbar>` |
@@ -183,6 +201,7 @@ value without being the thing that keeps the service running.
 | Code people copy: a snippet, a command to run | `<CodeBlock>` |
 | The same code in several forms: pip or uv, Python or TypeScript | `<CodeBlock variants>` |
 | A small task tied to one control | `<Popover>` |
+| One thing that can be done several ways, asked beside its control | `<ActionSheet>` |
 | A task belonging to one window | `<Sheet>` |
 | The app cannot continue until this is decided | `<Alert>` |
 | It is done, and nobody needs stopping | `toast.show(…)` |
@@ -271,6 +290,8 @@ when a test cares where a floating window lands.
 
 ## 10. Things that catch people out
 
+- **Widgets are not always on screen.** Windows cover them, and a small or touch desk shows none. Say
+  the same thing somewhere else too: the window a widget opens, a dock badge.
 - **The stage needs a height.** It fills its parent; give that parent one.
 - **An overlay dock covers the bottom of the stage.** Set `--desk-inset-bottom` so windows stop above it.
 - **`renderWindow` is called for every open window,** including the ones offstage on a touch layout. That is

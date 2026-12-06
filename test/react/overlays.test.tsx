@@ -62,6 +62,16 @@ describe('Popover', () => {
     await user.tab()
     expect(document.activeElement).toBe(field)
   })
+
+  it('keeps Shift+Tab inside when the popover itself has focus, as after a press on its text', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const dialog = screen.getByRole('dialog')
+    act(() => dialog.focus())
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Longer than' }))
+  })
 })
 
 describe('Popover placement', () => {
@@ -91,6 +101,145 @@ describe('Popover placement', () => {
     expect(dialog.style.left).toBe(`${400 - 8 - 240}px`)
     expect(dialog.style.top).toBe(`${260 - 6 - 120}px`)
     expect(dialog.dataset.side).toBe('above')
+  })
+
+  function Long({ lines = 40 }: { readonly lines?: number }) {
+    return (
+      <div data-desk-window="readout">
+        <Popover open onOpenChange={() => {}} label="About this readout" trigger={props => <Button {...props}>i</Button>}>
+          {Array.from({ length: lines }, (_, i) => <p key={i}>Paragraph {i + 1} of the notes.</p>)}
+        </Popover>
+      </div>
+    )
+  }
+
+  function placed(frameRect: DOMRect, height: number) {
+    const frame = document.querySelector<HTMLElement>('[data-desk-window]') as HTMLElement
+    const trigger = screen.getByRole('button', { name: 'i' })
+    const dialog = screen.getByRole('dialog')
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(frameRect)
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(rect(20, 40, 18, 18))
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 300, height))
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    return dialog
+  }
+
+  it('holds a tall popover to the room below its trigger, so the rest scrolls inside it', () => {
+    render(<Long />)
+    // A window the height of the viewport (jsdom's is 768), a popover of 2000 px under an (i) near its top.
+    const dialog = placed(rect(0, 0, 1024, 768), 2000)
+    expect(dialog.dataset.side).toBe('below')
+    expect(dialog.style.top).toBe(`${40 + 18 + 6}px`)
+    expect(dialog.style.maxHeight).toBe(`${768 - 8 - (40 + 18) - 6}px`)
+  })
+
+  it('stays on the screen when its window reaches past the screen\'s foot', () => {
+    render(<Long />)
+    // The window runs 600 px below the viewport: the room is the viewport's, not the window's.
+    const dialog = placed(rect(0, 0, 1024, 768 + 600), 2000)
+    expect(dialog.style.maxHeight).toBe(`${768 - 8 - (40 + 18) - 6}px`)
+  })
+
+  it('stays on the screen when its window reaches past the screen\'s top and right edge', () => {
+    render(<Long />)
+    // The window starts 300 px above the viewport and runs 400 px past its right edge; the (i) is near that edge.
+    const dialog = placed(rect(-100, -300, 1024 + 500, 768 + 600), 2000)
+    vi.spyOn(screen.getByRole('button', { name: 'i' }), 'getBoundingClientRect').mockReturnValue(rect(1000, 400, 18, 18))
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    // Above has the more room, counted from the viewport's top, not the window's.
+    expect(dialog.dataset.side).toBe('above')
+    expect(dialog.style.maxHeight).toBe(`${400 - 8 - 6}px`)
+    expect(dialog.style.top).toBe(`${8}px`)
+    // Pulled in from the viewport's right edge, not the window's.
+    expect(dialog.style.left).toBe(`${1024 - 8 - 300}px`)
+  })
+
+  it('is held to its room even when it fits, so what grows later scrolls rather than running off', () => {
+    render(<Long lines={2} />)
+    const dialog = placed(rect(0, 0, 1024, 768), 100)
+    expect(dialog.style.maxHeight).toBe(`${768 - 8 - (40 + 18) - 6}px`)
+  })
+
+  it('keeps where it was scrolled to: its own scrolling never places it again, and placing it again keeps the place', () => {
+    render(<Long />)
+    const dialog = placed(rect(0, 0, 1024, 768), 2000)
+    // As a browser does: measuring it with its limit let go puts it back at its top.
+    vi.spyOn(dialog, 'getBoundingClientRect').mockImplementation(() => {
+      dialog.scrollTop = 0
+      return rect(0, 0, 300, 2000)
+    })
+    const top = dialog.style.top
+    // Its control has moved, so placing it now would show: its own scrolling must not.
+    vi.spyOn(screen.getByRole('button', { name: 'i' }), 'getBoundingClientRect').mockReturnValue(rect(20, 140, 18, 18))
+    dialog.scrollTop = 500
+    act(() => { dialog.dispatchEvent(new Event('scroll')) })
+    expect(dialog.scrollTop).toBe(500)
+    expect(dialog.style.top).toBe(top)
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(dialog.style.top).toBe(`${140 + 18 + 6}px`)
+    expect(dialog.scrollTop).toBe(500)
+  })
+
+  it('follows its control when what is under it scrolls', () => {
+    render(<Long />)
+    const dialog = placed(rect(0, 0, 1024, 768), 200)
+    const trigger = screen.getByRole('button', { name: 'i' })
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(rect(20, 140, 18, 18))
+    act(() => { document.dispatchEvent(new Event('scroll')) })
+    expect(dialog.style.top).toBe(`${140 + 18 + 6}px`)
+  })
+
+  it('is placed again when what it shows changes size', () => {
+    const observed: { callback: () => void, target: Element | null }[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      readonly entry: { callback: () => void, target: Element | null }
+      constructor(callback: () => void) {
+        this.entry = { callback, target: null }
+        observed.push(this.entry)
+      }
+      observe(target: Element) { this.entry.target = target }
+      disconnect() {}
+    })
+    try {
+      render(<Long lines={2} />)
+      const dialog = placed(rect(0, 0, 1024, 768), 100)
+      const watcher = observed.find(o => o.target?.classList.contains('desk-popover-content'))
+      expect(watcher?.target?.parentElement).toBe(dialog)
+      // Grown past the room below: it flips above, where there is more.
+      const trigger = screen.getByRole('button', { name: 'i' })
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(rect(20, 600, 18, 18))
+      vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 300, 400))
+      act(() => watcher?.callback())
+      expect(dialog.dataset.side).toBe('above')
+      expect(dialog.style.top).toBe(`${600 - 6 - 400}px`)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('takes focus itself when it holds nothing to tab to, so its keys scroll it', () => {
+    render(<Long lines={3} />)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(dialog)
+  })
+
+  it('keeps Tab and Shift+Tab on itself when it holds nothing to tab to', async () => {
+    const user = userEvent.setup()
+    render(<><button type="button">Before</button><Long lines={3} /><button type="button">After</button></>)
+    const dialog = screen.getByRole('dialog')
+    await user.tab()
+    expect(document.activeElement).toBe(dialog)
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(dialog)
+  })
+
+  it('leaves Tab alone once focus has been moved out of a popover that holds nothing to tab to', async () => {
+    const user = userEvent.setup()
+    render(<><button type="button">Before</button><Long lines={3} /><button type="button">After</button></>)
+    act(() => screen.getByRole('button', { name: 'Before' }).focus())
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'i' }))
   })
 })
 

@@ -13,26 +13,36 @@
 }
 
 /*
- * Title and note stacked in the middle of the bar, centred on the bar and not on the space left over,
- * as a GNOME header bar does. The end of the bar keeps room for the controls and a little more.
+ * A GNOME header bar: three parts, the middle one title over note. The ends take what they need and the
+ * middle is centred on the bar, not on the room left over, while both ends leave it room; when one end
+ * needs more, the middle moves over, and when neither leaves enough, it is cut. It never runs under them.
  */
 [data-look="gnome"] .desk-titlebar {
-  position: relative;
-  min-height: 46px;
-  padding: 0 11px;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  /* 46px tall at rest; room above and below a heading that grows with the text size, so it never meets the
+     bar's edges. */
+  min-height: 42px;
+  padding: 2px 11px;
+}
+
+[data-look="gnome"] .desk-titlebar-start,
+[data-look="gnome"] .desk-titlebar-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+[data-look="gnome"] .desk-titlebar-end {
   justify-content: flex-end;
 }
 
 [data-look="gnome"] .desk-titlebar-heading {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: calc(100% - 2 * 120px);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  pointer-events: none;
 }
 
 [data-look="gnome"] .desk-titlebar-heading > * {
@@ -49,37 +59,26 @@
   font-size: var(--desk-text-small);
 }
 
-/* The end of the bar is the controls', so the (i) leads it. */
-[data-look="gnome"] .desk-titlebar > .desk-popover-anchor:first-child {
-  margin-right: auto;
+[data-look="gnome"] .desk-window-actions {
+  margin-left: 0;
 }
 
-/*
- * The middle is the heading's, so the count waits at the end of the bar, before the controls, and
- * the heading keeps clear of both. A narrow bar keeps the count and lets the track go.
- */
+/* The count waits at the end of the bar, before the actions; a narrow bar keeps the count and lets the track go. */
 [data-look="gnome"] .desk-window-progress {
   position: static;
   transform: none;
+  margin-left: 0;
 }
 
-[data-look="gnome"] .desk-titlebar[data-progress] .desk-titlebar-heading {
-  max-width: calc(100% - 2 * 220px);
+[data-look="gnome"] .desk-titlebar[data-progress] .desk-title,
+[data-look="gnome"] .desk-titlebar[data-progress] .desk-window-note {
+  max-width: 100%;
 }
 
 @container (max-width: 640px) {
   [data-look="gnome"] .desk-window-progress-track {
     display: none;
   }
-
-  [data-look="gnome"] .desk-titlebar[data-progress] .desk-titlebar-heading {
-    max-width: calc(100% - 2 * 165px);
-  }
-}
-
-[data-look="gnome"] .desk-titlebar[data-progress] .desk-title,
-[data-look="gnome"] .desk-titlebar[data-progress] .desk-window-note {
-  max-width: 100%;
 }
 
 [data-look="gnome"] .desk-window .desk-controls {
@@ -138,6 +137,11 @@
   height: 5px;
 }
 
+/* The (i) is first in the document, at the start of the bar: the end is the controls'. */
+[data-look="windows"] .desk-titlebar > .desk-popover-anchor:has(> .desk-window-info) {
+  margin-left: 0;
+}
+
 [data-look="windows"] .desk-title {
   flex: 1 1 auto;
   font-size: var(--desk-text-small);
@@ -148,6 +152,21 @@
   align-self: stretch;
   margin-left: var(--desk-space-2);
   gap: 0;
+}
+
+/*
+ * A count holds the title back from the middle, so the title no longer fills the bar: with nothing between the
+ * count and the controls, the controls take the spare room and keep to the corner. Where the bar is too narrow
+ * to share the middle, the count has taken that room itself.
+ */
+[data-look="windows"] .desk-window-progress + .desk-controls {
+  margin-left: auto;
+}
+
+@container (max-width: 520px) {
+  [data-look="windows"] .desk-window-progress + .desk-controls {
+    margin-left: var(--desk-space-2);
+  }
 }
 
 [data-look="windows"] .desk-window .desk-control[data-control] {
@@ -190,7 +209,8 @@
  * inside them, come out dark too — as the shell's own menus do.
  */
 [data-look="gnome"] .desk-menubar,
-[data-look="gnome"] .desk-dock {
+[data-look="gnome"] .desk-dock,
+[data-look="gnome"] .desk-widget[data-front] {
   --desk-ink: #ffffff;
   --desk-muted: rgb(255 255 255 / 68%);
   --desk-surface: #2a2a2a;
@@ -199,7 +219,7 @@
 }
 
 [data-look="gnome"] .desk-menubar {
-  height: 32px;
+  height: calc(32px * var(--desk-text-scale));
   --desk-dock-glass: rgb(0 0 0 / 94%);
   border-bottom: 0;
   font-weight: 600;
@@ -225,14 +245,44 @@
   color: var(--desk-ink);
 }
 
-[data-look="gnome"] .desk-dock {
+/* A widget kept in front is the dash's material too. */
+[data-look="gnome"] .desk-dock,
+[data-look="gnome"] .desk-widget[data-front] {
   --desk-dock-glass: rgb(24 24 24 / 86%);
+}
+
+[data-look="gnome"] .desk-dock {
   border-radius: 20px;
 }
 
 [data-look="gnome"] .desk-dock .desk-dock-item {
   border: 0;
   border-radius: 12px;
+}
+
+/*
+ * The running dot by the glyph, as GNOME's dash has it: its tiles are transparent, so 3px off a tile no one sees is out
+ * by the dock's edge. The glyph is 46% of its item, centred (a stack's 2×2 preview 72%), so its edge is 27% (14%) in;
+ * the 4px dot stands 4px off that, on whichever side the dock is.
+ */
+[data-look="gnome"] .desk-dock {
+  --desk-dock-dot-glyph: calc(27% - 8px);
+}
+
+[data-look="gnome"] .desk-dock .desk-dock-item[data-stack][data-preview] {
+  --desk-dock-dot-glyph: calc(14% - 8px);
+}
+
+[data-look="gnome"] .desk-dock[data-side="bottom"] .desk-dock-item[data-running]::after {
+  bottom: var(--desk-dock-dot-glyph);
+}
+
+[data-look="gnome"] .desk-dock[data-side="left"] .desk-dock-item[data-running]::after {
+  left: var(--desk-dock-dot-glyph);
+}
+
+[data-look="gnome"] .desk-dock[data-side="right"] .desk-dock-item[data-running]::after {
+  right: var(--desk-dock-dot-glyph);
 }
 
 /* No magnification: GNOME's dash lights an item up rather than growing it. */
@@ -293,4 +343,31 @@
 [data-look="windows"] .desk-dock:not([data-side="bottom"]) .desk-dock-item[data-focused]::after {
   height: 16px;
   margin-top: -8px;
+}
+
+/* An action sheet: on the Mac its choices are centred in the accent; GNOME and Windows list them as a menu does, in ink, leading. */
+[data-look="gnome"] .desk-action-sheet-head,
+[data-look="windows"] .desk-action-sheet-head,
+[data-look="gnome"] .desk-action-sheet-item,
+[data-look="windows"] .desk-action-sheet-item {
+  color: var(--desk-ink);
+  text-align: start;
+}
+
+[data-look="gnome"] .desk-action-sheet-cancel .desk-action-sheet-item,
+[data-look="windows"] .desk-action-sheet-cancel .desk-action-sheet-item {
+  font-weight: 400;
+}
+
+[data-look="windows"] .desk-action-sheet {
+  border-radius: 8px;
+}
+
+[data-look="windows"] .desk-action-sheet-item {
+  border-radius: 4px;
+}
+
+[data-look="gnome"] .desk-action-sheet-item[data-destructive],
+[data-look="windows"] .desk-action-sheet-item[data-destructive] {
+  color: var(--desk-bad);
 }

@@ -64,6 +64,30 @@ describe('remembered layouts', () => {
     expect(desk.getState().windows[0]?.mode).toBe('filled')
   })
 
+  it('opens as it would with nothing kept when a store of the app’s own gives back something that is not a layout', () => {
+    const broken: unknown[] = [{ mode: 'floating' }, { mode: 'floating', frame: { x: 0, y: 0, width: 'wide', height: 300 } }, { mode: 'floating', frame: [0, 0, 400, 300] }, { mode: 'floating', frame: { x: NaN, y: 0, width: 400, height: 300 } }, { mode: 'floating', frame: { x: 0, y: 0, width: Infinity, height: 300 } }, { mode: 'floating', frame: { x: 0, y: 0, width: -400, height: 0 } }, { mode: 'sideways' }, 'filled', 7, null]
+    for (const bad of broken) {
+      const desk = createDesk({ layouts: { load: () => bad as SavedLayout, save: () => {} }, stage: () => STAGE })
+      expect(() => desk.open('query'), JSON.stringify(bad)).not.toThrow()
+      expect(desk.getState().windows[0], JSON.stringify(bad)).toEqual({ id: 'query', mode: 'filled' })
+    }
+  })
+
+  it('opens as it would with nothing kept when the store throws', () => {
+    const desk = createDesk({ layouts: { load: () => { throw new Error('storage gone') }, save: () => {} }, stage: () => STAGE })
+    expect(() => desk.open('query')).not.toThrow()
+    expect(desk.getState().windows[0]).toEqual({ id: 'query', mode: 'filled' })
+  })
+
+  it('still floats and fills a window when the store can’t save', () => {
+    const desk = createDesk({ layouts: { load: () => undefined, save: () => { throw new Error('storage full') } }, stage: () => STAGE })
+    desk.open('query')
+    expect(() => desk.float('query', CORNER)).not.toThrow()
+    expect(desk.getState().windows[0]).toEqual({ id: 'query', mode: 'floating', frame: CORNER })
+    expect(() => desk.fill('query')).not.toThrow()
+    expect(desk.getState().windows[0]?.mode).toBe('filled')
+  })
+
   it('steps another window of the same kind down and right, and never on top of one', () => {
     const layouts = memory()
     layouts.save('query', { mode: 'floating', frame: { x: 100, y: 100, width: 400, height: 300 } })
@@ -108,5 +132,49 @@ describe('localLayoutStore', () => {
     expect(localLayoutStore('rides').load('query')).toBeUndefined()
     localStorage.setItem('desk.layouts.rides', 'not json')
     expect(localLayoutStore('rides').load('query')).toBeUndefined()
+  })
+})
+
+describe('opening at a size of its own', () => {
+  const memory = (saved?: SavedLayout): LayoutStore => {
+    let kept = saved
+    return { load: () => kept, save: (_type, layout) => { kept = layout } }
+  }
+  const stage = () => ({ width: 1200, height: 800 })
+
+  it('opens free at that size, centred, and smaller where the desk is', () => {
+    const desk = createDesk({ stage })
+    desk.open('settings', { size: { width: 880, height: 640 } })
+    expect(desk.getState().windows[0]).toEqual({ id: 'settings', mode: 'floating', frame: { x: 160, y: 80, width: 880, height: 640 } })
+    const small = createDesk({ stage: () => ({ width: 700, height: 500 }) })
+    small.open('settings', { size: { width: 880, height: 640 } })
+    const frame = (small.getState().windows[0] as { frame: { width: number; height: number } }).frame
+    expect(frame.width).toBeLessThan(700)
+    expect(frame.height).toBeLessThan(500)
+  })
+
+  it('opens at that size by the margin on a desk not measured yet', () => {
+    const desk = createDesk({ stage: () => ({ width: 0, height: 0 }) })
+    desk.open('settings', { size: { width: 880, height: 640 } })
+    expect(desk.getState().windows[0]).toEqual({ id: 'settings', mode: 'floating', frame: { x: 16, y: 16, width: 880, height: 640 } })
+  })
+
+  it('fills the desk when zoomed, and goes back to where it opened', () => {
+    const desk = createDesk({ stage })
+    desk.open('settings', { size: { width: 880, height: 640 } })
+    const opened = desk.getState().windows[0]
+    desk.toggleMode('settings')
+    expect(desk.getState().windows[0]?.mode).toBe('filled')
+    desk.toggleMode('settings')
+    expect(desk.getState().windows[0]).toEqual(opened)
+  })
+
+  it('opens as the person left it: filled, or at their frame', () => {
+    const filled = createDesk({ stage, layouts: memory({ mode: 'filled' }) })
+    filled.open('settings', { size: { width: 880, height: 640 } })
+    expect(filled.getState().windows[0]?.mode).toBe('filled')
+    const placed = createDesk({ stage, layouts: memory({ mode: 'floating', frame: { x: 20, y: 30, width: 700, height: 500 } }) })
+    placed.open('settings', { size: { width: 880, height: 640 } })
+    expect(placed.getState().windows[0]).toEqual({ id: 'settings', mode: 'floating', frame: { x: 20, y: 30, width: 700, height: 500 } })
   })
 })

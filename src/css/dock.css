@@ -188,12 +188,25 @@
   height: 46%;
 }
 
-.desk-dock-icon > svg {
+/* A glyph fills its share of the tile, drawn or a picture: an image (a hosted app's dock entry is a PNG
+ * or data: URI) would otherwise draw at its own size and spill out of the dock. As .desk-icon-glyph. */
+.desk-dock-icon > svg,
+.desk-dock-icon > img {
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 
-.desk-dock-item[data-stack] .desk-dock-icon {
+/* Carried while pinning or reordering: the tile's glyph at a fixed size, as .desk-icon-drag, since the
+ * drag picture has no size of its own for the glyph's share to be taken of. */
+.desk-drag-preview > .desk-dock-icon {
+  width: 40px;
+  height: 40px;
+}
+
+/* A stack's 2×2 preview takes more of the tile than one glyph does. A stack with an icon of its own (always
+ * so in a host's dock, where an app sends its stack as one picture) is drawn the size of an item's. */
+.desk-dock-item[data-stack][data-preview] .desk-dock-icon {
   width: 72%;
   height: 72%;
 }
@@ -209,18 +222,22 @@
 .desk-dock-preview > span {
   display: grid;
   place-items: center;
+  min-width: 0;
+  min-height: 0;
   padding: 3px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--desk-ink) 10%, transparent);
   color: var(--desk-muted);
 }
 
-.desk-dock-preview svg {
+.desk-dock-preview svg,
+.desk-dock-preview img {
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 
-/* A dot for "a window is open", brighter when it has focus. */
+/* A dot for "a window is open", brighter when it has focus: a 4px dot 2px off its tile. */
 .desk-dock-item[data-running]::after {
   content: "";
   position: absolute;
@@ -263,13 +280,13 @@
   position: absolute;
   top: -5px;
   right: -5px;
-  min-width: 18px;
-  height: 18px;
+  min-width: calc(18px * var(--desk-text-scale));
+  height: calc(18px * var(--desk-text-scale));
   padding: 0 5px;
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: 999px;
   border: 2px solid var(--desk-surface);
   background: var(--desk-badge);
   color: var(--desk-badge-ink);

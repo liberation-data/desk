@@ -54,3 +54,203 @@
   border: 0;
   background: var(--desk-surface);
 }
+
+/* ── About and Settings, from what the app declares ── */
+
+.desk-about-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--desk-space-4);
+}
+
+.desk-about-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--desk-space-1);
+  text-align: center;
+}
+
+.desk-about-icon {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: var(--desk-space-2);
+}
+
+.desk-about-icon > svg,
+.desk-about-icon > img {
+  width: 100%;
+  height: 100%;
+}
+
+.desk-about-name {
+  margin: 0;
+  font-size: var(--desk-text-display);
+  font-weight: 600;
+}
+
+/* A wordmark: as wide as it is drawn, up to the panel, at a heading's height. The name stays, for screen readers. */
+.desk-about-wordmark {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+  height: 40px;
+}
+
+.desk-about-wordmark > svg,
+.desk-about-wordmark > img {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+}
+
+.desk-about-name-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.desk-about-version,
+.desk-about-description {
+  margin: 0;
+}
+
+.desk-about-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--desk-space-2) var(--desk-space-4);
+}
+
+/* The app's links, and a fact's: one colour for every link on the panel. */
+.desk-about-links a,
+.desk-about-fact-note a {
+  color: var(--desk-accent);
+}
+
+/* A group's heading takes a line of its own above its links. */
+.desk-about-links-heading {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  font-weight: 500;
+}
+
+/*
+ * Name and value in two columns; a note sits under its value. Every section shares one grid, through
+ * subgrid, so the names are one column down the whole panel, as wide as the longest of them.
+ */
+.desk-about-sections {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--desk-space-3);
+  row-gap: var(--desk-space-4);
+}
+
+.desk-about-sections > section {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  /* normal: the panel's column gap, so a section's own gap does not shift its values off the column. */
+  column-gap: normal;
+  row-gap: var(--desk-space-2);
+}
+
+.desk-about-sections > section > * {
+  grid-column: 1 / -1;
+}
+
+.desk-about-facts {
+  display: grid;
+  grid-template-columns: subgrid;
+  column-gap: normal;
+  row-gap: var(--desk-space-1);
+  margin: 0;
+}
+
+/* A browser without subgrid: each section is its own grid, and a floor under the names keeps them close. */
+@supports not (grid-template-columns: subgrid) {
+  .desk-about-facts {
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: var(--desk-space-3);
+  }
+
+  .desk-about-facts dt {
+    min-width: 9rem;
+  }
+}
+
+.desk-about-facts > div {
+  display: contents;
+}
+
+.desk-about-facts dt {
+  color: var(--desk-muted);
+}
+
+.desk-about-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.desk-about-fact-note {
+  display: block;
+}
+
+.desk-about-note {
+  margin: 0;
+  text-align: center;
+}
+
+.desk-about-legal {
+  margin: 0;
+  text-align: center;
+}
+
+.desk-about-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--desk-space-3);
+  padding: var(--desk-space-3) var(--desk-space-4);
+  border-top: 1px solid var(--desk-rule);
+}
+
+/* What Copy copies, out of sight: selected in place of the panel where there is no clipboard. */
+.desk-about-copied {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: pre;
+}
+
+.desk-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--desk-space-5);
+}
+
+/* A section's note, where there is no title bar to carry it: under its heading. */
+.desk-settings-note {
+  margin: 0 0 var(--desk-space-3);
+  font-size: var(--desk-text-small);
+  color: var(--desk-muted);
+}
+
+/* On a narrow screen, the list alone fills Settings, and Back leads a section. */
+.desk-settings-list {
+  height: 100%;
+  overflow: auto;
+}
+.desk-settings-back {
+  align-self: flex-start;
+  margin-bottom: var(--desk-space-3);
+}

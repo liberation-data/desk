@@ -1,19 +1,21 @@
 # Releasing
 
-Desk is released by CI, from a merge. Nothing is published from a laptop, and there is no version to bump by hand.
+Desk is released by CI, when you ask for a release. Nothing is published from a laptop, and there is no version to bump
+by hand.
+
+**To release, run the Release workflow on `main`, then approve it.**
 
 ## The process
 
-1. **Merge.** A merge to `main` that changes what the package ships (`src/`, the README, `llms.txt`, `package.json`
-   and the few files that build it) starts the Release workflow (`.github/workflows/publish.yml`). It runs CI and a
-   dry run of the package, then waits for approval in the `release` environment.
-2. **Approve when you want it out.** Merge as many pull requests as you like first: one release runs at a time, and
-   GitHub keeps one more queued behind it, a newer merge's replacing an older one's. Approve the one waiting. It
-   releases everything merged since the last release, as one version — unless more has merged since its own merge:
-   then it says it was overtaken and does nothing, and the newest merge's release waits next. Approve that one. One
-   approved after everything was released finds nothing new and does nothing too. (A release
-   merged into `main` meanwhile doesn't overtake it.) If an overtaken one's successor never comes, because its run
-   failed or was rejected, run Release from `main` with publish ticked.
+1. **Merge.** Merge as many pull requests as you like. A merge to `main` that changes what the package ships (`src/`,
+   the README, `llms.txt`, `package.json` and the few files that build it) runs the Release workflow
+   (`.github/workflows/publish.yml`) as a dry run: CI, the plan and a dry run of the package. Its summary says what the
+   next version would be. It opens no release.
+2. **Run Release when you want it out.** On the Actions tab, choose Release, then **Run workflow** on `main`. It runs
+   CI and the dry run, then waits for approval in the `release` environment. Approve it. It releases everything
+   merged since the last release, as one version: what `main` held when you ran it. Anything merged while it waits
+   goes in the next release. One run releases at a time, and GitHub keeps one more waiting behind it, a newer run
+   replacing that one. One approved after another has released everything finds nothing new and does nothing.
 3. **CI releases.** Approved, the job plans the version, runs `npm run check`, packs and checks the
    package, installs it alone and loads it, and publishes it with provenance. Then it commits the version to `main`
    ("Release vX.Y.Z", changing only `package.json` and `package-lock.json`), tags that commit `vX.Y.Z`, and creates
@@ -45,13 +47,12 @@ the human checkpoint before anything goes out, and it is why a pull request can'
 
 - A pull request that changes the release machinery or `package.json` runs the workflow as a dry run: plan, CI, pack,
   checks and `npm publish --dry-run`, with the package left as an artifact.
-- **Run workflow** on Release (Actions tab) is a dry run on any branch. On `main`, with **publish** ticked, it
-  releases what `main` holds, as a merge would: for a merge that didn't start a release, or a release that was
-  rejected and is wanted after all.
+- A merge to `main` that changes what the package ships runs the same dry run, and says what the next version would be.
+- **Run workflow** on Release (Actions tab) is a dry run on any branch but `main`. On `main` it is the release.
 
 ## When something fails
 
-- Before publishing, nothing has gone out: fix what the run says, then run Release from `main` with publish ticked.
+- Before publishing, nothing has gone out: fix what the run says, then run Release from `main` again.
 - After publishing, the job stops once it can't record the release. If it published and tagged but couldn't merge the
   release commit into `main`, merge the tag by hand with the message the workflow uses, so the next release skips the
   merge (`git merge -m 'Release vX.Y.Z' vX.Y.Z`), then create the GitHub release
@@ -67,3 +68,5 @@ the human checkpoint before anything goes out, and it is why a pull request can'
   `publish.yml`, environment `release`, allowed to `npm publish`.
 - **The labels** `release: major`, `release: minor`, `release: patch` and `release: none`, for the pull requests whose
   release isn't what their files say.
+- **The `pr-assets` branch** holds pull requests' screenshots only, under `pr-assets/<PR number>/`, linked from the PRs. It
+  is never merged.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addCommandHandler, bindShortcuts, createDesk, formatShortcut, matchesShortcut, parseShortcut } from '../../src/core/index.js'
+import { addCommandHandler, bindShortcuts, createDesk, formatShortcut, isApplePlatform, isWindowsPlatform, matchesShortcut, parseShortcut } from '../../src/core/index.js'
 
 const key = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey', boolean>> = {}) => ({
   key,
@@ -92,5 +92,21 @@ describe('bindShortcuts', () => {
     expect(next).not.toHaveBeenCalled()
     press(document.body, { key: 'j' })
     expect(next).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the platform', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('reads Windows from the same hint as Apple, so About and the modifier agree, and not from "darwin"', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get')
+    const seen = (hint: string) => (platform.mockReturnValue(hint), [isApplePlatform(), isWindowsPlatform()])
+    expect(seen('Win32')).toEqual([false, true])
+    expect(seen('MacIntel')).toEqual([true, false])
+    expect(seen('Linux x86_64')).toEqual([false, false])
+    expect(seen('darwin')).toEqual([false, false])
+    expect(seen('')).toEqual([false, false])
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    expect(seen('')).toEqual([false, true])
   })
 })
