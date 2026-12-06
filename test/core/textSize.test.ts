@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   addCommandHandler,
+  applyTheme,
   applyThemeBasics,
   bindShortcuts,
   createDesk,
@@ -109,6 +110,13 @@ describe('a host’s text size', () => {
     applyThemeBasics({ mode: 'dark', look: 'mac', tokens: { '--desk-text-scale': '40' } })
     expect(shown()).toBe('1.25')
     applyThemeBasics({ mode: 'dark', look: 'mac' })
+    expect(shown()).toBe('1.25')
+  })
+
+  it('is held to the same limits when the whole theme is worn', () => {
+    applyTheme({ mode: 'dark', look: 'mac', tokens: { '--desk-text-scale': '1.25' } })
+    expect(shown()).toBe('1.25')
+    applyTheme({ mode: 'dark', look: 'mac', tokens: { '--desk-text-scale': '40' } })
     expect(shown()).toBe('1.25')
   })
 

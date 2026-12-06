@@ -160,6 +160,19 @@ describe('syncWithLocation', () => {
     expect(env.location.hash).toBe('#w=notes,clock~&f=clock')
   })
 
+  it('once stopped, leaves the address alone and Back to the browser', () => {
+    const { env, back } = fakeEnv()
+    const desk = createDesk()
+    const stop = syncWithLocation(desk, () => stage, {}, env)
+    desk.open('notes')
+    desk.open('clock')
+    stop()
+    desk.open('map')
+    expect(env.location.hash).toBe('#w=notes,clock&f=clock')
+    back()
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['notes', 'clock', 'map'])
+  })
+
   it('keeps the app’s own hash parameters', () => {
     const { env } = fakeEnv('#tab=query')
     const desk = createDesk()

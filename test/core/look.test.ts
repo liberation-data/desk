@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { lookFor } from '../../src/core/index.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deviceLook, lookFor, resolveLook } from '../../src/core/index.js'
 
 describe('lookFor', () => {
   it.each([
@@ -28,5 +28,23 @@ describe('lookFor', () => {
 
   it('keeps today’s look for a device it does not recognise', () => {
     expect(lookFor('', '')).toBe('mac')
+  })
+})
+
+describe('deviceLook and resolveLook', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('read the device, preferring its client hint to the platform string', () => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: '', userAgentData: { platform: 'Windows' } })
+    expect(deviceLook()).toBe('windows')
+    vi.stubGlobal('navigator', { platform: 'Linux x86_64', userAgent: '' })
+    expect(deviceLook()).toBe('gnome')
+    expect(resolveLook('auto')).toBe('gnome')
+  })
+
+  it('keep a look chosen outright, and give mac with no navigator to ask', () => {
+    vi.stubGlobal('navigator', undefined)
+    expect(deviceLook()).toBe('mac')
+    expect(resolveLook('windows')).toBe('windows')
   })
 })

@@ -78,9 +78,12 @@ const DEFAULT_CASCADE: CascadeOptions = {
 
 const DEFAULT_STAGE: Size = { width: 1024, height: 768 }
 
-/** Where a window is inside itself, or `''` when nobody has said. Own keys only: a window called `constructor` has no route. */
-export const routeOf = (state: DeskState, id: WindowId): string =>
-  state.routes && Object.hasOwn(state.routes, id) ? (state.routes[id] ?? '') : ''
+/** A window's entry in a record keyed by id. Own keys only: a window called `constructor` is not `Object`'s. */
+const entryFor = <T>(record: Readonly<Record<WindowId, T>> | undefined, id: WindowId): T | undefined =>
+  record && Object.hasOwn(record, id) ? record[id] : undefined
+
+/** Where a window is inside itself, or `''` when nobody has said. */
+export const routeOf = (state: DeskState, id: WindowId): string => entryFor(state.routes, id) ?? ''
 
 /** Open, and off the desk: still mounted, and not somewhere anyone can point at. */
 export const isMinimized = (state: DeskState, id: WindowId): boolean => state.minimized?.includes(id) ?? false
@@ -402,7 +405,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
       })
       let changed = false
       const windows = state.windows.map((w): DeskWindow => {
-        const frame = frames[w.id]
+        const frame = entryFor(frames, w.id)
         // Where it already is, or not open: an arrangement that moves nothing tells nobody.
         if (!frame || (w.mode === 'floating' && sameFrame(w.frame, frame))) return w
         changed = true

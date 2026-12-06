@@ -167,6 +167,13 @@ describe('float and fill', () => {
     expect(listener).toHaveBeenCalledOnce()
   })
 
+  it('leaves a window called constructor or toString alone when the arrangement does not name it', () => {
+    const desk = createDesk()
+    ;['a', 'constructor', 'toString'].forEach(id => desk.open(id))
+    desk.placeAll({ a: { x: 0, y: 0, width: 10, height: 10 } })
+    expect(modes(desk.getState())).toEqual(['a:floating', 'constructor:filled', 'toString:filled'])
+  })
+
   it('works when methods are destructured', () => {
     const { open, toggleMode, getState } = createDesk()
     open('a')

@@ -11,6 +11,7 @@ import {
   perform,
   STAGE_ATTRIBUTE,
   WINDOW_ATTRIBUTE,
+  windowElement,
 } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 
@@ -63,6 +64,12 @@ describe('chainStart', () => {
   it('does not start inside a window that is not key', () => {
     field.focus()
     expect(chainStart(desk)).toBe(map)
+  })
+
+  it('finds a window whose id holds quotes and brackets a selector would trip on', () => {
+    notes.setAttribute(WINDOW_ATTRIBUTE, 'say "hi"]')
+    expect(windowElement(document, 'say "hi"]')).toBe(notes)
+    expect(windowElement(document, 'say')).toBeNull()
   })
 
   it('starts at the stage when no window is open', () => {
