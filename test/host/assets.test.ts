@@ -409,6 +409,16 @@ describe('a theme naming the host’s assets', () => {
       stop()
     })
 
+    it('keeps wearing the picture it has when the theme before carried a wallpaper token and the next does not', async () => {
+      // A host's theme sent before its picture came carries its stylesheet's wallpaper as a token; the next, after, does not.
+      const stop = serveAssets({ read: name => STORE[name] ?? null })
+      applyTheme({ ...named, tokens: { '--desk-wallpaper': 'red' } })
+      await settle()
+      applyTheme(named)
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('url("blob:picture")')
+      stop()
+    })
+
     it('drops a late answer once another theme is worn, and revokes the picture it made when it goes', async () => {
       const host = createMemoryHost({ assets: store() })
       connect(host, 'app')
