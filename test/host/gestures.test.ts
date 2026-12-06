@@ -231,7 +231,7 @@ describe('routing gestures', () => {
     expect(phases()).toHaveLength(4)
   })
 
-  it('refuses a begin over the rate, so begin and cancel cannot loop, and leaves the swipe under way alone', () => {
+  it('refuses a begin over the rate, so begin and cancel cannot loop, and puts back its own swipe under way', () => {
     const { router, clock, heard, phases } = setup('notes', { burst: 4, perSecond: 10 })
     for (let i = 0; i < 50; i++) {
       router.receive('notes', swipe('begin', 0))
@@ -254,6 +254,31 @@ describe('routing gestures', () => {
     router.receive('notes', swipe('end', 320, 200))
     clock.advance(1000)
     expect(phases().slice(before)).toEqual(['begin:0', 'move:20', 'cancel:20'])
+  })
+
+  it('leaves another app’s swipe under way alone on a refused begin, and passes a cancel with no token left', () => {
+    let front = 'notes'
+    const heard: string[] = []
+    const router = createBroadcastRouter({
+      deliver: () => {},
+      front: () => front,
+      gesture: (id, g) => heard.push(`${id} ${g.phase}:${amount(g)}`),
+      clock: fakeClock(),
+      limits: { topics: { gesture: { burst: 1, perSecond: 10 } } },
+    })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
+    // notes’ one token goes on its begin; its cancel still goes with none left.
+    router.receive('notes', swipe('begin', 0))
+    expect(router.receive('notes', swipe('cancel', 5))).toBeNull()
+    front = 'garage'
+    router.receive('garage', swipe('begin', 0))
+    front = 'notes'
+    // Out of tokens: refused before it overtakes garage’s swipe, which stays open for the host.
+    expect(router.receive('notes', swipe('begin', 0))).toBe('rate limited')
+    front = 'garage'
+    router.receive('garage', swipe('end', 30, 0))
+    expect(heard).toEqual(['notes begin:0', 'notes cancel:5', 'garage begin:0', 'garage end:30'])
   })
 
   for (const hz of [120, 240]) {
