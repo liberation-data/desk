@@ -80,11 +80,6 @@
   color: var(--desk-on-accent);
 }
 
-/* A forced palette takes the row's fill, which is all that says where the keys are. */
-@media (forced-colors: active) {
-  .desk-search-row[data-active] { background: Highlight; color: HighlightText; }
-}
-
 .desk-search-icon {
   display: grid;
   place-items: center;
@@ -135,6 +130,13 @@
 .desk-search-row[data-active] .desk-search-subtitle,
 .desk-search-row[data-active] .desk-search-kind {
   color: color-mix(in srgb, var(--desk-on-accent) 80%, transparent);
+}
+
+/* A forced palette takes the row's fill, which is all that says where the keys are. After the subtitle's colour,
+   which it overrides at the same specificity. */
+@media (forced-colors: active) {
+  .desk-search-row[data-active] { background: Highlight; color: HighlightText; }
+  .desk-search-row[data-active] :is(.desk-search-subtitle, .desk-search-kind) { color: HighlightText; }
 }
 
 .desk-search-empty {

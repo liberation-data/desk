@@ -1390,6 +1390,9 @@
   .desk-outline-row:is([data-current], [data-showing]),
   .desk-sidebar-item[data-current],
   .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; }
+  /* What has a colour of its own on such a row: the palette would give it its ink, not the highlight's. */
+  .desk-popup-option[data-active] .desk-help,
+  .desk-sidebar-item[data-current] .desk-sidebar-icon { color: HighlightText; }
   .desk-toggle[aria-checked] .desk-toggle-knob,
   .desk-progress i { background: CanvasText; }
 }

@@ -10,7 +10,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 /** desk.css's parts, in its order (scripts/css.mjs). */
 const PARTS = ['tokens', 'windows', 'dock', 'menus', 'controls', 'overlays', 'conversation', 'search', 'setup', 'apps', 'looks']
-const sources = PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))
+/** Shipped beside desk.css, never in it (scripts/css.mjs): read after it, held to the same rules. */
+const SEPARATE = ['shell']
+const sources = [...PARTS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))
 
 interface Rule {
   part: string
@@ -130,6 +132,8 @@ describe('a forced palette', () => {
     '.desk-outline-row:is([data-current], [data-showing])',
     '.desk-sidebar-item[data-current]',
     '.desk-icon-cell[aria-selected="true"] .desk-icon-label',
+    '.desk-shell-workspace[aria-current="true"]',
+    '.desk-shell-dots > span[data-current]',
   ]
 
   it('gives each part that is only a fill a system colour', () => {
@@ -151,6 +155,25 @@ describe('a forced palette', () => {
         }
       }
     }
+  })
+
+  it('gives what has a colour of its own on a highlighted row the highlight’s text, not the palette’s ink on its fill', () => {
+    // Each row the palette's highlight fills, as an author colour on something in it names it.
+    const ROWS = ['.desk-menu-item[data-active]', '.desk-search-row[data-active]', '.desk-popup-option[data-active]', '.desk-sidebar-item[data-current]', 'tr[data-selected]', '.desk-outline-row']
+    const classes = (text: string) => text.match(/\.[\w-]+/g) ?? []
+    const missed: string[] = []
+    for (const rule of RULES) {
+      if (inMedia(rule, FORCED) || !rule.decls.has('color')) continue
+      for (const selector of rule.selectors) {
+        const row = ROWS.find(row => selector.includes(`${row} `))
+        if (!row) continue
+        const inside = classes(selector.slice(selector.indexOf(`${row} `) + row.length))
+        const covered = forced.some(f => f.decls.get('color') === 'HighlightText' && f.selectors.some(s =>
+          s.includes(`${row} `) && inside.every(c => s.includes(c)) && beats({ selector: s, order: f.order }, { selector, order: rule.order })))
+        if (!covered) missed.push(selector)
+      }
+    }
+    expect(missed).toEqual([])
   })
 
   it('rings each focus whose only sign was a fill or a shadow, which the palette takes', () => {
@@ -215,6 +238,16 @@ describe('the scheme', () => {
     expect(scheme(':root')).toBe('light dark')
     expect(scheme(':root[data-theme="light"]')).toBe('light')
     expect(scheme(':root[data-theme="dark"]')).toBe('dark')
+  })
+
+  it('is the same dark from the system as from data-theme="dark", every token of it', () => {
+    const tokens = RULES.filter(rule => rule.part === 'tokens')
+    const system = tokens.find(rule => rule.selectors.includes(':root:not([data-theme="light"])') && inMedia(rule, 'prefers-color-scheme: dark'))
+    const chosen = tokens.find(rule => rule.selectors.includes(':root[data-theme="dark"]'))
+    // color-scheme apart: by default it is already "light dark", which the system's dark takes.
+    const custom = (decls?: Map<string, string>) => [...(decls ?? [])].filter(([name]) => name.startsWith('--'))
+    expect(custom(system?.decls).length).toBeGreaterThan(20)
+    expect(custom(system?.decls)).toEqual(custom(chosen?.decls))
   })
 
   it('is dark on GNOME’s shell, which is dark in either theme', () => {

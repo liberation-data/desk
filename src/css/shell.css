@@ -133,6 +133,12 @@
   opacity: 1;
 }
 
+/* A forced palette takes every fill, and the current workspace was only a fill: the dot, and the switcher's pill. */
+@media (forced-colors: active) {
+  .desk-shell-dots > span[data-current] { background: CanvasText; }
+  .desk-shell-workspace[aria-current="true"] { background: Highlight; color: HighlightText; }
+}
+
 .desk-shell-workspaces {
   position: absolute;
   bottom: var(--desk-dock-offset);
