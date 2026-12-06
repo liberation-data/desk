@@ -12,6 +12,8 @@ import { fitFrame, stepFrom, validLayout } from './layouts.js'
 import type { LayoutStore, SavedLayout } from './layouts.js'
 
 export interface Desk {
+  /** The `storageScope` it was made with: what it remembers in the browser goes under it. Empty for none. */
+  readonly storageScope: string
   getState(): DeskState
   subscribe(listener: (state: DeskState) => void): () => void
   /** Opens a window filling the desk, over the ones already open, or brings it to the front if it is open. */
@@ -293,6 +295,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
   }
 
   return {
+    storageScope: options.storageScope ?? '',
     getState: () => state,
 
     subscribe(listener) {

@@ -56,6 +56,11 @@ export interface DeskOptions {
   readonly initial?: DeskState
   /** Remembers how each kind of window was left, and opens it that way again. */
   readonly layouts?: LayoutStore
+  /**
+   * Keeps what this app remembers in the browser apart from other Desk apps on the same origin: split sizes,
+   * widgets kept in front and setup progress go under `desk.<scope>.…`. Empty, the default, keeps the keys as they were.
+   */
+  readonly storageScope?: string
 }
 
 export interface OpenOptions {
