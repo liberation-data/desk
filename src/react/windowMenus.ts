@@ -64,8 +64,10 @@ export function useFrontMenus(desk: Desk): readonly Menu[] {
       stop()
     }
   }
-  const front = focusedId(useSyncExternalStore(desk.subscribe, desk.getState))
-  const version = useSyncExternalStore(subscribe, () => registry.version)
+  // Each with a server snapshot too, the same as the client's, so a MenuBar renders on a server.
+  const front = focusedId(useSyncExternalStore(desk.subscribe, desk.getState, desk.getState))
+  const read = () => registry.version
+  const version = useSyncExternalStore(subscribe, read, read)
   return useMemo(() => [...registry.sources].filter(s => s.window === front).flatMap(s => s.menus), [registry, front, version])
 }
 
