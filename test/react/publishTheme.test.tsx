@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { appliedTheme, createDesk, THEME_CHANGE } from '../../src/core/index.js'
 import type { DeskHostBridge, DeskTheme } from '../../src/core/index.js'
@@ -201,5 +201,23 @@ describe('usePublishTheme', () => {
     act(() => void (document.documentElement.dataset.theme = 'dark'))
     await flush()
     expect(published()).toEqual([])
+  })
+})
+
+describe('the primary’s text size', () => {
+  afterEach(() => localStorage.clear())
+
+  it('is its own: applied, stepped by the keys, and published with its theme', async () => {
+    localStorage.setItem('desk.textScale', '1.25')
+    const host = createMemoryHost()
+    const bridge = host.connect({ id: 'main', origin: ORIGIN, primary: true, publishes: ['theme'] })
+    const published = () => host.log.filter(l => (l.message as { kind: string }).kind === 'publish').map(l => (l.message as { payload: DeskTheme }).payload)
+    render(<DeskShell desk={createDesk()} host={bridge} app={{ name: 'Garage', version: '1.0', themeFromHost: false, settings: { appearance: true } }}>{null}</DeskShell>)
+    await flush()
+    expect(document.documentElement.style.getPropertyValue('--desk-text-scale')).toBe('1.25')
+    expect(published().at(-1)!.tokens['--desk-text-scale']).toBe('1.25')
+    act(() => void fireEvent.keyDown(document.body, { key: '=', ctrlKey: true }))
+    await flush()
+    expect(published().at(-1)!.tokens['--desk-text-scale']).toBe('1.5')
   })
 })

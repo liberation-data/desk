@@ -215,7 +215,7 @@
 }
 
 [data-look="gnome"] .desk-menubar {
-  height: 32px;
+  height: calc(32px * var(--desk-text-scale));
   --desk-dock-glass: rgb(0 0 0 / 94%);
   border-bottom: 0;
   font-weight: 600;

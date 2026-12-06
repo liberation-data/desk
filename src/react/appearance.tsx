@@ -3,9 +3,10 @@ import type { ReactNode } from 'react'
 import type { LookChoice } from '../core/look.js'
 import { getPreference, preferenceChanged, setPreference, subscribePreferences } from '../core/preferences.js'
 import { COLOR_SCHEME_KEY, LOOK_KEY } from '../core/scheme.js'
+import { setTextScale, TEXT_SCALES, textScale } from '../core/textSize.js'
 import type { ColorScheme } from '../core/scheme.js'
 import type { Fx } from '../fx/fx.js'
-import { RadioGroup, SegmentedControl } from './controls.js'
+import { RadioGroup, SegmentedControl, Slider } from './controls.js'
 import { SoundsToggle } from './soundsToggle.js'
 
 /*
@@ -14,13 +15,14 @@ import { SoundsToggle } from './soundsToggle.js'
  * the look (the window chrome: the device's, Mac, GNOME or Windows), its sounds, and a slot for a theme
  * picker of its own. An app whose named themes decide light or dark leaves the scheme out.
  *
- * The scheme and the look are remembered in this browser, under `desk.scheme` and `desk.look`, as a widget
- * kept in front is. The scheme is `data-theme` on the root, which the stylesheet already reads; the look is
+ * The scheme, the look and the text size are remembered in this browser, under `desk.scheme`, `desk.look` and
+ * `desk.textScale`, as a widget kept in front is. The scheme is `data-theme` on the root, which the stylesheet already reads; the look is
  * the desk's `look`, chosen here in place of the one the app passes.
  *
  * AN APP THAT RECEIVES ITS THEME FROM A HOST does not choose it: the host does, and sends it (an app in an
  * `AppFrame` with a `theme`, through the bridge). Then the scheme, the look and the app's theme slot are not
- * offered and not applied, since the app follows the host's; sounds stay, being the app's own. The app that
+ * offered and not applied, nor is the text size, since the app follows the host's; sounds stay, being the
+ * app's own. The app that
  * is the theme's source keeps them all.
  */
 
@@ -38,6 +40,11 @@ export interface AppearanceRows {
   readonly soundsDescription?: ReactNode
   /** The app's own theme picker, drawn after the scheme. */
   readonly theme?: ReactNode
+  /**
+   * Text size, from 90% to 150%, which every Desk text size follows. Shown with any other row unless this is
+   * `false`; `true` shows it in an Appearance with no other row.
+   */
+  readonly textSize?: boolean
 }
 
 /** The rows an `appearance` declaration asks for: `true` is the scheme alone, left out is none. */
@@ -48,11 +55,14 @@ export const rowsOf = (appearance: boolean | AppearanceRows | undefined): Appear
 export function shownRows(rows: AppearanceRows, fromHost: boolean): AppearanceRows {
   if (!fromHost) return rows
   const { sounds, soundsDescription } = rows
-  return { ...(sounds ? { sounds } : {}), ...(soundsDescription != null ? { soundsDescription } : {}) }
+  return { ...(sounds ? { sounds } : {}), ...(soundsDescription != null ? { soundsDescription } : {}), textSize: false }
 }
 
 /** Whether any row is left to show: with none, Appearance is no section at all. */
-export const hasRows = (rows: AppearanceRows): boolean => Boolean(rows.scheme || rows.look || rows.sounds || rows.theme != null)
+export const hasRows = (rows: AppearanceRows): boolean => Boolean(rows.scheme || rows.look || rows.sounds || rows.theme != null || rows.textSize)
+
+/** Whether Appearance offers the text size: with any other row, unless the app says not. */
+export const showsTextSize = (rows: AppearanceRows): boolean => rows.textSize ?? hasRows(rows)
 
 /* A choice kept in the preference store, read by every part that shows it, here and in another tab. */
 function storedChoice<T extends string>(key: string, values: readonly T[]) {
@@ -64,6 +74,10 @@ function storedChoice<T extends string>(key: string, values: readonly T[]) {
 
 const scheme = storedChoice<ColorScheme>(COLOR_SCHEME_KEY, ['system', 'light', 'dark'])
 const look = storedChoice<LookChoice>(LOOK_KEY, ['auto', 'mac', 'gnome', 'windows'])
+const textSize = { subscribe: subscribePreferences, now: textScale }
+
+/** The text size chosen in Appearance, kept current: 1 until one is chosen. */
+export const useTextScale = (): number => useSyncExternalStore(textSize.subscribe, textSize.now, () => 1)
 
 /*
  * The app's default, while the person has chosen none: what a desk with the scheme row says, `system` when
@@ -189,7 +203,26 @@ export function AppearanceSettings({ rows, look: appLook }: AppearanceSettingsPr
           <SegmentedControl label="Look" options={LOOKS} value={chosenLook} onChange={setLookChoice} />
         </div>
       )}
+      {showsTextSize(rows) && <TextSizeSlider />}
       {rows.sounds && <SoundsToggle fx={rows.sounds} label="Sounds" description={rows.soundsDescription} />}
     </div>
+  )
+}
+
+const percent = (scale: number) => `${Math.round(scale * 100)}%`
+
+/** The text size, by its steps: the slider moves along them, and the desk follows as it moves. */
+function TextSizeSlider() {
+  const scale = useTextScale()
+  const at = Math.max(0, TEXT_SCALES.findIndex(s => s === scale))
+  return (
+    <Slider
+      label="Text size"
+      min={0}
+      max={TEXT_SCALES.length - 1}
+      value={at}
+      onChange={index => setTextScale(TEXT_SCALES[index] ?? 1)}
+      format={index => percent(TEXT_SCALES[index] ?? 1)}
+    />
   )
 }

@@ -185,7 +185,7 @@
   color: var(--desk-ink);
   font-family: var(--desk-font);
   font-size: var(--desk-text-body);
-  line-height: 20px;
+  line-height: calc(20px * var(--desk-text-scale));
   resize: none;
 }
 

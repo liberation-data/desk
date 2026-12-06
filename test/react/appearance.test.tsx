@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk, focusedId } from '../../src/core/index.js'
+import { createDesk, focusedId, THEME_CHANGE } from '../../src/core/index.js'
 import { createFx } from '../../src/fx/index.js'
 import {
   AppearanceSettings,
@@ -13,8 +14,11 @@ import {
   Dock,
   dockItem,
   MenuBar,
+  menuCommand,
+  useCommand,
   setColorScheme,
   setLookChoice,
+  setTextScale,
 } from '../../src/react/index.js'
 import type { DeskApp, Menu } from '../../src/react/index.js'
 
@@ -268,5 +272,142 @@ describe('Appearance’s default scheme', () => {
     localStorage.clear()
     new Function(COLOR_SCHEME_SCRIPT)()
     expect(root.hasAttribute('data-theme')).toBe(false)
+  })
+})
+
+describe('Text size', () => {
+  const scale = () => document.documentElement.style.getPropertyValue('--desk-text-scale')
+  const slider = () => within(settingsWindow()).getByRole('slider', { name: 'Text size' }) as HTMLInputElement
+  afterEach(() => document.documentElement.style.removeProperty('--desk-text-scale'))
+
+  it('is offered with Appearance’s other rows, and the desk follows the slider as it moves', () => {
+    const { desk } = mount({ ...BASE, settings: { appearance: true } })
+    act(() => desk.open('settings'))
+    expect(slider().getAttribute('aria-valuetext')).toBe('100%')
+    fireEvent.change(slider(), { target: { value: '4' } })
+    expect(slider().getAttribute('aria-valuetext')).toBe('150%')
+    expect(scale()).toBe('1.5')
+    expect(localStorage.getItem('desk.textScale')).toBe('1.5')
+    fireEvent.change(slider(), { target: { value: '1' } })
+    expect(scale()).toBe('')
+    expect(localStorage.getItem('desk.textScale')).toBeNull()
+  })
+
+  it('can be left out, or offered alone', () => {
+    const { desk, update } = mount({ ...BASE, settings: { appearance: { scheme: true, textSize: false } } })
+    act(() => desk.open('settings'))
+    expect(within(settingsWindow()).queryByRole('slider', { name: 'Text size' })).toBeNull()
+    update({ ...BASE, settings: { appearance: { textSize: true } } })
+    expect(slider()).toBeTruthy()
+  })
+
+  it('applies a remembered size as the desk mounts', () => {
+    localStorage.setItem('desk.textScale', '1.25')
+    mount(BASE)
+    expect(scale()).toBe('1.25')
+  })
+
+  it('steps with ⌘= ⌘- ⌘0 (Ctrl here), in place of the browser’s zoom', () => {
+    mount(BASE)
+    const press = (key: string) => fireEvent.keyDown(document.body, { key, ctrlKey: true })
+    expect(press('=')).toBe(false)
+    expect(scale()).toBe('1.1')
+    press('=')
+    press('=')
+    press('=')
+    expect(scale()).toBe('1.5')
+    press('-')
+    expect(scale()).toBe('1.25')
+    press('0')
+    expect(scale()).toBe('')
+    // Without the modifier, or with Alt, the keys are the page's.
+    fireEvent.keyDown(document.body, { key: '=' })
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true, altKey: true })
+    expect(scale()).toBe('')
+  })
+
+  it('is the host’s when a host sets the theme: no slider, no keys, and the remembered size is not put on', () => {
+    localStorage.setItem('desk.textScale', '1.5')
+    const { desk } = mount({ ...BASE, themeFromHost: true, settings: { appearance: true, sections: [{ id: 'units', title: 'Units', content: <p>km</p> }] } })
+    expect(scale()).toBe('')
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })
+    expect(scale()).toBe('')
+    act(() => desk.open('settings'))
+    expect(within(settingsWindow()).queryByRole('slider', { name: 'Text size' })).toBeNull()
+  })
+})
+
+describe('Text size, further', () => {
+  const scale = () => document.documentElement.style.getPropertyValue('--desk-text-scale')
+  afterEach(() => document.documentElement.style.removeProperty('--desk-text-scale'))
+
+  it('leaves an app’s own ⌘= ⌘- ⌘0 menu shortcuts to the app', () => {
+    const zoomed: string[] = []
+    function Canvas() {
+      useCommand('canvas.zoomIn', () => void zoomed.push('in'))
+      return null
+    }
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    render(
+      <DeskProvider desk={desk} app={{ ...BASE, settings: { appearance: true } }}>
+        <MenuBar menus={[{ id: 'view', label: 'View', items: [menuCommand('Zoom In', 'canvas.zoomIn', { shortcut: 'mod+=' })] }]} />
+        <Canvas />
+      </DeskProvider>,
+    )
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })
+    expect(zoomed).toEqual(['in'])
+    expect(scale()).toBe('')
+    fireEvent.keyDown(document.body, { key: '-', ctrlKey: true })
+    expect(scale()).toBe('0.9')
+  })
+
+  it('takes ⌘ on an Apple device, and leaves Ctrl there alone', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    mount({ ...BASE, settings: { appearance: true } })
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })
+    expect(scale()).toBe('')
+    fireEvent.keyDown(document.body, { key: '=', metaKey: true })
+    expect(scale()).toBe('1.1')
+    fireEvent.keyDown(document.body, { key: '=', metaKey: true, ctrlKey: true })
+    expect(scale()).toBe('1.1')
+  })
+
+  it('goes as a host takes over and comes back as it lets go, one desk-themechange each, StrictMode too', () => {
+    localStorage.setItem('desk.textScale', '1.25')
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const view = (app: DeskApp) => <StrictMode><DeskProvider desk={desk} app={app} host={null}>{null}</DeskProvider></StrictMode>
+    const { rerender, unmount } = render(view(BASE))
+    expect(scale()).toBe('1.25')
+    const events: unknown[] = []
+    const record = () => void events.push(1)
+    document.addEventListener(THEME_CHANGE, record)
+    rerender(view({ ...BASE, themeFromHost: true }))
+    expect(scale()).toBe('')
+    rerender(view({ ...BASE, themeFromHost: false }))
+    expect(scale()).toBe('1.25')
+    act(() => setTextScale(1.5))
+    expect(scale()).toBe('1.5')
+    unmount()
+    expect(scale()).toBe('')
+    document.removeEventListener(THEME_CHANGE, record)
+    expect(events).toHaveLength(4)
+  })
+
+  it('leaves the host’s size on the page as the host takes over', () => {
+    localStorage.setItem('desk.textScale', '1.5')
+    const handlers: ((theme: unknown) => void)[] = []
+    const bridge = { theme: null as unknown, onTheme: (handler: (theme: unknown) => void) => void handlers.push(handler) }
+    ;(window as { desk?: unknown }).desk = bridge
+    mount(BASE)
+    expect(scale()).toBe('1.5')
+    // As the real bridge does: the host's basics on the root first, then the handlers.
+    act(() => {
+      bridge.theme = { mode: 'dark', tokens: { '--desk-text-scale': '1.1' } }
+      document.documentElement.style.setProperty('--desk-text-scale', '1.1')
+      handlers.forEach(handler => handler(bridge.theme))
+    })
+    expect(scale()).toBe('1.1')
+    cleanup()
+    expect(scale()).toBe('1.1')
   })
 })

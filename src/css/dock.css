@@ -280,13 +280,13 @@
   position: absolute;
   top: -5px;
   right: -5px;
-  min-width: 18px;
-  height: 18px;
+  min-width: calc(18px * var(--desk-text-scale));
+  height: calc(18px * var(--desk-text-scale));
   padding: 0 5px;
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: 999px;
   border: 2px solid var(--desk-surface);
   background: var(--desk-badge);
   color: var(--desk-badge-ink);

@@ -38,6 +38,7 @@ export { bindShortcuts, formatShortcut, isApplePlatform, isInstalledApp, matches
 export type { Keymap, Shortcut, ShortcutOptions } from './shortcuts.js'
 export { deviceLook, lookFor, resolveLook } from './look.js'
 export { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, colorSchemeScript, LOOK_KEY } from './scheme.js'
+export { setTextScale, showTextScale, steppedTextScale, TEXT_SCALE_KEY, TEXT_SCALE_TOKEN, TEXT_SCALES, textScale, textScaleOf, textSizeKey } from './textSize.js'
 export { getPreference, localPreferences, setPreference, setPreferenceStore, subscribePreferences } from './preferences.js'
 export type { PreferenceStore } from './preferences.js'
 export type { ColorScheme } from './scheme.js'

@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { applyTheme, connectHost, drawnTheme, THEME_CHANGE } from '../../src/core/index.js'
 import type { DeskTheme, ThemeChange } from '../../src/core/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
-import { DeskShell, setColorScheme } from '../../src/react/index.js'
+import { DeskShell, setColorScheme, setTextScale } from '../../src/react/index.js'
 import type { DeskApp } from '../../src/react/index.js'
 
 /*
@@ -137,6 +137,25 @@ describe('desk-themechange', () => {
     act(() => setColorScheme('system'))
     await settle()
     expect(events).toEqual([{ scheme: 'light', look: 'mac' }])
+  })
+
+  it("fires once for the person's text size, with the scheme and look unchanged", async () => {
+    render(
+      <DeskShell look="mac" host={null}>
+        <p>app</p>
+      </DeskShell>,
+    )
+    await settle()
+    events.length = 0
+    act(() => setTextScale(1.25))
+    await settle()
+    expect(events).toEqual([{ scheme: 'light', look: 'mac' }])
+    act(() => setTextScale(1.5))
+    await settle()
+    expect(events).toHaveLength(2)
+    act(() => setTextScale(1))
+    await settle()
+    expect(events).toHaveLength(3)
   })
 
   it('fires once when the system flips while following it', async () => {

@@ -28,7 +28,7 @@ body {
   background: var(--desk-ground);
   color: var(--desk-ink);
   font-family: var(--desk-font);
-  font-size: 14px;
+  font-size: calc(14px * var(--desk-text-scale));
   line-height: 1.5;
 }
 
@@ -133,7 +133,7 @@ textarea {
   border-radius: 9px;
   background: var(--desk-accent);
   color: #1a0f08;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--desk-text-scale));
   font-weight: 700;
   line-height: 16px;
 }
@@ -144,7 +144,7 @@ textarea {
   border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent);
   border-radius: 8px;
   color: var(--ok);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--desk-text-scale));
 }
 
 .spacer,
@@ -163,7 +163,7 @@ textarea {
 }
 
 .small {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--desk-text-scale));
   color: var(--desk-muted);
 }
 
@@ -191,7 +191,7 @@ textarea {
 
 .empty h2 {
   margin: 0 0 4px;
-  font-size: 17px;
+  font-size: calc(17px * var(--desk-text-scale));
   color: var(--desk-ink);
 }
 
@@ -212,14 +212,14 @@ textarea {
 }
 
 .stat > span:first-child {
-  font-size: 11px;
+  font-size: calc(11px * var(--desk-text-scale));
   letter-spacing: .06em;
   text-transform: uppercase;
   color: var(--desk-muted);
 }
 
 .stat b {
-  font-size: 22px;
+  font-size: calc(22px * var(--desk-text-scale));
   font-variant-numeric: tabular-nums;
 }
 
@@ -230,7 +230,7 @@ textarea {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: calc(13px * var(--desk-text-scale));
   font-variant-numeric: tabular-nums;
 }
 
@@ -238,7 +238,7 @@ th {
   padding: 6px 8px;
   border-bottom: 1px solid var(--desk-rule);
   text-align: left;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--desk-text-scale));
   letter-spacing: .07em;
   text-transform: uppercase;
   color: var(--desk-muted);
@@ -254,7 +254,7 @@ td {
   padding: 1px 8px;
   border: 1px solid var(--desk-rule);
   border-radius: 20px;
-  font-size: 11px;
+  font-size: calc(11px * var(--desk-text-scale));
   color: var(--desk-muted);
 }
 
@@ -272,7 +272,7 @@ td {
   align-items: baseline;
   gap: 8px;
   margin-bottom: 5px;
-  font-size: 13px;
+  font-size: calc(13px * var(--desk-text-scale));
 }
 
 .wear-head .desk-led { align-self: center; }
@@ -305,7 +305,7 @@ td {
 
 .section h3 {
   margin: 0 0 6px;
-  font-size: 11px;
+  font-size: calc(11px * var(--desk-text-scale));
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--desk-muted);
@@ -320,7 +320,7 @@ td {
 
 .step p {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--desk-text-scale));
 }
 
 .step[data-state="skipped"] b {
@@ -337,7 +337,7 @@ td {
   place-items: center;
   border: 1.5px solid var(--desk-rule);
   border-radius: 50%;
-  font-size: 11px;
+  font-size: calc(11px * var(--desk-text-scale));
   color: var(--ok);
 }
 
@@ -392,7 +392,7 @@ td {
 
 .row .grow span {
   display: block;
-  font-size: 12px;
+  font-size: calc(12px * var(--desk-text-scale));
 }
 
 .rowicon,
@@ -415,7 +415,7 @@ td {
 
 .date {
   width: 90px;
-  font-size: 12px;
+  font-size: calc(12px * var(--desk-text-scale));
 }
 
 .grid3 {
@@ -475,11 +475,11 @@ td {
   border: 1px solid var(--desk-rule);
   border-radius: 10px;
   background: color-mix(in srgb, var(--desk-surface) 85%, transparent);
-  font-size: 13px;
+  font-size: calc(13px * var(--desk-text-scale));
 }
 
 .mapcard span {
-  font-size: 12px;
+  font-size: calc(12px * var(--desk-text-scale));
   color: var(--desk-muted);
 }
 
@@ -562,7 +562,7 @@ td {
   border: 1px solid var(--desk-rule);
   border-radius: 20px;
   background: color-mix(in srgb, var(--desk-ink) 5%, transparent);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--desk-text-scale));
   color: var(--desk-muted);
 }
 
@@ -588,7 +588,7 @@ td {
 }
 
 .match-q {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--desk-text-scale));
   color: var(--desk-muted);
 }
 
@@ -596,13 +596,13 @@ td {
   display: flex;
   align-items: center;
   gap: var(--desk-space-2);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--desk-text-scale));
 }
 
 .match-who {
   min-width: 9ch;
   font-family: var(--desk-font-mono);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--desk-text-scale));
 }
 
 .match-res {
@@ -646,7 +646,7 @@ td {
 
 .column h3 {
   margin: 0 0 4px;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--desk-text-scale));
   font-weight: 700;
   letter-spacing: .09em;
   text-transform: uppercase;
@@ -655,14 +655,14 @@ td {
 
 .column p {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--desk-text-scale));
   color: var(--desk-muted);
   line-height: 1.5;
 }
 
 .setup-note {
   margin: 0;
-  font-size: 11px;
+  font-size: calc(11px * var(--desk-text-scale));
   color: var(--desk-muted);
 }
 
@@ -673,7 +673,7 @@ td {
   display: flex;
   flex-direction: column;
   gap: var(--desk-space-2);
-  font-size: 13px;
+  font-size: calc(13px * var(--desk-text-scale));
 }
 
 .joblist li {
@@ -714,7 +714,7 @@ td {
   padding: var(--desk-space-1) var(--desk-space-3);
   background: color-mix(in srgb, var(--desk-accent) 14%, transparent);
   color: var(--desk-accent);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--desk-text-scale));
   text-align: center;
 }
 
@@ -765,12 +765,12 @@ kbd {
   border-radius: 5px;
   text-align: center;
   font-family: ui-monospace, Menlo, monospace;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--desk-text-scale));
 }
 
 code {
   font-family: ui-monospace, Menlo, monospace;
-  font-size: 12px;
+  font-size: calc(12px * var(--desk-text-scale));
 }
 
 @media (prefers-reduced-motion: reduce) {

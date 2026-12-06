@@ -1351,7 +1351,13 @@ Desk owns the theme and the look, so it can offer them as a ready-made first sec
 small app whose only setting is how it looks gets a Settings window with nothing written. The app chooses
 the rows: `scheme` (light, dark or follow the system), `look` (the window chrome: automatic, Mac, GNOME or
 Windows), `sounds` (the one `SoundsToggle` for its `createFx`), and `theme`, a slot for a picker of its own.
-An app whose named themes decide light or dark leaves `scheme` out.
+An app whose named themes decide light or dark leaves `scheme` out. Any of them brings a **Text size**
+slider too, from 90% to 150% (`textSize: false` leaves it out, `textSize: true` offers it alone): every Desk
+text size, and the heights that hold text, follow it, and ⌘= ⌘- ⌘0 (Ctrl on Linux and Windows) step it and
+reset it, in place of the browser's zoom. It is remembered under `desk.textScale` (`TEXT_SCALE_KEY`), put
+on the root as `--desk-text-scale`, and the head script applies it before the app loads. A hosted app wears
+the primary's size with its theme, whatever its `onTheme` does, and offers no slider or keys of its own;
+`textScale()`, `setTextScale()` and `useTextScale()` read and set it.
 
 Both choices are remembered in this browser, under `desk.scheme` and `desk.look` (`COLOR_SCHEME_KEY` and
 `LOOK_KEY`, for an app moving a choice it kept under its own key). The scheme is `data-theme`
@@ -1364,8 +1370,8 @@ a layout rendered on a server.
 
 Choices are kept in this browser's localStorage, following other tabs. An app that keeps preferences with
 the person's account gives `DeskShell` a store of its own, used for every choice Desk remembers (the scheme,
-the look, the sounds' mute) under the same keys: `COLOR_SCHEME_KEY`, `LOOK_KEY` and `createFx`'s
-`storageKey`:
+the look, the text size, the sounds' mute) under the same keys: `COLOR_SCHEME_KEY`, `LOOK_KEY`,
+`TEXT_SCALE_KEY` and `createFx`'s `storageKey`:
 
 ```tsx
 const preferences: PreferenceStore = {
@@ -1550,7 +1556,8 @@ In React, the hooks are the way to follow a change: `useLook()`, `useColorScheme
 theme the provider wears, each re-render what reads them. Code outside React that draws its own pixels, such
 as a canvas, listens for `desk-themechange` on `document` instead. It fires once whenever the scheme or look
 drawn changes, whatever changed it: a host's theme (through Desk's handler or the app's own), the person's
-light, dark or system choice, the system flipping while the page follows it, or a change of look. A host's
+light, dark or system choice, the system flipping while the page follows it, or a change of look. A change
+of text size fires too, with the scheme and look unchanged (a host's, through Desk's handler). A host's
 theme with new colours under the same scheme and look fires too, through Desk's handler; an app's own
 handler that sets colours repaints itself. Its `detail` is the scheme and look now drawn; `drawnTheme()`
 reads them at any time. Desk starts listening when a desk mounts or a theme is applied; a page with neither

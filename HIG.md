@@ -60,11 +60,15 @@ can be undone, or ask first — never both, and never neither.
 
 - One family for interface text: the system font (`--desk-font`). A second, monospaced family
   (`--desk-font-mono`) for code, identifiers and aligned figures. No display faces inside the desk.
-- Type scale, in px: **11 · 12 · 13 · 15 · 17 · 22 · 28**.
-  - 13 is body text in windows, the default.
-  - 11 is the smallest size anywhere, and is for labels and captions only.
-  - 17 titles a section; 22 and 28 title an empty state or a sheet. A window title is 13, semibold.
-  - 17 is `PaneHeader`, 15 is a `Section` inside it.
+- Type scale, in px at the default text size: **12 · 13 · 14 · 16 · 18 · 24 · 30**.
+  - 14 is body text in windows, the default.
+  - 12 is the smallest size anywhere, and is for labels and captions only.
+  - 18 titles a section; 24 and 30 title an empty state or a sheet. A window title is 14, semibold.
+  - 18 is `PaneHeader`, 16 is a `Section` inside it.
+  - The person chooses the text size, from 90% to 150%, and every size is multiplied by it
+    (`--desk-text-scale`). So is a fixed height that holds text, such as the menu bar's and a badge's:
+    give text room with `min-height` and padding, or a `calc(… * var(--desk-text-scale))`, never a height
+    that crops it at 150%.
   - The sizes are tokens, `--desk-text-caption` … `--desk-text-hero`. Use the token or a `desk-text-*`
     class, never a px value. Differing from the scale is done by redefining a token, where it can be seen.
     The desk's own stylesheets are held to this: the build fails on a `font-size` that is not a token.
@@ -399,6 +403,7 @@ Use the platform's modifier (⌘ on Apple devices, Ctrl elsewhere). Don't reassi
 | Copy / Cut / Paste / Select all | ⌘C / ⌘X / ⌘V / ⌘A |
 | Find in window | ⌘F |
 | Next window | ⌘\` |
+| Text size larger / smaller / default | ⌘= / ⌘- / ⌘0 — Desk's, in place of the browser's zoom; an app's own menu shortcut for them (a canvas's zoom) wins |
 
 **Shortcuts the browser owns** — ⌘W, ⌘T, ⌘N, ⌘` and the number keys — are the browser's while the app runs
 in a tab, and taking them there breaks what people expect of every other tab. An app **installed** to the
@@ -468,7 +473,7 @@ at all.
 - Empty lists show an empty state, not a blank.
 - A hierarchy is an **outline**, not a sidebar with deeper items: a sidebar is a few places at one level.
   - Depth is shown by weight, colour and indent together: the top level semibold, the next indented one
-    step, the third and fourth indented further and muted. Never by size; 13 is body text at every level.
+    step, the third and fourth indented further and muted. Never by size; 14 is body text at every level.
   - When the page beside it holds more than the chosen row, every row on the page is marked, in the one
     colour. The outline says what is in front of the reader, not only where they started.
   - Nothing changes after the fourth level. A hierarchy of any depth fits the list it is shown in.

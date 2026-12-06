@@ -202,8 +202,8 @@
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--desk-text-scale));
+  height: calc(18px * var(--desk-text-scale));
   padding: 0;
   /* The title bar's own green, the one the zoom control wears: a muted grey (i) sat in a muted
      trailing edge and went unseen, which defeats the point of having one place to ask. */

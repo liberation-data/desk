@@ -10,12 +10,14 @@ import { applyTheme, applyThemeBasics } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import { deviceLook, resolveLook } from '../core/look.js'
 import { watchThemeChanges } from '../core/themeChange.js'
+import { isApplePlatform } from '../core/shortcuts.js'
+import { setTextScale, showTextScale, steppedTextScale, textScale, textSizeKey } from '../core/textSize.js'
 import { deskDrawsWindows } from '../core/location.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
 import type { Look, LookChoice } from '../core/look.js'
 import { AppProvider, bindDeskShortcuts, declareOn, desksWindow, hasSettings, openAppSettings, SettingsCommand } from './app.js'
-import { AppearanceSettings, hasRows, hostThemed, rowsOf, showColorScheme, shownRows, useChosenColorScheme, useDefaultColorScheme, useLookChoice, useThemeFromHost } from './appearance.js'
+import { AppearanceSettings, hasRows, hostThemed, rowsOf, showColorScheme, shownRows, useChosenColorScheme, useDefaultColorScheme, useLookChoice, useTextScale, useThemeFromHost } from './appearance.js'
 import type { DeskApp, SettingsSection } from './app.js'
 import type { AppearanceRows } from './appearance.js'
 import { DragProvider } from './dragContext.js'
@@ -119,7 +121,7 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
   // host always does, so it offers no scheme, look or theme of its own.
   const fromHost = useThemeFromHost(declared?.themeFromHost ?? (bridge ? true : undefined))
   const rows = shownRows(rowsOf(declared?.settings?.appearance), fromHost)
-  const app = useMemo(() => withAppearance(declared, rows, appLook), [declared, rows.scheme, rows.defaultScheme, rows.look, rows.sounds, rows.theme, rows.soundsDescription, appLook])
+  const app = useMemo(() => withAppearance(declared, rows, appLook), [declared, rows.scheme, rows.defaultScheme, rows.look, rows.sounds, rows.theme, rows.soundsDescription, rows.textSize, appLook])
   const chosenLook = useLookChoice()
   const defaultScheme = useDefaultColorScheme(Boolean(rows.scheme), rows.defaultScheme)
   const scheme = useChosenColorScheme() ?? defaultScheme
@@ -134,6 +136,32 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
       if (!hostThemed()) showColorScheme('system')
     }
   }, [rows.scheme, scheme])
+  // The text size the person chose, unless a host's theme sets it (applyThemeBasics).
+  // ⌘= ⌘- ⌘0 (Ctrl elsewhere) step it and reset it, as a browser's zoom does, in place of that zoom; on the
+  // window, after the app's own shortcuts there, so a menu's ⌘= stays the app's.
+  const chosenScale = useTextScale()
+  useLayoutEffect(() => {
+    if (!fromHost) showTextScale(chosenScale)
+  }, [fromHost, chosenScale])
+  // Taken off only as the desk goes or a host takes over, so a step is one change, not two.
+  useLayoutEffect(() => {
+    if (fromHost) return
+    return () => {
+      if (!hostThemed()) showTextScale(1)
+    }
+  }, [fromHost])
+  useEffect(() => {
+    if (fromHost) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !(isApplePlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
+      const step = textSizeKey(event)
+      if (step === null) return
+      event.preventDefault()
+      setTextScale(step === 0 ? 1 : steppedTextScale(textScale(), step))
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [fromHost])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
     watchThemeChanges()

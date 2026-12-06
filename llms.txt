@@ -336,7 +336,7 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 <Page label?={string} fill?>{long text}</Page>   // a sheet for text read at length, on --desk-page; fill = at least the room's height
 // --desk-page-tint (4% light, 5% dark) is how much --desk-accent is mixed into the page; 0% for the neutral alone.
 // text size by class, never px: desk-text-body | desk-text-small | desk-text-caption, plus desk-text-muted.
-// the scale is tokens: --desk-text-caption 11, -small 12, -body 13, -lead 15, -title 17, -display 22, -hero 28.
+// the scale is tokens: --desk-text-caption 12, -small 13, -body 14, -lead 16, -title 18, -display 24, -hero 30 (px at text size 100%, times --desk-text-scale).
 <InfoTip label={string} placement?={'below'|'above'} align?={'start'|'end'}>{explanation}</InfoTip>
 // the (i) wears --desk-info (the title bar's green) so it is seen; retint it there, not in the selector.
 ```
@@ -441,15 +441,16 @@ interface AboutSection { title?; pending?: boolean; facts: { name; value: string
 interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sidebar'; badge?: ReactNode; limits?: WindowLimits;   // limits: the sidebar layout's
                         open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
 interface SettingsSection { id; title; group?; icon?; badge?; note?: ReactNode; content: ReactNode }   // id = the route of `settings`; note: the window's note while open (one page: under the heading)
-// AppSettings.appearance?: true | { scheme?; defaultScheme?: 'system'|'light'|'dark'; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode }  // Desk's first section
+// AppSettings.appearance?: true | { scheme?; defaultScheme?: 'system'|'light'|'dark'; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode; textSize?: boolean }  // Desk's first section
+// Text size: a slider (90–150%) with any other row; ⌘= ⌘- ⌘0 / Ctrl step it; --desk-text-scale on the root multiplies every --desk-text-*; key desk.textScale; a hosted app wears the primary's. textScale(), setTextScale(step), useTextScale(), TEXT_SCALES.
 //   defaultScheme: what applies while nothing is chosen (default 'system'); give colorSchemeScript the same
 // DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge
 useColorScheme(): 'system'|'light'|'dark'; colorScheme(); setColorScheme(s)   // the preference store, desk.scheme (absent = the default); data-theme on the root
 useLookChoice(): LookChoice | null; lookChoice(); setLookChoice(l)             // the preference store, desk.look; replaces the `look` prop
 COLOR_SCHEME_SCRIPT; colorSchemeScript(defaultScheme?); COLOR_SCHEME_KEY = 'desk.scheme'; LOOK_KEY = 'desk.look'   // also from the core entry (no React)
-                                   // script: for <head>, the remembered scheme (or the default) before first paint; keys: for migrations
+                                   // script: for <head>, the remembered scheme (or the default) and text size before first paint; keys: for migrations
 interface PreferenceStore { get(key): string | null | undefined; set(key, value: string | null): void; subscribe?(fn: (key | null) => void): () => unsubscribe }
-<DeskShell preferences={store}>    // every remembered choice (COLOR_SCHEME_KEY, LOOK_KEY, createFx's storageKey) in the app's store; default localStorage (+ other tabs)
+<DeskShell preferences={store}>    // every remembered choice (COLOR_SCHEME_KEY, LOOK_KEY, TEXT_SCALE_KEY, createFx's storageKey) in the app's store; default localStorage (+ other tabs)
                                    // get is sync; undefined = not loaded yet → this browser's copy; Desk writes values through to localStorage for the head script
 setPreferenceStore(store?); getPreference(key); setPreference(key, value); subscribePreferences(fn); localPreferences   // core entry, no React
 <AppearanceSettings rows look />   // the rows, for an app's own Settings window
@@ -716,7 +717,7 @@ An overview background for a workspace switcher: `--desk-overview-fog` (centre; 
 nudged toward mid grey), `--desk-overview-fog-far` (edge; the fog 8% darker light, 10% dark) and `--desk-overview-shadow`
 (tile shadow colour; `rgb(0 0 0 / 0.28)` light, `0.55` dark). Derived in CSS; a theme's own values win; checkTheme takes them.
 
-Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on the root wins. Outside React (a canvas), listen for `desk-themechange` on `document`: once per change to the drawn scheme or look, from any source (host theme, new colours included through Desk's handler, the person's choice, the system flipping, a look change), `detail: { scheme, look }`; `drawnTheme()` reads them; with no desk mounted and no theme applied, call `watchThemeChanges()` first. In React use the hooks. The look is
+Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on the root wins. Outside React (a canvas), listen for `desk-themechange` on `document`: once per change to the drawn scheme or look, from any source (host theme, new colours or text size included through Desk's handler, the person's choice or text size, the system flipping, a look change), `detail: { scheme, look }`; `drawnTheme()` reads them; with no desk mounted and no theme applied, call `watchThemeChanges()` first. In React use the hooks. The look is
 `data-look="mac" | "gnome" | "windows"` on the root, set by the desk; don't set it yourself — pass `look`.
 
 ## Sounds: `@liberation-data/desk/fx`
