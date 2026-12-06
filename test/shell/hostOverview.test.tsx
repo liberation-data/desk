@@ -298,12 +298,19 @@ describe('opened from a button', () => {
 
   it('grows the fog out of the button, and covers everything once it is in', async () => {
     mount({ kind: 'open', from: FROM })
-    await isOpen()
     const fog = document.querySelector<HTMLElement>('.desk-overview-fog')!
     // jsdom lays out nothing, so the layer is at 0,0 with no size: the circle stands at the button's centre.
-    expect(fog.style.clipPath).toMatch(/^circle\(\d+(\.\d+)?px at 32px 720px\)$/)
-    const reach = Math.hypot(32, 720)
-    expect(parseFloat(fog.style.clipPath.slice('circle('.length))).toBeCloseTo(reach)
+    expect(fog.style.clipPath).toBe('circle(0px at 32px 720px)')
+    await isOpen()
+    // Grown, it clips nothing, so a window made bigger while it is open is still all fog.
+    expect(fog.style.clipPath).toBe('')
+  })
+
+  it('draws a held pose afterwards with no circle', async () => {
+    const { rerender } = mount({ kind: 'open', from: FROM })
+    await isOpen()
+    rerender({ request: null, pose: { zoom: 1, centre: 0, fog: 0.3, opacity: 1 } })
+    expect(document.querySelector<HTMLElement>('.desk-overview-fog')!.style.clipPath).toBe('')
   })
 
   it('fades in place under reduced motion, with no circle', async () => {

@@ -108,11 +108,14 @@
   --desk-shell-workspaces-room: calc(var(--desk-shell-workspaces-size) + var(--desk-dock-offset));
 }
 
+/* Rows of up to four, to fit a dock's item. */
 .desk-shell-dots {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 4px;
+  max-width: 40px;
 }
 
 .desk-shell-dots > span {
@@ -128,12 +131,6 @@
 .desk-shell-dots > span[data-current] {
   background: currentcolor;
   opacity: 1;
-}
-
-/* Rows of up to four, to fit a dock's item. */
-.desk-shell-dots {
-  flex-wrap: wrap;
-  max-width: 40px;
 }
 
 .desk-shell-workspaces {

@@ -137,9 +137,11 @@ export function HostOverview(props: HostOverviewProps) {
     const width = layer.current?.clientWidth || 1
     if (fog.current) {
       fog.current.style.opacity = String(at.fog)
-      // Opened from a button, the fog grows out of it, and has covered everything by the time it is two-thirds in.
+      // Opened from a button, the fog grows out of it, and has covered everything by the time it is two-thirds in;
+      // grown, it clips nothing, so a window made bigger while it is open is still all fog.
       const from = origin.current
-      fog.current.style.clipPath = from ? `circle(${Math.min(1, at.fog / 0.6) * from.reach}px at ${from.x}px ${from.y}px)` : ''
+      const grown = at.fog / 0.6
+      fog.current.style.clipPath = from && grown < 1 ? `circle(${grown * from.reach}px at ${from.x}px ${from.y}px)` : ''
     }
     overviewTiles(workspaces.length, at, width).forEach((place, i) => {
       const tile = tiles.current[i]
@@ -324,7 +326,10 @@ export function HostOverview(props: HostOverviewProps) {
   }
 
   useLayoutEffect(() => {
-    if (props.pose) paint(props.pose)
+    if (!props.pose) return
+    // A held pose grows out of nothing, whatever the last open grew out of.
+    origin.current = null
+    paint(props.pose)
   })
 
   // While the overlay shows, a ctrl+wheel on it is never the host page's zoom.
