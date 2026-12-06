@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { connectHost, DESK_PROTOCOL } from '../../src/core/index.js'
 import type { Broadcast, DeskHostBridge, HostToApp } from '../../src/core/index.js'
+import { sized } from '../sized.js'
 
 /** A bridge whose host a test speaks for: `hear` sends the app a broadcast from `pub`. */
 function bridge() {
@@ -23,9 +24,6 @@ const late = (client: ReturnType<typeof connectHost>, publisher: string, topic: 
   client.subscribe(publisher, topic, b => topics.push(b.topic))
   return topics
 }
-
-/** A payload taking `bytes` as JSON: a string, with its two quotes. */
-const sized = (bytes: number) => 'x'.repeat(bytes - 2)
 
 describe('what a subscription keeps for a handler that joins later', () => {
   it('keeps the last of at most 256 topics, the least recently heard forgotten first', () => {

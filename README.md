@@ -1049,7 +1049,8 @@ rules above, so every transport keeps them alike:
   it has an allowance of its own, `THEME_REPLAYS` (8) a window, past which it is owed once and sent as the window
   ends. A subscribe always stands and hears every new broadcast at once. So an app
   subscribing and unsubscribing in a loop is replayed about one budget a second, while one taking many
-  subscriptions as it starts, or taking one back (as under React's StrictMode), waits for nothing. No
+  subscriptions as it starts, or taking one back (as under React's StrictMode), hears at once what fits the
+  budget, which its subscriptions to every publisher share, and the rest as the window ends. No
   subscribe is refused for how often it comes. A topic, or a subscription's publisher, of more than `MAX_TOPIC` (256)
   characters is refused (`'malformed'`), since every broadcast is matched against every subscription;
   `connectHost` doesn't send one, and `register` throws for an app id that long. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one

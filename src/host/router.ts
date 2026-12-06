@@ -177,7 +177,7 @@ export interface RateLimits extends Partial<Rate> {
    * still the one kept. The first value of a window always goes, whatever its size. The theme is not counted: it has
    * an allowance of its own, `THEME_REPLAYS` a window, past which it too is owed, once. So an app subscribing and unsubscribing in a loop is replayed about one budget a
    * window, while one taking many subscriptions as it starts, or taking one back (as under React's StrictMode),
-   * waits for nothing. A subscribe always stands, and hears every new broadcast at once, at the publisher's rate.
+   * hears at once what fits the budget, shared by all it subscribes to, and the rest as the window ends. A subscribe always stands, and hears every new broadcast at once, at the publisher's rate.
    */
   readonly replayBudget?: { readonly values?: number; readonly bytes?: number }
 }

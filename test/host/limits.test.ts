@@ -3,6 +3,7 @@ import { DESK_PROTOCOL } from '../../src/core/index.js'
 import type { HostToApp } from '../../src/core/index.js'
 import { createBroadcastRouter, THEME_REPLAYS } from '../../src/host/index.js'
 import type { BroadcastRouterOptions, RateLimits } from '../../src/host/index.js'
+import { sized } from '../sized.js'
 
 /** A clock a test moves by hand: `later` runs when `advance` passes its time, in order. */
 function fakeClock() {
@@ -307,9 +308,6 @@ describe('rate limits on broadcasts, at their edges', () => {
     }
   })
 })
-
-/** A payload taking `bytes` as JSON: a string, with its two quotes. */
-const sized = (bytes: number, fill = 'x') => fill.repeat(bytes - 2)
 
 /**
  * What a fresh subscriber to `publisher`'s `pattern` is replayed: how many broadcasts, and their bytes as JSON.
