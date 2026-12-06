@@ -61,10 +61,14 @@ const CODES: Readonly<Record<string, string>> = {
   BracketLeft: '[', BracketRight: ']', Backquote: '`', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", Minus: '-', Equal: '=', Backslash: '\\', Space: ' ',
 }
 
-/** The unmodified key a physical key stands for: ⌥ on a Mac turns `]` into `‘`, but the code is still BracketRight. */
-const keyFromCode = (code: string | undefined) =>
-  !code ? undefined
-  : code.startsWith('Key') ? code.slice(3).toLowerCase()
+/**
+ * The unmodified key a physical key stands for: ⌥ on a Mac turns `]` into `‘`, but the code is still BracketRight.
+ * A typed letter stands as typed, as does anything plain typed on a letter key: on AZERTY, ⌘ and the key in W's
+ * place is ⌘Z, not ⌘W.
+ */
+const keyFromCode = ({ key, code }: KeyLike) =>
+  !code || /^[a-z]$/i.test(key) ? undefined
+  : code.startsWith('Key') ? (/^[ -~]$/.test(key) ? undefined : code.slice(3).toLowerCase())
   : code.startsWith('Digit') ? code.slice(5)
   : CODES[code]
 
@@ -76,7 +80,7 @@ export function matchesShortcut(event: KeyLike, shortcut: Shortcut, apple = isAp
   const wantMeta = apple && shortcut.mod
   const wantCtrl = shortcut.ctrl || (!apple && shortcut.mod)
   return (
-    (event.key.toLowerCase() === shortcut.key || keyFromCode(event.code) === shortcut.key) &&
+    (event.key.toLowerCase() === shortcut.key || keyFromCode(event) === shortcut.key) &&
     event.metaKey === wantMeta &&
     event.ctrlKey === wantCtrl &&
     event.shiftKey === shortcut.shift &&

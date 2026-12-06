@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addCommandHandler, bindShortcuts, createDesk, formatShortcut, isApplePlatform, isWindowsPlatform, matchesShortcut, parseShortcut } from '../../src/core/index.js'
+import { addCommandHandler, bindShortcuts, createDesk, formatShortcut, isApplePlatform, isInstalledApp, isWindowsPlatform, matchesShortcut, parseShortcut } from '../../src/core/index.js'
 
 const key = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey', boolean>> = {}) => ({
   key,
@@ -35,6 +35,20 @@ describe('matchesShortcut', () => {
   it('falls back to the physical key when a modifier changes the character', () => {
     // ⌥] on a Mac reports key '‘' but code 'BracketRight'.
     expect(matchesShortcut({ ...key('‘', { altKey: true }), code: 'BracketRight' }, parseShortcut('alt+]'), true)).toBe(true)
+    // ⌥A types å; a Cyrillic layout types с on the C key.
+    expect(matchesShortcut({ ...key('å', { altKey: true }), code: 'KeyA' }, parseShortcut('alt+a'), true)).toBe(true)
+    expect(matchesShortcut({ ...key('с', { metaKey: true }), code: 'KeyC' }, parseShortcut('mod+c'), true)).toBe(true)
+  })
+
+  it('takes the character typed over the physical key on a layout that moves letters', () => {
+    // AZERTY: the key in Q's place types a, the one in W's types z, the one in M's types a comma, and m is where ; is.
+    expect(matchesShortcut({ ...key('a', { metaKey: true }), code: 'KeyQ' }, parseShortcut('mod+q'), true)).toBe(false)
+    expect(matchesShortcut({ ...key('z', { metaKey: true }), code: 'KeyW' }, parseShortcut('mod+w'), true)).toBe(false)
+    expect(matchesShortcut({ ...key('z', { metaKey: true }), code: 'KeyW' }, parseShortcut('mod+z'), true)).toBe(true)
+    expect(matchesShortcut({ ...key(',', { metaKey: true }), code: 'KeyM' }, parseShortcut('mod+m'), true)).toBe(false)
+    expect(matchesShortcut({ ...key('m', { metaKey: true }), code: 'Semicolon' }, parseShortcut('mod+;'), true)).toBe(false)
+    // Its digits need shift, so the digit key still stands for its digit.
+    expect(matchesShortcut({ ...key('&', { metaKey: true }), code: 'Digit1' }, parseShortcut('mod+1'), true)).toBe(true)
   })
 
   it('requires the exact modifiers, so redo is not undo', () => {
@@ -152,5 +166,20 @@ describe('the platform', () => {
     expect(seen('')).toEqual([false, false])
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
     expect(seen('')).toEqual([false, true])
+  })
+
+  it('is installed in a standalone window or one with its controls overlaid, and never where nothing can say', () => {
+    const installed = (mode: string | null) => {
+      vi.stubGlobal('matchMedia', mode === null ? undefined : (query: string) => ({ matches: query === `(display-mode: ${mode})` }))
+      return isInstalledApp()
+    }
+    try {
+      expect(installed('standalone')).toBe(true)
+      expect(installed('window-controls-overlay')).toBe(true)
+      expect(installed('browser')).toBe(false)
+      expect(installed(null)).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
