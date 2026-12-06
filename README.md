@@ -955,7 +955,8 @@ rules above, so every transport keeps them alike:
   host unregisters an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
   lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
-  wallpaper must come from the primary's own origin, be `data:` URIs, or name one of the host's assets.
+  wallpaper must come from the primary's own origin, be `data:` URIs, or name one of the host's assets
+  (a host calling it itself passes the names it lists: `checkTheme(theme, origin, names)`).
 - **The host's own assets** are how fonts and wallpaper reach the other apps, which can't load anything
   from the primary's origin. A theme names one as `asset:<name>` (`asset:wallpapers/dunes.jpg`, in a
   font's `src` or as the `wallpaper`); `applyTheme` asks the connected host for it and wears it when it
@@ -970,7 +971,8 @@ rules above, so every transport keeps them alike:
   picture or font adopts it into its store first, copying it in and listing it, and the theme names that.
   `read` hands over the whole ArrayBuffer it returns, so it returns one of the asset's own: a Node
   `Buffer`'s `.buffer` may be a pool holding other data, so copy it out (`new Uint8Array(buf).buffer`).
-  `hostAsset(name)` and the connection's `asset(name)` ask for one directly.
+  `hostAsset(name)` and the connection's `asset(name)` ask for one directly, and give null when no
+  answer comes within `ASSET_WAIT_MS` (10 s).
 - An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
   lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
   the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved

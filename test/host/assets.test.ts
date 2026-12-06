@@ -48,16 +48,18 @@ describe('asking the host for an asset', () => {
   })
 
   it('hands over none for a name not listed, a type that is neither font nor image, or one too large', async () => {
-    const read = vi.fn((name: string) => STORE[name] ?? { type: 'image/png', bytes: bytes(9) })
-    const host = createMemoryHost({ assets: store({ read }), maxAsset: 2 })
+    const read = vi.fn((name: string) => STORE[name] ?? { type: name.endsWith('.svg') ? 'image/svg+xml' : 'image/png', bytes: bytes(9) })
+    const host = createMemoryHost({ assets: store({ list: () => [...Object.keys(STORE), 'icons/logo.svg'], read }), maxAsset: 2 })
     const app = connect(host, 'app')
     expect(await app.asset('secret.png')).toBeNull()
     // Not listed, so never read: the host is asked only for what it says it has.
     expect(read).not.toHaveBeenCalledWith('secret.png')
     expect(await app.asset('notes/readme.txt')).toBeNull()
+    // Nor SVG, though an image: it is no picture a wallpaper may be.
+    expect(await app.asset('icons/logo.svg')).toBeNull()
     expect(await app.asset('wallpapers/dunes.jpg')).toBeNull()
     expect(await app.asset('fonts/inter.woff2')).not.toBeNull()
-    expect(host.log.filter(entry => (entry.message as { kind: string }).kind === 'asset').map(entry => entry.refusal)).toEqual(['not granted', null, null, null])
+    expect(host.log.filter(entry => (entry.message as { kind: string }).kind === 'asset').map(entry => entry.refusal)).toEqual(['not granted', null, null, null, null])
   })
 
   it('takes a request or an answer only in its own shape', () => {
@@ -109,6 +111,47 @@ describe('asking the host for an asset', () => {
     expect((await hostAsset('fonts/inter.woff2'))?.type).toBe('font/woff2')
     second.close()
     expect(await hostAsset('fonts/inter.woff2')).toBeNull()
+  })
+
+  it('shares a request still on its way for the same name, so a republished theme spends no more of the rate', async () => {
+    const asked: number[] = []
+    let hear: (message: HostToApp) => void = () => {}
+    const bridge = {
+      version: DESK_PROTOCOL,
+      send: (message: { kind: string; id?: number }) => {
+        if (message.kind === 'asset') asked.push(message.id ?? -1)
+      },
+      onMessage: (listener: (message: HostToApp) => void) => ((hear = listener), () => {}),
+    }
+    const app = connectHost(bridge)
+    clients.push(app)
+    const first = app.asset('fonts/inter.woff2')
+    const again = app.asset('fonts/inter.woff2')
+    expect(again).toBe(first)
+    expect(asked).toHaveLength(1)
+    hear({ desk: DESK_PROTOCOL, kind: 'asset', id: asked[0]!, asset: STORE['fonts/inter.woff2']! })
+    expect((await again)?.type).toBe('font/woff2')
+    void app.asset('fonts/inter.woff2')
+    expect(asked).toHaveLength(2)
+  })
+
+  it('asks afresh after an answer that came within the send', async () => {
+    let hear: (message: HostToApp) => void = () => {}
+    let sends = 0
+    const bridge = {
+      version: DESK_PROTOCOL,
+      send: (message: { kind: string; id?: number }) => {
+        if (message.kind !== 'asset') return
+        sends++
+        hear({ desk: DESK_PROTOCOL, kind: 'asset', id: message.id!, asset: null })
+      },
+      onMessage: (listener: (message: HostToApp) => void) => ((hear = listener), () => {}),
+    }
+    const app = connectHost(bridge)
+    clients.push(app)
+    expect(await app.asset('fonts/inter.woff2')).toBeNull()
+    expect(await app.asset('fonts/inter.woff2')).toBeNull()
+    expect(sends).toBe(2)
   })
 
   it('limits how fast an app may ask', () => {

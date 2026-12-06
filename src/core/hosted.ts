@@ -437,19 +437,35 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   // Listening first, so a host that answers at once is heard.
   bridge.send({ desk: DESK_PROTOCOL, kind: 'hello' })
 
-  const asset = (name: string) =>
-    new Promise<HostAsset | null>(resolve => {
+  /**
+   * Requests on their way, by name: a theme republished before its assets arrive (a slider dragged) asks for
+   * them again, and sharing the one request keeps those repeats from spending the host's rate on bytes coming
+   * anyway.
+   */
+  const asking = new Map<string, Promise<HostAsset | null>>()
+  const asset = (name: string): Promise<HostAsset | null> => {
+    const already = asking.get(name)
+    if (already) return already
+    let pending = false
+    const asked = new Promise<HostAsset | null>(resolve => {
       if (closed || !isAssetName(name)) return resolve(null)
       const id = nextAsset++
       const timer = setTimeout(() => answer(null), ASSET_WAIT_MS)
       const answer = (found: HostAsset | null) => {
         clearTimeout(timer)
         waiting.delete(id)
+        asking.delete(name)
+        pending = false
         resolve(found)
       }
       waiting.set(id, answer)
+      pending = true
       bridge.send({ desk: DESK_PROTOCOL, kind: 'asset', id, name })
     })
+    // Only a request still on its way is shared: one refused here, or answered within the send, has settled.
+    if (pending) asking.set(name, asked)
+    return asked
+  }
   // The page's assets come from here while it is connected: `applyTheme` asks wherever it is called from.
   assetSource = asset
 
