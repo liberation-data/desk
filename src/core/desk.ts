@@ -203,6 +203,15 @@ function loadLayout(store: LayoutStore | undefined, type: string): SavedLayout |
   }
 }
 
+/** Keeps a window's layout if the store can: one that throws mustn't stop the window floating or filling. */
+function saveLayout(store: LayoutStore | undefined, type: string, layout: SavedLayout): void {
+  try {
+    store?.save(type, layout)
+  } catch {
+    // Not kept, so it opens next time as if nothing were.
+  }
+}
+
 export function createDesk(options: DeskOptions = {}): Desk {
   const cascade: CascadeOptions = { ...DEFAULT_CASCADE, ...options.cascade }
   let stage = options.stage ?? (() => DEFAULT_STAGE)
@@ -270,7 +279,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
       // Put here on purpose, so this is where it belongs now.
       beforeShrink.delete(id)
     }
-    layouts?.save(windowType(id), { mode: 'floating', frame: next })
+    saveLayout(layouts, windowType(id), { mode: 'floating', frame: next })
     commit(toFront(replace(state, { id, mode: 'floating', frame: next }), id))
   }
 
@@ -279,7 +288,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
     if (!window) return
     if (window.mode === 'filled') return restoreIfMinimized(id)
     remembered.set(id, window.frame)
-    layouts?.save(windowType(id), { mode: 'filled' })
+    saveLayout(layouts, windowType(id), { mode: 'filled' })
     commit(toFront(replace(state, { id, mode: 'filled' }), id))
   }
 

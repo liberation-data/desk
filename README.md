@@ -57,7 +57,7 @@ use. Another window of a kind already open steps down and to the right of it, wr
 edge. Arrange and a frame passed to `open` are not remembered. `LayoutStore` is two synchronous functions,
 `load(type)` and `save(type, layout)`, for keeping layouts somewhere other than this browser. What `load`
 gives back is checked: anything that is not a layout, or a `load` that throws, opens the window as if nothing
-were kept.
+were kept. A `save` that throws keeps nothing, and the window still moves.
 
 ## Use it
 
