@@ -60,6 +60,16 @@ edge. Arrange and a frame passed to `open` are not remembered. `LayoutStore` is 
 gives back is checked: anything that is not a layout, or a `load` that throws, opens the window as if nothing
 were kept. A `save` that throws keeps nothing, and the window still moves.
 
+Desk apps that share an origin share this browser's storage, so a split called `main` in one would open at
+the other's size. Give each its own `storageScope` and what it remembers stays its own:
+`createDesk({ storageScope: 'mail' })` (or `<DeskShell options={{ storageScope: 'mail' }}>`) keeps split sizes,
+widgets in front and `useSetupProgress` under `desk.mail.…`, and `localLayoutStore(key, scope)` and
+`localSetupStore(key, scope)` take the same scope. `desk.storageScope` reads it back, and
+`widgetMenuItems(widgets, desk.storageScope)` and the `isWidgetInFront` and `setWidgetInFront` functions take
+it as their last argument. Without one, the keys are as they always were. A person's own choices (scheme,
+look, text size, theme, sounds) are theirs across the origin and are not scoped.
+`deskStorageKey(scope, kind, name)` builds every key Desk keeps an app's state under.
+
 ## Use it
 
 ```tsx
@@ -307,8 +317,9 @@ tall or less, and the one-window-at-a-time layout, show none.
 **Behind the windows** is where they are, on the desk surface. `widgetMenuItems(widgets)` gives the Window
 menu a "Widgets in front" header and a checkable item for each (`menuitemcheckbox`); a tick keeps that widget
 in front of the windows, in a frame of the dock's glass around an opaque surface, and nearest the corner, ahead of
-those behind; it is remembered in this browser under `desk.widgets.<id>`.
-`isWidgetInFront(id)`, `setWidgetInFront(id, front)` and `useWidgetsInFront()` read and change the same choice.
+those behind; it is remembered in this browser under `desk.widgets.<id>` (`desk.<scope>.widgets.<id>` with a
+`storageScope`, passed as the last argument). `isWidgetInFront(id)`, `setWidgetInFront(id, front)` and
+`useWidgetsInFront()` read and change the same choice; the hook takes the desk's scope itself.
 It returns nothing when there are no widgets, so the section goes with them. Window → Arrange leaves the corner of
 the widgets in front to them, taking a column or a strip along the edge, whichever leaves the windows more room,
 and the strip stops where the widgets behind begin, so the windows cover those whole; widgets behind take nothing.
@@ -401,7 +412,7 @@ A picker and the canvas it fills, or a list and its detail, are one app, so they
 placed side by side drift apart and can be pulled apart. In a split they open, close and move together, and
 only the edge between them moves. Drag the edge, or focus it and use the arrow keys. Home makes the side
 section as narrow as it goes, and Enter or a double-click puts it back. With `remember`, the width is kept
-in this browser, so the section opens the way it was left.
+in this browser, so the section opens the way it was left (under the desk's `storageScope`, if it has one).
 
 `size` is where the side section starts (280px), `min` the narrowest it goes (200px), and `max` the most of
 the window it may take, as CSS (`50%`), so a width remembered from a big screen still leaves room on a

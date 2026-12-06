@@ -87,12 +87,12 @@ export function windowMenuItems(state: DeskState, focus: (id: WindowId) => void,
  * section a Window menu carries, after a separator. Nothing at all when the app has no widgets, so the
  * section is not there either. Choosing one brings it in front or sends it back, and that is remembered.
  */
-export function widgetMenuItems(widgets: readonly Widget[]): MenuItem[] {
+export function widgetMenuItems(widgets: readonly Widget[], scope = ''): MenuItem[] {
   if (!widgets.length) return []
   return [
     menuHeader('Widgets in front'),
     ...widgets.map(({ id, label }) =>
-      menuAction(label, () => setWidgetInFront(id, !isWidgetInFront(id)), { checked: () => isWidgetInFront(id) }),
+      menuAction(label, () => setWidgetInFront(id, !isWidgetInFront(id, scope), scope), { checked: () => isWidgetInFront(id, scope) }),
     ),
   ]
 }
