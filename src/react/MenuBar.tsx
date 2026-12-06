@@ -456,11 +456,15 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
     const onPointerDown = (event: PointerEvent) => {
       if (!bar.current?.contains(event.target as Node)) setOpen(null)
     }
+    // Switching away closes it, as a context menu: left open, it would take keys meant for where focus comes back.
+    const onAway = () => setOpen(null)
     document.addEventListener('keydown', onKey, true)
     document.addEventListener('pointerdown', onPointerDown, true)
+    addEventListener('blur', onAway)
     return () => {
       document.removeEventListener('keydown', onKey, true)
       document.removeEventListener('pointerdown', onPointerDown, true)
+      removeEventListener('blur', onAway)
     }
   })
 

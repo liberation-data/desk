@@ -189,6 +189,15 @@ describe('MenuBar', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
+  it('closes when the window loses focus, so it takes no keys meant for wherever focus comes back to', () => {
+    mount()
+    fireEvent.click(title('Garage'))
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('works from the keyboard: open, move past separators and disabled items, choose', () => {
     const { onAbout } = mount()
     act(() => title('Garage').focus())
