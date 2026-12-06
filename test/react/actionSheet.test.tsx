@@ -25,7 +25,7 @@ function Harness({ actions, anchored = true, onSelect = vi.fn() }: { actions?: r
       <ActionSheet
         open={open}
         onDismiss={() => setOpen(false)}
-        anchor={anchored ? button : undefined}
+        {...(anchored ? { anchor: button } : {})}
         title="Qwen3 4B is pinned"
         message="Unloading it frees 3 GB."
         actions={actions ?? [
@@ -110,6 +110,54 @@ describe('ActionSheet', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
+  it('is named Actions without a title, and starts past a disabled first action', () => {
+    function Untitled() {
+      return <ActionSheet open onDismiss={() => {}} actions={[
+        { label: 'Archive', disabled: true, onSelect: () => {} },
+        { label: 'Move', onSelect: () => {} },
+      ]} />
+    }
+    render(<Untitled />)
+    const menu = screen.getByRole('menu', { name: 'Actions' })
+    expect(menu.hasAttribute('aria-labelledby')).toBe(false)
+    expect(menu.hasAttribute('aria-describedby')).toBe(false)
+    expect(document.activeElement?.textContent).toBe('Move')
+  })
+
+  it('wraps Up from the first item to Cancel, and leaves other keys alone', () => {
+    render(<Harness />)
+    open()
+    const key = (k: string) => fireEvent.keyDown(document.activeElement as Element, { key: k })
+    key('Home')
+    key('ArrowUp')
+    expect(document.activeElement?.textContent).toBe('Cancel')
+    const other = fireEvent.keyDown(document.activeElement as Element, { key: 'a' })
+    expect(other).toBe(true)
+    expect(document.activeElement?.textContent).toBe('Cancel')
+  })
+
+  it('leaves focus where the chosen action puts it', () => {
+    function Rename() {
+      const [open, setOpen] = useState(false)
+      const field = useRef<HTMLInputElement>(null)
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>More</button>
+          <input ref={field} aria-label="Name" />
+          <ActionSheet open={open} onDismiss={() => setOpen(false)}
+            actions={[{ label: 'Rename', onSelect: () => field.current?.focus() }]} />
+        </>
+      )
+    }
+    render(<Rename />)
+    const more = screen.getByRole('button', { name: 'More' })
+    more.focus()
+    fireEvent.click(more)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }))
+  })
+
   it('takes Escape before an alert under it', () => {
     const onCancel = vi.fn()
     render(<><Alert open title="Quit?" confirmLabel="Quit" onConfirm={() => {}} onCancel={onCancel} /><Harness /></>)
@@ -161,6 +209,20 @@ describe('ActionSheet', () => {
       render(<Harness />)
       open()
       expect(sheet().dataset.mode).toBe('bottom')
+    })
+
+    it('stays inside the window\'s foot when its actions grow while it is open', () => {
+      vi.stubGlobal('innerWidth', 800)
+      vi.stubGlobal('innerHeight', 600)
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('desk-action-sheet')) return rect(0, 0, 240, this.querySelectorAll('[role="menuitem"]').length * 50)
+        return rect(0, 0, 0, 0)
+      })
+      const one = [{ label: 'Archive', onSelect: () => {} }]
+      const { rerender } = render(<ActionSheet open onDismiss={() => {}} actions={one} />)
+      expect(sheet().style.top).toBe(`${592 - 100}px`)
+      rerender(<ActionSheet open onDismiss={() => {}} actions={[...one, { label: 'Delete', destructive: true, onSelect: () => {} }]} />)
+      expect(sheet().style.top).toBe(`${592 - 150}px`)
     })
 
     it('moves to the foot when the window shrinks under it', () => {

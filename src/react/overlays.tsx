@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { Button } from './controls.js'
 import { useWindowId } from './context.js'
@@ -195,23 +195,28 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
 
 /* ── ActionSheet: one thing that can be done several ways, beside the control that asked ── */
 
+/** One choice in an ActionSheet. Cancel isn't one: the sheet adds it. */
 export interface SheetAction {
   readonly label: string
+  /** Runs once the sheet has closed and given focus back. */
   readonly onSelect: () => void
   /** Can't be undone: drawn in the danger colour, and never focused first. */
   readonly destructive?: boolean
+  /** Shown but can't be chosen; the arrow keys pass it by. */
   readonly disabled?: boolean
 }
 
+/** A short list of actions beside the control that asked, or across the window's foot; see ActionSheet. */
 export interface ActionSheetProps {
   readonly open: boolean
-  /** Cancel, Escape or a click outside; also called after an action is chosen. */
+  /** Cancel, Escape or a click outside; also called when an action is chosen, just before its onSelect. */
   readonly onDismiss: () => void
   readonly actions: readonly SheetAction[]
   readonly title?: string
   readonly message?: ReactNode
   /** The control it opened from, which it hangs beside when there is room. Without one, or without room, it rises from the window's foot. */
   readonly anchor?: RefObject<HTMLElement | null>
+  /** Default 'Cancel'. */
   readonly cancelLabel?: string
 }
 
@@ -248,7 +253,9 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
     const element = panel.current
     if (!open || !element) return
     const place = () => {
+      // Measured as it would hang beside its control, under that mode's width cap, not the foot's full width.
       element.style.width = ''
+      element.dataset.mode = 'anchored'
       const beside = !narrow && anchor?.current ? placePopover(anchor.current, element, 'below', 'start') : false
       element.dataset.mode = beside ? 'anchored' : 'bottom'
       if (!beside) footOfWindow(anchor?.current ?? null, element)
@@ -256,11 +263,14 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
     place()
     addEventListener('resize', place)
     return () => removeEventListener('resize', place)
-  }, [open, narrow, anchor])
+    // Placed again when what it shows changes: more actions are taller, and at the foot that must move it up.
+  }, [open, narrow, anchor, actions, title, message])
 
   if (!open || typeof document === 'undefined') return null
+  // Closed, and focus given back, before the action runs, as a menu does: focus the action moves (a field to
+  // rename in) stays there.
   const choose = (action: SheetAction) => () => {
-    onDismiss()
+    flushSync(onDismiss)
     action.onSelect()
   }
   const onKeyDown = (event: ReactKeyboardEvent) => {
