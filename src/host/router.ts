@@ -45,7 +45,9 @@ export interface BroadcastRouterOptions {
   /**
    * A swipe or pinch on an app's desktop background: the host's shell moves between apps, or opens the
    * overview, with it. Only from the app in front (`front`); moves come no faster than the `gesture` rate,
-   * the latest held over it, and a begin, end or cancel always goes, after any move held before it. A
+   * the latest held over it; a begin over it is refused (`'rate limited'`), still putting back its app's
+   * gesture under way, so the moves after it are dropped; a begin that goes, an end or a cancel goes
+   * after any move held before it. A
    * gesture under way whose app leaves the front, is unregistered or connects again, or that another
    * begin overtakes (its own app's too), gets a cancel here at its last distance or scale, and a move of
    * it still held is dropped. A move, end or cancel with no gesture of its app and type under way is not
@@ -292,9 +294,11 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     endGesture(appId)
   }
   /**
-   * A gesture from the app in front. A move over the rate is held, replacing one held before; a
-   * begin, end or cancel is never held or dropped, and sends any move held before it first, so the
-   * host hears the phases in order.
+   * A gesture from the app in front. A move over the rate is held, replacing one held before; a begin
+   * over it is refused, so a page cannot begin and cancel as fast as it likes. A refused begin still puts
+   * back its app's gesture under way, as any begin does, so the moves after it, of a gesture the host
+   * never heard begin, are dropped and never go to the one before. A begin that goes, an end or a cancel
+   * is never held, and sends any move held before it first, so the host hears the phases in order.
    */
   const gesture = (app: HostedApp, g: AppGesture): Refusal => {
     const front = options.front?.()
@@ -302,9 +306,6 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     // A move, end or cancel of a gesture the host never heard begin, or already put back, or of another
     // type than the one open: nothing to go on with.
     if (g.phase !== 'begin' && (open?.appId !== app.id || open.last.type !== g.type)) return null
-    // A gesture still open as another begins (another app's, its app gone from the front without a word,
-    // or this app's, never finished): put back first, with any move of it held.
-    if (g.phase === 'begin' && open) dropGesture(open.appId)
     const own = buckets.get(app.id) ?? new Map<string, Bucket>()
     buckets.set(app.id, own)
     let b = own.get(GESTURES)
@@ -313,6 +314,12 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       own.set(GESTURES, (b = { tokens: rate.burst, at: clock.now(), rate }))
     }
     refill(b)
+    // Refused, it still puts back its app's gesture under way: at most one cancel, as only a begin that
+    // went can leave one open.
+    if (g.phase === 'begin' && b.tokens < 1) return dropGesture(app.id), count(app.id), 'rate limited'
+    // A gesture still open as another begins (another app's, its app gone from the front without a word,
+    // or this app's, never finished): put back first, with any move of it held.
+    if (g.phase === 'begin' && open) dropGesture(open.appId)
     const out = (next: AppGesture) => {
       if (next.phase === 'begin' || open?.appId === app.id) open = next.phase === 'begin' || next.phase === 'move' ? { appId: app.id, last: next } : null
       options.gesture?.(app.id, next)
