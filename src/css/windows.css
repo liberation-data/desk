@@ -159,6 +159,12 @@
   outline-offset: 2px;
 }
 
+/* A forced palette takes the Mac look's dots, which are all its controls are until the pointer arrives: the marks stay,
+   in the button's text (an SVG keeps the mark's own black, on a palette's ground that may be black too). */
+@media (forced-colors: active) {
+  .desk-control-glyph { opacity: 1; color: ButtonText; }
+}
+
 .desk-title {
   margin: 0;
   min-width: 0;
@@ -323,10 +329,9 @@
   }
 }
 
-/* A forced palette takes the fill, which is all the bar is, and the edge's fill and glow, which were its focus. */
+/* A forced palette takes the fill, which is all the bar is. */
 @media (forced-colors: active) {
   .desk-window-progress-fill { background: CanvasText; }
-  .desk-split-edge:focus-visible { outline: 2px solid Highlight; }
 }
 
 /* Crowded, with the actions folded, the count's words go too: still read out, no longer drawn. */
@@ -719,6 +724,14 @@ button.desk-widget:hover {
   box-shadow: 0 0 0 1px var(--desk-accent);
 }
 
+/* A forced palette takes the hairline, which is all the edge is, and its fill and glow, which were its focus. */
+@media (forced-colors: active) {
+  .desk-split-edge,
+  .desk-split-edge:hover,
+  .desk-split-edge:focus-visible,
+  .desk-split[data-dragging] > .desk-split-edge { background: CanvasText; }
+  .desk-split-edge:focus-visible { outline: 2px solid Highlight; }
+}
 
 .desk-pane {
   display: flex;

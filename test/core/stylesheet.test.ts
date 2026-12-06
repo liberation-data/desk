@@ -140,6 +140,7 @@ describe('a forced palette', () => {
     '.desk-shell-dot',
     '.desk-dock-item[data-running]::after',
     '.desk-dock-item[data-focused]::after',
+    '.desk-split-edge',
   ]
 
   it('gives each part that is only a fill a system colour', () => {
@@ -194,10 +195,106 @@ describe('a forced palette', () => {
     expect(ring && shadow && ring.order > shadow.order && ring.part === shadow.part).toBe(true)
   })
 
+  it('keeps the split edge’s hairline in every state that fills it', () => {
+    const mine = forcedRule('.desk-split-edge')
+    const fills = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('background'))
+      .flatMap(rule => rule.selectors.filter(s => /\.desk-split-edge(:[\w-]+)?$/.test(s)).map(selector => ({ selector, order: rule.order })))
+    expect(fills.length).toBeGreaterThan(1)
+    for (const fill of fills) {
+      expect(mine?.selectors, fill.selector).toContain(fill.selector)
+      expect(mine && mine.order > fill.order, fill.selector).toBe(true)
+    }
+  })
+
+  it('shows the marks in the Mac look’s window controls, which are dots of colour until the pointer arrives', () => {
+    const mine = forcedRule('.desk-control-glyph')
+    expect(mine?.decls.get('opacity')).toBe('1')
+    // The button's text: an SVG keeps the mark's own colour, which may be the palette's ground.
+    expect(mine?.decls.get('color')).toBe('ButtonText')
+    for (const rule of RULES) {
+      if (inMedia(rule, FORCED) || rule.decls.get('opacity') !== '0') continue
+      for (const other of rule.selectors.filter(s => s.endsWith('.desk-control-glyph'))) {
+        expect(beats({ selector: '.desk-control-glyph', order: mine?.order ?? 0 }, { selector: other, order: rule.order }), other).toBe(true)
+      }
+    }
+  })
+
+  /*
+   * Every part the stylesheet gives a fill or a shadow, read from the CSS: each is drawn some other way under a
+   * forced palette, or kept on purpose. Drawn: a forced rule for the same part, or a border or outline of its own
+   * (a state's border or outline only on the state's own rule, since the part's border is there either way).
+   * What is left needs a reason here; a new part that is only a fill fails until it has one or a forced rule.
+   */
+  const KEPT: Record<string, string[]> = {
+    'a ground, a scrim or a surface: what is on it is drawn': [
+      '.desk-stage', '.desk-app-frame-page', '.desk-sheet-scrim', '.desk-alert-scrim', '.desk-inputbar-scrim', '.desk-search-scrim',
+      '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
+      '.desk-dock-preview > span', '.desk-shell', '.desk-overview-fog', '.desk-overview-tile', '.desk-overview-shadow', '.desk-overview-note',
+    ],
+    'a rule between groups, not a state': ['.desk-dock-separator', '.desk-menu-separator'],
+    'text or a glyph on it, which the palette draws': [
+      '.desk-button[data-intent="default"]', '.desk-tab-badge', '.desk-sidebar-badge', '.desk-icon-badge', '.desk-thread-jump', '.desk-wizard-error',
+      '.desk-task[data-state="done"] .desk-task-mark', '.desk-task[data-state="failed"] .desk-task-mark',
+    ],
+    'a window control: its mark is drawn (a forced rule on .desk-control-glyph)': [
+      '.desk-control', '[data-look="gnome"] .desk-window .desk-control[data-control]',
+      '.desk-window[data-focused] .desk-control[data-control="close"]', '.desk-window[data-focused] .desk-control[data-control="minimize"]',
+      '.desk-window[data-focused] .desk-control[data-control="mode"]',
+    ],
+    'its state shown by another part: the knob, the mark, the open menu or popover, the side, the highlighted row or label': [
+      '.desk-toggle[aria-checked="true"]', '.desk-choice[data-chosen]', '.desk-menubar-title[aria-expanded="true"]', '.desk-infotip[data-open]',
+      '.desk-message[data-mine] .desk-bubble', '.desk-search-row[data-active] .desk-search-icon', '.desk-icon-cell[aria-selected="true"] .desk-icon-glyph',
+    ],
+    'a progress bar’s track: the fill says how far, and a count or the list beside it says of what': [
+      '.desk-progress', '.desk-window-progress-track', '.desk-tour-progress',
+    ],
+    'decorative beside text, or a drop’s marks, left so on purpose': [
+      '.desk-page-dot', '.desk-wizard-dot', '.desk-wizard-dot[data-state="done"]', '.desk-shell-mark',
+      '.desk-dock-item[data-desk-drop][data-ready]', '.desk-dock-item[data-desk-drop][data-over]',
+      '.desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over]',
+    ],
+  }
+
+  /** What is left of a fill or a shadow that draws nothing new: none, transparent, inherit. */
+  const NO_FILL = /^(none|transparent|inherit)$/
+  const fillCandidates = () => {
+    const filled = new Set<string>()
+    for (const rule of RULES) {
+      if (inMedia(rule, FORCED) || rule.at.some(at => at.startsWith('@keyframes'))) continue
+      if (!['background', 'background-color', 'box-shadow'].some(p => rule.decls.has(p) && !NO_FILL.test(rule.decls.get(p) ?? ''))) continue
+      // A hover is passing, and a focus is held to its ring above.
+      for (const selector of rule.selectors) if (!/:(hover|active|focus|focus-visible)\b/.test(selector)) filled.add(selector)
+    }
+    return filled
+  }
+  /** The last compound, without what :not() leaves out; :is() read as each of its choices. */
+  const subject = (selector: string) => selector.split(/\s*[\s>+~]\s*(?![^(]*\))/).pop()?.replace(/:not\([^()]*\)/g, '') ?? ''
+  const choices = (selector: string): string[] => {
+    const is = selector.match(/:is\(([^()]*)\)/)
+    return is ? splitTop(is[1] ?? '').flatMap(choice => choices(selector.replace(is[0], choice))) : [selector]
+  }
+  const drawnByForced = new Set(forced.flatMap(rule => rule.selectors.flatMap(choices).map(subject)))
+  /** A border or an outline that draws a line, which the palette keeps in its own colour. */
+  const lined = new Set(RULES.filter(rule => !inMedia(rule, FORCED) && rule.at.length === 0 && [...rule.decls].some(([property, value]) =>
+    /^(border|outline)(-(top|right|bottom|left|width|style))?$/.test(property) && !/^(0|none)\b/.test(value))).flatMap(rule => rule.selectors))
+  const isState = (selector: string) => selector.split(' ').some(compound => !/^(\[data-(look|theme)|:root)/.test(compound) && /\[|::/.test(compound))
+  const drawn = (selector: string) => drawnByForced.has(subject(selector)) || lined.has(selector) ||
+    (!isState(selector) && lined.has(subject(selector).match(/^\.[\w-]+/)?.[0] ?? ''))
+
+  it('draws every part with a fill or a shadow some other way, or keeps it so for a reason', () => {
+    const kept = Object.values(KEPT).flat()
+    expect([...fillCandidates()].filter(selector => !drawn(selector) && !kept.includes(selector))).toEqual([])
+  })
+
+  it('keeps no reason for a part that no longer needs one', () => {
+    const candidates = fillCandidates()
+    expect(Object.values(KEPT).flat().filter(selector => !candidates.has(selector) || drawn(selector))).toEqual([])
+  })
+
   it('rings each focus whose only sign was a fill or a shadow, which the palette takes', () => {
     const unringed = RULES.filter(rule => !inMedia(rule, FORCED) && (rule.decls.get('outline') ?? 'none') === 'none' && (rule.decls.has('background') || rule.decls.has('box-shadow')))
       .flatMap(rule => rule.selectors.filter(s => s.endsWith(':focus-visible')))
-      .filter(selector => !forcedRule(selector)?.decls.get('outline')?.includes('Highlight'))
+      .filter(selector => !forced.some(rule => rule.selectors.includes(selector) && rule.decls.get('outline')?.includes('Highlight')))
     expect(unringed).toEqual([])
   })
 })
