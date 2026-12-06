@@ -11,6 +11,7 @@ import {
   textScale,
   textScaleOf,
   textSizeKey,
+  watchTextSizeKeys,
 } from '../../src/core/index.js'
 import { readdirSync, readFileSync } from 'node:fs'
 
@@ -133,5 +134,31 @@ describe('the keys', () => {
     expect(key('=', { altKey: true })).toBeNull()
     expect(key('_', { shiftKey: true })).toBeNull()
     expect(key(')', { shiftKey: true })).toBeNull()
+  })
+})
+
+describe('the keys before a desk', () => {
+  const press = (key: string) => {
+    const event = new KeyboardEvent('keydown', { key, ctrlKey: true, cancelable: true })
+    dispatchEvent(event)
+    return event
+  }
+
+  it('step the text size in place of the browser’s zoom until stopped', () => {
+    const stop = watchTextSizeKeys()
+    expect(press('=').defaultPrevented).toBe(true)
+    expect(textScale()).toBe(steppedTextScale(1, 1))
+    press('0')
+    expect(textScale()).toBe(1)
+    stop()
+    expect(press('=').defaultPrevented).toBe(false)
+    expect(textScale()).toBe(1)
+  })
+
+  it('step once with two watching: one of its own before the desk, and the desk’s', () => {
+    const stops = [watchTextSizeKeys(), watchTextSizeKeys()]
+    press('=')
+    expect(textScale()).toBe(steppedTextScale(1, 1))
+    stops.forEach(stop => stop())
   })
 })

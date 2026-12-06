@@ -60,6 +60,10 @@ export function textSizeKey(event: Pick<KeyboardEvent, 'key' | 'code' | 'altKey'
 /**
  * ⌘= ⌘- ⌘0 (Ctrl elsewhere) step the text size and reset it, as a browser's zoom does, in place of that zoom;
  * on the window, after an app's own shortcuts there, so a menu's ⌘= stays the app's. Returns the stop.
+ *
+ * A mounted DeskProvider runs this itself. An app with a screen before its desk — a splash, a sign-in — runs it
+ * there too, or the keys reach the browser's zoom, which the browser keeps for the site, and the desk then draws
+ * at that zoom times its own size. A keydown already handled is left alone, so two of these step once.
  */
 export function watchTextSizeKeys(): () => void {
   const onKey = (event: KeyboardEvent) => {
