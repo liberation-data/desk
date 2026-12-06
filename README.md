@@ -1617,7 +1617,7 @@ const { open, focus, close, float, fill, toggleMode, closeAll, subscribe, getSta
 ```
 
 State is immutable. `windows` is the order windows were opened, which is the order Arrange lays them out,
-so focusing never reshuffles them. `stack` is back to front; `focusedId(state)` is its last entry.
+so focusing never reshuffles them. `stack` is back to front; `focusedId(state)` is its last entry not minimized.
 
 ## Links and Back
 
