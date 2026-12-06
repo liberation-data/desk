@@ -50,7 +50,7 @@ function setUp(limits: RateLimits = {}, extra: Partial<BroadcastRouterOptions> =
     ...extra,
   })
   router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'note.*', 'ride.*'] })
-  router.register({ id: 'ear', origin: 'http://127.0.0.1:2' })
+  router.register({ id: 'ear', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'main', topic: '*' }] })
   const say = (topic: string, payload: unknown) => router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic, payload })
   const listen = (topic: string) => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic })
   const payloads = (topic?: string) => heard.filter(h => topic === undefined || h.topic === topic).map(h => h.payload)
@@ -246,7 +246,7 @@ describe('rate limits on broadcasts, at their edges', () => {
         limits: { burst: 1, perSecond: 1e-7 },
       })
       router.register({ id: 'main', origin: 'http://127.0.0.1:1', publishes: ['note.*'] })
-      router.register({ id: 'ear', origin: 'http://127.0.0.1:2' })
+      router.register({ id: 'ear', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'main', topic: '*' }] })
       router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.*' })
       for (let n = 1; n <= 5; n++) {
         router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'note.added', payload: n })
@@ -279,7 +279,7 @@ describe('rate limits on broadcasts, at their edges', () => {
           },
         },
       )
-      router.register({ id: 'other', origin: 'http://127.0.0.1:3' })
+      router.register({ id: 'other', origin: 'http://127.0.0.1:3', subscribes: [{ from: 'main', topic: '*' }] })
       listen('note.*')
       router.receive('other', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.*' })
       expect(() => say('note.added', 1)).toThrow('window gone')

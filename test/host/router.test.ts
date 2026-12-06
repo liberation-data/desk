@@ -8,9 +8,9 @@ const theme = { mode: 'dark', look: 'mac', tokens: { '--desk-accent': '#ff8800' 
 /** A host with a primary that may publish the theme and notes, a second app that may publish notes, and a third that may publish nothing. */
 function setUp() {
   const host = createMemoryHost()
-  const main = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme', 'note.*'] }))
-  const other = connectHost(host.connect({ id: 'other', origin: 'http://127.0.0.1:4001', publishes: ['note.*'] }))
-  const quiet = connectHost(host.connect({ id: 'quiet', origin: 'http://127.0.0.1:4002' }))
+  const main = connectHost(host.connect({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme', 'note.*'], subscribes: [{ from: 'other', topic: 'note.*' }] }))
+  const other = connectHost(host.connect({ id: 'other', origin: 'http://127.0.0.1:4001', publishes: ['note.*'], subscribes: [{ from: 'quiet', topic: '*' }, { from: 'main', topic: 'note.*' }] }))
+  const quiet = connectHost(host.connect({ id: 'quiet', origin: 'http://127.0.0.1:4002', subscribes: [{ from: 'main', topic: '*' }, { from: 'other', topic: 'note.*' }, { from: 'liar', topic: 'note.*' }] }))
   return { host, main, other, quiet }
 }
 
@@ -114,7 +114,7 @@ describe('broadcasts through a host', () => {
   it('stops delivering after unsubscribe, and refuses payloads that are too large', () => {
     const host = createMemoryHost({ maxPayload: 100 })
     const a = connectHost(host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
-    const b = connectHost(host.connect({ id: 'b', origin: 'http://127.0.0.1:2' }))
+    const b = connectHost(host.connect({ id: 'b', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'a', topic: 'x' }] }))
     const ears = heard()
     const stop = b.subscribe('a', 'x', ears.handler)
     a.publish('x', 'y'.repeat(200))
@@ -156,7 +156,7 @@ describe('broadcasts through a host', () => {
     const router = createBroadcastRouter({ deliver })
     router.register({ id: 'main', origin: 'http://127.0.0.1:1', publishes: ['note.*'] })
     for (const id of ['gone', 'here']) {
-      router.register({ id, origin: 'http://127.0.0.1:2' })
+      router.register({ id, origin: 'http://127.0.0.1:2', subscribes: [{ from: 'main', topic: 'note.*' }] })
       router.receive(id, { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.*' })
     }
     expect(() => router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'note.added', payload: 1 })).toThrow('gone')
@@ -170,7 +170,7 @@ describe('broadcasts through a host', () => {
   it('tells the host on close that it no longer listens', () => {
     const host = createMemoryHost()
     const a = connectHost(host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
-    const bridge = host.connect({ id: 'b', origin: 'http://127.0.0.1:2' })
+    const bridge = host.connect({ id: 'b', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'a', topic: 'x' }] })
     const b = connectHost(bridge)
     b.subscribe('a', 'x', () => {})
     const deliver = vi.fn()
@@ -235,5 +235,85 @@ describe('the chrome', () => {
     host.command('app', 'dock', 'notes')
     expect(dock).toHaveBeenCalledWith('notes')
     expect(menu).not.toHaveBeenCalled()
+  })
+})
+
+describe('subscribe grants', () => {
+  /** A router whose 'pub' may publish anything, and a way to register 'ear' with grants and subscribe it. */
+  function grants() {
+    const heard: { to: string; topic: string; payload: unknown }[] = []
+    const router = createBroadcastRouter({
+      deliver: (to, message) => void (message.kind === 'broadcast' && heard.push({ to, topic: message.topic, payload: message.payload })),
+    })
+    router.register({ id: 'pub', origin: 'http://127.0.0.1:1', primary: true, publishes: ['*'] })
+    const ear = (subscribes?: { from: string; topic: string }[]) => router.register({ id: 'ear', origin: 'http://127.0.0.1:2', ...(subscribes ? { subscribes } : {}) })
+    const listen = (topic: string, publisher = 'pub') => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic })
+    const say = (topic: string, payload: unknown = topic) => router.receive('pub', { desk: DESK_PROTOCOL, kind: 'publish', topic, payload })
+    return { router, heard, ear, listen, say }
+  }
+
+  it('refuses a subscription no grant covers, and replays nothing to it', () => {
+    const { heard, ear, listen, say } = grants()
+    say('note.added', 'kept')
+    ear()
+    expect(listen('note.*')).toBe('not granted')
+    expect(listen('*')).toBe('not granted')
+    say('note.added', 'later')
+    expect(heard).toEqual([])
+  })
+
+  it('lets every app hear the theme and its own broadcasts without a grant', () => {
+    const { router, heard, ear, listen, say } = grants()
+    say('theme', { mode: 'dark', look: 'mac', tokens: {} })
+    ear()
+    expect(listen('theme', 'primary')).toBeNull()
+    expect(heard.map(h => h.topic)).toEqual(['theme'])
+    router.register({ id: 'ear', origin: 'http://127.0.0.1:2', publishes: ['own.*'] })
+    expect(listen('own.*', 'ear')).toBeNull()
+  })
+
+  it('covers a branch with a branch or *, and a topic with its branch, never more than granted', () => {
+    const { ear, listen } = grants()
+    ear([{ from: 'pub', topic: 'ride.*' }, { from: 'pub', topic: 'note.added' }, { from: 'primary', topic: 'fare.*' }])
+    expect(listen('ride.started')).toBeNull()
+    expect(listen('ride.*')).toBeNull()
+    expect(listen('ride.leg.*')).toBeNull()
+    expect(listen('note.added')).toBeNull()
+    // An exact grant is not its branch; a branch grant is not the whole; one publisher's grant is not another's.
+    expect(listen('note.*')).toBe('not granted')
+    expect(listen('note.removed')).toBe('not granted')
+    expect(listen('ride')).toBeNull()
+    expect(listen('rides.x')).toBe('not granted')
+    expect(listen('*')).toBe('not granted')
+    expect(listen('ride.started', 'other')).toBe('not granted')
+    expect(listen('fare.paid', 'primary')).toBeNull()
+    expect(listen('fare.paid')).toBe('not granted')
+    ear([{ from: 'pub', topic: '*' }])
+    expect(listen('*')).toBeNull()
+  })
+
+  it('lets a grant added later through on the next subscribe, and stops what a grant taken away covered', () => {
+    const { heard, ear, listen, say } = grants()
+    ear()
+    expect(listen('note.*')).toBe('not granted')
+    ear([{ from: 'pub', topic: 'note.*' }])
+    say('note.added', 'before')
+    expect(listen('note.*')).toBeNull()
+    expect(heard.map(h => h.payload)).toEqual(['before'])
+    say('note.added', 'granted')
+    // Registered again without it: the subscription it covered is dropped, so nothing more arrives.
+    ear([])
+    say('note.added', 'revoked')
+    expect(heard.map(h => h.payload)).toEqual(['before', 'granted'])
+  })
+
+  it('drops an app’s subscriptions when it is unregistered', () => {
+    const { router, heard, ear, listen, say } = grants()
+    ear([{ from: 'pub', topic: '*' }])
+    listen('note.*')
+    router.unregister('ear')
+    ear([{ from: 'pub', topic: '*' }])
+    say('note.added')
+    expect(heard).toEqual([])
   })
 })
