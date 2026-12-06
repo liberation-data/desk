@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDesk, deskStorageKey, localLayoutStore } from '../../src/core/index.js'
 import { DeskProvider, localSetupStore, setWidgetInFront, Split, useWidgetsInFront, widgetMenuItems } from '../../src/react/index.js'
@@ -92,14 +91,10 @@ describe('a storage scope', () => {
   })
 
   it('is the only way Desk builds an app’s own key: a person’s choices alone are kept elsewhere, unscoped', () => {
-    const walk = (dir: string): string[] =>
-      readdirSync(dir).flatMap(entry => {
-        const path = join(dir, entry)
-        return statSync(path).isDirectory() ? walk(path) : [path]
-      })
     // The person's own choices, theirs across the origin: the preference store, and the head scripts reading its copy.
     const personWide = ['src/core/preferences.ts', 'src/core/scheme.ts', 'src/themes/script.ts']
-    for (const file of walk('src')) {
+    for (const name of readdirSync('src', { recursive: true }).filter(name => /\.tsx?$/.test(name))) {
+      const file = `src/${name}`
       const text = readFileSync(file, 'utf8')
       if (file !== 'src/core/storageKey.ts') expect(text, file).not.toMatch(/`desk\.\$\{/)
       const code = text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
