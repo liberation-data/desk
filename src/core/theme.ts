@@ -137,8 +137,9 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   wearBasics(theme, root)
   const before = applied.get(root)
   for (const name of before?.tokens ?? []) if (!(name in theme.tokens)) root.style.removeProperty(name)
-  // The text size is the basics', held to their limits.
-  for (const [name, value] of Object.entries(theme.tokens)) if (name !== TEXT_SCALE_TOKEN) root.style.setProperty(name, value)
+  // The text size is the basics', held to their limits; a wallpaper field wins over a token, a picture already worn too.
+  for (const [name, value] of Object.entries(theme.tokens))
+    if (name !== TEXT_SCALE_TOKEN && (name !== '--desk-wallpaper' || theme.wallpaper === undefined)) root.style.setProperty(name, value)
   const picture = theme.wallpaper === undefined ? null : assetName(theme.wallpaper)
   // The host's assets this page wears already stay as they are when the next theme (new colours, say) names
   // them too: asked for again, they would blink off until they came.

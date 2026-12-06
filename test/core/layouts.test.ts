@@ -108,6 +108,22 @@ describe('fitFrame', () => {
   it('moves a frame back onto the desk', () => {
     expect(fitFrame({ x: -50, y: 2000, width: 400, height: 300 }, STAGE)).toEqual({ x: 0, y: 500, width: 400, height: 300 })
   })
+
+  it('keeps a window smaller than a resize allows at its size, and gives it up only once the desk must shrink it', () => {
+    const small = { x: 1100, y: 100, width: 200, height: 120 }
+    expect(fitFrame(small, STAGE)).toEqual({ x: 1000, y: 100, width: 200, height: 120 })
+    expect(fitFrame(small, { width: 150, height: 800 })).toBeNull()
+  })
+
+  it('reopens a small window of its own size free, where it was left, not filling the desk', () => {
+    const layouts = memory()
+    const first = createDesk({ layouts, stage: () => STAGE })
+    first.open('clock', { size: { width: 200, height: 120 } })
+    first.float('clock', { x: 40, y: 40, width: 200, height: 120 })
+    first.close('clock')
+    first.open('clock', { size: { width: 200, height: 120 } })
+    expect(first.getState().windows[0]).toEqual({ id: 'clock', mode: 'floating', frame: { x: 40, y: 40, width: 200, height: 120 } })
+  })
 })
 
 describe('stepFrom', () => {

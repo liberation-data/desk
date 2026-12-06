@@ -57,6 +57,15 @@ describe('the desk changing size', () => {
     expect(frames(d.getState())).toEqual(['map:filled'])
   })
 
+  it('only moves a small window back on when the desk has room for it at its size', () => {
+    let size: Size = { width: 2560, height: 1400 }
+    const d = desk(() => size)
+    d.open('clock', { frame: { x: 2000, y: 100, width: 200, height: 120 } })
+    size = { width: 1280, height: 800 }
+    expect(d.fitToStage()).toEqual({ moved: ['clock'], squeezed: [], restored: [] })
+    expect(frames(d.getState())).toEqual(['clock:1080,100,200x120'])
+  })
+
   it('frees a window that had to fill, back where it was, when the room returns', () => {
     let size: Size = { width: 2560, height: 1400 }
     const d = desk(() => size)
