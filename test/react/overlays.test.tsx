@@ -480,6 +480,50 @@ describe('Sheet at the desk level, before any window', () => {
     expect(document.querySelector('[inert]')).toBeNull()
   })
 
+  it('asked from a popover that closes as it opens, gives focus back to the popover’s control', () => {
+    // As a browser does: an inert element can't take focus, and one made inert loses it at once.
+    const focus = HTMLElement.prototype.focus
+    const setAttribute = Element.prototype.setAttribute
+    const spies = [
+      vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+        if (!this.closest('[inert]')) focus.call(this, options)
+      }),
+      vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name: string, value: string) {
+        setAttribute.call(this, name, value)
+        const active = document.activeElement
+        if (name === 'inert' && active instanceof HTMLElement && this.contains(active)) active.blur()
+      }),
+    ]
+    function Ask() {
+      const [menu, setMenu] = useState(false)
+      const [asking, setAsking] = useState(false)
+      const start = () => {
+        setMenu(false)
+        setAsking(true)
+      }
+      return (
+        <>
+          <Popover open={menu} onOpenChange={setMenu} label="Rides" trigger={props => <Button {...props}>Rides</Button>}>
+            <Button onClick={start}>New ride…</Button>
+          </Popover>
+          <Sheet open={asking} onDismiss={() => setAsking(false)} title="New ride" />
+        </>
+      )
+    }
+    try {
+      render(<DeskProvider desk={createDesk()}><Ask /></DeskProvider>)
+      const trigger = screen.getByRole('button', { name: 'Rides' })
+      act(() => trigger.focus())
+      fireEvent.click(trigger)
+      fireEvent.click(screen.getByRole('button', { name: 'New ride…' }))
+      expect(screen.getByRole('dialog', { name: 'New ride' }).parentElement?.dataset.level).toBe('desk')
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+      expect(document.activeElement).toBe(trigger)
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+  })
+
   it('renders closed on a server, where there is no document', async () => {
     const { renderToString } = await import('react-dom/server')
     vi.stubGlobal('document', undefined)
