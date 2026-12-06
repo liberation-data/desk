@@ -919,8 +919,8 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   from and passes on only topics that app was granted to publish, and only to apps granted to hear them:
   a subscription the host didn't grant gets nothing (the theme, and an app's own broadcasts, need no
   grant). It keeps the last broadcast of each publisher on each topic, so an app that starts late hears it
-  at once. The primary's theme outlives it: an app that
-  starts while the primary is down still wears its last look.
+  at once. The primary's theme outlives it: an app that starts while the primary is down still wears its last
+  look, until another app is registered as the primary.
 
 A page without React connects with `connectHost(bridge)`, from the core entry, and passes its background's
 swipes and pinches on with `watchSwipes(element, gesture => client.gesture(gesture))`.
@@ -941,14 +941,15 @@ rules above, so every transport keeps them alike:
   must include `theme`. `subscribes` lists whose broadcasts an app may hear, as `{ from, topic }` (`from` an
   app's id or `'primary'`; `ride.*` a branch, `*` all). A subscription they don't cover is refused
   (`'not granted'`) and nothing kept is replayed to it. Registering an app again with fewer grants drops the
-  subscriptions they no longer cover. The theme, and an app's own broadcasts, need no grant; anything else
-  no app hears unless granted. **Upgrading:** before `subscribes`, any app could hear any other's
-  broadcasts. Now an app registered without them hears only the theme and its own, so grant each app what it
-  listens to. The router answers an app's `hello` with its `role`, and tells it again when the host
-  registers it with a different `primary`; register an app before it connects, since a `hello` from an app
-  the router doesn't know is refused, unanswered. A host built without the router does the same: it sends
-  `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. When the host unregisters
-  an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
+  subscriptions they no longer cover, and what it kept on topics it may no longer publish (its theme, once it
+  is not the primary or its fonts and images are not from its new `origin`). The theme, and an app's own
+  broadcasts, need no grant; anything else no app hears unless granted. **Upgrading:** before `subscribes`,
+  any app could hear any other's broadcasts. Now an app registered without them hears only the theme and its
+  own, so grant each app what it listens to. The router answers an app's `hello` with its `role`, and tells
+  it again when the host registers it with a different `primary`; register an app before it connects, since a
+  `hello` from an app the router doesn't know is refused, unanswered. A host built without the router does
+  the same: it sends `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. When the
+  host unregisters an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
   lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
   wallpaper must come from the primary's own origin or be `data:` URIs.
