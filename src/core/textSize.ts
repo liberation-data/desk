@@ -46,9 +46,19 @@ export function steppedTextScale(scale: number, by: 1 | -1): number {
  */
 export function showTextScale(scale: number, root: HTMLElement = document.documentElement): void {
   watchThemeChanges(root.ownerDocument)
+  sayingNewScale(root, () => {
+    if (scale === 1) root.style.removeProperty(TEXT_SCALE_TOKEN)
+    else root.style.setProperty(TEXT_SCALE_TOKEN, String(scale))
+  })
+}
+
+/**
+ * Makes a change to the root, and fires `desk-themechange` if it changed the text size: the root's attributes
+ * don't show one, so the watcher can't. Shared by the person's choice here and a host's size worn with its theme.
+ */
+export function sayingNewScale(root: HTMLElement, change: () => void): void {
   const was = root.style.getPropertyValue(TEXT_SCALE_TOKEN)
-  if (scale === 1) root.style.removeProperty(TEXT_SCALE_TOKEN)
-  else root.style.setProperty(TEXT_SCALE_TOKEN, String(scale))
+  change()
   if (root.style.getPropertyValue(TEXT_SCALE_TOKEN) !== was) themeChanged(root.ownerDocument)
 }
 

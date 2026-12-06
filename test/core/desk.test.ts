@@ -153,6 +153,20 @@ describe('float and fill', () => {
     expect(modes(desk.getState())).toEqual(['a:floating', 'b:floating', 'c:filled'])
   })
 
+  it('tells nobody when an arrangement changes nothing: the same frames again, or only windows not open', () => {
+    const desk = createDesk()
+    ;['a', 'b'].forEach(id => desk.open(id))
+    const frames = { a: { x: 0, y: 0, width: 10, height: 10 }, b: { x: 10, y: 0, width: 10, height: 10 } }
+    desk.placeAll(frames)
+    const listener = vi.fn()
+    desk.subscribe(listener)
+    desk.placeAll({ ...frames })
+    desk.placeAll({ closed: { x: 0, y: 0, width: 10, height: 10 } })
+    expect(listener).not.toHaveBeenCalled()
+    desk.placeAll({ a: { x: 5, y: 0, width: 10, height: 10 } })
+    expect(listener).toHaveBeenCalledOnce()
+  })
+
   it('works when methods are destructured', () => {
     const { open, toggleMode, getState } = createDesk()
     open('a')

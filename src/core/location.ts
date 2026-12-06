@@ -137,6 +137,7 @@ export function parse(params: URLSearchParams, stage: Size, options: LocationOpt
   return normalise({ windows, stack, minimized, routes })
 }
 
+/** The window's `location`, `history` and `popstate`, given to `syncWithLocation` in a test or a host that keeps its own. */
 export interface LocationEnv {
   readonly location: { hash: string }
   readonly history: { pushState(data: unknown, unused: string, url: string): void; replaceState(data: unknown, unused: string, url: string): void }

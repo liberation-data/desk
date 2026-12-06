@@ -184,6 +184,19 @@ describe('desk commands', () => {
     expect(desk.getState().windows).toHaveLength(2)
   })
 
+  it('minimizes the key window, handing the desk to the one behind', () => {
+    perform(desk, DeskCommands.minimizeWindow)
+    expect(desk.getState().minimized).toEqual(['map'])
+    expect(focusedId(desk.getState())).toBe('notes')
+  })
+
+  it('has nothing to cycle to with one window on the desk', () => {
+    desk.close('map')
+    expect(canPerform(desk, DeskCommands.nextWindow)).toBe(false)
+    expect(canPerform(desk, DeskCommands.previousWindow)).toBe(false)
+    expect(canPerform(desk, DeskCommands.closeWindow)).toBe(true)
+  })
+
   it('disables window commands when nothing is open', () => {
     desk.closeAll()
     expect(canPerform(desk, DeskCommands.closeWindow)).toBe(false)

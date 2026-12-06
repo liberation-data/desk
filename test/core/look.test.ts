@@ -16,6 +16,11 @@ describe('lookFor', () => {
     expect(lookFor(platform, userAgent)).toBe(look)
   })
 
+  it('does not take a platform named darwin, as Node names a Mac, for Windows', () => {
+    expect(lookFor('darwin', '')).toBe('mac')
+    expect(lookFor('win32', '')).toBe('windows')
+  })
+
   it('does not take an Android phone for a Linux desktop', () => {
     // Android reports a Linux platform string; its user agent says what it actually is.
     expect(lookFor('Linux armv8l', 'Mozilla/5.0 (Linux; Android 14; Pixel 8)')).toBe('mac')

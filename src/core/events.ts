@@ -27,6 +27,7 @@ export interface SubscribeOptions {
   readonly replay?: boolean
 }
 
+/** One desk's events: windows publish what happened and subscribe to what they care about. */
 export interface Bus {
   publish<T>(topic: string, payload: T, options?: { readonly from?: WindowId | null }): DeskEvent<T>
   subscribe<T>(topic: string, handler: EventHandler<T>, options?: SubscribeOptions): () => void

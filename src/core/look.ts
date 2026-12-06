@@ -22,7 +22,8 @@ export function lookFor(platform: string, userAgent: string): Look {
   if (/android/i.test(userAgent)) return 'mac'
   const device = `${platform} ${userAgent}`
   if (/mac|iphone|ipad|ipod|ios/i.test(device)) return 'mac'
-  if (/win/i.test(device)) return 'windows'
+  // At a word's start, as `isWindowsPlatform` reads it: `darwin` is a Mac.
+  if (/\bwin/i.test(device)) return 'windows'
   if (/linux|cros|chrome os|x11|bsd/i.test(device)) return 'gnome'
   return 'mac'
 }

@@ -94,6 +94,38 @@ describe('bindShortcuts', () => {
     expect(next).toHaveBeenCalledOnce()
   })
 
+  it('still performs a modified shortcut from a text field', () => {
+    const search = vi.fn()
+    removers.push(addCommandHandler(document, 'search', search))
+    removers.push(bindShortcuts(createDesk(), { 'mod+k': 'search' }, { target: document, apple: true }))
+    document.body.innerHTML = '<input id="field">'
+    press(document.getElementById('field') as HTMLElement, { key: 'k', metaKey: true })
+    expect(search).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a key alone while text is being composed, or once something else has taken it', () => {
+    const next = vi.fn()
+    removers.push(addCommandHandler(document, 'next', next))
+    removers.push(bindShortcuts(createDesk(), { 'mod+j': 'next' }, { target: document, apple: true }))
+    press(document.body, { key: 'j', metaKey: true, isComposing: true })
+    document.body.addEventListener('keydown', event => event.preventDefault(), { once: true })
+    press(document.body, { key: 'j', metaKey: true })
+    expect(next).not.toHaveBeenCalled()
+  })
+
+  it('reads a keymap given as a function at each press, for menus whose items change', () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    removers.push(addCommandHandler(document, 'first', first))
+    removers.push(addCommandHandler(document, 'second', second))
+    let keymap: Record<string, string> = { 'mod+j': 'first' }
+    removers.push(bindShortcuts(createDesk(), () => keymap, { target: document, apple: true }))
+    press(document.body, { key: 'j', metaKey: true })
+    keymap = { 'mod+j': 'second' }
+    press(document.body, { key: 'j', metaKey: true })
+    expect([first.mock.calls.length, second.mock.calls.length]).toEqual([1, 1])
+  })
+
   it('does not steal a bare key from any editable text, plain-text-only or written in capitals', () => {
     const next = vi.fn()
     removers.push(addCommandHandler(document, 'next', next))

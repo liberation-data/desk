@@ -1,5 +1,5 @@
 import type { Look } from './look.js'
-import { TEXT_SCALE_TOKEN, textScaleOf } from './textSize.js'
+import { sayingNewScale, TEXT_SCALE_TOKEN, textScaleOf } from './textSize.js'
 import { drawnTheme, themeChanged, watchThemeChanges } from './themeChange.js'
 import { assetName, hostAsset } from './hosted.js'
 
@@ -85,10 +85,8 @@ export function isPlainValue(value: string): boolean {
  * other, so these are not the app's to decline. A new text size fires `desk-themechange`, as new colours do.
  */
 export function applyThemeBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { readonly tokens?: DeskTheme['tokens'] }, root: HTMLElement = document.documentElement): void {
-  const was = root.style.getPropertyValue(TEXT_SCALE_TOKEN)
-  wearBasics(theme, root)
   // The root's attributes don't show a new text size, so it is said here, as `applyTheme` says new colours.
-  if (root.style.getPropertyValue(TEXT_SCALE_TOKEN) !== was) themeChanged(root.ownerDocument)
+  sayingNewScale(root, () => wearBasics(theme, root))
 }
 
 function wearBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { readonly tokens?: DeskTheme['tokens'] }, root: HTMLElement): void {
