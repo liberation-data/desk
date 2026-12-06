@@ -996,6 +996,11 @@ rules above, so every transport keeps them alike:
 - Payloads over 64 KiB (`maxPayload`) are refused, and `check` lets a host vet the topics it knows. A
   `deliver` that throws for one app (a window already gone) does not keep the others from hearing: the
   first error is thrown once the broadcast has reached them.
+- Registering an app again drops what it kept under grants it no longer has, but doesn't run `check` again
+  by default: the router can't know the check is pure, and would otherwise call it, once for each kept
+  value, at a time the host didn't choose. A host whose check depends on the app's registration (its
+  origin, say) should set `recheckOnRegister: true`: then what the check now refuses is dropped and no
+  longer replayed, and what it passes is kept as it passed it.
 
 `createMemoryHost` is a whole host in one page, for tests.
 

@@ -70,6 +70,13 @@ export interface BroadcastRouterOptions {
    */
   readonly check?: (topic: string, payload: unknown, from: HostedApp) => unknown
   /**
+   * Runs `check` again on what an app kept when it is registered again, with the new registration, and drops
+   * what it now refuses. Off by default: the router can't know a host's check is pure, and register would
+   * otherwise call it, once for each kept value, at a time the host didn't choose. A host whose check depends
+   * on the app's registration should set it.
+   */
+  readonly recheckOnRegister?: boolean
+  /**
    * A swipe or pinch on an app's desktop background: the host's shell moves between apps, or opens the
    * overview, with it. Only from the app in front (`front`); moves come no faster than the `gesture` rate,
    * the latest held over it; a begin over it is refused (`'rate limited'`), still putting back its app's
@@ -147,8 +154,9 @@ export interface BroadcastRouter {
    * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
    * It also drops the app's subscriptions its new `subscribes` no longer cover, and what it kept on topics
    * its new `publishes` no longer cover; its kept theme too, once it is not the primary or the theme fails
-   * the check on its new `origin`, and a down primary's once another app is the primary. One that changes
-   * `primary` tells the app its new `role`, if it has said `hello`.
+   * the check on its new `origin`, and a down primary's once another app is the primary. With
+   * `recheckOnRegister`, what the host's own `check` now refuses goes too. One that changes `primary` tells
+   * the app its new `role`, if it has said `hello`.
    */
   register(app: HostedApp): void
   /** Forgets an app: its chrome (`chrome` is called with null), its subscriptions, and what it published, except its last theme. */
@@ -473,6 +481,16 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       dropKept(app.id, topic => !mayPublish(app, topic) || (topic === THEME_TOPIC && themeGoes))
       const own = kept.get(app.id)
       if (own) for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
+      // The host's own check, asked of the new registration, when the host says it may be: a value it would
+      // refuse now goes, as a value said under a grant taken away does, and what it passes is kept as passed.
+      if (own && options.check && options.recheckOnRegister) {
+        for (const [topic, entry] of [...own]) {
+          const payload = options.check(topic, entry.payload, app)
+          if (payload === undefined) own.delete(topic)
+          else own.set(topic, { ...entry, payload })
+        }
+        if (own.size === 0) kept.delete(app.id)
+      }
     },
 
     unregister(appId) {
@@ -552,7 +570,7 @@ export interface MemoryHost {
  * A host in memory. Messages are copied with `structuredClone` each way, as a real boundary would,
  * so an app that sends something that cannot cross fails here too.
  */
-export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'maxPayload' | 'gesture' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset'> = {}): MemoryHost {
+export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'recheckOnRegister' | 'maxPayload' | 'gesture' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset'> = {}): MemoryHost {
   const listeners = new Map<string, Set<(message: HostToApp) => void>>()
   const chromes = new Map<string, DeskChrome>()
   const log: { appId: string; message: unknown; refusal: Refusal }[] = []

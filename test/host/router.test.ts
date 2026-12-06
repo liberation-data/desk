@@ -181,6 +181,55 @@ describe('broadcasts through a host', () => {
     expect(ears.list).toEqual([])
   })
 
+  describe("the host's own check, when an app is registered again", () => {
+    // A check that depends on the registration: notes only from an app on a trusted origin, stamped with it.
+    const trusted = 'http://127.0.0.1:4001'
+    const rule = (topic: string, payload: unknown, from: { origin: string }) => (topic.startsWith('note.') && from.origin !== trusted ? undefined : payload)
+    const check = vi.fn(rule)
+    const start = (recheckOnRegister?: boolean) => {
+      check.mockReset().mockImplementation(rule)
+      const host = createMemoryHost({ check, ...(recheckOnRegister === undefined ? {} : { recheckOnRegister }) })
+      const other = connectHost(host.connect({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] }))
+      const quiet = connectHost(host.connect({ id: 'quiet', origin: 'http://127.0.0.1:4002', subscribes: [{ from: 'other', topic: '*' }] }))
+      other.publish('note.added', 'said on the trusted origin')
+      other.publish('status', 'busy')
+      return { host, quiet }
+    }
+
+    it('is not run again by default, so what it passed stays and is replayed', () => {
+      const { host, quiet } = start()
+      const calls = check.mock.calls.length
+      host.router.register({ id: 'other', origin: 'http://127.0.0.1:4009', publishes: ['note.*', 'status'] })
+      expect(check.mock.calls.length).toBe(calls)
+      expect(host.router.kept('other', 'note.added')).toBe('said on the trusted origin')
+      const ears = heard()
+      quiet.subscribe('other', '*', ears.handler)
+      expect(ears.list.map(b => b.topic).sort()).toEqual(['note.added', 'status'])
+    })
+
+    it('with recheckOnRegister, drops what it now refuses, and no longer replays it', () => {
+      const { host, quiet } = start(true)
+      host.router.register({ id: 'other', origin: 'http://127.0.0.1:4009', publishes: ['note.*', 'status'] })
+      expect(host.router.kept('other', 'note.added')).toBeUndefined()
+      expect(host.router.kept('other', 'status')).toBe('busy')
+      // Asked of the new registration.
+      expect(check).toHaveBeenLastCalledWith('status', 'busy', expect.objectContaining({ origin: 'http://127.0.0.1:4009' }))
+      const ears = heard()
+      quiet.subscribe('other', '*', ears.handler)
+      expect(ears.list.map(b => b.topic)).toEqual(['status'])
+    })
+
+    it('with recheckOnRegister, keeps what it passes as passed, and forgets an app left with nothing', () => {
+      const { host } = start(true)
+      check.mockImplementation((_topic, payload) => (payload === 'busy' ? 'busy, rechecked' : undefined))
+      host.router.register({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] })
+      expect(host.router.kept('other', 'status')).toBe('busy, rechecked')
+      check.mockImplementation(() => undefined)
+      host.router.register({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] })
+      expect(host.router.kept('other', 'status')).toBeUndefined()
+    })
+  })
+
   it("gives an app that starts while the primary is down the primary's last theme, then the theme it sends on coming back", () => {
     const { host, main } = setUp()
     main.publish('theme', theme)
