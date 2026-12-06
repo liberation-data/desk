@@ -28,7 +28,7 @@
  *   its insets, and the overview growing out of it (13.3 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
- *   names as `asset:<name>` (18.8 measured).
+ *   names as `asset:<name>` (18.9 measured).
  *
  * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
  * (1.8 measured), and no page.
