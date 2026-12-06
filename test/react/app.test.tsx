@@ -1046,5 +1046,17 @@ describe('About, wider', () => {
     expect(navs.map(n => n.getAttribute('aria-label'))).toEqual(['Links'])
     expect(within(navs[0]!).getAllByRole('link')).toHaveLength(2)
   })
+
+  it('shows links that share an address each once, as they change', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const site = 'https://example.com'
+    const { desk, update } = mount({ app: { ...GARAGE, links: [{ label: 'Website', url: site }, { label: 'Docs', url: site }] } })
+    act(() => desk.open('about'))
+    const labels = () => within(windowOf('about')!).getAllByRole('link').map(a => a.textContent)
+    expect(labels()).toEqual(['Website', 'Docs'])
+    update({ app: { ...GARAGE, links: [{ label: 'Docs', url: site }] } })
+    expect(labels()).toEqual(['Docs'])
+    expect(errors.mock.calls.filter(call => String(call[0]).includes('same key'))).toEqual([])
+  })
 })
 

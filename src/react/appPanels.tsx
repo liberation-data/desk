@@ -91,8 +91,9 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
         {byGroup(app.links ?? [], link => link.group).map(({ group, items }) => (
           <nav key={group} className="desk-about-links" aria-label={group || 'Links'}>
             {group && <h3 className="desk-about-links-heading desk-text-small desk-text-muted">{group}</h3>}
-            {items.map(link => (
-              <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
+            {/* By place, as facts are: a group may list one address twice, under two labels. */}
+            {items.map((link, n) => (
+              <a key={n} href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
             ))}
           </nav>
         ))}
