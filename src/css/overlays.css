@@ -296,8 +296,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .desk-inputbar[data-mode="summoned"],
-  .desk-inputbar-scrim,
   .desk-popover,
   .desk-action-sheet,
   .desk-sheet,

@@ -198,12 +198,6 @@
   color: var(--desk-muted);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .desk-typing-dots i {
-    animation: none;
-  }
-}
-
 /* ── Input bar: one place to type, which reaches the key window ── */
 
 .desk-inputbar-scrim {
@@ -249,4 +243,12 @@
 .desk-inputbar-target b {
   font-weight: 600;
   color: var(--desk-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-typing-dots i,
+  .desk-inputbar-scrim,
+  .desk-inputbar[data-mode="summoned"] {
+    animation: none;
+  }
 }

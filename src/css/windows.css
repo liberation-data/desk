@@ -313,9 +313,10 @@
   .desk-window-progress-fill { transition: none; }
 }
 
-/* A forced palette takes the fill, which is all the bar is. */
+/* A forced palette takes the fill, which is all the bar is, and the edge's fill and glow, which were its focus. */
 @media (forced-colors: active) {
   .desk-window-progress-fill { background: CanvasText; }
+  .desk-split-edge:focus-visible { outline: 2px solid Highlight; }
 }
 
 /* Crowded, with the actions folded, the count's words go too: still read out, no longer drawn. */

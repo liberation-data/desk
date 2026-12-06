@@ -86,10 +86,11 @@ describe('reduced motion', () => {
   /** What moves: an animation, or a transition of where or how big something is. */
   const MOVES = /transform|translate|scale|rotate|width|height|margin|left|right|top|bottom|inset/
 
-  it('stops every animation, and every transition that moves, with a rule for the same selector', () => {
+  it('stops every animation, and every transition that moves, with a later rule for the same selector', () => {
     const reduced = RULES.filter(rule => inMedia(rule, REDUCED))
-    const stopped = (selector: string, property: string) =>
-      reduced.some(rule => rule.selectors.includes(selector) && rule.decls.has(property))
+    // Later in desk.css: an equal selector before the rule that moves loses to it.
+    const stopped = (selector: string, property: string, after: number) =>
+      reduced.some(rule => rule.order > after && rule.selectors.includes(selector) && rule.decls.has(property))
     const missed: string[] = []
     for (const rule of RULES) {
       if (inMedia(rule, REDUCED) || rule.at.some(at => at.startsWith('@keyframes'))) continue
@@ -97,8 +98,8 @@ describe('reduced motion', () => {
       const animation = rule.decls.get('animation')
       const transition = rule.decls.get('transition')
       for (const selector of rule.selectors) {
-        if (animation && animation !== 'none' && !stopped(selector, 'animation')) missed.push(`${rule.part}: ${selector} (animation)`)
-        if (transition && MOVES.test(transition) && !stopped(selector, 'transition')) missed.push(`${rule.part}: ${selector} (transition)`)
+        if (animation && animation !== 'none' && !stopped(selector, 'animation', rule.order)) missed.push(`${rule.part}: ${selector} (animation)`)
+        if (transition && MOVES.test(transition) && !stopped(selector, 'transition', rule.order)) missed.push(`${rule.part}: ${selector} (transition)`)
       }
     }
     expect(missed).toEqual([])
@@ -124,6 +125,10 @@ describe('a forced palette', () => {
     '.desk-popup-option[data-active]',
     ':root .desk-menu .desk-menu-item[data-active]',
     '.desk-search-row[data-active]',
+    '.desk-table tbody tr[data-selected]',
+    '.desk-outline-row:is([data-current], [data-showing])',
+    '.desk-sidebar-item[data-current]',
+    '.desk-icon-cell[aria-selected="true"] .desk-icon-label',
   ]
 
   it('gives each part that is only a fill a system colour', () => {
@@ -147,8 +152,11 @@ describe('a forced palette', () => {
     }
   })
 
-  it('rings an action sheet’s focused choice, whose only sign was a fill', () => {
-    expect(forcedRule('.desk-action-sheet-item:focus-visible')?.decls.get('outline')).toMatch(/Highlight/)
+  it('rings each focus whose only sign was a fill or a shadow, which the palette takes', () => {
+    const unringed = RULES.filter(rule => !inMedia(rule, FORCED) && (rule.decls.get('outline') ?? 'none') === 'none' && (rule.decls.has('background') || rule.decls.has('box-shadow')))
+      .flatMap(rule => rule.selectors.filter(s => s.endsWith(':focus-visible')))
+      .filter(selector => !forcedRule(selector)?.decls.get('outline')?.includes('Highlight'))
+    expect(unringed).toEqual([])
   })
 })
 
@@ -206,6 +214,12 @@ describe('the scheme', () => {
     expect(scheme(':root')).toBe('light dark')
     expect(scheme(':root[data-theme="light"]')).toBe('light')
     expect(scheme(':root[data-theme="dark"]')).toBe('dark')
+  })
+
+  it('is dark on GNOME’s shell, which is dark in either theme', () => {
+    const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.includes('[data-look="gnome"] .desk-menubar') && rule.decls.get('--desk-ink') === '#ffffff')
+    expect(shell?.selectors).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
+    expect(shell?.decls.get('color-scheme')).toBe('dark')
   })
 })
 

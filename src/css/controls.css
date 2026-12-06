@@ -345,13 +345,8 @@
   .desk-button,
   .desk-segment-thumb,
   .desk-toggle,
-  .desk-toggle-knob,
-  .desk-progress i {
+  .desk-toggle-knob {
     transition: none;
-  }
-
-  .desk-popup-list {
-    animation: none;
   }
 }
 
@@ -1169,7 +1164,7 @@
 }
 
 .desk-icon-cell:focus-visible {
-  box-shadow: 0 0 0 2px var(--desk-accent);
+  outline: 2px solid var(--desk-accent);
 }
 
 .desk-icon-glyph {
@@ -1380,14 +1375,21 @@
   background: var(--desk-ink);
 }
 
+/* Last, after the parts they stop: an equal selector earlier would lose to the rule that moves. */
 @media (prefers-reduced-motion: reduce) {
-  .desk-page-dot { transition: none; }
+  .desk-page-dot,
+  .desk-progress i { transition: none; }
+  .desk-popup-list { animation: none; }
 }
 
-/* A forced palette takes every fill, and these are only a fill: the dot, the row reached, the knob, the bar. */
+/* A forced palette takes every fill, and these are only a fill: the dot, the row reached or chosen, the knob, the bar. */
 @media (forced-colors: active) {
   .desk-page-dot[data-current],
-  .desk-popup-option[data-active] { background: Highlight; color: HighlightText; }
+  .desk-popup-option[data-active],
+  .desk-table tbody tr[data-selected],
+  .desk-outline-row:is([data-current], [data-showing]),
+  .desk-sidebar-item[data-current],
+  .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; }
   .desk-toggle[aria-checked] .desk-toggle-knob,
   .desk-progress i { background: CanvasText; }
 }
