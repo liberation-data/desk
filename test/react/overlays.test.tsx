@@ -534,6 +534,22 @@ describe('Return in a sheet', () => {
     expect(event.defaultPrevented).toBe(false)
   })
 
+  it('leaves Return in a form with its own submit button to that form', async () => {
+    const onExport = vi.fn()
+    const onAdd = vi.fn((event: { preventDefault(): void }) => event.preventDefault())
+    render(
+      <Export onExport={onExport}>
+        <form onSubmit={onAdd}>
+          <TextField label="Tag" />
+          <button type="submit">Add</button>
+        </form>
+      </Export>,
+    )
+    await userEvent.setup().type(screen.getByRole('textbox', { name: 'Tag' }), 'hills{Enter}')
+    expect(onAdd).toHaveBeenCalledOnce()
+    expect(onExport).not.toHaveBeenCalled()
+  })
+
   it('leaves Return in a popover drawn from the sheet to the popover', () => {
     const onExport = vi.fn()
     render(

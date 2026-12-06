@@ -27,12 +27,16 @@ const KEEPS_RETURN =
 /**
  * Whether a Return pressed inside `root` is the default button's (HIG.md §6, §9): one plain press, not handled
  * already, not the end of an input method's composition, from inside `root` itself (not a popover or menu drawn
- * from it, whose keys reach it through the portal), and not in a control whose own Return means something.
+ * from it, whose keys reach it through the portal), and not in a control whose own Return means something,
+ * nor in a field whose form has its own submit button.
  */
 export function returnPerformsDefault(event: KeyboardEvent, root: Element | null): boolean {
   if (event.key !== 'Enter' || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing) return false
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false
   const target = event.target as Element
+  // A field in a form with a submit button of its own submits that form, as a browser does with Return.
+  const form = (target as HTMLInputElement).form
+  if (form && Array.from(form.elements).some(element => (element as HTMLButtonElement).type === 'submit')) return false
   return !!root?.contains(target) && !target.closest(KEEPS_RETURN)
 }
 
