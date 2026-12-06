@@ -374,6 +374,23 @@ describe('Sheet at the desk level, before any window', () => {
     expect(document.activeElement).toBe(opener)
   })
 
+  it('gives focus back to its opener even where a browser drops focus from what turns inert at once', () => {
+    // As a browser may: an element made inert loses focus straight away, before the sheet's passive effects run.
+    const setAttribute = Element.prototype.setAttribute
+    const spy = vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name: string, value: string) {
+      setAttribute.call(this, name, value)
+      const active = document.activeElement
+      if (name === 'inert' && active instanceof HTMLElement && this.contains(active)) active.blur()
+    })
+    try {
+      const { opener } = openFromDock()
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+      expect(document.activeElement).toBe(opener)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('closes on Cancel, and focus goes back to the dock item that opened it', () => {
     const { opener } = openFromDock()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -437,7 +454,7 @@ describe('Sheet at the desk level, before any window', () => {
     }
   })
 
-  it('keeps the desk held while another desk sheet is up, whichever closes first', () => {
+  it.each([['First', 'Second'], ['Second', 'First']])('keeps the desk held while another desk sheet is up: %s closing first', (closed, left) => {
     function Two() {
       const [first, setFirst] = useState(true)
       const [second, setSecond] = useState(false)
@@ -456,9 +473,10 @@ describe('Sheet at the desk level, before any window', () => {
     const dock = screen.getByRole('toolbar', { name: 'Dock', hidden: true })
     fireEvent.click(within(dock).getByRole('button', { name: /More/, hidden: true }))
     expect(screen.getByRole('dialog', { name: 'Second' }).closest('[inert]')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Close first', hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: `Close ${closed.toLowerCase()}`, hidden: true }))
     expect(dock.closest('[inert]')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Close second' }))
+    expect(screen.getByRole('dialog', { name: left }).closest('[inert]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: `Close ${left.toLowerCase()}` }))
     expect(document.querySelector('[inert]')).toBeNull()
   })
 

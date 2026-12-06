@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 
 /*
@@ -36,9 +36,13 @@ export const tabbable = (root: HTMLElement) => [...root.querySelectorAll<HTMLEle
 /** Holds keyboard focus inside `panel` while open, and gives it back on close. */
 export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean) {
   const returnTo = useRef<HTMLElement | null>(null)
+  // What had focus is read as the layout settles, before an overlay's own layout effects can take it away
+  // (a desk sheet makes the rest of the page inert, and a browser may then drop focus from the opener).
+  useLayoutEffect(() => {
+    if (open) returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }, [open])
   useEffect(() => {
     if (!open) return
-    returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const first = panel.current && (tabbable(panel.current)[0] ?? panel.current)
     first?.focus({ preventScroll: true })
 
