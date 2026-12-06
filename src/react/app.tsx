@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import { isOpen } from '../core/desk.js'
+import { held } from '../core/layouts.js'
 import type { Desk } from '../core/desk.js'
 import { bindShortcuts, isWindowsPlatform } from '../core/shortcuts.js'
 import type { Keymap } from '../core/shortcuts.js'
@@ -226,13 +227,11 @@ export function appWindowTitle(app: DeskApp | null, id: WindowId): string | null
 export const appWindowLimits = (app: DeskApp | null, which: 'about' | 'settings'): WindowLimits =>
   which === 'settings' && app?.settings?.layout === 'sidebar' ? (app.settings.limits ?? SIDEBAR_LIMITS) : PANEL_LIMITS
 
-const clamp = (n: number, min = 0, max = Infinity) => Math.min(Math.max(n, min), max)
-
-/** Where the sidebar layout opens: its usual size, within the app's limits. */
+/** Where the sidebar layout opens: its usual size, within the app's limits, held as the window is drawn. */
 function sidebarSize(limits: WindowLimits): Size {
   return {
-    width: clamp(SIDEBAR_SIZE.width, limits.minWidth, limits.maxWidth),
-    height: clamp(SIDEBAR_SIZE.height, limits.minHeight, limits.maxHeight),
+    width: held(SIDEBAR_SIZE.width, limits.minWidth, limits.maxWidth),
+    height: held(SIDEBAR_SIZE.height, limits.minHeight, limits.maxHeight),
   }
 }
 
