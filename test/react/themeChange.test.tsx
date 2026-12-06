@@ -83,6 +83,20 @@ describe('desk-themechange', () => {
     expect(events).toHaveLength(1)
   })
 
+  it("fires once for a host's new scheme and text size together, through either handler", async () => {
+    const both: DeskTheme = { ...theme, tokens: { ...theme.tokens, '--desk-text-scale': '1.1' } }
+    for (const onTheme of [undefined, () => {}]) {
+      const publish = await hosted(onTheme)
+      act(() => publish(both))
+      await settle()
+      expect(events).toEqual([{ scheme: 'dark', look: 'windows' }])
+      cleanup()
+      delete document.documentElement.dataset.theme
+      document.documentElement.removeAttribute('style')
+      await settle()
+    }
+  })
+
   it('fires for a text size shown before anything watched the document, as a desk mounting shows it', async () => {
     const doc = document.implementation.createHTMLDocument('')
     const seen: ThemeChange[] = []
