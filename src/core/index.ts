@@ -75,6 +75,7 @@ export type { Look, LookChoice } from './look.js'
 export { parse, serialize, syncWithLocation } from './location.js'
 export { isTitleCase, titleCase } from './titles.js'
 export { fitFrame, localLayoutStore, stepFrom } from './layouts.js'
+export { deskStorageKey } from './storageKey.js'
 export type { LayoutStore, SavedLayout } from './layouts.js'
 export type { LocationEnv, LocationOptions } from './location.js'
 export type {

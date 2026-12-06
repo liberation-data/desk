@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { deskStorageKey } from '../core/storageKey.js'
 
 /*
  * Where someone got to in setup, kept so that closing the tab on step four does
@@ -23,9 +24,9 @@ export interface SetupStore<Answers> {
   clear(): void | Promise<void>
 }
 
-/** This browser's local storage. Quietly does nothing where storage is unavailable. */
-export function localSetupStore<Answers>(key: string): SetupStore<Answers> {
-  const name = `desk.setup.${key}`
+/** This browser's local storage, under `desk.setup.<key>` (`desk.<scope>.setup.<key>` with a `scope`). Quietly does nothing where storage is unavailable. */
+export function localSetupStore<Answers>(key: string, scope?: string): SetupStore<Answers> {
+  const name = deskStorageKey(scope, 'setup', key)
   return {
     load() {
       try {

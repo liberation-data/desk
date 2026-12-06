@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { deskStorageKey } from '../core/storageKey.js'
+import { useOptionalDesk } from './context.js'
 
 /*
  * Two panels in one window, with the edge between them to drag: a list beside its detail, a picker
@@ -42,12 +44,10 @@ export interface SplitProps {
 /** How far an arrow key moves the edge. */
 const STEP = 16
 
-const key = (name: string) => `desk.split.${name}`
-
-function recall(name: string | undefined, fallback: number, min: number): number {
+function recall(name: string | undefined, scope: string, fallback: number, min: number): number {
   if (!name) return fallback
   try {
-    const stored = Number(globalThis.localStorage?.getItem(key(name)))
+    const stored = Number(globalThis.localStorage?.getItem(deskStorageKey(scope, 'split', name)))
     // Storage is outside the program: anything that is not a usable size is none.
     return Number.isFinite(stored) && stored >= min ? stored : fallback
   } catch {
@@ -55,10 +55,10 @@ function recall(name: string | undefined, fallback: number, min: number): number
   }
 }
 
-function keep(name: string | undefined, extent: number) {
+function keep(name: string | undefined, scope: string, extent: number) {
   if (!name) return
   try {
-    globalThis.localStorage?.setItem(key(name), String(extent))
+    globalThis.localStorage?.setItem(deskStorageKey(scope, 'split', name), String(extent))
   } catch {
     // Private windows and full storage: the panel still resizes, it just opens at its default.
   }
@@ -69,7 +69,9 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   const measure = (box: DOMRect | undefined) => (vertical ? box?.height : box?.width)
   const initial = Math.max(min, size)
   // The side panel's width, or its height when vertical.
-  const [extent, setExtent] = useState(() => recall(remember, initial, min))
+  // Under the desk's scope, where there is a desk: a Split works outside one too.
+  const scope = useOptionalDesk()?.storageScope ?? ''
+  const [extent, setExtent] = useState(() => recall(remember, scope, initial, min))
   const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const length = (px: number) => `min(${px}px, ${max})`
@@ -77,7 +79,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   const commit = (next: number) => {
     const clamped = Math.max(min, Math.round(next))
     setExtent(clamped)
-    keep(remember, clamped)
+    keep(remember, scope, clamped)
   }
 
   /*
