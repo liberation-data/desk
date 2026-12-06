@@ -7,6 +7,7 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNod
  * not being able to deviate. See HIG.md §6.
  */
 
+/** What a button is for, which alone decides its look: `default` is the one Return performs, `quiet` recedes (a toolbar, a toast), `destructive` can't be undone. */
 export type ButtonIntent = 'normal' | 'default' | 'quiet' | 'destructive'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -61,6 +62,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   )
 })
 
+/** One option of a SegmentedControl; a disabled one is passed by the arrow keys. */
 export interface SegmentedOption<T extends string> {
   readonly value: T
   readonly label: string
@@ -260,6 +262,7 @@ export function Checkbox({ checked, indeterminate, onChange, label, description,
   )
 }
 
+/** One choice of a RadioGroup; its description is read with it. */
 export interface RadioOption<T extends string> {
   readonly value: T
   readonly label: string
@@ -309,6 +312,7 @@ export function RadioGroup<T extends string>({ options, value, onChange, label, 
   )
 }
 
+/** One card of a ChoiceGroup; its description is read with it. */
 export interface ChoiceOption<T extends string> {
   readonly value: T
   readonly label: string

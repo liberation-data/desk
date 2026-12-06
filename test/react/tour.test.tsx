@@ -128,6 +128,16 @@ describe('TourBar', () => {
     expect(onFinish).toHaveBeenCalledOnce()
   })
 
+  it('offers Finish on a last step that is not handed over, and finishes on it', async () => {
+    const onFinish = vi.fn()
+    const tour: Tour = { id: 'short', name: 'Two things', steps: [{ caption: 'One.' }, { caption: 'Two.' }] }
+    render(<DeskProvider desk={createDesk()}><TourBar tour={tour} onFinish={onFinish} /></DeskProvider>)
+    expect(screen.queryByRole('button', { name: 'Finish' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Next ›' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
+    expect(onFinish).toHaveBeenCalledOnce()
+  })
+
   it('can be restarted, and stopped', async () => {
     const { onStop } = mount()
     await settle()

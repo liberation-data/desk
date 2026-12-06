@@ -48,6 +48,16 @@ describe('Popover', () => {
     expect(document.activeElement).toBe(trigger)
   })
 
+  it('closes when its trigger is pressed again, and stays closed', () => {
+    render(<Harness />)
+    const trigger = screen.getByRole('button', { name: 'Filters' })
+    fireEvent.click(trigger)
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('closes when the pointer goes down outside', () => {
     render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
