@@ -175,6 +175,26 @@ describe('syncWithLocation', () => {
     expect(desk.getState().windows).toEqual([{ id: 'notes', mode: 'floating', frame: { x: 300, y: 200, width: 400, height: 300 } }])
   })
 
+  it('reopens a free window on Forward on a step of its own, not over one that stayed', () => {
+    const { env, back, forward } = fakeEnv()
+    const desk = createDesk({ stage: () => stage })
+    syncWithLocation(desk, () => stage, {}, env)
+    desk.open('gone', { mode: 'floating' })
+    desk.open('notes', { mode: 'floating' })
+    desk.close('gone')
+    desk.open('clock', { mode: 'floating' })
+    const frameOf = (id: string) => {
+      const w = desk.getState().windows.find(o => o.id === id)
+      return w?.mode === 'floating' ? w.frame : undefined
+    }
+    const [notes, clock] = [frameOf('notes'), frameOf('clock')]
+    back()
+    forward()
+    expect(frameOf('notes')).toEqual(notes)
+    expect(frameOf('clock')).toEqual(clock)
+    expect(clock).not.toEqual(notes)
+  })
+
   it('replaces rather than pushes on focus and mode changes', () => {
     const { env, entries } = fakeEnv()
     const desk = createDesk()

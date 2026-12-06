@@ -1,4 +1,4 @@
-import { cascadeFrame, focusedId, isMinimized, normalise, routeOf } from './desk.js'
+import { cascadeFrame, focusedId, isMinimized, nextCascadeFrame, normalise, routeOf } from './desk.js'
 import type { Desk } from './desk.js'
 import type { DeskState, DeskWindow, Size, WindowId } from './types.js'
 
@@ -183,11 +183,21 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
   })
   const onPop = () => {
     // Back or Forward: the open windows are the entry's, so a link written by hand (`#w=a`, no `f`) is tidied in
-    // place, not pushed over the entries ahead. A link carries no frames, so a window free now and in the entry stays put.
+    // place, not pushed over the entries ahead. A link carries no frames, so a window free now and in the entry stays put,
+    // and one freed by the entry takes a cascade step none of those holds, not one under them.
     const popped = parse(read(), stage(), reading)
     const now = desk.getState().windows
-    const stays = (w: DeskWindow) => (w.mode === 'floating' && now.find(o => o.id === w.id && o.mode === 'floating')) || w
-    previous = { ...popped, windows: popped.windows.map(stays) }
+    const stays = (w: DeskWindow) => w.mode === 'floating' && now.find(o => o.id === w.id && o.mode === 'floating')
+    const free = popped.windows.flatMap(w => stays(w) || [])
+    const place = (w: DeskWindow): DeskWindow => {
+      if (w.mode === 'filled') return w
+      const kept = stays(w)
+      if (kept) return kept
+      const moved = { ...w, frame: nextCascadeFrame(free, stage()) }
+      free.push(moved)
+      return moved
+    }
+    previous = { ...popped, windows: popped.windows.map(place) }
     desk.restore(previous)
   }
   target.addEventListener('popstate', onPop)
