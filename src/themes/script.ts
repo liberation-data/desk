@@ -1,5 +1,5 @@
 import { MAX_PLAIN_VALUE, MAX_THEME_TOKENS, PLAIN_CHARACTERS, PLAIN_FUNCTIONS } from '../core/theme.js'
-import { THEME_KEY, THEME_RESERVED, WALLPAPER_URL } from './keys.js'
+import { THEME_KEY, THEME_RESERVED, THEME_TOKEN, WALLPAPER_URL } from './keys.js'
 
 /**
  * For the page's `<head>`, after `colorSchemeScript()`, before anything paints: the named theme kept last
@@ -26,7 +26,7 @@ export function themeScript(): string {
     `F=${JSON.stringify(PLAIN_FUNCTIONS)},R=${JSON.stringify(THEME_RESERVED)},n=0,k,w,${plain};` +
     // Only a theme `cachedTheme` reads as one: the app's code takes off what it wears, and nothing else.
     `if(c&&typeof c.id=="string"&&(c.scheme=="light"||c.scheme=="dark")&&c.tokens&&typeof c.tokens=="object"){` +
-    String.raw`for(k in c.tokens)if(n<${MAX_THEME_TOKENS}&&/^--desk-[\w-]+$/.test(k)&&R.indexOf(k)<0&&p(c.tokens[k])){s.setProperty(k,c.tokens[k]);n++}` +
+    String.raw`for(k in c.tokens)if(n<${MAX_THEME_TOKENS}&&${THEME_TOKEN}.test(k)&&R.indexOf(k)<0&&p(c.tokens[k])){s.setProperty(k,c.tokens[k]);n++}` +
     `r.setAttribute("data-theme",c.scheme);s.colorScheme=c.scheme;` +
     `w=c.wallpaper;if(typeof w=="string"&&(${WALLPAPER_URL}.test(w)||p(w)))s.setProperty("--desk-wallpaper",w)}}catch(e){}`
   )

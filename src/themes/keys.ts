@@ -12,6 +12,9 @@ export const THEME_ROTATION_KEY = 'desk.theme.rotation'
 /** Which picture the desk shows: `own` (the person's) or `none`; absent for the theme's own. */
 export const THEME_WALLPAPER_KEY = 'desk.theme.wallpaper'
 
+/** A name a theme may set: one of Desk's own custom properties. */
+export const THEME_TOKEN = /^--desk-[\w-]+$/
+
 /** Tokens a theme may not set: the wallpaper and the text size are the person's choices, not the palette's. */
 export const THEME_RESERVED: readonly string[] = ['--desk-wallpaper', '--desk-text-scale']
 

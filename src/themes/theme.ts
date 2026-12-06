@@ -1,7 +1,7 @@
 import { getPreference, setPreference } from '../core/preferences.js'
 import { appliedTokens, isImageRef, isPlainValue, MAX_THEME_TOKENS, wallpaperValue } from '../core/theme.js'
 import { drawnTheme, themeChanged, watchThemeChanges } from '../core/themeChange.js'
-import { THEME_KEY, THEME_RESERVED, WALLPAPER_URL } from './keys.js'
+import { THEME_KEY, THEME_RESERVED, THEME_TOKEN, WALLPAPER_URL } from './keys.js'
 
 /*
  * NAMED THEMES: a few palettes an app offers by name, beyond light and dark. Desk owns the `--desk-*`
@@ -48,7 +48,7 @@ export type ThemeResult =
   | { readonly ok: false; readonly id: string; readonly reason: string }
 
 /** Whether a name may be set by a theme: Desk's own, and not one the person's choices own. */
-export const isThemeToken = (name: string): boolean => /^--desk-[\w-]+$/.test(name) && !THEME_RESERVED.includes(name)
+export const isThemeToken = (name: string): boolean => THEME_TOKEN.test(name) && !THEME_RESERVED.includes(name)
 
 /**
  * The tokens a theme may set, and the names of those it may not, checked as a host checks a broadcast
@@ -216,6 +216,15 @@ export function takeOffNamedTheme(root: HTMLElement = document.documentElement):
   latest = undefined
   lastKept = undefined
   if (root.style.cssText !== was) themeChanged(root.ownerDocument)
+}
+
+/**
+ * Takes the named theme off and forgets it, so the app's stylesheet stands: for a kept theme the source no
+ * longer lists, with no default to wear in its place.
+ */
+export function forgetNamedTheme(root: HTMLElement = document.documentElement): void {
+  takeOffNamedTheme(root)
+  setPreference(THEME_KEY, null)
 }
 
 /**

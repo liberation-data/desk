@@ -7,7 +7,7 @@ import { Button, ChoiceGroup, RadioGroup, SegmentedControl } from '../react/cont
 import { THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY } from './keys.js'
 import { rotationIndex, untilNextRotation } from './rotation.js'
 import type { ThemeRotation } from './rotation.js'
-import { applyNamedTheme, cachedTheme, showWallpaper, takeOffNamedTheme, wearCachedTheme } from './theme.js'
+import { applyNamedTheme, cachedTheme, forgetNamedTheme, showWallpaper, takeOffNamedTheme, wearCachedTheme } from './theme.js'
 import type { NamedTheme, ThemeSource } from './theme.js'
 
 /*
@@ -22,7 +22,8 @@ export type WallpaperChoice = 'theme' | 'own' | 'none'
 /** The person's own picture: where it is kept is the app's business, so choosing and forgetting it are too. */
 export interface ThemeWallpaper {
   /**
-   * The person's picture, a URL or path; none until they choose one. One that arrives after `choose`, or
+   * The person's picture, a URL, a path from the root (`/…`) or a `data:` image, since it is kept for the
+   * next first paint (a `blob:` URL, which dies with the page, is refused); none until they choose one. One that arrives after `choose`, or
    * replaces another, is shown; one that arrives unasked (the app's copy loading late) leaves the choice.
    */
   readonly own?: string | undefined
@@ -128,12 +129,12 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     if (hosted || !themes?.length) return
     const at = rotationIndex(rotation, themes.length)
     const kept = currentNow()
-    // A kept theme the source no longer lists gives way to the default, as if none were kept.
+    // A kept theme the source no longer lists gives way to the default, as if none were kept; with none, it goes.
     const theme = at !== null ? themes[at] : (themes.find(t => t.id === kept) ?? themes.find(t => t.id === source.default))
     if (theme && (theme.id !== kept || !refreshed.has(source))) {
       refreshed.add(source)
       put(theme)
-    }
+    } else if (!theme && kept !== null && !themes.some(t => t.id === kept)) forgetNamedTheme()
     const wait = untilNextRotation(rotation)
     if (wait === null) return
     const timer = setTimeout(() => setTick(n => n + 1), wait)

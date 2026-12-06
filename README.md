@@ -1471,11 +1471,12 @@ const wallpaper = { own: picture?.url, choose: () => pickAndKeepPicture(), clear
 
 The person's own is unavailable until there is one, so arrowing through the choices never opens a chooser;
 **Choose Picture…** calls `choose`, and the `own` that arrives next is shown. One that arrives unasked, such
-as the app's copy loading after the page, is shown only if the person's own was the choice. Without
-`wallpaper`, the row offers the theme's picture or none, and only when some theme has one. The rows keep
-rotation going while Settings is open; call `useNamedThemes(themes, picture?.url)` once at the app's root as
-well so it goes on while Settings is closed. Give the same source each render, a module constant or memoised:
-a new one is a new list, loaded again.
+as the app's copy loading after the page, is shown only if the person's own was the choice. `own` is a URL,
+a path from the root (`/…`) or a `data:` image: it is kept for the next first paint, so a `blob:` URL, which
+dies with the page, is refused. Without `wallpaper`, the row offers the theme's picture or none, and only when
+some theme has one. The rows keep rotation going while Settings is open; call
+`useNamedThemes(themes, picture?.url)` once at the app's root as well so it goes on while Settings is closed.
+Give the same source each render, a module constant or memoised: a new one is a new list, loaded again.
 
 **Putting a theme on.** A theme only sets custom properties, on the root's own style, so it comes last in
 the cascade, and the last theme's are taken off first. Its tokens are checked as a host checks a broadcast

@@ -226,6 +226,15 @@ describe('the named theme rows', () => {
     expect(from.applied).not.toHaveBeenCalled()
   })
 
+  it('take a kept theme the source no longer lists off, and forget it, with no default to wear', async () => {
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'gone', scheme: 'dark', tokens: { '--desk-ground': '#000000', '--desk-gone': '#111111' } }))
+    const { default: _, ...from } = source()
+    await mount(from)
+    expect(token('--desk-ground')).toBe('')
+    expect(token('--desk-gone')).toBe('')
+    expect(localStorage.getItem(THEME_KEY)).toBeNull()
+  })
+
   it('draw no choices, and nothing on, for a source that lists none or fails to list', async () => {
     await mount(source({ list: async () => [] }))
     expect(screen.getByRole('group', { name: 'Theme' })).toBeTruthy()
@@ -425,7 +434,8 @@ describe('putting a named theme on', () => {
   })
 
   it('shows a picture only when it is an image by reference or a plain value', () => {
-    for (const picture of ['red; background: url(https://elsewhere.example/x)', 'image-set("x.png" 1x)', 'url(https://elsewhere.example/x)']) {
+    // A `blob:` URL too: it dies with the page, so the next first paint would show nothing.
+    for (const picture of ['red; background: url(https://elsewhere.example/x)', 'image-set("x.png" 1x)', 'url(https://elsewhere.example/x)', 'blob:https://app.example/1']) {
       showWallpaper(picture)
       expect(token('--desk-wallpaper')).toBe('')
     }
