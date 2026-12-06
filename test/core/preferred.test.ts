@@ -136,6 +136,16 @@ describe('a window that declares a preferred size', () => {
     expect(frameOf(desk, 'form')).toEqual(MIDDLE)
   })
 
+  it('comes out of filling the desk at that size, in unused space, when it opened filling', () => {
+    const layouts = memory()
+    layouts.save('form', { mode: 'filled' })
+    const desk = make({ layouts })
+    desk.open('form')
+    expect(on(desk, 'form')?.mode).toBe('filled')
+    desk.toggleMode('form')
+    expect(frameOf(desk, 'form')).toEqual(MIDDLE)
+  })
+
   it('can be made bigger than it likes to be', () => {
     const desk = make()
     desk.open('form')
@@ -473,6 +483,20 @@ describe('the desk changing size afterwards', () => {
     expect(frameOf(desk, 'form')).toEqual(opened)
   })
 
+  it('nor where it was before all of them were closed', () => {
+    let stage = STAGE
+    const desk = make({ stage: () => stage })
+    desk.open('form', { frame: { ...MIDDLE, x: 1400 } })
+    stage = { width: 800, height: 600 }
+    desk.fitToStage()
+    desk.closeAll()
+    desk.open('form')
+    const opened = frameOf(desk, 'form')
+    stage = STAGE
+    desk.fitToStage()
+    expect(frameOf(desk, 'form')).toEqual(opened)
+  })
+
   it('nor for a window that declares nothing, opened again where it is told', () => {
     let stage = STAGE
     const desk = make({ stage: () => stage })
@@ -613,6 +637,16 @@ describe('windows named by a URL', () => {
   it('places a free one once the desk is measured', () => {
     let stage = { width: 0, height: 0 }
     const desk = make({ stage: () => stage })
+    syncWithLocation(desk, () => stage, options, fakeEnv('#w=form~').env)
+    stage = { width: 1920, height: 1032 }
+    desk.fitToStage()
+    expect(frameOf(desk, 'form')).toEqual(MIDDLE)
+  })
+
+  it('places one opened before the desk was measured that the URL names too', () => {
+    let stage = { width: 0, height: 0 }
+    const desk = make({ stage: () => stage })
+    desk.open('form', { mode: 'floating' })
     syncWithLocation(desk, () => stage, options, fakeEnv('#w=form~').env)
     stage = { width: 1920, height: 1032 }
     desk.fitToStage()

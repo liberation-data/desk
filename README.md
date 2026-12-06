@@ -141,8 +141,9 @@ arranged as any other. They are the size it opens at, free, where it covers no v
 such place to the middle of the desk, the same every time. If it would cover one wherever it went, it opens in
 front of the focused window, a step down and to the right and whole on the desk. A minimized window uses no
 space, and one that fills the desk uses all of it. On a desk too small for it and a margin around it, it opens
-filling. The preferred size is held between the minimum and the maximum; given in one dimension only, the
-window opens as big as the desk allows in the other. Opening a window never moves or resizes another.
+filling, and zoomed out of it later it takes its preferred size in unused space. The preferred size is held
+between the minimum and the maximum; given in one dimension only, the window opens as big as the desk allows in
+the other. Opening a window never moves or resizes another.
 
 A frame or mode given to `open` comes first, then the place the window was left in, if the desk keeps layouts,
 then a `size` given to `open`, centred, then this. So a free window in a URL opens at its preferred size, and

@@ -78,7 +78,8 @@ interface Desk {
   minimize(id: string): void                      // off the desk, still open and loaded; see Minimizing
   setRoute(id: string, route: string): void       // where it is inside itself, not brought forward; '' clears
   focus(id: string): void                         // forward, and back onto the desk when minimized
-  float(id: string, frame?: Frame): void          // no frame: last place it sat, else the next cascade step
+  float(id: string, frame?: Frame): void          // no frame: last place it sat, else its preferred size
+                                                  // in unused space, else the next cascade step
   fill(id: string): void                          // fill the desk; remembers the frame for float()
   toggleMode(id: string): void                    // zoom: fill ⇄ free
   placeAll(frames: Record<string, Frame>): void   // free windows at these frames; Arrange uses it
