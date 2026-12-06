@@ -582,6 +582,29 @@ describe('subscribing, and its replay', () => {
     expect(toEar().map(h => h.payload)).toEqual([THEME(1), THEME(1)])
   })
 
+  it('still owes a value a recheck keeps when its publisher is registered again', () => {
+    const { router, clock, say, heard } = setUp({}, { check: (_topic, payload) => payload, recheckOnRegister: true })
+    say('theme', THEME(1))
+    const ask = (kind: 'subscribe' | 'unsubscribe') => router.receive('ear', { desk: DESK_PROTOCOL, kind, publisher: 'primary', topic: 'theme' })
+    ask('subscribe'), ask('unsubscribe'), ask('subscribe')
+    router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'note.*', 'ride.*'] })
+    clock.advance(1000)
+    expect(heard.filter(h => h.to === 'ear').map(h => h.payload)).toEqual([THEME(1), THEME(1)])
+  })
+
+  it('cancels what an app is owed when it is unregistered, and owes a registration afresh nothing', () => {
+    const { router, clock, ask, toEar } = keeping(2)
+    ask('subscribe'), ask('unsubscribe'), ask('subscribe')
+    expect(clock.waiting()).toBe(1)
+    router.unregister('ear')
+    expect(clock.waiting()).toBe(0)
+    router.register({ id: 'ear', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'main', topic: '*' }] })
+    ask('subscribe')
+    expect(toEar()).toHaveLength(4)
+    clock.advance(5000)
+    expect(toEar()).toHaveLength(4)
+  })
+
   it('owes nothing no longer granted or no longer kept when the window ends', () => {
     const { router, clock, say, ask, toEar } = keeping(2, { keptTopics: 2 })
     ask('subscribe'), ask('unsubscribe'), ask('subscribe')

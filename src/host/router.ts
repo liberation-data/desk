@@ -599,10 +599,16 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       // Each goes back only once passed, so a check that throws partway leaves nothing kept unasked.
       if (own && options.check && options.recheckOnRegister) {
         const before = [...own]
+        // When each app was replayed each, and whether it is owed it, carry over to what the check passes: still the value kept.
+        const times = [...replays.values()].flatMap(r => before.flatMap(([topic, e]) => (r.at.has(e) ? [{ r, topic, at: r.at.get(e)!, owed: r.owed.has(e) }] : [])))
         dropKept(app.id, () => true)
         for (const [topic, entry] of before) {
           const payload = options.check(topic, entry.payload, app)
           if (payload !== undefined) keep(app.id, topic, entry.from, payload)
+        }
+        for (const { r, topic, at, owed } of times) {
+          const entry = kept.get(app.id)?.last.get(topic)
+          if (entry) r.at.set(entry, at), owed && r.owed.add(entry)
         }
       }
       // Told last, once all of the above holds: a transport that throws for a window gone leaves nothing undone.
