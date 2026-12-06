@@ -301,12 +301,13 @@ interface StackButtonProps {
  * What a stack is waiting on, gathered onto its closed icon. Numbers ADD UP — a stack hides its
  * items, so "2 of your items have something" answers a question nobody asked. A badge is a
  * ReactNode, so a non-numeric one cannot be summed and a partial sum would read as a total: a
- * stack holding one falls back to the count of badged items. Null when nothing is waiting.
+ * stack holding one falls back to the count of badged items. Null when nothing is waiting. A count
+ * written out ("3") is a number too: it is how a host's dock gets one, as `badgeText` sends it.
  */
 function stackBadge(items: readonly DockItem[]): ReactNode | null {
   const badged = items.filter(i => hasBadge(i.badge))
   if (badged.length === 0) return null
-  const numbers = badged.map(i => (typeof i.badge === 'number' ? i.badge : null))
+  const numbers = badged.map(({ badge: b }) => (typeof b === 'number' ? b : typeof b === 'string' && /^\d+$/.test(b) ? Number(b) : null))
   if (numbers.some(n => n === null)) return badged.length
   return (numbers as number[]).reduce((total, n) => total + n, 0)
 }

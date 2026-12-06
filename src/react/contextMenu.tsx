@@ -3,7 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import { createPortal } from 'react-dom'
 import { isApplePlatform } from '../core/shortcuts.js'
 import { useOptionalDesk } from './context.js'
-import { MenuRow, resolveMenuItems, revealMenuItem, runMenuItem, selectable, stepMenu, typeAhead } from './MenuBar.js'
+import { menuMove, MenuRow, resolveMenuItems, revealMenuItem, runMenuItem, selectable, stepMenu } from './MenuBar.js'
 import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
 
 /*
@@ -138,18 +138,13 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
       revealMenuItem(`${menuId}-${active}`)
     }
     switch (event.key) {
-      case 'ArrowDown': move(stepMenu(state.items, state.active, 1)); break
-      case 'ArrowUp': move(stepMenu(state.items, state.active < 0 ? state.items.length : state.active, -1)); break
-      case 'Home': move(stepMenu(state.items, -1, 1)); break
-      case 'End': move(stepMenu(state.items, state.items.length, -1)); break
       case 'Enter':
       case ' ': choose(state.items[state.active]); break
       case 'Escape': close(true); break
       case 'Tab': close(true); break
       default: {
-        if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return
-        const index = typeAhead(state.items, state.active, event.key)
-        if (index < 0) return
+        const index = menuMove(state.items, state.active, event)
+        if (index === undefined) return
         move(index)
       }
     }

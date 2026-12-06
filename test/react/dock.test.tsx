@@ -64,6 +64,18 @@ describe('Dock', () => {
     expect(focusedId(desk.getState())).toBe('routes')
   })
 
+  it('marks an item that opens one window of a kind running and focused while that window is, and not for another of the kind', () => {
+    const desk = mount([dockItem({ id: 'app#rides', label: 'Rides', icon }), dockItem({ id: 'app#notes', label: 'Notes', icon })])
+    const rides = within(dock()).getByRole('button', { name: 'Rides' })
+    const notes = within(dock()).getByRole('button', { name: 'Notes' })
+    fireEvent.click(rides)
+    expect(focusedId(desk.getState())).toBe('app#rides')
+    expect(rides.dataset.running).toBe('true')
+    expect(rides.dataset.focused).toBe('true')
+    expect(notes.dataset.running).toBeUndefined()
+    expect(notes.dataset.focused).toBeUndefined()
+  })
+
   it('calls onSelect instead of opening a window', () => {
     const onSelect = vi.fn()
     const desk = mount([dockItem({ id: 'search', label: 'Search', icon, onSelect })])

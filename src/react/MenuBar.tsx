@@ -220,13 +220,30 @@ export const revealMenuItem = (id: string): void => {
 }
 
 /** The next selectable item whose label starts with `letter`, after `from`; -1 when there is none. */
-export const typeAhead = (items: readonly Resolved[], from: number, letter: string) => {
+const typeAhead = (items: readonly Resolved[], from: number, letter: string) => {
   for (let i = 1; i <= items.length; i++) {
     const index = (from + i) % items.length
     const r = items[index]
     if (r && selectable(r) && 'label' in r.item && r.item.label.toLowerCase().startsWith(letter.toLowerCase())) return index
   }
   return -1
+}
+
+/**
+ * Where a key moves the active row of an open menu, the bar's or a context menu's: arrows, Home and End
+ * step over what cannot be chosen, a letter jumps to the next row it starts. Undefined for any other key,
+ * or a letter no row starts, so it goes on to whatever else listens.
+ */
+export const menuMove = (items: readonly Resolved[], active: number, event: KeyboardEvent | ReactKeyboardEvent): number | undefined => {
+  switch (event.key) {
+    case 'ArrowDown': return stepMenu(items, active, 1)
+    case 'ArrowUp': return stepMenu(items, active < 0 ? items.length : active, -1)
+    case 'Home': return stepMenu(items, -1, 1)
+    case 'End': return stepMenu(items, items.length, -1)
+  }
+  if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return undefined
+  const index = typeAhead(items, active, event.key)
+  return index < 0 ? undefined : index
 }
 
 /**
@@ -417,10 +434,6 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
     const onKey = (event: KeyboardEvent) => {
       const handled = (() => {
         switch (event.key) {
-          case 'ArrowDown': move(step(open.items, open.active, 1)); return true
-          case 'ArrowUp': move(step(open.items, open.active < 0 ? open.items.length : open.active, -1)); return true
-          case 'Home': move(step(open.items, -1, 1)); return true
-          case 'End': move(step(open.items, open.items.length, -1)); return true
           case 'ArrowRight': openMenu(menuIndex + 1, open.via); return true
           case 'ArrowLeft': openMenu(menuIndex - 1, open.via); return true
           case 'Enter':
@@ -428,9 +441,8 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
           case 'Escape': close(open.via === 'keyboard'); return true
           case 'Tab': close(false); return false
           default: {
-            if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return false
-            const index = typeAhead(open.items, open.active, event.key)
-            if (index < 0) return false
+            const index = menuMove(open.items, open.active, event)
+            if (index === undefined) return false
             move(index)
             return true
           }
