@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
+import { WINDOW_ATTRIBUTE } from '../core/commands.js'
 
 /*
  * What every overlay needs: a shared stack so Escape dismisses the topmost one
@@ -21,16 +22,20 @@ const dragging = () => document.querySelector('.desk-drag-preview') !== null
 
 /**
  * Puts an overlay on the shared stack while `open`, so Escape reaches only the topmost one. Its place is kept for
- * as long as it stays open: an overlay that renders again is not brought back above one opened after it.
+ * as long as it stays open: an overlay that renders again is not brought back above one opened after it. Given
+ * `within`, the window it blocks (a window's sheet), Escape pressed in another window is left to that window.
  */
-export function useLayer(id: string, open: boolean, onEscape: () => void) {
+export function useLayer(id: string, open: boolean, onEscape: () => void, within?: Element | null) {
   const escape = useRef(onEscape)
   escape.current = onEscape
+  const own = useRef(within)
+  own.current = within
   useEffect(() => {
     if (!open) return
     layers.push(id)
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !isTopLayer(id) || dragging()) return
+      const at = own.current && (event.target as Element).closest?.(`[${WINDOW_ATTRIBUTE}]`)
+      if (event.key !== 'Escape' || !isTopLayer(id) || dragging() || (at && at !== own.current)) return
       event.preventDefault()
       event.stopPropagation()
       escape.current()

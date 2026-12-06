@@ -245,7 +245,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
     const element = windowId ? windowElement(document, windowId) : null
     setHost(element instanceof HTMLElement ? element : document.body)
   }, [open, windowId])
-  useLayer(id, open, onDismiss)
+  useLayer(id, open, onDismiss, host)
   useFocusTrap(panel, open && host !== null)
   // With no window to hang from, it is the desk's sheet: centred, and modal to the whole desk. (No host yet, as on
   // a server, means no document to ask.)
@@ -515,7 +515,10 @@ function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly Toast[]; 
 }
 
 function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; readonly onDismiss: (id: string) => void }) {
-  const [paused, setPaused] = useState(false)
+  // Held by the pointer and by focus apart: either leaving lets the clock run only if the other has gone too.
+  const [pointer, setPointer] = useState(false)
+  const [focus, setFocus] = useState(false)
+  const paused = pointer || focus
   const duration = toast.duration ?? 6000
   const onDismiss = () => dismissById(toast.id)
 
@@ -532,10 +535,10 @@ function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; r
       data-tone={toast.tone ?? 'neutral'}
       role={toast.tone === 'bad' ? 'alert' : 'status'}
       // Reading it, or reaching for Undo, should not start the clock against you.
-      onPointerEnter={() => setPaused(true)}
-      onPointerLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
-      onBlurCapture={() => setPaused(false)}
+      onPointerEnter={() => setPointer(true)}
+      onPointerLeave={() => setPointer(false)}
+      onFocusCapture={() => setFocus(true)}
+      onBlurCapture={() => setFocus(false)}
     >
       <span className="desk-toast-message">{toast.message}</span>
       {toast.action && (

@@ -418,6 +418,35 @@ describe('Sheet', () => {
     expect(document.activeElement).toBe(second)
   })
 
+  it('leaves Escape in another window to that window: the sheet stays open', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    desk.open('notes')
+    const onDismiss = vi.fn()
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={id => (
+            <>
+              <TextField label={`${id} search`} />
+              {id === 'rides' && <Sheet open onDismiss={onDismiss} title="Export rides" actions={<Button>Export</Button>} />}
+            </>
+          )}
+        />
+      </DeskProvider>,
+    )
+    const field = screen.getByRole('textbox', { name: 'notes search' })
+    act(() => field.focus())
+    const event = createEvent.keyDown(field, { key: 'Escape' })
+    fireEvent(field, event)
+    expect(onDismiss).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+    // From its own window it still closes.
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'rides search' }), { key: 'Escape' })
+    expect(onDismiss).toHaveBeenCalledOnce()
+  })
+
   it('takes Tab and Shift+Tab into the sheet from its own window, which holds focus once brought forward', () => {
     render(<Harness />)
     const frame = document.querySelector<HTMLElement>('[data-desk-window="rides"]') as HTMLElement
@@ -899,6 +928,21 @@ describe('Toast', () => {
       fireEvent.pointerLeave(screen.getByRole('status'))
       act(() => vi.advanceTimersByTime(6000))
       expect(screen.queryByRole('status')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('waits while focus is on it after the pointer has passed over and left', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      act(() => screen.getByRole('button', { name: 'Undo' }).focus())
+      fireEvent.pointerEnter(screen.getByRole('status'))
+      fireEvent.pointerLeave(screen.getByRole('status'))
+      act(() => vi.advanceTimersByTime(20000))
+      expect(screen.getByRole('status')).toBeTruthy()
     } finally {
       vi.useRealTimers()
     }
