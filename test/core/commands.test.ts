@@ -76,6 +76,31 @@ describe('chainStart', () => {
     desk.closeAll()
     expect(chainStart(desk)).toBe(stage)
   })
+
+  it('starts where it is told, a window that is not key or no desk at all, and from focus when told nothing', () => {
+    const inNotes = vi.fn()
+    on(notes, 'copy', inNotes)
+    expect(chainStart(desk, { from: field })).toBe(field)
+    expect(perform(desk, 'copy', undefined, { from: field })).toBe(true)
+    expect(perform(null, 'copy', undefined, { from: notes })).toBe(true)
+    expect(canPerform(desk, 'copy', { from: field })).toBe(true)
+    expect(inNotes).toHaveBeenCalledTimes(2)
+    expect(chainStart(desk, { from: null })).toBe(map)
+  })
+
+  it('reads the page it is given, not this one', () => {
+    const page = document.implementation.createHTMLDocument('')
+    page.body.innerHTML = `<div ${STAGE_ATTRIBUTE}><section ${WINDOW_ATTRIBUTE}="map"><input></section></div>`
+    const there = page.querySelector(`[${WINDOW_ATTRIBUTE}]`) as HTMLElement
+    expect(chainStart(desk, { document: page })).toBe(there)
+    const handler = vi.fn()
+    on(there, 'copy', handler)
+    expect(perform(desk, 'copy', 'text', { document: page })).toBe(true)
+    expect(handler).toHaveBeenCalledWith('text')
+    desk.closeAll()
+    expect(chainStart(desk, { document: page })).toBe(page.querySelector(`[${STAGE_ATTRIBUTE}]`))
+    expect(chainStart(null, { document: page.implementation.createHTMLDocument('') })).toBeInstanceOf(Document)
+  })
 })
 
 describe('perform', () => {
