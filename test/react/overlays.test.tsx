@@ -1020,6 +1020,28 @@ describe('Layers stacked on a popover', () => {
     }
   })
 
+  it('keeps the layer on top taking Tab from nothing focused after the one under it closes first', () => {
+    function Both({ under }: { readonly under: boolean }) {
+      return (
+        <>
+          <Popover open={under} onOpenChange={() => {}} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+            <Button>Tick</Button>
+          </Popover>
+          <Popover open onOpenChange={() => {}} label="Bike" trigger={props => <Button {...props}>Bike</Button>}>
+            <Button>Road</Button>
+          </Popover>
+        </>
+      )
+    }
+    const { rerender } = render(<Both under />)
+    rerender(<Both under={false} />)
+    for (const shiftKey of [false, true]) {
+      act(() => (document.activeElement as HTMLElement).blur())
+      fireEvent.keyDown(document.body, { key: 'Tab', shiftKey })
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Road' }))
+    }
+  })
+
   it('lets the pointer choose in a layer opened above it: that is not outside the popover', () => {
     const onPick = vi.fn()
     render(<Nested onPick={onPick} />)
