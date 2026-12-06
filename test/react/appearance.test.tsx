@@ -59,7 +59,7 @@ describe('Appearance', () => {
     const settings = within(settingsWindow())
     expect(settings.getByRole('heading', { name: 'Appearance' })).toBeTruthy()
     expect((settings.getByRole('radio', { name: 'Follow the system' }) as HTMLInputElement).checked).toBe(true)
-    expect(settings.queryByRole('radiogroup', { name: 'Look' })).toBeNull()
+    expect(settings.queryByRole('group', { name: 'Look' })).toBeNull()
   })
 
   it('puts the chosen scheme on the page and remembers it; the system’s takes the attribute away', () => {

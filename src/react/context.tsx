@@ -31,6 +31,9 @@ const DeskContext = createContext<Desk | null>(null)
 
 const LookContext = createContext<Look | null>(null)
 
+/* Whether the desk wears its host's theme, as `DeskProvider` decides it, for named themes to stand aside. */
+const FromHostContext = createContext(false)
+
 /** Every desk comes with a bus; <BusProvider> only matters when one has to be shared or supplied. */
 export const BusContext = createContext<Bus | null>(null)
 
@@ -193,12 +196,14 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
     <DeskContext.Provider value={value}>
       <BusContext.Provider value={bus}>
         <LookContext.Provider value={resolved}>
-          <AppProvider value={app ?? null}>
-            <HostContext.Provider value={hosting}>
-              {bridge && <HostedApp publishTheme={publishTheme} />}
-              <DragProvider>{children}</DragProvider>
-            </HostContext.Provider>
-          </AppProvider>
+          <FromHostContext.Provider value={fromHost}>
+            <AppProvider value={app ?? null}>
+              <HostContext.Provider value={hosting}>
+                {bridge && <HostedApp publishTheme={publishTheme} />}
+                <DragProvider>{children}</DragProvider>
+              </HostContext.Provider>
+            </AppProvider>
+          </FromHostContext.Provider>
         </LookContext.Provider>
       </BusContext.Provider>
     </DeskContext.Provider>
@@ -214,6 +219,9 @@ function withAppearance(app: DeskApp | undefined, rows: AppearanceRows, look: Lo
 
 /** The look the desk is wearing, for an app that draws chrome of its own. Outside a desk, the device's. */
 export const useLook = (): Look => useContext(LookContext) ?? deviceLook()
+
+/** Whether the desk above wears its host's theme rather than its own; false outside a desk. */
+export const useWearsHostTheme = (): boolean => useContext(FromHostContext)
 
 /** The desk above, or null outside one: for parts that work on a desk and off one, like a context menu. */
 export const useOptionalDesk = (): Desk | null => useContext(DeskContext)

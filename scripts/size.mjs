@@ -26,12 +26,16 @@
  *
  * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
  * (1.8 measured), and no page.
+ *
+ * `themes` is named themes (#86): the picker, rotation and wallpaper rows, applying a theme and its head
+ * script (6.6 measured). Its rows import the controls from `react`, counted there; an app without named
+ * themes loads none of it.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 18.5, react: 74.5, css: 14, fx: 4, host: 7.5, shell: 13, backend: 3 }
+const BUDGETS = { core: 18.5, react: 74.5, css: 14, fx: 4, host: 7.5, shell: 13, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -49,6 +53,7 @@ const measured = {
   fx: sizeOf(js.filter(path => path.includes('/fx/'))),
   host: sizeOf(js.filter(path => path.includes('/host/'))),
   backend: sizeOf(js.filter(path => path.includes('/backend/'))),
+  themes: sizeOf(js.filter(path => path.includes('/themes/'))),
   shell: sizeOf([...js.filter(path => path.includes('/shell/')), 'dist/css/shell.css']),
   css: sizeOf(['dist/desk.css']),
 }
