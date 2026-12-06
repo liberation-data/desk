@@ -143,6 +143,12 @@ describe('Appearance', () => {
     expect(dockNames()).toEqual(['Rides', 'About'])
   })
 
+  it('has no theme row for a picker left out as an empty string, which draws nothing either', () => {
+    const themeName = ''
+    mount({ ...BASE, settings: { appearance: { theme: themeName && <p>Ember theme</p> } } })
+    expect(dockNames()).toEqual(['Rides', 'About'])
+  })
+
   it('comes before the app’s own sections', () => {
     const { desk } = mount({ ...BASE, settings: { appearance: true, sections: [{ id: 'units', title: 'Units', content: <p>km</p> }] } })
     act(() => desk.open('settings'))
