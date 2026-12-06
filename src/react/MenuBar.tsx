@@ -536,8 +536,9 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
           // Opening a menu with the pointer must not move focus out of the window being worked in.
           onMouseDown={event => event.preventDefault()}
           onClick={() => (isOpen ? close(false) : openMenu(index, 'pointer', 'none'))}
-          onPointerEnter={() => {
-            if (open && !isOpen) openMenu(index, open.via, open.via === 'keyboard' ? 'first' : 'none')
+          // A finger enters a title only as it taps it: the tap's click switches, and switching here first would make it close.
+          onPointerEnter={event => {
+            if (open && !isOpen && event.pointerType !== 'touch') openMenu(index, open.via, open.via === 'keyboard' ? 'first' : 'none')
           }}
         >
           {menu.title ?? menu.label}

@@ -183,6 +183,16 @@ describe('MenuBar', () => {
     expect(within(menu()).getByRole('menuitem', { name: 'Arrange' })).toBeTruthy()
   })
 
+  it('opens the title a finger taps while another menu is open, rather than closing both', () => {
+    mount()
+    fireEvent.click(title('Garage'))
+    // A tap enters the title just before it clicks it: the switch is the click's, not the entering's.
+    fireEvent.pointerEnter(title('Window'), { pointerType: 'touch' })
+    fireEvent.click(title('Window'))
+    expect(title('Window').getAttribute('aria-expanded')).toBe('true')
+    expect(within(menu()).getByRole('menuitem', { name: 'Arrange' })).toBeTruthy()
+  })
+
   it('lights the row under the pointer and lets it go as the pointer leaves, but keeps a row the keyboard chose', () => {
     mount()
     fireEvent.click(title('Garage'))
