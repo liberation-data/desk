@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { topicMatches } from '../core/events.js'
-import { DESK_PROTOCOL } from '../core/hosted.js'
+import { DESK_PROTOCOL, MAX_TOPIC } from '../core/hosted.js'
 import type { DeskChrome } from '../core/hosted.js'
 import type { AppTheme } from '../core/theme.js'
 import type { DeskEvent } from '../core/events.js'
@@ -68,7 +68,7 @@ export interface AppFrameProps {
   readonly srcDoc?: string
   /** Topics the app may hear, e.g. `['ride.selected']` or `['ride.*']`. Default: none. */
   readonly listens?: readonly string[]
-  /** Topics the app may say. Anything else it publishes is dropped. Default: none. */
+  /** Topics the app may say. Anything else it publishes is dropped, and so is a topic longer than `MAX_TOPIC`. Default: none. */
   readonly says?: readonly string[]
   /** The desk's own look, offered to the app: it is applied to the app's root and re-sent on change. */
   readonly theme?: AppTheme
@@ -150,7 +150,8 @@ export function AppFrame({
         setMenus(null)
         post({ desk: PROTOCOL, kind: 'hello', window: granted.windowId, listens: granted.listens, says: granted.says, theme: granted.theme ?? null })
       } else if (message.kind === 'publish') {
-        if (typeof message.topic === 'string' && granted.says.some(pattern => topicMatches(pattern, message.topic))) {
+        // As long as a hosted app's topics may be, at most: under a granted branch, one is otherwise any length.
+        if (typeof message.topic === 'string' && message.topic.length <= MAX_TOPIC && granted.says.some(pattern => topicMatches(pattern, message.topic))) {
           bus.publish(message.topic, message.payload, { from: granted.windowId })
         }
       } else if (message.kind === 'chrome') {

@@ -687,7 +687,8 @@ read `desk.theme`, watch `desk.onTheme(…)`, or ignore both.
 Inside the page, the bridge gives it a small `desk` object: `desk.on(topic, …)`, `desk.onDrop(…)`,
 `desk.publish(topic, payload)`, `desk.open(window)`, `desk.theme` and `desk.onTheme(…)`. The page runs sandboxed with no access to the host's
 origin, and talks only through messages. The host grants each app its topics, drop types and windows;
-anything else it sends is dropped, and messages from anywhere but its own frame are ignored.
+anything else it sends is dropped, as is a topic longer than `MAX_TOPIC` (256 characters), and messages
+from anywhere but its own frame are ignored.
 
 An app its window allows to (`menus`) can add menus to the bar while that window is in front: see
 [Menus from the window in front](#menus-from-the-window-in-front).
@@ -1039,7 +1040,9 @@ rules above, so every transport keeps them alike:
   broadcast on another. A publisher may have 64 topics going at once (`maxTopics`), so a flood across
   topics is bounded too: past that, a new topic is refused (`'rate limited'`) unless an idle one makes
   room. An app may hold 256 subscriptions at once; past that, a new subscribe is refused (`'rate limited'`)
-  until it unsubscribes from one. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
+  until it unsubscribes from one. A topic, or a subscription's publisher, of more than `MAX_TOPIC` (256)
+  characters is refused (`'malformed'`), since every broadcast is matched against every subscription;
+  `connectHost` doesn't send one. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
   that floods. `topics` sets other rates by topic (`burst` and `perSecond` alone leave the theme's),
   and `clock` is the time, for tests. Registering an app again drops what it held, since that was
   vetted under its old grants. A rate that cannot refill (`perSecond` 0, a negative or NaN) throws.

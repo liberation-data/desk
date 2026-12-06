@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDesk, focusedId } from '../../src/core/index.js'
+import { createDesk, focusedId, MAX_TOPIC } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 import { AppFrame, Desktop, DeskShell, useBus, useDraggable, withAppBridge } from '../../src/react/index.js'
 import type { Bus } from '../../src/core/index.js'
@@ -98,6 +98,18 @@ describe('AppFrame', () => {
     })
     fromApp(frame, { desk: 1, kind: 'publish', topic: 'account.delete', payload: {} })
     expect(heard).not.toHaveBeenCalled()
+  })
+
+  it('drops a topic longer than MAX_TOPIC, even under a granted branch', () => {
+    const { frame } = mount({ says: ['ride.*'] })
+    const heard = vi.fn()
+    act(() => {
+      bus.subscribe('*', heard)
+    })
+    fromApp(frame, { desk: 1, kind: 'publish', topic: `ride.${'x'.repeat(MAX_TOPIC)}`, payload: {} })
+    expect(heard).not.toHaveBeenCalled()
+    fromApp(frame, { desk: 1, kind: 'publish', topic: 'ride.x', payload: {} })
+    expect(heard).toHaveBeenCalledTimes(1)
   })
 
   it('does not echo the app its own words', () => {

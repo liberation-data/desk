@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { connectHost, DESK_PROTOCOL, findDeskHost } from '../../src/core/index.js'
+import { connectHost, DESK_PROTOCOL, findDeskHost, isAppToHost, isHostToApp, MAX_TOPIC } from '../../src/core/index.js'
 import { createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
 import type { Broadcast } from '../../src/core/index.js'
 
@@ -401,6 +401,48 @@ describe('broadcasts through a host', () => {
       expect(router.receive('one', message)).toBe('malformed')
     }
     expect(chrome).not.toHaveBeenCalled()
+  })
+
+  it('refuses a topic or publisher longer than MAX_TOPIC as malformed, so no app holds subscriptions of any length', () => {
+    const deliver = vi.fn()
+    const router = createBroadcastRouter({ deliver })
+    router.register({ id: 'one', origin: 'http://127.0.0.1:1', publishes: ['*'] })
+    const long = `own.${'x'.repeat(MAX_TOPIC)}`
+    const fits = 'x'.repeat(MAX_TOPIC)
+    for (const message of [
+      { desk: DESK_PROTOCOL, kind: 'publish', topic: long, payload: 1 },
+      { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'one', topic: long },
+      { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'p'.repeat(MAX_TOPIC + 1), topic: 'theme' },
+      { desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher: 'one', topic: long },
+      { desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher: 'p'.repeat(MAX_TOPIC + 1), topic: 'theme' },
+    ]) {
+      expect(isAppToHost(message)).toBe(false)
+      expect(router.receive('one', message)).toBe('malformed')
+    }
+    expect(deliver).not.toHaveBeenCalled()
+    // At the limit, both still go.
+    expect(router.receive('one', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'one', topic: fits })).toBeNull()
+    expect(router.receive('one', { desk: DESK_PROTOCOL, kind: 'publish', topic: fits, payload: 1 })).toBeNull()
+    expect(deliver).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends no topic over MAX_TOPIC from the app, and hears none from the host', () => {
+    const host = createMemoryHost()
+    const pub = connectHost(host.connect({ id: 'pub', origin: 'http://127.0.0.1:1', publishes: ['*'] }))
+    const ear = connectHost(host.connect({ id: 'ear', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'pub', topic: '*' }] }))
+    const before = host.log.length
+    const ears = heard()
+    const long = 'x'.repeat(MAX_TOPIC + 1)
+    const stop = ear.subscribe('pub', long, ears.handler)
+    ear.subscribe('p'.repeat(MAX_TOPIC + 1), 'note.added', ears.handler)
+    pub.publish(long, 1)
+    // Neither goes: the host would refuse them, and the app keeps no subscription that can never be heard.
+    expect(host.log.length).toBe(before)
+    stop()
+    expect(host.log.length).toBe(before)
+    expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'broadcast', from: { id: 'pub' }, topic: long, payload: 1 })).toBe(false)
+    expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'broadcast', from: { id: 'pub' }, topic: long.slice(1), payload: 1 })).toBe(true)
+    expect(ears.list).toEqual([])
   })
 })
 
