@@ -142,7 +142,8 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     }
     const wait = untilNextRotation(rotation)
     if (wait === null) return
-    const timer = setTimeout(() => setTick(n => n + 1), wait)
+    // A minute at most: a timer counts only time awake, so one set before a computer sleeps fires late.
+    const timer = setTimeout(() => setTick(n => n + 1), Math.min(wait, 60_000))
     return () => clearTimeout(timer)
     // Not on `put`: it changes with `own`, which is no reason to put a theme on again.
   }, [themes, rotation, tick, source, hosted])

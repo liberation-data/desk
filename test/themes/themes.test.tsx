@@ -162,6 +162,21 @@ describe('the named theme rows', () => {
     expect(radio(other.name).checked).toBe(true)
   })
 
+  it('catch up with the clock soon after the computer sleeps through a boundary', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date(2026, 11, 7, 21, 0) })
+    localStorage.setItem(THEME_ROTATION_KEY, 'daily')
+    await mount(source())
+    const today = THEMES[rotationIndex('daily', 3)!]!
+    expect(radio(today.name).checked).toBe(true)
+    // Asleep overnight: the clock moves on, but a timer counts only time awake.
+    vi.setSystemTime(new Date(2026, 11, 8, 8, 0))
+    await act(async () => void vi.advanceTimersByTime(60_000))
+    await settle()
+    const tomorrow = THEMES[rotationIndex('daily', 3)!]!
+    expect(tomorrow).not.toBe(today)
+    expect(radio(tomorrow.name).checked).toBe(true)
+  })
+
   it('follow a theme put on in another tab', async () => {
     await mount(source())
     const ember = JSON.stringify({ id: 'ember', scheme: 'dark', tokens: TOKENS.ember })
