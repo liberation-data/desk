@@ -392,9 +392,15 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
       if (app.primary) lastPrimary = app.id
       else if (lastPrimary === app.id) lastPrimary = null
-      // A primary registered again after it went: what it kept still carries its role.
+      // What it kept on topics it may no longer publish goes: it was said under a grant the host took away, and
+      // would otherwise be replayed as its latest for ever. A primary registered again after it went: what it
+      // kept still carries its role.
       const own = kept.get(app.id)
-      if (own) for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
+      if (own) {
+        for (const topic of [...own.keys()]) if (!(app.publishes ?? []).some(pattern => topicMatches(pattern, topic))) own.delete(topic)
+        for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
+        if (own.size === 0) kept.delete(app.id)
+      }
     },
 
     unregister(appId) {

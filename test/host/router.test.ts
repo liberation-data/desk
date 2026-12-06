@@ -97,6 +97,32 @@ describe('broadcasts through a host', () => {
     expect(ears.list.map(b => b.topic)).toEqual(['theme'])
   })
 
+  it('forgets what a publisher kept on topics it may no longer publish when it is registered again', () => {
+    const { host, main, quiet } = setUp()
+    main.publish('theme', theme)
+    main.publish('note.added', 'said while granted')
+    // Registered again with the theme but not notes: the note goes, the theme stays.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'note.added')).toBeUndefined()
+    expect(host.router.kept('main', 'theme')).toEqual(theme)
+    const ears = heard()
+    quiet.subscribe('main', '*', ears.handler)
+    expect(ears.list.map(b => b.topic)).toEqual(['theme'])
+  })
+
+  it('keeps what a publisher kept on topics it still may publish when it is registered again', () => {
+    const { host, other, quiet } = setUp()
+    other.publish('note.added', 'still granted')
+    host.router.register({ id: 'other', origin: 'http://127.0.0.1:4001', publishes: ['note.added'] })
+    expect(host.router.kept('other', 'note.added')).toBe('still granted')
+    const ears = heard()
+    quiet.subscribe('other', 'note.*', ears.handler)
+    expect(ears.list.map(b => b.payload)).toEqual(['still granted'])
+    // And with no grants at all, nothing it kept is left.
+    host.router.register({ id: 'other', origin: 'http://127.0.0.1:4001' })
+    expect(host.router.kept('other', 'note.added')).toBeUndefined()
+  })
+
   it("gives an app that starts while the primary is down the primary's last theme, then the theme it sends on coming back", () => {
     const { host, main } = setUp()
     main.publish('theme', theme)
