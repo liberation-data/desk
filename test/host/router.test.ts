@@ -165,6 +165,22 @@ describe('broadcasts through a host', () => {
     expect(ears.list).toEqual([{ from: { id: 'main', role: 'primary' }, topic: 'theme', payload: theme }])
   })
 
+  it('forgets the theme a primary kept when it is registered again on an origin its fonts are not from, up or after it went', () => {
+    const { host, main, quiet } = setUp()
+    const fonted = { ...theme, fonts: [{ family: 'Brand', src: '/brand.woff2' }] }
+    main.publish('theme', fonted)
+    // The same origin: the theme still passes the check, so it stays.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4000', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toBeDefined()
+    host.router.unregister('main')
+    // Another origin: its font was checked against the one replaced, so the theme goes.
+    host.router.register({ id: 'main', origin: 'http://127.0.0.1:4009', primary: true, publishes: ['theme'] })
+    expect(host.router.kept('main', 'theme')).toBeUndefined()
+    const ears = heard()
+    quiet.subscribe('primary', 'theme', ears.handler)
+    expect(ears.list).toEqual([])
+  })
+
   it("gives an app that starts while the primary is down the primary's last theme, then the theme it sends on coming back", () => {
     const { host, main } = setUp()
     main.publish('theme', theme)

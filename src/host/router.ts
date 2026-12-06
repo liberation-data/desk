@@ -119,8 +119,10 @@ export interface BroadcastRouter {
   /**
    * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn. An update
    * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
-   * It also drops the app's subscriptions its new `subscribes` no longer cover. One that changes `primary`
-   * tells the app its new `role`, if it has said `hello`.
+   * It also drops the app's subscriptions its new `subscribes` no longer cover, and what it kept on topics
+   * its new `publishes` no longer cover; its kept theme too, once it is not the primary or the theme fails
+   * the check on its new `origin`, and a down primary's once another app is the primary. One that changes
+   * `primary` tells the app its new `role`, if it has said `hello`.
    */
   register(app: HostedApp): void
   /** Forgets an app: its chrome (`chrome` is called with null), its subscriptions, and what it published, except its last theme. */
@@ -403,10 +405,13 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       if (app.primary && lastPrimary !== null && lastPrimary !== app.id) dropKept(lastPrimary, topic => topic === THEME_TOPIC)
       if (app.primary) lastPrimary = app.id
       else if (lastPrimary === app.id) lastPrimary = null
-      // What it kept on topics it may no longer publish goes, the theme too once it is not the primary: it was
-      // said under a grant the host took away, and would otherwise be replayed as its latest for ever. A
-      // primary registered again after it went: what it kept still carries its role.
-      dropKept(app.id, topic => !mayPublish(app, topic) || (topic === THEME_TOPIC && !app.primary))
+      // What it kept on topics it may no longer publish goes, the theme too once it is not the primary or no
+      // longer passes the check on its new origin: it was said under a grant the host took away, and would
+      // otherwise be replayed as its latest for ever. A primary registered again after it went: what it kept
+      // still carries its role.
+      const keptTheme = kept.get(app.id)?.get(THEME_TOPIC)
+      const themeGoes = !app.primary || (keptTheme !== undefined && !checkTheme(keptTheme.payload, app.origin).ok)
+      dropKept(app.id, topic => !mayPublish(app, topic) || (topic === THEME_TOPIC && themeGoes))
       const own = kept.get(app.id)
       if (own) for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
     },
