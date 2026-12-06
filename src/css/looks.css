@@ -340,3 +340,30 @@
   height: 16px;
   margin-top: -8px;
 }
+
+/* An action sheet: on the Mac its choices are centred in the accent; GNOME and Windows list them as a menu does, in ink, leading. */
+[data-look="gnome"] .desk-action-sheet-head,
+[data-look="windows"] .desk-action-sheet-head,
+[data-look="gnome"] .desk-action-sheet-item,
+[data-look="windows"] .desk-action-sheet-item {
+  color: var(--desk-ink);
+  text-align: start;
+}
+
+[data-look="gnome"] .desk-action-sheet-cancel .desk-action-sheet-item,
+[data-look="windows"] .desk-action-sheet-cancel .desk-action-sheet-item {
+  font-weight: 400;
+}
+
+[data-look="windows"] .desk-action-sheet {
+  border-radius: 8px;
+}
+
+[data-look="windows"] .desk-action-sheet-item {
+  border-radius: 4px;
+}
+
+[data-look="gnome"] .desk-action-sheet-item[data-destructive],
+[data-look="windows"] .desk-action-sheet-item[data-destructive] {
+  color: var(--desk-bad);
+}

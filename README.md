@@ -794,12 +794,18 @@ and can stand for a mixed set. A **slider** reads its value in words for people 
 Least interrupting to most (see [HIG.md](HIG.md) §7):
 
 ```tsx
-import { Alert, Popover, Sheet, ToastProvider, useToast } from '@liberation-data/desk/react'
+import { ActionSheet, Alert, Popover, Sheet, ToastProvider, useToast } from '@liberation-data/desk/react'
 
 <Popover open={open} onOpenChange={setOpen} label="More filters"
          trigger={props => <Button {...props}>Filters</Button>}>…</Popover>
 
 <Sheet open={exporting} onDismiss={cancel} title="Export rides" actions={…}>…</Sheet>
+
+<ActionSheet open={asking} onDismiss={() => setAsking(false)} anchor={unloadButton}
+             title="Qwen3 4B is pinned" actions={[
+               { label: 'Unload', destructive: true, onSelect: unload },
+               { label: 'Unpin only', onSelect: unpin },
+             ]} />
 
 <Alert open={confirming} title="Clear these notes?" confirmLabel="Clear notes" destructive
        onConfirm={clear} onCancel={stop} />
@@ -812,7 +818,11 @@ A **popover** belongs to one control and closes when you press outside. It float
 and blocks only that window — it renders inside it, so the rest of the desk stays usable. An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
-it. All three overlays trap focus, give it back on close, and answer Escape topmost-first.
+it. An **action sheet** is for one thing that can be done several ways, or a destructive choice that
+deserves a moment: a short list beside the control that asked (its `anchor`), or across the window's foot
+when there is no room beside it, in a narrow window, or with no anchor. Cancel is always added, last;
+focus starts on the first action that isn't destructive, and the arrow keys move between them. All of
+these overlays trap focus, give it back on close, and answer Escape topmost-first.
 
 ## Menu bar
 

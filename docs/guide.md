@@ -200,6 +200,7 @@ value without being the thing that keeps the service running.
 | Code people copy: a snippet, a command to run | `<CodeBlock>` |
 | The same code in several forms: pip or uv, Python or TypeScript | `<CodeBlock variants>` |
 | A small task tied to one control | `<Popover>` |
+| One thing that can be done several ways, asked beside its control | `<ActionSheet>` |
 | A task belonging to one window | `<Sheet>` |
 | The app cannot continue until this is decided | `<Alert>` |
 | It is done, and nobody needs stopping | `toast.show(…)` |
