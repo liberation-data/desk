@@ -64,6 +64,14 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('radiogroup').getAttribute('data-width')).toBe('fill')
   })
 
+  it('disables every option when the whole control is disabled, so a click chooses nothing', () => {
+    const onChange = vi.fn()
+    render(<SegmentedControl label="Filter by bike" options={OPTIONS} value="all" onChange={onChange} disabled />)
+    expect(screen.getAllByRole('radio').every(radio => (radio as HTMLButtonElement).disabled)).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: 'Road' }))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('selects on click', () => {
     render(<Harness />)
     fireEvent.click(screen.getByRole('radio', { name: 'Road' }))

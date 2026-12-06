@@ -871,7 +871,7 @@ it. An **action sheet** is for one thing that can be done several ways, or a des
 deserves a moment: a short list beside the control that asked (its `anchor`), or across the window's foot
 when there is no room beside it, in a narrow window, or with no anchor. Cancel is always added, last;
 focus starts on the first action that isn't destructive, and the arrow keys move between them. All of
-these overlays trap focus, give it back on close, and answer Escape topmost-first.
+these but the toast trap focus, give it back on close, and answer Escape topmost-first.
 
 ## Menu bar
 

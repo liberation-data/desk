@@ -90,7 +90,8 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
       const [first, last] = [stops[0] as HTMLElement, stops.at(-1) as HTMLElement]
       const active = document.activeElement
       // The panel itself can hold focus (a popover is focusable so its keys scroll it): back from it is out of it.
-      if (event.shiftKey && (active === first || active === panel.current || !panel.current.contains(active))) {
+      // Focus elsewhere is left alone (another window, beside a window's sheet; a layer above this one), unless nothing has it.
+      if (event.shiftKey && (active === first || active === panel.current || !focused())) {
         event.preventDefault()
         last.focus()
       } else if (!event.shiftKey && active === last) {

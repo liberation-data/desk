@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -70,6 +70,14 @@ describe('Popover', () => {
     const dialog = screen.getByRole('dialog')
     act(() => dialog.focus())
     await user.tab({ shift: true })
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Longer than' }))
+  })
+
+  it('brings Shift+Tab back in when nothing has focus, as after a press on nothing in particular', () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    act(() => (document.activeElement as HTMLElement).blur())
+    fireEvent.keyDown(document.body, { key: 'Tab', shiftKey: true })
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Longer than' }))
   })
 })
@@ -382,6 +390,32 @@ describe('Sheet', () => {
     render(<Harness />)
     expect(screen.getByRole('dialog').parentElement?.dataset.level).toBe('window')
     expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  it('leaves Shift+Tab in another window to that window: focus is not pulled back into the sheet', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    desk.open('notes')
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={id => (
+            <>
+              <button type="button">{`${id} first`}</button>
+              <button type="button">{`${id} second`}</button>
+              {id === 'rides' && <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button>Export</Button>} />}
+            </>
+          )}
+        />
+      </DeskProvider>,
+    )
+    const second = screen.getByRole('button', { name: 'notes second' })
+    act(() => second.focus())
+    const event = createEvent.keyDown(second, { key: 'Tab', shiftKey: true })
+    fireEvent(second, event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(second)
   })
 
   it('shows its actions', () => {
@@ -989,6 +1023,31 @@ describe('Layers stacked on a popover', () => {
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Bike' })).toBeNull()
     expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+  })
+
+  it('leaves Shift+Tab inside the layer on top to the layer on top: the one under it does not pull focus out', () => {
+    function Stacked() {
+      const [outer, setOuter] = useState(false)
+      const [inner, setInner] = useState(false)
+      return (
+        <Popover open={outer} onOpenChange={setOuter} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+          <Popover open={inner} onOpenChange={setInner} label="Bike" trigger={props => <Button {...props}>Bike</Button>}>
+            <Button>Road</Button>
+            <Button>Gravel</Button>
+            <Button>MTB</Button>
+          </Popover>
+        </Popover>
+      )
+    }
+    render(<Stacked />)
+    openBoth()
+    const gravel = screen.getByRole('button', { name: 'Gravel' })
+    act(() => gravel.focus())
+    // From the middle of the top layer, the browser's own move to Road is left alone.
+    const event = createEvent.keyDown(gravel, { key: 'Tab', shiftKey: true })
+    fireEvent(gravel, event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(gravel)
   })
 })
 
