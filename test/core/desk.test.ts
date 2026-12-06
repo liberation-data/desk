@@ -159,6 +159,13 @@ describe('float and fill', () => {
     toggleMode('a')
     expect(modes(getState())).toEqual(['a:floating'])
   })
+
+  it('opens an instance through a destructured openInstance', () => {
+    const { openInstance, getState } = createDesk()
+    expect(openInstance('query')).toBe('query')
+    expect(openInstance('query')).toBe('query#2')
+    expect(modes(getState())).toEqual(['query:filled', 'query#2:filled'])
+  })
 })
 
 describe('cascadeFrame', () => {

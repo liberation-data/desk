@@ -1671,7 +1671,8 @@ it is named in `state.minimized`, which is absent while nothing is. Minimizing i
 
 There is no un-minimize. `focus`, `open`, `fill` and `float` all bring a window back, because every way of
 choosing one means the same thing. `focusedId` skips minimized windows — a desk whose windows are all
-minimized has no key window, and shows `<Desktop empty>` — and so do Arrange, ⌘\` cycling and `fitToStage`.
+minimized has no key window, and shows `<Desktop empty>` — and so do Arrange and ⌘\` cycling. `fitToStage` still
+brings a minimized window onto a smaller desk, so it comes back where it can be reached.
 
 The hash carries it: `#w=rides,map~_` is Rides filling the desk and Map minimized, free. Which windows are
 open and how is not someone else's screen geometry, so unlike frames it travels.

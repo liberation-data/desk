@@ -34,6 +34,7 @@ export interface Bus {
   last<T>(topic: string): DeskEvent<T> | undefined
 }
 
+/** Whether a subscription takes a topic: the topic itself, `*` for all, or `a.*` for `a` and everything under it. */
 export function topicMatches(pattern: string, topic: string): boolean {
   if (pattern === '*' || pattern === topic) return true
   if (!pattern.endsWith('.*')) return false
@@ -41,6 +42,7 @@ export function topicMatches(pattern: string, topic: string): boolean {
   return topic === branch || topic.startsWith(`${branch}.`)
 }
 
+/** A bus for windows to publish what happened on, keeping the last event on each topic for a late subscriber's replay. */
 export function createBus(): Bus {
   const subscribers = new Set<{ pattern: string; handler: EventHandler<never> }>()
   const latest = new Map<string, DeskEvent<unknown>>()
@@ -48,6 +50,8 @@ export function createBus(): Bus {
   return {
     publish(topic, payload, options = {}) {
       const event: DeskEvent<typeof payload> = { topic, payload, from: options.from ?? null, at: Date.now() }
+      // Moved to the end, so the map runs oldest to newest: events in the same millisecond still have an order.
+      latest.delete(topic)
       latest.set(topic, event as DeskEvent<unknown>)
       // Copy first: a handler may subscribe or unsubscribe while this one is being delivered.
       for (const subscriber of [...subscribers]) {
@@ -62,10 +66,7 @@ export function createBus(): Bus {
       const subscriber = { pattern: topic, handler: handler as EventHandler<never> }
       subscribers.add(subscriber)
       if (options.replay) {
-        const previous = [...latest.values()]
-          .filter(event => topicMatches(topic, event.topic))
-          .sort((a, b) => a.at - b.at)
-          .at(-1)
+        const previous = [...latest.values()].filter(event => topicMatches(topic, event.topic)).at(-1)
         if (previous) (handler as EventHandler<unknown>)(previous)
       }
       return () => {

@@ -21,6 +21,7 @@ export interface Shortcut {
 
 const NAMES: Readonly<Record<string, string>> = { esc: 'escape', return: 'enter', comma: ',', space: ' ', backquote: '`' }
 
+/** A shortcut as written, `mod+shift+z`, read into its key and modifiers. Names such as `esc` and `comma` become the key they name. */
 export function parseShortcut(text: string): Shortcut {
   const parts = text.toLowerCase().split('+')
   const key = parts.pop() ?? ''
@@ -40,6 +41,7 @@ export function parseShortcut(text: string): Shortcut {
 export const isInstalledApp = (): boolean =>
   typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)
 
+/** Whether `mod` means ⌘: the keyboard, read from the device, never from the look (a Mac in the GNOME look still presses ⌘). */
 export const isApplePlatform = (): boolean =>
   typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent)
 
@@ -66,6 +68,10 @@ const keyFromCode = (code: string | undefined) =>
   : code.startsWith('Digit') ? code.slice(5)
   : CODES[code]
 
+/**
+ * Whether a key press is the shortcut, with exactly its modifiers. The physical key counts too, so ⌥] matches
+ * on a Mac, where ⌥ changes the character typed.
+ */
 export function matchesShortcut(event: KeyLike, shortcut: Shortcut, apple = isApplePlatform()): boolean {
   const wantMeta = apple && shortcut.mod
   const wantCtrl = shortcut.ctrl || (!apple && shortcut.mod)
@@ -90,8 +96,9 @@ export function formatShortcut(text: string, apple = isApplePlatform()): string 
   return [s.ctrl || s.mod ? 'Ctrl' : '', s.alt ? 'Alt' : '', s.shift ? 'Shift' : '', key].filter(Boolean).join('+')
 }
 
+/* Any editable text: `contenteditable` is `true`, empty, `plaintext-only`, in any case; only `false` is not. */
 const isEditable = (target: EventTarget | null) =>
-  target instanceof Element && (target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null)
+  target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false" i])') !== null
 
 export interface ShortcutOptions {
   readonly target?: EventTarget

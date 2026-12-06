@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { deskDrawsWindows } from '../../src/core/location.js'
 import { createDesk, focusedId, parse, serialize, syncWithLocation } from '../../src/core/index.js'
 import type { LocationEnv } from '../../src/core/index.js'
 
@@ -25,6 +26,21 @@ describe('serialize and parse', () => {
     const desk = createDesk()
     desk.open('a,b~c')
     expect(parse(serialize(desk.getState()), stage).windows[0]?.id).toBe('a,b~c')
+  })
+
+  it('keeps an id ending in a mark apart from the mark', () => {
+    const desk = createDesk()
+    desk.open('draft_')
+    desk.open('wave~')
+    desk.open('both~_', { mode: 'floating' })
+    const restored = parse(serialize(desk.getState()), stage)
+    expect(restored.windows.map(w => `${w.id}:${w.mode}`)).toEqual(['draft_:filled', 'wave~:filled', 'both~_:floating'])
+    expect(restored.minimized).toBeUndefined()
+  })
+
+  it('drops a window whose id does not decode, and keeps the rest', () => {
+    const restored = parse(new URLSearchParams('w=notes,50%25,clock'), stage)
+    expect(restored.windows.map(w => w.id)).toEqual(['notes', 'clock'])
   })
 
   it('drops ids the app does not know', () => {
@@ -79,6 +95,29 @@ function fakeEnv(hash = '') {
 }
 
 describe('syncWithLocation', () => {
+  it("keeps a link to the desk's own windows beside the app's, until the desk forgets them", () => {
+    const desk = createDesk()
+    const forget = deskDrawsWindows(desk, id => id === 'settings')
+    syncWithLocation(desk, () => stage, { isKnown: id => id === 'notes' }, fakeEnv('#w=notes,settings,evil').env)
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['notes', 'settings'])
+    forget()
+    const later = createDesk()
+    syncWithLocation(later, () => stage, { isKnown: id => id === 'notes' }, fakeEnv('#w=notes,settings').env)
+    expect(later.getState().windows.map(w => w.id)).toEqual(['notes'])
+  })
+
+  it('warns once for each id taken on trust when no isKnown is given', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      parse(new URLSearchParams('w=trusted-once'), stage)
+      parse(new URLSearchParams('w=trusted-once'), stage)
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0]?.[0]).toContain('"trusted-once"')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('opens what the URL names when it starts', () => {
     const { env } = fakeEnv('#w=notes,clock~&f=notes')
     const desk = createDesk()

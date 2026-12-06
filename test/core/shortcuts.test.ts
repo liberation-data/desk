@@ -93,6 +93,18 @@ describe('bindShortcuts', () => {
     press(document.body, { key: 'j' })
     expect(next).toHaveBeenCalledOnce()
   })
+
+  it('does not steal a bare key from any editable text, plain-text-only or written in capitals', () => {
+    const next = vi.fn()
+    removers.push(addCommandHandler(document, 'next', next))
+    removers.push(bindShortcuts(createDesk(), { j: 'next' }, { target: document, apple: true }))
+    document.body.innerHTML = '<div contenteditable="plaintext-only"><b id="plain">x</b></div><div contenteditable="TRUE" id="caps"></div><div contenteditable="false" id="off"></div>'
+    press(document.getElementById('plain') as HTMLElement, { key: 'j' })
+    press(document.getElementById('caps') as HTMLElement, { key: 'j' })
+    expect(next).not.toHaveBeenCalled()
+    press(document.getElementById('off') as HTMLElement, { key: 'j' })
+    expect(next).toHaveBeenCalledOnce()
+  })
 })
 
 describe('the platform', () => {

@@ -103,11 +103,13 @@ export const focusedId = (state: DeskState): WindowId | null => {
  */
 export const windowType = (id: WindowId): string => id.split('#')[0] ?? id
 
+/** Every open window of a kind, in the order they were opened: `query`, `query#2`… */
 export const instancesOf = (state: DeskState, type: string): readonly DeskWindow[] =>
   state.windows.filter(w => windowType(w.id) === type)
 
 export const isOpen = (state: DeskState, id: WindowId): boolean => state.windows.some(w => w.id === id)
 
+/** The frame of a cascade step: down and right of the last by `step`, wrapping after `wrap`, fitted to the stage. */
 export function cascadeFrame(floatingCount: number, stage: Size, options: CascadeOptions = DEFAULT_CASCADE): Frame {
   const width = Math.max(0, Math.min(options.maxWidth, stage.width - options.margin * 2))
   const height = Math.max(0, Math.min(options.maxHeight, stage.height - options.margin * 2))
@@ -214,6 +216,10 @@ function saveLayout(store: LayoutStore | undefined, type: string, layout: SavedL
   }
 }
 
+/**
+ * A desk with no DOM and no React: which windows are open, how, in what order, and where each is inside itself.
+ * Every change is a new immutable state, told to subscribers only when something actually changed.
+ */
 export function createDesk(options: DeskOptions = {}): Desk {
   const cascade: CascadeOptions = { ...DEFAULT_CASCADE, ...options.cascade }
   let stage = options.stage ?? (() => DEFAULT_STAGE)
@@ -290,11 +296,13 @@ export function createDesk(options: DeskOptions = {}): Desk {
     if (!window) return
     if (window.mode === 'filled') return restoreIfMinimized(id)
     remembered.set(id, window.frame)
+    // Filled on purpose: a frame from before the desk shrank no longer belongs to it.
+    beforeShrink.delete(id)
     saveLayout(layouts, windowType(id), { mode: 'filled' })
     commit(toFront(replace(state, { id, mode: 'filled' }), id))
   }
 
-  return {
+  const desk: Desk = {
     storageScope: options.storageScope ?? '',
     getState: () => state,
 
@@ -333,12 +341,14 @@ export function createDesk(options: DeskOptions = {}): Desk {
       const taken = new Set(state.windows.map(w => w.id))
       let id = type
       for (let n = 2; taken.has(id); n++) id = `${type}#${n}`
-      this.open(id, opts)
+      desk.open(id, opts)
       return id
     },
 
     close(id) {
       if (!find(id)) return
+      // A window opened again under this id is a new one, with no older frame to go back to.
+      beforeShrink.delete(id)
       const closed: DeskState = { ...state, windows: state.windows.filter(w => w.id !== id), stack: state.stack.filter(x => x !== id) }
       // A window opened again starts where it is opened, not where it was left.
       commit(withRoute(withMinimized(closed, state.minimized?.filter(x => x !== id) ?? []), id, ''))
@@ -351,6 +361,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
     },
 
     closeAll() {
+      beforeShrink.clear()
       if (state.windows.length) commit(EMPTY)
     },
 
@@ -378,6 +389,8 @@ export function createDesk(options: DeskOptions = {}): Desk {
       ids.forEach(id => {
         const frame = frames[id]
         if (frame) remembered.set(id, frame)
+        // Arranged on purpose, as a window put somewhere by hand is.
+        beforeShrink.delete(id)
       })
       commit({
         ...state,
@@ -389,6 +402,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
     },
 
     restore(next) {
+      beforeShrink.clear()
       commit(normalise(next))
     },
 
@@ -403,15 +417,15 @@ export function createDesk(options: DeskOptions = {}): Desk {
       const moved: WindowId[] = []
       const squeezed: WindowId[] = []
       const restored: WindowId[] = []
-      const windows = state.windows.map(window => {
-        if (window.mode !== 'floating') return window
-        // The desk is big enough again for where this window used to be: put it back.
+      const windows = state.windows.map((window): DeskWindow => {
+        // The desk is big enough again for where this window used to be: put it back, free again if it had to fill.
         const before = beforeShrink.get(window.id)
         if (before && withinStage(before, size)) {
           beforeShrink.delete(window.id)
           restored.push(window.id)
-          return { ...window, frame: before }
+          return { id: window.id, mode: 'floating', frame: before }
         }
+        if (window.mode !== 'floating') return window
         if (withinStage(window.frame, size)) return window
         const fitted = fitFrame(window.frame, size)
         if (!beforeShrink.has(window.id)) beforeShrink.set(window.id, before ?? window.frame)
@@ -430,4 +444,5 @@ export function createDesk(options: DeskOptions = {}): Desk {
       return { moved, squeezed, restored }
     },
   }
+  return desk
 }

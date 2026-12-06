@@ -48,6 +48,7 @@ export interface Service<T> {
 /** Anything that can be held: a service of any value. */
 export type Holdable = Pick<Service<unknown>, 'hold'>
 
+/** A service: its value, and a process that runs while anything holds it (see the head of this file). */
 export function createService<T>({ id, initial, run }: ServiceOptions<T>): Service<T> {
   let value = initial
   let holds = 0

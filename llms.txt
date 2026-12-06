@@ -125,7 +125,7 @@ state.minimized?: readonly WindowId[] // absent while nothing is minimized
 
 Deliberately NOT a `WindowMode`: the window keeps its mode and frame, which is how it comes back to them.
 `focusedId` skips minimized windows, so a desk with everything minimized has no key window and shows
-`<Desktop empty>`; Arrange, window cycling and `fitToStage` skip them too. The title bar's amber control and
+`<Desktop empty>`; Arrange and window cycling skip them too, while `fitToStage` still brings them onto a smaller desk. The title bar's amber control and
 `DeskCommands.minimizeWindow` (⌘M) do it. The dock keeps `data-running` and adds `data-minimized`;
 `windowMenuItems` gives the item `detail: 'Minimized'`.
 
@@ -217,7 +217,7 @@ interface Bus {
 }
 interface DeskEvent<T> { topic: string; payload: T; from: string | null; at: number }
 topicMatches(pattern, topic): boolean              // 'ride.*' and '*' are the only wildcards
-InputCommands = { submit: 'desk.input.submit', describe: 'desk.input.describe' }
+InputCommands = { open: 'desk.input.open', submit: 'desk.input.submit', describe: 'desk.input.describe' }
 ```
 
 ### Services

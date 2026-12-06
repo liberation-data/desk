@@ -40,4 +40,5 @@ export function deviceLook(): Look {
   return lookFor(hints.userAgentData?.platform || hints.platform || '', hints.userAgent ?? '')
 }
 
+/** The look to wear for a choice: `auto` asks the device. */
 export const resolveLook = (choice: LookChoice): Look => (choice === 'auto' ? deviceLook() : choice)
