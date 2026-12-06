@@ -48,7 +48,8 @@ function covers(granted: string, wanted: string): boolean {
 
 /** True when an app may subscribe to `topic` from `publisher`: the theme and its own broadcasts always, anything else as granted. */
 function mayHear(app: HostedApp, publisher: Publisher, topic: string): boolean {
-  if (topic === THEME_TOPIC || publisher === app.id) return true
+  // 'primary' always means the primary's broadcasts, even to an app given that id.
+  if (topic === THEME_TOPIC || (publisher === app.id && publisher !== 'primary')) return true
   return (app.subscribes ?? []).some(grant => grant.from === publisher && covers(grant.topic, topic))
 }
 

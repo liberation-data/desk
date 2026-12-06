@@ -311,7 +311,7 @@ export interface HostClient {
   /** Says something on a topic. The host passes it on only if this app may publish it. */
   publish(topic: string, payload: unknown): void
   /**
-   * Hears `publisher`'s broadcasts on `topic` (`ride.*` takes a branch). The host replays the last
+   * Hears `publisher`'s broadcasts on `topic` (`ride.*` takes a branch), if the host granted it. The host replays the last
    * one straight away, so an app that starts late still hears the current theme.
    */
   subscribe<T = unknown>(publisher: Publisher, topic: string, handler: (broadcast: Broadcast<T>) => void): () => void

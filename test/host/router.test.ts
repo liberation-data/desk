@@ -272,6 +272,16 @@ describe('subscribe grants', () => {
     expect(listen('own.*', 'ear')).toBeNull()
   })
 
+  it('gives an app with the id primary no way round its grants', () => {
+    const { router, heard, say } = grants()
+    // Its own broadcasts need no grant, but 'primary' names the primary's, not an app called that.
+    router.register({ id: 'primary', origin: 'http://127.0.0.1:3' })
+    say('note.added', 'kept')
+    expect(router.receive('primary', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'primary', topic: '*' })).toBe('not granted')
+    say('note.added', 'later')
+    expect(heard).toEqual([])
+  })
+
   it('covers a branch with a branch or *, and a topic with its branch, never more than granted', () => {
     const { ear, listen } = grants()
     ear([{ from: 'pub', topic: 'ride.*' }, { from: 'pub', topic: 'note.added' }, { from: 'primary', topic: 'fare.*' }])
