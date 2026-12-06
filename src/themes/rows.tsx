@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { getPreference, setPreference, subscribePreferences } from '../core/preferences.js'
+import { isPlainValue } from '../core/theme.js'
+import { Button, ChoiceGroup, RadioGroup, SegmentedControl } from '../react/controls.js'
+import { THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY } from './keys.js'
+import { rotationIndex, untilNextRotation } from './rotation.js'
+import type { ThemeRotation } from './rotation.js'
+import { applyNamedTheme, cachedTheme, showWallpaper, wearCachedTheme } from './theme.js'
+import type { NamedTheme, ThemeSource } from './theme.js'
+
+/*
+ * The rows of Appearance for named themes, for `appearance.theme`: the picker, rotation and the wallpaper.
+ * Every choice lives in Desk's preference store, so the rows, a keeper mounted at the app's root, other
+ * tabs and the head script all read the same ones.
+ */
+
+/** Which picture the desk shows behind the windows. */
+export type WallpaperChoice = 'theme' | 'own' | 'none'
+
+/** The person's own picture: where it is kept is the app's business, so choosing and forgetting it are too. */
+export interface ThemeWallpaper {
+  /** The person's picture, a URL or path; none until they choose one. A new one is shown as it arrives. */
+  readonly own?: string | undefined
+  /** Asks the person for a picture (a file chooser, say); the app keeps it and passes it back as `own`. */
+  readonly choose: () => void
+  /** Forgets the person's picture. */
+  readonly clear: () => void
+}
+
+/** Named themes as a component sees them, and the ways to change them. */
+export interface NamedThemes {
+  /** The source's list, or null until it arrives. */
+  readonly themes: readonly NamedTheme[] | null
+  /** The id of the theme on now, or null while the app's stylesheet stands. */
+  readonly current: string | null
+  /** Why the last change didn't happen, while it is news; the current theme stayed. */
+  readonly failure: string | null
+  readonly rotation: ThemeRotation
+  readonly wallpaper: WallpaperChoice
+  /** Puts a theme on by hand, which turns rotation off. */
+  choose(id: string): void
+  setRotation(rotation: ThemeRotation): void
+  setWallpaper(choice: WallpaperChoice): void
+}
+
+const ROTATIONS: readonly ThemeRotation[] = ['hourly', 'daily', 'weekly']
+const rotationNow = (): ThemeRotation => ROTATIONS.find(r => r === getPreference(THEME_ROTATION_KEY)) ?? 'off'
+const wallpaperNow = (): WallpaperChoice => {
+  const kept = getPreference(THEME_WALLPAPER_KEY)
+  return kept === 'own' || kept === 'none' ? kept : 'theme'
+}
+const currentNow = () => cachedTheme()?.id ?? null
+
+/* The picture to show with a theme, for a choice: the person's falls back to the one kept, for a keeper given none. */
+function pictureFor(theme: NamedTheme | undefined, choice: WallpaperChoice, own: string | undefined): string | null {
+  if (choice === 'none') return null
+  if (choice === 'own') return own ?? cachedTheme()?.wallpaper ?? null
+  return theme?.wallpaper ?? null
+}
+
+/* Sources whose kept theme has been loaded afresh this page, so an app's changed palette reaches the cache once. */
+const refreshed = new WeakSet<ThemeSource>()
+
+/**
+ * Named themes from `source`, kept on: the kept one worn at once (for a page without the head script), then
+ * loaded afresh; the clock's when rotation is on, changing at each boundary while mounted; the source's
+ * `default` when nothing was chosen. The rows use it; mount it at the app's root as well, so rotation goes
+ * on while Settings is closed. `own` is the person's picture, as `ThemeWallpaper.own`. Give the same `source`
+ * each render (a module constant, or memoised): a new one is a new list, loaded again.
+ */
+export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
+  const [themes, setThemes] = useState<readonly NamedTheme[] | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
+  const current = useSyncExternalStore(subscribePreferences, currentNow, () => null)
+  const rotation = useSyncExternalStore<ThemeRotation>(subscribePreferences, rotationNow, () => 'off')
+  const wallpaper = useSyncExternalStore<WallpaperChoice>(subscribePreferences, wallpaperNow, () => 'theme')
+  const wanted = useRef<string | null>(null)
+
+  useLayoutEffect(() => {
+    wearCachedTheme()
+    return subscribePreferences(key => void ((key === null || key === THEME_KEY) && wearCachedTheme()))
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    source.list().then(
+      list => live && setThemes(list),
+      () => live && setThemes([]),
+    )
+    return () => void (live = false)
+  }, [source])
+
+  const put = useCallback(
+    (theme: NamedTheme) => {
+      wanted.current = theme.id
+      void applyNamedTheme(source, theme, pictureFor(theme, wallpaperNow(), own)).then(result => {
+        // A slower, earlier choice says nothing once another was made.
+        if (wanted.current !== theme.id) return
+        const stays = themes?.find(t => t.id === currentNow())?.name
+        setFailure(result.ok ? null : `Couldn’t change to ${theme.name}: ${result.reason}. ${stays ? `${stays} stays on.` : 'Nothing changed.'}`)
+      })
+    },
+    [source, own, themes],
+  )
+
+  // What should be on: the clock's, else the kept one loaded afresh once, else the source's default.
+  useEffect(() => {
+    if (!themes?.length) return
+    const at = rotationIndex(rotation, themes.length)
+    const kept = currentNow()
+    const theme = at !== null ? themes[at] : themes.find(t => t.id === (kept ?? source.default))
+    if (theme && (theme.id !== kept || !refreshed.has(source))) {
+      refreshed.add(source)
+      put(theme)
+    }
+    const wait = untilNextRotation(rotation)
+    if (wait === null) return
+    const timer = setTimeout(() => setTick(n => n + 1), wait)
+    return () => clearTimeout(timer)
+    // Not on `put`: it changes with `own`, which is no reason to put a theme on again.
+  }, [themes, rotation, tick, source])
+
+  // A new picture of the person's own is what they chose it for: show it.
+  const shownOwn = useRef(own)
+  useEffect(() => {
+    if (own === shownOwn.current) return
+    shownOwn.current = own
+    if (own) {
+      setPreference(THEME_WALLPAPER_KEY, 'own')
+      showWallpaper(own)
+    } else if (wallpaperNow() === 'own') {
+      setPreference(THEME_WALLPAPER_KEY, null)
+      showWallpaper(pictureFor(themes?.find(t => t.id === currentNow()), 'theme', undefined))
+    }
+  }, [own, themes])
+
+  return {
+    themes,
+    current,
+    failure,
+    rotation,
+    wallpaper,
+    choose(id) {
+      const theme = themes?.find(t => t.id === id)
+      if (!theme) return
+      setPreference(THEME_ROTATION_KEY, null)
+      put(theme)
+    },
+    setRotation(next) {
+      setPreference(THEME_ROTATION_KEY, next === 'off' ? null : next)
+    },
+    setWallpaper(choice) {
+      setPreference(THEME_WALLPAPER_KEY, choice === 'theme' ? null : choice)
+      showWallpaper(pictureFor(themes?.find(t => t.id === currentNow()), choice, own))
+    },
+  }
+}
+
+/** A theme's colours side by side, filling the choice's icon. Only plain colours: nothing that loads. */
+function Swatch({ colours }: { readonly colours: readonly string[] }) {
+  return (
+    <span style={{ display: 'flex', width: '100%', height: '100%', borderRadius: 'inherit', overflow: 'hidden' }}>
+      {colours.filter(c => isPlainValue(c)).map((colour, i) => (
+        <span key={i} style={{ flex: 1, background: colour }} />
+      ))}
+    </span>
+  )
+}
+
+const ROTATION_OPTIONS = [
+  { value: 'off', label: 'Off' },
+  { value: 'hourly', label: 'Hourly' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+] as const satisfies readonly { value: ThemeRotation; label: string }[]
+
+export interface NamedThemeRowsProps {
+  readonly source: ThemeSource
+  /** The row that changes the theme by itself through the list. Shown unless `false`. */
+  readonly rotation?: boolean
+  /**
+   * The person's own picture. With it, the wallpaper row offers it; without it, the row offers the theme's
+   * picture or none, and only when some theme has one.
+   */
+  readonly wallpaper?: ThemeWallpaper
+}
+
+/**
+ * Appearance's rows for named themes: `settings: { appearance: { look: true, theme: <NamedThemeRows source={…} /> } }`.
+ * Leave the scheme row out: each theme decides light or dark.
+ */
+export function NamedThemeRows({ source, rotation = true, wallpaper }: NamedThemeRowsProps) {
+  const named = useNamedThemes(source, wallpaper?.own)
+  const list = named.themes ?? []
+  const current = list.find(t => t.id === named.current)
+  const showsWallpaper = wallpaper !== undefined || list.some(t => t.wallpaper)
+  const noPicture = current ? `${current.name} has no picture.` : 'No theme is on.'
+  return (
+    <>
+      <ChoiceGroup
+        label="Theme"
+        value={named.current}
+        onChange={named.choose}
+        options={list.map(theme => ({
+          value: theme.id,
+          label: theme.name,
+          ...(theme.description ? { description: theme.description } : {}),
+          ...(theme.swatch?.length ? { icon: <Swatch colours={theme.swatch} /> } : {}),
+        }))}
+      />
+      {named.failure && (
+        <p className="desk-help" role="status">
+          {named.failure}
+        </p>
+      )}
+      {rotation && (
+        <div className="desk-field">
+          <span className="desk-label" aria-hidden="true">Change theme</span>
+          <SegmentedControl label="Change theme" options={ROTATION_OPTIONS} value={named.rotation} onChange={named.setRotation} />
+        </div>
+      )}
+      {showsWallpaper && (
+        <div className="desk-field">
+          <RadioGroup<WallpaperChoice>
+            label="Wallpaper"
+            value={named.wallpaper}
+            onChange={choice => (choice === 'own' && !wallpaper?.own ? wallpaper?.choose() : named.setWallpaper(choice))}
+            options={[
+              { value: 'theme', label: 'The theme’s own', ...(current?.wallpaper ? {} : { disabled: true, description: noPicture }) },
+              ...(wallpaper ? [{ value: 'own' as const, label: 'Your own picture', ...(wallpaper.own ? {} : { description: 'Choose one to use it.' }) }] : []),
+              { value: 'none', label: 'None' },
+            ]}
+          />
+          {wallpaper && (
+            <div style={{ display: 'flex', gap: 'var(--desk-space-2)' }}>
+              <Button size="small" onClick={wallpaper.choose}>Choose Picture…</Button>
+              {wallpaper.own && <Button size="small" onClick={wallpaper.clear}>Remove Picture</Button>}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  )
+}

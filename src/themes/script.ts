@@ -1,0 +1,26 @@
+import { MAX_PLAIN_VALUE, MAX_THEME_TOKENS, PLAIN_CHARACTERS, PLAIN_FUNCTIONS } from '../core/theme.js'
+import { THEME_KEY, THEME_RESERVED, WALLPAPER_URL } from './keys.js'
+
+/**
+ * For the page's `<head>`, after `colorSchemeScript()`, before anything paints: the named theme kept last
+ * time (its scheme, tokens and wallpaper) on the root, so the first frame wears it rather than the app's
+ * stylesheet for a moment. It reads localStorage, where Desk writes the preference store's copy.
+ *
+ * The tokens were checked before they were kept, and are checked again here, by the same rules: the copy
+ * may have come from the app's own store, written on another device or by a server, and this script puts
+ * it on before any of Desk's code could look at it. The rules travel as constants, not as code, so the
+ * script and `isPlainValue` cannot drift apart.
+ */
+export function themeScript(): string {
+  const plain =
+    `p=function(v){if(typeof v!="string"||v.length>${MAX_PLAIN_VALUE}||!${PLAIN_CHARACTERS}.test(v))return!1;` +
+    String.raw`var m,x=/([\w-]*)\s*\(/g;while(m=x.exec(v))if(F.indexOf(m[1].toLowerCase())<0)return!1;return!0}`
+  return (
+    `try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(THEME_KEY)})),r=document.documentElement,s=r.style,` +
+    `F=${JSON.stringify(PLAIN_FUNCTIONS)},R=${JSON.stringify(THEME_RESERVED)},n=0,k,w,${plain};` +
+    `if(c&&c.tokens&&typeof c.tokens=="object"){` +
+    String.raw`for(k in c.tokens)if(n<${MAX_THEME_TOKENS}&&/^--desk-[\w-]+$/.test(k)&&R.indexOf(k)<0&&p(c.tokens[k])){s.setProperty(k,c.tokens[k]);n++}` +
+    `if(c.scheme=="light"||c.scheme=="dark"){r.setAttribute("data-theme",c.scheme);s.colorScheme=c.scheme}` +
+    `w=c.wallpaper;if(typeof w=="string"&&(${WALLPAPER_URL}.test(w)||p(w)))s.setProperty("--desk-wallpaper",w)}}catch(e){}`
+  )
+}

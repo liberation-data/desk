@@ -16,6 +16,7 @@ npm install @liberation-data/desk        # peer: react ^19
 import { createDesk }                    from '@liberation-data/desk'        // no DOM, no React
 import { Desktop, DeskProvider }         from '@liberation-data/desk/react'  // components and hooks
 import { createFx }                      from '@liberation-data/desk/fx'     // sounds; opt-in, no React
+import { NamedThemeRows, themeScript }   from '@liberation-data/desk/themes' // named themes; opt-in
 import '@liberation-data/desk/desk.css'                                      // tokens and styles
 // or only the parts you draw: css/tokens.css (required) + windows|dock|menus|controls|overlays|
 // conversation|search|setup|apps.css, then looks.css last
@@ -456,6 +457,17 @@ interface PreferenceStore { get(key): string | null | undefined; set(key, value:
                                    // get is sync; undefined = not loaded yet → this browser's copy; Desk writes values through to localStorage for the head script
 setPreferenceStore(store?); getPreference(key); setPreference(key, value); subscribePreferences(fn); localPreferences   // core entry, no React
 <AppearanceSettings rows look />   // the rows, for an app's own Settings window
+// Look row: a radio per look with a line each; Automatic says what it gives here ("GNOME on this device.").
+// Named themes, '@liberation-data/desk/themes' (React for the rows; leave the scheme row out, themes decide it):
+interface NamedTheme { id; name; description?; scheme?: 'light'|'dark'; wallpaper?: string; swatch?: string[] }
+interface ThemeSource { list(): Promise<NamedTheme[]>; load(id): Promise<{ tokens: Record<`--desk-${string}`, string> }>; applied?(id): void; default?: string }
+<NamedThemeRows source rotation?={false} wallpaper?={{ own?: url, choose(), clear() }} />   // for appearance.theme: Theme (name, description, swatches; one tab stop), Change theme (off|hourly|daily|weekly, from the local clock; a hand choice turns it off), Wallpaper (theme's own | own | none; theme's own unavailable, with why, for a theme with none)
+useNamedThemes(source, own?): { themes, current, failure, rotation, wallpaper, choose(id), setRotation(r), setWallpaper(c) }   // also mount once at the root: keeps rotation going with Settings closed
+applyNamedTheme(source, theme, wallpaper?, root?): Promise<{ ok: true, id, scheme, dropped: string[] } | { ok: false, id, reason }>   // load, check, wear, keep, then applied(id)
+// Applying: inline custom properties on the root (last in the cascade), the last theme's removed; tokens checked as checkTheme does (--desk-* only, isPlainValue, ≤400), a failing token dropped and named (console.warn too); --desk-wallpaper and --desk-text-scale are not a theme's. scheme ?? luminance of --desk-ground (hex, rgb(), hsl(), var() to another token) ?? the scheme now drawn → data-theme + color-scheme. A rejected load, or all tokens failing, keeps the current theme; the picker says so inline.
+// Kept through the preference store: THEME_KEY 'desk.theme' ({ id, scheme, tokens, wallpaper? }), THEME_ROTATION_KEY, THEME_WALLPAPER_KEY. themeScript(): for <head> after colorSchemeScript(); wears the kept theme before first paint, re-checking it (it may come from the app's store).
+checkThemeTokens(tokens): { tokens, dropped }; groundScheme(tokens): 'light'|'dark'|null; cachedTheme(); showWallpaper(picture | null); rotationIndex(rotation, count, now?); untilNextRotation(rotation, now?)
+// The stage draws --desk-wallpaper (a colour, a gradient or url(…)) in place of --desk-ground, cover, centred.
 dockSettings(); dockAbout()        // markers: where the gear / About go, among dock entries OR in a stack's items
                                    // (a System stack); placed, Desk adds no loose one. Default: end of the system group
 SETTINGS_WINDOW = 'settings'; ABOUT_WINDOW = 'about'; SettingsCommand = 'desk.settings'; SYSTEM_GROUP = 'system'

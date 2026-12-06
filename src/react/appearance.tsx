@@ -1,12 +1,13 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+import { deviceLook } from '../core/look.js'
 import type { LookChoice } from '../core/look.js'
 import { getPreference, preferenceChanged, setPreference, subscribePreferences } from '../core/preferences.js'
 import { COLOR_SCHEME_KEY, LOOK_KEY } from '../core/scheme.js'
 import { setTextScale, TEXT_SCALES, textScale } from '../core/textSize.js'
 import type { ColorScheme } from '../core/scheme.js'
 import type { Fx } from '../fx/fx.js'
-import { RadioGroup, SegmentedControl, Slider } from './controls.js'
+import { RadioGroup, Slider } from './controls.js'
 import { SoundsToggle } from './soundsToggle.js'
 
 /*
@@ -176,11 +177,13 @@ const SCHEMES = [
 ] as const satisfies readonly { value: ColorScheme; label: string }[]
 
 const LOOKS = [
-  { value: 'auto', label: 'Automatic' },
-  { value: 'mac', label: 'Mac' },
-  { value: 'gnome', label: 'GNOME' },
-  { value: 'windows', label: 'Windows' },
-] as const satisfies readonly { value: LookChoice; label: string }[]
+  { value: 'mac', label: 'Mac', description: 'Coloured window buttons on the left.' },
+  { value: 'gnome', label: 'GNOME', description: 'Round buttons on the right, the title centred.' },
+  { value: 'windows', label: 'Windows', description: 'Square buttons on the right, the title at the start.' },
+] as const satisfies readonly { value: LookChoice; label: string; description: string }[]
+
+/* Automatic says which look it gives here, so the choice isn't a guess. */
+const looks = () => [{ value: 'auto' as const, label: 'Automatic', description: `${LOOKS.find(l => l.value === deviceLook())!.label} on this device.` }, ...LOOKS]
 
 /** What `AppearanceSettings` draws: the rows, and the look to show as chosen when the person has chosen none. */
 export interface AppearanceSettingsProps {
@@ -197,12 +200,7 @@ export function AppearanceSettings({ rows, look: appLook }: AppearanceSettingsPr
     <div className="desk-fields">
       {rows.scheme && <RadioGroup label="Colour scheme" value={chosenScheme} onChange={setColorScheme} options={SCHEMES} />}
       {rows.theme}
-      {rows.look && (
-        <div className="desk-field">
-          <span className="desk-label" aria-hidden="true">Look</span>
-          <SegmentedControl label="Look" options={LOOKS} value={chosenLook} onChange={setLookChoice} />
-        </div>
-      )}
+      {rows.look && <RadioGroup label="Look" value={chosenLook} onChange={setLookChoice} options={looks()} />}
       {showsTextSize(rows) && <TextSizeSlider />}
       {rows.sounds && <SoundsToggle fx={rows.sounds} label="Sounds" description={rows.soundsDescription} />}
     </div>

@@ -1,0 +1,236 @@
+import { getPreference, setPreference } from '../core/preferences.js'
+import { isImageRef, isPlainValue, MAX_THEME_TOKENS, wallpaperValue } from '../core/theme.js'
+import { drawnTheme, themeChanged, watchThemeChanges } from '../core/themeChange.js'
+import { THEME_KEY, THEME_RESERVED, WALLPAPER_URL } from './keys.js'
+
+/*
+ * NAMED THEMES: a few palettes an app offers by name, beyond light and dark. Desk owns the `--desk-*`
+ * tokens, so it owns putting a palette on: checking it, working out whether it is light or dark, taking
+ * the last one off, and keeping it for the next first paint. The app owns where its themes come from.
+ */
+
+/** A theme as the picker lists it, before its tokens are loaded. */
+export interface NamedTheme {
+  readonly id: string
+  readonly name: string
+  readonly description?: string
+  /** Light or dark. Left out, it is worked out from the theme's `--desk-ground`. */
+  readonly scheme?: 'light' | 'dark'
+  /** The theme's own picture: a URL, a path or a `data:` image; or a colour or gradient. */
+  readonly wallpaper?: string
+  /** A few of its colours, for the picker to show. */
+  readonly swatch?: readonly string[]
+}
+
+/** Where an app's themes come from: a list, and each theme's tokens when it is chosen. */
+export interface ThemeSource {
+  list(): Promise<readonly NamedTheme[]>
+  load(id: string): Promise<{ readonly tokens: Readonly<Record<`--desk-${string}`, string>> }>
+  /** Told after a theme is on, for an app that keeps or reports it somewhere of its own. */
+  applied?(id: string): void
+  /** The theme worn until the person chooses one. Without it, the app's stylesheet stands. */
+  readonly default?: string
+}
+
+/** What is kept for the next first paint: everything needed to wear the theme without loading it. */
+export interface CachedTheme {
+  readonly id: string
+  readonly scheme: 'light' | 'dark'
+  /** Checked already, as `checkThemeTokens` passes them. */
+  readonly tokens: Readonly<Record<string, string>>
+  /** As `--desk-wallpaper` holds it (`wallpaperValue`), or none. */
+  readonly wallpaper?: string
+}
+
+/** How putting a theme on went: on, with the tokens that were refused; or not, and why. */
+export type ThemeResult =
+  | { readonly ok: true; readonly id: string; readonly scheme: 'light' | 'dark'; readonly dropped: readonly string[] }
+  | { readonly ok: false; readonly id: string; readonly reason: string }
+
+/** Whether a name may be set by a theme: Desk's own, and not one the person's choices own. */
+export const isThemeToken = (name: string): boolean => /^--desk-[\w-]+$/.test(name) && !THEME_RESERVED.includes(name)
+
+/**
+ * The tokens a theme may set, and the names of those it may not, checked as a host checks a broadcast
+ * theme (`isPlainValue`), except that one bad token is dropped rather than the whole theme refused: the
+ * app wrote both, and the rest of its palette is still its palette.
+ */
+export function checkThemeTokens(tokens: unknown): { tokens: Record<string, string>; dropped: string[] } {
+  const kept: Record<string, string> = {}
+  const dropped: string[] = []
+  const entries = typeof tokens === 'object' && tokens !== null ? Object.entries(tokens) : []
+  for (const [name, value] of entries) {
+    if (isThemeToken(name) && typeof value === 'string' && isPlainValue(value) && Object.keys(kept).length < MAX_THEME_TOKENS) kept[name] = value
+    else dropped.push(name)
+  }
+  return { tokens: kept, dropped }
+}
+
+const channel = (hex: string) => parseInt(hex.length === 1 ? hex + hex : hex, 16) / 255
+
+/** sRGB from a hex, `rgb()` or `hsl()` colour, each 0–1; null for anything else. */
+export function parseColour(value: string): [number, number, number] | null {
+  const colour = value.trim().toLowerCase()
+  const hex = /^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/.exec(colour)?.[1]
+  if (hex) {
+    const step = hex.length < 6 ? 1 : 2
+    return [0, 1, 2].map(i => channel(hex.slice(i * step, i * step + step))) as [number, number, number]
+  }
+  const fn = /^(rgba?|hsla?)\(\s*([^)]*)\)$/.exec(colour)
+  if (!fn) return null
+  // Commas or spaces, an optional `/ alpha` (ignored: the ground is what shows through).
+  const parts = fn[2]!.split(/[\s,/]+/).filter(Boolean).slice(0, 3)
+  if (parts.length < 3 || parts.some(p => !/^-?[\d.]+(%|deg)?$/.test(p))) return null
+  const n = parts.map(parseFloat) as [number, number, number]
+  const pct = (p: string, v: number, whole: number) => (p.endsWith('%') ? v / 100 : v / whole)
+  if (fn[1]!.startsWith('rgb')) return parts.map((p, i) => Math.min(1, Math.max(0, pct(p, n[i]!, 255)))) as [number, number, number]
+  const [h, s, l] = [((n[0] % 360) + 360) % 360, pct(parts[1]!, n[1], 100), pct(parts[2]!, n[2], 100)]
+  const a = s * Math.min(l, 1 - l)
+  const f = (k: number) => {
+    const at = (k + h / 30) % 12
+    return l - a * Math.max(-1, Math.min(at - 3, 9 - at, 1))
+  }
+  return [f(0), f(8), f(4)]
+}
+
+/** Relative luminance, as WCAG reckons it, 0 for black to 1 for white. */
+export function luminance([r, g, b]: readonly [number, number, number]): number {
+  const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+/**
+ * Light or dark, from the luminance of the theme's `--desk-ground`, following a `var()` to another of its
+ * tokens. Null when there is no ground or it can't be read (a named colour, `oklch()`, `color-mix()`).
+ * The split is where black and white text contrast equally with the ground.
+ */
+export function groundScheme(tokens: Readonly<Record<string, string>>): 'light' | 'dark' | null {
+  let value = tokens['--desk-ground']
+  for (let hops = 0; value !== undefined && hops < 4; hops++) {
+    const ref = /^var\(\s*(--[\w-]+)\s*(,[^)]*)?\)$/.exec(value.trim())
+    if (!ref) break
+    value = tokens[ref[1]!] ?? ref[2]?.slice(1)
+  }
+  const rgb = value === undefined ? null : parseColour(value)
+  return rgb === null ? null : luminance(rgb) < 0.179 ? 'dark' : 'light'
+}
+
+/** The theme kept for the next first paint, if any and if it reads as one. */
+export function cachedTheme(): CachedTheme | null {
+  try {
+    const kept = JSON.parse(getPreference(THEME_KEY) ?? 'null') as CachedTheme | null
+    return kept && typeof kept.id === 'string' && typeof kept.tokens === 'object' && kept.tokens !== null ? kept : null
+  } catch {
+    return null
+  }
+}
+
+/* The names each root wears from a theme, so the next takes them all off. */
+const worn = new WeakMap<HTMLElement, readonly string[]>()
+
+/**
+ * Puts a checked theme on the root, in its inline style so it comes last in the cascade, taking off what
+ * the previous one set and this one does not. The previous one may have been put on by the head script,
+ * before this page's code ran, so what it set is read from the cache when nothing here has worn one.
+ */
+export function wearTheme(theme: CachedTheme, root: HTMLElement = document.documentElement): void {
+  watchThemeChanges(root.ownerDocument)
+  const style = root.style
+  const before = worn.get(root) ?? Object.keys(cachedTheme()?.tokens ?? {})
+  for (const name of before) if (!(name in theme.tokens) && isThemeToken(name)) style.removeProperty(name)
+  // Checked again: the theme may be a cache that came from another tab or the app's own store.
+  for (const [name, value] of Object.entries(theme.tokens)) if (isThemeToken(name) && typeof value === 'string' && isPlainValue(value)) style.setProperty(name, value)
+  worn.set(root, Object.keys(theme.tokens))
+  root.dataset.theme = theme.scheme
+  style.colorScheme = theme.scheme
+  // Checked again, like the tokens: a cache can arrive from another tab or the app's own store.
+  if (theme.wallpaper && (WALLPAPER_URL.test(theme.wallpaper) || isPlainValue(theme.wallpaper))) style.setProperty('--desk-wallpaper', theme.wallpaper)
+  else style.removeProperty('--desk-wallpaper')
+  themeChanged(root.ownerDocument)
+}
+
+/**
+ * A picture as `--desk-wallpaper` would hold it, or undefined for none or for one that isn't plain: an
+ * image by reference, or a colour or gradient that passes `isPlainValue`.
+ */
+export function wallpaperOf(picture: string | null | undefined): string | undefined {
+  if (!picture) return undefined
+  // Already as `--desk-wallpaper` holds it: the kept picture, carried over to the next theme.
+  if (WALLPAPER_URL.test(picture)) return picture
+  return isImageRef(picture) || isPlainValue(picture) ? wallpaperValue(picture) : undefined
+}
+
+/* The cache as last worn or written here, so a change from elsewhere is told from this page's own. */
+let lastKept: string | null | undefined
+
+/* Keeps a theme for the next first paint, and remembers that this page wears it. */
+function keep(theme: CachedTheme): void {
+  lastKept = JSON.stringify(theme)
+  setPreference(THEME_KEY, lastKept)
+}
+
+/**
+ * Wears the kept theme if it is not what this page last wore or kept: on a page with no head script, and
+ * when another tab, or the app's own store, puts on another. Whether it did.
+ */
+export function wearCachedTheme(root: HTMLElement = document.documentElement): boolean {
+  const raw = getPreference(THEME_KEY)
+  const theme = raw === lastKept ? null : cachedTheme()
+  lastKept = raw
+  if (theme) wearTheme(theme, root)
+  return theme !== null
+}
+
+/* The one theme being put on: a later choice wins over a slower earlier one. */
+let latest: { readonly id: string; readonly ticket: object; readonly done: Promise<ThemeResult> } | undefined
+
+/**
+ * Loads a theme from the source, checks it, puts it on and keeps it for the next first paint, then tells
+ * the source (`applied`). A load that fails, or tokens that all fail the check, leave the theme already on
+ * in place. `wallpaper` is the picture to show with it (the theme's own, the person's, or null for none).
+ */
+export function applyNamedTheme(
+  source: ThemeSource,
+  theme: NamedTheme,
+  wallpaper: string | null = theme.wallpaper ?? null,
+  root: HTMLElement = document.documentElement,
+): Promise<ThemeResult> {
+  if (latest?.id === theme.id) return latest.done
+  const ticket = {}
+  const done = (async (): Promise<ThemeResult> => {
+    let loaded: unknown
+    try {
+      loaded = (await source.load(theme.id)).tokens
+    } catch (error) {
+      return { ok: false, id: theme.id, reason: error instanceof Error && error.message ? error.message : 'it could not be loaded' }
+    }
+    const { tokens, dropped } = checkThemeTokens(loaded)
+    if (dropped.length && !Object.keys(tokens).length) return { ok: false, id: theme.id, reason: 'none of its colours could be used' }
+    if (latest?.ticket !== ticket) return { ok: false, id: theme.id, reason: 'another theme was chosen' }
+    // An unreadable ground keeps the scheme now drawn: its tokens were written for one, and the page shows one.
+    const scheme = theme.scheme ?? groundScheme(tokens) ?? drawnTheme(root.ownerDocument).scheme
+    const picture = wallpaperOf(wallpaper)
+    const cached: CachedTheme = { id: theme.id, scheme, tokens, ...(picture ? { wallpaper: picture } : {}) }
+    wearTheme(cached, root)
+    keep(cached)
+    if (dropped.length) console.warn(`Desk: theme ${theme.id} sets ${dropped.join(', ')}, which a theme may not; left out.`)
+    source.applied?.(theme.id)
+    return { ok: true, id: theme.id, scheme, dropped }
+  })()
+  latest = { id: theme.id, ticket, done }
+  void done.finally(() => {
+    if (latest?.ticket === ticket) latest = undefined
+  })
+  return done
+}
+
+/** Shows another picture with the theme already on, and keeps it with the theme: null for none. */
+export function showWallpaper(picture: string | null, root: HTMLElement = document.documentElement): void {
+  const kept = cachedTheme()
+  const value = wallpaperOf(picture)
+  if (value) root.style.setProperty('--desk-wallpaper', value)
+  else root.style.removeProperty('--desk-wallpaper')
+  if (!kept) return
+  const { wallpaper: _, ...rest } = kept
+  keep(value ? { ...rest, wallpaper: value } : rest)
+}

@@ -45,14 +45,23 @@ export interface DeskTheme extends AppTheme {
  */
 export const isImageRef = (wallpaper: string): boolean => /^(data:|[a-z][\w+.-]*:\/\/|\/)/i.test(wallpaper)
 
-/** The CSS functions a token may use: colours, maths, gradients and other custom properties. Nothing that loads. */
-const FUNCTIONS = new Set([
+/** A wallpaper as `--desk-wallpaper` holds it: an image as `url(…)`, a colour or gradient as it is. */
+export const wallpaperValue = (wallpaper: string): string => (isImageRef(wallpaper) ? `url(${JSON.stringify(wallpaper)})` : wallpaper)
+
+/**
+ * The CSS functions a token may use: colours, maths, gradients and other custom properties. Nothing that loads.
+ * Exported with the other parts of the check for a head script, which can't import `isPlainValue`.
+ */
+export const PLAIN_FUNCTIONS = [
   'rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'color-mix', 'light-dark',
   'var', 'calc', 'min', 'max', 'clamp',
   'linear-gradient', 'radial-gradient', 'conic-gradient', 'repeating-linear-gradient', 'repeating-radial-gradient',
-])
+]
+const FUNCTIONS = new Set(PLAIN_FUNCTIONS)
 
-const MAX_VALUE = 300
+/** The longest plain value, and the characters one may hold. */
+export const MAX_PLAIN_VALUE = 300
+export const PLAIN_CHARACTERS = /^[\w\s#.,%/'"+*()-]*$/
 
 /**
  * Whether a custom property's value is plain: a colour, a length, a number, a font list or a gradient.
@@ -61,8 +70,7 @@ const MAX_VALUE = 300
  * `red; background: …` are all refused.
  */
 export function isPlainValue(value: string): boolean {
-  if (value.length > MAX_VALUE) return false
-  if (!/^[\w\s#.,%/'"+*()-]*$/.test(value)) return false
+  if (value.length > MAX_PLAIN_VALUE || !PLAIN_CHARACTERS.test(value)) return false
   for (const match of value.matchAll(/([\w-]*)\s*\(/g)) {
     if (!FUNCTIONS.has((match[1] ?? '').toLowerCase())) return false
   }
@@ -100,7 +108,7 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   for (const name of before?.tokens ?? []) if (!(name in theme.tokens)) root.style.removeProperty(name)
   for (const [name, value] of Object.entries(theme.tokens)) root.style.setProperty(name, value)
   if (theme.wallpaper === undefined) root.style.removeProperty('--desk-wallpaper')
-  else root.style.setProperty('--desk-wallpaper', isImageRef(theme.wallpaper) ? `url(${JSON.stringify(theme.wallpaper)})` : theme.wallpaper)
+  else root.style.setProperty('--desk-wallpaper', wallpaperValue(theme.wallpaper))
 
   const fonts = root.ownerDocument.fonts as FontFaceSet | undefined
   for (const face of before?.fonts ?? []) fonts?.delete(face)

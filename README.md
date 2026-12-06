@@ -1376,21 +1376,22 @@ settings: { appearance: { scheme: true, look: true, sounds: fx, theme: <Palette 
 settings: { appearance: { scheme: true, defaultScheme: 'dark' } }        // dark until someone chooses
 ```
 
-Desk owns the theme and the look, so it can offer them as a ready-made first section of Settings, and a
-small app whose only setting is how it looks gets a Settings window with nothing written. The app chooses
-the rows: `scheme` (light, dark or follow the system), `look` (the window chrome: automatic, Mac, GNOME or
-Windows), `sounds` (the one `SoundsToggle` for its `createFx`), and `theme`, a slot for a picker of its own.
-An app whose named themes decide light or dark leaves `scheme` out. Any of them brings a **Text size**
-slider too, from 90% to 150% (`textSize: false` leaves it out, `textSize: true` offers it alone): every Desk
-text size, and the heights that hold text, follow it, and ⌘= ⌘- ⌘0 (Ctrl on Linux and Windows) step it and
-reset it, in place of the browser's zoom. It is remembered under `desk.textScale` (`TEXT_SCALE_KEY`), put
-on the root as `--desk-text-scale`, and the head script applies it before the app loads. A hosted app wears
-the primary's size with its theme, whatever its `onTheme` does, and offers no slider or keys of its own;
-`textScale()`, `setTextScale()` and `useTextScale()` read and set it. The keys are bound while a desk is
-mounted; a screen before it, such as a splash or a sign-in, calls `watchTextSizeKeys()` and the stop it
-returns as the desk mounts, or the keys reach the browser's zoom, which the browser keeps for the site. Left
-running, it comes before the app's own shortcuts and would take a menu's ⌘=. A hosted app doesn't: its size is
-its host's, and the watcher would put the one kept here over it.
+Desk owns the theme and the look, so it can offer them as a ready-made first section of Settings, and a small
+app whose only setting is how it looks gets a Settings window with nothing written. The app chooses the rows:
+`scheme` (light, dark or follow the system), `look` (the window chrome: automatic, Mac, GNOME or Windows, each
+with a line saying what it looks like, and Automatic naming the look it gives on this device), `sounds` (the
+one `SoundsToggle` for its `createFx`), and `theme`, a slot for a picker such as [named
+themes](#named-themes). An app whose named themes decide light or dark leaves `scheme` out. Any of them brings
+a **Text size** slider too, from 90% to 150% (`textSize: false` leaves it out, `textSize: true` offers it
+alone): every Desk text size, and the heights that hold text, follow it, and ⌘= ⌘- ⌘0 (Ctrl on Linux and
+Windows) step it and reset it, in place of the browser's zoom. It is remembered under `desk.textScale`
+(`TEXT_SCALE_KEY`), put on the root as `--desk-text-scale`, and the head script applies it before the app
+loads. A hosted app wears the primary's size with its theme, whatever its `onTheme` does, and offers no slider
+or keys of its own; `textScale()`, `setTextScale()` and `useTextScale()` read and set it. The keys are bound
+while a desk is mounted; a screen before it, such as a splash or a sign-in, calls `watchTextSizeKeys()` and
+the stop it returns as the desk mounts, or the keys reach the browser's zoom, which the browser keeps for the
+site. Left running, it comes before the app's own shortcuts and would take a menu's ⌘=. A hosted app doesn't:
+its size is its host's, and the watcher would put the one kept here over it.
 
 Both choices are remembered in this browser, under `desk.scheme` and `desk.look` (`COLOR_SCHEME_KEY` and
 `LOOK_KEY`, for an app moving a choice it kept under its own key). The scheme is `data-theme`
@@ -1430,6 +1431,72 @@ The window ids are `settings` and `about`, and Desk draws and names those two (`
 can name them with `appWindowTitle(GARAGE, id)`; `useDocumentTitle` already does. With a `host`, About and
 Settings… are published with the other menus, and the host owns ⌘, as it owns every `mod` shortcut, so
 they are in the native menu once and the key works once.
+
+### Named themes
+
+Many apps want a few named palettes, not only light and dark. Desk owns the `--desk-*` tokens, so it owns
+named themes too: the picker, putting one on, working out whether it is light or dark, and keeping it for
+the next first paint. They are in their own entry, `@liberation-data/desk/themes` (about 6 KiB gzipped), so
+an app with none loads none of it. The app says where its themes come from:
+
+```tsx
+import { NamedThemeRows, useNamedThemes } from '@liberation-data/desk/themes'
+import type { ThemeSource } from '@liberation-data/desk/themes'
+
+const themes: ThemeSource = {
+  list: async () => [
+    { id: 'paper', name: 'Paper', description: 'Warm and light', scheme: 'light', wallpaper: '/paper.jpg',
+      swatch: ['#f4efe6', '#b5542b'] },
+    { id: 'ember', name: 'Ember', swatch: ['#1a1110', '#ff7a3d'] },   // no scheme: worked out from its ground
+  ],
+  load: async id => (await fetch(`/themes/${id}.json`)).json(),   // { tokens: { '--desk-ground': '#1a1110' } }
+  applied: id => analytics.track('theme', id),                         // optional: told after one is on
+  default: 'paper',                                                    // optional: worn until someone chooses
+}
+
+settings: { appearance: { look: true, theme: <NamedThemeRows source={themes} wallpaper={wallpaper} /> } }
+```
+
+`NamedThemeRows` goes in Appearance's `theme` slot, and leaves the `scheme` row out, since each theme decides
+light or dark. It draws three rows. **Theme** lists each theme's name, description and swatches, one tab
+stop with the arrow keys moving the choice. **Change theme** goes through the list by itself, hourly, daily
+or weekly (`rotation={false}` leaves it out); which theme is on is worked out from the local clock, so every
+tab agrees, and choosing a theme by hand turns it off. **Wallpaper** shows the theme's own picture, the
+person's own, or none; a theme with no picture says so and that choice is unavailable. Where a person's
+picture is kept is the app's business, so it passes the picture and the ways to change it:
+
+```tsx
+const wallpaper = { own: picture?.url, choose: () => pickAndKeepPicture(), clear: () => forgetPicture() }
+```
+
+A new `own` is shown as it arrives. Without `wallpaper`, the row offers the theme's picture or none, and only
+when some theme has one. The rows keep rotation going while Settings is open; call
+`useNamedThemes(themes, picture?.url)` once at the app's root as well so it goes on while Settings is closed.
+Give the same source each render, a module constant or memoised: a new one is a new list, loaded again.
+
+**Putting a theme on.** A theme only sets custom properties, on the root's own style, so it comes last in
+the cascade, and the last theme's are taken off first. Its tokens are checked as a host checks a broadcast
+theme: Desk's own names (`--desk-*`), plain values (`url()`, `image-set()` and anything that could load or
+escape are refused), at most 400. A token that fails is dropped, never set, and named in the result of
+`applyNamedTheme` and in a console warning; `--desk-wallpaper` and `--desk-text-scale` are the person's
+choices, so a theme can't set them. A theme with no `scheme` gets one from the luminance of its
+`--desk-ground` (a hex, `rgb()` or `hsl()` colour, or a `var()` to another of its tokens); a ground that
+can't be read keeps the scheme now shown. The scheme goes on the root as `data-theme` and `color-scheme`,
+as the scheme row's does. A load that fails, or a theme whose tokens all fail, leaves the current one on,
+and the picker says so under the list.
+
+**First paint.** The theme on (its id, scheme, checked tokens and wallpaper) is kept through the
+preference store under `desk.theme` (`THEME_KEY`), with rotation under `desk.theme.rotation` and the
+wallpaper choice under `desk.theme.wallpaper`. Put `themeScript()` in the page's `<head>` after
+`colorSchemeScript()`, and the first frame wears the theme:
+
+```ts
+const head = `<script>${colorSchemeScript()}</script><script>${themeScript()}</script>`
+```
+
+The script checks the kept tokens again by the same rules, since an app's own store may have brought them
+from another device. The stage draws `--desk-wallpaper` over `--desk-ground`, covering it and centred; with
+no wallpaper it is the ground alone.
 
 ## Commands and the responder chain
 
