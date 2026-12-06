@@ -35,6 +35,14 @@ export interface Bus {
   last<T>(topic: string): DeskEvent<T> | undefined
 }
 
+/**
+ * Tells each listener as they stood when the change came: one added meanwhile waits for the next change, and
+ * one an earlier listener removed is not told.
+ */
+export function tellEach<L>(listeners: ReadonlySet<L>, tell: (listener: L) => void): void {
+  for (const listener of [...listeners]) if (listeners.has(listener)) tell(listener)
+}
+
 /** Whether a subscription takes a topic: the topic itself, `*` for all, or `a.*` for `a` and everything under it. */
 export function topicMatches(pattern: string, topic: string): boolean {
   if (pattern === '*' || pattern === topic) return true
@@ -54,12 +62,9 @@ export function createBus(): Bus {
       // Moved to the end, so the map runs oldest to newest: events in the same millisecond still have an order.
       latest.delete(topic)
       latest.set(topic, event as DeskEvent<unknown>)
-      // Copy first: a handler may subscribe or unsubscribe while this one is being delivered.
-      for (const subscriber of [...subscribers]) {
-        if (subscribers.has(subscriber) && topicMatches(subscriber.pattern, topic)) {
-          ;(subscriber.handler as EventHandler<typeof payload>)(event)
-        }
-      }
+      tellEach(subscribers, subscriber => {
+        if (topicMatches(subscriber.pattern, topic)) (subscriber.handler as EventHandler<typeof payload>)(event)
+      })
       return event
     },
 

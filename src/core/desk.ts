@@ -10,6 +10,7 @@ import type {
 } from './types.js'
 import { fitFrame, stepFrom, validLayout } from './layouts.js'
 import type { LayoutStore, SavedLayout } from './layouts.js'
+import { tellEach } from './events.js'
 
 /** Which windows are open and how: what `createDesk` makes, and what every Desk component reads and changes. */
 export interface Desk {
@@ -241,7 +242,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
   const commit = (next: DeskState) => {
     if (next === state) return
     state = next
-    listeners.forEach(listener => listener(state))
+    tellEach(listeners, listener => listener(state))
   }
 
   /*
@@ -249,7 +250,8 @@ export function createDesk(options: DeskOptions = {}): Desk {
    * choosing one comes back through here.
    */
   const toFront = (s: DeskState, id: WindowId): DeskState => {
-    const shown = withMinimized(s, s.minimized?.filter(x => x !== id) ?? [])
+    // Only when it was off the desk: another minimized window's list rebuilt would tell everyone of no change.
+    const shown = isMinimized(s, id) ? withMinimized(s, s.minimized!.filter(x => x !== id)) : s
     return shown.stack.at(-1) === id ? shown : { ...shown, stack: [...shown.stack.filter(x => x !== id), id] }
   }
 

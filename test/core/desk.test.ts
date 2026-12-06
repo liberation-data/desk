@@ -95,6 +95,37 @@ describe('focus', () => {
   })
 })
 
+describe('subscribers', () => {
+  it('are told of a change as they stood when it came: one added meanwhile is not, one removed meanwhile is not', () => {
+    const desk = createDesk()
+    const late = vi.fn()
+    const gone = vi.fn()
+    let stopGone = () => {}
+    const first = desk.subscribe(() => {
+      first()
+      stopGone()
+      desk.subscribe(late)
+    })
+    stopGone = desk.subscribe(gone)
+    desk.open('a')
+    expect(late).not.toHaveBeenCalled()
+    expect(gone).not.toHaveBeenCalled()
+  })
+
+  it('may stop and start again while told, and are told once', () => {
+    const desk = createDesk()
+    let told = 0
+    const listener = () => {
+      told++
+      stop()
+      stop = desk.subscribe(listener)
+    }
+    let stop = desk.subscribe(listener)
+    desk.open('a')
+    expect(told).toBe(1)
+  })
+})
+
 describe('close', () => {
   it('passes focus to the window behind', () => {
     const desk = createDesk()

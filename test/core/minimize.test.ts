@@ -85,6 +85,20 @@ describe('minimize', () => {
     expect(d.getState()).toBe(before)
   })
 
+  it('tells nobody when the key window is focused again while another is minimized', () => {
+    const d = desk()
+    d.open('rides')
+    d.open('service')
+    d.minimize('rides')
+    const before = d.getState()
+    let told = 0
+    d.subscribe(() => told++)
+    d.focus('service')
+    d.open('service')
+    expect(d.getState()).toBe(before)
+    expect(told).toBe(0)
+  })
+
   it('stays minimized while another window is opened', () => {
     const d = desk()
     d.open('rides')

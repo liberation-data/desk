@@ -17,6 +17,8 @@
  * caching and retrying if it wants them. What is here is when it runs and who can read it.
  */
 
+import { tellEach } from './events.js'
+
 /** What a service's process is given to work with. */
 export interface ServiceRun<T> {
   readonly now: () => T
@@ -59,7 +61,7 @@ export function createService<T>({ id, initial, run }: ServiceOptions<T>): Servi
   const set = (next: T) => {
     if (Object.is(next, value)) return
     value = next
-    for (const listener of [...listeners]) listener()
+    tellEach(listeners, listener => listener())
   }
 
   const start = () => {
