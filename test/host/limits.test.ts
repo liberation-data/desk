@@ -701,6 +701,21 @@ describe('subscribing, and its replay', () => {
     }
   })
 
+  it('still owes what a recheck passed before it threw', () => {
+    let fails = false
+    const check = (topic: string, payload: unknown) => {
+      if (fails && topic === 'note.2') throw new Error('check failed')
+      return payload
+    }
+    const { router, clock, ask, toEar } = keeping(3, { replayBudget: { values: 1 } }, { check, recheckOnRegister: true })
+    ask('subscribe', 'note.*')
+    fails = true
+    expect(() => router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'note.*', 'ride.*'] })).toThrow('check failed')
+    clock.advance(1000)
+    // note.1 passed before the check threw, so is still owed; note.2 is no longer kept.
+    expect(toEar().map(h => h.payload)).toEqual([0, 1])
+  })
+
   it('cancels what an app is owed when it is unregistered, and gives a registration afresh a whole budget', () => {
     const { router, clock, ask, toEar } = keeping(2, TWO)
     ask('subscribe'), ask('unsubscribe'), ask('subscribe')

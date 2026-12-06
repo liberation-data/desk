@@ -221,7 +221,7 @@ const GESTURE_RATE: Rate = { burst: 30, perSecond: 120 }
 /** The key of an app's gesture bucket among its topics': no topic can be empty. */
 const GESTURES = ''
 
-/** A broadcast kept for replay, with its size as JSON. Replaced, never changed, by a newer one: a new value. */
+/** A broadcast kept for replay, with its size as JSON. Replaced by a newer one, a new value; only its sender changes, in place, when its app is registered again. */
 interface Kept {
   from: BroadcastSender
   readonly topic: string
@@ -646,13 +646,17 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         // Whom each is owed to carries over to what the check passes: still the value kept.
         const owed = [...replays.values()].flatMap(r => before.flatMap(([topic, e]) => (r.owed.has(e) ? [{ r, topic }] : [])))
         dropKept(app.id, () => true)
-        for (const [topic, entry] of before) {
-          const payload = options.check(topic, entry.payload, app)
-          if (payload !== undefined) keep(app.id, topic, entry.from, payload)
-        }
-        for (const { r, topic } of owed) {
-          const entry = kept.get(app.id)?.last.get(topic)
-          if (entry) r.owed.add(entry)
+        try {
+          for (const [topic, entry] of before) {
+            const payload = options.check(topic, entry.payload, app)
+            if (payload !== undefined) keep(app.id, topic, entry.from, payload)
+          }
+        } finally {
+          // Even past a check that throws: what it had passed is still owed.
+          for (const { r, topic } of owed) {
+            const entry = kept.get(app.id)?.last.get(topic)
+            if (entry) r.owed.add(entry)
+          }
         }
       }
       // Told last, once all of the above holds: a transport that throws for a window gone leaves nothing undone.
