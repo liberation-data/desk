@@ -20,6 +20,7 @@ export interface InfoTipProps {
   readonly className?: string
 }
 
+/** An (i) button that opens a popover holding what the view would explain if asked; named by `label`. */
 export function InfoTip({ label, children, placement = 'below', align = 'start', className }: InfoTipProps) {
   const [open, setOpen] = useState(false)
   return (

@@ -7,6 +7,7 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNod
  * not being able to deviate. See HIG.md §6.
  */
 
+/** What a button is for, which alone decides its look: `default` is the one Return performs, `quiet` recedes (a toolbar, a toast), `destructive` can't be undone. */
 export type ButtonIntent = 'normal' | 'default' | 'quiet' | 'destructive'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -17,6 +18,30 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly icon?: ReactNode
 }
 
+/*
+ * What keeps Return for itself. A button under the keyboard is pressed by it, a link is followed, a text area
+ * takes a new line, a select opens and a menu or list chooses: the default button is the default, not a thief.
+ */
+const KEEPS_RETURN =
+  'button, a, textarea, select, summary, [contenteditable], [role="menu"], [role="menuitem"], [role="listbox"], [role="option"], [role="combobox"]'
+
+/**
+ * Whether a Return pressed inside `root` is the default button's (HIG.md §6, §9): one plain press, not handled
+ * already, not the end of an input method's composition, from inside `root` itself (not a popover or menu drawn
+ * from it, whose keys reach it through the portal), and not in a control whose own Return means something,
+ * nor in a field whose form has its own submit button.
+ */
+export function returnPerformsDefault(event: KeyboardEvent, root: Element | null): boolean {
+  if (event.key !== 'Enter' || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing) return false
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false
+  const target = event.target as Element
+  // A field in a form with a submit button of its own submits that form, as a browser does with Return.
+  const form = (target as HTMLInputElement).form
+  if (form && Array.from(form.elements).some(element => (element as HTMLButtonElement).type === 'submit')) return false
+  return !!root?.contains(target) && !target.closest(KEEPS_RETURN)
+}
+
+/** A push button that never submits a form unless given `type="submit"`; its look comes from `intent` alone. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { intent = 'normal', size = 'regular', icon, children, type = 'button', className, ...rest },
   ref,
@@ -37,6 +62,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   )
 })
 
+/** One option of a SegmentedControl; a disabled one is passed by the arrow keys. */
 export interface SegmentedOption<T extends string> {
   readonly value: T
   readonly label: string
@@ -65,6 +91,7 @@ export interface SegmentedControlProps<T extends string> {
   readonly width?: 'fit' | 'fill'
 }
 
+/** A few exclusive choices side by side: a radio group that is one tab stop, the arrows moving the selection. */
 export function SegmentedControl<T extends string>({ options, value, onChange, label, size = 'regular', disabled, width = 'fit' }: SegmentedControlProps<T>) {
   const group = useRef<HTMLDivElement>(null)
   const thumb = useRef<HTMLSpanElement>(null)
@@ -104,13 +131,17 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
     return () => observer.disconnect()
   }, [])
 
+  // One tab stop: the selection, or, with none that can be reached (no value, or a disabled one), the first that can.
+  const stop = (options.find(o => o.value === value && !o.disabled) ?? options.find(o => !o.disabled))?.value
+
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as const
     const delta = keys[event.key as keyof typeof keys]
     const usable = options.filter(o => !o.disabled)
     if (!delta || !usable.length) return
     event.preventDefault()
-    const at = usable.findIndex(o => o.value === value)
+    // From the tab stop, which is where focus is: with nothing usable chosen, the first option that can be.
+    const at = usable.findIndex(o => o.value === stop)
     const next = usable[(at + delta + usable.length) % usable.length]
     if (!next) return
     onChange(next.value)
@@ -131,7 +162,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             aria-checked={selected}
             data-value={option.value}
             className="desk-segment"
-            tabIndex={selected ? 0 : -1}
+            tabIndex={option.value === stop ? 0 : -1}
             disabled={disabled || option.disabled}
             onClick={() => onChange(option.value)}
           >
@@ -231,6 +262,7 @@ export function Checkbox({ checked, indeterminate, onChange, label, description,
   )
 }
 
+/** One choice of a RadioGroup; its description is read with it. */
 export interface RadioOption<T extends string> {
   readonly value: T
   readonly label: string
@@ -253,8 +285,9 @@ export function RadioGroup<T extends string>({ options, value, onChange, label, 
   return (
     <fieldset className="desk-radiogroup" disabled={disabled}>
       <legend className="desk-label" data-hidden={labelHidden || undefined}>{label}</legend>
-      {options.map(option => {
-        const id = `${name}-${option.value}`
+      {options.map((option, at) => {
+        // By place, not value: a value may hold a space, which would split the id aria-describedby names.
+        const id = `${name}-${at}`
         return (
           <div className="desk-check-row" key={option.value}>
             <input
@@ -279,6 +312,7 @@ export function RadioGroup<T extends string>({ options, value, onChange, label, 
   )
 }
 
+/** One card of a ChoiceGroup; its description is read with it. */
 export interface ChoiceOption<T extends string> {
   readonly value: T
   readonly label: string
@@ -307,8 +341,8 @@ export function ChoiceGroup<T extends string>({ options, value, onChange, label,
   return (
     <fieldset className="desk-choices">
       <legend className="desk-label" data-hidden={labelHidden || undefined}>{label}</legend>
-      {options.map(option => {
-        const id = `${name}-${option.value}`
+      {options.map((option, at) => {
+        const id = `${name}-${at}`
         const chosen = option.value === value
         return (
           <label key={option.value} htmlFor={id} className="desk-choice" data-chosen={chosen || undefined} data-disabled={option.disabled || undefined}>
@@ -348,6 +382,7 @@ export interface SliderProps {
   readonly format?: (value: number) => string
 }
 
+/** A value along a range, labelled, with the value shown beside the label and read out as `format` gives it. */
 export function Slider({ value, onChange, label, min = 0, max = 100, step = 1, disabled, format }: SliderProps) {
   const id = useId()
   const shown = format ? format(value) : String(value)
@@ -383,6 +418,7 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   readonly error?: ReactNode
 }
 
+/** A labelled text input whose help or error is linked to it, so assistive technology reads them with the field. */
 export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
   { label, labelHidden, help, error, type = 'text', ...rest },
   ref,

@@ -19,6 +19,7 @@ export interface Widget {
   readonly announce?: string
 }
 
+/** The corner of the stage the widgets stack in (`<Desktop widgetCorner>`); those kept in front stand nearest it. */
 export type WidgetCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
 /*

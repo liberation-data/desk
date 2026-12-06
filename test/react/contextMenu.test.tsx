@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
@@ -187,6 +188,38 @@ describe('useContextMenu', () => {
     // The next Escape is the popover's.
     fireEvent.keyDown(button, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Garage' })).toBeNull()
+  })
+
+  it('is drawn above a popover or an alert it is opened in, and beneath the toasts', () => {
+    // The z-index the selector's rules end up with: the last one declared wins.
+    const z = (file: string, selector: string) => {
+      const rules = readFileSync(`src/css/${file}`, 'utf8').split(`${selector} {`).slice(1).map(rest => rest.slice(0, rest.indexOf('}')))
+      return Number(rules.flatMap(rule => /z-index: (\d+);/.exec(rule)?.[1] ?? []).at(-1))
+    }
+    const menu = z('menus.css', '.desk-context-menu')
+    expect(menu).toBeGreaterThan(z('overlays.css', '.desk-popover'))
+    expect(menu).toBeGreaterThan(z('overlays.css', '.desk-action-sheet'))
+    expect(menu).toBeGreaterThan(z('overlays.css', '.desk-alert-scrim'))
+    expect(menu).toBeLessThan(z('overlays.css', '.desk-toasts'))
+  })
+
+  it('opened inside a popover, an item chosen with the pointer runs, and the popover stays', () => {
+    const onOpen = vi.fn()
+    function InPopover() {
+      const [open, setOpen] = useState(true)
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Garage" trigger={props => <button type="button" {...props}>Garage</button>}>
+          <RideLog onOpen={onOpen} onPin={() => {}} />
+        </Popover>
+      )
+    }
+    render(<InPopover />)
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Ride Log' }), { clientX: 120, clientY: 80 })
+    const item = screen.getByRole('menuitem', { name: 'Open' })
+    fireEvent.pointerDown(item)
+    fireEvent.click(item)
+    expect(onOpen).toHaveBeenCalledOnce()
+    expect(screen.getByRole('dialog', { name: 'Garage' })).toBeTruthy()
   })
 
   it('closes when the window loses focus or changes size, since what it was opened on may have moved', () => {

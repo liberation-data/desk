@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { Button } from './controls.js'
+import { Button, returnPerformsDefault } from './controls.js'
 
 /*
  * A setup assistant: one pane, one question at a time, Back and Continue where
@@ -38,12 +38,6 @@ export interface WizardStep {
   /** Continue's label while `onContinue` runs. Default: "Working…". */
   readonly busyLabel?: string
 }
-
-/*
- * What keeps Return for itself. A button under the keyboard is pressed by it, a link is followed,
- * a text area takes a new line and a select opens: Continue is the default, not a thief.
- */
-const KEEPS_RETURN = 'button, a, textarea, select, summary, [contenteditable]'
 
 export interface WizardProps {
   readonly steps: readonly WizardStep[]
@@ -116,9 +110,7 @@ export function Wizard({ steps, index, onIndexChange, onFinish, label = 'Setup',
    * Return that finishes an input method's composition belongs to the composition.
    */
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Enter' || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing) return
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-    if ((event.target as Element).closest(KEEPS_RETURN)) return
+    if (!returnPerformsDefault(event, event.currentTarget)) return
     if (!canContinue || busy) return
     event.preventDefault()
     void next()

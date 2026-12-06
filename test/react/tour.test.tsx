@@ -69,6 +69,21 @@ describe('TourBar', () => {
     expect(pointed()?.textContent).toBe('Chain: 95% worn')
   })
 
+  it('points at what a CSS selector finds, and a bare word only by its data-tour name', async () => {
+    const tour: Tour = { id: 'pick', name: 'Pick', steps: [{ point: '#ride-total', caption: 'The total.' }, { point: 'ride-total', caption: 'Not by id.' }] }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <p id="ride-total">412 km</p>
+        <TourBar tour={tour} />
+      </DeskProvider>,
+    )
+    await settle()
+    expect(pointed()?.textContent).toBe('412 km')
+    next()
+    await settle()
+    expect(pointed()).toBeNull()
+  })
+
   it('counts the steps and says where it is', async () => {
     mount()
     await settle()
@@ -77,6 +92,16 @@ describe('TourBar', () => {
     next()
     await settle()
     expect(screen.getByText('Step 2 of 3')).toBeTruthy()
+  })
+
+  it('says each new step aloud: its caption is a polite live region', async () => {
+    mount()
+    await settle()
+    const caption = screen.getByText('Here is what the bikes need.')
+    expect(caption.getAttribute('aria-live')).toBe('polite')
+    next()
+    await settle()
+    expect(screen.getByText('Wear is counted from the rides.')).toBe(caption)
   })
 
   it('goes back, and cannot go back from the first step', async () => {
@@ -103,6 +128,16 @@ describe('TourBar', () => {
     expect(onFinish).toHaveBeenCalledOnce()
   })
 
+  it('offers Finish on a last step that is not handed over, and finishes on it', async () => {
+    const onFinish = vi.fn()
+    const tour: Tour = { id: 'short', name: 'Two things', steps: [{ caption: 'One.' }, { caption: 'Two.' }] }
+    render(<DeskProvider desk={createDesk()}><TourBar tour={tour} onFinish={onFinish} /></DeskProvider>)
+    expect(screen.queryByRole('button', { name: 'Finish' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Next ›' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
+    expect(onFinish).toHaveBeenCalledOnce()
+  })
+
   it('can be restarted, and stopped', async () => {
     const { onStop } = mount()
     await settle()
@@ -113,6 +148,17 @@ describe('TourBar', () => {
     expect(screen.getByText('Step 1 of 3')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Stop the tour' }))
     expect(onStop).toHaveBeenCalledOnce()
+  })
+
+  it('shows the step again: its window is opened once more and its control pointed at again', async () => {
+    const { desk } = mount()
+    await settle()
+    desk.close('service')
+    expect(desk.getState().windows.some(w => w.id === 'service')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Show me again' }))
+    await settle()
+    expect(focusedId(desk.getState())).toBe('service')
+    expect(pointed()?.textContent).toBe('Replace the road chain')
   })
 
   it('leaves nothing pointed at once it is gone', async () => {
@@ -167,6 +213,28 @@ describe('a tour that waits for the person', () => {
     act(() => publish('ride.selected', { bike: 'Gravel' }))
     expect(screen.getByText('Step 2 of 3')).toBeTruthy()
     act(() => publish('ride.selected', { bike: 'Road' }))
+    expect(screen.getByText('Step 3 of 3')).toBeTruthy()
+  })
+
+  it('moves on at any event of a topic given alone, and can be skipped instead', async () => {
+    const tour: Tour = {
+      id: 'topic',
+      name: 'Pick',
+      steps: [
+        { caption: 'Choose any ride.', yourTurn: true, until: 'ride.selected' },
+        { caption: 'Choose another.', yourTurn: true, until: 'ride.selected' },
+        { caption: 'Done.' },
+      ],
+    }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Rides />
+        <TourBar tour={tour} />
+      </DeskProvider>,
+    )
+    act(() => publish('ride.selected', { bike: 'Gravel' }))
+    expect(screen.getByText('Step 2 of 3')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
     expect(screen.getByText('Step 3 of 3')).toBeTruthy()
   })
 

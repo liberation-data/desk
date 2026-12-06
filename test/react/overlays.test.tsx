@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Alert, Button, Desktop, DeskProvider, Dock, dockItem, MenuBar, menuCommand, Popover, Sheet, TextField, ToastProvider, useCommand, useToast } from '../../src/react/index.js'
+import { Alert, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDraggable, useToast } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -47,6 +48,16 @@ describe('Popover', () => {
     expect(document.activeElement).toBe(trigger)
   })
 
+  it('closes when its trigger is pressed again, and stays closed', () => {
+    render(<Harness />)
+    const trigger = screen.getByRole('button', { name: 'Filters' })
+    fireEvent.click(trigger)
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('closes when the pointer goes down outside', () => {
     render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
@@ -71,6 +82,89 @@ describe('Popover', () => {
     act(() => dialog.focus())
     await user.tab({ shift: true })
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Longer than' }))
+  })
+
+  it('brings Shift+Tab back in when nothing has focus, as after a press on nothing in particular', () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    act(() => (document.activeElement as HTMLElement).blur())
+    fireEvent.keyDown(document.body, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Longer than' }))
+  })
+})
+
+describe('Tab inside a popover whose controls are one tab stop each', () => {
+  it('goes round its tab stops only, past the options a segmented control keeps out of Tab, both ways', async () => {
+    const user = userEvent.setup()
+    function Filters() {
+      const [open, setOpen] = useState(false)
+      const [bike, setBike] = useState('road')
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+          <Button>Reset</Button>
+          <SegmentedControl label="Bike" value={bike} onChange={setBike}
+            options={[{ value: 'all', label: 'All' }, { value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} />
+        </Popover>
+      )
+    }
+    render(<Filters />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const reset = screen.getByRole('button', { name: 'Reset' })
+    const road = screen.getByRole('radio', { name: 'Road' })
+    expect(document.activeElement).toBe(reset)
+    await user.tab()
+    expect(document.activeElement).toBe(road)
+    await user.tab()
+    expect(document.activeElement).toBe(reset)
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(road)
+  })
+
+  it('goes round past the radios of a group that has a choice: the group is one tab stop', async () => {
+    const user = userEvent.setup()
+    function Sort() {
+      const [open, setOpen] = useState(false)
+      const [by, setBy] = useState('date')
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Sort rides" trigger={props => <Button {...props}>Sort</Button>}>
+          <Button>Reset</Button>
+          <RadioGroup label="Sort by" value={by} onChange={setBy}
+            options={[{ value: 'date', label: 'Date' }, { value: 'distance', label: 'Distance' }, { value: 'climb', label: 'Climb' }]} />
+        </Popover>
+      )
+    }
+    render(<Sort />)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort' }))
+    const reset = screen.getByRole('button', { name: 'Reset' })
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Date' }))
+    await user.tab()
+    expect(document.activeElement).toBe(reset)
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Date' }))
+  })
+  it('goes round past what a folded disclosure holds, and a hidden input: neither is a tab stop', () => {
+    function Filters() {
+      const [open, setOpen] = useState(false)
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+          <Button>Reset</Button>
+          <Disclosure label="Advanced" open={false} onOpenChange={() => {}}>
+            <TextField label="Longer than" />
+          </Disclosure>
+          <input type="hidden" name="units" value="km" />
+        </Popover>
+      )
+    }
+    render(<Filters />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const reset = screen.getByRole('button', { name: 'Reset' })
+    const advanced = screen.getByRole('button', { name: 'Advanced' })
+    act(() => advanced.focus())
+    fireEvent.keyDown(advanced, { key: 'Tab' })
+    expect(document.activeElement).toBe(reset)
+    fireEvent.keyDown(reset, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(advanced)
   })
 })
 
@@ -100,6 +194,24 @@ describe('Popover placement', () => {
     // A trigger at the bottom right: pulled in from the right edge, and flipped above for room.
     expect(dialog.style.left).toBe(`${400 - 8 - 240}px`)
     expect(dialog.style.top).toBe(`${260 - 6 - 120}px`)
+    expect(dialog.dataset.side).toBe('above')
+  })
+
+  it('opens above its control and lines up with its far edge when asked, where there is room', () => {
+    render(
+      <div data-desk-window="docs">
+        <Popover open onOpenChange={() => {}} label="About dates" placement="above" align="end" trigger={props => <Button {...props}>i</Button>}>
+          <p>Dates are the document's own.</p>
+        </Popover>
+      </div>,
+    )
+    const dialog = screen.getByRole('dialog', { name: 'About dates' })
+    vi.spyOn(document.querySelector('[data-desk-window]') as HTMLElement, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 1024, 768))
+    vi.spyOn(screen.getByRole('button', { name: 'i' }), 'getBoundingClientRect').mockReturnValue(rect(400, 300, 18, 18))
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 240, 120))
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(dialog.style.left).toBe(`${418 - 240}px`)
+    expect(dialog.style.top).toBe(`${300 - 6 - 120}px`)
     expect(dialog.dataset.side).toBe('above')
   })
 
@@ -272,7 +384,7 @@ describe('Sheet', () => {
 
   it('is a modal dialog inside its own window, not over the whole app', () => {
     render(<Harness />)
-    const sheet = screen.getByRole('dialog', { name: 'Export rides' })
+    const sheet = screen.getByRole('dialog', { name: 'Export rides', description: 'Choose what the file holds.' })
     expect(sheet.getAttribute('aria-modal')).toBe('true')
     expect(sheet.closest('[data-desk-window="rides"]')).toBeTruthy()
   })
@@ -291,6 +403,74 @@ describe('Sheet', () => {
     expect(document.querySelector('[inert]')).toBeNull()
   })
 
+  it('leaves Shift+Tab in another window to that window: focus is not pulled back into the sheet', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    desk.open('notes')
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={id => (
+            <>
+              <button type="button">{`${id} first`}</button>
+              <button type="button">{`${id} second`}</button>
+              {id === 'rides' && <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button>Export</Button>} />}
+            </>
+          )}
+        />
+      </DeskProvider>,
+    )
+    const second = screen.getByRole('button', { name: 'notes second' })
+    act(() => second.focus())
+    const event = createEvent.keyDown(second, { key: 'Tab', shiftKey: true })
+    fireEvent(second, event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(second)
+  })
+
+  it('leaves Escape in another window to that window: the sheet stays open', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    desk.open('notes')
+    const onDismiss = vi.fn()
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={id => (
+            <>
+              <TextField label={`${id} search`} />
+              {id === 'rides' && <Sheet open onDismiss={onDismiss} title="Export rides" actions={<Button>Export</Button>} />}
+            </>
+          )}
+        />
+      </DeskProvider>,
+    )
+    const field = screen.getByRole('textbox', { name: 'notes search' })
+    act(() => field.focus())
+    const event = createEvent.keyDown(field, { key: 'Escape' })
+    fireEvent(field, event)
+    expect(onDismiss).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+    // From its own window it still closes.
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'rides search' }), { key: 'Escape' })
+    expect(onDismiss).toHaveBeenCalledOnce()
+  })
+
+  it('takes Tab and Shift+Tab into the sheet from its own window, which holds focus once brought forward', () => {
+    render(<Harness />)
+    const frame = document.querySelector<HTMLElement>('[data-desk-window="rides"]') as HTMLElement
+    for (const [shiftKey, lands] of [[false, 'File name'], [true, 'Export']] as const) {
+      act(() => frame.focus())
+      const event = createEvent.keyDown(frame, { key: 'Tab', shiftKey })
+      fireEvent(frame, event)
+      // Not left to the browser, which would go on to what the sheet covers, or out of the window.
+      expect(event.defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(within(screen.getByRole('dialog')).getByRole(shiftKey ? 'button' : 'textbox', { name: lands }))
+    }
+  })
+
   it('shows its actions', () => {
     render(<Harness />)
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Export' })).toBeTruthy()
@@ -304,6 +484,102 @@ describe('Sheet', () => {
     // The title and description above it, and the actions below, stay put while it scrolls.
     expect(body?.previousElementSibling?.className).toBe('desk-sheet-description')
     expect(body?.nextElementSibling?.className).toBe('desk-sheet-actions')
+  })
+})
+
+describe('Return in a sheet', () => {
+  function Export({ onExport, disabled = false, children }: { readonly onExport: () => void; readonly disabled?: boolean; readonly children?: ReactNode }) {
+    const desk = createDesk()
+    desk.open('rides')
+    return (
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={() => (
+            <Sheet
+              open
+              onDismiss={() => {}}
+              title="Export rides"
+              actions={
+                <>
+                  <Button>Cancel</Button>
+                  <Button intent="default" disabled={disabled} onClick={onExport}>Export</Button>
+                </>
+              }
+            >
+              <TextField label="File name" defaultValue="rides.csv" />
+              {children}
+            </Sheet>
+          )}
+        />
+      </DeskProvider>
+    )
+  }
+
+  it('performs the default button from a field', async () => {
+    const onExport = vi.fn()
+    render(<Export onExport={onExport} />)
+    await userEvent.setup().type(screen.getByRole('textbox', { name: 'File name' }), '{Enter}')
+    expect(onExport).toHaveBeenCalledOnce()
+  })
+
+  it('performs the default button after a press on the sheet itself, between its controls', async () => {
+    const onExport = vi.fn()
+    render(<Export onExport={onExport} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('heading', { name: 'Export rides' }))
+    await user.keyboard('{Enter}')
+    expect(onExport).toHaveBeenCalledOnce()
+  })
+
+  it('leaves Return to a text area, a focused button, a modified press and an IME composition', () => {
+    const onExport = vi.fn()
+    render(<Export onExport={onExport}><textarea aria-label="Notes" /></Export>)
+    const field = screen.getByRole('textbox', { name: 'File name' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Notes' }), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Enter' })
+    fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+    expect(onExport).not.toHaveBeenCalled()
+  })
+
+  it('does nothing while the default button is disabled', () => {
+    const onExport = vi.fn()
+    render(<Export onExport={onExport} disabled />)
+    const field = screen.getByRole('textbox', { name: 'File name' })
+    const event = createEvent.keyDown(field, { key: 'Enter' })
+    fireEvent(field, event)
+    expect(onExport).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('leaves Return in a form with its own submit button to that form', async () => {
+    const onExport = vi.fn()
+    const onAdd = vi.fn((event: { preventDefault(): void }) => event.preventDefault())
+    render(
+      <Export onExport={onExport}>
+        <form onSubmit={onAdd}>
+          <TextField label="Tag" />
+          <button type="submit">Add</button>
+        </form>
+      </Export>,
+    )
+    await userEvent.setup().type(screen.getByRole('textbox', { name: 'Tag' }), 'hills{Enter}')
+    expect(onAdd).toHaveBeenCalledOnce()
+    expect(onExport).not.toHaveBeenCalled()
+  })
+
+  it('leaves Return in a popover drawn from the sheet to the popover', () => {
+    const onExport = vi.fn()
+    render(
+      <Export onExport={onExport}>
+        <Popover open onOpenChange={() => {}} label="Options" trigger={props => <button type="button" {...props}>Options</button>}>
+          <TextField label="Separator" />
+        </Popover>
+      </Export>,
+    )
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Separator' }), { key: 'Enter' })
+    expect(onExport).not.toHaveBeenCalled()
   })
 })
 
@@ -447,9 +723,88 @@ describe('Sheet at the desk level, before any window', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     const alert = screen.getByRole('alertdialog', { name: 'Replace the ride?' })
     expect(alert.closest('[inert]')).toBeNull()
-    expect(document.activeElement).toBe(within(alert).getByRole('button', { name: 'Cancel' }))
+    expect(document.activeElement).toBe(within(alert).getByRole('button', { name: 'Replace' }))
     fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('dialog', { name: 'New ride' }).closest('[inert]')).toBeNull()
+  })
+
+  it('answers an alert asked from it first: Escape cancels only the alert, the desk stays held, and focus goes back to what asked', () => {
+    focusLikeABrowser()
+    function Ask() {
+      const [asking, setAsking] = useState(false)
+      return (
+        <>
+          <Dock entries={[dockItem({ id: 'rides', label: 'Rides', icon: <i />, onSelect: () => {} })]} />
+          <Sheet open onDismiss={() => {}} title="New ride" actions={<Button onClick={() => setAsking(true)}>Create</Button>} />
+          <Alert open={asking} title="Replace the ride?" confirmLabel="Replace" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />
+        </>
+      )
+    }
+    render(<DeskProvider desk={createDesk()}><Ask /></DeskProvider>)
+    const create = screen.getByRole('button', { name: 'Create' })
+    act(() => create.focus())
+    fireEvent.click(create)
+    const dock = screen.getByRole('toolbar', { name: 'Dock', hidden: true })
+    expect(screen.getByRole('dialog', { name: 'New ride', hidden: true }).closest('[inert]')).toBeTruthy()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'New ride' }).closest('[inert]')).toBeNull()
+    expect(dock.closest('[inert]')).toBeTruthy()
+    expect(document.activeElement).toBe(create)
+  })
+
+  it('asked from a window\'s sheet, holds that sheet too, and gives focus back to it', () => {
+    focusLikeABrowser()
+    function Ask() {
+      const [asking, setAsking] = useState(false)
+      return (
+        <>
+          <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button onClick={() => setAsking(true)}>Export</Button>} />
+          <Alert open={asking} title="Replace rides.csv?" confirmLabel="Replace" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />
+        </>
+      )
+    }
+    const desk = createDesk()
+    desk.open('rides')
+    render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <Ask />} /></DeskProvider>)
+    const exportButton = screen.getByRole('button', { name: 'Export' })
+    expect(exportButton.closest('[data-desk-window="rides"]')).toBeTruthy()
+    act(() => exportButton.focus())
+    fireEvent.click(exportButton)
+    expect(exportButton.closest('[inert]')).toBeTruthy()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(screen.getByRole('dialog', { name: 'Export rides' })).toBeTruthy()
+    expect(document.querySelector('[inert]')).toBeNull()
+    expect(document.activeElement).toBe(exportButton)
+  })
+
+  it('asked from a popover that stays open, leaves it open under the alert and gives focus back into it', () => {
+    focusLikeABrowser()
+    function Ask() {
+      const [filters, setFilters] = useState(false)
+      const [asking, setAsking] = useState(false)
+      return (
+        <>
+          <Popover open={filters} onOpenChange={setFilters} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+            <Button onClick={() => setAsking(true)}>Clear all</Button>
+          </Popover>
+          <Alert open={asking} title="Clear every filter?" confirmLabel="Clear" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />
+        </>
+      )
+    }
+    render(<Ask />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const clear = screen.getByRole('button', { name: 'Clear all' })
+    act(() => clear.focus())
+    fireEvent.click(clear)
+    const alert = screen.getByRole('alertdialog', { name: 'Clear every filter?' })
+    expect(clear.closest('[inert]')).toBeTruthy()
+    const cancel = within(alert).getByRole('button', { name: 'Cancel' })
+    fireEvent.pointerDown(cancel)
+    fireEvent.click(cancel)
+    expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+    expect(document.querySelector('[inert]')).toBeNull()
+    expect(document.activeElement).toBe(clear)
   })
 
   it('leaves alone what was inert before it', () => {
@@ -575,6 +930,47 @@ describe('Alert', () => {
     expect(buttons[1]?.dataset.intent).toBe('default')
   })
 
+  it('starts on the default button, so Return performs it; a destructive alert starts on Cancel', () => {
+    setup(false)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete ride' }))
+    cleanup()
+    setup(true)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('performs its default on Return after a press on its text, and never a destructive one', async () => {
+    const user = userEvent.setup()
+    const safe = setup(false)
+    await user.click(screen.getByText('Deleting a ride cannot be undone.'))
+    await user.keyboard('{Enter}')
+    expect(safe.onConfirm).toHaveBeenCalledOnce()
+    cleanup()
+    const risky = setup(true)
+    await user.click(screen.getByText('Deleting a ride cannot be undone.'))
+    await user.keyboard('{Enter}')
+    expect(risky.onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('is modal to the whole desk: what is behind it is inert, and its keys do not reach the menu bar\'s shortcuts', () => {
+    const onNew = vi.fn()
+    function Ask() {
+      useCommand('rides.new', onNew)
+      return <Alert open title="Delete this ride?" confirmLabel="Delete ride" onConfirm={() => {}} onCancel={() => {}} />
+    }
+    const { unmount } = render(
+      <DeskProvider desk={createDesk()}>
+        <MenuBar menus={[{ id: 'rides', label: 'Rides', items: [menuCommand('New Ride…', 'rides.new', { shortcut: 'mod+n' })] }]} />
+        <Ask />
+      </DeskProvider>,
+    )
+    expect(screen.getByRole('menubar', { hidden: true }).closest('[inert]')).toBeTruthy()
+    expect(screen.getByRole('alertdialog').closest('[inert]')).toBeNull()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'n', ctrlKey: true })
+    expect(onNew).not.toHaveBeenCalled()
+    unmount()
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+
   it('asked from a popover that closes as it opens, gives focus back to the popover’s control', () => {
     function Ask() {
       const [filters, setFilters] = useState(false)
@@ -657,10 +1053,238 @@ describe('Toast', () => {
     }
   })
 
+  it('waits while focus is on it after the pointer has passed over and left', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      act(() => screen.getByRole('button', { name: 'Undo' }).focus())
+      fireEvent.pointerEnter(screen.getByRole('status'))
+      fireEvent.pointerLeave(screen.getByRole('status'))
+      act(() => vi.advanceTimersByTime(20000))
+      expect(screen.getByRole('status')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('can be dismissed by hand', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('Toasts shown through the API', () => {
+  let api: ReturnType<typeof useToast> | null = null
+  function Grab() {
+    api = useToast()
+    return null
+  }
+  const show = (toast: Parameters<ReturnType<typeof useToast>['show']>[0]) => {
+    let id = ''
+    act(() => { id = (api as ReturnType<typeof useToast>).show(toast) })
+    return id
+  }
+
+  it('keeps each toast to its own time, however many come after it', () => {
+    vi.useFakeTimers()
+    try {
+      render(<ToastProvider><Grab /></ToastProvider>)
+      show({ message: 'Ride saved' })
+      act(() => vi.advanceTimersByTime(4000))
+      show({ message: 'Route saved' })
+      act(() => vi.advanceTimersByTime(2000))
+      expect(screen.queryByText('Ride saved')).toBeNull()
+      expect(screen.getByText('Route saved')).toBeTruthy()
+      act(() => vi.advanceTimersByTime(4000))
+      expect(screen.queryByText('Route saved')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says a failure as an alert, keeps one with no duration, replaces one by its id, and dismisses by id', () => {
+    vi.useFakeTimers()
+    try {
+      render(<ToastProvider><Grab /></ToastProvider>)
+      show({ message: 'Upload failed', tone: 'bad' })
+      expect(screen.getByRole('alert').textContent).toContain('Upload failed')
+      const id = show({ id: 'sync', message: 'Syncing…', duration: 0 })
+      expect(id).toBe('sync')
+      show({ id: 'sync', message: 'Synced', duration: 0 })
+      expect(screen.queryByText('Syncing…')).toBeNull()
+      act(() => vi.advanceTimersByTime(60000))
+      expect(screen.getByText('Synced')).toBeTruthy()
+      act(() => (api as ReturnType<typeof useToast>).dismiss('sync'))
+      expect(screen.queryByText('Synced')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('replaces one by its id where it stands in the stack, and keeps focus that was on it', () => {
+    render(<ToastProvider><Grab /></ToastProvider>)
+    show({ id: 'sync', message: 'Syncing…', action: { label: 'Stop', onSelect: () => {} }, duration: 0 })
+    show({ message: 'Ride saved', duration: 0 })
+    const stop = screen.getByRole('button', { name: 'Stop' })
+    act(() => stop.focus())
+    show({ id: 'sync', message: 'Synced', action: { label: 'Stop', onSelect: () => {} }, duration: 0 })
+    const messages = [...document.querySelectorAll('.desk-toast-message')].map(m => m.textContent)
+    expect(messages).toEqual(['Synced', 'Ride saved'])
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stop' }))
+  })
+
+  it('waits while focus is on it', () => {
+    vi.useFakeTimers()
+    try {
+      render(<ToastProvider><Grab /></ToastProvider>)
+      show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: () => {} } })
+      act(() => screen.getByRole('button', { name: 'Undo' }).focus())
+      act(() => vi.advanceTimersByTime(20000))
+      expect(screen.getByRole('status')).toBeTruthy()
+      act(() => screen.getByRole('button', { name: 'Undo' }).blur())
+      act(() => vi.advanceTimersByTime(6000))
+      expect(screen.queryByRole('status')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('Layers stacked on a popover', () => {
+  /** An outer popover holding a second one, which draws into the body as a context menu does. */
+  function Nested({ onPick = () => {} }: { readonly onPick?: () => void }) {
+    const [outer, setOuter] = useState(false)
+    const [inner, setInner] = useState(false)
+    const [, setTicks] = useState(0)
+    return (
+      <Popover open={outer} onOpenChange={setOuter} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+        <Button onClick={() => setTicks(n => n + 1)}>Tick</Button>
+        <Popover open={inner} onOpenChange={setInner} label="Bike" trigger={props => <Button {...props}>Bike</Button>}>
+          <Button onClick={onPick}>Road</Button>
+        </Popover>
+      </Popover>
+    )
+  }
+
+  const openBoth = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bike' }))
+  }
+
+  it('brings Tab and Shift+Tab from nothing focused into the layer on top, not the one under it', () => {
+    render(<Nested />)
+    openBoth()
+    for (const shiftKey of [false, true]) {
+      act(() => (document.activeElement as HTMLElement).blur())
+      fireEvent.keyDown(document.body, { key: 'Tab', shiftKey })
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Road' }))
+    }
+  })
+
+  it('keeps the layer on top taking Tab from nothing focused after the one under it closes first', () => {
+    function Both({ under }: { readonly under: boolean }) {
+      return (
+        <>
+          <Popover open={under} onOpenChange={() => {}} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+            <Button>Tick</Button>
+          </Popover>
+          <Popover open onOpenChange={() => {}} label="Bike" trigger={props => <Button {...props}>Bike</Button>}>
+            <Button>Road</Button>
+          </Popover>
+        </>
+      )
+    }
+    const { rerender } = render(<Both under />)
+    rerender(<Both under={false} />)
+    for (const shiftKey of [false, true]) {
+      act(() => (document.activeElement as HTMLElement).blur())
+      fireEvent.keyDown(document.body, { key: 'Tab', shiftKey })
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Road' }))
+    }
+  })
+
+  it('lets the pointer choose in a layer opened above it: that is not outside the popover', () => {
+    const onPick = vi.fn()
+    render(<Nested onPick={onPick} />)
+    openBoth()
+    const road = screen.getByRole('button', { name: 'Road' })
+    fireEvent.pointerDown(road)
+    fireEvent.click(road)
+    expect(onPick).toHaveBeenCalledOnce()
+    expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+  })
+
+  it('still closes when the pointer goes down outside it with nothing above', () => {
+    render(<Nested />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps its place under a layer opened after it, however often it renders again', () => {
+    render(<Nested />)
+    openBoth()
+    // The outer popover renders again while the inner one is open: Escape still folds the inner one first.
+    fireEvent.click(screen.getByRole('button', { name: 'Tick' }))
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Bike' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+  })
+
+  it('leaves Shift+Tab inside the layer on top to the layer on top: the one under it does not pull focus out', () => {
+    function Stacked() {
+      const [outer, setOuter] = useState(false)
+      const [inner, setInner] = useState(false)
+      return (
+        <Popover open={outer} onOpenChange={setOuter} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+          <Popover open={inner} onOpenChange={setInner} label="Bike" trigger={props => <Button {...props}>Bike</Button>}>
+            <Button>Road</Button>
+            <Button>Gravel</Button>
+            <Button>MTB</Button>
+          </Popover>
+        </Popover>
+      )
+    }
+    render(<Stacked />)
+    openBoth()
+    const gravel = screen.getByRole('button', { name: 'Gravel' })
+    act(() => gravel.focus())
+    // From the middle of the top layer, the browser's own move to Road is left alone.
+    const event = createEvent.keyDown(gravel, { key: 'Tab', shiftKey: true })
+    fireEvent(gravel, event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(gravel)
+  })
+})
+
+describe('Escape while something is carried out of a layer', () => {
+  function Carry() {
+    const [open, setOpen] = useState(true)
+    const { dragProps } = useDraggable({ type: 'ride', payload: 'Morning loop', preview: 'Morning loop' })
+    return (
+      <Popover open={open} onOpenChange={setOpen} label="Rides" trigger={props => <Button {...props}>Rides</Button>}>
+        <span data-testid="ride" {...dragProps}>Morning loop</span>
+      </Popover>
+    )
+  }
+
+  it('calls the drag off first, and only the next Escape folds the layer', () => {
+    Element.prototype.setPointerCapture = () => {}
+    // jsdom has no layout: nothing is under the pointer.
+    document.elementFromPoint = () => null
+    render(<DragProvider><Carry /></DragProvider>)
+    fireEvent.pointerDown(screen.getByTestId('ride'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    act(() => {
+      document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200, bubbles: true, cancelable: true }))
+    })
+    expect(document.querySelector('.desk-drag-preview')).toBeTruthy()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(document.querySelector('.desk-drag-preview')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Rides' })).toBeTruthy()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Rides' })).toBeNull()
   })
 })

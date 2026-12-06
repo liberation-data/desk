@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
+import { WINDOW_ATTRIBUTE } from '../core/commands.js'
 
 /*
  * What every overlay needs: a shared stack so Escape dismisses the topmost one
@@ -9,15 +10,35 @@ import type { RefObject } from 'react'
 const layers: string[] = []
 const isTopLayer = (id: string) => layers.at(-1) === id
 
-export function useLayer(id: string, open: boolean, onEscape: () => void) {
+/** Whether another layer was opened above this one and is open still: a click there is that layer's, not outside this. */
+export const hasLayerAbove = (id: string) => layers.includes(id) && !isTopLayer(id)
+
+/*
+ * Something carried is above every layer: Escape calls the drag off, and only the next one folds a layer. The
+ * drag listens on the document, after this capture-phase listener, so while one is under way (its preview is
+ * drawn) the key is left to it.
+ */
+const dragging = () => document.querySelector('.desk-drag-preview') !== null
+
+/**
+ * Puts an overlay on the shared stack while `open`, so Escape reaches only the topmost one. Its place is kept for
+ * as long as it stays open: an overlay that renders again is not brought back above one opened after it. Given
+ * `within`, the window it blocks (a window's sheet), Escape pressed in another window is left to that window.
+ */
+export function useLayer(id: string, open: boolean, onEscape: () => void, within?: Element | null) {
+  const escape = useRef(onEscape)
+  escape.current = onEscape
+  const own = useRef(within)
+  own.current = within
   useEffect(() => {
     if (!open) return
     layers.push(id)
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !isTopLayer(id)) return
+      const at = own.current && (event.target as Element).closest?.(`[${WINDOW_ATTRIBUTE}]`)
+      if (event.key !== 'Escape' || !isTopLayer(id) || dragging() || (at && at !== own.current)) return
       event.preventDefault()
       event.stopPropagation()
-      onEscape()
+      escape.current()
     }
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
@@ -25,17 +46,30 @@ export function useLayer(id: string, open: boolean, onEscape: () => void) {
       if (at >= 0) layers.splice(at, 1)
       document.removeEventListener('keydown', onKeyDown, true)
     }
-  })
+  }, [id, open])
 }
 
 const TABBABLE =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+  'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
-export const tabbable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => !el.closest('[inert]'))
+/** A radio left out of Tab: its group has a choice, and it isn't it (Tab stops on the chosen one alone). */
+const passedRadio = (el: HTMLElement, root: HTMLElement) =>
+  el instanceof HTMLInputElement && el.type === 'radio' && !el.checked && el.name !== '' &&
+  root.querySelector(`input[type="radio"][name="${CSS.escape(el.name)}"]:checked`) !== null
+
+/**
+ * What Tab stops at inside `root`, in order: not inert, not hidden (a folded disclosure's fields), and not a control
+ * kept out of Tab (a segmented control's other options, the unchosen radios of a group).
+ */
+export const tabbable = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => el.tabIndex >= 0 && !el.closest('[inert], [hidden]') && !passedRadio(el, root))
 
 /** The element with focus, or null when none has it (the body holds it then). */
 const focused = () =>
   document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+
+/** The panels of the open focus traps, latest last: focus around them all (see useFocusTrap) is the top one's to take. */
+const traps: RefObject<HTMLElement | null>[] = []
 
 /** Holds keyboard focus inside `panel` while open, and gives it back on close. */
 export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean) {
@@ -52,6 +86,7 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
     returnTo.current ??= focused()
     const first = panel.current && (tabbable(panel.current)[0] ?? panel.current)
     first?.focus({ preventScroll: true })
+    traps.push(panel)
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || !panel.current) return
@@ -63,11 +98,14 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
       }
       const [first, last] = [stops[0] as HTMLElement, stops.at(-1) as HTMLElement]
       const active = document.activeElement
-      // The panel itself can hold focus (a popover is focusable so its keys scroll it): back from it is out of it.
-      if (event.shiftKey && (active === first || active === panel.current || !panel.current.contains(active))) {
+      // Focus around the panel comes in, either way: on the panel itself (a popover is focusable so its keys scroll
+      // it), on the page after a press on nothing, or on the window a sheet covers, which holds it once brought
+      // forward. Focus elsewhere is left alone (another window, beside a window's sheet; a layer above this one).
+      const around = (!active || active.contains(panel.current)) && traps.at(-1) === panel
+      if (event.shiftKey && (active === first || around)) {
         event.preventDefault()
         last.focus()
-      } else if (!event.shiftKey && active === last) {
+      } else if (!event.shiftKey && (active === last || around)) {
         event.preventDefault()
         first.focus()
       }
@@ -75,6 +113,7 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
+      traps.splice(traps.lastIndexOf(panel), 1)
       if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true })
     }
   }, [open, panel])
