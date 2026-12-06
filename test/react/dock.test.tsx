@@ -283,6 +283,22 @@ describe('Dock', () => {
     expect(description(screen.getByRole('button', { name: 'Stack' }))).toBe('3')
   })
 
+  it('draws no rule at an end or doubled, as a kept group with nothing kept yet leaves', () => {
+    // The README's pattern: `...fixed, dockSeparator('kept'), ...kept`, with nothing kept.
+    const entries = [dockItem({ id: 'rides', label: 'Rides', icon }), dockSeparator('kept')]
+    mount(entries)
+    expect(within(dock()).queryAllByRole('separator')).toHaveLength(0)
+    cleanup()
+    // Declared, Desk adds its own system group after it: one rule before Settings and About, not two.
+    render(
+      <DeskProvider desk={createDesk()} app={{ name: 'Garage' }}>
+        <Dock entries={[dockSeparator('lead'), ...entries]} />
+      </DeskProvider>,
+    )
+    expect(within(dock()).queryAllByRole('separator')).toHaveLength(1)
+    expect(within(dock()).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Rides', 'About'])
+  })
+
   it('keeps a tab stop on the first item that can be reached, when the first cannot', () => {
     mount([dockItem({ id: 'off', label: 'Off', icon, disabled: true }), dockItem({ id: 'on', label: 'On', icon })])
     expect(screen.getByRole('button', { name: 'On' }).tabIndex).toBe(0)

@@ -5,7 +5,7 @@ import { ABOUT_WINDOW, openAppSettings, openPanel, placeAppDockItems, useDeskApp
 import { statusOf } from './dockStatus.js'
 import type { DockStatus } from './dockStatus.js'
 import { useHosted } from './hosted.js'
-import { badgeText, HostedDock, selectDockItem } from './hostDock.js'
+import { badgeText, HostedDock, selectDockItem, tidyRules } from './hostDock.js'
 import { useDesk, useDeskState } from './context.js'
 import { useContextMenu } from './contextMenu.js'
 import { useDragSource, useDropTarget } from './dnd.js'
@@ -162,10 +162,12 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const desk = useDesk()
   const app = useDeskApp()
   // Settings and About, where every Desk app has them, when the app has declared itself.
-  const entries = placeAppDockItems(given, app, {
-    settings: () => openAppSettings(desk, app),
-    about: () => openPanel(desk, ABOUT_WINDOW),
-  })
+  const entries = tidyRules(
+    placeAppDockItems(given, app, {
+      settings: () => openAppSettings(desk, app),
+      about: () => openPanel(desk, ABOUT_WINDOW),
+    }),
+  )
   const [openStack, setOpenStack] = useState<string | null>(null)
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
