@@ -64,6 +64,21 @@ describe('remembered layouts', () => {
     expect(desk.getState().windows[0]?.mode).toBe('filled')
   })
 
+  it('opens as it would with nothing kept when a store of the app’s own gives back something that is not a layout', () => {
+    const broken: unknown[] = [{ mode: 'floating' }, { mode: 'floating', frame: { x: 0, y: 0, width: 'wide', height: 300 } }, { mode: 'sideways' }, 'filled', 7, null]
+    for (const bad of broken) {
+      const desk = createDesk({ layouts: { load: () => bad as SavedLayout, save: () => {} }, stage: () => STAGE })
+      expect(() => desk.open('query'), JSON.stringify(bad)).not.toThrow()
+      expect(desk.getState().windows[0], JSON.stringify(bad)).toEqual({ id: 'query', mode: 'filled' })
+    }
+  })
+
+  it('opens as it would with nothing kept when the store throws', () => {
+    const desk = createDesk({ layouts: { load: () => { throw new Error('storage gone') }, save: () => {} }, stage: () => STAGE })
+    expect(() => desk.open('query')).not.toThrow()
+    expect(desk.getState().windows[0]).toEqual({ id: 'query', mode: 'filled' })
+  })
+
   it('steps another window of the same kind down and right, and never on top of one', () => {
     const layouts = memory()
     layouts.save('query', { mode: 'floating', frame: { x: 100, y: 100, width: 400, height: 300 } })

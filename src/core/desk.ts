@@ -8,7 +8,8 @@ import type {
   Size,
   WindowId,
 } from './types.js'
-import { fitFrame, stepFrom } from './layouts.js'
+import { fitFrame, stepFrom, validLayout } from './layouts.js'
+import type { LayoutStore, SavedLayout } from './layouts.js'
 
 export interface Desk {
   getState(): DeskState
@@ -190,6 +191,18 @@ function withRoute(state: DeskState, id: WindowId, route: string): DeskState {
   return rest
 }
 
+/**
+ * A window's kept layout, or none: a store is the app's, and what it gives back (damaged storage, a store of its own) is
+ * checked as storage is. One that throws is no layout too, since a window that can't open is a poor way to find out.
+ */
+function loadLayout(store: LayoutStore | undefined, type: string): SavedLayout | undefined {
+  try {
+    return validLayout(store?.load(type))
+  } catch {
+    return undefined
+  }
+}
+
 export function createDesk(options: DeskOptions = {}): Desk {
   const cascade: CascadeOptions = { ...DEFAULT_CASCADE, ...options.cascade }
   let stage = options.stage ?? (() => DEFAULT_STAGE)
@@ -286,7 +299,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
         commit(opts.route === undefined ? forward : withRoute(forward, id, opts.route))
         return
       }
-      const saved = opts.mode || opts.frame ? undefined : layouts?.load(windowType(id))
+      const saved = opts.mode || opts.frame ? undefined : loadLayout(layouts, windowType(id))
       const kept = saved?.mode === 'floating' ? fitFrame(saved.frame, stage()) : null
       const mode = opts.mode ?? (opts.frame || kept || (opts.size && !saved) ? 'floating' : 'filled')
       const frame = () => {

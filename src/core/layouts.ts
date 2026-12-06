@@ -35,7 +35,7 @@ export function localLayoutStore(key: string): LayoutStore {
     }
   }
   return {
-    load: type => valid(read()[type]),
+    load: type => validLayout(read()[type]),
     save(type, layout) {
       try {
         globalThis.localStorage?.setItem(name, JSON.stringify({ ...read(), [type]: layout }))
@@ -48,8 +48,8 @@ export function localLayoutStore(key: string): LayoutStore {
 
 const finite = (...values: unknown[]) => values.every(v => typeof v === 'number' && Number.isFinite(v))
 
-/** Storage is outside the program: anything that is not a layout is treated as none. */
-function valid(layout: unknown): SavedLayout | undefined {
+/** Storage is outside the program: anything that is not a layout is treated as none. Any store's, not only this one's. */
+export function validLayout(layout: unknown): SavedLayout | undefined {
   const l = layout as SavedLayout | undefined
   if (l?.mode === 'filled') return l
   if (l?.mode === 'floating' && l.frame && finite(l.frame.x, l.frame.y, l.frame.width, l.frame.height)) return l
