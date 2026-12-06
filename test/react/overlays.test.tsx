@@ -523,6 +523,15 @@ describe('Return in a sheet', () => {
     expect(onExport).toHaveBeenCalledOnce()
   })
 
+  it('performs the default button after a press on the sheet itself, between its controls', async () => {
+    const onExport = vi.fn()
+    render(<Export onExport={onExport} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('heading', { name: 'Export rides' }))
+    await user.keyboard('{Enter}')
+    expect(onExport).toHaveBeenCalledOnce()
+  })
+
   it('leaves Return to a text area, a focused button, a modified press and an IME composition', () => {
     const onExport = vi.fn()
     render(<Export onExport={onExport}><textarea aria-label="Notes" /></Export>)
@@ -927,6 +936,19 @@ describe('Alert', () => {
     cleanup()
     setup(true)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('performs its default on Return after a press on its text, and never a destructive one', async () => {
+    const user = userEvent.setup()
+    const safe = setup(false)
+    await user.click(screen.getByText('Deleting a ride cannot be undone.'))
+    await user.keyboard('{Enter}')
+    expect(safe.onConfirm).toHaveBeenCalledOnce()
+    cleanup()
+    const risky = setup(true)
+    await user.click(screen.getByText('Deleting a ride cannot be undone.'))
+    await user.keyboard('{Enter}')
+    expect(risky.onConfirm).not.toHaveBeenCalled()
   })
 
   it('is modal to the whole desk: what is behind it is inert, and its keys do not reach the menu bar\'s shortcuts', () => {

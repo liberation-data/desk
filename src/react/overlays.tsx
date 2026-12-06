@@ -252,14 +252,9 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   const level = host !== null && host === document.body ? 'desk' : 'window'
   const scrim = useRef<HTMLDivElement>(null)
   const onKeyDown = useModalToDesk(scrim, open && host !== null && level === 'desk')
-  // Return performs the default button in its actions (HIG.md §6), from a field as from anywhere that doesn't keep
-  // Return for itself, and only while that button can be pressed.
-  const onReturn = (event: ReactKeyboardEvent) => {
-    const button = panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]')
-    if (!button || button.disabled || !returnPerformsDefault(event, panel.current)) return
-    event.preventDefault()
-    button.click()
-  }
+  // Return performs the default button in its actions (HIG.md §6).
+  const onReturn = (event: ReactKeyboardEvent) =>
+    pressDefault(event, panel.current, panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]'))
   if (!open || !host) return null
 
   return createPortal(
@@ -269,7 +264,8 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       data-level={level}
       onKeyDown={onKeyDown}
     >
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
+      {/* Focusable, so a press on it between its controls keeps focus, and Return, in it. */}
+      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}
         aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet" onKeyDown={onReturn}>
         <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
         {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
@@ -280,6 +276,16 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
     </div>,
     host,
   )
+}
+
+/**
+ * Return performs `button`, a sheet's or an alert's default (HIG.md §6), from a field as from anywhere in `root`
+ * that doesn't keep Return for itself, and only while that button can be pressed.
+ */
+function pressDefault(event: ReactKeyboardEvent, root: HTMLElement | null, button: HTMLButtonElement | null | undefined) {
+  if (!button || button.disabled || !returnPerformsDefault(event, root)) return
+  event.preventDefault()
+  button.click()
 }
 
 /* ── ActionSheet: one thing that can be done several ways, beside the control that asked ── */
@@ -430,7 +436,8 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
   useFocusTrap(panel, open)
   const onKeyDown = useModalToDesk(scrim, open)
   // Return performs the default button (HIG.md §6), so focus starts there; a destructive action is never the
-  // default, and focus stays on Cancel, where the trap put it.
+  // default, and focus stays on Cancel, where the trap put it. Pressed between its buttons, it keeps both.
+  const onReturn = (event: ReactKeyboardEvent) => (destructive ? undefined : pressDefault(event, panel.current, confirm.current))
   useEffect(() => {
     if (open && !destructive) confirm.current?.focus({ preventScroll: true })
   }, [open, destructive])
@@ -442,6 +449,8 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
         ref={panel}
         role="alertdialog"
         aria-modal="true"
+        tabIndex={-1}
+        onKeyDown={onReturn}
         aria-labelledby={`${id}-title`}
         aria-describedby={message ? `${id}-message` : undefined}
         className="desk-alert"

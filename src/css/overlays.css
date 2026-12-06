@@ -23,8 +23,10 @@
   overscroll-behavior: contain;
 }
 
-/* Focused only so its keys scroll it (see Popover); the open dialog is its own sign of where focus is. */
-.desk-popover:focus {
+/* Focused only so its keys reach it (see Popover, Sheet, Alert); the open dialog is its own sign of where focus is. */
+.desk-popover:focus,
+.desk-sheet:focus,
+.desk-alert:focus {
   outline: none;
 }
 
