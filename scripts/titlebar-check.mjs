@@ -2,9 +2,10 @@
 /*
  * A narrow title bar, measured in a real browser: jsdom does no layout. In every look, at widths from the
  * least a window may be to a wide one, with and without each of the note, the count, the actions and the
- * (i): the controls stay on the bar, nothing runs past its end, a bar with More reaches its end, a GNOME
- * heading never runs under either end of the bar, GNOME's end is spaced evenly, nothing spills above or
- * below it at 150% text, and folding never trips the browser's ResizeObserver loop error.
+ * (i): the controls stay on the bar, nothing runs past its end, a bar with More reaches its end and the (i)
+ * keeps to More, a GNOME heading never runs under either end of the bar, GNOME's end is spaced evenly,
+ * nothing spills above or below it at 150% text, and folding never trips the browser's ResizeObserver loop
+ * error.
  *
  *   npm run check:titlebar    # CHROME=/path/to/chrome to use another browser
  */
@@ -48,6 +49,10 @@ for (const look of ['mac', 'gnome', 'windows']) {
         if (bar.scrollWidth > bar.clientWidth) found.push(`runs ${bar.scrollWidth - bar.clientWidth}px past the bar`)
         const short = edge.right - parseFloat(getComputedStyle(bar).paddingRight) - bar.lastElementChild.getBoundingClientRect().right
         if (bar.querySelector('.desk-window-more') && short > 0.5) found.push(`ends ${short}px short of the bar's end`)
+        // The spare room is before More, as it was before the actions: the (i) after it keeps to it.
+        const afterMore = bar.querySelector('.desk-popover-anchor:has(> .desk-window-more) + .desk-popover-anchor:has(> .desk-window-info)')
+        const space = parseFloat(getComputedStyle(bar).getPropertyValue('--desk-space-2'))
+        if (afterMore && parseFloat(getComputedStyle(afterMore).marginLeft) > space + 0.5) found.push('the (i) takes the spare room after More')
         for (const item of bar.querySelectorAll('.desk-title, .desk-window-note, .desk-controls')) {
           const b = item.getBoundingClientRect()
           if (b.height > 0 && (b.top < edge.top - 0.5 || b.bottom > edge.bottom + 0.5)) found.push(`.${item.classList[0]} spills above or below the bar`)

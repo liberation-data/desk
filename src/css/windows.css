@@ -223,9 +223,13 @@
   margin-left: auto;
 }
 
-/* A crowded bar has hidden its note, so the note takes no room and what follows it takes the spare room. */
+/*
+ * A crowded bar has hidden its note, so the note takes no room and what follows it takes the spare room.
+ * More takes it as the actions did, and the (i) keeps to More.
+ */
 .desk-titlebar:not([data-crowded]) .desk-window-note ~ .desk-popover-anchor:has(> .desk-window-info),
-.desk-window-actions ~ .desk-popover-anchor:has(> .desk-window-info) {
+.desk-window-actions ~ .desk-popover-anchor:has(> .desk-window-info),
+.desk-popover-anchor:has(> .desk-window-more) ~ .desk-popover-anchor:has(> .desk-window-info) {
   margin-left: var(--desk-space-2);
 }
 
