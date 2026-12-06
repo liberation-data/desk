@@ -84,6 +84,13 @@ export function isPlainValue(value: string): boolean {
  * other, so these are not the app's to decline.
  */
 export function applyThemeBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { readonly tokens?: DeskTheme['tokens'] }, root: HTMLElement = document.documentElement): void {
+  const was = root.style.getPropertyValue(TEXT_SCALE_TOKEN)
+  wearBasics(theme, root)
+  // The root's attributes don't show a new text size, so it is said here, as `applyTheme` says new colours.
+  if (root.style.getPropertyValue(TEXT_SCALE_TOKEN) !== was) themeChanged(root.ownerDocument)
+}
+
+function wearBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { readonly tokens?: DeskTheme['tokens'] }, root: HTMLElement): void {
   watchThemeChanges(root.ownerDocument)
   root.dataset.theme = theme.mode
   root.dataset.look = theme.look
@@ -110,7 +117,8 @@ export const appliedTokens = (root: HTMLElement = document.documentElement): rea
  */
 export function applyTheme(theme: DeskTheme, root: HTMLElement = document.documentElement): void {
   const was = root.style.cssText
-  applyThemeBasics(theme, root)
+  // Without its own event: this one says any change once, at the end.
+  wearBasics(theme, root)
   const before = applied.get(root)
   for (const name of before?.tokens ?? []) if (!(name in theme.tokens)) root.style.removeProperty(name)
   for (const [name, value] of Object.entries(theme.tokens)) root.style.setProperty(name, value)

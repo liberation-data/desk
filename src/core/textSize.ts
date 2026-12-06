@@ -5,7 +5,7 @@
  */
 import { getPreference, setPreference } from './preferences.js'
 import { TEXT_SCALE_KEY, TEXT_SCALE_TOKEN, TEXT_SCALES } from './scheme.js'
-import { themeChanged } from './themeChange.js'
+import { themeChanged, watchThemeChanges } from './themeChange.js'
 import { isApplePlatform } from './shortcuts.js'
 
 export { TEXT_SCALE_KEY, TEXT_SCALE_TOKEN, TEXT_SCALES }
@@ -39,8 +39,13 @@ export function steppedTextScale(scale: number, by: 1 | -1): number {
   return TEXT_SCALES[Math.min(TEXT_SCALES.length - 1, Math.max(0, index))]!
 }
 
-/** Puts a text size on the page; 1 removes it, so the stylesheet's own stands. */
+/**
+ * Puts a text size on the page; 1 removes it, so the stylesheet's own stands. Watched from here, as a theme
+ * is: a desk shows the chosen size as it mounts, before it starts the watcher, and a title bar folded at the
+ * size before must still hear of it.
+ */
 export function showTextScale(scale: number, root: HTMLElement = document.documentElement): void {
+  watchThemeChanges(root.ownerDocument)
   const was = root.style.getPropertyValue(TEXT_SCALE_TOKEN)
   if (scale === 1) root.style.removeProperty(TEXT_SCALE_TOKEN)
   else root.style.setProperty(TEXT_SCALE_TOKEN, String(scale))
