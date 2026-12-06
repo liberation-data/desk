@@ -310,7 +310,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .desk-window,
   .desk-window-progress-fill { transition: none; }
+}
+
+/* A narrow screen: the windows one under another, and the stage scrolls. */
+@media (max-width: 640px) {
+  .desk-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(320px, auto);
+    overflow-y: auto;
+  }
 }
 
 /* A forced palette takes the fill, which is all the bar is, and the edge's fill and glow, which were its focus. */

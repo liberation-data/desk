@@ -229,22 +229,7 @@
   color: var(--desk-muted);
 }
 
-@media (max-width: 640px) {
-  .desk-stage {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: minmax(320px, auto);
-    overflow-y: auto;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .desk-window,
-  .desk-dock-item,
-  .desk-dock-tip {
-    transition: none;
-  }
-
-  .desk-stack,
   .desk-menu {
     animation: none;
   }

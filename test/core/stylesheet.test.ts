@@ -86,11 +86,12 @@ describe('reduced motion', () => {
   /** What moves: an animation, or a transition of where or how big something is. */
   const MOVES = /transform|translate|scale|rotate|width|height|margin|left|right|top|bottom|inset/
 
-  it('stops every animation, and every transition that moves, with a later rule for the same selector', () => {
+  it('stops every animation, and every transition that moves, with a later rule for the same selector in the same part', () => {
     const reduced = RULES.filter(rule => inMedia(rule, REDUCED))
-    // Later in desk.css: an equal selector before the rule that moves loses to it.
-    const stopped = (selector: string, property: string, after: number) =>
-      reduced.some(rule => rule.order > after && rule.selectors.includes(selector) && rule.decls.has(property))
+    // Later in desk.css: an equal selector before the rule that moves loses to it. In the same part: an app may import
+    // only the parts it draws (README), and a stop in a part it left out stops nothing.
+    const stopped = (part: string, selector: string, property: string, after: number) =>
+      reduced.some(rule => rule.part === part && rule.order > after && rule.selectors.includes(selector) && rule.decls.has(property))
     const missed: string[] = []
     for (const rule of RULES) {
       if (inMedia(rule, REDUCED) || rule.at.some(at => at.startsWith('@keyframes'))) continue
@@ -98,8 +99,8 @@ describe('reduced motion', () => {
       const animation = rule.decls.get('animation')
       const transition = rule.decls.get('transition')
       for (const selector of rule.selectors) {
-        if (animation && animation !== 'none' && !stopped(selector, 'animation', rule.order)) missed.push(`${rule.part}: ${selector} (animation)`)
-        if (transition && MOVES.test(transition) && !stopped(selector, 'transition', rule.order)) missed.push(`${rule.part}: ${selector} (transition)`)
+        if (animation && animation !== 'none' && !stopped(rule.part, selector, 'animation', rule.order)) missed.push(`${rule.part}: ${selector} (animation)`)
+        if (transition && MOVES.test(transition) && !stopped(rule.part, selector, 'transition', rule.order)) missed.push(`${rule.part}: ${selector} (transition)`)
       }
     }
     expect(missed).toEqual([])
@@ -220,6 +221,19 @@ describe('the scheme', () => {
     const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.includes('[data-look="gnome"] .desk-menubar') && rule.decls.get('--desk-ink') === '#ffffff')
     expect(shell?.selectors).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
     expect(shell?.decls.get('color-scheme')).toBe('dark')
+  })
+
+  it('gives a field in GNOME’s shell the dark theme’s ground, not the light theme’s white under the shell’s white ink', () => {
+    const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.includes('[data-look="gnome"] .desk-menubar') && rule.decls.get('--desk-ink') === '#ffffff')
+    const dark = RULES.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root[data-theme="dark"]'))
+    expect(shell?.decls.get('--desk-field-bg')).toBe(dark?.decls.get('--desk-field-bg'))
+  })
+})
+
+describe('a narrow screen', () => {
+  it('stacks the windows with the stage’s own part, so an app without the menu bar still gets it', () => {
+    const narrow = RULES.filter(rule => rule.selectors.includes('.desk-stage') && rule.at.some(at => at.includes('max-width')))
+    expect(narrow.map(rule => rule.part)).toEqual(['windows'])
   })
 })
 
