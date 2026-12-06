@@ -381,12 +381,12 @@ const EMPTY_CHROME: DeskChrome = { menus: [], dock: [], settings: [], about: nul
 /** How long an asset request waits for the host's answer before it is given up as none. */
 export const ASSET_WAIT_MS = 10_000
 
-/** Where this page's assets come from: the connected host's client, while there is one. */
+/** Where this page's assets come from: the connected host's client, or in the host's own page its store (`serveAssets`). */
 let assetSource: ((name: string) => Promise<HostAsset | null>) | null = null
 /** The next asset request's id, counted across the page: two connections over one bridge both hear each answer. */
 let nextAsset = 1
 
-/** One of the connected host's assets, by name; null with no host, or none by that name. */
+/** One of the host's assets, by name, from the connected host or the store it serves; null with neither, or none by that name. */
 export const hostAsset = (name: string): Promise<HostAsset | null> => (assetSource ? assetSource(name) : Promise.resolve(null))
 
 /**
