@@ -286,7 +286,9 @@ expect(focusedId(desk.getState())).toBe('map')
 
 For components, `DeskProvider` accepts a desk you made yourself, so a test can open windows and assert what
 rendered. In jsdom nothing has a size, so pass `createDesk({ stage: () => ({ width: 1000, height: 700 }) })`
-when a test cares where a floating window lands.
+when a test cares where a floating window lands. A window that declares a preferred size is placed only once
+the desk knows its size and the window's limits, so such a test passes `limits` too; under `<Desktop>` in
+jsdom the stage measures nothing, and the window stays filling unless the test gives the stage a size.
 
 ## 10. Things that catch people out
 

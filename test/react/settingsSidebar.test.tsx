@@ -53,6 +53,12 @@ describe('the sidebar layout of Settings', () => {
     expect(windowOf('settings').style.maxWidth).toBe('700px')
   })
 
+  it('opens at the minimum when it is more than the maximum, as the window is drawn', () => {
+    const desk = mount({ ...SIDEBAR, settings: { ...SIDEBAR.settings, limits: { minWidth: 900, maxWidth: 700 } } })
+    openSettings()
+    expect(desk.getState().windows.find(w => w.id === 'settings')).toMatchObject({ frame: { width: 900 } })
+  })
+
   it('leaves the one-page panel fitted to its content', () => {
     const desk = mount({ name: 'Garage', settings: { sections: [UNITS] } })
     openSettings()
