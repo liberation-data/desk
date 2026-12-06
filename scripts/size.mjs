@@ -15,7 +15,7 @@
  * react 70.5 → 72.5: Settings as a resizable window, section notes, the phone layout and useWindowBack (#87).
  * react 72.5 → 74.5: ActionSheet (#125), 0.9 of it, after sharing the popover's window bounds with it.
  * react 74.5 → 76: a narrow title bar folds its actions behind More and keeps focus through it (#70, #71), measured
- *   74.7 after reusing the layers' tabbable(); 74.7 + 1 rounded up to the half.
+ *   74.8 after reusing the layers' tabbable(); 74.8 + 1 rounded up to the half.
  *
  * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
  * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the

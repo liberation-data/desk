@@ -34,15 +34,17 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
   // needed[n]: how wide the bar had to be with n steps folded, measured when the next one folded.
   const needed = useRef<number[]>([])
   // What it was folded for. A step that comes or goes changes what each fold means, and a shorter title or
-  // note needs less than was measured, so either starts it again from nothing folded.
-  const at = useRef(`${steps} ${content}`)
+  // note needs less than was measured, so either starts it again from nothing folded. The title and note are
+  // read as drawn: either may be markup, not a string, and still change.
+  const at = useRef('')
   const shown = Math.min(folded, steps)
 
   const check = useCallback(() => {
     const element = bar.current
     if (!element) return
-    if (at.current !== `${steps} ${content}`) {
-      at.current = `${steps} ${content}`
+    const key = [steps, content, ...['.desk-title', '.desk-window-note'].map(part => element.querySelector(part)?.textContent)].join('\n')
+    if (at.current !== key) {
+      at.current = key
       needed.current = []
       // Folded, it unfolds and is checked again as it renders; with nothing folded, the bar is checked now.
       if (folded > 0) return setFolded(0)

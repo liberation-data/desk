@@ -275,6 +275,29 @@ describe('a title bar whose steps change while folded', () => {
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
   })
 
+  it('starts again when a note that is not plain text changes', () => {
+    let setRows: (rows: number) => void = () => {}
+    function Noting() {
+      const [rows, set] = useState(1200)
+      setRows = set
+      useWindowNote(<code>{rows} rows</code>)
+      return <p>body</p>
+    }
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk} look="windows">
+        <Desktop layout="desktop" title={() => 'Rides'} actions={() => <Button>Refresh</Button>} renderWindow={() => <Noting />} />
+      </DeskProvider>,
+    )
+    extra = 60
+    resize(NEED + ACTIONS + 30)
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
+    extra = 0
+    act(() => setRows(3))
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+  })
+
   it('starts again when the count ends, so the note and the actions come back to a bar with room for them', () => {
     let setDone: (done: boolean) => void = () => {}
     function Counting() {
