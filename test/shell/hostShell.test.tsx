@@ -301,9 +301,10 @@ describe('the Workspaces button', () => {
   })
 
   it('hides with one workspace, and with no overview to open', () => {
-    const { rerender } = mount({ onOverview: vi.fn(), workspaces: WORKSPACES.slice(0, 1) })
+    mount({ onOverview: vi.fn(), workspaces: WORKSPACES.slice(0, 1) })
     expect(screen.queryByRole('button', { name: /^Workspaces:/ })).toBeNull()
-    rerender({ onOverview: undefined })
+    cleanup()
+    mount()
     expect(screen.queryByRole('button', { name: /^Workspaces:/ })).toBeNull()
   })
 
