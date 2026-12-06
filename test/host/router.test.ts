@@ -282,14 +282,16 @@ describe('broadcasts through a host', () => {
     expect(ears.list.map(e => e.payload)).toEqual([1])
   })
 
-  it('refuses a payload whose bytes JSON does not count, so none passes the size limit as {}', () => {
+  it('refuses a payload whose bytes JSON does not count as malformed, so none passes the size limit as {}', () => {
     const host = createMemoryHost({ maxPayload: 100 })
     const a = host.connect({ id: 'a', origin: 'http://127.0.0.1:1', publishes: ['*'] })
     const big = 'y'.repeat(200)
-    // Each crosses a structured clone whole, yet takes `{}` or less as JSON.
-    for (const payload of [new ArrayBuffer(1000), new Uint8Array(1000).buffer, new Map([['k', big]]), new Set([big]), { nested: [new RegExp(big)] }, new Error(big)]) {
+    const cycle: Record<string, unknown> = {}
+    cycle.self = cycle
+    // Each crosses a structured clone whole, yet takes `{}` or less as JSON, or none at all.
+    for (const payload of [cycle, new ArrayBuffer(1000), new Uint8Array(1000).buffer, new Map([['k', big]]), new Set([big]), { nested: [new RegExp(big)] }, new Error(big)]) {
       a.send({ desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload })
-      expect(host.log.at(-1)?.refusal).toBe('too large')
+      expect(host.log.at(-1)?.refusal).toBe('malformed')
     }
     expect(host.router.kept('a', 'x')).toBeUndefined()
     // Plain data still goes, a date as JSON reads it.

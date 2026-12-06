@@ -92,7 +92,7 @@ export interface BroadcastRouterOptions {
   readonly gesture?: (appId: string, gesture: AppGesture) => void
   /** The app in front, whose swipes and pinches count. Without it, a gesture from any app does. */
   readonly front?: () => string | null
-  /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped, and so is one that is not plain JSON data (a buffer, a map). */
+  /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped (`'too large'`), and so is one that is not plain JSON data, a buffer or a map (`'malformed'`). */
   readonly maxPayload?: number
   /** How fast each publisher may broadcast on each topic: see `RateLimits`. */
   readonly limits?: RateLimits
@@ -258,7 +258,9 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
 
   const publish = (app: HostedApp, topic: string, raw: unknown): Refusal => {
     if (!mayPublish(app, topic)) return 'not granted'
-    if (jsonSize(raw) > maxPayload) return 'too large'
+    const size = jsonSize(raw)
+    if (size === Infinity) return 'malformed'
+    if (size > maxPayload) return 'too large'
     let payload = raw
     if (topic === THEME_TOPIC) {
       if (!app.primary) return 'not the primary'

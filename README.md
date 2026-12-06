@@ -963,8 +963,8 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   primary declares `themeFromHost: false`: it keeps its Appearance and wears no theme but its own. An
   app that keeps some looks of its own passes `onTheme`; light or dark and the look apply whatever it
   does, since one desktop light and the next dark would look broken side by side.
-- Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`,
-  and `subscribe(publisher, topic, handler)` for another app's broadcasts, by its id or by `'primary'`
+- Apps never talk to each other directly. `useHost()` gives the connection: `publish(topic, payload)`
+  (plain JSON data only, 64 KiB at most as JSON by default: a buffer, map or set is dropped, below), and `subscribe(publisher, topic, handler)` for another app's broadcasts, by its id or by `'primary'`
   (`useHostBroadcast` does it while a component is mounted). The host stamps who each broadcast came
   from and passes on only topics that app was granted to publish, and only to apps granted to hear them:
   a subscription the host didn't grant gets nothing (the theme, and an app's own broadcasts, need no
@@ -1043,8 +1043,8 @@ rules above, so every transport keeps them alike:
   that floods. `topics` sets other rates by topic (`burst` and `perSecond` alone leave the theme's),
   and `clock` is the time, for tests. Registering an app again drops what it held, since that was
   vetted under its old grants. A rate that cannot refill (`perSecond` 0, a negative or NaN) throws.
-- Payloads over 64 KiB as JSON (`maxPayload`) are refused (`'too large'`), as is one that is not plain JSON data
-  (a buffer, map or set crosses whole while JSON counts it as `{}`). `check` lets a host vet the topics it knows. A
+- Payloads over 64 KiB as JSON (`maxPayload`) are refused (`'too large'`), and one that is not plain JSON data
+  as `'malformed'` (a buffer, map or set crosses whole while JSON counts it as `{}`). `check` lets a host vet the topics it knows. A
   `deliver` that throws for one app (a window already gone) does not keep the others from hearing: the
   first error is thrown once the broadcast has reached them.
 - Registering an app again drops what it kept under grants it no longer has, but doesn't run `check` again

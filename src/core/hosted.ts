@@ -354,7 +354,11 @@ export interface HostClient {
   setChrome(part: Partial<DeskChrome>): void
   /** Calls the listener with the id of each menu item, dock item or Settings section the host says was chosen. */
   onCommand(target: CommandTarget, listener: (id: string) => void): () => void
-  /** Says something on a topic. The host passes it on only if this app may publish it. */
+  /**
+   * Says something on a topic. The host passes it on only if this app may publish it, and only plain JSON
+   * data (objects, arrays, strings, numbers, booleans, null) of at most its `maxPayload` as JSON: a buffer,
+   * typed array, map or set is dropped whatever its size, so send bytes as base64 or a list of numbers.
+   */
   publish(topic: string, payload: unknown): void
   /**
    * Hears `publisher`'s broadcasts on `topic` (`ride.*` takes a branch), if the host granted it. The
