@@ -481,7 +481,8 @@ export function ToastProvider({ children }: { readonly children: ReactNode }) {
   const dismiss = useCallback((id: string) => setToasts(list => list.filter(t => t.id !== id)), [])
   const show = useCallback((toast: ToastInput) => {
     const id = toast.id ?? `toast-${(counter.current += 1)}`
-    setToasts(list => [...list.filter(t => t.id !== id), { ...toast, id }])
+    // Replaced where it stands: moved to the end, it would jump in the stack and drop the focus held in it.
+    setToasts(list => (list.some(t => t.id === id) ? list.map(t => (t.id === id ? { ...toast, id } : t)) : [...list, { ...toast, id }]))
     return id
   }, [])
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss])

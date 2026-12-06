@@ -206,6 +206,28 @@ describe('a tour that waits for the person', () => {
     expect(screen.getByText('Step 3 of 3')).toBeTruthy()
   })
 
+  it('moves on at any event of a topic given alone, and can be skipped instead', async () => {
+    const tour: Tour = {
+      id: 'topic',
+      name: 'Pick',
+      steps: [
+        { caption: 'Choose any ride.', yourTurn: true, until: 'ride.selected' },
+        { caption: 'Choose another.', yourTurn: true, until: 'ride.selected' },
+        { caption: 'Done.' },
+      ],
+    }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Rides />
+        <TourBar tour={tour} />
+      </DeskProvider>,
+    )
+    act(() => publish('ride.selected', { bike: 'Gravel' }))
+    expect(screen.getByText('Step 2 of 3')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    expect(screen.getByText('Step 3 of 3')).toBeTruthy()
+  })
+
   it('asks first when offered, opening nothing until the person says so', async () => {
     const { desk } = mountWaiting(true)
     await settle()

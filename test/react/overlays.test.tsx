@@ -913,6 +913,18 @@ describe('Toasts shown through the API', () => {
     }
   })
 
+  it('replaces one by its id where it stands in the stack, and keeps focus that was on it', () => {
+    render(<ToastProvider><Grab /></ToastProvider>)
+    show({ id: 'sync', message: 'Syncing…', action: { label: 'Stop', onSelect: () => {} }, duration: 0 })
+    show({ message: 'Ride saved', duration: 0 })
+    const stop = screen.getByRole('button', { name: 'Stop' })
+    act(() => stop.focus())
+    show({ id: 'sync', message: 'Synced', action: { label: 'Stop', onSelect: () => {} }, duration: 0 })
+    const messages = [...document.querySelectorAll('.desk-toast-message')].map(m => m.textContent)
+    expect(messages).toEqual(['Synced', 'Ride saved'])
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stop' }))
+  })
+
   it('waits while focus is on it', () => {
     vi.useFakeTimers()
     try {
