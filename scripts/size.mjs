@@ -41,8 +41,8 @@
  * (1.8 measured), and no page.
  *
  * `host` is what a host's page loads to route messages between apps. It went from 7.5 to 9 with the hosted
- *   review (#83): payload sizes counting only plain data, the cap on an app's subscriptions, and chrome taken
- *   away whatever the host's gesture callback does (7.55 measured).
+ *   review (#83): payload sizes counting only plain data and stopping past the limit, the cap on an app's
+ *   subscriptions, the limit on topics, and chrome taken away whatever the host's gesture callback does (7.8 measured).
  *
  * `themes` is named themes (#86): the picker, rotation and wallpaper rows, applying a theme and its head
  * script (6.6 measured). Its rows import the controls from `react`, counted there; an app without named
