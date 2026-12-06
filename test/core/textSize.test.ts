@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  addCommandHandler,
   applyThemeBasics,
+  bindShortcuts,
+  createDesk,
   colorSchemeScript,
   setTextScale,
   showTextScale,
@@ -11,6 +14,7 @@ import {
   textScale,
   textScaleOf,
   textSizeKey,
+  watchTextSizeKeys,
 } from '../../src/core/index.js'
 import { readdirSync, readFileSync } from 'node:fs'
 
@@ -133,5 +137,48 @@ describe('the keys', () => {
     expect(key('=', { altKey: true })).toBeNull()
     expect(key('_', { shiftKey: true })).toBeNull()
     expect(key(')', { shiftKey: true })).toBeNull()
+  })
+})
+
+describe('the keys before a desk', () => {
+  const press = (key: string) => {
+    const event = new KeyboardEvent('keydown', { key, ctrlKey: true, cancelable: true })
+    dispatchEvent(event)
+    return event
+  }
+
+  it('step the text size in place of the browser’s zoom until stopped', () => {
+    const stop = watchTextSizeKeys()
+    expect(press('=').defaultPrevented).toBe(true)
+    expect(textScale()).toBe(steppedTextScale(1, 1))
+    // On the page too: before a desk, nothing else puts it there.
+    expect(shown()).toBe(String(steppedTextScale(1, 1)))
+    press('0')
+    expect(textScale()).toBe(1)
+    expect(shown()).toBe('')
+    stop()
+    expect(press('=').defaultPrevented).toBe(false)
+    expect(textScale()).toBe(1)
+  })
+
+  it('step once with two watching: one of its own before the desk, and the desk’s', () => {
+    const stops = [watchTextSizeKeys(), watchTextSizeKeys()]
+    press('=')
+    expect(textScale()).toBe(steppedTextScale(1, 1))
+    stops.forEach(stop => stop())
+  })
+
+  it('come before an app’s shortcuts bound after them, so they are stopped as the desk mounts', () => {
+    const stop = watchTextSizeKeys()
+    const zoomed: string[] = []
+    const unbind = [addCommandHandler(document, 'zoomIn', () => void zoomed.push('in')), bindShortcuts(createDesk(), { 'mod+=': 'zoomIn' }, { apple: false })]
+    press('=')
+    expect(zoomed).toEqual([])
+    setTextScale(1)
+    stop()
+    press('=')
+    expect(zoomed).toEqual(['in'])
+    expect(textScale()).toBe(1)
+    unbind.forEach(remove => remove())
   })
 })
