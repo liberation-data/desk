@@ -1387,8 +1387,9 @@ reset it, in place of the browser's zoom. It is remembered under `desk.textScale
 on the root as `--desk-text-scale`, and the head script applies it before the app loads. A hosted app wears
 the primary's size with its theme, whatever its `onTheme` does, and offers no slider or keys of its own;
 `textScale()`, `setTextScale()` and `useTextScale()` read and set it. The keys are bound while a desk is
-mounted; a screen before it, such as a splash or a sign-in, calls `watchTextSizeKeys()` (it returns the stop),
-or they reach the browser's zoom, which the browser keeps for the site.
+mounted; a screen before it, such as a splash or a sign-in, calls `watchTextSizeKeys()` and the stop it
+returns as the desk mounts, or the keys reach the browser's zoom, which the browser keeps for the site. Left
+running, it comes before the app's own shortcuts and would take a menu's ⌘=.
 
 Both choices are remembered in this browser, under `desk.scheme` and `desk.look` (`COLOR_SCHEME_KEY` and
 `LOOK_KEY`, for an app moving a choice it kept under its own key). The scheme is `data-theme`

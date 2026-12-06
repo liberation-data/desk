@@ -63,7 +63,8 @@ export function textSizeKey(event: Pick<KeyboardEvent, 'key' | 'code' | 'altKey'
  *
  * A mounted DeskProvider runs this itself. An app with a screen before its desk — a splash, a sign-in — runs it
  * there too, or the keys reach the browser's zoom, which the browser keeps for the site, and the desk then draws
- * at that zoom times its own size. A keydown already handled is left alone, so two of these step once.
+ * at that zoom times its own size. Stop it as the desk mounts: left running, it was added before the app's
+ * own shortcuts and comes first, so it would take a menu's ⌘= from the app.
  */
 export function watchTextSizeKeys(): () => void {
   const onKey = (event: KeyboardEvent) => {

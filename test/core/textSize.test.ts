@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  addCommandHandler,
   applyThemeBasics,
+  bindShortcuts,
+  createDesk,
   colorSchemeScript,
   setTextScale,
   showTextScale,
@@ -160,5 +163,19 @@ describe('the keys before a desk', () => {
     press('=')
     expect(textScale()).toBe(steppedTextScale(1, 1))
     stops.forEach(stop => stop())
+  })
+
+  it('come before an app’s shortcuts bound after them, so they are stopped as the desk mounts', () => {
+    const stop = watchTextSizeKeys()
+    const zoomed: string[] = []
+    const unbind = [addCommandHandler(document, 'zoomIn', () => void zoomed.push('in')), bindShortcuts(createDesk(), { 'mod+=': 'zoomIn' }, { apple: false })]
+    press('=')
+    expect(zoomed).toEqual([])
+    setTextScale(1)
+    stop()
+    press('=')
+    expect(zoomed).toEqual(['in'])
+    expect(textScale()).toBe(1)
+    unbind.forEach(remove => remove())
   })
 })
