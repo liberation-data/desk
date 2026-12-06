@@ -1494,9 +1494,9 @@ rejects or throws lists no themes. A kept theme the source no longer lists gives
 none, it comes off and is forgotten, and the person's scheme comes back, as a reload would give.
 
 **First paint.** The theme on (its id, scheme, checked tokens and wallpaper) is kept through the
-preference store under `desk.theme` (`THEME_KEY`), with rotation under `desk.theme.rotation` and the
-wallpaper choice under `desk.theme.wallpaper`. Put `themeScript()` in the page's `<head>` after
-`colorSchemeScript()`, and the first frame wears the theme:
+preference store under `desk.theme` (`THEME_KEY`), with rotation under `desk.theme.rotation`
+(`THEME_ROTATION_KEY`) and the wallpaper choice under `desk.theme.wallpaper` (`THEME_WALLPAPER_KEY`). Put
+`themeScript()` in the page's `<head>` after `colorSchemeScript()`, and the first frame wears the theme:
 
 ```ts
 const head = `<script>${colorSchemeScript()}</script><script>${themeScript()}</script>`
@@ -1511,6 +1511,13 @@ no rotation, and takes off the named theme's tokens, leaving those the host's th
 values. `themeScript()` does nothing in an `AppFrame`'s page, which has the frame's bridge (`window.desk`)
 before its own head scripts run. A hosted desk app can't be told from the primary that early, so it wears
 its own kept theme until the host's arrives, as `colorSchemeScript()` does with the scheme.
+
+**A picker of its own.** An app that draws its own takes `useNamedThemes(source, own?)`, which gives the
+list (`themes`, null until it arrives), the `current` id, the last `failure`, the `rotation` and `wallpaper`
+choices, and `choose(id)`, `setRotation()` and `setWallpaper()`, keeping everything above. The parts are
+exported too: `cachedTheme()` reads the kept theme, `showWallpaper(picture)` shows another picture with it
+(null for none), `checkThemeTokens()` and `groundScheme()` are the check and the light or dark, and
+`rotationIndex()` and `untilNextRotation()` say which theme the clock gives and when it next changes.
 
 ## Commands and the responder chain
 

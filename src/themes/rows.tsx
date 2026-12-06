@@ -132,7 +132,9 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     const kept = currentNow()
     // A kept theme the source no longer lists gives way to the default, as if none were kept; with none, it goes.
     const theme = at !== null ? themes[at] : (themes.find(t => t.id === kept) ?? themes.find(t => t.id === source.default))
-    if (theme && (theme.id !== kept || !refreshed.has(source))) {
+    // One that was asked for and failed waits for the next period or a new list: the clock is checked every
+    // minute, and a source that is down should not be asked again each time.
+    if (theme && ((theme.id !== kept && theme.id !== wanted.current) || !refreshed.has(source))) {
       refreshed.add(source)
       put(theme)
     } else if (!theme && kept !== null && !themes.some(t => t.id === kept)) {

@@ -177,6 +177,18 @@ describe('the named theme rows', () => {
     expect(radio(tomorrow.name).checked).toBe(true)
   })
 
+  it('ask once a period for a rotated-to theme that fails to load, not each time the clock is checked', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date(2026, 11, 7, 21, 0) })
+    localStorage.setItem(THEME_ROTATION_KEY, 'daily')
+    const today = THEMES[rotationIndex('daily', 3)!]!
+    const load = vi.fn(async (id: string) => (id === today.id ? Promise.reject(new Error('offline')) : { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }))
+    await mount(source({ load }))
+    expect(load.mock.calls.filter(([id]) => id === today.id)).toHaveLength(1)
+    await act(async () => void vi.advanceTimersByTime(5 * 60_000))
+    await settle()
+    expect(load.mock.calls.filter(([id]) => id === today.id)).toHaveLength(1)
+  })
+
   it('follow a theme put on in another tab', async () => {
     await mount(source())
     const ember = JSON.stringify({ id: 'ember', scheme: 'dark', tokens: TOKENS.ember })
