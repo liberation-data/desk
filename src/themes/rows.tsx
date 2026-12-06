@@ -7,7 +7,7 @@ import { Button, ChoiceGroup, RadioGroup, SegmentedControl } from '../react/cont
 import { THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY } from './keys.js'
 import { rotationIndex, untilNextRotation } from './rotation.js'
 import type { ThemeRotation } from './rotation.js'
-import { applyNamedTheme, cachedTheme, forgetNamedTheme, listedThemes, showWallpaper, takeOffNamedTheme, wearCachedTheme } from './theme.js'
+import { applyNamedTheme, cachedTheme, forgetNamedTheme, listedThemes, showWallpaper, takeOffNamedTheme, wallpaperOf, wearCachedTheme } from './theme.js'
 import type { NamedTheme, ThemeSource } from './theme.js'
 
 /*
@@ -27,8 +27,11 @@ export interface ThemeWallpaper {
    * replaces another, is shown; one that arrives unasked (the app's copy loading late) leaves the choice.
    */
   readonly own?: string | undefined
-  /** Asks the person for a picture (a file chooser, say); the app keeps it and passes it back as `own`. */
-  readonly choose: () => void
+  /**
+   * Asks the person for a picture (a file chooser, say); the app keeps it and passes it back as `own`. It may
+   * return a promise of `false` when the person cancels, so a picture that arrives after is taken as unasked.
+   */
+  readonly choose: () => void | PromiseLike<unknown>
   /** Forgets the person's picture. */
   readonly clear: () => void
 }
@@ -63,10 +66,19 @@ function pictureFor(theme: NamedTheme | undefined, choice: WallpaperChoice, own:
 }
 
 /*
- * Whether the person asked for a picture of their own (the rows' Choose Picture…), so the next one to arrive
- * is shown. A picture that arrives unasked is the app's copy loading late, and the choice made stands.
+ * The person's ask for a picture of their own (the rows' Choose Picture…), so the next one to arrive is shown;
+ * null when there is none. A picture that arrives unasked is the app's copy loading late, and the choice made
+ * stands. The ask ends when the chooser says it was cancelled, or when the person chooses a wallpaper after it.
  */
-let pictureAsked = false
+let pictureAsked: object | null = null
+
+function askForPicture(wallpaper: ThemeWallpaper): void {
+  const ask = {}
+  pictureAsked = ask
+  const asked = wallpaper.choose()
+  // Only this ask's cancel: a later one is the person's newer ask. A chooser that fails still goes unhandled, as before.
+  void Promise.resolve(asked).then(chosen => void (chosen === false && pictureAsked === ask && (pictureAsked = null)))
+}
 
 /* Sources whose kept theme has been loaded afresh this page, so an app's changed palette reaches the cache once. */
 const refreshed = new WeakSet<ThemeSource>()
@@ -88,8 +100,11 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   const current = useSyncExternalStore(subscribePreferences, currentNow, () => null)
   const rotation = useSyncExternalStore<ThemeRotation>(subscribePreferences, rotationNow, () => 'off')
   const wallpaper = useSyncExternalStore<WallpaperChoice>(subscribePreferences, wallpaperNow, () => 'theme')
-  const wanted = useRef<string | null>(null)
+  // The person's or the clock's latest ask, one per ask: the same theme asked again after another is a new one.
+  const wanted = useRef<{ readonly id: string } | null>(null)
   const hosted = useWearsHostTheme()
+  // The person's picture as last seen: a theme that lands shows the wallpaper chosen then, not when it was asked for.
+  const shownOwn = useRef(own)
 
   useLayoutEffect(() => {
     if (hosted) {
@@ -114,12 +129,17 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   const put = useCallback(
     (theme: NamedTheme) => {
       if (hosted) return
-      wanted.current = theme.id
+      const ask = { id: theme.id }
+      wanted.current = ask
       void applyNamedTheme(source, theme, pictureFor(theme, wallpaperNow(), own)).then(result => {
-        // A slower, earlier choice says nothing once another was made.
-        if (wanted.current !== theme.id) return
+        // A slower, earlier choice says nothing once another was made, even of this same theme.
+        if (wanted.current !== ask) return
         // Only one still loading or failed is held back from asking again: once on, it is the kept theme.
-        if (result.ok) wanted.current = null
+        if (result.ok) {
+          wanted.current = null
+          const picture = pictureFor(theme, wallpaperNow(), shownOwn.current)
+          if (wallpaperOf(picture) !== cachedTheme()?.wallpaper) showWallpaper(picture)
+        }
         const stays = themes?.find(t => t.id === currentNow())?.name
         setFailure(result.ok ? null : `Couldn’t change to ${theme.name}: ${result.reason}. ${stays ? `${stays} stays on.` : 'Nothing changed.'}`)
       })
@@ -136,7 +156,7 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
     const theme = at !== null ? themes[at] : (themes.find(t => t.id === kept) ?? themes.find(t => t.id === source.default))
     // One still loading, or asked for and failed, waits for the next period, a new list or the person: the
     // clock is checked every minute, and a source that is down should not be asked again each time.
-    if (theme && ((theme.id !== kept && theme.id !== wanted.current) || !refreshed.has(source))) {
+    if (theme && ((theme.id !== kept && theme.id !== wanted.current?.id) || !refreshed.has(source))) {
       refreshed.add(source)
       put(theme)
     } else if (!theme && kept !== null && !themes.some(t => t.id === kept)) {
@@ -153,13 +173,17 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   }, [themes, rotation, tick, source, hosted])
 
   // A picture the person asked for, or one replacing theirs, is what they chose it for: show it.
-  const shownOwn = useRef(own)
   useEffect(() => {
-    if (hosted || own === shownOwn.current) return
-    const chosen = pictureAsked || shownOwn.current !== undefined || wallpaperNow() === 'own'
+    if (hosted) return
+    if (own === shownOwn.current) {
+      // With no theme on, none keeps the person's picture for the page: shown here, as it was chosen.
+      if (own && wallpaperNow() === 'own' && !cachedTheme()) showWallpaper(own)
+      return
+    }
+    const chosen = pictureAsked !== null || shownOwn.current !== undefined || wallpaperNow() === 'own'
     shownOwn.current = own
     if (own && chosen) {
-      pictureAsked = false
+      pictureAsked = null
       setPreference(THEME_WALLPAPER_KEY, 'own')
       showWallpaper(own)
     } else if (wallpaperNow() === 'own') {
@@ -186,6 +210,8 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
       setPreference(THEME_ROTATION_KEY, next === 'off' ? null : next)
     },
     setWallpaper(choice) {
+      // A choice made after Choose Picture… stands over the picture asked for, should it still come.
+      pictureAsked = null
       setPreference(THEME_WALLPAPER_KEY, choice === 'theme' ? null : choice)
       if (!hosted) showWallpaper(pictureFor(themes?.find(t => t.id === currentNow()), choice, own))
     },
@@ -232,24 +258,35 @@ export function NamedThemeRows({ source, rotation = true, wallpaper }: NamedThem
   const current = list.find(t => t.id === named.current)
   const showsWallpaper = wallpaper !== undefined || list.some(t => t.wallpaper)
   const noPicture = current ? `${current.name} has no picture.` : 'No theme is on.'
+  // Remove Picture goes with the picture: the keyboard it had moves to Choose Picture…, not to the page.
+  const choosePicture = useRef<HTMLButtonElement>(null)
+  const removing = useRef(false)
+  const own = wallpaper?.own
+  useEffect(() => {
+    if (own || !removing.current) return
+    removing.current = false
+    const active = document.activeElement
+    if (!active || active === document.body) choosePicture.current?.focus()
+  }, [own])
   return (
     <>
-      <ChoiceGroup
-        label="Theme"
-        value={named.current}
-        onChange={named.choose}
-        options={list.map(theme => ({
-          value: theme.id,
-          label: theme.name,
-          ...(theme.description ? { description: theme.description } : {}),
-          ...(theme.swatch?.length ? { icon: <Swatch colours={theme.swatch} /> } : {}),
-        }))}
-      />
-      {named.failure && (
+      <div className="desk-field">
+        <ChoiceGroup
+          label="Theme"
+          value={named.current}
+          onChange={named.choose}
+          options={list.map(theme => ({
+            value: theme.id,
+            label: theme.name,
+            ...(theme.description ? { description: theme.description } : {}),
+            ...(theme.swatch?.length ? { icon: <Swatch colours={theme.swatch} /> } : {}),
+          }))}
+        />
+        {/* There before it has anything to say, so a screen reader hears the failure when it comes. */}
         <p className="desk-help" role="status">
           {named.failure}
         </p>
-      )}
+      </div>
       {rotation && (
         <div className="desk-field">
           <span className="desk-label" aria-hidden="true">Change theme</span>
@@ -271,8 +308,8 @@ export function NamedThemeRows({ source, rotation = true, wallpaper }: NamedThem
           />
           {wallpaper && (
             <div style={{ display: 'flex', gap: 'var(--desk-space-2)' }}>
-              <Button size="small" onClick={() => ((pictureAsked = true), wallpaper.choose())}>Choose Picture…</Button>
-              {wallpaper.own && <Button size="small" onClick={wallpaper.clear}>Remove Picture</Button>}
+              <Button ref={choosePicture} size="small" onClick={() => askForPicture(wallpaper)}>Choose Picture…</Button>
+              {wallpaper.own && <Button size="small" onClick={() => ((removing.current = true), wallpaper.clear())}>Remove Picture</Button>}
             </div>
           )}
         </div>

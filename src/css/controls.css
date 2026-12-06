@@ -331,7 +331,9 @@
   line-height: 1.4;
 }
 
+/* No margin of its own, so a status kept in place before it has words (a paragraph) leaves no gap. */
 .desk-help {
+  margin: 0;
   color: var(--desk-muted);
 }
 

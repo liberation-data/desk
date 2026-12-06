@@ -1397,7 +1397,7 @@ target would take stays where it is.
 const GARAGE: DeskApp = {
   name: 'Garage',
   icon: <GarageMark />,
-  wordmark: <GarageWordmark />,               // optional: the name as a wide mark, beside the icon
+  wordmark: <GarageWordmark />,               // optional: the name as a wide mark, under the icon
   version: '2.1.0',
   description: 'Rides, bikes and what they need next.',
   links: [{ label: 'Website', url: 'https://example.com' }, { label: 'Mastodon', url: 'https://example.social/@garage', group: 'Social' }],
@@ -1443,7 +1443,7 @@ A handful of settings sit on one page. Many take `layout: 'sidebar'`: a list of 
 section's `group`, beside the one chosen, in a window like any other. It opens free at 720 × 640, or as the
 person last left it, and can be resized and filled; `limits` gives it the app's own. On a narrow screen, such
 as an upright phone, the list and the section take turns: the list, then the section, titled in the title row with
-"‹ Settings" before it (read as "Back to Settings"), which returns focus to the row chosen; in the list the arrow keys move and Enter opens. A section's `note` says
+"‹ Settings" before it (read as "Back to Settings"), which returns focus to the row chosen; in the list the arrow keys move and Enter opens, putting focus on the section. A section's `note` says
 something of the section as a whole, such as that a change waits for a restart: in the sidebar layout it is
 the window's note while the section is open, and on one page it stands under the heading. Sections may change while the app runs, such
 as a group that grows as plugins are installed. A section's `id` is its route, so
@@ -1466,7 +1466,8 @@ dockStack({ id: 'system', label: 'System', items: [shortcuts, dockSettings(), do
 
 An app whose Settings window is its own code keeps it: `settings: { open: route => … }` and the gear, the
 menu item and ⌘, call that instead, and Desk draws no window. `<SettingsContent />` draws the declared
-sections inside a window of the app's, if it wants them.
+sections inside a window of the app's, if it wants them, and `<AppearanceSettings rows={…} look={…} />` the
+Appearance rows alone, `look` being the app's own, shown as chosen until the person chooses one.
 
 ### Appearance
 
@@ -1571,7 +1572,9 @@ const wallpaper = { own: picture?.url, choose: () => pickAndKeepPicture(), clear
 
 The person's own is unavailable until there is one, so arrowing through the choices never opens a chooser;
 **Choose Picture…** calls `choose`, and the `own` that arrives next is shown. One that arrives unasked, such
-as the app's copy loading after the page, is shown only if the person's own was the choice. `own` is a URL,
+as the app's copy loading after the page, is shown only if the person's own was the choice, or if it replaces
+the picture they had. `choose` may return a promise of `false` when the person cancels the chooser, and a
+wallpaper chosen after Choose Picture… stands too: either way, a picture that arrives later is unasked. `own` is a URL,
 a path from the root (`/…`) or a `data:` image: it is kept for the next first paint, so a `blob:` URL, which
 dies with the page, is refused. Without `wallpaper`, the row offers the theme's picture or none, and only when
 some theme has one. The rows keep rotation going while Settings is open; call

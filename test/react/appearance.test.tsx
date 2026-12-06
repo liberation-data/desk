@@ -104,6 +104,18 @@ describe('Appearance', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
   })
 
+  it('ignores a kept scheme or look that is none of the choices: the defaults stand, and nothing odd goes on the page', () => {
+    localStorage.setItem('desk.scheme', 'purple')
+    localStorage.setItem('desk.look', 'beos')
+    const { desk } = mount({ ...BASE, settings: { appearance: { scheme: true, look: true } } }, 'mac')
+    expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
+    expect(document.documentElement.dataset.look).toBe('mac')
+    act(() => desk.open('settings'))
+    const settings = within(settingsWindow())
+    expect((settings.getByRole('radio', { name: 'Follow the system' }) as HTMLInputElement).checked).toBe(true)
+    expect((settings.getByRole('radio', { name: 'Mac' }) as HTMLInputElement).checked).toBe(true)
+  })
+
   it('leaves the page’s theme alone in an app that does not offer the scheme', () => {
     setColorScheme('dark')
     mount({ ...BASE, settings: { appearance: { look: true } } })
@@ -112,16 +124,29 @@ describe('Appearance', () => {
 
   it('offers only the rows the app chose: the look, sounds, and a theme picker of its own, without light and dark', () => {
     const fx = createFx({ storageKey: 'test.sounds' })
-    const { desk } = mount({ ...BASE, settings: { appearance: { look: true, sounds: fx, theme: <p>Ember theme</p> } } }, 'mac')
+    const { desk } = mount({ ...BASE, settings: { appearance: { look: true, sounds: fx, soundsDescription: 'When a ride needs you', theme: <p>Ember theme</p> } } }, 'mac')
     act(() => desk.open('settings'))
     const settings = within(settingsWindow())
     expect(settings.queryByRole('radio', { name: 'Dark' })).toBeNull()
     expect(settings.getByText('Ember theme')).toBeTruthy()
     expect(settings.getByRole('switch', { name: /Sounds/ })).toBeTruthy()
+    expect(settings.getByText('When a ride needs you')).toBeTruthy()
     expect(document.documentElement.dataset.look).toBe('mac')
     fireEvent.click(settings.getByRole('radio', { name: 'GNOME' }))
     expect(document.documentElement.dataset.look).toBe('gnome')
     expect(localStorage.getItem('desk.look')).toBe('gnome')
+  })
+
+  it('has no theme row for a picker left out as `false`, so with no other row there is no Settings', () => {
+    const offersThemes = false
+    mount({ ...BASE, settings: { appearance: { theme: offersThemes && <p>Ember theme</p> } } })
+    expect(dockNames()).toEqual(['Rides', 'About'])
+  })
+
+  it('has no theme row for a picker left out as an empty string, which draws nothing either', () => {
+    const themeName = ''
+    mount({ ...BASE, settings: { appearance: { theme: themeName && <p>Ember theme</p> } } })
+    expect(dockNames()).toEqual(['Rides', 'About'])
   })
 
   it('comes before the app’s own sections', () => {

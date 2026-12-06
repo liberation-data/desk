@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { openAppSettings, useDeskApp } from './app.js'
 import type { AboutSection, DeskApp, SettingsSection } from './app.js'
+import { drawsSomething } from './appearance.js'
 import { useOptionalDesk, useWindowRoute } from './context.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { Button } from './controls.js'
@@ -82,32 +83,34 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
     >
       <div className="desk-about-body">
         <div className="desk-about-brand">
-          {app.icon != null && <div className="desk-about-icon" aria-hidden="true">{app.icon}</div>}
-          {app.wordmark != null && <div className="desk-about-wordmark" aria-hidden="true">{app.wordmark}</div>}
-          <h2 className={app.wordmark != null ? 'desk-about-name desk-about-name-hidden' : 'desk-about-name'}>{app.name}</h2>
+          {drawsSomething(app.icon) && <div className="desk-about-icon" aria-hidden="true">{app.icon}</div>}
+          {drawsSomething(app.wordmark) && <div className="desk-about-wordmark" aria-hidden="true">{app.wordmark}</div>}
+          <h2 className={drawsSomething(app.wordmark) ? 'desk-about-name desk-about-name-hidden' : 'desk-about-name'}>{app.name}</h2>
           {app.version && <p className="desk-about-version desk-text-muted">Version {app.version}</p>}
-          {app.description != null && <p className="desk-about-description">{app.description}</p>}
+          {drawsSomething(app.description) && <p className="desk-about-description">{app.description}</p>}
         </div>
         {byGroup(app.links ?? [], link => link.group).map(({ group, items }) => (
           <nav key={group} className="desk-about-links" aria-label={group || 'Links'}>
             {group && <h3 className="desk-about-links-heading desk-text-small desk-text-muted">{group}</h3>}
-            {items.map(link => (
-              <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
+            {/* By place, as facts are: a group may list one address twice, under two labels. */}
+            {items.map((link, n) => (
+              <a key={n} href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
             ))}
           </nav>
         ))}
-        {app.note != null && <p className="desk-about-note desk-text-small desk-text-muted">{app.note}</p>}
+        {drawsSomething(app.note) && <p className="desk-about-note desk-text-small desk-text-muted">{app.note}</p>}
         {hasFacts && !sections && <Loading label="Reading what is running" />}
         {sections?.length ? (
           // One grid for every section, so the names make one column down the panel, as wide as the longest.
           <div className="desk-about-sections">
+            {/* By place: titles and names may repeat (two GPUs), and a fact keeps no state of its own. */}
             {sections.map((section, n) => (
-              <AboutFacts key={section.title ?? `facts-${n}`} section={section} />
+              <AboutFacts key={n} section={section} />
             ))}
           </div>
         ) : null}
       </div>
-      {app.legal != null && <p className="desk-about-legal desk-text-small desk-text-muted">{app.legal}</p>}
+      {drawsSomething(app.legal) && <p className="desk-about-legal desk-text-small desk-text-muted">{app.legal}</p>}
     </Pane>
   )
 }
@@ -133,15 +136,15 @@ function AboutFacts({ section }: { readonly section: AboutSection }) {
     <Loading label="Checking" size="small" />
   ) : (
     <dl className="desk-about-facts">
-      {section.facts.map(({ name, value, note, link }) => (
-        <div key={name}>
+      {section.facts.map(({ name, value, note, link }, n) => (
+        <div key={n}>
           <dt>{name}</dt>
           <dd>
             {value}
-            {(note != null || link) && (
+            {(drawsSomething(note) || link) && (
               <span className="desk-about-fact-note desk-text-small desk-text-muted">
                 {note}
-                {note != null && link && ' '}
+                {drawsSomething(note) && link && ' '}
                 {link && <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>}
               </span>
             )}
@@ -158,7 +161,7 @@ export function settingsGroups(sections: readonly SettingsSection[]): SidebarSec
   return byGroup(sections, section => section.group).map(({ group, items }) => ({
     id: group || 'settings',
     ...(group ? { label: group } : {}),
-    items: items.map(s => ({ id: s.id, label: s.title, ...(s.icon != null ? { icon: s.icon } : {}), ...(s.badge != null ? { badge: s.badge } : {}) })),
+    items: items.map(s => ({ id: s.id, label: s.title, ...(s.icon != null ? { icon: s.icon } : {}), ...(drawsSomething(s.badge) ? { badge: s.badge } : {}) })),
   }))
 }
 
@@ -179,10 +182,16 @@ export function SettingsContent() {
   const listing = narrow && !route
   const returnTo = useRef('')
   const list = useRef<HTMLDivElement>(null)
+  const entered = useRef(false)
+  const section = useRef<HTMLDivElement>(null)
 
-  // Back puts focus on the row it came from, so a keyboard or a screen reader carries on from there.
+  // Back puts focus on the row it came from, so a keyboard or a screen reader carries on from there; a row
+  // chosen puts it on the section it opens, named for it, rather than dropping it to the page with the list.
   useEffect(() => {
     if (listing && returnTo.current) list.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(returnTo.current)}"]`)?.focus()
+    const active = document.activeElement
+    if (!listing && entered.current && (!active || active === document.body)) section.current?.focus()
+    entered.current = false
   }, [listing])
 
   // On one page, a link to a section scrolls it into view.
@@ -212,7 +221,7 @@ export function SettingsContent() {
     return (
       <div ref={list} className="desk-settings-list">
         {/* The row come back from is the current one, and the list's tab stop, as it has focus. */}
-        <Sidebar label="Settings" sections={groups} value={sections.find(s => s.id === returnTo.current)?.id ?? chosen.id} onChange={setRoute} focusOnly />
+        <Sidebar label="Settings" sections={groups} value={sections.find(s => s.id === returnTo.current)?.id ?? chosen.id} onChange={id => ((entered.current = true), setRoute(id))} focusOnly />
       </div>
     )
   }
@@ -220,7 +229,7 @@ export function SettingsContent() {
     returnTo.current = chosen.id
     setRoute('')
   }
-  if (narrow) return <NarrowSection section={chosen} onBack={back} />
+  if (narrow) return <NarrowSection section={chosen} onBack={back} bodyRef={section} />
   const pane = (
     <Pane padded label={chosen.title} className="desk-settings">
       <SettingsSectionView section={chosen} windowNote />
@@ -237,10 +246,10 @@ export function SettingsContent() {
  * One section on a narrow screen, as a phone shows a page one step in: "‹ Settings" leads the title row and
  * the title is the section's. Outside a window, with no title row, the way back is a button of its own.
  */
-function NarrowSection({ section, onBack }: { readonly section: SettingsSection; readonly onBack: () => void }): ReactNode {
+function NarrowSection({ section, onBack, bodyRef }: { readonly section: SettingsSection; readonly onBack: () => void; readonly bodyRef: Ref<HTMLDivElement> }): ReactNode {
   const inTitleBar = useWindowBack({ label: 'Settings', title: section.title, onBack })
   return (
-    <Pane padded label={section.title} className="desk-settings">
+    <Pane padded label={section.title} className="desk-settings" bodyRef={bodyRef}>
       {!inTitleBar && <Button className="desk-settings-back" onClick={onBack} aria-label="Back to Settings">‹ Settings</Button>}
       {/* The title row names the section, so the page does not again; it has no room for the note, which stays here. */}
       <SettingsSectionView section={section} heading={!inTitleBar} />
@@ -256,10 +265,12 @@ const NARROW = '(max-width: 600px)'
  * title bar, while this section is the one shown; outside a window it stays under the heading.
  */
 function SettingsSectionView({ section, windowNote, heading = true }: { readonly section: SettingsSection; readonly windowNote?: boolean; readonly heading?: boolean }): ReactNode {
-  const inTitleBar = useWindowNote(windowNote ? section.note : undefined) && windowNote
+  // An empty note is none, as `false` is: the title bar carries no empty line.
+  const note = section.note === '' ? false : section.note
+  const inTitleBar = useWindowNote(windowNote ? note : undefined) && windowNote
   const body = (
     <>
-      {section.note != null && !inTitleBar && <p className="desk-settings-note">{section.note}</p>}
+      {drawsSomething(note) && !inTitleBar && <p className="desk-settings-note">{note}</p>}
       {section.content}
     </>
   )

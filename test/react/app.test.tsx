@@ -242,6 +242,14 @@ describe('About', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer')
   })
 
+  it('shows the description under the name and the small print at its foot', () => {
+    const { desk } = mount({ app: { ...GARAGE, legal: '© 2026 Garage. MIT licence.' } })
+    act(() => desk.open('about'))
+    const about = within(windowOf('about')!)
+    expect(about.getByText('Rides, bikes and what they need next.')).toBeTruthy()
+    expect(about.getByText('© 2026 Garage. MIT licence.')).toBeTruthy()
+  })
+
   it('without facts, has no Copy', () => {
     const { desk } = mount({ app: GARAGE })
     act(() => desk.open('about'))
@@ -312,6 +320,23 @@ describe('About', () => {
     update({ app: GARAGE })
     expect(within(windowOf('about')!).queryByText('3')).toBeNull()
     expect(within(windowOf('about')!).getByRole('heading', { name: 'Garage' })).toBeTruthy()
+  })
+
+  it('shows facts, and sections, that share a name each once, as they change', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let current: readonly AboutSection[] = [
+      { title: 'GPU', facts: [{ name: 'Device', value: 'Radeon' }, { name: 'Device', value: 'Arc' }] },
+      { title: 'GPU', facts: [{ name: 'Device', value: 'Iris' }] },
+    ]
+    const app = (): DeskApp => ({ ...GARAGE, facts: () => current })
+    const { desk, update } = mount({ app: app() })
+    act(() => desk.open('about'))
+    const values = () => [...windowOf('about')!.querySelectorAll('.desk-about-facts dd')].map(dd => dd.textContent)
+    expect(values()).toEqual(['Radeon', 'Arc', 'Iris'])
+    current = [{ title: 'GPU', facts: [{ name: 'Device', value: 'Arc' }] }, { title: 'GPU', facts: [{ name: 'Device', value: 'Iris' }, { name: 'Device', value: 'Radeon' }] }]
+    update({ app: app() })
+    expect(values()).toEqual(['Arc', 'Iris', 'Radeon'])
+    expect(errors.mock.calls.filter(call => String(call[0]).includes('same key'))).toEqual([])
   })
 
   it('as text: the name and version, then each section, leaving out what is not to be copied', () => {
@@ -481,6 +506,16 @@ describe('Settings', () => {
     fireEvent.click(within(list).getByRole('button', { name: 'Reminders' }))
     expect(within(settings).getByText('Warn me')).toBeTruthy()
     expect(desk.getState().routes?.settings).toBe('reminders')
+  })
+
+  it('in the sidebar layout, lists a section with its icon and its badge', () => {
+    const plugin: SettingsSection = { id: 'maps', title: 'Maps', group: 'Plugins', icon: <svg data-testid="maps-icon" />, badge: 2, content: <p>Map tiles</p> }
+    const { desk } = mount({ app: { ...GARAGE, settings: { layout: 'sidebar', sections: [UNITS, plugin] } } })
+    act(() => desk.open('settings'))
+    const list = within(within(windowOf('settings')!).getByRole('navigation', { name: 'Settings' }))
+    const row = list.getByRole('button', { name: /Maps/ })
+    expect(within(row).getByTestId('maps-icon')).toBeTruthy()
+    expect(row.textContent).toContain('2')
   })
 
   it('in the sidebar layout, opens on the first section as listed, also for a link to one that has gone', () => {
@@ -951,6 +986,15 @@ describe('About, wider', () => {
     expect(name.className).toContain('desk-about-name-hidden')
   })
 
+  it('takes a slot left out as false or empty for none: the name shows, and no empty icon, line or small print', () => {
+    const facts = (): readonly AboutSection[] => [{ facts: [{ name: 'Engine', value: 'Vulkan', note: false }] }]
+    const { desk } = mount({ app: { ...GARAGE, icon: false, wordmark: false, description: '', note: false, legal: '', facts } })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(within(about).getByRole('heading', { name: 'Garage' }).className).not.toContain('desk-about-name-hidden')
+    for (const part of ['icon', 'wordmark', 'description', 'note', 'legal', 'fact-note']) expect(about.querySelector(`.desk-about-${part}`)).toBeNull()
+  })
+
   it('shows a short value and copies the full one', async () => {
     const writeText = vi.fn(() => Promise.resolve())
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
@@ -1028,6 +1072,18 @@ describe('About, wider', () => {
     const navs = within(windowOf('about')!).getAllByRole('navigation')
     expect(navs.map(n => n.getAttribute('aria-label'))).toEqual(['Links'])
     expect(within(navs[0]!).getAllByRole('link')).toHaveLength(2)
+  })
+
+  it('shows links that share an address each once, as they change', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const site = 'https://example.com'
+    const { desk, update } = mount({ app: { ...GARAGE, links: [{ label: 'Website', url: site }, { label: 'Docs', url: site }] } })
+    act(() => desk.open('about'))
+    const labels = () => within(windowOf('about')!).getAllByRole('link').map(a => a.textContent)
+    expect(labels()).toEqual(['Website', 'Docs'])
+    update({ app: { ...GARAGE, links: [{ label: 'Docs', url: site }] } })
+    expect(labels()).toEqual(['Docs'])
+    expect(errors.mock.calls.filter(call => String(call[0]).includes('same key'))).toEqual([])
   })
 })
 

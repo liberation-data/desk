@@ -85,6 +85,27 @@ describe('a section’s note', () => {
   })
 })
 
+describe('a slot left out as false or empty', () => {
+  it('is no note and no badge', () => {
+    const desk = mount({ name: 'Garage', settings: { layout: 'sidebar', sections: [{ ...UNITS, note: false, badge: '' }, { ...MAPS, badge: false }] } })
+    act(() => desk.open('settings', { route: 'units' }))
+    expect(windowOf('settings').querySelector('.desk-window-note')).toBeNull()
+    expect(windowOf('settings').querySelector('.desk-sidebar-badge')).toBeNull()
+  })
+
+  it('is no empty note in the title bar when it is empty', () => {
+    const desk = mount({ name: 'Garage', settings: { layout: 'sidebar', sections: [{ ...UNITS, note: '' }] } })
+    act(() => desk.open('settings', { route: 'units' }))
+    expect(windowOf('settings').querySelector('.desk-window-note')).toBeNull()
+  })
+
+  it('is no note under the heading on one page', () => {
+    const desk = mount({ name: 'Garage', settings: { sections: [{ ...UNITS, note: '' }] } })
+    act(() => desk.open('settings'))
+    expect(windowOf('settings').querySelector('.desk-settings-note')).toBeNull()
+  })
+})
+
 describe('on a narrow screen', () => {
   it('shows the list alone, then the section with Back, and Back returns focus to the row', () => {
     narrowScreen()
@@ -108,6 +129,18 @@ describe('on a narrow screen', () => {
     expect((document.activeElement as HTMLElement).tabIndex).toBe(0)
     expect(document.activeElement?.getAttribute('aria-current')).toBe('page')
     expect(within(settings).getByRole('button', { name: 'Units' }).tabIndex).toBe(-1)
+  })
+
+  it('puts focus on the section a row opens, named for it, rather than dropping it to the page', () => {
+    narrowScreen()
+    const desk = mount(SIDEBAR)
+    act(() => desk.open('settings'))
+    const settings = windowOf('settings')
+    const reminders = within(settings).getByRole('button', { name: 'Reminders' })
+    act(() => reminders.focus())
+    fireEvent.click(reminders)
+    expect(document.activeElement).toBe(settings.querySelector('.desk-pane-body'))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Reminders')
   })
 
   it('opens on the section a link names', () => {

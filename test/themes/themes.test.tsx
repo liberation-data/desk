@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import type { DeskTheme, PreferenceStore } from '../../src/core/index.js'
 import type { NamedTheme, ThemeSource, ThemeWallpaper } from '../../src/themes/index.js'
@@ -127,6 +128,26 @@ describe('the named theme rows', () => {
     expect(root.dataset.theme).toBe('light')
     expect(radio('Paper').checked).toBe(true)
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('say a failure in a status that was there before it, so a screen reader hears it come', async () => {
+    const from = source({ load: async id => (id === 'ember' ? Promise.reject(new Error('the network is down')) : { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }) })
+    await mount(from)
+    const failure = () => document.querySelector('.desk-help[role="status"]')
+    const status = failure()!
+    expect(status.textContent).toBe('')
+    fireEvent.click(radio('Ember'))
+    await settle()
+    expect(failure()).toBe(status)
+    expect(status.textContent).toMatch(/^Couldn’t change to Ember/)
+    fireEvent.click(radio('Tide'))
+    await settle()
+    expect(status.textContent).toBe('')
+  })
+
+  it('leave no gap under the picker while the status has nothing to say: a paragraph’s own margins are taken off', () => {
+    const css = readFileSync('src/css/controls.css', 'utf8')
+    expect(css.slice(css.indexOf('.desk-help {'), css.indexOf('}', css.indexOf('.desk-help {')))).toMatch(/margin: 0;/)
   })
 
   it('keep the theme on when none of a theme’s tokens pass', async () => {
@@ -277,6 +298,23 @@ describe('the named theme rows', () => {
     expect(screen.queryByText(/^Couldn’t change/)).toBeNull()
   })
 
+  it('say nothing of an earlier ask for a theme chosen again after another, while the later ask loads', async () => {
+    const gates: (() => void)[] = []
+    const from = source({ load: async id => (id === 'ember' && (await new Promise<void>(go => gates.push(go))), { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }) })
+    await mount(from)
+    fireEvent.click(radio('Ember'))
+    fireEvent.click(radio('Tide'))
+    fireEvent.click(radio('Ember'))
+    await settle()
+    gates[0]!()
+    await settle()
+    expect(screen.queryByText(/^Couldn’t change/)).toBeNull()
+    gates[1]!()
+    await settle()
+    expect(token('--desk-ground')).toBe('#1a1110')
+    expect(screen.queryByText(/^Couldn’t change/)).toBeNull()
+  })
+
   it('put the default on when the kept theme is no longer listed, and nothing without a default', async () => {
     localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'gone', scheme: 'dark', tokens: { '--desk-ground': '#000000' } }))
     await mount(source())
@@ -389,6 +427,146 @@ describe('the named theme rows', () => {
     await view.rerender({ ...paper, own: '/new.jpg' })
     expect(radio('Your own picture').checked).toBe(true)
     expect(token('--desk-wallpaper')).toBe('url("/new.jpg")')
+  })
+
+  it('take a picture that arrives after a cancelled Choose Picture… as unasked, when the app says it was cancelled', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
+    const paper: ThemeWallpaper = { choose: vi.fn(async () => false), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    await settle()
+    // The app's copy loads late, after the person cancelled the chooser: not the picture they asked for.
+    await view.rerender({ ...paper, own: '/me.jpg' })
+    expect(radio('None').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('')
+  })
+
+  it('take a cancel from a chooser that returns a thenable, not a Promise', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
+    const cancelled: PromiseLike<boolean> = { then: (done => Promise.resolve(done?.(false))) as PromiseLike<boolean>['then'] }
+    const paper: ThemeWallpaper = { choose: vi.fn(() => cancelled), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    await settle()
+    await view.rerender({ ...paper, own: '/me.jpg' })
+    expect(radio('None').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('')
+  })
+
+  it('end only the ask that was cancelled, not a newer Choose Picture…', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
+    let cancel = () => {}
+    const asks = [new Promise<boolean>(resolve => (cancel = () => resolve(false))), new Promise<boolean>(() => {})]
+    const paper: ThemeWallpaper = { choose: vi.fn(() => asks.shift()!), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    // The first chooser says it was cancelled after the second was asked for: the second still stands.
+    cancel()
+    await settle()
+    await view.rerender({ ...paper, own: '/me.jpg' })
+    expect(radio('Your own picture').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('url("/me.jpg")')
+  })
+
+  it('show the person’s own picture after a reload with no theme on', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'own')
+    const { default: _, ...from } = source()
+    await mount(from, { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() })
+    expect(radio('Your own picture').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('url("/me.jpg")')
+  })
+
+  it('keep the person’s own picture when a kept theme no longer listed comes off', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'own')
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'gone', scheme: 'dark', tokens: { '--desk-ground': '#000' }, wallpaper: 'url("/me.jpg")' }))
+    const { default: _, ...from } = source()
+    await mount(from, { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() })
+    expect(token('--desk-ground')).toBe('')
+    expect(token('--desk-wallpaper')).toBe('url("/me.jpg")')
+  })
+
+  it('let a wallpaper chosen after Choose Picture… stand over a picture that arrives later', async () => {
+    const paper: ThemeWallpaper = { choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    fireEvent.click(radio('None'))
+    await view.rerender({ ...paper, own: '/me.jpg' })
+    expect(radio('None').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('')
+  })
+
+  it('show a picture that replaces the person’s own, though it arrives unasked', async () => {
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
+    const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    expect(radio('None').checked).toBe(true)
+    await view.rerender({ ...paper, own: '/other.jpg' })
+    expect(radio('Your own picture').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('url("/other.jpg")')
+  })
+
+  it('show the wallpaper chosen while a theme loads, not the one chosen before, once it is on', async () => {
+    let go = () => {}
+    const from = source({ load: async id => (id === 'paper' && (await new Promise<void>(resolve => (go = resolve))), { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }) })
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'ember', scheme: 'dark', tokens: TOKENS.ember }))
+    await mount(from)
+    fireEvent.click(radio('Paper'))
+    await settle()
+    fireEvent.click(radio('None'))
+    go()
+    await settle()
+    expect(token('--desk-ground')).toBe('#f4efe6')
+    expect(radio('None').checked).toBe(true)
+    expect(token('--desk-wallpaper')).toBe('')
+    expect(JSON.parse(localStorage.getItem(THEME_KEY)!).wallpaper).toBeUndefined()
+  })
+
+  it('leave a picture removed while a theme loads off once it is on', async () => {
+    let go = () => {}
+    const from = source({ load: async id => (id === 'tide' && (await new Promise<void>(resolve => (go = resolve))), { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }) })
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'own')
+    const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(from, paper)
+    expect(token('--desk-wallpaper')).toBe('url("/me.jpg")')
+    fireEvent.click(radio('Tide'))
+    await settle()
+    const { own: _, ...cleared } = paper
+    await view.rerender(cleared)
+    go()
+    await settle()
+    expect(token('--desk-ground')).toBe('rgb(230 240 250)')
+    expect(token('--desk-wallpaper')).toBe('')
+  })
+
+  it('show a picture chosen while a theme loads, not the one before it, once the theme is on', async () => {
+    let go = () => {}
+    const from = source({ load: async id => (id === 'tide' && (await new Promise<void>(resolve => (go = resolve))), { tokens: TOKENS[id]! as Record<`--desk-${string}`, string> }) })
+    localStorage.setItem(THEME_WALLPAPER_KEY, 'own')
+    const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(from, paper)
+    fireEvent.click(radio('Tide'))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Picture…' }))
+    await view.rerender({ ...paper, own: '/new.jpg' })
+    go()
+    await settle()
+    expect(token('--desk-ground')).toBe('rgb(230 240 250)')
+    expect(token('--desk-wallpaper')).toBe('url("/new.jpg")')
+    expect(JSON.parse(localStorage.getItem(THEME_KEY)!).wallpaper).toBe('url("/new.jpg")')
+  })
+
+  it('keep the keyboard in the wallpaper row when Remove Picture goes with the picture', async () => {
+    const paper: ThemeWallpaper = { own: '/me.jpg', choose: vi.fn(), clear: vi.fn() }
+    const view = await mount(source(), paper)
+    const remove = screen.getByRole('button', { name: 'Remove Picture' })
+    remove.focus()
+    fireEvent.click(remove)
+    expect(paper.clear).toHaveBeenCalled()
+    const { own: _, ...cleared } = paper
+    await view.rerender(cleared)
+    expect(screen.queryByRole('button', { name: 'Remove Picture' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose Picture…' }))
   })
 
   it('take the person’s picture away when it is removed, showing the theme’s own again', async () => {
