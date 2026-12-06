@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appliedTheme, applyTheme, ASSET_WAIT_MS, assetName, connectHost, DESK_PROTOCOL, hostAsset, isAppToHost, isAssetName, isHostToApp } from '../../src/core/index.js'
+import { appliedTheme, applyTheme, ASSET_WAIT_MS, assetName, connectHost, DESK_PROTOCOL, hostAsset, isAppToHost, isAssetName, isHostToApp, serveAssets } from '../../src/core/index.js'
 import type { DeskTheme, HostAsset, HostClient, HostToApp } from '../../src/core/index.js'
 import { ASSET_RATE, checkTheme, createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
 import type { HostAssets } from '../../src/host/index.js'
@@ -316,6 +316,55 @@ describe('a theme naming the host’s assets', () => {
     afterEach(() => {
       applyTheme({ mode: 'light', look: 'mac', tokens: {} })
       document.documentElement.removeAttribute('style')
+    })
+
+    it("wears them in the host's own page from the store it serves, with no connection, until stopped", async () => {
+      const read = vi.fn((name: string) => STORE[name] ?? null)
+      const stop = serveAssets({ read })
+      applyTheme(named)
+      await settle()
+      expect(document.documentElement.style.getPropertyValue('--desk-wallpaper')).toBe('url("blob:picture")')
+      expect(added.map(face => face.family)).toEqual(['Inter'])
+      stop()
+      expect(await hostAsset('fonts/inter.woff2')).toBeNull()
+    })
+
+    it('serves none for a name that is no name, bytes that are no asset, or a store that fails', async () => {
+      const read = vi.fn((name: string): HostAsset | null => (name === 'odd' ? ({ type: 'font/woff2', bytes: 'not bytes' } as unknown as HostAsset) : STORE[name] ?? null))
+      const stop = serveAssets({ read })
+      expect(await hostAsset('../secret')).toBeNull()
+      expect(read).not.toHaveBeenCalled()
+      expect(await hostAsset('odd')).toBeNull()
+      stop()
+      const failing = serveAssets({ read: () => Promise.reject(new Error('gone')) })
+      expect(await hostAsset('fonts/inter.woff2')).toBeNull()
+      failing()
+      // One that throws as it is called fails the same way, not into applyTheme's caller.
+      const throwing = serveAssets({
+        read: () => {
+          throw new Error('gone')
+        },
+      })
+      expect(await hostAsset('fonts/inter.woff2')).toBeNull()
+      throwing()
+      // A stop that is no longer the source leaves the current one be.
+      const current = serveAssets({ read: name => STORE[name] ?? null })
+      stop()
+      expect((await hostAsset('fonts/inter.woff2'))?.type).toBe('font/woff2')
+      current()
+    })
+
+    it('reads a store kept as a class, as the router does', async () => {
+      class Folder implements HostAssets {
+        readonly #found = STORE
+        list = () => Object.keys(this.#found)
+        read(name: string) {
+          return this.#found[name] ?? null
+        }
+      }
+      const stop = serveAssets(new Folder())
+      expect((await hostAsset('fonts/inter.woff2'))?.type).toBe('font/woff2')
+      stop()
     })
 
     it('asks the connected host for them and wears what comes, and passes them on by name', async () => {

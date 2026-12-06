@@ -65,7 +65,7 @@ export interface HostShellProps {
   readonly current: string
   /** What each app last sent of its chrome, by workspace id; missing or null until it has. */
   readonly chrome: Readonly<Record<string, DeskChrome | null | undefined>>
-  /** The primary's theme, applied to this page. */
+  /** The primary's theme, applied to this page. Its `asset:` fonts come from `serveAssets`, called before it is worn. */
   readonly theme?: DeskTheme | null
   /** A picture of each workspace that isn't live, for the overview. */
   readonly snapshots?: Readonly<Record<string, string>>
