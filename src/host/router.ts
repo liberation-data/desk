@@ -30,7 +30,7 @@ export interface HostedApp {
    * branch, `*` all). Granted by the host, never by the app. A subscription they don't cover is refused
    * (`'not granted'`) and replays nothing. The theme needs no grant, nor an app's own broadcasts. An app holds
    * at most 256 subscriptions at once: past that, a new subscribe is refused (`'rate limited'`) until it unsubscribes.
-   * Each subscribe replays what it covers, each kept value at most once a `limits.replayWindow`: see there.
+   * Each subscribe replays what it covers at once, within the app's `limits.replayBudget`: see there.
    */
   readonly subscribes?: readonly SubscribeGrant[]
 }
@@ -159,14 +159,20 @@ export interface RateLimits extends Partial<Rate> {
    */
   readonly keptBytes?: number
   /**
-   * How often, in milliseconds, the host replays one kept value to one app. Default 1000; 0 replays it on every
-   * subscribe. A subscribe within the window still stands and hears every new broadcast at once; a value it covers
-   * that was replayed to the app within the window is replayed again when the window ends, if the app still
-   * subscribes to it and it is still the one kept. So an app subscribing and unsubscribing in a loop has each value
-   * sent at most once a window, while one taking many subscriptions as it starts, or coming back to one, misses none.
-   * A new value on a topic is a new value: it goes to every subscriber anyway, at the publisher's rate.
+   * The window, in milliseconds, of each app's `replayBudget`. Default 1000; 0 replays everything on every subscribe.
    */
   readonly replayWindow?: number
+  /**
+   * How much the host replays to one app each `replayWindow`, across every publisher: `values` kept values and
+   * `bytes` of them as JSON. Defaults: `keptTopics` and `keptBytes`, so replaying all one publisher keeps, once a
+   * window, waits for nothing. Within it, a subscribe's replay goes at once; past it, what the subscribe covers is
+   * owed, and sent when the window ends, from the next window's budget, if the app still subscribes to it and it is
+   * still the one kept. The first value of a window always goes, whatever its size. The theme is not counted: it is
+   * replayed at once, always. So an app subscribing and unsubscribing in a loop is replayed about one budget a
+   * window, while one taking many subscriptions as it starts, or taking one back (as under React's StrictMode),
+   * waits for nothing. A subscribe always stands, and hears every new broadcast at once, at the publisher's rate.
+   */
+  readonly replayBudget?: { readonly values?: number; readonly bytes?: number }
 }
 
 /** Why a message was not acted on, or null when it was. */
@@ -247,8 +253,9 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const keptTopics = limits.keptTopics ?? DEFAULT_KEPT_TOPICS
   const keptBytes = limits.keptBytes ?? DEFAULT_KEPT_BYTES
   const replayWindow = limits.replayWindow ?? DEFAULT_REPLAY_WINDOW
-  if (!(keptTopics >= 0 && keptBytes >= 0 && replayWindow >= 0 && (limits.maxTopics ?? 0) >= 0)) {
-    throw new RangeError('limits: maxTopics, keptTopics, keptBytes and replayWindow >= 0')
+  const budget = { values: limits.replayBudget?.values ?? keptTopics, bytes: limits.replayBudget?.bytes ?? keptBytes }
+  if (!(keptTopics >= 0 && keptBytes >= 0 && replayWindow >= 0 && budget.values >= 0 && budget.bytes >= 0 && (limits.maxTopics ?? 0) >= 0)) {
+    throw new RangeError('limits: maxTopics, keptTopics, keptBytes, replayWindow and replayBudget >= 0')
   }
   /** Per publisher, a bucket per topic; and how many of its broadcasts the limits held or refused. */
   const buckets = new Map<string, Map<string, Bucket>>()
@@ -373,9 +380,9 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     return null
   }
 
-  /** Forgets when each app was replayed a value no longer kept. */
+  /** Forgets that any app is owed a value no longer kept. */
   const unreplay = (entry: Kept) => {
-    for (const r of replays.values()) r.at.delete(entry), r.owed.delete(entry)
+    for (const r of replays.values()) r.owed.delete(entry)
   }
 
   /** Forgets what a publisher kept on `topic`; and the publisher too once nothing is left. */
@@ -429,8 +436,32 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   }
 
   /**
-   * Replays to a new subscription what it would have heard: the last broadcast on each topic it covers. One
-   * replayed to the app within `replayWindow` is owed instead, and sent when the window ends (`settle`). A delivery
+   * Per app, its replay window: when it began and what was replayed within it; the values the app is owed, past
+   * the budget, once it ends; and the timer that sends them. Only values still kept are owed: `forget` takes the rest out.
+   */
+  const replays = new Map<string, { start: number; values: number; bytes: number; readonly owed: Set<Kept>; cancel?: () => void }>()
+  const replaysOf = (appId: string) => {
+    const r = replays.get(appId) ?? { start: clock.now(), values: 0, bytes: 0, owed: new Set<Kept>() }
+    replays.set(appId, r)
+    return r
+  }
+
+  /** Counts `entry` against an app's budget and says whether it fits; a window that has ended starts afresh. */
+  const spend = (r: { start: number; values: number; bytes: number }, entry: Kept) => {
+    const now = clock.now()
+    // A clock gone back counts as no time passing: the window runs from now.
+    r.start = Math.min(r.start, now)
+    if (now >= r.start + replayWindow) Object.assign(r, { start: now, values: 0, bytes: 0 })
+    // The first of a window goes whatever its size, so a value larger than the budget is still replayed.
+    if (r.values > 0 && (r.values + 1 > budget.values || r.bytes + entry.size > budget.bytes)) return false
+    r.values++
+    r.bytes += entry.size
+    return true
+  }
+
+  /**
+   * Replays to a new subscription what it would have heard: the last broadcast on each topic it covers, at once
+   * within the app's `replayBudget`, the theme always; past it, owed until the window ends (`settle`). A delivery
    * that throws keeps neither the rest nor what is owed from going: the first failure is thrown once all have.
    */
   const replay = (appId: string, publisher: Publisher, pattern: string) => {
@@ -440,11 +471,11 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     const failed: unknown[] = []
     for (const entry of kept.get(source)?.last.values() ?? []) {
       if (!topicMatches(pattern, entry.topic)) continue
-      if (clock.now() - (r.at.get(entry) ?? -Infinity) < replayWindow) {
+      if (entry.topic !== THEME_TOPIC && !spend(r, entry)) {
         r.owed.add(entry)
         continue
       }
-      r.owed.delete(entry), r.at.set(entry, clock.now())
+      r.owed.delete(entry)
       try {
         deliver(appId, entry.from, entry.topic, entry.payload)
       } catch (error) {
@@ -456,33 +487,23 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   }
 
   /**
-   * Per app, when it was last replayed each kept value, and the values it is owed once the window since then ends,
-   * with the timer that sends them. Only values still kept are named: `forget` takes the rest out.
-   */
-  const replays = new Map<string, { readonly at: Map<Kept, number>; readonly owed: Set<Kept>; cancel?: () => void }>()
-  const replaysOf = (appId: string) => {
-    const r = replays.get(appId) ?? { at: new Map<Kept, number>(), owed: new Set<Kept>() }
-    replays.set(appId, r)
-    return r
-  }
-
-  /**
-   * Sends an app what it is owed whose window has ended, if a subscription still covers it; forgets the times
-   * of windows that have ended; and waits for the next to end. Nothing is owed or remembered: the app is forgotten.
+   * Sends an app what it is owed, as far as its budget goes, if a subscription still covers it; and waits for
+   * the window to end to send the rest.
    */
   const settle = (appId: string) => {
     const r = replays.get(appId)
     if (!r) return
     const stop = () => (r.cancel?.(), delete r.cancel)
     stop()
-    const now = clock.now()
-    for (let [entry, at] of r.at) {
-      // A clock gone back counts as no time passing: the window runs from now.
-      if (at > now) r.at.set(entry, (at = now))
-      if (at + replayWindow > now) continue
-      r.at.delete(entry)
-      if (!r.owed.delete(entry) || !listens(appId, entry.from, entry.topic)) continue
-      r.at.set(entry, now)
+    for (const entry of [...r.owed]) {
+      // Sent, or let go, by a settle a delivery led to.
+      if (!r.owed.has(entry)) continue
+      if (!listens(appId, entry.from, entry.topic)) {
+        r.owed.delete(entry)
+        continue
+      }
+      if (!spend(r, entry)) continue
+      r.owed.delete(entry)
       try {
         deliver(appId, entry.from, entry.topic, entry.payload)
       } catch (error) {
@@ -490,11 +511,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       }
     }
     // Taken after the deliveries, as one may subscribe again and so be owed more, settling meanwhile: its timer goes.
-    let next = Infinity
-    for (const entry of r.owed) next = Math.min(next, (r.at.get(entry) ?? now) + replayWindow)
     stop()
-    if (next < Infinity) r.cancel = clock.later(() => settle(appId), Math.max(0, next - now))
-    else if (r.at.size === 0) replays.delete(appId)
+    if (r.owed.size > 0) r.cancel = clock.later(() => settle(appId), Math.max(0, r.start + replayWindow - clock.now()))
   }
 
   /**
@@ -611,16 +629,16 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       // Each goes back only once passed, so a check that throws partway leaves nothing kept unasked.
       if (own && options.check && options.recheckOnRegister) {
         const before = [...own]
-        // When each app was replayed each, and whether it is owed it, carry over to what the check passes: still the value kept.
-        const times = [...replays.values()].flatMap(r => before.flatMap(([topic, e]) => (r.at.has(e) ? [{ r, topic, at: r.at.get(e)!, owed: r.owed.has(e) }] : [])))
+        // Whom each is owed to carries over to what the check passes: still the value kept.
+        const owed = [...replays.values()].flatMap(r => before.flatMap(([topic, e]) => (r.owed.has(e) ? [{ r, topic }] : [])))
         dropKept(app.id, () => true)
         for (const [topic, entry] of before) {
           const payload = options.check(topic, entry.payload, app)
           if (payload !== undefined) keep(app.id, topic, entry.from, payload)
         }
-        for (const { r, topic, at, owed } of times) {
+        for (const { r, topic } of owed) {
           const entry = kept.get(app.id)?.last.get(topic)
-          if (entry) r.at.set(entry, at), owed && r.owed.add(entry)
+          if (entry) r.owed.add(entry)
         }
       }
       // Told last, once all of the above holds: a transport that throws for a window gone leaves nothing undone.

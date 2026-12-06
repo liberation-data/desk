@@ -1040,19 +1040,22 @@ rules above, so every transport keeps them alike:
   broadcast on another. A publisher may have 64 topics going at once (`maxTopics`), so a flood across
   topics is bounded too: past that, a new topic is refused (`'rate limited'`) unless an idle one makes
   room. An app may hold 256 subscriptions at once; past that, a new subscribe is refused (`'rate limited'`)
-  until it unsubscribes from one. Each subscribe replays what it covers, but the host replays each kept value
-  to an app at most once a second (`limits.replayWindow`, in milliseconds; 0 for every subscribe). A subscribe
-  within that window still stands and hears every new broadcast at once; a value replayed to the app within
-  the window is replayed again as it ends, if the app still subscribes to it and it is still the latest. So an
-  app subscribing and unsubscribing in a loop gets each value once a second, while one taking many
-  subscriptions as it starts, or taking one back (as under React's StrictMode), misses none. No subscribe
-  is refused for how often it comes. A topic, or a subscription's publisher, of more than `MAX_TOPIC` (256)
+  until it unsubscribes from one. Each subscribe replays what it covers at once, within a budget per app:
+  256 values and 4 MiB as JSON a second (`limits.replayBudget: { values, bytes }`, defaulting to `keptTopics`
+  and `keptBytes`, over `limits.replayWindow` in milliseconds; a window of 0 replays everything on every
+  subscribe), so replaying all one publisher keeps once a second waits for nothing. Past the budget, what a
+  subscribe covers is sent as the window ends, from the next window's budget, if the app still subscribes to
+  it and it is still the latest; the first value of a window always goes, whatever its size. The theme is not counted:
+  it is replayed at once, always. A subscribe always stands and hears every new broadcast at once. So an app
+  subscribing and unsubscribing in a loop is replayed about one budget a second, while one taking many
+  subscriptions as it starts, or taking one back (as under React's StrictMode), waits for nothing. No
+  subscribe is refused for how often it comes. A topic, or a subscription's publisher, of more than `MAX_TOPIC` (256)
   characters is refused (`'malformed'`), since every broadcast is matched against every subscription;
   `connectHost` doesn't send one, and `register` throws for an app id that long. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
   that floods. `topics` sets other rates by topic (`burst` and `perSecond` alone leave the theme's),
   and `clock` is the time, for tests. Registering an app again drops what it held, since that was
   vetted under its old grants. A rate that cannot refill (`perSecond` 0, a negative or NaN) throws, and so
-  does a negative or NaN `maxTopics`, `keptTopics`, `keptBytes` or `replayWindow`.
+  does a negative or NaN `maxTopics`, `keptTopics`, `keptBytes`, `replayWindow` or `replayBudget`.
 - What the host keeps for replay is bounded per publisher: the last broadcast on at most 256 topics
   (`limits.keptTopics`) and 4 MiB as JSON (`limits.keptBytes`). A branch grant (`ride.*`) lets an app
   publish on ever-new topics, so without a bound this would grow for as long as it publishes. Past either,

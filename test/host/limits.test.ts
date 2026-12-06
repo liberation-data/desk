@@ -500,27 +500,141 @@ describe('what a host keeps for replay', () => {
 
 describe('subscribing, and its replay', () => {
   /** `main` keeping `n` topics, and a way for `ear` to subscribe to or let go of `topic`; nothing it asks is refused. */
-  function keeping(n: number, limits: RateLimits = {}) {
-    const all = setUp({ maxTopics: 1000, ...limits })
+  function keeping(n: number, limits: RateLimits = {}, extra: Partial<BroadcastRouterOptions> = {}) {
+    const all = setUp({ maxTopics: 1000, ...limits }, extra)
     for (let i = 0; i < n; i++) all.say(`note.${i}`, i)
     const ask = (kind: 'subscribe' | 'unsubscribe', topic = '*') => expect(all.router.receive('ear', { desk: DESK_PROTOCOL, kind, publisher: 'main', topic })).toBeNull()
     const toEar = () => all.heard.filter(h => h.to === 'ear')
     return { ...all, ask, toEar }
   }
+  /** A budget of two values a window, so a second replay of two values is owed. */
+  const TWO = { replayBudget: { values: 2 } }
 
-  it('replays each kept value once a window to an app subscribing and unsubscribing in a loop, refusing nothing', () => {
+  it('replays the theme at once to two subscribes of one app, and to two apps, however many come', () => {
+    const { router, clock, say, ask, toEar, heard } = keeping(1, { replayBudget: { values: 1 } })
+    say('theme', THEME(1))
+    router.register({ id: 'other', origin: 'http://127.0.0.1:3' })
+    const theme = (appId: string, kind: 'subscribe' | 'unsubscribe' = 'subscribe') =>
+      expect(router.receive(appId, { desk: DESK_PROTOCOL, kind, publisher: 'primary', topic: 'theme' })).toBeNull()
+    // The budget is spent first: the theme is not counted against it.
+    ask('subscribe', 'note.0')
+    theme('ear'), theme('ear', 'unsubscribe'), theme('ear'), theme('other')
+    expect(heard.filter(h => h.topic === 'theme').map(h => h.to)).toEqual(['ear', 'ear', 'other'])
+    for (let n = 0; n < 1000; n++) theme('ear', 'unsubscribe'), theme('ear')
+    expect(toEar().filter(h => h.topic === 'theme')).toHaveLength(1002)
+    // A '*' from the primary covers the theme too: still at once, while what the budget can't take is owed.
+    ask('subscribe', '*')
+    expect(toEar().filter(h => h.topic === 'theme')).toHaveLength(1003)
+    expect(toEar().filter(h => h.topic === 'note.0')).toHaveLength(1)
+    expect(clock.waiting()).toBe(1)
+  })
+
+  it('leaves the theme uncounted, so the budget is whole for what follows a theme loop', () => {
+    const { router, ask, toEar } = keeping(2, TWO)
+    router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'theme', payload: THEME(1) })
+    for (let n = 0; n < 1000; n++) {
+      router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'primary', topic: 'theme' })
+      router.receive('ear', { desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher: 'primary', topic: 'theme' })
+    }
+    ask('subscribe', 'note.*')
+    expect(toEar().filter(h => h.topic !== 'theme').map(h => h.payload)).toEqual([0, 1])
+  })
+
+  it('replays a topic at once to two subscribes of one app within the window, and to two apps', () => {
+    const { router, clock, ask, toEar, heard } = keeping(1)
+    router.register({ id: 'other', origin: 'http://127.0.0.1:3', subscribes: [{ from: 'main', topic: 'note.*' }] })
+    ask('subscribe', 'note.0')
+    ask('subscribe', 'note.*')
+    router.receive('other', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: 'note.0' })
+    expect(toEar().map(h => h.payload)).toEqual([0, 0])
+    expect(heard.filter(h => h.to === 'other').map(h => h.payload)).toEqual([0])
+    expect(clock.waiting()).toBe(0)
+  })
+
+  it('replays at once to a subscription taken back, as under StrictMode, and owes nothing', () => {
+    const { clock, ask, toEar } = keeping(2)
+    ask('subscribe', 'note.*')
+    ask('unsubscribe', 'note.*')
+    ask('subscribe', 'note.*')
+    expect(toEar().map(h => h.payload)).toEqual([0, 1, 0, 1])
+    expect(clock.waiting()).toBe(0)
+    clock.advance(5000)
+    expect(toEar()).toHaveLength(4)
+  })
+
+  it('replays an app subscribing and unsubscribing in a loop at most its budget a window, owing the rest, refusing nothing', () => {
     const { router, clock, ask, toEar } = keeping(100)
     for (let n = 0; n < 1000; n++) ask('subscribe'), ask('unsubscribe')
-    expect(toEar()).toHaveLength(100)
+    // 256 values a window by default: two whole replays and 56 of a third.
+    expect(toEar()).toHaveLength(256)
     expect(router.limited('ear')).toBe(0)
     // Let go when the window ends: nothing is owed to a subscription no longer there.
     clock.advance(1000)
-    expect(toEar()).toHaveLength(100)
+    expect(toEar()).toHaveLength(256)
+    expect(clock.waiting()).toBe(0)
+    // Still subscribed as the window ends: what it was owed goes then, from the next window's budget.
     for (let n = 0; n < 1000; n++) ask('subscribe'), ask('unsubscribe')
-    expect(toEar()).toHaveLength(200)
-    // Looping across many windows: each value at most once in each.
+    ask('subscribe')
+    expect(toEar()).toHaveLength(512)
+    clock.advance(1000)
+    expect(toEar()).toHaveLength(612)
+    ask('unsubscribe')
+    // Looping across many windows: at most a budget in each.
+    const before = toEar().length
     for (let ms = 0; ms < 10_000; ms += 10) ask('subscribe'), ask('unsubscribe'), clock.advance(10)
-    expect(toEar().length).toBeLessThanOrEqual(200 + 100 * 11)
+    expect(toEar().length - before).toBeLessThanOrEqual(256 * 11)
+    expect(toEar().length - before).toBeGreaterThan(256 * 9)
+  })
+
+  it('counts the budget in bytes too, sending the first of a window whatever its size', () => {
+    const { clock, ask, toEar, say } = keeping(0, { replayBudget: { bytes: 100 } })
+    for (let n = 0; n < 4; n++) say(`note.${n}`, sized(40))
+    ask('subscribe', 'note.*')
+    expect(toEar()).toHaveLength(2)
+    clock.advance(1000)
+    expect(toEar()).toHaveLength(4)
+    const big = keeping(0, { replayBudget: { bytes: 10 } })
+    big.say('note.0', sized(40))
+    big.say('note.1', sized(40))
+    big.ask('subscribe', 'note.*')
+    expect(big.toEar()).toHaveLength(1)
+    big.clock.advance(1000)
+    expect(big.toEar().map(h => h.topic)).toEqual(['note.0', 'note.1'])
+  })
+
+  it('takes the budget from the kept caps by default, and spends one budget across every publisher', () => {
+    const few = keeping(3, { keptTopics: 3 })
+    few.ask('subscribe'), few.ask('unsubscribe'), few.ask('subscribe')
+    expect(few.toEar().map(h => h.payload)).toEqual([0, 1, 2])
+    const full = setUp({ maxTopics: 1000 }, { maxPayload: 64 * 1024 })
+    for (let n = 0; n < 70; n++) full.say(`note.${n}`, sized(64 * 1024 - 64))
+    const all = () => full.router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic: '*' })
+    all()
+    const once = full.heard.length
+    expect(once).toBe(64)
+    all()
+    expect(full.heard).toHaveLength(once)
+    full.clock.advance(1000)
+    expect(full.heard).toHaveLength(2 * once)
+    const two = setUp({ replayBudget: { values: 3 } })
+    two.router.register({ id: 'side', origin: 'http://127.0.0.1:3', publishes: ['note.*'] })
+    two.router.register({ id: 'ear', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'main', topic: '*' }, { from: 'side', topic: '*' }] })
+    for (const id of ['main', 'side']) for (let n = 0; n < 2; n++) two.router.receive(id, { desk: DESK_PROTOCOL, kind: 'publish', topic: `note.${n}`, payload: `${id}${n}` })
+    for (const publisher of ['main', 'side']) two.router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic: '*' })
+    expect(two.payloads()).toEqual(['main0', 'main1', 'side0'])
+    two.clock.advance(1000)
+    expect(two.payloads()).toEqual(['main0', 'main1', 'side0', 'side1'])
+  })
+
+  it('always sends the first value of a window, even with a budget of none', () => {
+    const { clock, ask, toEar } = keeping(3, { replayBudget: { values: 0 } })
+    ask('subscribe')
+    expect(toEar()).toHaveLength(1)
+    clock.advance(1000)
+    expect(toEar()).toHaveLength(2)
+    clock.advance(2000)
+    expect(toEar()).toHaveLength(3)
+    expect(clock.waiting()).toBe(0)
   })
 
   it('replays every value to an app taking many subscriptions as it starts', () => {
@@ -529,9 +643,8 @@ describe('subscribing, and its replay', () => {
     expect(toEar().map(h => h.payload)).toEqual([...Array(200).keys()])
   })
 
-  it('replays again, when the window ends, a value a subscription taken back within it covers', () => {
-    const { clock, ask, toEar } = keeping(2)
-    // Mounted, unmounted and mounted again at once, as under StrictMode.
+  it('replays past the budget when the window ends, if a subscription still covers it', () => {
+    const { clock, ask, toEar } = keeping(2, TWO)
     ask('subscribe', 'note.*')
     ask('unsubscribe', 'note.*')
     ask('subscribe', 'note.*')
@@ -544,8 +657,8 @@ describe('subscribing, and its replay', () => {
     expect(toEar()).toHaveLength(4)
   })
 
-  it('hears new broadcasts at once within the window, and is never owed a value since replaced', () => {
-    const { clock, say, ask, toEar } = keeping(2)
+  it('hears new broadcasts at once past the budget, and is never owed a value since replaced', () => {
+    const { clock, say, ask, toEar } = keeping(2, TWO)
     ask('subscribe')
     ask('unsubscribe')
     ask('subscribe')
@@ -556,44 +669,19 @@ describe('subscribing, and its replay', () => {
     expect(toEar().map(h => h.payload)).toEqual([0, 1, 'new', 1])
   })
 
-  it('counts a replaced value as new, even with the same payload, and forgets an app that is unregistered', () => {
-    const { router, say, ask, toEar } = keeping(1)
-    ask('subscribe')
-    ask('unsubscribe')
-    say('note.0', 0)
-    ask('subscribe')
-    expect(toEar().map(h => h.payload)).toEqual([0, 0])
-    ask('unsubscribe')
-    router.unregister('ear')
-    router.register({ id: 'ear', origin: 'http://127.0.0.1:2', subscribes: [{ from: 'main', topic: '*' }] })
-    ask('subscribe')
-    expect(toEar()).toHaveLength(3)
+  it('still owes a value its publisher keeps when registered again, with or without a recheck', () => {
+    for (const extra of [{}, { check: (_topic: string, payload: unknown) => payload, recheckOnRegister: true }]) {
+      const { router, clock, ask, toEar } = keeping(2, { replayBudget: { values: 1 } }, extra)
+      ask('subscribe', 'note.*')
+      router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'note.*', 'ride.*'] })
+      expect(toEar().map(h => h.payload)).toEqual([0])
+      clock.advance(1000)
+      expect(toEar().map(h => h.payload)).toEqual([0, 1])
+    }
   })
 
-  it('keeps replay times across a registration that keeps the value, and the theme to the primary\'s subscribers', () => {
-    const { router, clock, say, toEar } = keeping(0)
-    say('theme', THEME(1))
-    const ask = (kind: 'subscribe' | 'unsubscribe') => router.receive('ear', { desk: DESK_PROTOCOL, kind, publisher: 'primary', topic: 'theme' })
-    ask('subscribe'), ask('unsubscribe')
-    router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'note.*', 'ride.*'] })
-    ask('subscribe')
-    expect(toEar()).toHaveLength(1)
-    clock.advance(1000)
-    expect(toEar().map(h => h.payload)).toEqual([THEME(1), THEME(1)])
-  })
-
-  it('still owes a value a recheck keeps when its publisher is registered again', () => {
-    const { router, clock, say, heard } = setUp({}, { check: (_topic, payload) => payload, recheckOnRegister: true })
-    say('theme', THEME(1))
-    const ask = (kind: 'subscribe' | 'unsubscribe') => router.receive('ear', { desk: DESK_PROTOCOL, kind, publisher: 'primary', topic: 'theme' })
-    ask('subscribe'), ask('unsubscribe'), ask('subscribe')
-    router.register({ id: 'main', origin: 'http://127.0.0.1:1', primary: true, publishes: ['theme', 'note.*', 'ride.*'] })
-    clock.advance(1000)
-    expect(heard.filter(h => h.to === 'ear').map(h => h.payload)).toEqual([THEME(1), THEME(1)])
-  })
-
-  it('cancels what an app is owed when it is unregistered, and owes a registration afresh nothing', () => {
-    const { router, clock, ask, toEar } = keeping(2)
+  it('cancels what an app is owed when it is unregistered, and gives a registration afresh a whole budget', () => {
+    const { router, clock, ask, toEar } = keeping(2, TWO)
     ask('subscribe'), ask('unsubscribe'), ask('subscribe')
     expect(clock.waiting()).toBe(1)
     router.unregister('ear')
@@ -606,7 +694,7 @@ describe('subscribing, and its replay', () => {
   })
 
   it('owes nothing no longer granted or no longer kept when the window ends', () => {
-    const { router, clock, say, ask, toEar } = keeping(2, { keptTopics: 2 })
+    const { router, clock, say, ask, toEar } = keeping(2, { keptTopics: 2, ...TWO })
     ask('subscribe'), ask('unsubscribe'), ask('subscribe')
     // note.0 is forgotten to make room; then the grant is narrowed to note.1 alone, and that taken away too.
     say('note.2', 2)
@@ -634,7 +722,7 @@ describe('subscribing, and its replay', () => {
         heard.push(message.payload)
         if (failing && message.payload === 0) throw new Error('window gone')
       }
-      const { router, clock, say } = setUp({}, { deliver })
+      const { router, clock, say } = setUp(TWO, { deliver })
       say('note.0', 0)
       say('note.1', 1)
       const ask = (kind: 'subscribe' | 'unsubscribe') => router.receive('ear', { desk: DESK_PROTOCOL, kind, publisher: 'main', topic: 'note.*' })
@@ -654,31 +742,29 @@ describe('subscribing, and its replay', () => {
     const deliver: BroadcastRouterOptions['deliver'] = (to, message) => {
       if (message.kind !== 'broadcast' || to !== 'ear') return
       heard.push(message.payload)
-      if (failing && message.payload === 2) throw new Error('window gone')
+      if (failing && message.payload === 0) throw new Error('window gone')
     }
-    const { router, clock, say } = setUp({}, { deliver })
+    const { router, clock, say } = setUp({ replayBudget: { values: 3 } }, { deliver })
     for (let n = 0; n < 4; n++) say(`note.${n}`, n)
-    failing = false
     const ask = (topic: string) => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'main', topic })
-    ask('note.0'), ask('note.1')
-    failing = true
-    // note.0 and note.1 are owed; note.2 throws; note.3 still goes, and the first failure is thrown once all have.
+    ask('note.3')
+    // note.0 throws; note.1 still goes, and note.2 and note.3, past the budget, are owed; the first failure is thrown once all have.
     expect(() => ask('note.*')).toThrow('window gone')
-    expect(heard).toEqual([0, 1, 2, 3])
+    expect(heard).toEqual([3, 0, 1])
     expect(clock.waiting()).toBe(1)
     clock.advance(1000)
-    expect(heard).toEqual([0, 1, 2, 3, 0, 1])
+    expect(heard).toEqual([3, 0, 1, 2, 3])
   })
 
   it('keeps one timer for an app that subscribes again as what it is owed reaches it', () => {
     let again = false
     const heard: unknown[] = []
     const ask = (kind: 'subscribe' | 'unsubscribe', topic = '*') => router.receive('ear', { desk: DESK_PROTOCOL, kind, publisher: 'main', topic })
-    const { router, clock, say } = setUp({}, {
+    const { router, clock, say } = setUp(TWO, {
       deliver: (to, message) => {
         if (message.kind !== 'broadcast' || to !== 'ear') return
         heard.push(message.payload)
-        if (again && message.payload === 0) ask('subscribe', 'note.0')
+        if (again && message.payload === 0) (again = false), ask('subscribe', 'note.0')
       },
     })
     say('note.0', 0)
@@ -686,34 +772,38 @@ describe('subscribing, and its replay', () => {
     ask('subscribe'), ask('unsubscribe'), ask('subscribe')
     again = true
     clock.advance(1000)
-    expect(heard).toEqual([0, 1, 0, 1])
+    // The owed note.0 goes, and the subscribe it leads to takes the rest of the budget: note.1 is owed still.
+    expect(heard).toEqual([0, 1, 0, 0])
     expect(clock.waiting()).toBe(1)
-    again = false
     clock.advance(1000)
-    expect(heard).toEqual([0, 1, 0, 1, 0])
+    expect(heard).toEqual([0, 1, 0, 0, 1])
     expect(clock.waiting()).toBe(0)
   })
 
   it('counts a clock gone back as no time passing: what is owed still goes a window later', () => {
-    const { clock, ask, toEar } = keeping(1)
+    const { clock, ask, toEar } = keeping(1, { replayBudget: { values: 1 } })
     ask('subscribe'), ask('unsubscribe')
     clock.back(60_000)
     ask('subscribe')
     expect(toEar()).toHaveLength(1)
-    clock.advance(1000)
+    clock.advance(999)
+    expect(toEar()).toHaveLength(1)
+    clock.advance(1)
     expect(toEar()).toHaveLength(2)
   })
 
-  it('takes the window from the host: 0 replays on every subscribe', () => {
-    const none = keeping(3, { replayWindow: 0 })
+  it('takes the window and budget from the host: a window of 0 replays everything on every subscribe', () => {
+    const none = keeping(3, { replayWindow: 0, replayBudget: { values: 1 } })
     for (let n = 0; n < 10; n++) none.ask('subscribe'), none.ask('unsubscribe')
     expect(none.toEar()).toHaveLength(30)
-    const long = keeping(3, { replayWindow: 5000 })
+    const long = keeping(3, { replayWindow: 5000, replayBudget: { values: 3 } })
     long.ask('subscribe'), long.ask('unsubscribe')
     long.clock.advance(4999)
     long.ask('subscribe')
     expect(long.toEar()).toHaveLength(3)
     long.clock.advance(1)
     expect(long.toEar()).toHaveLength(6)
+    const make = (limits: RateLimits) => () => createBroadcastRouter({ deliver: () => {}, limits })
+    for (const replayBudget of [{ values: -1 }, { values: NaN }, { bytes: -1 }, { bytes: NaN }]) expect(make({ replayBudget })).toThrow(RangeError)
   })
 })
