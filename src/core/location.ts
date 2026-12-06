@@ -149,7 +149,8 @@ const openSet = (state: DeskState) => state.windows.map(w => w.id).join('|')
 
 /**
  * Keeps the desk and the URL hash in step. Opening or closing a window pushes a
- * history entry, so Back closes it; focus, mode and route changes replace the entry.
+ * history entry, so Back closes it, leaving the free windows still open where they are; focus, mode
+ * and route changes replace the entry.
  * Other hash parameters are left alone, so the app can keep using the hash too.
  */
 export function syncWithLocation(desk: Desk, stage: () => Size, options: LocationOptions = {}, env?: LocationEnv): () => void {
@@ -182,8 +183,11 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
   })
   const onPop = () => {
     // Back or Forward: the open windows are the entry's, so a link written by hand (`#w=a`, no `f`) is tidied in
-    // place, not pushed over the entries ahead.
-    previous = parse(read(), stage(), reading)
+    // place, not pushed over the entries ahead. A link carries no frames, so a window free now and in the entry stays put.
+    const popped = parse(read(), stage(), reading)
+    const now = desk.getState().windows
+    const stays = (w: DeskWindow) => (w.mode === 'floating' && now.find(o => o.id === w.id && o.mode === 'floating')) || w
+    previous = { ...popped, windows: popped.windows.map(stays) }
     desk.restore(previous)
   }
   target.addEventListener('popstate', onPop)

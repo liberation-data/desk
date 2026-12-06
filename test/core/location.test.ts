@@ -164,6 +164,17 @@ describe('syncWithLocation', () => {
     expect(desk.getState().windows.map(w => w.id)).toEqual(['rides', 'map', 'notes'])
   })
 
+  it('keeps where free windows are on Back, since a link carries no frames', () => {
+    const { env, back } = fakeEnv()
+    const desk = createDesk()
+    syncWithLocation(desk, () => stage, {}, env)
+    desk.open('notes', { mode: 'floating' })
+    desk.float('notes', { x: 300, y: 200, width: 400, height: 300 })
+    desk.open('clock')
+    back()
+    expect(desk.getState().windows).toEqual([{ id: 'notes', mode: 'floating', frame: { x: 300, y: 200, width: 400, height: 300 } }])
+  })
+
   it('replaces rather than pushes on focus and mode changes', () => {
     const { env, entries } = fakeEnv()
     const desk = createDesk()

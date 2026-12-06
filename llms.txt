@@ -139,7 +139,7 @@ interface LocationOptions { key?: 'w'; focusKey?: 'f'; isKnown?: (id: string) =>
 ```
 
 Opening or closing pushes history (Back closes); focus, mode and route changes replace it. Frames are never in the
-URL. Other hash parameters are left alone. A URL naming no windows adopts whatever the app opened.
+URL, so on Back or Forward a window free before and after stays where it is. Other hash parameters are left alone. A URL naming no windows adopts whatever the app opened.
 
 ### The browser tab
 
