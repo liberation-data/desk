@@ -288,7 +288,7 @@ describe('the menu bar on a narrow screen', () => {
     const controls = css.match(/\.desk-menubar-trailing > :is\(([^)]*)\),\s*\.desk-menubar-trailing > :has\(([^)]*)\)\s*\{([^}]*)\}/)
     expect(controls).not.toBeNull()
     // No bare [role]: a clock with role="timer" is text, and still gives way.
-    for (const list of [controls![1]!, controls![2]!]) expect(list.split(',').map(x => x.trim())).toEqual(['button', 'a', 'input', 'select', 'textarea', '[tabindex]', '[popover]'])
+    for (const list of [controls![1]!, controls![2]!]) expect(list.split(',').map(x => x.trim())).toEqual(['button', 'a', 'input', 'select', 'textarea', '[tabindex]', '[popover]', 'summary'])
     expect(controls![3]).toMatch(/flex: none;[\s\S]*min-width: auto;[\s\S]*overflow: visible;[\s\S]*white-space: normal;/)
     // It comes after the rule that lets text give way, so it wins.
     expect(css.indexOf('.desk-menubar-trailing > :is(')).toBeGreaterThan(css.indexOf('.desk-menubar-trailing > * {'))
@@ -298,6 +298,17 @@ describe('the menu bar on a narrow screen', () => {
     render(<DeskProvider desk={createDesk()}><MenuBar menus={[]} trailing="Sun 14 Sep" /></DeskProvider>)
     expect(screen.getByText('Sun 14 Sep').tagName).toBe('SPAN')
     expect(screen.getByText('Sun 14 Sep').parentElement!.className).toBe('desk-menubar-trailing')
+  })
+
+  it('wraps a bare 0 too, and keeps the keys and order of a list', () => {
+    const { container, unmount } = render(<DeskProvider desk={createDesk()}><MenuBar menus={[]} trailing={0} /></DeskProvider>)
+    expect(container.querySelector('.desk-menubar-trailing')!.innerHTML).toBe('<span>0</span>')
+    unmount()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<DeskProvider desk={createDesk()}><MenuBar menus={[]} trailing={[<b key="a">3 new</b>, null, 'Sun 14 Sep']} /></DeskProvider>)
+    expect(screen.getByText('3 new').parentElement!.innerHTML).toBe('<b>3 new</b><span>Sun 14 Sep</span>')
+    expect(error).not.toHaveBeenCalled()
+    error.mockRestore()
   })
 
   it('closes up the bar under 480px, after its own rules, and no look puts the padding back', () => {

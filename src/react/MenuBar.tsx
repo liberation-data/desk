@@ -530,7 +530,7 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
       {menus.map((menu, i) => renderMenu(menu, i))}
       <span className="desk-menubar-spacer" />
       {status.map((menu, i) => renderMenu(menu, menus.length + i))}
-      {trailing && (
+      {(trailing || trailing === 0) && (
         <div className="desk-menubar-trailing">
           {/* Bare text goes in a span, as only an element can give way to an ellipsis. */}
           {Children.map(trailing, child => (typeof child === 'string' || typeof child === 'number' ? <span>{child}</span> : child))}

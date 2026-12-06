@@ -56,8 +56,8 @@
   white-space: nowrap;
 }
 
-.desk-menubar-trailing > :is(button, a, input, select, textarea, [tabindex], [popover]),
-.desk-menubar-trailing > :has(button, a, input, select, textarea, [tabindex], [popover]) {
+.desk-menubar-trailing > :is(button, a, input, select, textarea, [tabindex], [popover], summary),
+.desk-menubar-trailing > :has(button, a, input, select, textarea, [tabindex], [popover], summary) {
   flex: none;
   min-width: auto;
   overflow: visible;
