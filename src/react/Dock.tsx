@@ -336,6 +336,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
   const state = useDeskState()
   const { running, focused, minimized } = statusOf(state, stack.items)
   const onOpenChange = (next: boolean) => setOpenStack(next ? stack.id : null)
+  const slot = useRef<HTMLSpanElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const panelId = useId()
@@ -383,7 +384,22 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
   const drag = droppable && pins?.onMove ? source.dragProps(stack.id, <span className="desk-dock-icon">{preview}</span>) : {}
 
   return (
-    <span className="desk-dock-slot">
+    <span
+      ref={slot}
+      className="desk-dock-slot"
+      // On the slot, so they hold on the stack's button too, where Shift+Tab out of the panel lands.
+      onKeyDown={event => {
+        if (open && event.key === 'Escape') {
+          event.preventDefault()
+          close()
+        }
+      }}
+      // Focus leaving the panel and its button folds it away, as a pointer outside does, so it is not left open over what has focus.
+      onBlur={event => {
+        const to = event.relatedTarget
+        if (open && to instanceof Node && !slot.current?.contains(to)) onOpenChange(false)
+      }}
+    >
       <button
         ref={button}
         type="button"
@@ -405,7 +421,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         {...drag}
         onClick={() => onOpenChange(!open)}
         onContextMenu={context.target.onContextMenu}
-        // The menu's keys first; Escape and the rest are the stack's own, on its panel.
+        // The menu's keys first; Escape and the rest are the stack's own, on its slot and panel.
         onKeyDown={context.target.onKeyDown}
       >
         <span className="desk-dock-icon" aria-hidden="true">
@@ -423,19 +439,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
           role="dialog"
           aria-label={stack.label}
           className="desk-stack"
-          onKeyDown={event => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              close()
-              return
-            }
-            roveFocus(event, { next: ['ArrowRight', 'ArrowDown'], previous: ['ArrowLeft', 'ArrowUp'] })
-          }}
-          // Tab out of it folds it away, as a pointer outside does, so it is not left open over what has focus.
-          onBlur={event => {
-            const to = event.relatedTarget
-            if (to instanceof Node && !panel.current?.contains(to) && !button.current?.contains(to)) onOpenChange(false)
-          }}
+          onKeyDown={event => roveFocus(event, { next: ['ArrowRight', 'ArrowDown'], previous: ['ArrowLeft', 'ArrowUp'] })}
         >
           <p className="desk-stack-title">{stack.label}</p>
           <div className="desk-stack-grid">

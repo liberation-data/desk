@@ -131,6 +131,22 @@ describe('Dock', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('folds a stack away on Escape, or when focus moves on along the dock, after Shift+Tab took focus back to its button', () => {
+    mount(ENTRIES, 'bottom')
+    const garage = screen.getByRole('button', { name: 'Garage' })
+    fireEvent.click(garage)
+    act(() => garage.focus()) // Shift+Tab out of the panel lands on its button: the stack stays open
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    fireEvent.keyDown(garage, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(garage)
+
+    fireEvent.click(garage)
+    act(() => garage.focus())
+    act(() => screen.getByRole('button', { name: 'Rides' }).focus())
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('gives focus back to the stack when an item chosen from it moves focus nowhere', () => {
     // An onSelect that opens no window would otherwise leave focus on the body, as the panel goes.
     const onSelect = vi.fn()

@@ -41,7 +41,7 @@ function Notes() {
   )
 }
 
-function Bar({ onAbout, desk }: { readonly onAbout: () => void; readonly desk: Desk }) {
+function Bar({ onAbout, desk, shortcuts }: { readonly onAbout: () => void; readonly desk: Desk; readonly shortcuts?: boolean }) {
   useDeskState()
   const menus: Menu[] = [
     { id: 'app', label: 'Garage', items: [menuAction('About Garage', onAbout), menuSeparator(), menuAction('Disabled thing', () => {}, { disabled: true })] },
@@ -62,15 +62,15 @@ function Bar({ onAbout, desk }: { readonly onAbout: () => void; readonly desk: D
     },
   ]
   const status: Menu[] = [{ id: 'service', label: 'Service, 2 due', title: <span>Service 2</span>, items: [menuAction('Chain', () => desk.open('service'))] }]
-  return <MenuBar menus={menus} status={status} leading={<b>Garage</b>} trailing={<span>Sun 14 Sep</span>} />
+  return <MenuBar menus={menus} status={status} leading={<b>Garage</b>} trailing={<span>Sun 14 Sep</span>} {...(shortcuts === undefined ? {} : { shortcuts })} />
 }
 
-function mount() {
+function mount(shortcuts?: boolean) {
   const desk = createDesk()
   const onAbout = vi.fn()
   render(
     <DeskProvider desk={desk}>
-      <Bar desk={desk} onAbout={onAbout} />
+      <Bar desk={desk} onAbout={onAbout} {...(shortcuts === undefined ? {} : { shortcuts })} />
       <Desktop title={id => id} renderWindow={id => (id === 'notes' ? <Notes /> : <Rides />)} />
     </DeskProvider>,
   )
@@ -136,6 +136,18 @@ describe('MenuBar', () => {
     fireEvent.click(title('Ride'))
     fireEvent.keyDown(document.body, { key: 'e', metaKey: true, ctrlKey: false })
     fireEvent.keyDown(document.body, { key: 'e', ctrlKey: true, metaKey: false })
+    expect(screen.getByText('exported 1')).toBeTruthy()
+  })
+
+  it('shows shortcuts but binds none with shortcuts={false}, and the item still runs from the menu', () => {
+    const { desk } = mount(false)
+    act(() => desk.open('rides'))
+    fireEvent.keyDown(document.body, { key: 'e', metaKey: true })
+    fireEvent.keyDown(document.body, { key: 'e', ctrlKey: true })
+    expect(screen.getByText('exported 0')).toBeTruthy()
+    fireEvent.click(title('Ride'))
+    expect(item(/Export rides/).textContent).toMatch(/E/)
+    fireEvent.click(item(/Export rides/))
     expect(screen.getByText('exported 1')).toBeTruthy()
   })
 
