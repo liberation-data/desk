@@ -140,6 +140,11 @@ describe('the keys', () => {
     expect(key('', { code: 'Numpad0' })).toBe(0)
   })
 
+  it('resets on the 0 key where it types something else unshifted: à on AZERTY', () => {
+    expect(key('à', { code: 'Digit0' })).toBe(0)
+    expect(key('0', { code: 'Digit0', shiftKey: true })).toBeNull()
+  })
+
   it('leaves other keys, and Alt or Shift with - and 0, alone', () => {
     expect(key('a')).toBeNull()
     expect(key('=', { altKey: true })).toBeNull()

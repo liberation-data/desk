@@ -68,7 +68,8 @@ export function textSizeKey(event: Pick<KeyboardEvent, 'key' | 'code' | 'altKey'
   // `=` and `+` share a key on most layouts, as `-` and `_` do; the numpad's too.
   if (event.key === '=' || event.key === '+' || event.code === 'NumpadAdd') return 1
   if ((event.key === '-' || event.key === '_' || event.code === 'NumpadSubtract') && !event.shiftKey) return -1
-  if ((event.key === '0' || event.code === 'Numpad0') && !event.shiftKey) return 0
+  // The 0 key by place too: on AZERTY it types `à` unshifted.
+  if ((event.key === '0' || event.code === 'Digit0' || event.code === 'Numpad0') && !event.shiftKey) return 0
   return null
 }
 
