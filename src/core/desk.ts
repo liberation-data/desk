@@ -40,7 +40,10 @@ export interface Desk {
   setRoute(id: WindowId, route: string): void
   /** Brings a window forward, and back onto the desk when it was minimized. */
   focus(id: WindowId): void
-  /** Frees a window: where it last was, or at the next step of the cascade. Given a frame, puts it there. */
+  /**
+   * Frees a window: where it last was, or at its preferred size in unused space, or at the next step of the cascade.
+   * Given a frame, puts it there.
+   */
   float(id: WindowId, frame?: Frame): void
   /** Makes a window fill the desk, remembering where it was so freeing it again puts it back. */
   fill(id: WindowId): void
@@ -370,7 +373,8 @@ export function createDesk(options: DeskOptions = {}): Desk {
     const window = find(id)
     if (!window) return
     if (window.mode === 'floating' && !frame) return restoreIfMinimized(id)
-    const next = frame ?? fits(remembered.get(id)) ?? nextFrame(state)
+    // One that likes a size and never was free here, having opened filling, frees to that size in unused space.
+    const next = frame ?? fits(remembered.get(id)) ?? spot({ ...state, windows: state.windows.filter(w => w.id !== id) }, id) ?? nextFrame(state)
     if (frame) {
       remembered.set(id, frame)
       // Put here on purpose, so this is where it belongs now.
@@ -417,7 +421,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
       const mode = opts.mode ?? (given ? 'floating' : 'filled')
       const window: DeskWindow = mode === 'filled' ? { id, mode } : { id, mode, frame: given ?? nextFrame(state) }
       // Where it would open on a measured desk is not known yet: placed once it is. One asked to open free waits too.
-      if (!opts.frame && !opts.size && opts.mode !== 'filled' && saved?.mode !== 'filled' && !ready()) {
+      if (!opts.frame && !opts.size && (opts.mode ?? saved?.mode) !== 'filled' && !ready()) {
         waiting.set(id, window)
         if (opts.mode) free.add(window)
       }
@@ -451,6 +455,9 @@ export function createDesk(options: DeskOptions = {}): Desk {
     },
 
     closeAll() {
+      // As closing each one does.
+      waiting.clear()
+      beforeShrink.clear()
       if (state.windows.length) commit(EMPTY)
     },
 
@@ -490,18 +497,19 @@ export function createDesk(options: DeskOptions = {}): Desk {
 
     restore(next, opts = {}) {
       const restored = normalise(next)
-      waiting.clear()
-      if (!opts.place) return commit(restored)
       const fresh = new Set<WindowId>()
       const windows = restored.windows.map(w => {
         if (w.mode === 'filled') return w
         const open = find(w.id)
-        // Open already, so where it is, or was before it filled the desk, is where it belongs.
-        const was = open && prefers(limitsOf(w.id)) ? (open.mode === 'floating' ? open.frame : fits(remembered.get(w.id))) : undefined
+        // Open and placed already, so where it is, or was before it filled the desk, is where it belongs.
+        const placed = open && waiting.get(w.id) !== open && prefers(limitsOf(w.id))
+        const was = placed ? (open.mode === 'floating' ? open.frame : fits(remembered.get(w.id))) : undefined
         if (was) return { ...w, frame: was }
         fresh.add(w.id)
         return w
       })
+      waiting.clear()
+      if (!opts.place) return commit(restored)
       const kept = { ...restored, windows }
       if (ready()) return commit(place(kept, fresh))
       windows.forEach(w => fresh.has(w.id) && waiting.set(w.id, w))
