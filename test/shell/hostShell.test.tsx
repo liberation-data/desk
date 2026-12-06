@@ -260,3 +260,107 @@ describe('the insets', () => {
     }
   })
 })
+
+describe('the Workspaces button', () => {
+  const name = /^Workspaces: Notes \(1 of 3\)$/
+
+  it('stands in the bottom-left corner by default, named for where you are, and opens the overview from itself', () => {
+    const onOverview = vi.fn()
+    mount({ onOverview })
+    const button = screen.getByRole('button', { name })
+    expect(button.dataset.corner).toBe('bottom-left')
+    expect(button.querySelectorAll('.desk-shell-dots > span')).toHaveLength(3)
+    expect(button.querySelector('[data-current]')).toBe(button.querySelector('.desk-shell-dots > span:first-child'))
+    fireEvent.click(button)
+    expect(onOverview).toHaveBeenCalledWith({ x: 0, y: 0, width: 0, height: 0 })
+  })
+
+  it('at the end of the dock, is the dock’s last item, after a rule, and moves with it', () => {
+    const onOverview = vi.fn()
+    const { rerender } = mount({ onOverview, workspacesButton: 'dock' })
+    const dock = screen.getByRole('toolbar', { name: 'Notes dock' })
+    const items = within(dock).getAllByRole('button')
+    expect(items.at(-1)?.getAttribute('aria-label')).toMatch(name)
+    expect(dock.querySelector('.desk-dock-separator:nth-last-child(2)')).not.toBeNull()
+    expect(document.querySelector('.desk-shell-workspaces')).toBeNull()
+    fireEvent.click(items.at(-1)!)
+    expect(onOverview).toHaveBeenCalledWith({ x: 0, y: 0, width: 0, height: 0 })
+    rerender({ onOverview, workspacesButton: 'dock', dockSide: 'bottom', current: 'mail' })
+    const moved = screen.getByRole('toolbar', { name: 'Mail dock' })
+    expect(moved.dataset.side).toBe('bottom')
+    expect(within(moved).getAllByRole('button').at(-1)?.getAttribute('aria-label')).toBe('Workspaces: Mail (3 of 3)')
+  })
+
+  it('at the end of an empty dock, stands alone, with no rule before it', () => {
+    mount({ onOverview: vi.fn(), workspacesButton: 'dock', current: 'mail' })
+    const dock = screen.getByRole('toolbar', { name: 'Mail dock' })
+    expect(dock.querySelector('.desk-dock-separator')).toBeNull()
+    expect(within(dock).getByRole('button', { name: 'Workspaces: Mail (3 of 3)' })).toBeTruthy()
+  })
+
+  it('in a corner, takes its column into the insets, unless the dock’s room already holds it', () => {
+    const onInsets = vi.fn()
+    const rect = (r: Partial<DOMRect>) => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {}, ...r }) as DOMRect
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('desk-shell')) return rect({ right: 1440, bottom: 900, width: 1440, height: 900 })
+      if (this.classList.contains('desk-shell-bar')) return rect({ bottom: 40, right: 1440, width: 1440, height: 40 })
+      if (this.classList.contains('desk-shell-workspaces')) {
+        if (this.dataset.corner === 'bottom-right') return rect({ left: 1388, right: 1428, top: 848, bottom: 888, width: 40, height: 40 })
+        return rect({ left: 12, right: 52, top: 848, bottom: 888, width: 40, height: 40 })
+      }
+      if (this.classList.contains('desk-dock')) {
+        if (this.dataset.side === 'bottom') return rect({ left: 400, right: 1040, top: 820, bottom: 888, width: 640, height: 68 })
+        return rect({ left: 12, right: 76, top: 300, bottom: 600, width: 64, height: 300 })
+      }
+      return rect({})
+    })
+    try {
+      const { rerender } = mount({ onInsets, onOverview: vi.fn() })
+      // Under a left dock, the dock's column is the wider: it holds the button.
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 76, right: 0, bottom: 0 })
+      act(() => rerender({ onInsets, onOverview: vi.fn(), workspacesButton: 'bottom-right' }))
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 76, right: 52, bottom: 0 })
+      // Below a bottom dock's top, the dock's room holds it.
+      act(() => rerender({ onInsets, onOverview: vi.fn(), workspacesButton: 'bottom-right', dockSide: 'bottom' }))
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 0, right: 0, bottom: 80 })
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('is reachable by keyboard in the dock, as its other items are', () => {
+    mount({ onOverview: vi.fn(), workspacesButton: 'dock' })
+    const dock = screen.getByRole('toolbar', { name: 'Notes dock' })
+    const first = within(dock).getAllByRole('button')[0]!
+    first.focus()
+    fireEvent.keyDown(first, { key: 'End' })
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(name)
+  })
+
+  it('hides with one workspace, and with no overview to open', () => {
+    mount({ onOverview: vi.fn(), workspaces: WORKSPACES.slice(0, 1) })
+    expect(screen.queryByRole('button', { name: /^Workspaces:/ })).toBeNull()
+    cleanup()
+    mount()
+    expect(screen.queryByRole('button', { name: /^Workspaces:/ })).toBeNull()
+  })
+
+  it('hides on a touch-first screen, where the overview is a gesture away', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }))
+    try {
+      mount({ onOverview: vi.fn() })
+      expect(screen.queryByRole('button', { name: /^Workspaces:/ })).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('marks the current one’s place among seven dots when there are more', () => {
+    const many = Array.from({ length: 13 }, (_, i): ShellWorkspace => ({ id: `w${i}`, title: `W${i}`, state: 'live' }))
+    mount({ onOverview: vi.fn(), workspaces: many, current: 'w12' })
+    const dots = [...document.querySelectorAll('.desk-shell-workspaces .desk-shell-dots > span')]
+    expect(dots).toHaveLength(7)
+    expect(dots.findIndex(d => d.hasAttribute('data-current'))).toBe(6)
+    expect(screen.getByRole('button', { name: 'Workspaces: W12 (13 of 13)' })).toBeTruthy()
+  })
+})

@@ -6,7 +6,7 @@
 export { dockFromHost, HostShell } from './HostShell.js'
 export { HostOverview } from './HostOverview.js'
 export type { HostOverviewProps, OverviewRequest } from './HostOverview.js'
-export type { HostShellProps, ShellInsets, ShellWorkspace, SwitchHow } from './HostShell.js'
+export type { HostShellProps, ShellInsets, ShellRect, ShellWorkspace, SwitchHow, WorkspacesButtonPlace } from './HostShell.js'
 export { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 export type { KeyInput, ShellPlatform, SwitchKey, SwitchKeys } from './keys.js'
 export { animate, FADE_MS, linear, pageClock, SLIDE_MS, slideOffsets, slidePlan, spring, timerClock } from './motion.js'

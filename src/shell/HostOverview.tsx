@@ -4,7 +4,7 @@ import type { AppPinch } from '../core/hosted.js'
 import { watchSwipes } from '../core/swipe.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
-import type { ShellInsets, ShellWorkspace } from './HostShell.js'
+import type { ShellInsets, ShellRect, ShellWorkspace } from './HostShell.js'
 import { animate, linear, pageClock, settleSpan } from './motion.js'
 import type { Animation } from './motion.js'
 import { pinchOpens, pinchSpeed, pinchZoom } from './pinch.js'
@@ -34,10 +34,11 @@ import type { OverviewPose } from './zoom.js'
 
 /**
  * What the host asks for: the overview opened, a switch through it, or a pinch the host's gestures
- * drive through `feed` (`createGestureGate` makes one per pinch).
+ * drive through `feed` (`createGestureGate` makes one per pinch). Opened from a button, `from` is where the
+ * button is on the window (what HostShell's `onOverview` passes), and the overview grows out of it.
  */
 export type OverviewRequest =
-  | { readonly kind: 'open' }
+  | { readonly kind: 'open'; readonly from?: ShellRect }
   | { readonly kind: 'switch'; readonly to: string }
   | { readonly kind: 'pinch'; readonly feed: PinchFeed }
 
@@ -96,6 +97,15 @@ function decoded(url: string | undefined, ms: number): Promise<void> {
   return Promise.race([decode, new Promise<void>(resolve => (timer = setTimeout(resolve, ms)))]).finally(() => clearTimeout(timer))
 }
 
+/** A button's centre in a layer's own pixels, and the distance from it to the layer's farthest corner. */
+function originIn(layer: HTMLElement | null, from: ShellRect) {
+  const box = layer?.getBoundingClientRect()
+  if (!box) return null
+  const x = from.x + from.width / 2 - box.left
+  const y = from.y + from.height / 2 - box.top
+  return { x, y, reach: Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y)) }
+}
+
 export function HostOverview(props: HostOverviewProps) {
   const { workspaces, current, snapshots = {}, request, theme, insets = NONE } = props
   useLayoutEffect(() => {
@@ -118,12 +128,21 @@ export function HostOverview(props: HostOverviewProps) {
   const covered = useRef(false)
   // Where the focus was before the overlay, to give it back when it clears.
   const returnTo = useRef<HTMLElement | null>(null)
+  // The button it was opened from, in the layer's own pixels, and how far the fog must reach from it.
+  const origin = useRef<{ readonly x: number; readonly y: number; readonly reach: number } | null>(null)
 
   /** Draws a pose: writes transforms and opacities straight to the tiles, which the compositor moves. */
   const paint = (at: OverviewPose) => {
     pose.current = at
     const width = layer.current?.clientWidth || 1
-    if (fog.current) fog.current.style.opacity = String(at.fog)
+    if (fog.current) {
+      fog.current.style.opacity = String(at.fog)
+      // Opened from a button, the fog grows out of it, and has covered everything by the time it is two-thirds in;
+      // grown, it clips nothing, so a window made bigger while it is open is still all fog.
+      const from = origin.current
+      const grown = at.fog / 0.6
+      fog.current.style.clipPath = from && grown < 1 ? `circle(${grown * from.reach}px at ${from.x}px ${from.y}px)` : ''
+    }
     overviewTiles(workspaces.length, at, width).forEach((place, i) => {
       const tile = tiles.current[i]
       if (!tile) return
@@ -307,7 +326,10 @@ export function HostOverview(props: HostOverviewProps) {
   }
 
   useLayoutEffect(() => {
-    if (props.pose) paint(props.pose)
+    if (!props.pose) return
+    // A held pose grows out of nothing, whatever the last open grew out of.
+    origin.current = null
+    paint(props.pose)
   })
 
   // While the overlay shows, a ctrl+wheel on it is never the host page's zoom.
@@ -354,6 +376,8 @@ export function HostOverview(props: HostOverviewProps) {
     const reduced = latest.current.reducedMotion ?? prefersLessMotion()
     const jump = pageHidden() || latest.current.visible === false
     const here = indexOf(current)
+    // Only a moving open grows out of its button: under less motion it fades in place, as every move does.
+    origin.current = request.kind === 'open' && request.from && !reduced && !jump && !covered.current ? originIn(layer.current, request.from) : null
     const target = request.kind === 'switch' ? indexOf(request.to) : here
 
     // A pinch starts with the views shown: the one before it arrived or was dismissed, which uncovers
@@ -457,7 +481,8 @@ export function HostOverview(props: HostOverviewProps) {
       aria-modal={open || undefined}
       onKeyDown={onKeyDown}
     >
-      <div ref={fog} className="desk-overview-fog" />
+      {/* A click beside the tiles goes back to where the person was, as Esc does. */}
+      <div ref={fog} className="desk-overview-fog" onClick={() => choose(indexOf(current))} />
       {workspaces.map((w, i) => {
         const picture = snapshots[w.id]
         return (

@@ -11,7 +11,7 @@ import { arrangement, areaAround } from './arrange.js'
 import { InfoTip } from './infoTip.js'
 import { useDesk, useDeskState, useLook, WindowContext } from './context.js'
 import type { WindowBack } from './context.js'
-import { useMediaQuery } from './mediaQuery.js'
+import { TOUCH, useMediaQuery } from './mediaQuery.js'
 import type { DeskApp } from './app.js'
 import { ABOUT_WINDOW, appWindowLimits, appWindowTitle, desksWindow, SETTINGS_WINDOW, useDeskApp } from './app.js'
 import { AboutContent, SettingsContent } from './appPanels.js'
@@ -72,9 +72,6 @@ export interface DesktopProps {
 }
 
 const NO_WIDGETS: readonly Widget[] = []
-
-/** Touch-first: a coarse pointer that cannot hover. A tablet with a trackpad reports otherwise. */
-const TOUCH = '(pointer: coarse) and (hover: none)'
 
 const MIN_WIDTH = 240
 const MIN_HEIGHT = 160

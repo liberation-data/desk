@@ -292,3 +292,50 @@ describe('a move cut short', () => {
     expect(onArrive).not.toHaveBeenCalled()
   })
 })
+
+describe('opened from a button', () => {
+  const FROM = { x: 12, y: 700, width: 40, height: 40 }
+
+  it('grows the fog out of the button, and covers everything once it is in', async () => {
+    mount({ kind: 'open', from: FROM })
+    const fog = document.querySelector<HTMLElement>('.desk-overview-fog')!
+    // jsdom lays out nothing, so the layer is at 0,0 with no size: the circle stands at the button's centre.
+    expect(fog.style.clipPath).toBe('circle(0px at 32px 720px)')
+    await isOpen()
+    // Grown, it clips nothing, so a window made bigger while it is open is still all fog.
+    expect(fog.style.clipPath).toBe('')
+  })
+
+  it('draws a held pose afterwards with no circle', async () => {
+    const { rerender } = mount({ kind: 'open', from: FROM })
+    await isOpen()
+    rerender({ request: null, pose: { zoom: 1, centre: 0, fog: 0.3, opacity: 1 } })
+    expect(document.querySelector<HTMLElement>('.desk-overview-fog')!.style.clipPath).toBe('')
+  })
+
+  it('fades in place under reduced motion, with no circle', async () => {
+    mount({ kind: 'open', from: FROM }, { reducedMotion: true })
+    await isOpen()
+    expect(document.querySelector<HTMLElement>('.desk-overview-fog')!.style.clipPath).toBe('')
+  })
+
+  it('opened by the key, has no circle', async () => {
+    mount({ kind: 'open' })
+    await isOpen()
+    expect(document.querySelector<HTMLElement>('.desk-overview-fog')!.style.clipPath).toBe('')
+  })
+
+  it('goes back into the current workspace on a click beside the tiles', async () => {
+    const { onArrive } = mount({ kind: 'open', from: FROM })
+    await isOpen()
+    fireEvent.click(document.querySelector('.desk-overview-fog')!)
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('notes'), { timeout: 2000 })
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no click beside the tiles until it is open', () => {
+    const { onArrive } = mount({ kind: 'open', from: FROM })
+    fireEvent.click(document.querySelector('.desk-overview-fog')!)
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+})

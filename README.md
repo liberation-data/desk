@@ -1114,7 +1114,8 @@ import '@liberation-data/desk/css/shell.css'
   theme={primaryTheme}
   onSwitch={(id, how) => …}       // how: 'slide' (the keys), or 'zoom' (a click: through HostOverview)
   clickSwitch="slide"             // optional: a click slides too, for a host without HostOverview
-  onOverview={() => …}            // the overview key: open HostOverview
+  onOverview={from => …}          // the overview key, or the Workspaces button (`from`: where it is): open HostOverview
+  workspacesButton="dock"         // optional: at the end of the dock; 'bottom-left' (the default) or 'bottom-right'
   onCommand={(appId, target, itemId) => …}
   onInsets={insets => …}          // bound the apps' views inside these
 />
@@ -1122,6 +1123,13 @@ import '@liberation-data/desk/css/shell.css'
 
 - The switcher is one Tab stop, moved through with the arrow keys, Home and End; arriving on a workspace
   says its title once through a polite live region.
+- The **Workspaces button** is the dependable way in for a mouse, whose own swipes belong to the system's
+  spaces. It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
+  3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
+  It is host chrome, always there, with no setting to hide it; it hides only with one workspace, on a
+  touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,
+  after a rule, as a dash's Show Apps button, so it moves and hides with the dock. In a corner, a dock on
+  that edge leaves it room, and the insets take it in.
 - The switching keys step around each OS's own: Ctrl+Option+←/→ on a Mac, Super+Alt+←/→ on Linux,
   Ctrl+Alt+←/→ on Windows (`switchKeys(platform)`; pass `keys` for others, or null for none). A key goes
   to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
@@ -1143,7 +1151,7 @@ and does what the overlay says:
 <HostOverview
   workspaces={workspaces}  current="notes"  theme={primaryTheme}  insets={insets}
   snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its title ("Live" if awake)
-  request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open' }, or { kind: 'pinch', feed }; a new object starts a new move, null clears
+  request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open', from? }, or { kind: 'pinch', feed }; a new object starts a new move, null clears
   onWantCapture={id => …}                     // capture this workspace's view now, pass it in `snapshots`, and return a promise of its URL
   onCover={() => …}                           // the overlay covers the desktop: the live views may hide
   onArrive={id => …}                          // a full-size picture of it shows: swap its view in, clear `request`
@@ -1163,8 +1171,9 @@ and does what the overlay says:
   `ZOOM_IN_MS`); under reduced motion (`reducedMotion`, else the system's) a 120 ms fade in place
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
-  keys, Home and End move the focus (the row follows it), Enter or a click goes there, and Escape goes back
-  to the current workspace. The focus goes back where it was when the overlay clears.
+  keys, Home and End move the focus (the row follows it), Enter or a click goes there, and Escape or a
+  click beside the tiles goes back to the current workspace. The focus goes back where it was when the
+  overlay clears. Opened `from` a button, the fog grows out of it; under reduced motion it fades in place.
 - The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion)` gives the
   phases between two poses (`{ zoom, centre, fog, opacity }`), `poseAt(plan, ms)` where they stand, and
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
