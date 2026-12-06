@@ -75,6 +75,24 @@ describe('focus moving into a window', () => {
     expect(focusedId(desk.getState())).toBe('clock')
   })
 
+  it('still brings a window forward on Tab after another desk on the page has gone', () => {
+    const other = render(
+      <DeskProvider desk={createDesk()}>
+        <Desktop title={id => id} renderWindow={() => null} />
+      </DeskProvider>,
+    )
+    const desk = createDesk()
+    mount(desk)
+    act(() => {
+      desk.open('clock')
+      desk.open('notes')
+    })
+    other.unmount()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Tab' })
+    act(() => (screen.getByRole('textbox', { name: 'clock field' }) as HTMLInputElement).focus())
+    expect(focusedId(desk.getState())).toBe('clock')
+  })
+
   it('brings a window forward when focus arrives in a frame it hosts: a press inside the frame never reaches the page', () => {
     const desk = createDesk()
     mount(desk)

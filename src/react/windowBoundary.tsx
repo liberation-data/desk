@@ -18,7 +18,7 @@ export type WindowFailed = (id: WindowId, error: Error, reload: () => void) => R
 
 /** Which try this window is on: a lazy window loads afresh for each. */
 const AttemptContext = createContext(0)
-/** Counted across every window, so a window's Reload never meets a failed try another window made. */
+/** Counted across every window, so a Reload, or a window opened after a failure, never meets a failed try. */
 let tries = 0
 
 /*
@@ -50,13 +50,15 @@ interface BoundaryState {
 }
 
 class WindowErrorBoundary extends Component<BoundaryProps, BoundaryState> {
-  override state: BoundaryState = { error: null, attempt: 0 }
+  // The latest try: a window opened after one failed loads afresh, rather than showing that failure.
+  override state: BoundaryState = { error: null, attempt: tries }
 
   static getDerivedStateFromError(error: unknown): Partial<BoundaryState> {
     return { error: error instanceof Error ? error : new Error(String(error)) }
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
+    tries++
     // Still reported: a window that cannot open is a bug somebody should hear about.
     console.error(`desk: window "${this.props.id}" could not open`, error, info.componentStack)
   }

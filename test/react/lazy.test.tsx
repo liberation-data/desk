@@ -126,6 +126,21 @@ describe('a window that cannot open', () => {
     expect(within(windowBody('two')).getByText('Route planner')).toBeTruthy()
   })
 
+  it('tries the load again when the window is opened afresh, rather than showing the failure it closed on', async () => {
+    let online = false
+    const Query = lazyWindow(async () => {
+      if (!online) throw new Error('the network dropped')
+      return { default: Studio }
+    })
+    const desk = mount(id => (id === 'query' ? <Query /> : null))
+    await act(async () => desk.open('query'))
+    expect(within(windowBody('query')).getByRole('alert').textContent).toContain('the network dropped')
+    act(() => desk.close('query'))
+    online = true
+    await act(async () => desk.open('query'))
+    expect(within(windowBody('query')).getByText('Route planner')).toBeTruthy()
+  })
+
   it('reports it, so it does not fail silently', () => {
     const desk = mount(id => (id === 'broken' ? <Broken /> : null))
     act(() => desk.open('broken'))

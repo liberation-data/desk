@@ -193,9 +193,11 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
 
   useEffect(() => (stage.current ? addDeskCommands(stage.current, desk) : undefined), [desk])
 
+  // Each desk its own listener: one function added twice is one listener, and the first desk to go would take it.
   useEffect(() => {
-    document.addEventListener('keydown', onTab, true)
-    return () => document.removeEventListener('keydown', onTab, true)
+    const listen = (event: KeyboardEvent) => onTab(event)
+    document.addEventListener('keydown', listen, true)
+    return () => document.removeEventListener('keydown', listen, true)
   }, [])
 
   // Arrange lays every window out once, as free windows that can be moved again straight away.

@@ -148,6 +148,26 @@ describe('dragging a window against an edge', () => {
     expect(windowOf(desk, 'a').mode).toBe('filled')
   })
 
+  it('leaves the window where it is when the press is on a control in its bar, or is not the main button', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    const minimize = document.querySelector<HTMLElement>('[data-desk-window="b"] [aria-label="Minimize"]') as HTMLElement
+    fireEvent.pointerDown(minimize, { button: 0, clientX: 700, clientY: 10, pointerId: 1 })
+    act(() => {
+      titleBar('b').dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 200, bubbles: true }))
+    })
+    drop('b')
+    fireEvent.pointerDown(titleBar('b'), { button: 2, clientX: 700, clientY: 10, pointerId: 1 })
+    act(() => {
+      titleBar('b').dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 200, bubbles: true }))
+    })
+    drop('b')
+    expect(frameOf(desk, 'b')).toEqual(drawn.b)
+  })
+
   it('just moves the window when it is dropped away from the edges', () => {
     const desk = mount()
     act(() => {
@@ -305,6 +325,13 @@ describe('zooming', () => {
     expect(frameOf(desk, 'a')).toEqual(drawn.a)
     act(() => fireEvent.doubleClick(titleBar('b')))
     expect(frameOf(desk, 'b')).toEqual(drawn.b)
+  })
+
+  it('does not zoom on a double-click on a control in the bar', () => {
+    const desk = mount()
+    act(() => desk.open('a', { frame: drawn.a }))
+    act(() => fireEvent.doubleClick(document.querySelector<HTMLElement>('[data-desk-window="a"] [aria-label="Minimize"]') as HTMLElement))
+    expect(frameOf(desk, 'a')).toEqual(drawn.a)
   })
 
   it('frees a window that fills the desk from the green control', () => {
