@@ -1000,8 +1000,9 @@ rules above, so every transport keeps them alike:
   by default: the router can't know the check is pure, and would otherwise call it, once for each kept
   value, at a time the host didn't choose. A host whose check depends on the app's registration (its
   origin, say) should set `recheckOnRegister: true`: then what the check now refuses is dropped and no
-  longer replayed, and what it passes is kept as it passed it. A check that throws there leaves kept only
-  what it had passed.
+  longer replayed, and what it passes is kept as it passed it. It is given each value as it last passed
+  it, so a check that changes payloads must pass its own output unchanged, or it changes them again. A
+  check that throws there leaves kept only what it had passed.
 
 `createMemoryHost` is a whole host in one page, for tests.
 

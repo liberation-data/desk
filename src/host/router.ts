@@ -73,7 +73,8 @@ export interface BroadcastRouterOptions {
    * Runs `check` again on what an app kept when it is registered again, with the new registration, and drops
    * what it now refuses. Off by default: the router can't know a host's check is pure, and register would
    * otherwise call it, once for each kept value, at a time the host didn't choose. A host whose check depends
-   * on the app's registration should set it.
+   * on the app's registration should set it. It is given each value as it last passed it, so a check that
+   * changes payloads must pass its own output unchanged.
    */
   readonly recheckOnRegister?: boolean
   /**

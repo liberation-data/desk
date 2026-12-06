@@ -182,7 +182,7 @@ describe('broadcasts through a host', () => {
   })
 
   describe("the host's own check, when an app is registered again", () => {
-    // A check that depends on the registration: notes only from an app on a trusted origin, stamped with it.
+    // A check that depends on the registration: notes only from an app on a trusted origin.
     const trusted = 'http://127.0.0.1:4001'
     const rule = (topic: string, payload: unknown, from: { origin: string }) => (topic.startsWith('note.') && from.origin !== trusted ? undefined : payload)
     const check = vi.fn(rule)
@@ -226,6 +226,8 @@ describe('broadcasts through a host', () => {
       expect(host.router.kept('other', 'status')).toBe('busy, rechecked')
       check.mockImplementation(() => undefined)
       host.router.register({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] })
+      // Given the value as it last passed it.
+      expect(check).toHaveBeenLastCalledWith('status', 'busy, rechecked', expect.objectContaining({ origin: trusted }))
       expect(host.router.kept('other', 'status')).toBeUndefined()
     })
 
