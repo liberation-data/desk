@@ -106,22 +106,23 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
     return () => observer.disconnect()
   }, [])
 
+  // One tab stop: the selection, or, with none that can be reached (no value, or a disabled one), the first that can.
+  const stop = (options.find(o => o.value === value && !o.disabled) ?? options.find(o => !o.disabled))?.value
+
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as const
     const delta = keys[event.key as keyof typeof keys]
     const usable = options.filter(o => !o.disabled)
     if (!delta || !usable.length) return
     event.preventDefault()
-    const at = usable.findIndex(o => o.value === value)
+    // From the tab stop, which is where focus is: with nothing usable chosen, the first option that can be.
+    const at = usable.findIndex(o => o.value === stop)
     const next = usable[(at + delta + usable.length) % usable.length]
     if (!next) return
     onChange(next.value)
     // Selection follows focus here, as it does in a segmented control on any platform.
     group.current?.querySelector<HTMLButtonElement>(`[data-value="${CSS.escape(next.value)}"]`)?.focus()
   }
-
-  // One tab stop: the selection, or, with none that can be reached (no value, or a disabled one), the first that can.
-  const stop = (options.find(o => o.value === value && !o.disabled) ?? options.find(o => !o.disabled))?.value
 
   return (
     <div ref={group} role="radiogroup" aria-label={label} className="desk-segmented" data-size={size} data-width={width} onKeyDown={move}>

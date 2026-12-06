@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Alert, Button, Desktop, DeskProvider, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDraggable, useToast } from '../../src/react/index.js'
+import { Alert, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDraggable, useToast } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -123,6 +123,29 @@ describe('Tab inside a popover whose controls are one tab stop each', () => {
     expect(document.activeElement).toBe(reset)
     await user.tab({ shift: true })
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Date' }))
+  })
+  it('goes round past what a folded disclosure holds, and a hidden input: neither is a tab stop', () => {
+    function Filters() {
+      const [open, setOpen] = useState(false)
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+          <Button>Reset</Button>
+          <Disclosure label="Advanced" open={false} onOpenChange={() => {}}>
+            <TextField label="Longer than" />
+          </Disclosure>
+          <input type="hidden" name="units" value="km" />
+        </Popover>
+      )
+    }
+    render(<Filters />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const reset = screen.getByRole('button', { name: 'Reset' })
+    const advanced = screen.getByRole('button', { name: 'Advanced' })
+    act(() => advanced.focus())
+    fireEvent.keyDown(advanced, { key: 'Tab' })
+    expect(document.activeElement).toBe(reset)
+    fireEvent.keyDown(reset, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(advanced)
   })
 })
 
@@ -520,6 +543,85 @@ describe('Sheet at the desk level, before any window', () => {
     expect(document.activeElement).toBe(within(alert).getByRole('button', { name: 'Replace' }))
     fireEvent.click(within(alert).getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('dialog', { name: 'New ride' }).closest('[inert]')).toBeNull()
+  })
+
+  it('answers an alert asked from it first: Escape cancels only the alert, the desk stays held, and focus goes back to what asked', () => {
+    focusLikeABrowser()
+    function Ask() {
+      const [asking, setAsking] = useState(false)
+      return (
+        <>
+          <Dock entries={[dockItem({ id: 'rides', label: 'Rides', icon: <i />, onSelect: () => {} })]} />
+          <Sheet open onDismiss={() => {}} title="New ride" actions={<Button onClick={() => setAsking(true)}>Create</Button>} />
+          <Alert open={asking} title="Replace the ride?" confirmLabel="Replace" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />
+        </>
+      )
+    }
+    render(<DeskProvider desk={createDesk()}><Ask /></DeskProvider>)
+    const create = screen.getByRole('button', { name: 'Create' })
+    act(() => create.focus())
+    fireEvent.click(create)
+    const dock = screen.getByRole('toolbar', { name: 'Dock', hidden: true })
+    expect(screen.getByRole('dialog', { name: 'New ride', hidden: true }).closest('[inert]')).toBeTruthy()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'New ride' }).closest('[inert]')).toBeNull()
+    expect(dock.closest('[inert]')).toBeTruthy()
+    expect(document.activeElement).toBe(create)
+  })
+
+  it('asked from a window\'s sheet, holds that sheet too, and gives focus back to it', () => {
+    focusLikeABrowser()
+    function Ask() {
+      const [asking, setAsking] = useState(false)
+      return (
+        <>
+          <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button onClick={() => setAsking(true)}>Export</Button>} />
+          <Alert open={asking} title="Replace rides.csv?" confirmLabel="Replace" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />
+        </>
+      )
+    }
+    const desk = createDesk()
+    desk.open('rides')
+    render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <Ask />} /></DeskProvider>)
+    const exportButton = screen.getByRole('button', { name: 'Export' })
+    expect(exportButton.closest('[data-desk-window="rides"]')).toBeTruthy()
+    act(() => exportButton.focus())
+    fireEvent.click(exportButton)
+    expect(exportButton.closest('[inert]')).toBeTruthy()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' })
+    expect(screen.getByRole('dialog', { name: 'Export rides' })).toBeTruthy()
+    expect(document.querySelector('[inert]')).toBeNull()
+    expect(document.activeElement).toBe(exportButton)
+  })
+
+  it('asked from a popover that stays open, leaves it open under the alert and gives focus back into it', () => {
+    focusLikeABrowser()
+    function Ask() {
+      const [filters, setFilters] = useState(false)
+      const [asking, setAsking] = useState(false)
+      return (
+        <>
+          <Popover open={filters} onOpenChange={setFilters} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+            <Button onClick={() => setAsking(true)}>Clear all</Button>
+          </Popover>
+          <Alert open={asking} title="Clear every filter?" confirmLabel="Clear" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />
+        </>
+      )
+    }
+    render(<Ask />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const clear = screen.getByRole('button', { name: 'Clear all' })
+    act(() => clear.focus())
+    fireEvent.click(clear)
+    const alert = screen.getByRole('alertdialog', { name: 'Clear every filter?' })
+    expect(clear.closest('[inert]')).toBeTruthy()
+    const cancel = within(alert).getByRole('button', { name: 'Cancel' })
+    fireEvent.pointerDown(cancel)
+    fireEvent.click(cancel)
+    expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+    expect(document.querySelector('[inert]')).toBeNull()
+    expect(document.activeElement).toBe(clear)
   })
 
   it('leaves alone what was inert before it', () => {

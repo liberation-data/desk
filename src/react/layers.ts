@@ -45,7 +45,7 @@ export function useLayer(id: string, open: boolean, onEscape: () => void) {
 }
 
 const TABBABLE =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+  'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
 /** A radio left out of Tab: its group has a choice, and it isn't it (Tab stops on the chosen one alone). */
 const passedRadio = (el: HTMLElement, root: HTMLElement) =>
@@ -53,11 +53,11 @@ const passedRadio = (el: HTMLElement, root: HTMLElement) =>
   root.querySelector(`input[type="radio"][name="${CSS.escape(el.name)}"]:checked`) !== null
 
 /**
- * What Tab stops at inside `root`, in order: not inert, and not a control kept out of Tab (a segmented control's
- * other options, the unchosen radios of a group).
+ * What Tab stops at inside `root`, in order: not inert, not hidden (a folded disclosure's fields), and not a control
+ * kept out of Tab (a segmented control's other options, the unchosen radios of a group).
  */
 export const tabbable = (root: HTMLElement) =>
-  [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => el.tabIndex >= 0 && !el.closest('[inert]') && !passedRadio(el, root))
+  [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => el.tabIndex >= 0 && !el.closest('[inert], [hidden]') && !passedRadio(el, root))
 
 /** The element with focus, or null when none has it (the body holds it then). */
 const focused = () =>

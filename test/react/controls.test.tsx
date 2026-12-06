@@ -92,6 +92,16 @@ describe('SegmentedControl', () => {
     expect(screen.getAllByRole('radio').filter(radio => radio.tabIndex === 0).map(radio => radio.textContent)).toEqual(['All'])
   })
 
+  it('with nothing usable chosen, moves on from its one tab stop: left goes round to the last, right to the next', () => {
+    const onChange = vi.fn()
+    render(<SegmentedControl label="Filter by bike" options={OPTIONS} value="gravel" onChange={onChange} />)
+    const all = screen.getByRole('radio', { name: 'All' })
+    fireEvent.keyDown(all, { key: 'ArrowLeft' })
+    expect(onChange).toHaveBeenLastCalledWith('mtb')
+    fireEvent.keyDown(all, { key: 'ArrowRight' })
+    expect(onChange).toHaveBeenLastCalledWith('road')
+  })
+
   describe('the thumb under the selection', () => {
     // jsdom lays nothing out, so each option is given a box: 60 wide, side by side, 2 down.
     const boxes = () => {
