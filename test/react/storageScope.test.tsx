@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDesk, deskStorageKey, localLayoutStore } from '../../src/core/index.js'
-import { DeskProvider, localSetupStore, setWidgetInFront, Split, useWidgetsInFront, widgetMenuItems } from '../../src/react/index.js'
+import { DeskProvider, DeskShell, Desktop, localSetupStore, setWidgetInFront, Split, useSetupProgress, useWidgetsInFront, widgetMenuItems } from '../../src/react/index.js'
 
 /*
  * Desk apps sharing an origin share localStorage: with a `storageScope`, what each remembers is its own.
@@ -79,6 +79,38 @@ describe('a storage scope', () => {
     render(inDesk('notes', <Ticked />))
     expect(screen.getByText('behind')).toBeTruthy()
     expect(widgetMenuItems([{ id: 'due', label: 'Due' } as never], 'notes').slice(1).map(i => (i as { checked?: () => boolean }).checked?.())).toEqual([false])
+  })
+
+  it('hears a widget ticked in another tab of the same scoped app', () => {
+    const Ticked = () => <p>{useWidgetsInFront()('due') ? 'front' : 'behind'}</p>
+    render(inDesk('mail', <Ticked />))
+    // The other tab writes storage directly, and this one hears of it only through the event.
+    localStorage.setItem('desk.mail.widgets.due', 'front')
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'desk.mail.widgets.due', newValue: 'front' })))
+    expect(screen.getByText('front')).toBeTruthy()
+  })
+
+  it('shows a widget the scoped app keeps in front, in front, on its Desktop', () => {
+    setWidgetInFront('due', true, 'mail')
+    render(inDesk('mail', <Desktop layout="desktop" title={id => id} renderWindow={() => null} widgets={[{ id: 'due', label: 'Due', content: 'due' }]} />))
+    expect(document.querySelector('[data-widget="due"]')!.hasAttribute('data-front')).toBe(true)
+  })
+
+  it('takes the scope from DeskShell options', () => {
+    render(<DeskShell options={{ storageScope: 'mail' }}>{split}</DeskShell>)
+    widen(400)
+    expect(localStorage.getItem('desk.mail.split.main')).toBe('400')
+  })
+
+  it('keeps setup progress under the desk’s scope', async () => {
+    const Setup = () => {
+      const setup = useSetupProgress({ key: 'app', initial: {} })
+      return setup.loaded ? <button type="button" onClick={setup.finish}>Finish</button> : null
+    }
+    render(inDesk('mail', <Setup />))
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }))
+    expect(localStorage.getItem('desk.mail.setup.app')).not.toBeNull()
+    expect(localStorage.getItem('desk.setup.app')).toBeNull()
   })
 
   it('scopes layouts and setup when given one', () => {

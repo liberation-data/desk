@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { deskStorageKey } from '../core/storageKey.js'
+import { useOptionalDesk } from './context.js'
 
 /*
  * Where someone got to in setup, kept so that closing the tab on step four does
@@ -71,12 +72,14 @@ export interface SetupProgressOptions<Answers> {
   /** Names what is being set up, so two setups do not share a record. */
   readonly key: string
   readonly initial: Answers
-  /** Default: this browser's local storage. */
+  /** Default: this browser's local storage, under the desk's `storageScope` where there is a desk. */
   readonly store?: SetupStore<Answers>
 }
 
 export function useSetupProgress<Answers extends object>({ key, initial, store }: SetupProgressOptions<Answers>): SetupProgress<Answers> {
-  const storeRef = useRef(store ?? localSetupStore<Answers>(key))
+  // Under the desk's scope, where there is a desk, as a Split remembers its size.
+  const scope = useOptionalDesk()?.storageScope
+  const storeRef = useRef(store ?? localSetupStore<Answers>(key, scope))
   const initialRef = useRef(initial)
   const [record, setRecord] = useState<SetupRecord<Answers>>({ index: 0, answers: initial, finished: false })
   const [loaded, setLoaded] = useState(false)

@@ -54,9 +54,9 @@ export function setWidgetInFront(id: string, front: boolean, scope = ''): void {
   changed()
 }
 
-// Another tab of the same app ticking one.
+// Another tab of the same app ticking one, under whatever scope: a hook reads its own scope's answer.
 const fromAnotherTab = (event: StorageEvent) => {
-  if (event.key === null || event.key.startsWith('desk.widgets.')) changed()
+  if (event.key === null || /^desk\.(?:.+\.)?widgets\./.test(event.key)) changed()
 }
 
 function subscribe(listener: () => void) {

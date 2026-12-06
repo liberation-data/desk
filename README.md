@@ -61,12 +61,13 @@ were kept. A `save` that throws keeps nothing, and the window still moves.
 
 Desk apps that share an origin share this browser's storage, so a split called `main` in one would open at
 the other's size. Give each its own `storageScope` and what it remembers stays its own:
-`createDesk({ storageScope: 'mail' })` (or `<DeskShell options={{ storageScope: 'mail' }}>`) keeps split sizes
-and widgets in front under `desk.mail.…`, and `localLayoutStore(key, scope)` and `localSetupStore(key, scope)`
-take the same scope. `desk.storageScope` reads it back, and `widgetMenuItems(widgets, desk.storageScope)` and
-the `isWidgetInFront` and `setWidgetInFront` functions take it as their last argument. Without one, the keys
-are as they always were. A person's own choices (scheme, look, text size, theme, sounds) are theirs across the
-origin and are not scoped. `deskStorageKey(scope, kind, name)` builds every key Desk keeps an app's state under.
+`createDesk({ storageScope: 'mail' })` (or `<DeskShell options={{ storageScope: 'mail' }}>`) keeps split sizes,
+widgets in front and `useSetupProgress` under `desk.mail.…`, and `localLayoutStore(key, scope)` and
+`localSetupStore(key, scope)` take the same scope. `desk.storageScope` reads it back, and
+`widgetMenuItems(widgets, desk.storageScope)` and the `isWidgetInFront` and `setWidgetInFront` functions take
+it as their last argument. Without one, the keys are as they always were. A person's own choices (scheme,
+look, text size, theme, sounds) are theirs across the origin and are not scoped.
+`deskStorageKey(scope, kind, name)` builds every key Desk keeps an app's state under.
 
 ## Use it
 

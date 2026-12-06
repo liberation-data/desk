@@ -59,7 +59,7 @@ interface DeskOptions { cascade?: Partial<CascadeOptions>; stage?: () => Size; i
 // layouts: remembers each window type's last mode/frame (saved by float/fill/zoom, not placeAll or open frames);
 // open() without mode/frame restores it, fitted to the stage (fills if too small); more instances step +x,+y.
 localLayoutStore(key, scope?): LayoutStore   // localStorage 'desk.layouts.<key>' ('desk.<scope>.layouts.<key>')
-// createDesk({ storageScope: 'mail' }): apps sharing an origin keep split sizes, widgets in front (and layouts/setup given the scope) apart under 'desk.mail.…'; desk.storageScope reads it; '' (default) keeps keys as they were. A person's choices (scheme, look, text size, theme, sounds) stay unscoped. deskStorageKey(scope, kind, name) builds every such key.
+// createDesk({ storageScope: 'mail' }): apps sharing an origin keep split sizes, widgets in front, useSetupProgress (and localLayoutStore/localSetupStore given the scope) apart under 'desk.mail.…'; desk.storageScope reads it; '' (default) keeps keys as they were. A person's choices (scheme, look, text size, theme, sounds) stay unscoped. deskStorageKey(scope, kind, name) builds every such key.
 interface LayoutStore { load(type): SavedLayout | undefined; save(type, layout: SavedLayout): void }   // what load returns is checked: not a layout, or a throw, opens as if none were kept; a save that throws keeps nothing
 fitFrame(frame, stage, min?): Frame | null; stepFrom(frame, open: Frame[], stage, step, margin): Frame
 
@@ -707,7 +707,7 @@ interface Task { id; name: ReactNode; detail?: ReactNode; run: (report: (detail:
 const setup = useSetupProgress({ key, initial: Answers, store?: SetupStore })
   // { loaded, index, setIndex, answers, answer(patch), finished, finish(), reset() }
 interface SetupStore<A> { load(): SetupRecord<A> | undefined | Promise<…>; save(record): void | Promise<void>; clear() }
-localSetupStore(key, scope?)   // the default: localStorage under `desk.setup.<key>` (`desk.<scope>.setup.<key>`); never put secrets in answers
+localSetupStore(key, scope?)   // the default (scoped to the desk's storageScope): localStorage under `desk.setup.<key>` (`desk.<scope>.setup.<key>`); never put secrets in answers
 
 <Wizard steps={WizardStep[]} index onIndexChange onFinish label? />
 interface WizardStep { id; name; title; description?; body?; glyph?; complete?; continueLabel?;
