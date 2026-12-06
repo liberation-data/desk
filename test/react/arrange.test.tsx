@@ -50,13 +50,27 @@ describe('where Arrange puts windows', () => {
     expect(rest.every(f => f.x >= 350)).toBe(true)
     expect(new Set(rest.slice(0, 6).map(f => `${f.x},${f.y}`)).size).toBe(6)
   })
+
+  it('keeps every cascaded window inside the area, the last of the cascade too', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
+    const area = { ...AREA, width: 700, height: 500, gap: 8 }
+    const frames = Object.values(arrangement(ids, 'c', 'h', area, LIMITS))
+    for (const f of frames) {
+      expect(f.x + f.width).toBeLessThanOrEqual(area.width)
+      expect(f.y + f.height).toBeLessThanOrEqual(area.height)
+    }
+    expect(new Set(frames.map(f => `${f.x},${f.y}`)).size).toBe(8)
+  })
 })
 
 describe('the Arrange command', () => {
   afterEach(cleanup)
+  // The stage's size; a test that shrinks the desk changes it.
+  let stage = { width: 1000, height: 700 }
   beforeEach(() => {
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.hasAttribute('data-desk-stage') ? 1000 : 0 } })
-    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.hasAttribute('data-desk-stage') ? 700 : 0 } })
+    stage = { width: 1000, height: 700 }
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.hasAttribute('data-desk-stage') ? stage.width : 0 } })
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.hasAttribute('data-desk-stage') ? stage.height : 0 } })
   })
 
   const mount = (): Desk => {
@@ -115,5 +129,42 @@ describe('the Arrange command', () => {
     expect(windows.every(w => w.mode === 'floating')).toBe(true)
     expect(windows.find(w => w.id === 'b')).toMatchObject({ frame: { x: 0, y: 0, width: 500, height: 700 } })
     expect(focusedId(desk.getState())).toBe('b')
+  })
+
+  // The desk shrinking under the windows, as when an external display is unplugged; the window's resize stands in
+  // for the stage's own where there is no ResizeObserver.
+  const shrink = async (width: number, height: number) => {
+    stage = { width, height }
+    await act(async () => {
+      dispatchEvent(new Event('resize'))
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    })
+  }
+
+  it('brings one window back onto a desk that shrank, leaving the other where it was', async () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: { x: 0, y: 0, width: 300, height: 300 } })
+      desk.open('b', { frame: { x: 800, y: 0, width: 400, height: 300 } })
+    })
+    await shrink(900, 700)
+    const [a, b] = desk.getState().windows
+    expect(a).toEqual({ id: 'a', mode: 'floating', frame: { x: 0, y: 0, width: 300, height: 300 } })
+    expect(b).toMatchObject({ mode: 'floating', frame: { width: 400, height: 300 } })
+    const frame = (b as { frame: Frame }).frame
+    expect(frame.x + frame.width).toBeLessThanOrEqual(900)
+  })
+
+  it('lays the windows out again when more than one had to be made smaller', async () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: { x: 0, y: 0, width: 900, height: 600 } })
+      desk.open('b', { frame: { x: 100, y: 50, width: 900, height: 600 } })
+    })
+    await shrink(600, 400)
+    expect(desk.getState().windows).toEqual([
+      { id: 'a', mode: 'floating', frame: { x: 300, y: 0, width: 300, height: 400 } },
+      { id: 'b', mode: 'floating', frame: { x: 0, y: 0, width: 300, height: 400 } },
+    ])
   })
 })

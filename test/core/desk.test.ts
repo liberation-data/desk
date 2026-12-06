@@ -95,6 +95,37 @@ describe('focus', () => {
   })
 })
 
+describe('subscribers', () => {
+  it('are told of a change as they stood when it came: one added meanwhile is not, one removed meanwhile is not', () => {
+    const desk = createDesk()
+    const late = vi.fn()
+    const gone = vi.fn()
+    let stopGone = () => {}
+    const first = desk.subscribe(() => {
+      first()
+      stopGone()
+      desk.subscribe(late)
+    })
+    stopGone = desk.subscribe(gone)
+    desk.open('a')
+    expect(late).not.toHaveBeenCalled()
+    expect(gone).not.toHaveBeenCalled()
+  })
+
+  it('may stop and start again while told, and are told once', () => {
+    const desk = createDesk()
+    let told = 0
+    const listener = () => {
+      told++
+      stop()
+      stop = desk.subscribe(listener)
+    }
+    let stop = desk.subscribe(listener)
+    desk.open('a')
+    expect(told).toBe(1)
+  })
+})
+
 describe('close', () => {
   it('passes focus to the window behind', () => {
     const desk = createDesk()
@@ -153,11 +184,39 @@ describe('float and fill', () => {
     expect(modes(desk.getState())).toEqual(['a:floating', 'b:floating', 'c:filled'])
   })
 
+  it('tells nobody when an arrangement changes nothing: the same frames again, or only windows not open', () => {
+    const desk = createDesk()
+    ;['a', 'b'].forEach(id => desk.open(id))
+    const frames = { a: { x: 0, y: 0, width: 10, height: 10 }, b: { x: 10, y: 0, width: 10, height: 10 } }
+    desk.placeAll(frames)
+    const listener = vi.fn()
+    desk.subscribe(listener)
+    desk.placeAll({ ...frames })
+    desk.placeAll({ closed: { x: 0, y: 0, width: 10, height: 10 } })
+    expect(listener).not.toHaveBeenCalled()
+    desk.placeAll({ a: { x: 5, y: 0, width: 10, height: 10 } })
+    expect(listener).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a window called constructor or toString alone when the arrangement does not name it', () => {
+    const desk = createDesk()
+    ;['a', 'constructor', 'toString'].forEach(id => desk.open(id))
+    desk.placeAll({ a: { x: 0, y: 0, width: 10, height: 10 } })
+    expect(modes(desk.getState())).toEqual(['a:floating', 'constructor:filled', 'toString:filled'])
+  })
+
   it('works when methods are destructured', () => {
     const { open, toggleMode, getState } = createDesk()
     open('a')
     toggleMode('a')
     expect(modes(getState())).toEqual(['a:floating'])
+  })
+
+  it('opens an instance through a destructured openInstance', () => {
+    const { openInstance, getState } = createDesk()
+    expect(openInstance('query')).toBe('query')
+    expect(openInstance('query')).toBe('query#2')
+    expect(modes(getState())).toEqual(['query:filled', 'query#2:filled'])
   })
 })
 

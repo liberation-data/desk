@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import type { Desk, DeskWindow, Frame } from '../../src/core/index.js'
@@ -23,6 +24,7 @@ const rect = (f: Frame) =>
   ({ left: f.x, top: f.y, right: f.x + f.width, bottom: f.y + f.height, width: f.width, height: f.height, x: f.x, y: f.y, toJSON: () => ({}) }) as DOMRect
 
 beforeEach(() => {
+  Object.assign(STAGE, { width: 1000, height: 700 })
   Element.prototype.setPointerCapture = () => {}
   drawn = { a: { x: 0, y: 0, width: 494, height: 700 }, b: { x: 506, y: 0, width: 494, height: 700 } }
   Element.prototype.getBoundingClientRect = function () {
@@ -34,11 +36,11 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.hasAttribute('data-desk-stage') ? STAGE.height : 0 } })
 })
 
-function mount(): Desk {
+function mount(actions?: (id: string) => ReactNode): Desk {
   const desk = createDesk({ stage: () => STAGE })
   render(
     <DeskProvider desk={desk}>
-      <Desktop title={id => id} renderWindow={id => <p>{id}</p>} />
+      <Desktop title={id => id} renderWindow={id => <p>{id}</p>} {...(actions ? { actions } : {})} />
     </DeskProvider>,
   )
   return desk
@@ -126,6 +128,64 @@ describe('dragging a window against an edge', () => {
     expect(frameOf(desk, 'a')).toMatchObject({ x: 500, width: 500 })
   })
 
+  it('does not snap a window clicked near the edge with a hand that shakes', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    drag('a', { x: 20, y: 10 }, { x: 21, y: 11 })
+    expect(stage().dataset.snap).toBeUndefined()
+    drop('a')
+    expect(frameOf(desk, 'a')).toMatchObject({ x: 1, width: 494 })
+  })
+
+  it('leaves a window that fills the desk filled when its bar is clicked near the edge', () => {
+    const desk = mount()
+    act(() => desk.open('a'))
+    drawn.a = FULL
+    drag('a', { x: 20, y: 10 }, { x: 22, y: 10 })
+    drop('a')
+    expect(windowOf(desk, 'a').mode).toBe('filled')
+  })
+
+  it('leaves the window where it is when the press is on a control in its bar, or is not the main button', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    const minimize = document.querySelector<HTMLElement>('[data-desk-window="b"] [aria-label="Minimize"]') as HTMLElement
+    fireEvent.pointerDown(minimize, { button: 0, clientX: 700, clientY: 10, pointerId: 1 })
+    act(() => {
+      titleBar('b').dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 200, bubbles: true }))
+    })
+    drop('b')
+    fireEvent.pointerDown(titleBar('b'), { button: 2, clientX: 700, clientY: 10, pointerId: 1 })
+    act(() => {
+      titleBar('b').dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 200, bubbles: true }))
+    })
+    drop('b')
+    expect(frameOf(desk, 'b')).toEqual(drawn.b)
+  })
+
+  // A link is a control as a button is, in the bar as behind More: pressing it never carries the window off.
+  it('leaves the window where it is when the press is on a link among its actions, and does not zoom on one', () => {
+    const desk = mount(() => <a href="#help">Help</a>)
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    const link = document.querySelector<HTMLElement>('[data-desk-window="b"] a[href]') as HTMLElement
+    fireEvent.pointerDown(link, { button: 0, clientX: 900, clientY: 10, pointerId: 1 })
+    act(() => {
+      titleBar('b').dispatchEvent(new PointerEvent('pointermove', { clientX: 600, clientY: 200, bubbles: true }))
+    })
+    drop('b')
+    act(() => fireEvent.doubleClick(link))
+    expect(frameOf(desk, 'b')).toEqual(drawn.b)
+  })
+
   it('just moves the window when it is dropped away from the edges', () => {
     const desk = mount()
     act(() => {
@@ -136,6 +196,20 @@ describe('dragging a window against an edge', () => {
     expect(stage().dataset.snap).toBeUndefined()
     drop('b')
     expect(frameOf(desk, 'b')).toMatchObject({ x: 306, y: 190 })
+  })
+
+  // The pointer is still followed past the bottom of the desk, out of the browser even: let go there, a window
+  // whose bar went with it could never be dragged back.
+  it('keeps the title bar on the desk when it is let go of below it', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: { x: 506, y: 100, width: 494, height: 400 } })
+    })
+    Object.defineProperty(titleBar('b'), 'offsetHeight', { configurable: true, value: 32 })
+    drag('b', { x: 700, y: 110 }, { x: 700, y: 2000 })
+    drop('b')
+    expect(frameOf(desk, 'b')).toEqual({ x: 506, y: 700 - 32, width: 494, height: 400 })
   })
 })
 
@@ -258,6 +332,15 @@ describe('resizing from an edge', () => {
     expect(frameOf(desk, 'a')).toMatchObject({ height: 160, y: 200 + 300 - 160 })
   })
 
+  // A window moved low runs on past the bottom of the desk; pulling its top edge down must not take its bar there.
+  it('stops the top edge where the title bar would leave the desk', () => {
+    const desk = mount()
+    act(() => desk.open('a', { frame: { x: 100, y: 600, width: 400, height: 400 } }))
+    Object.defineProperty(titleBar('a'), 'offsetHeight', { configurable: true, value: 32 })
+    pull('a', 'top', { x: 300, y: 600 }, { x: 300, y: 1200 })
+    expect(frameOf(desk, 'a')).toEqual({ x: 100, y: 700 - 32, width: 400, height: 400 - (700 - 32 - 600) })
+  })
+
   it('stops the left edge at the smallest a window can be', () => {
     const desk = pair()
     pull('b', 'left', { x: 506, y: 300 }, { x: 990, y: 300 })
@@ -283,6 +366,13 @@ describe('zooming', () => {
     expect(frameOf(desk, 'a')).toEqual(drawn.a)
     act(() => fireEvent.doubleClick(titleBar('b')))
     expect(frameOf(desk, 'b')).toEqual(drawn.b)
+  })
+
+  it('does not zoom on a double-click on a control in the bar', () => {
+    const desk = mount()
+    act(() => desk.open('a', { frame: drawn.a }))
+    act(() => fireEvent.doubleClick(document.querySelector<HTMLElement>('[data-desk-window="a"] [aria-label="Minimize"]') as HTMLElement))
+    expect(frameOf(desk, 'a')).toEqual(drawn.a)
   })
 
   it('frees a window that fills the desk from the green control', () => {
@@ -316,5 +406,62 @@ describe('a window that floats again', () => {
     desk.float('a')
     const window = desk.getState().windows[0]
     expect(window?.mode === 'floating' && window.frame.x).toBeLessThan(600)
+  })
+})
+
+describe('a desk that gets smaller', () => {
+  /** The browser window, and with it the stage, is now this size; a frame later the desk has followed. */
+  const shrinkTo = async (width: number, height: number) => {
+    Object.assign(STAGE, { width, height })
+    await act(async () => {
+      dispatchEvent(new Event('resize'))
+      await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)))
+    })
+  }
+
+  it('brings one window that no longer fits back in, and leaves the rest where they were', async () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    await shrinkTo(800, 700)
+    expect(frameOf(desk, 'a')).toEqual(drawn.a)
+    expect(frameOf(desk, 'b')).toMatchObject({ x: 306, width: 494 })
+  })
+
+  it('lays the windows out again for the screen there is when two of them had to shrink', async () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    await shrinkTo(480, 400)
+    // Arranged, not clamped on top of each other: side by side, the key window first.
+    expect(frameOf(desk, 'b')).toEqual({ x: 0, y: 0, width: 240, height: 400 })
+    expect(frameOf(desk, 'a')).toEqual({ x: 240, y: 0, width: 240, height: 400 })
+  })
+})
+
+describe('resizing a window that is capped', () => {
+  // Arranged into a cell wider than it may be, it is drawn at its cap: what is pulled is the window as drawn.
+  it('pulls the edge that is drawn, not the wider frame behind it', () => {
+    const desk = createDesk({ stage: () => STAGE })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} limits={() => ({ maxWidth: 400 })} renderWindow={id => <p>{id}</p>} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('a', { frame: { x: 0, y: 0, width: 800, height: 700 } }))
+    drawn.a = { x: 0, y: 0, width: 400, height: 700 }
+    const handle = document.querySelector<HTMLElement>('[data-desk-window="a"] [data-edge="right"]') as HTMLElement
+    fireEvent.pointerDown(handle, { button: 0, clientX: 400, clientY: 300, pointerId: 1 })
+    act(() => {
+      handle.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 300, bubbles: true }))
+    })
+    act(() => {
+      handle.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    })
+    expect(frameOf(desk, 'a')).toEqual({ x: 0, y: 0, width: 300, height: 700 })
   })
 })

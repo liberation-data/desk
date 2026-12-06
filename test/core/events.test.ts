@@ -62,6 +62,21 @@ describe('bus', () => {
     expect(late.mock.calls[0]?.[0]).toMatchObject({ topic: 'ride.deleted' })
   })
 
+  it('replays the most recent event on a branch when several came in the same millisecond', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1000)
+    try {
+      const bus = createBus()
+      bus.publish('ride.selected', 1)
+      bus.publish('ride.cleared', 2)
+      bus.publish('ride.selected', 3)
+      const late = vi.fn()
+      bus.subscribe('ride.*', late, { replay: true })
+      expect(late).toHaveBeenCalledWith(expect.objectContaining({ topic: 'ride.selected', payload: 3 }))
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
   it('stops delivering once unsubscribed, even mid-delivery', () => {
     const bus = createBus()
     const second = vi.fn()

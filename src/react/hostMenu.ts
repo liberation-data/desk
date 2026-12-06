@@ -62,6 +62,10 @@ function itemModel(item: MenuItem, id: string, canPerform: (command: CommandId) 
   }
 }
 
+// An item's id: its menu's id, its place in the menu and its label (see `hostMenuModel`).
+const itemId = (menu: Menu, index: number, item: MenuItem): string =>
+  `${menu.id}:${index}:${item.type === 'command' || item.type === 'action' ? item.label : ''}`
+
 /**
  * Turns menus into what a host can draw, as they stand now: items given as a function are read,
  * and each command asks `canPerform` whether anything would handle it. An item's id is its menu's
@@ -70,9 +74,6 @@ function itemModel(item: MenuItem, id: string, canPerform: (command: CommandId) 
  * @param menus the bar's menus, in order.
  * @param status the bar's status menus, marked `status` in the model.
  */
-const itemId = (menu: Menu, index: number, item: MenuItem): string =>
-  `${menu.id}:${index}:${item.type === 'command' || item.type === 'action' ? item.label : ''}`
-
 export function hostMenuModel(
   menus: readonly Menu[],
   status: readonly Menu[],

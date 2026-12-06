@@ -13,6 +13,7 @@ const deliberate = (word: string) => /[A-Z]/.test(word.slice(1))
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
+/** A name in title case: each word capitalised but short minor words inside it, and words cased on purpose left as they are. */
 export function titleCase(text: string): string {
   const words = text.trim().split(/\s+/)
   return words
@@ -25,4 +26,5 @@ export function titleCase(text: string): string {
     .join(' ')
 }
 
+/** Whether a name is already in title case, for a test over the names an app defines. */
 export const isTitleCase = (text: string): boolean => titleCase(text) === text.trim()

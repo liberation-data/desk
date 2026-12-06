@@ -89,6 +89,57 @@ describe('useCommand', () => {
     fireEvent.keyDown(document.body, { key: 'i', metaKey: true })
     expect(screen.getByText('solo: 1')).toBeTruthy()
   })
+
+  it('answers shortcuts only where it was told to listen', () => {
+    const desk = createDesk()
+    const panel = document.createElement('div')
+    document.body.append(panel)
+    function Scoped() {
+      useShortcuts(KEYMAP, { target: panel, apple: true })
+      return null
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Scoped />
+        <Desktop title={id => id} renderWindow={() => <Counter />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('solo'))
+    fireEvent.keyDown(document.body, { key: 'i', metaKey: true })
+    expect(screen.getByText('solo: 0')).toBeTruthy()
+    fireEvent.keyDown(panel, { key: 'i', metaKey: true })
+    expect(screen.getByText('solo: 1')).toBeTruthy()
+    panel.remove()
+  })
+
+  it('answers at the top of the chain from inside a window when told to, whichever window is key', () => {
+    const desk = createDesk()
+    let perform: ReturnType<typeof usePerform> = () => false
+    function Probe() {
+      perform = usePerform()
+      return null
+    }
+    function Exporter() {
+      const [count, setCount] = useState(0)
+      useCommand('export', () => setCount(c => c + 1), { at: 'app' })
+      return <p>{`exported ${count}`}</p>
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Probe />
+        <Desktop title={id => id} renderWindow={id => (id === 'exporter' ? <Exporter /> : <Counter />)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('exporter')
+      desk.open('other')
+    })
+    // The key window is the other one: a handler on its own window would never be reached.
+    let handled = false
+    act(() => void (handled = perform('export')))
+    expect(handled).toBe(true)
+    expect(screen.getByText('exported 1')).toBeTruthy()
+  })
 })
 
 describe('Desktop', () => {
@@ -109,5 +160,58 @@ describe('Desktop', () => {
     })
     act(() => desk.focus('a'))
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'a' }))
+  })
+})
+
+describe('when a responder can act', () => {
+  function Draft({ dirty }: { readonly dirty: { current: boolean } }) {
+    const [saved, setSaved] = useState(0)
+    useCommand('save', () => setSaved(n => n + 1), { enabled: () => dirty.current })
+    useCommand('print', () => setSaved(-1), { enabled: false })
+    return <p>{`saved ${saved}`}</p>
+  }
+
+  function AppLevel() {
+    const [printed, setPrinted] = useState(false)
+    // Outside any window, it answers at the top of the chain.
+    useCommand('print', () => setPrinted(true))
+    useCommand('help', () => setPrinted(true))
+    return <p>{printed ? 'printed by the app' : 'nothing printed'}</p>
+  }
+
+  it('asks the handler when the command arrives, and stops the chain at one that cannot act', () => {
+    const desk = createDesk()
+    const dirty = { current: false }
+    let perform: ReturnType<typeof usePerform> = () => false
+    let can: ReturnType<typeof useCanPerform> = () => false
+    const send = (command: string) => {
+      let handled = false
+      act(() => void (handled = perform(command)))
+      return handled
+    }
+    function Probe() {
+      perform = usePerform()
+      can = useCanPerform()
+      return null
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Probe />
+        <AppLevel />
+        <Desktop title={id => id} renderWindow={() => <Draft dirty={dirty} />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('draft'))
+    expect(can('save')).toBe(false)
+    expect(send('save')).toBe(false)
+    dirty.current = true
+    expect(can('save')).toBe(true)
+    expect(send('save')).toBe(true)
+    expect(screen.getByText('saved 1')).toBeTruthy()
+    // The window's Print is turned off, so the app's, further along the chain, is not reached either.
+    expect(send('print')).toBe(false)
+    expect(screen.getByText('nothing printed')).toBeTruthy()
+    expect(send('help')).toBe(true)
+    expect(screen.getByText('printed by the app')).toBeTruthy()
   })
 })

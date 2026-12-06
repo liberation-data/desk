@@ -1,8 +1,9 @@
 import { Component, createContext, lazy, Suspense, useContext } from 'react'
-import type { ComponentType, ErrorInfo, LazyExoticComponent, ReactNode } from 'react'
+import type { ComponentType, ContextType, ErrorInfo, LazyExoticComponent, ReactNode } from 'react'
 import type { WindowId } from '../core/types.js'
 import { Button } from './controls.js'
 import { Loading } from './progress.js'
+import { WindowContext } from './context.js'
 
 /*
  * Each window loads, and fails, on its own. One window fetching its code shows a
@@ -11,11 +12,15 @@ import { Loading } from './progress.js'
  * carries on.
  */
 
+/** What a window shows while its code loads (`Desktop`'s `loading`). */
 export type WindowLoading = (id: WindowId) => ReactNode
+/** What a window shows when its content threw: the error, and `reload` to mount it afresh (`Desktop`'s `failed`). */
 export type WindowFailed = (id: WindowId, error: Error, reload: () => void) => ReactNode
 
-/** How many times this window has been reloaded: a lazy window loads afresh for each. */
+/** Which try this window is on: a lazy window loads afresh for each. */
 const AttemptContext = createContext(0)
+/** Counted across every window, so a Reload, or a window opened after a failure, never meets a failed try. */
+let tries = 0
 
 /*
  * A window fetching its code says so the way any wait does. It was a line of text, which reads as
@@ -46,18 +51,26 @@ interface BoundaryState {
 }
 
 class WindowErrorBoundary extends Component<BoundaryProps, BoundaryState> {
-  override state: BoundaryState = { error: null, attempt: 0 }
+  static override contextType = WindowContext
+  declare context: ContextType<typeof WindowContext>
+  // The latest try: a window opened after one failed loads afresh, rather than showing that failure.
+  override state: BoundaryState = { error: null, attempt: tries }
 
   static getDerivedStateFromError(error: unknown): Partial<BoundaryState> {
     return { error: error instanceof Error ? error : new Error(String(error)) }
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
+    tries++
     // Still reported: a window that cannot open is a bug somebody should hear about.
     console.error(`desk: window "${this.props.id}" could not open`, error, info.componentStack)
   }
 
-  private readonly reload = () => this.setState(state => ({ error: null, attempt: state.attempt + 1 }))
+  private readonly reload = () => {
+    // Reload goes with the failure: the keyboard is left on the window, not dropped on the page.
+    if (this.context?.element.current?.contains(document.activeElement)) this.context.element.current.focus()
+    this.setState({ error: null, attempt: ++tries })
+  }
 
   override render() {
     const { error, attempt } = this.state

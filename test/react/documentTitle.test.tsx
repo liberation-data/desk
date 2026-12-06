@@ -52,6 +52,15 @@ describe('the browser title', () => {
     expect(document.title).toBe('Service — Garage')
   })
 
+  it('is untitled again with nothing open, on a page that had no title', () => {
+    document.title = ''
+    const { desk } = mount()
+    act(() => desk.open('rides'))
+    expect(document.title).toBe('Rides')
+    act(() => desk.closeAll())
+    expect(document.title).toBe('')
+  })
+
   it('is the app’s own name with nothing open', () => {
     const { desk } = mount()
     act(() => desk.open('rides'))

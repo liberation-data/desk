@@ -87,6 +87,23 @@ describe('hosted mode', () => {
     expect(focusedId(desk.getState())).toBe('notes')
   })
 
+  it('takes its dock from the host when the Dock goes, so the host draws no item that would run nothing', async () => {
+    const host = createMemoryHost()
+    const bridge = host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })
+    const desk = createDesk()
+    const view = (dock: boolean) => (
+      <DeskShell desk={desk} host={bridge}>
+        {dock && <Dock entries={[dockItem({ id: 'rides', label: 'Rides', icon: <svg /> })]} />}
+      </DeskShell>
+    )
+    const { rerender } = render(view(true))
+    await flush()
+    expect(host.chrome('garage')?.dock).toHaveLength(1)
+    rerender(view(false))
+    await flush()
+    expect(host.chrome('garage')?.dock).toEqual([])
+  })
+
   it('takes the host from globalThis.deskHost, and stays unhosted with host={null}', async () => {
     const host = createMemoryHost()
     ;(globalThis as { deskHost?: unknown }).deskHost = host.connect({ id: 'found', origin: 'http://127.0.0.1:1' })

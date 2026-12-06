@@ -57,6 +57,79 @@ describe('the desk changing size', () => {
     expect(frames(d.getState())).toEqual(['map:filled'])
   })
 
+  it('only moves a small window back on when the desk has room for it at its size', () => {
+    let size: Size = { width: 2560, height: 1400 }
+    const d = desk(() => size)
+    d.open('clock', { frame: { x: 2000, y: 100, width: 200, height: 120 } })
+    size = { width: 1280, height: 800 }
+    expect(d.fitToStage()).toEqual({ moved: ['clock'], squeezed: [], restored: [] })
+    expect(frames(d.getState())).toEqual(['clock:1080,100,200x120'])
+  })
+
+  it('frees a window that had to fill, back where it was, when the room returns', () => {
+    let size: Size = { width: 2560, height: 1400 }
+    const d = desk(() => size)
+    d.open('map', { frame: { x: 100, y: 100, width: 600, height: 400 } })
+    size = { width: 180, height: 500 }
+    d.fitToStage()
+    expect(frames(d.getState())).toEqual(['map:filled'])
+    size = { width: 2560, height: 1400 }
+    expect(d.fitToStage().restored).toEqual(['map'])
+    expect(frames(d.getState())).toEqual(['map:100,100,600x400'])
+  })
+
+  it('leaves a window filled by hand on the smaller desk filled', () => {
+    let size: Size = { width: 2560, height: 1400 }
+    const d = desk(() => size)
+    d.open('map', { frame: { x: 1800, y: 900, width: 600, height: 400 } })
+    size = { width: 1280, height: 800 }
+    d.fitToStage()
+    d.fill('map')
+    size = { width: 2560, height: 1400 }
+    expect(d.fitToStage().restored).toEqual([])
+    expect(frames(d.getState())).toEqual(['map:filled'])
+  })
+
+  it('brings a minimized window onto the smaller desk too, still minimized, so it comes back where it can be reached', () => {
+    let size: Size = { width: 2560, height: 1400 }
+    const d = desk(() => size)
+    d.open('map', { frame: { x: 1800, y: 900, width: 600, height: 400 } })
+    d.minimize('map')
+    size = { width: 1280, height: 800 }
+    expect(d.fitToStage().moved).toEqual(['map'])
+    expect(frames(d.getState())).toEqual(['map:680,400,600x400'])
+    expect(d.getState().minimized).toEqual(['map'])
+  })
+
+  it('keeps an arrangement made on the smaller desk', () => {
+    let size: Size = { width: 2560, height: 1400 }
+    const d = desk(() => size)
+    d.open('map', { frame: { x: 1800, y: 900, width: 600, height: 400 } })
+    size = { width: 1280, height: 800 }
+    d.fitToStage()
+    d.placeAll({ map: { x: 0, y: 0, width: 640, height: 800 } })
+    size = { width: 2560, height: 1400 }
+    d.fitToStage()
+    expect(frames(d.getState())).toEqual(['map:0,0,640x800'])
+  })
+
+  it('forgets where a closed window was: one opened again under its id stays where it opens', () => {
+    for (const shut of ['close', 'closeAll', 'restore'] as const) {
+      let size: Size = { width: 2560, height: 1400 }
+      const d = desk(() => size)
+      d.open('map', { frame: { x: 1800, y: 900, width: 600, height: 400 } })
+      size = { width: 1280, height: 800 }
+      d.fitToStage()
+      if (shut === 'close') d.close('map')
+      else if (shut === 'closeAll') d.closeAll()
+      else d.restore({ windows: [], stack: [] })
+      d.open('map', { frame: { x: 10, y: 10, width: 300, height: 200 } })
+      size = { width: 2560, height: 1400 }
+      d.fitToStage()
+      expect(frames(d.getState()), shut).toEqual(['map:10,10,300x200'])
+    }
+  })
+
   it('says nothing about windows that fill the desk, and notifies only when something moved', () => {
     let size: Size = { width: 1280, height: 800 }
     const d = desk(() => size)

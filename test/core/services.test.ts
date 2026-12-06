@@ -46,6 +46,19 @@ describe('service', () => {
     expect(heard).toHaveBeenCalledOnce()
   })
 
+  it('tells readers as they stood when the value came: one stopped by an earlier reader is not told', () => {
+    const service = createService({ id: 'heard', initial: 0 })
+    const gone = vi.fn()
+    let stopGone = () => {}
+    service.subscribe(() => stopGone())
+    stopGone = service.subscribe(gone)
+    const late = vi.fn()
+    service.subscribe(() => void service.subscribe(late))
+    service.set(1)
+    expect(gone).not.toHaveBeenCalled()
+    expect(late).not.toHaveBeenCalled()
+  })
+
   it('tells a run that it was stopped, so an answer that lands late can be dropped', () => {
     let answer: (value: string) => void = () => {}
     const service = createService({

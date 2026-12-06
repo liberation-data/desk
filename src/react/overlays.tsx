@@ -155,7 +155,38 @@ function placePopover(anchor: HTMLElement, element: HTMLElement, placement: 'bel
   return shown === height && width <= bounds.right - bounds.left
 }
 
-/* ── Sheet: a task that belongs to one window, and blocks only that window ── */
+/* ── Sheet: a task that belongs to one window, and blocks only that window; with no window, the desk's ── */
+
+/** How many desk sheets hold each element they made inert, so one closing doesn't free what another still holds. */
+const deskHolds = new Map<Element, number>()
+
+/**
+ * Makes everything else on the page inert while a desk-level sheet is up, as a modal dialog does: the dock,
+ * the menu bar and the windows can be neither pressed nor reached with Tab. Returns a function that gives back
+ * only what it took, so an overlay opened above it, and anything inert already, are left as they are. Holds are
+ * counted: with two desk sheets up, what both hold stays inert until both have closed, in either order.
+ */
+function holdDesk(scrim: HTMLElement | null): (() => void) | undefined {
+  if (!scrim) return undefined
+  const held = [...document.body.children].filter(
+    element => !element.contains(scrim) && (deskHolds.has(element) || !element.hasAttribute('inert')),
+  )
+  for (const element of held) {
+    deskHolds.set(element, (deskHolds.get(element) ?? 0) + 1)
+    element.setAttribute('inert', '')
+  }
+  return () => {
+    for (const element of held) {
+      const holds = (deskHolds.get(element) ?? 1) - 1
+      if (holds > 0) {
+        deskHolds.set(element, holds)
+        continue
+      }
+      deskHolds.delete(element)
+      element.removeAttribute('inert')
+    }
+  }
+}
 
 export interface SheetProps {
   readonly open: boolean
@@ -167,6 +198,11 @@ export interface SheetProps {
   readonly children?: ReactNode
 }
 
+/**
+ * A task that belongs to one window, and blocks only that window. Rendered where no window is (a "New …" form
+ * that comes before the window it makes), it is the desk's sheet instead: centred on the page, modal to the
+ * whole desk, dock and menu bar included, and focus goes back to whatever opened it.
+ */
 export function Sheet({ open, onDismiss, title, description, actions, children }: SheetProps) {
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
@@ -185,10 +221,22 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   }, [open, windowId])
   useLayer(id, open, onDismiss)
   useFocusTrap(panel, open && host !== null)
+  // With no window to hang from, it is the desk's sheet: centred, and modal to the whole desk. (No host yet, as on
+  // a server, means no document to ask.)
+  const level = host !== null && host === document.body ? 'desk' : 'window'
+  const scrim = useRef<HTMLDivElement>(null)
+  // Given back as it closes, in the same commit, so focus can return to the opener (an inert one can't take it).
+  useLayoutEffect(() => (open && host && level === 'desk' ? holdDesk(scrim.current) : undefined), [open, host, level])
   if (!open || !host) return null
 
   return createPortal(
-    <div className="desk-sheet-scrim">
+    <div
+      ref={scrim}
+      className="desk-sheet-scrim"
+      data-level={level}
+      // Its keys stay its own: a shortcut must not reach the menu bar or the desk behind it.
+      onKeyDown={level === 'desk' ? event => event.stopPropagation() : undefined}
+    >
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className="desk-sheet">
         <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
         {description && <p className="desk-sheet-description">{description}</p>}

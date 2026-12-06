@@ -14,6 +14,7 @@ import {
   menuCommand,
   menuHeader,
   menuSeparator,
+  Sheet,
   useCommand,
   useDeskState,
   windowMenuItems,
@@ -41,7 +42,7 @@ function Notes() {
   )
 }
 
-function Bar({ onAbout, desk }: { readonly onAbout: () => void; readonly desk: Desk }) {
+function Bar({ onAbout, desk, shortcuts }: { readonly onAbout: () => void; readonly desk: Desk; readonly shortcuts?: boolean }) {
   useDeskState()
   const menus: Menu[] = [
     { id: 'app', label: 'Garage', items: [menuAction('About Garage', onAbout), menuSeparator(), menuAction('Disabled thing', () => {}, { disabled: true })] },
@@ -62,15 +63,15 @@ function Bar({ onAbout, desk }: { readonly onAbout: () => void; readonly desk: D
     },
   ]
   const status: Menu[] = [{ id: 'service', label: 'Service, 2 due', title: <span>Service 2</span>, items: [menuAction('Chain', () => desk.open('service'))] }]
-  return <MenuBar menus={menus} status={status} leading={<b>Garage</b>} trailing={<span>Sun 14 Sep</span>} />
+  return <MenuBar menus={menus} status={status} leading={<b>Garage</b>} trailing={<span>Sun 14 Sep</span>} {...(shortcuts === undefined ? {} : { shortcuts })} />
 }
 
-function mount() {
+function mount(shortcuts?: boolean) {
   const desk = createDesk()
   const onAbout = vi.fn()
   render(
     <DeskProvider desk={desk}>
-      <Bar desk={desk} onAbout={onAbout} />
+      <Bar desk={desk} onAbout={onAbout} {...(shortcuts === undefined ? {} : { shortcuts })} />
       <Desktop title={id => id} renderWindow={id => (id === 'notes' ? <Notes /> : <Rides />)} />
     </DeskProvider>,
   )
@@ -139,6 +140,18 @@ describe('MenuBar', () => {
     expect(screen.getByText('exported 1')).toBeTruthy()
   })
 
+  it('shows shortcuts but binds none with shortcuts={false}, and the item still runs from the menu', () => {
+    const { desk } = mount(false)
+    act(() => desk.open('rides'))
+    fireEvent.keyDown(document.body, { key: 'e', metaKey: true })
+    fireEvent.keyDown(document.body, { key: 'e', ctrlKey: true })
+    expect(screen.getByText('exported 0')).toBeTruthy()
+    fireEvent.click(title('Ride'))
+    expect(item(/Export rides/).textContent).toMatch(/E/)
+    fireEvent.click(item(/Export rides/))
+    expect(screen.getByText('exported 1')).toBeTruthy()
+  })
+
   it('binds shortcuts in a menu that builds its items when opened, before it is ever opened', () => {
     const { desk } = mount()
     act(() => {
@@ -170,10 +183,45 @@ describe('MenuBar', () => {
     expect(within(menu()).getByRole('menuitem', { name: 'Arrange' })).toBeTruthy()
   })
 
+  it('opens the title a finger taps while another menu is open, rather than closing both', () => {
+    mount()
+    fireEvent.click(title('Garage'))
+    // A tap enters the title just before it clicks it: the switch is the click's, not the entering's.
+    fireEvent.pointerEnter(title('Window'), { pointerType: 'touch' })
+    fireEvent.click(title('Window'))
+    expect(title('Window').getAttribute('aria-expanded')).toBe('true')
+    expect(within(menu()).getByRole('menuitem', { name: 'Arrange' })).toBeTruthy()
+  })
+
+  it('lights the row under the pointer and lets it go as the pointer leaves, but keeps a row the keyboard chose', () => {
+    mount()
+    fireEvent.click(title('Garage'))
+    fireEvent.pointerMove(item('About Garage'))
+    expect(menu().getAttribute('aria-activedescendant')).toBe(item('About Garage').id)
+    fireEvent.pointerLeave(item('About Garage'))
+    expect(menu().hasAttribute('aria-activedescendant')).toBe(false)
+    fireEvent.click(title('Garage'))
+
+    act(() => title('Garage').focus())
+    key('ArrowDown')
+    const chosen = menu().getAttribute('aria-activedescendant')!
+    fireEvent.pointerLeave(document.getElementById(chosen)!)
+    expect(menu().getAttribute('aria-activedescendant')).toBe(chosen)
+  })
+
   it('closes when the pointer goes down outside', () => {
     mount()
     fireEvent.click(title('Garage'))
     fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('closes when the window loses focus, so it takes no keys meant for wherever focus comes back to', () => {
+    mount()
+    fireEvent.click(title('Garage'))
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
@@ -212,6 +260,35 @@ describe('MenuBar', () => {
     }
   })
 
+  it('sends a command chosen from the keyboard back to where focus was before the bar, and gives it focus back', () => {
+    const { desk } = mount()
+    act(() => desk.open('notes'))
+    const field = screen.getByRole('textbox', { name: 'Note' })
+    act(() => field.focus())
+    act(() => title('Ride').focus())
+    key('ArrowUp') // opens at the last item: Clear
+    key('Enter')
+    expect(screen.getByText('cleared field')).toBeTruthy()
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('goes to the first and last item with Home and End, and closes on Tab', () => {
+    const { desk } = mount()
+    act(() => {
+      desk.open('a')
+      desk.open('b')
+    })
+    act(() => title('Window').focus())
+    key('ArrowDown')
+    const active = () => document.getElementById(menu().getAttribute('aria-activedescendant') ?? '')?.textContent
+    key('End')
+    expect(active()).toContain('B')
+    key('Home')
+    expect(active()).toContain('Arrange')
+    key('Tab')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('moves between menus with arrow keys, and Escape returns focus to the title', () => {
     mount()
     act(() => title('Garage').focus())
@@ -221,6 +298,22 @@ describe('MenuBar', () => {
     key('Escape')
     expect(screen.queryByRole('menu')).toBeNull()
     expect(document.activeElement).toBe(title('Ride'))
+  })
+
+  it('closes on Escape while a window has a sheet up, and leaves the sheet: the menu is in front of it', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    const onDismiss = vi.fn()
+    render(
+      <DeskProvider desk={desk}>
+        <MenuBar menus={[{ id: 'app', label: 'Garage', items: [menuAction('About Garage', () => {})] }]} />
+        <Desktop title={id => id} renderWindow={() => <Sheet open onDismiss={onDismiss} title="Export rides" />} />
+      </DeskProvider>,
+    )
+    fireEvent.click(title('Garage'))
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onDismiss).not.toHaveBeenCalled()
   })
 
   it('jumps to an item by its first letter', () => {
@@ -244,6 +337,33 @@ describe('MenuBar', () => {
     expect(document.activeElement).toBe(title('Service, 2 due'))
     key('ArrowRight')
     expect(document.activeElement).toBe(title('Garage'))
+  })
+
+  it('opens a status menu from its trailing edge, so one at the end of the bar stays on screen', () => {
+    mount()
+    const slot = (name: string) => title(name).closest('.desk-menubar-slot')!
+    expect(slot('Service, 2 due').getAttribute('data-align')).toBe('end')
+    expect(slot('Window').hasAttribute('data-align')).toBe(false)
+    const css = readFileSync('src/css/menus.css', 'utf8')
+    expect(css).toMatch(/\.desk-menubar-slot\[data-align="end"\] \.desk-menu \{\s*left: auto;\s*right: 0;/)
+  })
+
+  it('keeps one tab stop when the menu that had it leaves the bar', () => {
+    // A window in front adds its menus; arrow to the last title, and when that window goes the bar is shorter.
+    const desk = createDesk()
+    const extra: Menu = { id: 'ride', label: 'Ride', items: [menuAction('Go', () => {})] }
+    const view = (menus: Menu[]) => (
+      <DeskProvider desk={desk}>
+        <MenuBar menus={menus} />
+      </DeskProvider>
+    )
+    const app: Menu = { id: 'app', label: 'Garage', items: [menuAction('About', () => {})] }
+    const { rerender } = render(view([app, extra]))
+    act(() => title('Garage').focus())
+    key('End')
+    expect(document.activeElement).toBe(title('Ride'))
+    rerender(view([app]))
+    expect(title('Garage').tabIndex).toBe(0)
   })
 
   it('keeps the full text of a detail on hover, since a long one is cut to fit the row', () => {

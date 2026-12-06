@@ -203,6 +203,7 @@ value without being the thing that keeps the service running.
 | A small task tied to one control | `<Popover>` |
 | One thing that can be done several ways, asked beside its control | `<ActionSheet>` |
 | A task belonging to one window | `<Sheet>` |
+| A form that comes before any window, such as "New …" | `<Sheet>` outside a window: the desk's sheet |
 | The app cannot continue until this is decided | `<Alert>` |
 | It is done, and nobody needs stopping | `toast.show(…)` |
 | Teaching the app itself | `<TourBar>` |

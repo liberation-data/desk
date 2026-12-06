@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 
 /*
@@ -33,12 +33,23 @@ const TABBABLE =
 
 export const tabbable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => !el.closest('[inert]'))
 
+/** The element with focus, or null when none has it (the body holds it then). */
+const focused = () =>
+  document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+
 /** Holds keyboard focus inside `panel` while open, and gives it back on close. */
 export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean) {
   const returnTo = useRef<HTMLElement | null>(null)
+  // What had focus is read as the layout settles, before an overlay's own layout effects can take it away
+  // (a desk sheet makes the rest of the page inert, and a browser may then drop focus from the opener).
+  useLayoutEffect(() => {
+    if (open) returnTo.current = focused()
+  }, [open])
   useEffect(() => {
     if (!open) return
-    returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // Nothing had focus then: it was in an overlay closing in the same commit, which gives it back to its own
+    // opener only now, in its passive cleanup. That opener is where this one's focus goes back to.
+    returnTo.current ??= focused()
     const first = panel.current && (tabbable(panel.current)[0] ?? panel.current)
     first?.focus({ preventScroll: true })
 

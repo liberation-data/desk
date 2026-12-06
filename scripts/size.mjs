@@ -16,6 +16,8 @@
  * react 72.5 → 74.5: ActionSheet (#125), 0.9 of it, after sharing the popover's window bounds with it.
  * react 74.5 → 76: a narrow title bar folds its actions behind More and keeps focus through it (#70, #71), measured
  *   75.0 after reusing the layers' tabbable(), and named themes' controls landing first; 75 + 1 = 76.
+ * react 76 → 77: the window review (#83): keyboard focus, drags kept on the desk, nested drop targets, Reload
+ *   keeping focus; measured 76.0 after dropping an unused import; 76 + 1 = 77.
  *
  * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
  * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
@@ -29,8 +31,8 @@
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
- * `core` went to 22.5 with preferred sizes (#61): where a window opens among the others, waiting for a measured
- *   desk, and placing what a URL names (21.1 measured). Core, not an entry of its own, because `open` places a
+ * `core` went to 23 with preferred sizes (#61): where a window opens among the others, waiting for a measured
+ *   desk, and placing what a URL names (21.7 measured, with the core review in). Core, not an entry of its own, because `open` places a
  *   window synchronously, and a placer an app must remember to wire in would leave its windows filling unseen.
  *
  * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
@@ -44,7 +46,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 22.5, react: 76, css: 14, fx: 4, host: 7.5, shell: 14.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 23, react: 77, css: 14, fx: 4, host: 7.5, shell: 14.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

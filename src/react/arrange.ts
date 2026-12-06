@@ -67,15 +67,18 @@ export function arrangement(
   const second = previous && previous !== first && ids.includes(previous) ? previous : (order[1] as WindowId)
   const rest = order.filter(id => id !== first && id !== second)
   const step = 28
-  const floatWidth = Math.max(limits.minWidth, Math.min(720, half - step * 2))
-  const floatHeight = Math.max(limits.minHeight, Math.min(520, height - step * 2))
+  // Small enough that the sixth of a cascade, five steps on, still ends inside the area; the steps shrink where it cannot.
+  const floatWidth = Math.max(limits.minWidth, Math.min(720, half - step - 160))
+  const floatHeight = Math.max(limits.minHeight, Math.min(520, height - step * 6))
+  const across = Math.max(0, Math.min(32, (half - step - floatWidth) / 5))
+  const down = Math.max(0, Math.min(step, (height - step - floatHeight) / 5))
   return {
     [first]: { x, y, width: half, height },
     [second]: { x: x + half + gap, y, width: half, height },
     ...Object.fromEntries(
       rest.map((id, i) => {
         const n = i % 6
-        return [id, { x: x + half + gap + step + n * 32, y: y + step + n * step, width: floatWidth, height: floatHeight }]
+        return [id, { x: x + half + gap + step + n * across, y: y + step + n * down, width: floatWidth, height: floatHeight }]
       }),
     ),
   }

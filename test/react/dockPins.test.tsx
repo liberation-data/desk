@@ -5,7 +5,11 @@ import { createDesk } from '../../src/core/index.js'
 import { DeskProvider, Dock, dockItem, dockStack, menuAction, useDraggable } from '../../src/react/index.js'
 import type { DockEntry, DockPins } from '../../src/react/index.js'
 
-afterEach(cleanup)
+// A drag swallows the click that ends it until a zero-delay timer drops the listener: let it run between tests.
+afterEach(async () => {
+  cleanup()
+  await new Promise(resolve => setTimeout(resolve, 0))
+})
 
 beforeEach(() => {
   Element.prototype.setPointerCapture = () => {}
@@ -78,6 +82,29 @@ describe('Dock pins', () => {
     fireEvent.click(routes)
     expect(onMove).toHaveBeenCalledWith('routes', 'ride-log')
     expect(desk.getState().windows).toHaveLength(0)
+  })
+
+  it('moves a kept item to the end when it is let go on the dock itself, and nowhere when let go where it started', () => {
+    const onMove = vi.fn()
+    mount(ENTRIES, { accepts: 'app', onPin: () => {}, onMove })
+    const rideLog = screen.getByRole('button', { name: 'Ride Log' })
+    carry(rideLog, rideLog)
+    expect(onMove).not.toHaveBeenCalled()
+    carry(rideLog, screen.getByRole('toolbar'))
+    expect(onMove).toHaveBeenCalledWith('ride-log', null)
+  })
+
+  it('keeps what is dropped, but carries no kept item along the dock, without onMove', () => {
+    const onPin = vi.fn()
+    const desk = mount(ENTRIES, { accepts: 'app', onPin })
+    const routes = screen.getByRole('button', { name: 'Routes' })
+    carry(routes, screen.getByRole('button', { name: 'Ride Log' }))
+    // Not carried, so the press is an ordinary click: it opens the item.
+    fireEvent.click(routes)
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['routes'])
+    carry(screen.getByTestId('weather'), routes)
+    expect(onPin).toHaveBeenCalledOnce()
+    expect(onPin).toHaveBeenCalledWith(expect.objectContaining({ payload: 'weather' }), 'routes')
   })
 
   it('offers an item menu, even on an item that cannot open', () => {

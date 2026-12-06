@@ -204,7 +204,7 @@ function Runs() {
 }
 ```
 
-`null` or `undefined` leaves the window's own; `false` takes the note away. The window's own comes back when the
+`null` or `undefined` leaves the window's own; `false` takes the note, or the (i), away. The window's own comes back when the
 view unmounts, so switching tabs switches the title bar with them.
 
 A view one step into its window, as a page a list led to on a phone, reports the way back:
@@ -646,9 +646,10 @@ const { dropProps, over, ready } = useDropTarget<Ride>({ accepts: 'ride', onDrop
 <div {...dropProps}>{ready && <p>Drop a ride here</p>}</div>
 ```
 
-Built on Pointer Events, so touch and pen work the same way, the preview is drawn by us, and Escape calls
-the drag off. A drag carries a `type` and a `payload` and says which window it came from; a target says which
-types it takes and lights up while something acceptable is in the air. Dropping brings the window that took
+Built on Pointer Events, so touch and pen work the same way, the preview is drawn by us, and Escape (or the
+browser taking the pointer for a scroll) calls the drag off. A drag carries a `type` and a `payload` and says which window it came from; a target says which
+types it takes and lights up while something acceptable is in the air. A target inside another that does not take
+the type passes it to the one around it. Dropping brings the window that took
 it forward. `useDraggable` is the single-item form of the same thing.
 
 ## Generated apps
@@ -861,7 +862,9 @@ toast.show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: restore
 ```
 
 A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. A **sheet** belongs to one window
-and blocks only that window — it renders inside it, so the rest of the desk stays usable. An **alert** stops
+and blocks only that window — it renders inside it, so the rest of the desk stays usable. Rendered outside any
+window, for a form that comes before one ("New …"), it is the desk's sheet instead: centred, modal to the whole
+desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
 it. An **action sheet** is for one thing that can be done several ways, or a destructive choice that
@@ -1645,7 +1648,7 @@ const { open, focus, close, float, fill, toggleMode, closeAll, subscribe, getSta
 ```
 
 State is immutable. `windows` is the order windows were opened, which is the order Arrange lays them out,
-so focusing never reshuffles them. `stack` is back to front; `focusedId(state)` is its last entry.
+so focusing never reshuffles them. `stack` is back to front; `focusedId(state)` is its last entry not minimized.
 
 ## Links and Back
 
@@ -1699,7 +1702,8 @@ it is named in `state.minimized`, which is absent while nothing is. Minimizing i
 
 There is no un-minimize. `focus`, `open`, `fill` and `float` all bring a window back, because every way of
 choosing one means the same thing. `focusedId` skips minimized windows — a desk whose windows are all
-minimized has no key window, and shows `<Desktop empty>` — and so do Arrange, ⌘\` cycling and `fitToStage`.
+minimized has no key window, and shows `<Desktop empty>` — and so do Arrange and ⌘\` cycling. `fitToStage` still
+brings a minimized window onto a smaller desk, so it comes back where it can be reached.
 
 The hash carries it: `#w=rides,map~_` is Rides filling the desk and Map minimized, free. Which windows are
 open and how is not someone else's screen geometry, so unlike frames it travels.
@@ -1848,7 +1852,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 15 KiB, react 72.5, css 14, fx 4, host 7.5
+npm run size        # the budget, gzipped without comments: core 23 KiB, react 77, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

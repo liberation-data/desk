@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, fitFrame, localLayoutStore, stepFrom } from '../../src/core/index.js'
 import type { LayoutStore, SavedLayout } from '../../src/core/index.js'
 
@@ -108,6 +108,22 @@ describe('fitFrame', () => {
   it('moves a frame back onto the desk', () => {
     expect(fitFrame({ x: -50, y: 2000, width: 400, height: 300 }, STAGE)).toEqual({ x: 0, y: 500, width: 400, height: 300 })
   })
+
+  it('keeps a window smaller than a resize allows at its size, and gives it up only once the desk must shrink it', () => {
+    const small = { x: 1100, y: 100, width: 200, height: 120 }
+    expect(fitFrame(small, STAGE)).toEqual({ x: 1000, y: 100, width: 200, height: 120 })
+    expect(fitFrame(small, { width: 150, height: 800 })).toBeNull()
+  })
+
+  it('reopens a small window of its own size free, where it was left, not filling the desk', () => {
+    const layouts = memory()
+    const first = createDesk({ layouts, stage: () => STAGE })
+    first.open('clock', { size: { width: 200, height: 120 } })
+    first.float('clock', { x: 40, y: 40, width: 200, height: 120 })
+    first.close('clock')
+    first.open('clock', { size: { width: 200, height: 120 } })
+    expect(first.getState().windows[0]).toEqual({ id: 'clock', mode: 'floating', frame: { x: 40, y: 40, width: 200, height: 120 } })
+  })
 })
 
 describe('stepFrom', () => {
@@ -125,6 +141,17 @@ describe('stepFrom', () => {
       expect(f.x >= 16 && f.y >= 16 && f.x + f.width <= STAGE.width && f.y + f.height <= STAGE.height).toBe(true)
     }
   })
+
+  it('steps past a place another window of the kind already has, from the one in front', () => {
+    const size = { width: 400, height: 300 }
+    // The first brought back to the front: a step from it lands on the second, so it goes one further.
+    const open = [{ x: 130, y: 130, ...size }, { x: 100, y: 100, ...size }]
+    expect(stepFrom(open[1]!, open, STAGE, { x: 30, y: 30 }, 16)).toEqual({ x: 160, y: 160, ...size })
+  })
+
+  it('leaves the frame as it is when none of the kind is open', () => {
+    expect(stepFrom(CORNER, [], STAGE, { x: 30, y: 30 }, 16)).toBe(CORNER)
+  })
 })
 
 describe('localLayoutStore', () => {
@@ -141,6 +168,24 @@ describe('localLayoutStore', () => {
     localStorage.setItem('desk.layouts.rides', JSON.stringify({ query: { mode: 'floating', frame: { x: 'left' } } }))
     expect(localLayoutStore('rides').load('query')).toBeUndefined()
     localStorage.setItem('desk.layouts.rides', 'not json')
+    expect(localLayoutStore('rides').load('query')).toBeUndefined()
+  })
+
+  it('keeps nothing, and does not throw, where storage refuses a save', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage full')
+    })
+    try {
+      expect(() => localLayoutStore('rides').save('query', { mode: 'filled' })).not.toThrow()
+      expect(localLayoutStore('rides').load('query')).toBeUndefined()
+    } finally {
+      setItem.mockRestore()
+    }
+  })
+
+  it('keeps a scoped store apart from the unscoped one', () => {
+    localLayoutStore('rides', 'mail').save('query', { mode: 'filled' })
+    expect(localStorage.getItem('desk.mail.layouts.rides')).not.toBeNull()
     expect(localLayoutStore('rides').load('query')).toBeUndefined()
   })
 })

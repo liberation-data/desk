@@ -1,5 +1,5 @@
 import type { Look } from './look.js'
-import { TEXT_SCALE_TOKEN, textScaleOf } from './textSize.js'
+import { sayingNewScale, TEXT_SCALE_TOKEN, textScaleOf } from './textSize.js'
 import { drawnTheme, themeChanged, watchThemeChanges } from './themeChange.js'
 import { assetName, hostAsset } from './hosted.js'
 
@@ -85,10 +85,8 @@ export function isPlainValue(value: string): boolean {
  * other, so these are not the app's to decline. A new text size fires `desk-themechange`, as new colours do.
  */
 export function applyThemeBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { readonly tokens?: DeskTheme['tokens'] }, root: HTMLElement = document.documentElement): void {
-  const was = root.style.getPropertyValue(TEXT_SCALE_TOKEN)
-  wearBasics(theme, root)
   // The root's attributes don't show a new text size, so it is said here, as `applyTheme` says new colours.
-  if (root.style.getPropertyValue(TEXT_SCALE_TOKEN) !== was) themeChanged(root.ownerDocument)
+  sayingNewScale(root, () => wearBasics(theme, root))
 }
 
 function wearBasics(theme: Pick<DeskTheme, 'mode' | 'look'> & { readonly tokens?: DeskTheme['tokens'] }, root: HTMLElement): void {
@@ -125,8 +123,9 @@ export const appliedTokens = (root: HTMLElement = document.documentElement): rea
 
 /**
  * Wears a whole theme: the basics, every token on the root, its fonts, and its wallpaper as
- * `--desk-wallpaper`. Tokens a previous theme set and this one does not are removed, so switching
- * back and forth leaves nothing behind. The default way a hosted app takes the theme it is sent.
+ * `--desk-wallpaper` (with none, a `--desk-wallpaper` token stands, as `appliedTheme` sends a colour or
+ * gradient). Tokens a previous theme set and this one does not are removed, so switching back and forth
+ * leaves nothing behind. The default way a hosted app takes the theme it is sent.
  * New colours under the same scheme and look still fire `desk-themechange`, for a canvas to repaint.
  * A font or wallpaper named as one of the host's own assets (`asset:<name>`) is asked of the connected
  * host and worn when it comes, unless another theme was worn meanwhile; with no host, it is left off. One
@@ -137,14 +136,17 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   // Without its own event: this one says any change once, at the end.
   wearBasics(theme, root)
   const before = applied.get(root)
-  for (const name of before?.tokens ?? []) if (!(name in theme.tokens)) root.style.removeProperty(name)
-  for (const [name, value] of Object.entries(theme.tokens)) root.style.setProperty(name, value)
+  // The wallpaper is left to its own step below, which knows a picture already worn.
+  for (const name of before?.tokens ?? []) if (!(name in theme.tokens) && name !== '--desk-wallpaper') root.style.removeProperty(name)
+  // The text size is the basics', held to their limits; a wallpaper field wins over a token, a picture already worn too.
+  for (const [name, value] of Object.entries(theme.tokens))
+    if (name !== TEXT_SCALE_TOKEN && (name !== '--desk-wallpaper' || theme.wallpaper === undefined)) root.style.setProperty(name, value)
   const picture = theme.wallpaper === undefined ? null : assetName(theme.wallpaper)
   // The host's assets this page wears already stay as they are when the next theme (new colours, say) names
   // them too: asked for again, they would blink off until they came.
   const kept = picture !== null && before?.assets.wallpaper === theme.wallpaper ? before?.picture : undefined
   if (before?.picture && kept === undefined) URL.revokeObjectURL(before.picture)
-  if (kept === undefined) {
+  if (kept === undefined && (theme.wallpaper !== undefined || !Object.hasOwn(theme.tokens, '--desk-wallpaper'))) {
     if (theme.wallpaper === undefined || picture !== null) root.style.removeProperty('--desk-wallpaper')
     else root.style.setProperty('--desk-wallpaper', wallpaperValue(theme.wallpaper))
   }

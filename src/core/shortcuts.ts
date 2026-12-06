@@ -9,6 +9,7 @@ import type { Desk } from './desk.js'
  * so ⌘C still copies when no window has claimed Copy.
  */
 
+/** Shortcuts as written, `mod+shift+z`, to the command each performs: the keys are text, so one keymap serves every platform. */
 export type Keymap = Readonly<Record<string, CommandId>>
 
 export interface Shortcut {
@@ -21,6 +22,7 @@ export interface Shortcut {
 
 const NAMES: Readonly<Record<string, string>> = { esc: 'escape', return: 'enter', comma: ',', space: ' ', backquote: '`' }
 
+/** A shortcut as written, `mod+shift+z`, read into its key and modifiers. Names such as `esc` and `comma` become the key they name. */
 export function parseShortcut(text: string): Shortcut {
   const parts = text.toLowerCase().split('+')
   const key = parts.pop() ?? ''
@@ -40,6 +42,7 @@ export function parseShortcut(text: string): Shortcut {
 export const isInstalledApp = (): boolean =>
   typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)
 
+/** Whether `mod` means ⌘: the keyboard, read from the device, never from the look (a Mac in the GNOME look still presses ⌘). */
 export const isApplePlatform = (): boolean =>
   typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent)
 
@@ -59,18 +62,26 @@ const CODES: Readonly<Record<string, string>> = {
   BracketLeft: '[', BracketRight: ']', Backquote: '`', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", Minus: '-', Equal: '=', Backslash: '\\', Space: ' ',
 }
 
-/** The unmodified key a physical key stands for: ⌥ on a Mac turns `]` into `‘`, but the code is still BracketRight. */
-const keyFromCode = (code: string | undefined) =>
-  !code ? undefined
-  : code.startsWith('Key') ? code.slice(3).toLowerCase()
+/**
+ * The unmodified key a physical key stands for: ⌥ on a Mac turns `]` into `‘`, but the code is still BracketRight.
+ * A typed letter stands as typed, as does anything plain typed on a letter key: on AZERTY, ⌘ and the key in W's
+ * place is ⌘Z, not ⌘W.
+ */
+const keyFromCode = ({ key, code }: KeyLike) =>
+  !code || /^[a-z]$/i.test(key) ? undefined
+  : code.startsWith('Key') ? (/^[ -~]$/.test(key) ? undefined : code.slice(3).toLowerCase())
   : code.startsWith('Digit') ? code.slice(5)
   : CODES[code]
 
+/**
+ * Whether a key press is the shortcut, with exactly its modifiers. The physical key counts too, so ⌥] matches
+ * on a Mac, where ⌥ changes the character typed.
+ */
 export function matchesShortcut(event: KeyLike, shortcut: Shortcut, apple = isApplePlatform()): boolean {
   const wantMeta = apple && shortcut.mod
   const wantCtrl = shortcut.ctrl || (!apple && shortcut.mod)
   return (
-    (event.key.toLowerCase() === shortcut.key || keyFromCode(event.code) === shortcut.key) &&
+    (event.key.toLowerCase() === shortcut.key || keyFromCode(event) === shortcut.key) &&
     event.metaKey === wantMeta &&
     event.ctrlKey === wantCtrl &&
     event.shiftKey === shortcut.shift &&
@@ -90,11 +101,15 @@ export function formatShortcut(text: string, apple = isApplePlatform()): string 
   return [s.ctrl || s.mod ? 'Ctrl' : '', s.alt ? 'Alt' : '', s.shift ? 'Shift' : '', key].filter(Boolean).join('+')
 }
 
+/* Any editable text: `contenteditable` is `true`, empty, `plaintext-only`, in any case; only `false` is not. */
 const isEditable = (target: EventTarget | null) =>
-  target instanceof Element && (target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null)
+  target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false" i])') !== null
 
+/** Where `bindShortcuts` listens, and which keyboard it reads. */
 export interface ShortcutOptions {
+  /** Where the key presses are heard: the window by default; an element to take keys only inside it. */
   readonly target?: EventTarget
+  /** Whether `mod` is ⌘, for a test or a host that knows better; by default the device says (`isApplePlatform`). */
   readonly apple?: boolean
 }
 
@@ -107,7 +122,8 @@ export function bindShortcuts(desk: Desk | null, keymap: Keymap | (() => Keymap)
 
   const onKeyDown = (event: Event) => {
     const key = event as KeyboardEvent
-    if (key.defaultPrevented || key.isComposing) return
+    // No key at all: an autofill choice comes as a bare `keydown` Event.
+    if (key.defaultPrevented || key.isComposing || !key.key) return
     const bindings = fixed ?? bind((keymap as () => Keymap)())
     const binding = bindings.find(b => matchesShortcut(key, b.shortcut, options.apple))
     if (!binding) return

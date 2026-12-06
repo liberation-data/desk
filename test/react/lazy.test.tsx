@@ -103,6 +103,71 @@ describe('a window that cannot open', () => {
     expect(attempts).toBe(2)
   })
 
+  it('tries again on Reload in each window, though another window of the same code failed its own try first', async () => {
+    let online = false
+    let attempts = 0
+    const Query = lazyWindow(async () => {
+      attempts += 1
+      if (!online) throw new Error('the network dropped')
+      return { default: Studio }
+    })
+    const desk = mount(id => <Query key={id} />)
+    await act(async () => {
+      desk.open('one')
+      desk.open('two')
+    })
+    const reload = (id: string) => act(async () => fireEvent.click(within(windowBody(id)).getByRole('button', { name: 'Reload' })))
+    // One window tries again while the network is still down; then it comes back, and the other tries.
+    await reload('one')
+    online = true
+    const before = attempts
+    await reload('two')
+    expect(attempts).toBe(before + 1)
+    expect(within(windowBody('two')).getByText('Route planner')).toBeTruthy()
+  })
+
+  // Reload goes with the failure it was part of: the keyboard is left on the window, not dropped on the page.
+  it('keeps keyboard focus in the window as Reload takes itself away', async () => {
+    let online = false
+    const Query = lazyWindow(async () => {
+      if (!online) throw new Error('the network dropped')
+      return { default: Studio }
+    })
+    const desk = mount(id => (id === 'query' ? <Query /> : null))
+    await act(async () => desk.open('query'))
+    const button = within(windowBody('query')).getByRole('button', { name: 'Reload' })
+    button.focus()
+    online = true
+    await act(async () => fireEvent.click(button))
+    expect(within(windowBody('query')).getByText('Route planner')).toBeTruthy()
+    expect(document.activeElement).toBe(document.querySelector('[data-desk-window="query"]'))
+  })
+
+  it('tries the load again when the window is opened afresh, rather than showing the failure it closed on', async () => {
+    let online = false
+    const Query = lazyWindow(async () => {
+      if (!online) throw new Error('the network dropped')
+      return { default: Studio }
+    })
+    const desk = mount(id => (id === 'query' ? <Query /> : null))
+    await act(async () => desk.open('query'))
+    expect(within(windowBody('query')).getByRole('alert').textContent).toContain('the network dropped')
+    act(() => desk.close('query'))
+    online = true
+    await act(async () => desk.open('query'))
+    expect(within(windowBody('query')).getByText('Route planner')).toBeTruthy()
+  })
+
+  // A load rejected with a reason that is not an Error, such as a string: there is still a message to show.
+  it('says what was thrown when it was not an Error', () => {
+    function ThrowsText(): React.JSX.Element {
+      throw 'the server is offline'
+    }
+    const desk = mount(() => <ThrowsText />)
+    act(() => desk.open('offline'))
+    expect(within(windowBody('offline')).getByRole('alert').textContent).toContain('the server is offline')
+  })
+
   it('reports it, so it does not fail silently', () => {
     const desk = mount(id => (id === 'broken' ? <Broken /> : null))
     act(() => desk.open('broken'))

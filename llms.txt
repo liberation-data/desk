@@ -124,7 +124,7 @@ and right of the focused window, whole on the desk; filled if the desk is too sm
 given to `open`, then the saved layout, then a size given to `open`, then this. Minimized windows use no space,
 filled ones all of it. Opened before the desk is measured, it fills and is placed once it is. Opening never moves
 another window. Arrange lays windows out once as free windows (`placeAll`); moving or resizing one changes only that
-one. Dragging a filled window frees it where it sits. Edge drops take a half; double-click or the green control zooms. State is immutable; every mutator returns void and notifies
+one. Dragging a filled window frees it where it sits. Edge drops take a half; double-click or the green control zooms. State is immutable; every mutator but `openInstance` returns void, and notifies
 subscribers only when something actually changed.
 
 ### Minimizing
@@ -138,7 +138,7 @@ state.minimized?: readonly WindowId[] // absent while nothing is minimized
 
 Deliberately NOT a `WindowMode`: the window keeps its mode and frame, which is how it comes back to them.
 `focusedId` skips minimized windows, so a desk with everything minimized has no key window and shows
-`<Desktop empty>`; Arrange, window cycling and `fitToStage` skip them too. The title bar's amber control and
+`<Desktop empty>`; Arrange and window cycling skip them too, while `fitToStage` still brings them onto a smaller desk. The title bar's amber control and
 `DeskCommands.minimizeWindow` (⌘M) do it. The dock keeps `data-running` and adds `data-minimized`;
 `windowMenuItems` gives the item `detail: 'Minimized'`.
 
@@ -152,7 +152,7 @@ interface LocationOptions { key?: 'w'; focusKey?: 'f'; isKnown?: (id: string) =>
 ```
 
 Opening or closing pushes history (Back closes); focus, mode and route changes replace it. Frames are never in the
-URL. Other hash parameters are left alone. A URL naming no windows adopts whatever the app opened.
+URL, so on Back or Forward a window free before and after stays where it is, and one that comes back free is placed as `open` would place it when it declares a preferred size, or else on a cascade step none of them holds. Other hash parameters are left alone. A URL naming no windows adopts whatever the app opened.
 
 ### The browser tab
 
@@ -187,22 +187,23 @@ a command decides; if it is disabled the command stops there (AppKit's rule). Ev
 ### Shortcuts
 
 ```ts
-bindShortcuts(desk, keymap: Record<string, string>, { target?, apple? }): () => void
+bindShortcuts(desk, keymap: Keymap | (() => Keymap), { target?, apple? }): () => void   // Keymap = Record<shortcut, command>; a function is read at each press
 parseShortcut('mod+shift+z'): Shortcut
 matchesShortcut(event, shortcut, apple?): boolean
 formatShortcut('mod+comma', apple?): string        // '⌘,' or 'Ctrl+,'
 isApplePlatform(): boolean                         // the KEYBOARD; the look is separate
 isWindowsPlatform(): boolean                       // the same hint, for About's place in the menus; the look is separate
 deviceLook(): Look                                 // 'mac' | 'gnome' | 'windows' for this device
-lookFor(platform, userAgent): Look                 // the same, pure; resolveLook('auto' | Look): Look
+lookFor(platform, userAgent): Look                 // the same, pure; the platform first, then the user agent; resolveLook('auto' | Look): Look
 COLOR_SCHEME_KEY; LOOK_KEY; COLOR_SCHEME_SCRIPT; colorSchemeScript(default?)  // Appearance's storage keys and <head> script; see Settings and About
 isInstalledApp(): boolean                          // gate ⌘W / ⌘` on this; never take ⌘T or ⌘N
 titleCase('ride card'): string                    // 'Ride Card' — app and window names; a document keeps its own name
 isTitleCase(name): boolean                         // for a test over the names an app defines
 ```
 
-`mod` is ⌘ on Apple, Ctrl elsewhere. Matching also falls back to the physical key, so ⌥] works on a Mac. A
-shortcut nothing handles leaves the browser's default alone. Bare keys are ignored while typing in a field.
+`mod` is ⌘ on Apple, Ctrl elsewhere. Matching also falls back to the physical key, so ⌥] works on a Mac,
+but a letter typed stands (AZERTY's ⌘Z is not ⌘W). A shortcut nothing handles leaves the browser's default
+alone. Bare keys are ignored while typing in a field.
 
 ### Dragging between windows
 
@@ -215,7 +216,8 @@ interface Drag<T> { type: string; payload: T; from: string | null }
 type Accepts = string | string[] | ((type: string) => boolean)
 ```
 
-Pointer Events, so touch and pen work; Escape calls a drag off; the drop brings the receiving window
+Pointer Events, so touch and pen work; Escape, or the browser taking the pointer, calls a drag off; it goes to the nearest target
+around the pointer that takes its type; the drop brings the receiving window
 forward. `dropProps` carries `data-ready` and `data-over`, which the stylesheet already draws. A
 `DeskProvider` supplies the drag state, as it does the bus.
 
@@ -230,7 +232,7 @@ interface Bus {
 }
 interface DeskEvent<T> { topic: string; payload: T; from: string | null; at: number }
 topicMatches(pattern, topic): boolean              // 'ride.*' and '*' are the only wildcards
-InputCommands = { submit: 'desk.input.submit', describe: 'desk.input.describe' }
+InputCommands = { open: 'desk.input.open', submit: 'desk.input.submit', describe: 'desk.input.describe' }
 ```
 
 ### Services
@@ -281,11 +283,11 @@ useWindowId(): string | null                        // inside a window's content
 useWindowRoute(): [route, setRoute]                 // where this window is inside itself; follows desk.open(id, { route }); outside a window, the component's own state
 useWindowProgress({ value, max, label } | null): boolean  // a real count in this window's title bar; false outside one
 useWindowNote(note: ReactNode): boolean             // this view's note in place of the window's; null defers, false hides
-useWindowInfo(info: ReactNode): boolean             // this view's (i) in place of the window's; null defers
+useWindowInfo(info: ReactNode): boolean             // this view's (i) in place of the window's; null defers, false hides
 useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: "‹ label" (named "Back to label") before the title, which becomes `title`
 
 <Desktop
-  renderWindow={(id) => ReactNode}                  // memoised: chrome re-renders, content does not
+  renderWindow={(id) => ReactNode}                  // memoised on it (and loading, failed): chrome re-renders, content does not; pass a stable function
   title={(id) => ReactNode}
   note?={(id) => ReactNode}                         // quiet text in the title bar: what this window is looking at
   info?={(id) => ReactNode}                         // an (i) on the bar's far edge from the controls (end on mac, start on gnome/windows): what this window IS
@@ -540,7 +542,8 @@ interface Drag<T> { type: string; payload: T; from: string | null }
 type Accepts = string | string[] | ((type: string) => boolean)
 ```
 
-Pointer Events, so touch and pen work; Escape calls a drag off; the drop brings the receiving window
+Pointer Events, so touch and pen work; Escape, or the browser taking the pointer, calls a drag off; it goes to the nearest target
+around the pointer that takes its type; the drop brings the receiving window
 forward. `dropProps` carries `data-ready` and `data-over`, which the stylesheet already draws. A
 `DeskProvider` supplies the drag state, as it does the bus.
 
@@ -687,7 +690,7 @@ sortable headings. It renders what it is given — no paging, no fetching.
 
 ```tsx
 <Popover open onOpenChange label trigger={(props) => <Button {...props} />} placement? align? />  // floats over its window, clamped to it; never resizes it
-<Sheet open onDismiss title description? actions? />        // renders inside its own window
+<Sheet open onDismiss title description? actions? />        // renders inside its own window; outside any window, the desk's sheet: centred, modal to the whole desk
 <Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />
 <ActionSheet open onDismiss actions={[{ label, onSelect, destructive?, disabled? }]} title? message? anchor?={ref} cancelLabel? />
   // beside `anchor` when it fits, else across the window's foot (always when narrow); Cancel added last; role menu
@@ -786,8 +789,9 @@ in the accessibility tree.
 
 ## Facts an agent should not guess
 
-- React 19 is a peer dependency; the core entry point imports no React and touches no DOM except through
-  the command helpers and `attentionOn`/`watchAttention`, which read the page when there is one.
+- React 19 is a peer dependency; the core entry point imports no React and touches no DOM on import: only
+  the functions that work on a page do (the command helpers, shortcuts, swipes, attention, location, the
+  theme and the text size), and the state functions (`createDesk`, `parse`, `serialize`…) need none.
 - A service runs only while held. Give it to the desk (`services`) or read it with `useService`; a
   service nobody holds never starts its `run`. `useServiceValue` does not hold.
 - Focus follows the key window when it changes, but never on first render.
@@ -797,7 +801,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 13.5 KiB, react 70.5, css 14, fx 4, host 7.5; each is the measured size plus 1 KiB, rounded up to a half.
+- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 23 KiB, react 77, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7; each is the measured size plus 1 KiB, rounded up to a half.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM, with `"sideEffects": ["**/*.css"]`. CommonJS code (an Electron main process) can `require()` every

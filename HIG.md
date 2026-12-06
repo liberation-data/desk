@@ -212,7 +212,8 @@ that was not written.
   A background window's controls colour and show their marks while the pointer is over them, so a window can
   be closed without first being made key.
 - Keyboard input, menu commands and typed input go to the key window first (see §5).
-- Pressing anywhere in a window makes it key. Pressing a control in a background window also performs that
+- Pressing anywhere in a window makes it key, and so does Tab moving the keyboard into it. Focus that code moves
+  (a dialog giving it back to its opener, a field focusing itself) never does. Pressing a control in a background window also performs that
   control's action.
 
 ### Arrangement on pointer devices
@@ -511,6 +512,7 @@ From least to most interrupting — use the least that works:
 | **Popover** | a small task tied to one control; dismissed by pressing outside |
 | **Action sheet** | one thing that can be done several ways, or a destructive choice that deserves a moment, asked beside the control |
 | **Sheet** | a task that belongs to one window and blocks only that window |
+| **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred, it blocks the whole desk until it is done |
 | **Alert** | the whole app cannot continue until the person decides; rare |
 
 - Progress: a spinner (`Spinner`, or `Loading` for a view with nothing else on it yet) for under
@@ -521,6 +523,11 @@ From least to most interrupting — use the least that works:
   taking the time (`Loading`'s `slow`). Work that genuinely has steps has them named, in order —
   that is what `Checklist` is.
 - Never interrupt with an alert for something that could be a badge.
+- **A desk sheet is for what has no window yet.** Once there is a window the task belongs to, use that
+  window's sheet, which leaves the rest of the desk free. A desk sheet holds the same parts (a title,
+  a few fields, Cancel and the default button), stays short, and gives focus back to the dock item or
+  menu command that opened it. Where the form is long or will be returned to, open the window first
+  and ask inside it.
 
 ### Sound
 

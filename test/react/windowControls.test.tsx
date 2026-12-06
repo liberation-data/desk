@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
@@ -48,5 +49,15 @@ describe('the window controls', () => {
       expect(glyphOf(name)?.getAttribute('aria-hidden')).toBe('true')
       expect(control(name).textContent).toBe('')
     }
+  })
+
+  it('mark all three while any one of them has the keyboard, as the pointer over the cluster does (HIG §3)', () => {
+    // jsdom matches neither :hover nor :focus-visible, so the rule is read: the cluster, not the one dot.
+    const css = readFileSync('src/css/windows.css', 'utf8')
+    const at = css.indexOf('.desk-controls:hover .desk-control-glyph,')
+    expect(at).toBeGreaterThanOrEqual(0)
+    const selector = css.slice(at, css.indexOf('{', at))
+    expect(selector).toContain('.desk-controls:has(:focus-visible) .desk-control-glyph')
+    expect(selector).not.toContain('.desk-control:focus-visible .desk-control-glyph')
   })
 })

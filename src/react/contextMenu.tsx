@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { perform } from '../core/commands.js'
-import { formatShortcut, isApplePlatform } from '../core/shortcuts.js'
+import { isApplePlatform } from '../core/shortcuts.js'
 import { useOptionalDesk } from './context.js'
-import { resolveMenuItems, revealMenuItem, selectable, stepMenu, typeAhead } from './MenuBar.js'
+import { useLayer } from './layers.js'
+import { menuMove, MenuRow, resolveMenuItems, revealMenuItem, runMenuItem, selectable, stepMenu } from './MenuBar.js'
 import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
 
 /*
@@ -15,6 +15,7 @@ import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
  * is enabled exactly as a menu-bar command does, and runs from the item that was right-clicked.
  */
 
+/** What `useContextMenu` is given. */
 export interface ContextMenuOptions {
   /** The items, built as the menu opens: what is possible can depend on the item right now. */
   readonly items: () => readonly MenuItem[]
@@ -23,11 +24,13 @@ export interface ContextMenuOptions {
   readonly disabled?: boolean
 }
 
+/** The handlers that open the menu: a right-click, the Menu key or Shift+F10. */
 export interface ContextMenuTargetProps {
   readonly onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void
   readonly onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void
 }
 
+/** What `useContextMenu` gives back. */
 export interface ContextMenuResult {
   /** Spread on the thing that has the menu. Chain your own `onKeyDown` through `target.onKeyDown`. */
   readonly target: ContextMenuTargetProps
@@ -44,6 +47,7 @@ interface OpenState {
   readonly opener: HTMLElement
 }
 
+/** A right-click menu for one thing, opened by pointer or keyboard, giving focus back to it when it closes. */
 export function useContextMenu({ items, label, disabled }: ContextMenuOptions): ContextMenuResult {
   const desk = useOptionalDesk()
   const [state, setState] = useState<OpenState | null>(null)
@@ -51,11 +55,13 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
   const menuId = useId()
   const apple = isApplePlatform()
 
+  // Whether it opened: with nothing to offer it does not, and the browser keeps its own menu.
   const show = useCallback(
-    (x: number, y: number, opener: HTMLElement, activeFirst: boolean) => {
+    (x: number, y: number, opener: HTMLElement, activeFirst: boolean): boolean => {
       const resolved = resolveMenuItems(desk, items())
-      if (!resolved.length) return
+      if (!resolved.length) return false
       setState({ x, y, items: resolved, active: activeFirst ? stepMenu(resolved, -1, 1) : -1, opener })
+      return true
     },
     [desk, items],
   )
@@ -67,31 +73,31 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
     })
   }, [])
 
+  // A layer, as the overlays are: opened inside a popover or sheet, Escape closes the menu and leaves the overlay.
+  useLayer(menuId, state !== null, () => close(true))
+
   const choose = (resolved: ResolvedMenuItem | undefined) => {
     if (!state || !resolved || !selectable(resolved)) return
     const { opener } = state
     setState(null)
     // Back to the item first, so a command starts its search for a responder from there.
     if (opener.isConnected) opener.focus({ preventScroll: true })
-    const { item } = resolved
-    if (item.type === 'command') perform(desk, item.command, item.args)
-    else if (item.type === 'action') item.onSelect()
+    runMenuItem(desk, resolved.item)
   }
 
   const target: ContextMenuTargetProps = {
     onContextMenu: event => {
       if (disabled) return
-      event.preventDefault()
       const opener = event.currentTarget
+      if (!show(event.clientX, event.clientY, opener, false)) return
+      event.preventDefault()
       opener.focus({ preventScroll: true })
-      show(event.clientX, event.clientY, opener, false)
     },
     onKeyDown: event => {
       if (disabled) return
       if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
-        event.preventDefault()
         const box = event.currentTarget.getBoundingClientRect()
-        show(box.left + 8, box.bottom - 4, event.currentTarget, true)
+        if (show(box.left + 8, box.bottom - 4, event.currentTarget, true)) event.preventDefault()
       }
     },
   }
@@ -137,18 +143,12 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
       revealMenuItem(`${menuId}-${active}`)
     }
     switch (event.key) {
-      case 'ArrowDown': move(stepMenu(state.items, state.active, 1)); break
-      case 'ArrowUp': move(stepMenu(state.items, state.active < 0 ? state.items.length : state.active, -1)); break
-      case 'Home': move(stepMenu(state.items, -1, 1)); break
-      case 'End': move(stepMenu(state.items, state.items.length, -1)); break
       case 'Enter':
       case ' ': choose(state.items[state.active]); break
-      case 'Escape': close(true); break
       case 'Tab': close(true); break
       default: {
-        if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return
-        const index = typeAhead(state.items, state.active, event.key)
-        if (index < 0) return
+        const index = menuMove(state.items, state.active, event)
+        if (index === undefined) return
         move(index)
       }
     }
@@ -170,32 +170,19 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
             onKeyDown={onMenuKeyDown}
             onContextMenu={event => event.preventDefault()}
           >
-            {state.items.map((resolved, i) => {
-              const { item } = resolved
-              if (item.type === 'separator') return <div key={i} role="separator" className="desk-menu-separator" />
-              if (item.type === 'header') return <div key={i} role="presentation" className="desk-menu-header">{item.label}</div>
-              const checkable = resolved.checked !== undefined
-              return (
-                <div
-                  key={i}
-                  id={`${menuId}-${i}`}
-                  role={checkable ? 'menuitemcheckbox' : 'menuitem'}
-                  aria-checked={checkable ? resolved.checked : undefined}
-                  aria-disabled={!resolved.enabled || undefined}
-                  className="desk-menu-item"
-                  data-active={i === state.active || undefined}
-                  onPointerMove={() => {
-                    if (state.active !== i && selectable(resolved)) setState({ ...state, active: i })
-                  }}
-                  onClick={() => choose(resolved)}
-                >
-                  <span className="desk-menu-check" aria-hidden="true">{resolved.checked ? '✓' : ''}</span>
-                  <span className="desk-menu-label">{item.label}</span>
-                  {item.detail && <span className="desk-menu-detail" title={item.detail}>{item.detail}</span>}
-                  {item.shortcut && <kbd className="desk-menu-shortcut">{formatShortcut(item.shortcut, apple)}</kbd>}
-                </div>
-              )
-            })}
+            {state.items.map((resolved, i) => (
+              <MenuRow
+                key={i}
+                resolved={resolved}
+                id={`${menuId}-${i}`}
+                active={i === state.active}
+                apple={apple}
+                onPointerMove={() => {
+                  if (state.active !== i && selectable(resolved)) setState({ ...state, active: i })
+                }}
+                onClick={() => choose(resolved)}
+              />
+            ))}
           </div>,
           document.body,
         )

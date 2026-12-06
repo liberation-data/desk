@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   addCommandHandler,
+  applyTheme,
   applyThemeBasics,
   bindShortcuts,
   createDesk,
@@ -112,6 +113,13 @@ describe('a host’s text size', () => {
     expect(shown()).toBe('1.25')
   })
 
+  it('is held to the same limits when the whole theme is worn', () => {
+    applyTheme({ mode: 'dark', look: 'mac', tokens: { '--desk-text-scale': '1.25' } })
+    expect(shown()).toBe('1.25')
+    applyTheme({ mode: 'dark', look: 'mac', tokens: { '--desk-text-scale': '40' } })
+    expect(shown()).toBe('1.25')
+  })
+
   it('is a number from 0.75 to 2', () => {
     expect(textScaleOf('1.1')).toBe(1.1)
     expect(textScaleOf(' 2 ')).toBe(2)
@@ -130,6 +138,11 @@ describe('the keys', () => {
     expect(key('', { code: 'NumpadAdd' })).toBe(1)
     expect(key('', { code: 'NumpadSubtract' })).toBe(-1)
     expect(key('', { code: 'Numpad0' })).toBe(0)
+  })
+
+  it('resets on the 0 key where it types something else unshifted: à on AZERTY', () => {
+    expect(key('à', { code: 'Digit0' })).toBe(0)
+    expect(key('0', { code: 'Digit0', shiftKey: true })).toBeNull()
   })
 
   it('leaves other keys, and Alt or Shift with - and 0, alone', () => {
@@ -159,6 +172,25 @@ describe('the keys before a desk', () => {
     stop()
     expect(press('=').defaultPrevented).toBe(false)
     expect(textScale()).toBe(1)
+  })
+
+  it('take ⌘ alone on a Mac and Ctrl alone elsewhere: the other modifier, or both, leave the browser its own', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get')
+    const stop = watchTextSizeKeys()
+    const press = (modifiers: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { key: '=', cancelable: true, ...modifiers })
+      dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    platform.mockReturnValue('MacIntel')
+    expect([press({ ctrlKey: true }), press({ metaKey: true, ctrlKey: true })]).toEqual([false, false])
+    expect(press({ metaKey: true })).toBe(true)
+    setTextScale(1)
+    platform.mockReturnValue('Linux x86_64')
+    expect([press({ metaKey: true }), press({ metaKey: true, ctrlKey: true })]).toEqual([false, false])
+    expect(textScale()).toBe(1)
+    stop()
+    platform.mockRestore()
   })
 
   it('step once with two watching: one of its own before the desk, and the desk’s', () => {

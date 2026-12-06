@@ -23,7 +23,7 @@ export interface HostDockModel {
   readonly run: ReadonlyMap<string, DockItem>
 }
 
-/** A badge as text: numbers and strings as they are, anything else drawn as a dot. */
+/** A badge as text: none for null, undefined or a boolean; numbers and strings as they are; anything else drawn as a dot. */
 export const badgeText = (badge: ReactNode): string | undefined =>
   badge == null || typeof badge === 'boolean' ? undefined : typeof badge === 'string' || typeof badge === 'number' ? String(badge) : ''
 
@@ -72,7 +72,17 @@ export function hostDockModel(entries: readonly DockEntry[], state: DeskState): 
       }
     }
   })
-  return { model, run }
+  // What was taken out can leave a rule with nothing on one side (a system group of only Settings and About).
+  return { model: tidyRules(model), run }
+}
+
+/**
+ * The entries without a rule at either end or doubled: one with nothing on one side, as a group with nothing
+ * in it yet leaves (no pins kept) or one whose items were taken out. The drawn dock and a host's draw the same.
+ */
+export function tidyRules<T extends { readonly type: string }>(entries: readonly T[]): T[] {
+  const kept = entries.filter((e, i) => e.type !== 'separator' || (i > 0 && entries[i - 1]?.type !== 'separator'))
+  return kept.at(-1)?.type === 'separator' ? kept.slice(0, -1) : kept
 }
 
 /** Opens a dock item's window, or runs its own `onSelect`, as clicking it on a drawn dock does. */

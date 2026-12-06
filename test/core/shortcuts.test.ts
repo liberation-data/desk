@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addCommandHandler, bindShortcuts, createDesk, formatShortcut, isApplePlatform, isWindowsPlatform, matchesShortcut, parseShortcut } from '../../src/core/index.js'
+import { addCommandHandler, bindShortcuts, createDesk, formatShortcut, isApplePlatform, isInstalledApp, isWindowsPlatform, matchesShortcut, parseShortcut } from '../../src/core/index.js'
 
 const key = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey', boolean>> = {}) => ({
   key,
@@ -16,6 +16,9 @@ describe('parseShortcut', () => {
     expect(parseShortcut('mod+shift+Z')).toEqual({ key: 'z', mod: true, shift: true, alt: false, ctrl: false })
     expect(parseShortcut('mod+comma').key).toBe(',')
     expect(parseShortcut('esc').key).toBe('escape')
+    // `option` is `alt` by its Mac name; `ctrl` is Control everywhere, not `mod`.
+    expect(parseShortcut('ctrl+option+return')).toEqual({ key: 'enter', mod: false, shift: false, alt: true, ctrl: true })
+    expect([parseShortcut('mod+space').key, parseShortcut('mod+backquote').key]).toEqual([' ', '`'])
   })
 })
 
@@ -35,6 +38,20 @@ describe('matchesShortcut', () => {
   it('falls back to the physical key when a modifier changes the character', () => {
     // ⌥] on a Mac reports key '‘' but code 'BracketRight'.
     expect(matchesShortcut({ ...key('‘', { altKey: true }), code: 'BracketRight' }, parseShortcut('alt+]'), true)).toBe(true)
+    // ⌥A types å; a Cyrillic layout types с on the C key.
+    expect(matchesShortcut({ ...key('å', { altKey: true }), code: 'KeyA' }, parseShortcut('alt+a'), true)).toBe(true)
+    expect(matchesShortcut({ ...key('с', { metaKey: true }), code: 'KeyC' }, parseShortcut('mod+c'), true)).toBe(true)
+  })
+
+  it('takes the character typed over the physical key on a layout that moves letters', () => {
+    // AZERTY: the key in Q's place types a, the one in W's types z, the one in M's types a comma, and m is where ; is.
+    expect(matchesShortcut({ ...key('a', { metaKey: true }), code: 'KeyQ' }, parseShortcut('mod+q'), true)).toBe(false)
+    expect(matchesShortcut({ ...key('z', { metaKey: true }), code: 'KeyW' }, parseShortcut('mod+w'), true)).toBe(false)
+    expect(matchesShortcut({ ...key('z', { metaKey: true }), code: 'KeyW' }, parseShortcut('mod+z'), true)).toBe(true)
+    expect(matchesShortcut({ ...key(',', { metaKey: true }), code: 'KeyM' }, parseShortcut('mod+m'), true)).toBe(false)
+    expect(matchesShortcut({ ...key('m', { metaKey: true }), code: 'Semicolon' }, parseShortcut('mod+;'), true)).toBe(false)
+    // Its digits need shift, so the digit key still stands for its digit.
+    expect(matchesShortcut({ ...key('&', { metaKey: true }), code: 'Digit1' }, parseShortcut('mod+1'), true)).toBe(true)
   })
 
   it('requires the exact modifiers, so redo is not undo', () => {
@@ -93,6 +110,57 @@ describe('bindShortcuts', () => {
     press(document.body, { key: 'j' })
     expect(next).toHaveBeenCalledOnce()
   })
+
+  it('still performs a modified shortcut from a text field', () => {
+    const search = vi.fn()
+    removers.push(addCommandHandler(document, 'search', search))
+    removers.push(bindShortcuts(createDesk(), { 'mod+k': 'search' }, { target: document, apple: true }))
+    document.body.innerHTML = '<input id="field">'
+    press(document.getElementById('field') as HTMLElement, { key: 'k', metaKey: true })
+    expect(search).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a key alone while text is being composed, or once something else has taken it', () => {
+    const next = vi.fn()
+    removers.push(addCommandHandler(document, 'next', next))
+    removers.push(bindShortcuts(createDesk(), { 'mod+j': 'next' }, { target: document, apple: true }))
+    press(document.body, { key: 'j', metaKey: true, isComposing: true })
+    document.body.addEventListener('keydown', event => event.preventDefault(), { once: true })
+    press(document.body, { key: 'j', metaKey: true })
+    expect(next).not.toHaveBeenCalled()
+  })
+
+  it('reads a keymap given as a function at each press, for menus whose items change', () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    removers.push(addCommandHandler(document, 'first', first))
+    removers.push(addCommandHandler(document, 'second', second))
+    let keymap: Record<string, string> = { 'mod+j': 'first' }
+    removers.push(bindShortcuts(createDesk(), () => keymap, { target: document, apple: true }))
+    press(document.body, { key: 'j', metaKey: true })
+    keymap = { 'mod+j': 'second' }
+    press(document.body, { key: 'j', metaKey: true })
+    expect([first.mock.calls.length, second.mock.calls.length]).toEqual([1, 1])
+  })
+
+  it('does not steal a bare key from any editable text, plain-text-only or written in capitals', () => {
+    const next = vi.fn()
+    removers.push(addCommandHandler(document, 'next', next))
+    removers.push(bindShortcuts(createDesk(), { j: 'next' }, { target: document, apple: true }))
+    document.body.innerHTML = '<div contenteditable="plaintext-only"><b id="plain">x</b></div><div contenteditable="TRUE" id="caps"></div><div contenteditable="false" id="off"></div>'
+    press(document.getElementById('plain') as HTMLElement, { key: 'j' })
+    press(document.getElementById('caps') as HTMLElement, { key: 'j' })
+    expect(next).not.toHaveBeenCalled()
+    press(document.getElementById('off') as HTMLElement, { key: 'j' })
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('passes over a keydown with no key, as a browser sends choosing an autofill entry', () => {
+    let heard: ((event: Event) => void) | undefined
+    const target = { addEventListener: (_: string, listener: (event: Event) => void) => (heard = listener), removeEventListener: () => {} }
+    removers.push(bindShortcuts(createDesk(), { j: 'next' }, { target: target as unknown as EventTarget, apple: true }))
+    expect(() => heard?.(new Event('keydown'))).not.toThrow()
+  })
 })
 
 describe('the platform', () => {
@@ -108,5 +176,20 @@ describe('the platform', () => {
     expect(seen('')).toEqual([false, false])
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
     expect(seen('')).toEqual([false, true])
+  })
+
+  it('is installed in a standalone window or one with its controls overlaid, and never where nothing can say', () => {
+    const installed = (mode: string | null) => {
+      vi.stubGlobal('matchMedia', mode === null ? undefined : (query: string) => ({ matches: query === `(display-mode: ${mode})` }))
+      return isInstalledApp()
+    }
+    try {
+      expect(installed('standalone')).toBe(true)
+      expect(installed('window-controls-overlay')).toBe(true)
+      expect(installed('browser')).toBe(false)
+      expect(installed(null)).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

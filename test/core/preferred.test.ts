@@ -615,14 +615,23 @@ describe('windows named by a URL', () => {
     expect(overlap(frameOf(desk, 'form')!, MIDDLE)).toBe(false)
   })
 
-  it('steps the cascade on the way back for an open one that says nothing, as ever', () => {
+  it('leaves an open one that says nothing where it is on the way back, and steps the cascade past it for one that returns', () => {
     const { env, back } = fakeEnv('')
     const desk = make()
     syncWithLocation(desk, () => STAGE, options, env)
-    desk.open('rides', { frame: { x: 900, y: 300, width: 400, height: 300 } })
+    const rides = { x: 900, y: 300, width: 400, height: 300 }
+    desk.open('rides', { frame: rides })
     desk.open('map')
     back()
-    expect(desk.getState()).toEqual(parse(new URLSearchParams('w=rides~'), STAGE, options))
+    expect(desk.getState().windows).toEqual([{ id: 'rides', mode: 'floating', frame: rides }])
+    const first = parse(new URLSearchParams('w=rides~'), STAGE, options).windows[0]
+    const step = first?.mode === 'floating' ? first.frame : null
+    desk.open('map', { mode: 'floating' })
+    desk.close('rides')
+    desk.float('map', step!)
+    back()
+    expect(frameOf(desk, 'map')).toEqual(step)
+    expect(frameOf(desk, 'rides')).toEqual({ ...step!, x: step!.x + 32, y: step!.y + 28 })
   })
 
   it('goes back to where it was free before it filled the desk', () => {
