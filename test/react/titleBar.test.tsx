@@ -20,6 +20,8 @@ let titleCut = 0
 // What a longer note asks of the bar beyond NEED.
 let extra = 0
 const observers = new Set<() => void>()
+// What each observer watches, so a test can say one element changed size and not the bar.
+const watching = new Map<Element, () => void>()
 
 function needed(bar: Element) {
   return (
@@ -61,8 +63,9 @@ beforeEach(() => {
     constructor(callback: () => void) {
       this.callback = callback
     }
-    observe() {
+    observe(target: Element) {
       observers.add(this.callback)
+      watching.set(target, this.callback)
     }
     disconnect() {
       observers.delete(this.callback)
@@ -74,6 +77,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   observers.clear()
+  watching.clear()
   for (const [key, descriptor] of saved) {
     if (descriptor) Object.defineProperty(HTMLElement.prototype, key, descriptor)
     else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
@@ -194,6 +198,29 @@ describe('a narrow title bar', () => {
     resize(1000)
     resize(250)
     expect(screen.queryByRole('dialog', { name: 'More actions' })).toBeNull()
+  })
+
+  it('folds when an action grows on its own, though the bar stays the same width', () => {
+    let setBusy: (busy: boolean) => void = () => {}
+    function Refresh() {
+      const [busy, set] = useState(false)
+      setBusy = set
+      return <Button>{busy ? 'Refreshing…' : 'Refresh'}</Button>
+    }
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk} look="windows">
+        <Desktop layout="desktop" title={() => 'Rides'} actions={() => <Refresh />} renderWindow={() => <p>body</p>} />
+      </DeskProvider>,
+    )
+    resize(NEED + ACTIONS)
+    const actions = document.querySelector('.desk-window-actions')!
+    // Its longer label needs more than the bar has: only the actions say they changed size.
+    extra = 40
+    act(() => setBusy(true))
+    act(() => watching.get(actions)?.())
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
   })
 
   it('puts a GNOME bar in three parts: the (i) and the way back, the heading, then the count, actions and controls', () => {

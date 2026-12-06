@@ -60,10 +60,9 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
     }
   }, [bar, folded, shown, steps, content])
 
-  // After every render: a longer title, a count that appears or new actions can each take the room.
-  useLayoutEffect(check)
   const latest = useRef(check)
   latest.current = check
+  const observer = useRef<ResizeObserver | null>(null)
 
   /*
    * A resize is checked at the next frame, not in the observer's report: folding changes the bar, and a
@@ -74,20 +73,33 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
     const element = bar.current
     if (!element || typeof ResizeObserver === 'undefined') return
     let frame = 0
-    const observer = new ResizeObserver(() => {
+    const watcher = (observer.current = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => latest.current())
-    })
-    observer.observe(element)
+    }))
+    watcher.observe(element)
     return () => {
-      observer.disconnect()
+      watcher.disconnect()
+      observer.current = null
       cancelAnimationFrame(frame)
     }
   }, [bar])
 
+  // After every render: a longer title, a count that appears or new actions can each take the room. An
+  // action can also grow by itself ("Refresh" becoming "Refreshing…") with no render here and the bar no
+  // wider, so the actions standing in the bar are watched too.
+  const watched = useRef<Element | null>(null)
+  useLayoutEffect(() => {
+    check()
+    const actions = bar.current?.querySelector('.desk-window-actions') ?? null
+    if (actions === watched.current) return
+    if (watched.current) observer.current?.unobserve(watched.current)
+    if (actions) observer.current?.observe(actions)
+    watched.current = actions
+  })
+
   return shown
 }
-
 
 /** A window's title-bar actions, or, folded, a More button holding them in a popover. */
 export function TitleActions({ actions, folded }: { readonly actions: ReactNode; readonly folded: boolean }) {
