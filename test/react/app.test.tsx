@@ -242,6 +242,14 @@ describe('About', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer')
   })
 
+  it('shows the description under the name and the small print at its foot', () => {
+    const { desk } = mount({ app: { ...GARAGE, legal: '© 2026 Garage. MIT licence.' } })
+    act(() => desk.open('about'))
+    const about = within(windowOf('about')!)
+    expect(about.getByText('Rides, bikes and what they need next.')).toBeTruthy()
+    expect(about.getByText('© 2026 Garage. MIT licence.')).toBeTruthy()
+  })
+
   it('without facts, has no Copy', () => {
     const { desk } = mount({ app: GARAGE })
     act(() => desk.open('about'))
@@ -498,6 +506,16 @@ describe('Settings', () => {
     fireEvent.click(within(list).getByRole('button', { name: 'Reminders' }))
     expect(within(settings).getByText('Warn me')).toBeTruthy()
     expect(desk.getState().routes?.settings).toBe('reminders')
+  })
+
+  it('in the sidebar layout, lists a section with its icon and its badge', () => {
+    const plugin: SettingsSection = { id: 'maps', title: 'Maps', group: 'Plugins', icon: <svg data-testid="maps-icon" />, badge: 2, content: <p>Map tiles</p> }
+    const { desk } = mount({ app: { ...GARAGE, settings: { layout: 'sidebar', sections: [UNITS, plugin] } } })
+    act(() => desk.open('settings'))
+    const list = within(within(windowOf('settings')!).getByRole('navigation', { name: 'Settings' }))
+    const row = list.getByRole('button', { name: /Maps/ })
+    expect(within(row).getByTestId('maps-icon')).toBeTruthy()
+    expect(row.textContent).toContain('2')
   })
 
   it('in the sidebar layout, opens on the first section as listed, also for a link to one that has gone', () => {

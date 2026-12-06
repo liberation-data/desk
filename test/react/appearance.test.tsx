@@ -124,12 +124,13 @@ describe('Appearance', () => {
 
   it('offers only the rows the app chose: the look, sounds, and a theme picker of its own, without light and dark', () => {
     const fx = createFx({ storageKey: 'test.sounds' })
-    const { desk } = mount({ ...BASE, settings: { appearance: { look: true, sounds: fx, theme: <p>Ember theme</p> } } }, 'mac')
+    const { desk } = mount({ ...BASE, settings: { appearance: { look: true, sounds: fx, soundsDescription: 'When a ride needs you', theme: <p>Ember theme</p> } } }, 'mac')
     act(() => desk.open('settings'))
     const settings = within(settingsWindow())
     expect(settings.queryByRole('radio', { name: 'Dark' })).toBeNull()
     expect(settings.getByText('Ember theme')).toBeTruthy()
     expect(settings.getByRole('switch', { name: /Sounds/ })).toBeTruthy()
+    expect(settings.getByText('When a ride needs you')).toBeTruthy()
     expect(document.documentElement.dataset.look).toBe('mac')
     fireEvent.click(settings.getByRole('radio', { name: 'GNOME' }))
     expect(document.documentElement.dataset.look).toBe('gnome')

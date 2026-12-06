@@ -1397,7 +1397,7 @@ target would take stays where it is.
 const GARAGE: DeskApp = {
   name: 'Garage',
   icon: <GarageMark />,
-  wordmark: <GarageWordmark />,               // optional: the name as a wide mark, beside the icon
+  wordmark: <GarageWordmark />,               // optional: the name as a wide mark, under the icon
   version: '2.1.0',
   description: 'Rides, bikes and what they need next.',
   links: [{ label: 'Website', url: 'https://example.com' }, { label: 'Mastodon', url: 'https://example.social/@garage', group: 'Social' }],
@@ -1466,7 +1466,8 @@ dockStack({ id: 'system', label: 'System', items: [shortcuts, dockSettings(), do
 
 An app whose Settings window is its own code keeps it: `settings: { open: route => … }` and the gear, the
 menu item and ⌘, call that instead, and Desk draws no window. `<SettingsContent />` draws the declared
-sections inside a window of the app's, if it wants them.
+sections inside a window of the app's, if it wants them, and `<AppearanceSettings rows={…} look={…} />` the
+Appearance rows alone, `look` being the app's own, shown as chosen until the person chooses one.
 
 ### Appearance
 
