@@ -85,6 +85,16 @@ describe('a window’s progress', () => {
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('8')
   })
 
+  it('draws a count with nothing in it as empty, and one below nothing as nothing', () => {
+    mount({ value: 0, max: 0, label: 'Files imported' })
+    const bar = screen.getByRole('progressbar', { name: 'Files imported' })
+    expect(bar.getAttribute('aria-valuetext')).toBe('0 of 0')
+    expect(bar.querySelector<HTMLElement>('.desk-window-progress-fill')?.style.width).toBe('0%')
+    act(() => report({ value: -2, max: 4, label: 'Files imported' }))
+    expect(bar.getAttribute('aria-valuenow')).toBe('0')
+    expect(bar.querySelector<HTMLElement>('.desk-window-progress-fill')?.style.width).toBe('0%')
+  })
+
   it('tells content outside any window that nothing took it, so it can draw the count itself', () => {
     render(<Steps initial={{ value: 1, max: 2, label: 'Steps done' }} />)
     expect(took).toBe(false)
