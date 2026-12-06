@@ -89,6 +89,28 @@ describe('useCommand', () => {
     fireEvent.keyDown(document.body, { key: 'i', metaKey: true })
     expect(screen.getByText('solo: 1')).toBeTruthy()
   })
+
+  it('answers shortcuts only where it was told to listen', () => {
+    const desk = createDesk()
+    const panel = document.createElement('div')
+    document.body.append(panel)
+    function Scoped() {
+      useShortcuts(KEYMAP, { target: panel, apple: true })
+      return null
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Scoped />
+        <Desktop title={id => id} renderWindow={() => <Counter />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('solo'))
+    fireEvent.keyDown(document.body, { key: 'i', metaKey: true })
+    expect(screen.getByText('solo: 0')).toBeTruthy()
+    fireEvent.keyDown(panel, { key: 'i', metaKey: true })
+    expect(screen.getByText('solo: 1')).toBeTruthy()
+    panel.remove()
+  })
 })
 
 describe('Desktop', () => {

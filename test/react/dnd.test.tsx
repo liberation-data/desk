@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
-import { Desktop, DeskProvider, DeskShell, useDraggable, useDragging, useDragSource, useDropTarget } from '../../src/react/index.js'
+import { Desktop, DeskProvider, DeskShell, DragProvider, useDraggable, useDragging, useDragSource, useDropTarget } from '../../src/react/index.js'
 import type { Accepts } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -345,6 +345,17 @@ describe('what a target takes, and turning either end off', () => {
     mountWith('ride', { target: true })
     expect(screen.getByTestId('target').hasAttribute('data-desk-drop')).toBe(false)
     expect(carry('ride')).toEqual({ shown: 'took nothing', took: 'took nothing' })
+  })
+
+  // Its own error, and its doc, say a DragProvider is enough: a page with no desk can still drag.
+  it('carries between a source and a target under a DragProvider alone, with no desk', () => {
+    render(
+      <DragProvider>
+        <Source type="ride" />
+        <Target accepts="ride" />
+      </DragProvider>,
+    )
+    expect(carry('ride')).toEqual({ shown: 'took nothing, ready', took: 'took ride from null' })
   })
 
   it('picks nothing up from a source that is turned off', () => {

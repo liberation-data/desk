@@ -1,8 +1,9 @@
 import { Component, createContext, lazy, Suspense, useContext } from 'react'
-import type { ComponentType, ErrorInfo, LazyExoticComponent, ReactNode } from 'react'
+import type { ComponentType, ContextType, ErrorInfo, LazyExoticComponent, ReactNode } from 'react'
 import type { WindowId } from '../core/types.js'
 import { Button } from './controls.js'
 import { Loading } from './progress.js'
+import { WindowContext } from './context.js'
 
 /*
  * Each window loads, and fails, on its own. One window fetching its code shows a
@@ -50,6 +51,8 @@ interface BoundaryState {
 }
 
 class WindowErrorBoundary extends Component<BoundaryProps, BoundaryState> {
+  static override contextType = WindowContext
+  declare context: ContextType<typeof WindowContext>
   // The latest try: a window opened after one failed loads afresh, rather than showing that failure.
   override state: BoundaryState = { error: null, attempt: tries }
 
@@ -63,7 +66,11 @@ class WindowErrorBoundary extends Component<BoundaryProps, BoundaryState> {
     console.error(`desk: window "${this.props.id}" could not open`, error, info.componentStack)
   }
 
-  private readonly reload = () => this.setState({ error: null, attempt: ++tries })
+  private readonly reload = () => {
+    // Reload goes with the failure: the keyboard is left on the window, not dropped on the page.
+    if (this.context?.element.current?.contains(document.activeElement)) this.context.element.current.focus()
+    this.setState({ error: null, attempt: ++tries })
+  }
 
   override render() {
     const { error, attempt } = this.state

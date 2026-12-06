@@ -126,6 +126,23 @@ describe('a window that cannot open', () => {
     expect(within(windowBody('two')).getByText('Route planner')).toBeTruthy()
   })
 
+  // Reload goes with the failure it was part of: the keyboard is left on the window, not dropped on the page.
+  it('keeps keyboard focus in the window as Reload takes itself away', async () => {
+    let online = false
+    const Query = lazyWindow(async () => {
+      if (!online) throw new Error('the network dropped')
+      return { default: Studio }
+    })
+    const desk = mount(id => (id === 'query' ? <Query /> : null))
+    await act(async () => desk.open('query'))
+    const button = within(windowBody('query')).getByRole('button', { name: 'Reload' })
+    button.focus()
+    online = true
+    await act(async () => fireEvent.click(button))
+    expect(within(windowBody('query')).getByText('Route planner')).toBeTruthy()
+    expect(document.activeElement).toBe(document.querySelector('[data-desk-window="query"]'))
+  })
+
   it('tries the load again when the window is opened afresh, rather than showing the failure it closed on', async () => {
     let online = false
     const Query = lazyWindow(async () => {

@@ -59,7 +59,7 @@ export interface DesktopProps {
   readonly actions?: (id: WindowId) => ReactNode
   /** Shown when no window is on the desk — none open, or every one of them minimized. */
   readonly empty?: ReactNode
-  /** Shown inside a window while its code loads. Default: a quiet "Loading…". */
+  /** Shown inside a window while its code loads. Default: `Loading`, its ring and the word "Loading", as any wait shows. */
   readonly loading?: WindowLoading
   /** Shown inside a window that could not open, with a way to try again. */
   readonly failed?: WindowFailed

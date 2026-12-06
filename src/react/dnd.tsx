@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { WINDOW_ATTRIBUTE } from '../core/commands.js'
-import { useDesk, useWindowId } from './context.js'
+import { useOptionalDesk, useWindowId } from './context.js'
 import { accepted, DragContext, dragged, TARGET_ATTRIBUTE } from './dragContext.js'
 import type { Accepts, Drag } from './dragContext.js'
 
@@ -62,7 +62,8 @@ export interface DragSource<T> {
 export function useDragSource<T>({ type, disabled }: DragSourceOptions): DragSource<T> {
   const { targets, setState } = useDrag()
   const from = useWindowId()
-  const desk = useDesk()
+  // None under a DragProvider alone, which still drags; only bringing the window forward needs a desk.
+  const desk = useOptionalDesk()
   const [dragging, setDragging] = useState(false)
 
   const start = useCallback(
@@ -123,7 +124,7 @@ export function useDragSource<T>({ type, disabled }: DragSourceOptions): DragSou
         // The window that took it comes forward: that is where the work moved to.
         const receiving = document.querySelector(`[${TARGET_ATTRIBUTE}="${key}"]`)?.closest(`[${WINDOW_ATTRIBUTE}]`)
         const windowId = receiving?.getAttribute(WINDOW_ATTRIBUTE)
-        if (windowId) desk.focus(windowId)
+        if (windowId) desk?.focus(windowId)
       }
 
       const onUp = (up: PointerEvent) => finish(true, up)
