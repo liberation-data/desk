@@ -311,10 +311,17 @@ describe('subscribe grants', () => {
     expect(listen('note.*')).toBeNull()
     expect(heard.map(h => h.payload)).toEqual(['before'])
     say('note.added', 'granted')
+    // Narrowed: a subscription still covered keeps hearing, one no longer covered stops.
+    ear([{ from: 'pub', topic: 'note.*' }, { from: 'pub', topic: 'ride.*' }])
+    expect(listen('ride.*')).toBeNull()
+    ear([{ from: 'pub', topic: 'ride.*' }])
+    say('ride.started', 'kept')
+    say('note.added', 'narrowed')
     // Registered again without it: the subscription it covered is dropped, so nothing more arrives.
     ear([])
     say('note.added', 'revoked')
-    expect(heard.map(h => h.payload)).toEqual(['before', 'granted'])
+    say('ride.started', 'revoked')
+    expect(heard.map(h => h.payload)).toEqual(['before', 'granted', 'kept'])
   })
 
   it('drops an app’s subscriptions when it is unregistered', () => {

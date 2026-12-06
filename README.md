@@ -939,7 +939,9 @@ rules above, so every transport keeps them alike:
   `{ from, topic }` (`from` an app's id or `'primary'`; `ride.*` a branch, `*` all). A subscription they
   don't cover is refused (`'not granted'`) and nothing kept is replayed to it. Registering an app again
   with fewer grants drops the subscriptions they no longer cover. The theme, and an app's own
-  broadcasts, need no grant; anything else no app hears unless granted. The router answers an app's `hello` with its `role`, and tells it again when the host
+  broadcasts, need no grant; anything else no app hears unless granted. **Upgrading:** before
+  `subscribes`, any app could hear any other's broadcasts. Now an app registered without them hears only
+  the theme and its own, so grant each app what it listens to. The router answers an app's `hello` with its `role`, and tells it again when the host
   registers it with a different `primary`; register an app before it connects, since a `hello` from an app
   the router doesn't know is refused, unanswered. A host built without the router does the same: it sends
   `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. When the host unregisters an app, `chrome` is called with null for it, and the host
