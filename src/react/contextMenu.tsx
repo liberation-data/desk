@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { perform } from '../core/commands.js'
-import { formatShortcut, isApplePlatform } from '../core/shortcuts.js'
+import { isApplePlatform } from '../core/shortcuts.js'
 import { useOptionalDesk } from './context.js'
-import { resolveMenuItems, revealMenuItem, selectable, stepMenu, typeAhead } from './MenuBar.js'
+import { MenuRow, resolveMenuItems, revealMenuItem, runMenuItem, selectable, stepMenu, typeAhead } from './MenuBar.js'
 import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
 
 /*
@@ -15,6 +14,7 @@ import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
  * is enabled exactly as a menu-bar command does, and runs from the item that was right-clicked.
  */
 
+/** What `useContextMenu` is given. */
 export interface ContextMenuOptions {
   /** The items, built as the menu opens: what is possible can depend on the item right now. */
   readonly items: () => readonly MenuItem[]
@@ -23,11 +23,13 @@ export interface ContextMenuOptions {
   readonly disabled?: boolean
 }
 
+/** The handlers that open the menu: a right-click, the Menu key or Shift+F10. */
 export interface ContextMenuTargetProps {
   readonly onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void
   readonly onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void
 }
 
+/** What `useContextMenu` gives back. */
 export interface ContextMenuResult {
   /** Spread on the thing that has the menu. Chain your own `onKeyDown` through `target.onKeyDown`. */
   readonly target: ContextMenuTargetProps
@@ -44,6 +46,7 @@ interface OpenState {
   readonly opener: HTMLElement
 }
 
+/** A right-click menu for one thing, opened by pointer or keyboard, giving focus back to it when it closes. */
 export function useContextMenu({ items, label, disabled }: ContextMenuOptions): ContextMenuResult {
   const desk = useOptionalDesk()
   const [state, setState] = useState<OpenState | null>(null)
@@ -73,9 +76,7 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
     setState(null)
     // Back to the item first, so a command starts its search for a responder from there.
     if (opener.isConnected) opener.focus({ preventScroll: true })
-    const { item } = resolved
-    if (item.type === 'command') perform(desk, item.command, item.args)
-    else if (item.type === 'action') item.onSelect()
+    runMenuItem(desk, resolved.item)
   }
 
   const target: ContextMenuTargetProps = {
@@ -170,32 +171,19 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
             onKeyDown={onMenuKeyDown}
             onContextMenu={event => event.preventDefault()}
           >
-            {state.items.map((resolved, i) => {
-              const { item } = resolved
-              if (item.type === 'separator') return <div key={i} role="separator" className="desk-menu-separator" />
-              if (item.type === 'header') return <div key={i} role="presentation" className="desk-menu-header">{item.label}</div>
-              const checkable = resolved.checked !== undefined
-              return (
-                <div
-                  key={i}
-                  id={`${menuId}-${i}`}
-                  role={checkable ? 'menuitemcheckbox' : 'menuitem'}
-                  aria-checked={checkable ? resolved.checked : undefined}
-                  aria-disabled={!resolved.enabled || undefined}
-                  className="desk-menu-item"
-                  data-active={i === state.active || undefined}
-                  onPointerMove={() => {
-                    if (state.active !== i && selectable(resolved)) setState({ ...state, active: i })
-                  }}
-                  onClick={() => choose(resolved)}
-                >
-                  <span className="desk-menu-check" aria-hidden="true">{resolved.checked ? '✓' : ''}</span>
-                  <span className="desk-menu-label">{item.label}</span>
-                  {item.detail && <span className="desk-menu-detail" title={item.detail}>{item.detail}</span>}
-                  {item.shortcut && <kbd className="desk-menu-shortcut">{formatShortcut(item.shortcut, apple)}</kbd>}
-                </div>
-              )
-            })}
+            {state.items.map((resolved, i) => (
+              <MenuRow
+                key={i}
+                resolved={resolved}
+                id={`${menuId}-${i}`}
+                active={i === state.active}
+                apple={apple}
+                onPointerMove={() => {
+                  if (state.active !== i && selectable(resolved)) setState({ ...state, active: i })
+                }}
+                onClick={() => choose(resolved)}
+              />
+            ))}
           </div>,
           document.body,
         )

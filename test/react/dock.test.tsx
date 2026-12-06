@@ -188,6 +188,46 @@ describe('Dock', () => {
     mount([dockStack({ id: 's', label: 'Stack', items: [{ id: 'a', label: 'A', icon }] })])
     expect(screen.getByRole('button', { name: 'Stack' }).querySelector('.desk-dock-badge')).toBeNull()
   })
+
+  it('draws no badge for false, as `failed && "!"` gives, nor counts it in a stack, as the hosted dock does', () => {
+    mount([
+      dockItem({ id: 'a', label: 'A', icon, badge: false }),
+      dockStack({ id: 's', label: 'Stack', items: [{ id: 'b', label: 'B', icon, badge: false }, { id: 'c', label: 'C', icon, badge: 2 }] }),
+    ])
+    expect(screen.getByRole('button', { name: 'A' }).querySelector('.desk-dock-badge')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Stack' }).querySelector('.desk-dock-badge')?.textContent).toBe('2')
+  })
+
+  it('says what a badge counts to assistive technology, which hears only the label otherwise', () => {
+    mount(ENTRIES)
+    const description = (button: HTMLElement) =>
+      (button.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()
+    expect(description(screen.getByRole('button', { name: 'Service' }))).toBe('2')
+    expect(screen.getByRole('button', { name: 'Rides' }).hasAttribute('aria-describedby')).toBe(false)
+    mount([dockStack({ id: 's', label: 'Stack', items: [{ id: 'a', label: 'A', icon, badge: 3 }] })])
+    expect(description(screen.getByRole('button', { name: 'Stack' }))).toBe('3')
+  })
+
+  it('keeps a tab stop on the first item that can be reached, when the first cannot', () => {
+    mount([dockItem({ id: 'off', label: 'Off', icon, disabled: true }), dockItem({ id: 'on', label: 'On', icon })])
+    expect(screen.getByRole('button', { name: 'On' }).tabIndex).toBe(0)
+  })
+
+  it('keeps one tab stop when the item that had it leaves the dock', () => {
+    // Arrow to a kept item, then "Remove from Dock" from its menu: the dock must still be reachable with Tab.
+    const desk = createDesk()
+    const view = (entries: readonly DockEntry[]) => (
+      <DeskProvider desk={desk}>
+        <Dock entries={entries} side="bottom" />
+      </DeskProvider>
+    )
+    const { rerender } = render(view(ENTRIES))
+    const rides = screen.getByRole('button', { name: 'Rides' })
+    rides.focus()
+    fireEvent.keyDown(rides, { key: 'ArrowRight' })
+    rerender(view(ENTRIES.filter(e => e.id !== 'service')))
+    expect(within(dock()).getAllByRole('button').filter(b => b.tabIndex === 0)).toHaveLength(1)
+  })
 })
 
 // A picture is sized like a drawn glyph: a 64 px PNG from a hosted app must not spill out of the dock, out of a

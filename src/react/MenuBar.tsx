@@ -1,5 +1,5 @@
 import { Children, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { canPerform, perform } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId, isMinimized } from '../core/desk.js'
@@ -33,12 +33,14 @@ interface ItemCommon {
   readonly checked?: Flag
 }
 
+/** A row in a menu: a command the responder chain answers, an action of its own, a separator or a header. */
 export type MenuItem =
   | ({ readonly type: 'command'; readonly command: CommandId; readonly args?: unknown } & ItemCommon)
   | ({ readonly type: 'action'; readonly onSelect: () => void; readonly disabled?: Flag } & ItemCommon)
   | { readonly type: 'separator' }
   | { readonly type: 'header'; readonly label: string }
 
+/** One menu in the bar, its title and its items. */
 export interface Menu {
   readonly id: string
   /** The accessible name, and the title when `title` is not given. */
@@ -52,19 +54,23 @@ export interface Menu {
 }
 
 type Options<T> = Omit<T, 'type' | 'label'>
+/** An item that performs a command, enabled when something in the responder chain would handle it now. */
 export const menuCommand = (label: string, command: CommandId, options: Omit<Options<Extract<MenuItem, { type: 'command' }>>, 'command'> = {}): MenuItem => ({
   type: 'command',
   label,
   command,
   ...options,
 })
+/** An item that calls a function of its own; its shortcut is shown, not bound. */
 export const menuAction = (label: string, onSelect: () => void, options: Omit<Options<Extract<MenuItem, { type: 'action' }>>, 'onSelect'> = {}): MenuItem => ({
   type: 'action',
   label,
   onSelect,
   ...options,
 })
+/** A rule between groups of items. */
 export const menuSeparator = (): MenuItem => ({ type: 'separator' })
+/** A heading over a group of items: not chosen, and skipped by the keyboard. */
 export const menuHeader = (label: string): MenuItem => ({ type: 'header', label })
 
 /**
@@ -97,6 +103,7 @@ export function widgetMenuItems(widgets: readonly Widget[], scope = ''): MenuIte
   ]
 }
 
+/** The props of `MenuBar`. */
 export interface MenuBarProps {
   /** Menus on the leading side, in order. The first is conventionally the app's own. */
   readonly menus: readonly Menu[]
@@ -161,6 +168,48 @@ export const stepMenu = (items: readonly Resolved[], from: number, delta: 1 | -1
   return -1
 }
 
+/** Runs a chosen item: a command through the responder chain, an action its own function. */
+export const runMenuItem = (desk: Desk | null, item: MenuItem): void => {
+  if (item.type === 'command') perform(desk, item.command, item.args)
+  else if (item.type === 'action') item.onSelect()
+}
+
+interface MenuRowProps {
+  readonly resolved: Resolved
+  /** The row's element id, which the menu's `aria-activedescendant` names. */
+  readonly id: string
+  readonly active: boolean
+  readonly apple: boolean
+  readonly onMouseDown?: (event: ReactMouseEvent) => void
+  readonly onPointerMove: () => void
+  readonly onPointerLeave?: () => void
+  readonly onClick: () => void
+}
+
+/** One row of an open menu, as the menu bar and a context menu both draw it. */
+export function MenuRow({ resolved, id, active, apple, ...handlers }: MenuRowProps) {
+  const { item } = resolved
+  if (item.type === 'separator') return <div role="separator" className="desk-menu-separator" />
+  if (item.type === 'header') return <div role="presentation" className="desk-menu-header">{item.label}</div>
+  const checkable = resolved.checked !== undefined
+  return (
+    <div
+      id={id}
+      role={checkable ? 'menuitemcheckbox' : 'menuitem'}
+      aria-checked={checkable ? resolved.checked : undefined}
+      aria-disabled={!resolved.enabled || undefined}
+      className="desk-menu-item"
+      data-active={active || undefined}
+      {...handlers}
+    >
+      <span className="desk-menu-check" aria-hidden="true">{resolved.checked ? '✓' : ''}</span>
+      <span className="desk-menu-label">{item.label}</span>
+      {item.detail && <span className="desk-menu-detail" title={item.detail}>{item.detail}</span>}
+      {item.shortcut && <kbd className="desk-menu-shortcut">{formatShortcut(item.shortcut, apple)}</kbd>}
+    </div>
+  )
+}
+
 /**
  * Bring the row the keyboard moved to into view, in a menu taller than the space it has and so
  * scrolled. Nearest, so a row already in view does not move; keyboard moves only, so a row the
@@ -194,6 +243,11 @@ const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean 
 /** Whether a host gives this shortcut a key of its own: those it says, or else every one with `mod` in it. */
 const ownedBy = (host: MenuHost) => (shortcut: string) => (host.ownsShortcut ? host.ownsShortcut(shortcut) : hasModKey(shortcut))
 
+/**
+ * The menu bar: menus along the top, driven by pointer or keyboard without taking focus from the window being
+ * worked in, so a command reaches what a shortcut would. Given a `host`, or in hosted mode, it draws nothing
+ * and publishes its menus to the host instead.
+ */
 export function MenuBar(given: MenuBarProps) {
   const desk = useDesk()
   const app = useDeskApp()
@@ -274,8 +328,7 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
          or one from an older model, does nothing. */
       const [now] = item ? resolveMenuItems(desk, [item]) : []
       if (!now || !selectable(now)) return
-      if (item?.type === 'action') item.onSelect()
-      else if (item?.type === 'command') perform(desk, item.command, item.args)
+      runMenuItem(desk, now.item)
     }
     document.addEventListener('focusin', refresh)
     const unsubscribe = host.onSelect(choose)
@@ -310,6 +363,8 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
   const returnTo = useRef<HTMLElement | null>(null)
   const baseId = useId()
   const apple = useMemo(isApplePlatform, [])
+  // The title in the tab order, kept in the bar when menus leave it (the window that added them went).
+  const stop = Math.min(roving, all.length - 1)
 
   const resolve = (menu: Menu): Resolved[] => resolveMenuItems(desk, typeof menu.items === 'function' ? menu.items() : menu.items)
   const step = stepMenu
@@ -343,9 +398,7 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
       if (returnTo.current?.isConnected) returnTo.current.focus()
       else (document.activeElement as HTMLElement).blur()
     }
-    const { item } = resolved
-    if (item.type === 'command') perform(desk, item.command, item.args)
-    else if (item.type === 'action') item.onSelect()
+    runMenuItem(desk, resolved.item)
   }
 
   // While a menu is open, the keyboard drives it without it ever holding focus.
@@ -460,7 +513,7 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
           aria-controls={isOpen ? menuId : undefined}
           aria-label={menu.title ? menu.label : undefined}
           data-emphasis={menu.emphasis || undefined}
-          tabIndex={index === roving ? 0 : -1}
+          tabIndex={index === stop ? 0 : -1}
           // Opening a menu with the pointer must not move focus out of the window being worked in.
           onMouseDown={event => event.preventDefault()}
           onClick={() => (isOpen ? close(false) : openMenu(index, 'pointer', 'none'))}
@@ -478,36 +531,23 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
             className="desk-menu"
             aria-activedescendant={open.active >= 0 ? `${menuId}-${open.active}` : undefined}
           >
-            {open.items.map((resolved, i) => {
-              const { item } = resolved
-              if (item.type === 'separator') return <div key={i} role="separator" className="desk-menu-separator" />
-              if (item.type === 'header') return <div key={i} role="presentation" className="desk-menu-header">{item.label}</div>
-              const checkable = resolved.checked !== undefined
-              return (
-                <div
-                  key={i}
-                  id={`${menuId}-${i}`}
-                  role={checkable ? 'menuitemcheckbox' : 'menuitem'}
-                  aria-checked={checkable ? resolved.checked : undefined}
-                  aria-disabled={!resolved.enabled || undefined}
-                  className="desk-menu-item"
-                  data-active={i === open.active || undefined}
-                  onMouseDown={event => event.preventDefault()}
-                  onPointerMove={() => {
-                    if (open.active !== i && selectable(resolved)) setOpen({ ...open, active: i })
-                  }}
-                  onPointerLeave={() => {
-                    if (open.via === 'pointer' && open.active === i) setOpen({ ...open, active: -1 })
-                  }}
-                  onClick={() => activate(resolved)}
-                >
-                  <span className="desk-menu-check" aria-hidden="true">{resolved.checked ? '✓' : ''}</span>
-                  <span className="desk-menu-label">{item.label}</span>
-                  {item.detail && <span className="desk-menu-detail" title={item.detail}>{item.detail}</span>}
-                  {item.shortcut && <kbd className="desk-menu-shortcut">{formatShortcut(item.shortcut, apple)}</kbd>}
-                </div>
-              )
-            })}
+            {open.items.map((resolved, i) => (
+              <MenuRow
+                key={i}
+                resolved={resolved}
+                id={`${menuId}-${i}`}
+                active={i === open.active}
+                apple={apple}
+                onMouseDown={event => event.preventDefault()}
+                onPointerMove={() => {
+                  if (open.active !== i && selectable(resolved)) setOpen({ ...open, active: i })
+                }}
+                onPointerLeave={() => {
+                  if (open.via === 'pointer' && open.active === i) setOpen({ ...open, active: -1 })
+                }}
+                onClick={() => activate(resolved)}
+              />
+            ))}
           </div>
         )}
       </div>

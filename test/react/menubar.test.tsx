@@ -246,6 +246,24 @@ describe('MenuBar', () => {
     expect(document.activeElement).toBe(title('Garage'))
   })
 
+  it('keeps one tab stop when the menu that had it leaves the bar', () => {
+    // A window in front adds its menus; arrow to the last title, and when that window goes the bar is shorter.
+    const desk = createDesk()
+    const extra: Menu = { id: 'ride', label: 'Ride', items: [menuAction('Go', () => {})] }
+    const view = (menus: Menu[]) => (
+      <DeskProvider desk={desk}>
+        <MenuBar menus={menus} />
+      </DeskProvider>
+    )
+    const app: Menu = { id: 'app', label: 'Garage', items: [menuAction('About', () => {})] }
+    const { rerender } = render(view([app, extra]))
+    act(() => title('Garage').focus())
+    key('End')
+    expect(document.activeElement).toBe(title('Ride'))
+    rerender(view([app]))
+    expect(title('Garage').tabIndex).toBe(0)
+  })
+
   it('keeps the full text of a detail on hover, since a long one is cut to fit the row', () => {
     const reason = 'failing since 28 Sep 10:14, 3 times — ForsetiClient[transactionId=45117] could not acquire EXCLUSIVE NODE(756)'
     render(
