@@ -6,6 +6,7 @@ import type { DeskTheme } from '../core/theme.js'
 import { DeskProvider } from '../react/context.js'
 import { Dock, roveFocus } from '../react/Dock.js'
 import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
+import { useMediaQuery } from '../react/mediaQuery.js'
 import { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
@@ -35,6 +36,20 @@ export interface ShellWorkspace {
   /** Running and drawn; asleep, with a snapshot; or closed, with a snapshot, until it is visited again. */
   readonly state: 'live' | 'suspended' | 'discarded'
 }
+
+/** Where on the window something is, in CSS pixels: what the overview grows out of. */
+export interface ShellRect {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+/**
+ * Where the Workspaces button stands: at the end of the dock, as part of it (it moves and hides with the
+ * dock), or in a bottom corner of the window, clear of the dock.
+ */
+export type WorkspacesButtonPlace = 'dock' | 'bottom-left' | 'bottom-right'
 
 /** How the host should show a switch: the desktops slide, or (from the overview) zoom. */
 export type SwitchHow = 'slide' | 'zoom'
@@ -68,9 +83,14 @@ export interface HostShellProps {
   readonly keys?: SwitchKeys | null
   /** How a click in the switcher switches: through the overview by default; the keys always slide. */
   readonly clickSwitch?: SwitchHow
-  /** The overview key was pressed on this page; a host catches it first when an app has focus. */
-  readonly onOverview?: () => void
+  /**
+   * The person asked for the overview: the overview key on this page (a host catches it first when an app
+   * has focus), or the Workspaces button, which passes where it is so the overview grows out of it.
+   */
+  readonly onOverview?: (from?: ShellRect) => void
   readonly dockSide?: DockSide
+  /** Where the Workspaces button stands; a bottom-left corner by default. */
+  readonly workspacesButton?: WorkspacesButtonPlace
 }
 
 const imageIcon = (label: string, image: string | undefined) =>
@@ -106,15 +126,43 @@ export function HostShell(props: HostShellProps) {
   )
 }
 
-function Shell({ workspaces, current, chrome, theme, onSwitch, onCommand, onInsets, onOverview, keys, clickSwitch = 'zoom', dockSide = 'left' }: HostShellProps) {
+/** Touch-first, as the desk decides its full-screen layout: there, the overview is a gesture away. */
+const TOUCH = '(pointer: coarse) and (hover: none)'
+
+const rectOf = (element: Element | null | undefined): ShellRect | undefined => {
+  const box = element?.getBoundingClientRect()
+  return box && { x: box.x, y: box.y, width: box.width, height: box.height }
+}
+
+function Shell(props: HostShellProps) {
+  const { workspaces, current, chrome, theme, onSwitch, onCommand, onInsets, onOverview, keys, clickSwitch = 'zoom', dockSide = 'left' } = props
+  const place = props.workspacesButton ?? 'bottom-left'
   useLayoutEffect(() => {
     if (theme) applyTheme(theme)
   }, [theme])
 
-  const entries = useMemo(
-    () => dockFromHost(chrome[current]?.dock ?? [], itemId => onCommand(current, 'dock', itemId)),
-    [chrome, current, onCommand],
-  )
+  /*
+   * The Workspaces button: always there, as host chrome, for a mouse that can't make the gestures (a
+   * mouse's own swipes belong to the system's spaces). With one workspace there is nowhere to go, and on
+   * a touch-first screen the overview is a gesture away.
+   */
+  const touch = useMediaQuery(TOUCH)
+  const index = workspaces.findIndex(w => w.id === current)
+  const button =
+    workspaces.length > 1 && !touch && onOverview
+      ? { label: `Workspaces: ${workspaces[index]?.title ?? 'none'} (${index + 1} of ${workspaces.length})`, icon: <WorkspaceDots count={workspaces.length} current={index} /> }
+      : null
+  const root = useRef<HTMLDivElement>(null)
+  const openFrom = (element: Element | null | undefined) => onOverview?.(rectOf(element))
+
+  const entries = useMemo(() => {
+    const own = dockFromHost(chrome[current]?.dock ?? [], itemId => onCommand(current, 'dock', itemId))
+    if (!button || place !== 'dock') return own
+    // At the foot of the dock, as a dash's Show Apps button: one of its items, so it moves and hides with it.
+    const item: DockItem = { id: WORKSPACES_ITEM, label: button.label, icon: button.icon, onSelect: () => openFrom(root.current?.querySelector('.desk-shell-dots')?.closest('button')) }
+    return [...own, { type: 'separator', id: `${WORKSPACES_ITEM}-rule` }, { type: 'item', ...item }] satisfies DockEntry[]
+    // `button` is rebuilt each render; its label says all that changes about it.
+  }, [chrome, current, onCommand, button?.label, place, onOverview])
 
   // The arrived workspace's title, said once, politely: only on a change, never on first showing.
   const [arrived, setArrived] = useState('')
@@ -141,7 +189,6 @@ function Shell({ workspaces, current, chrome, theme, onSwitch, onCommand, onInse
     return () => window.removeEventListener('keydown', onKey)
   }, [bound, workspaces, current, onSwitch, onOverview])
 
-  const root = useRef<HTMLDivElement>(null)
   useInsets(root, dockSide, onInsets)
 
   return (
@@ -150,10 +197,30 @@ function Shell({ workspaces, current, chrome, theme, onSwitch, onCommand, onInse
         <Switcher workspaces={workspaces} current={current} onChoose={id => id !== current && onSwitch(id, clickSwitch)} />
       </div>
       <Dock entries={entries} side={dockSide} label={`${workspaces.find(w => w.id === current)?.title ?? 'App'} dock`} />
+      {button && place !== 'dock' && (
+        <button type="button" className="desk-shell-workspaces" data-corner={place} aria-label={button.label} title={button.label} onClick={event => openFrom(event.currentTarget)}>
+          {button.icon}
+        </button>
+      )}
       <div className="desk-shell-announce" role="status" aria-live="polite">
         {arrived}
       </div>
     </div>
+  )
+}
+
+const WORKSPACES_ITEM = 'desk-workspaces'
+
+/** A dot for each workspace, the current one filled: up to seven, then the current one's place on seven. */
+function WorkspaceDots({ count, current }: { readonly count: number; readonly current: number }) {
+  const shown = Math.min(count, 7)
+  const at = count <= 7 ? current : Math.round((current / (count - 1)) * (shown - 1))
+  return (
+    <span className="desk-shell-dots" aria-hidden="true">
+      {Array.from({ length: shown }, (_, i) => (
+        <span key={i} data-current={i === at || undefined} />
+      ))}
+    </span>
   )
 }
 
@@ -202,11 +269,17 @@ function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onIns
       const bar = el.querySelector('.desk-shell-bar')?.getBoundingClientRect()
       const dock = el.querySelector('.desk-dock')?.getBoundingClientRect()
       const gap = dock && dock.width > 0 ? 1 : 0
-      const insets: ShellInsets = {
+      const insets = {
         top: Math.ceil(bar ? bar.bottom - bounds.top : 0),
         left: side === 'left' && gap ? Math.ceil(dock!.right - bounds.left) : 0,
         right: side === 'right' && gap ? Math.ceil(bounds.right - dock!.left) : 0,
         bottom: side === 'bottom' && gap ? Math.ceil(bounds.bottom - dock!.top) : 0,
+      }
+      // A corner button the dock's room doesn't hold takes a column of its own, as wide as it and its margin.
+      const corner = el.querySelector('.desk-shell-workspaces')?.getBoundingClientRect()
+      if (corner && corner.width > 0 && corner.top < bounds.bottom - insets.bottom) {
+        if (corner.left - bounds.left < bounds.right - corner.right) insets.left = Math.max(insets.left, Math.ceil(corner.right + (corner.left - bounds.left) - bounds.left))
+        else insets.right = Math.max(insets.right, Math.ceil(bounds.right - corner.left + (bounds.right - corner.right)))
       }
       const key = JSON.stringify(insets)
       if (key === last.current) return
@@ -217,7 +290,7 @@ function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onIns
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(el)
-    el.querySelectorAll('.desk-shell-bar, .desk-dock').forEach(node => observer.observe(node))
+    el.querySelectorAll('.desk-shell-bar, .desk-dock, .desk-shell-workspaces').forEach(node => observer.observe(node))
     return () => observer.disconnect()
   })
 }
