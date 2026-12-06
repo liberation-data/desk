@@ -111,6 +111,35 @@ describe('useCommand', () => {
     expect(screen.getByText('solo: 1')).toBeTruthy()
     panel.remove()
   })
+
+  it('answers at the top of the chain from inside a window when told to, whichever window is key', () => {
+    const desk = createDesk()
+    let perform: ReturnType<typeof usePerform> = () => false
+    function Probe() {
+      perform = usePerform()
+      return null
+    }
+    function Exporter() {
+      const [count, setCount] = useState(0)
+      useCommand('export', () => setCount(c => c + 1), { at: 'app' })
+      return <p>{`exported ${count}`}</p>
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Probe />
+        <Desktop title={id => id} renderWindow={id => (id === 'exporter' ? <Exporter /> : <Counter />)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('exporter')
+      desk.open('other')
+    })
+    // The key window is the other one: a handler on its own window would never be reached.
+    let handled = false
+    act(() => void (handled = perform('export')))
+    expect(handled).toBe(true)
+    expect(screen.getByText('exported 1')).toBeTruthy()
+  })
 })
 
 describe('Desktop', () => {

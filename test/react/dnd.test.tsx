@@ -363,4 +363,12 @@ describe('what a target takes, and turning either end off', () => {
     expect(carry('ride')).toEqual({ shown: 'took nothing', took: 'took nothing' })
     expect(document.querySelector('.desk-drag-preview')).toBeNull()
   })
+
+  // The mark is what apps.css gives a grab cursor, no text selection and no touch scrolling: a list whose
+  // dragging is off must still scroll under a finger and let its text be selected, as a target turned off unmarks.
+  it('leaves a source that is turned off unmarked, so it scrolls and selects as any other element', () => {
+    mountWith('ride', { source: true })
+    expect(screen.getByTestId('ride').hasAttribute('data-desk-draggable')).toBe(false)
+    expect(screen.getByTestId('bike').hasAttribute('data-desk-draggable')).toBe(true)
+  })
 })

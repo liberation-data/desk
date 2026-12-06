@@ -38,7 +38,8 @@ export interface DraggableOptions<T> {
 
 /** Props to spread on what is picked up, and whether it is being carried now. */
 export interface DraggableResult {
-  readonly dragProps: { readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void; readonly 'data-desk-draggable': true }
+  /** `data-desk-draggable` is left off while turned off, so the element scrolls by touch and selects as any other. */
+  readonly dragProps: { readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void; readonly 'data-desk-draggable': true | undefined }
   readonly dragging: boolean
 }
 
@@ -143,7 +144,7 @@ export function useDragSource<T>({ type, disabled }: DragSourceOptions): DragSou
   )
 
   return {
-    dragProps: useCallback((payload: T, preview?: ReactNode) => ({ onPointerDown: start(payload, preview), 'data-desk-draggable': true as const }), [start]),
+    dragProps: useCallback((payload: T, preview?: ReactNode) => ({ onPointerDown: start(payload, preview), 'data-desk-draggable': disabled ? undefined : (true as const) }), [start, disabled]),
     dragging,
   }
 }
