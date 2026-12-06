@@ -55,7 +55,7 @@ Rules that are easy to get wrong:
 
 ```ts
 createDesk(options?: DeskOptions): Desk
-interface DeskOptions { cascade?: Partial<CascadeOptions>; stage?: () => Size; initial?: DeskState; layouts?: LayoutStore }
+interface DeskOptions { cascade?: Partial<CascadeOptions>; stage?: () => Size; initial?: DeskState; layouts?: LayoutStore; storageScope?: string }
 // layouts: remembers each window type's last mode/frame (saved by float/fill/zoom, not placeAll or open frames);
 // open() without mode/frame restores it, fitted to the stage (fills if too small); more instances step +x,+y.
 localLayoutStore(key, scope?): LayoutStore   // localStorage 'desk.layouts.<key>' ('desk.<scope>.layouts.<key>')
@@ -64,6 +64,7 @@ interface LayoutStore { load(type): SavedLayout | undefined; save(type, layout: 
 fitFrame(frame, stage, min?): Frame | null; stepFrom(frame, open: Frame[], stage, step, margin): Frame
 
 interface Desk {
+  readonly storageScope: string                   // the option it was made with; '' for none
   getState(): DeskState
   subscribe(listener: (state: DeskState) => void): () => void
   open(id: string, options?: { mode?: 'filled' | 'floating'; frame?: Frame; size?: Size; route?: string }): void   // default fills; a frame floats;
