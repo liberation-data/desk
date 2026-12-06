@@ -23,7 +23,8 @@ export type WidgetCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-ri
 
 /*
  * Which widgets the person keeps in front of the windows: their choice, remembered in this browser under
- * `desk.widgets.<id>`, as a split remembers its size. Behind is the default, so only "front" is written.
+ * `desk.widgets.<id>` (`desk.<scope>.widgets.<id>` with the desk's `storageScope`), as a split remembers its
+ * size. Behind is the default, so only "front" is written.
  */
 const listeners = new Set<() => void>()
 let version = 0
