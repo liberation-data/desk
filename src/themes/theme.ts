@@ -121,7 +121,11 @@ export function cachedTheme(): CachedTheme | null {
     const kept = JSON.parse(getPreference(THEME_KEY) ?? 'null') as CachedTheme | null
     // The scheme goes on the root as it is, so only light or dark: a copy from elsewhere may hold anything.
     const scheme = kept?.scheme === 'light' || kept?.scheme === 'dark'
-    return kept && scheme && typeof kept.id === 'string' && typeof kept.tokens === 'object' && kept.tokens !== null ? kept : null
+    if (!kept || !scheme || typeof kept.id !== 'string' || typeof kept.tokens !== 'object' || kept.tokens === null) return null
+    // A wallpaper that isn't text is none, as the head script reads it: the theme is still the theme.
+    if (typeof kept.wallpaper === 'string') return kept
+    const { wallpaper: _, ...rest } = kept
+    return rest
   } catch {
     return null
   }

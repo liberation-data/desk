@@ -281,6 +281,16 @@ describe('the named theme rows', () => {
     expect(token('--desk-wallpaper')).toBe('')
   })
 
+  it('wear a kept theme whose wallpaper isn’t text without its wallpaper, as the head script does', async () => {
+    localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'ember', scheme: 'dark', tokens: { '--desk-ground': '#1a1110' }, wallpaper: 5 }))
+    new Function(themeScript())()
+    render(<AppearanceSettings rows={{ theme: <NamedThemeRows source={source({ list: async () => [] })} /> }} look="auto" />)
+    await settle()
+    expect(root.dataset.theme).toBe('dark')
+    expect(token('--desk-ground')).toBe('#1a1110')
+    expect(token('--desk-wallpaper')).toBe('')
+  })
+
   it('keep the wallpaper chosen when the person’s picture arrives late, and offer their own only once there is one', async () => {
     localStorage.setItem(THEME_WALLPAPER_KEY, 'none')
     const paper: ThemeWallpaper = { choose: vi.fn(), clear: vi.fn() }
