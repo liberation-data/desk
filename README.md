@@ -1038,7 +1038,7 @@ rules above, so every transport keeps them alike:
   topic; across topics only while under the limits, since a held topic's latest can go out after a later
   broadcast on another. A publisher may have 64 topics going at once (`maxTopics`), so a flood across
   topics is bounded too: past that, a new topic is refused (`'rate limited'`) unless an idle one makes
-  room. An app may hold 256 subscriptions at once; past that, a subscribe is refused (`'rate limited'`)
+  room. An app may hold 256 subscriptions at once; past that, a new subscribe is refused (`'rate limited'`)
   until it unsubscribes from one. `limited(appId)` counts what an app had held and replaced or refused, for the host to see one
   that floods. `topics` sets other rates by topic (`burst` and `perSecond` alone leave the theme's),
   and `clock` is the time, for tests. Registering an app again drops what it held, since that was

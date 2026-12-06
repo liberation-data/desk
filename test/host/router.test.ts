@@ -555,12 +555,23 @@ describe('subscribe grants', () => {
     expect(heard.map(h => h.topic)).toEqual(['theme'])
   })
 
-  it('refuses even a subscription it already holds once at the cap, and gives a fresh registration a fresh 256', () => {
+  it('takes again, with its replay, a subscription it already holds at the cap', () => {
+    const { heard, ear, listen, say } = grants()
+    say('note.added', 'kept')
+    ear([{ from: 'pub', topic: '*' }])
+    expect(listen('note.added')).toBeNull()
+    for (let i = 0; i < 255; i++) expect(listen(`own.${i}`, 'ear')).toBeNull()
+    expect(listen('note.more')).toBe('rate limited')
+    // Held already, so it adds nothing to what the cap bounds.
+    expect(listen('note.added')).toBeNull()
+    expect(heard.map(h => h.payload)).toEqual(['kept', 'kept'])
+  })
+
+  it('keeps the cap across a registration while the app is known, and gives a fresh registration a fresh 256', () => {
     const { router, ear } = grants()
     ear()
     const listen = (topic: string) => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'ear', topic })
     for (let i = 0; i < 256; i++) expect(listen(`own.${i}`)).toBeNull()
-    expect(listen('own.0')).toBe('rate limited')
     // Registered again while it is still known: what it holds is still covered, so the cap still holds.
     ear()
     expect(listen('own.more')).toBe('rate limited')

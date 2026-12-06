@@ -29,7 +29,7 @@ export interface HostedApp {
    * Whose broadcasts it may hear: a publisher (an app's id, or `'primary'`) and topics (`ride.*` grants a
    * branch, `*` all). Granted by the host, never by the app. A subscription they don't cover is refused
    * (`'not granted'`) and replays nothing. The theme needs no grant, nor an app's own broadcasts. An app holds
-   * at most 256 subscriptions at once: past that, a subscribe is refused (`'rate limited'`) until it unsubscribes.
+   * at most 256 subscriptions at once: past that, a new subscribe is refused (`'rate limited'`) until it unsubscribes.
    */
   readonly subscribes?: readonly SubscribeGrant[]
 }
@@ -525,9 +525,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           if (!mayHear(app, message.publisher, message.topic)) return 'not granted'
           const subs = subscriptions.get(appId) ?? new Map()
           // The theme and its own topics need no grant, so only a cap bounds what an app holds here, and what
-          // every broadcast is matched against.
-          if (subs.size > 255) return 'rate limited'
-          subs.set(`${message.publisher}\u0000${message.topic}`, { publisher: message.publisher, topic: message.topic })
+          // every broadcast is matched against. One it holds already adds nothing, so is taken again (and replayed).
+          const key = `${message.publisher}\u0000${message.topic}`
+          if (!subs.has(key) && subs.size > 255) return 'rate limited'
+          subs.set(key, { publisher: message.publisher, topic: message.topic })
           subscriptions.set(appId, subs)
           replay(appId, message.publisher, message.topic)
           return null
