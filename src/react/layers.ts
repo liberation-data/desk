@@ -63,6 +63,9 @@ export const tabbable = (root: HTMLElement) =>
 const focused = () =>
   document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
 
+/** The panels of the open focus traps, latest last: focus around them all (see useFocusTrap) is the top one's to take. */
+const traps: RefObject<HTMLElement | null>[] = []
+
 /** Holds keyboard focus inside `panel` while open, and gives it back on close. */
 export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean) {
   const returnTo = useRef<HTMLElement | null>(null)
@@ -78,6 +81,7 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
     returnTo.current ??= focused()
     const first = panel.current && (tabbable(panel.current)[0] ?? panel.current)
     first?.focus({ preventScroll: true })
+    traps.push(panel)
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || !panel.current) return
@@ -89,12 +93,14 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
       }
       const [first, last] = [stops[0] as HTMLElement, stops.at(-1) as HTMLElement]
       const active = document.activeElement
-      // The panel itself can hold focus (a popover is focusable so its keys scroll it): back from it is out of it.
-      // Focus elsewhere is left alone (another window, beside a window's sheet; a layer above this one), unless nothing has it.
-      if (event.shiftKey && (active === first || active === panel.current || !focused())) {
+      // Focus around the panel comes in, either way: on the panel itself (a popover is focusable so its keys scroll
+      // it), on the page after a press on nothing, or on the window a sheet covers, which holds it once brought
+      // forward. Focus elsewhere is left alone (another window, beside a window's sheet; a layer above this one).
+      const around = (!active || active.contains(panel.current)) && traps.at(-1) === panel
+      if (event.shiftKey && (active === first || around)) {
         event.preventDefault()
         last.focus()
-      } else if (!event.shiftKey && active === last) {
+      } else if (!event.shiftKey && (active === last || around)) {
         event.preventDefault()
         first.focus()
       }
@@ -102,6 +108,7 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
     document.addEventListener('keydown', onKeyDown, true)
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
+      traps.splice(traps.lastIndexOf(panel), 1)
       if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true })
     }
   }, [open, panel])

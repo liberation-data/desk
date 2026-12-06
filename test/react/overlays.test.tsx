@@ -418,6 +418,19 @@ describe('Sheet', () => {
     expect(document.activeElement).toBe(second)
   })
 
+  it('takes Tab and Shift+Tab into the sheet from its own window, which holds focus once brought forward', () => {
+    render(<Harness />)
+    const frame = document.querySelector<HTMLElement>('[data-desk-window="rides"]') as HTMLElement
+    for (const [shiftKey, lands] of [[false, 'File name'], [true, 'Export']] as const) {
+      act(() => frame.focus())
+      const event = createEvent.keyDown(frame, { key: 'Tab', shiftKey })
+      fireEvent(frame, event)
+      // Not left to the browser, which would go on to what the sheet covers, or out of the window.
+      expect(event.defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(within(screen.getByRole('dialog')).getByRole(shiftKey ? 'button' : 'textbox', { name: lands }))
+    }
+  })
+
   it('shows its actions', () => {
     render(<Harness />)
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Export' })).toBeTruthy()
@@ -996,6 +1009,16 @@ describe('Layers stacked on a popover', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
     fireEvent.click(screen.getByRole('button', { name: 'Bike' }))
   }
+
+  it('brings Tab and Shift+Tab from nothing focused into the layer on top, not the one under it', () => {
+    render(<Nested />)
+    openBoth()
+    for (const shiftKey of [false, true]) {
+      act(() => (document.activeElement as HTMLElement).blur())
+      fireEvent.keyDown(document.body, { key: 'Tab', shiftKey })
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Road' }))
+    }
+  })
 
   it('lets the pointer choose in a layer opened above it: that is not outside the popover', () => {
     const onPick = vi.fn()
