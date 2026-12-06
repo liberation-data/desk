@@ -244,6 +244,20 @@ describe('a title bar whose steps change while folded', () => {
     expect(document.querySelector('.desk-titlebar')!.hasAttribute('data-crowded')).toBe(false)
   })
 
+  it('starts again when the look changes, so a bar folded in one look unfolds in a roomier one', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    const { rerender } = render(<DeskProvider desk={desk} look="windows"><Rides actions /></DeskProvider>)
+    // Folded with this look's needs counted in.
+    extra = 60
+    resize(NEED + ACTIONS + 30)
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
+    // The new look needs less, and the bar has room for the actions in it.
+    extra = 0
+    rerender(<DeskProvider desk={desk} look="mac"><Rides actions /></DeskProvider>)
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+  })
+
   it('folds as it renders where there is no ResizeObserver', () => {
     delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver
     barWidth = 250

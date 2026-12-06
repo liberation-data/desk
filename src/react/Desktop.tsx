@@ -530,10 +530,10 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const windowNote = note != null && note !== false && <p className="desk-window-note">{note}</p>
   // A narrow bar folds the actions behind More, then is crowded: the count's words and the note go (titleActions.tsx).
   const hasActions = actions != null && actions !== false
-  // What the bar holds besides the actions, title and note (read from the bar): when any of it changes, what was
-  // measured no longer holds. A count that ends, an (i) or a way back that goes, each leaves room a folded bar
-  // would otherwise never take back.
-  const content = [back?.label, progress && 'count', info != null && info !== false && 'info']
+  // What the bar holds besides the actions, title and note (read from the bar), and the look that lays it out:
+  // when any of it changes, what was measured no longer holds. A count that ends, an (i) or a way back that goes,
+  // or a look with less around the title, each leaves room a folded bar would otherwise never take back.
+  const content = [look, back?.label, progress && 'count', info != null && info !== false && 'info']
   const folded = useTitleFold(bar, Number(hasActions) + 1, content.map(part => part || '').join('\n'))
   const actionsFolded = hasActions && folded >= 1
   const crowded = folded > Number(hasActions)
