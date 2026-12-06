@@ -120,6 +120,9 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
     group.current?.querySelector<HTMLButtonElement>(`[data-value="${CSS.escape(next.value)}"]`)?.focus()
   }
 
+  // One tab stop: the selection, or, with none that can be reached (no value, or a disabled one), the first that can.
+  const stop = (options.find(o => o.value === value && !o.disabled) ?? options.find(o => !o.disabled))?.value
+
   return (
     <div ref={group} role="radiogroup" aria-label={label} className="desk-segmented" data-size={size} data-width={width} onKeyDown={move}>
       <span ref={thumb} className="desk-segment-thumb" aria-hidden="true" />
@@ -133,7 +136,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             aria-checked={selected}
             data-value={option.value}
             className="desk-segment"
-            tabIndex={selected ? 0 : -1}
+            tabIndex={option.value === stop ? 0 : -1}
             disabled={disabled || option.disabled}
             onClick={() => onChange(option.value)}
           >

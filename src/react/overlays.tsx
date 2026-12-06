@@ -204,6 +204,16 @@ function holdDesk(scrim: HTMLElement | null): (() => void) | undefined {
   }
 }
 
+/**
+ * Modal to the whole desk while `active`: the rest of the page is held inert (see holdDesk), and given back as it
+ * closes, in the same commit, so focus can return to the opener (an inert one can't take it). Returns the scrim's
+ * key handler, which keeps its keys its own: a shortcut must not reach the menu bar or the desk behind it.
+ */
+function useModalToDesk(scrim: RefObject<HTMLElement | null>, active: boolean) {
+  useLayoutEffect(() => (active ? holdDesk(scrim.current) : undefined), [active, scrim])
+  return active ? (event: ReactKeyboardEvent) => event.stopPropagation() : undefined
+}
+
 export interface SheetProps {
   readonly open: boolean
   readonly onDismiss: () => void
@@ -241,8 +251,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   // a server, means no document to ask.)
   const level = host !== null && host === document.body ? 'desk' : 'window'
   const scrim = useRef<HTMLDivElement>(null)
-  // Given back as it closes, in the same commit, so focus can return to the opener (an inert one can't take it).
-  useLayoutEffect(() => (open && host && level === 'desk' ? holdDesk(scrim.current) : undefined), [open, host, level])
+  const onKeyDown = useModalToDesk(scrim, open && host !== null && level === 'desk')
   if (!open || !host) return null
 
   return createPortal(
@@ -250,8 +259,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       ref={scrim}
       className="desk-sheet-scrim"
       data-level={level}
-      // Its keys stay its own: a shortcut must not reach the menu bar or the desk behind it.
-      onKeyDown={level === 'desk' ? event => event.stopPropagation() : undefined}
+      onKeyDown={onKeyDown}
     >
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
         aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet">
@@ -402,15 +410,17 @@ export interface AlertProps {
 }
 
 /**
- * The app cannot continue until this is decided: an alert dialog, modal to everything, with Cancel before the
- * action and Escape performing Cancel. Rare: most questions belong in a sheet or an undo.
+ * The app cannot continue until this is decided: an alert dialog, modal to everything (the rest of the page is
+ * inert, and its keys reach no shortcut behind it), with Cancel before the action and Escape performing Cancel. Rare: most questions belong in a sheet or an undo.
  */
 export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel, cancelLabel = 'Cancel', destructive }: AlertProps) {
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
   const confirm = useRef<HTMLButtonElement>(null)
+  const scrim = useRef<HTMLDivElement>(null)
   useLayer(id, open, onCancel)
   useFocusTrap(panel, open)
+  const onKeyDown = useModalToDesk(scrim, open)
   // Return performs the default button (HIG.md §6), so focus starts there; a destructive action is never the
   // default, and focus stays on Cancel, where the trap put it.
   useEffect(() => {
@@ -419,7 +429,7 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
   if (!open) return null
 
   return createPortal(
-    <div className="desk-alert-scrim">
+    <div ref={scrim} className="desk-alert-scrim" onKeyDown={onKeyDown}>
       <div
         ref={panel}
         role="alertdialog"

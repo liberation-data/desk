@@ -113,6 +113,16 @@ describe('InfoTip', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+
+  it('opens where asked, and wears the class it is given', () => {
+    render(<InfoTip label="About these logs" placement="above" align="end" className="tight"><p>This process only.</p></InfoTip>)
+    const button = screen.getByRole('button', { name: 'About these logs' })
+    expect(button.className).toBe('desk-infotip tight')
+    fireEvent.click(button)
+    const tip = screen.getByRole('dialog', { name: 'About these logs' })
+    expect([tip.dataset.placement, tip.dataset.align]).toEqual(['above', 'end'])
+    expect(button.dataset.open).toBe('true')
+  })
 })
 
 describe('a pane that is being watched', () => {

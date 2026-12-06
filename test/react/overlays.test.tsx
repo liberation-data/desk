@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Alert, Button, Desktop, DeskProvider, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, Sheet, TextField, ToastProvider, useCommand, useDraggable, useToast } from '../../src/react/index.js'
+import { Alert, Button, Desktop, DeskProvider, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDraggable, useToast } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -71,6 +71,58 @@ describe('Popover', () => {
     act(() => dialog.focus())
     await user.tab({ shift: true })
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Longer than' }))
+  })
+})
+
+describe('Tab inside a popover whose controls are one tab stop each', () => {
+  it('goes round its tab stops only, past the options a segmented control keeps out of Tab, both ways', async () => {
+    const user = userEvent.setup()
+    function Filters() {
+      const [open, setOpen] = useState(false)
+      const [bike, setBike] = useState('road')
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+          <Button>Reset</Button>
+          <SegmentedControl label="Bike" value={bike} onChange={setBike}
+            options={[{ value: 'all', label: 'All' }, { value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} />
+        </Popover>
+      )
+    }
+    render(<Filters />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const reset = screen.getByRole('button', { name: 'Reset' })
+    const road = screen.getByRole('radio', { name: 'Road' })
+    expect(document.activeElement).toBe(reset)
+    await user.tab()
+    expect(document.activeElement).toBe(road)
+    await user.tab()
+    expect(document.activeElement).toBe(reset)
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(road)
+  })
+
+  it('goes round past the radios of a group that has a choice: the group is one tab stop', async () => {
+    const user = userEvent.setup()
+    function Sort() {
+      const [open, setOpen] = useState(false)
+      const [by, setBy] = useState('date')
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Sort rides" trigger={props => <Button {...props}>Sort</Button>}>
+          <Button>Reset</Button>
+          <RadioGroup label="Sort by" value={by} onChange={setBy}
+            options={[{ value: 'date', label: 'Date' }, { value: 'distance', label: 'Distance' }, { value: 'climb', label: 'Climb' }]} />
+        </Popover>
+      )
+    }
+    render(<Sort />)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort' }))
+    const reset = screen.getByRole('button', { name: 'Reset' })
+    await user.tab()
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Date' }))
+    await user.tab()
+    expect(document.activeElement).toBe(reset)
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Date' }))
   })
 })
 
@@ -599,6 +651,26 @@ describe('Alert', () => {
     cleanup()
     setup(true)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('is modal to the whole desk: what is behind it is inert, and its keys do not reach the menu bar\'s shortcuts', () => {
+    const onNew = vi.fn()
+    function Ask() {
+      useCommand('rides.new', onNew)
+      return <Alert open title="Delete this ride?" confirmLabel="Delete ride" onConfirm={() => {}} onCancel={() => {}} />
+    }
+    const { unmount } = render(
+      <DeskProvider desk={createDesk()}>
+        <MenuBar menus={[{ id: 'rides', label: 'Rides', items: [menuCommand('New Ride…', 'rides.new', { shortcut: 'mod+n' })] }]} />
+        <Ask />
+      </DeskProvider>,
+    )
+    expect(screen.getByRole('menubar', { hidden: true }).closest('[inert]')).toBeTruthy()
+    expect(screen.getByRole('alertdialog').closest('[inert]')).toBeNull()
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'n', ctrlKey: true })
+    expect(onNew).not.toHaveBeenCalled()
+    unmount()
+    expect(document.querySelector('[inert]')).toBeNull()
   })
 
   it('asked from a popover that closes as it opens, gives focus back to the popover’s control', () => {

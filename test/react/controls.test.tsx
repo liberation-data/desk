@@ -84,6 +84,14 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('true')
   })
 
+  it('keeps a tab stop when nothing usable is chosen: the first option that can be', () => {
+    render(<SegmentedControl label="Filter by bike" options={OPTIONS} value={'tandem' as 'all'} onChange={() => {}} />)
+    expect(screen.getAllByRole('radio').filter(radio => radio.tabIndex === 0).map(radio => radio.textContent)).toEqual(['All'])
+    cleanup()
+    render(<SegmentedControl label="Filter by bike" options={OPTIONS} value="gravel" onChange={() => {}} />)
+    expect(screen.getAllByRole('radio').filter(radio => radio.tabIndex === 0).map(radio => radio.textContent)).toEqual(['All'])
+  })
+
   describe('the thumb under the selection', () => {
     // jsdom lays nothing out, so each option is given a box: 60 wide, side by side, 2 down.
     const boxes = () => {
