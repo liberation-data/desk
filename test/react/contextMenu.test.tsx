@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, useCommand, useContextMenu } from '../../src/react/index.js'
+import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, Popover, useCommand, useContextMenu } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -153,6 +153,28 @@ describe('useContextMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull()
     expect(document.activeElement).toBe(button)
     expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('opened inside a popover, Escape closes only the menu: it is the topmost layer', () => {
+    function InPopover() {
+      const [open, setOpen] = useState(true)
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Garage" trigger={props => <button type="button" {...props}>Garage</button>}>
+          <RideLog onOpen={() => {}} onPin={() => {}} />
+        </Popover>
+      )
+    }
+    render(<InPopover />)
+    const button = screen.getByRole('button', { name: 'Ride Log' })
+    button.focus()
+    fireEvent.keyDown(button, { key: 'ContextMenu' })
+    fireEvent.keyDown(menu(), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Garage' })).toBeTruthy()
+    expect(document.activeElement).toBe(button)
+    // The next Escape is the popover's.
+    fireEvent.keyDown(button, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Garage' })).toBeNull()
   })
 
   it('closes when the window loses focus or changes size, since what it was opened on may have moved', () => {

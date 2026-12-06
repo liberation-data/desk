@@ -10,6 +10,7 @@ import type { DeskState, WindowId } from '../core/types.js'
 import { ABOUT_WINDOW, boundByDesk, hostOwnsShortcuts, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
 import { useDesk, useDeskState } from './context.js'
 import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
+import { useLayer } from './layers.js'
 import { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.js'
 import type { Widget } from './widgets.js'
 import type { HostMenu, MenuHost } from './hostMenu.js'
@@ -418,6 +419,9 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
     runMenuItem(desk, resolved.item)
   }
 
+  // A layer, as the overlays are: Escape closes an open menu ahead of a sheet open in some window behind it.
+  useLayer(`${baseId}-menu`, open !== null, () => close(open?.via === 'keyboard'))
+
   // While a menu is open, the keyboard drives it without it ever holding focus.
   useEffect(() => {
     if (!open) return
@@ -438,7 +442,6 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
           case 'ArrowLeft': openMenu(menuIndex - 1, open.via); return true
           case 'Enter':
           case ' ': activate(open.items[open.active]); return true
-          case 'Escape': close(open.via === 'keyboard'); return true
           case 'Tab': close(false); return false
           default: {
             const index = menuMove(open.items, open.active, event)

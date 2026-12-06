@@ -11,6 +11,7 @@ import { useContextMenu } from './contextMenu.js'
 import { useDragSource, useDropTarget } from './dnd.js'
 import type { Accepts, Drag } from './dnd.js'
 import { accepted } from './dragContext.js'
+import { useLayer } from './layers.js'
 import type { MenuItem } from './MenuBar.js'
 
 /** One thing the dock opens: a window, or whatever its `onSelect` does. */
@@ -46,7 +47,7 @@ export interface DockItem {
 /** The drag type of an item carried along the dock; its payload is the item's id. */
 export const DOCK_ITEM = 'desk.dock-item'
 
-/*
+/**
  * Keeping things in the dock. The dock does not store what is kept: the app does, where it keeps its
  * other preferences, and passes the kept items back as entries. The dock reports what the person did:
  * dropped something on it, or carried a kept item to a new place. `before` is the id of the item it
@@ -364,6 +365,9 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
     onOpenChange(false)
     button.current?.focus()
   }
+  // A layer, as the overlays are: Escape folds it away from the panel or its button (where Shift+Tab out of the
+  // panel lands), ahead of a sheet open in some window behind it.
+  useLayer(panelId, open, close)
 
   // Back to the stack first, as the panel goes: what the item opens may take focus from there, or may not.
   const select = (item: DockItem) => {
@@ -390,13 +394,6 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
     <span
       ref={slot}
       className="desk-dock-slot"
-      // On the slot, so they hold on the stack's button too, where Shift+Tab out of the panel lands.
-      onKeyDown={event => {
-        if (open && event.key === 'Escape') {
-          event.preventDefault()
-          close()
-        }
-      }}
       // Focus leaving the panel and its button folds it away, as a pointer outside does, so it is not left open over what has focus.
       onBlur={event => {
         const to = event.relatedTarget

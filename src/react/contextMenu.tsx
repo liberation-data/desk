@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import { createPortal } from 'react-dom'
 import { isApplePlatform } from '../core/shortcuts.js'
 import { useOptionalDesk } from './context.js'
+import { useLayer } from './layers.js'
 import { menuMove, MenuRow, resolveMenuItems, revealMenuItem, runMenuItem, selectable, stepMenu } from './MenuBar.js'
 import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
 
@@ -69,6 +70,9 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
       return null
     })
   }, [])
+
+  // A layer, as the overlays are: opened inside a popover or sheet, Escape closes the menu and leaves the overlay.
+  useLayer(menuId, state !== null, () => close(true))
 
   const choose = (resolved: ResolvedMenuItem | undefined) => {
     if (!state || !resolved || !selectable(resolved)) return
@@ -140,7 +144,6 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
     switch (event.key) {
       case 'Enter':
       case ' ': choose(state.items[state.active]); break
-      case 'Escape': close(true); break
       case 'Tab': close(true); break
       default: {
         const index = menuMove(state.items, state.active, event)

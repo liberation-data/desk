@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
-import { Dock, DeskProvider, dockAbout, dockItem, dockSeparator, dockSettings, dockStack } from '../../src/react/index.js'
+import { Desktop, Dock, DeskProvider, dockAbout, dockItem, dockSeparator, dockSettings, dockStack, Sheet } from '../../src/react/index.js'
 import type { DockEntry, DockSide } from '../../src/react/index.js'
 import { hostDockModel, selectDockItem } from '../../src/react/hostDock.js'
 
@@ -117,6 +117,24 @@ describe('Dock', () => {
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(garage)
+  })
+
+  it('folds a stack away on Escape while a window has a sheet up, and leaves the sheet: the stack is in front of it', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    const onDismiss = vi.fn()
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <Sheet open onDismiss={onDismiss} title="Export rides" />} />
+        <Dock entries={ENTRIES} />
+      </DeskProvider>,
+    )
+    const garage = screen.getByRole('button', { name: 'Garage' })
+    fireEvent.click(garage)
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Garage' })).toBeNull()
+    expect(document.activeElement).toBe(garage)
+    expect(onDismiss).not.toHaveBeenCalled()
   })
 
   it('moves among a stack’s items with every arrow key, and never out into the dock', () => {

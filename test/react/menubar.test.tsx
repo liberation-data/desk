@@ -14,6 +14,7 @@ import {
   menuCommand,
   menuHeader,
   menuSeparator,
+  Sheet,
   useCommand,
   useDeskState,
   windowMenuItems,
@@ -289,6 +290,22 @@ describe('MenuBar', () => {
     expect(document.activeElement).toBe(title('Ride'))
   })
 
+  it('closes on Escape while a window has a sheet up, and leaves the sheet: the menu is in front of it', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    const onDismiss = vi.fn()
+    render(
+      <DeskProvider desk={desk}>
+        <MenuBar menus={[{ id: 'app', label: 'Garage', items: [menuAction('About Garage', () => {})] }]} />
+        <Desktop title={id => id} renderWindow={() => <Sheet open onDismiss={onDismiss} title="Export rides" />} />
+      </DeskProvider>,
+    )
+    fireEvent.click(title('Garage'))
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onDismiss).not.toHaveBeenCalled()
+  })
+
   it('jumps to an item by its first letter', () => {
     const { desk } = mount()
     act(() => {
@@ -310,6 +327,15 @@ describe('MenuBar', () => {
     expect(document.activeElement).toBe(title('Service, 2 due'))
     key('ArrowRight')
     expect(document.activeElement).toBe(title('Garage'))
+  })
+
+  it('opens a status menu from its trailing edge, so one at the end of the bar stays on screen', () => {
+    mount()
+    const slot = (name: string) => title(name).closest('.desk-menubar-slot')!
+    expect(slot('Service, 2 due').getAttribute('data-align')).toBe('end')
+    expect(slot('Window').hasAttribute('data-align')).toBe(false)
+    const css = readFileSync('src/css/menus.css', 'utf8')
+    expect(css).toMatch(/\.desk-menubar-slot\[data-align="end"\] \.desk-menu \{\s*left: auto;\s*right: 0;/)
   })
 
   it('keeps one tab stop when the menu that had it leaves the bar', () => {
