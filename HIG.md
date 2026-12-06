@@ -220,8 +220,14 @@ that was not written.
 
 Nobody has to arrange windows, and nobody is stopped from arranging them.
 
-1. Every window opens **filling the desk**, over the windows already open. It keeps filling the desk when the
-   screen or browser changes size. Opening a window never moves another one.
+1. A window opens **filling the desk**, over the windows already open, and keeps filling it when the screen
+   or browser changes size. A window that declares a **preferred size** (`WindowLimits`) — a short form, a
+   chat — opens free at that size, **in unused space**: where it covers no visible window, nearest the middle
+   of the desk, and the same every time for the same desk. With no such space it opens in front of the focused
+   window, a step down and to the right of it, whole on the desk; on a desk too small for it, it fills. A
+   preferred size is no limit: the window is dragged, zoomed and arranged as any other. A frame or mode given
+   to `open` comes first, then the place the window was left in, then a size given to `open`, then this.
+   Opening a window never moves or resizes another one.
 2. **Arrange** lays the open windows out, once. It goes by how many are open, never by where they sit, so it
    always gives the same result: one fills the desk, two sit side by side, three go one tall and two stacked,
    four make a 2 × 2 grid, and more make a grid while every cell stays usable. Past that, the focused window

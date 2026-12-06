@@ -5,10 +5,13 @@ import type {
   DeskWindow,
   Frame,
   OpenOptions,
+  RestoreOptions,
   Size,
+  Stage,
   WindowId,
+  WindowLimits,
 } from './types.js'
-import { fitFrame, stepFrom, validLayout } from './layouts.js'
+import { fitFrame, held, openFrame, preferredSize, prefers, stepFrom, validLayout, whole } from './layouts.js'
 import type { LayoutStore, SavedLayout } from './layouts.js'
 import { tellEach } from './events.js'
 
@@ -19,7 +22,10 @@ export interface Desk {
   getState(): DeskState
   /** Called with each new state, after the change. Returns a function that stops it. */
   subscribe(listener: (state: DeskState) => void): () => void
-  /** Opens a window filling the desk, over the ones already open, or brings it to the front if it is open. */
+  /**
+   * Opens a window filling the desk, over the ones already open, or brings it to the front if it is open.
+   * One that declares a preferred size (`WindowLimits`) opens free, in unused space when there is some.
+   */
   open(id: WindowId, options?: OpenOptions): void
   /** Opens another window of the same kind — `query#2` beside `query` — and returns its id. */
   openInstance(type: string, options?: OpenOptions): WindowId
@@ -38,7 +44,10 @@ export interface Desk {
   setRoute(id: WindowId, route: string): void
   /** Brings a window forward, and back onto the desk when it was minimized. */
   focus(id: WindowId): void
-  /** Frees a window: where it last was, or at the next step of the cascade. Given a frame, puts it there. */
+  /**
+   * Frees a window: where it last was, or at its preferred size in unused space, or at the next step of the cascade.
+   * Given a frame, puts it there.
+   */
   float(id: WindowId, frame?: Frame): void
   /** Makes a window fill the desk, remembering where it was so freeing it again puts it back. */
   fill(id: WindowId): void
@@ -47,9 +56,13 @@ export interface Desk {
   /** Places windows exactly where they are given, as free windows. Arrange uses it. */
   placeAll(frames: Readonly<Record<WindowId, Frame>>): void
   /** Replaces the whole state, e.g. from a URL. Unknown shapes are normalised, not trusted. */
-  restore(state: DeskState): void
+  restore(state: DeskState, options?: RestoreOptions): void
   /** Where new free windows open and `fitToStage` fits to: the desk asks it each time, so it can follow the element. */
-  setStage(stage: () => Size): void
+  setStage(stage: () => Stage): void
+  /** How big each window may be, and likes to be. Nothing given puts back what the desk was made with. */
+  setLimits(limits?: (id: WindowId) => WindowLimits | null): void
+  /** What this window has said about its size, or null. */
+  limits(id: WindowId): WindowLimits | null
   /**
    * The desk changed size — an external display unplugged, a window resized. Brings every free
    * window back onto it, and puts each one back where it was when the room returns. Says which
@@ -77,7 +90,7 @@ const DEFAULT_CASCADE: CascadeOptions = {
   wrap: 6,
 }
 
-const DEFAULT_STAGE: Size = { width: 1024, height: 768 }
+const DEFAULT_STAGE: Stage = { width: 1024, height: 768, guess: true }
 
 /** A window's entry in a record keyed by id. Own keys only: a window called `constructor` is not `Object`'s. */
 const entryFor = <T>(record: Readonly<Record<WindowId, T>> | undefined, id: WindowId): T | undefined =>
@@ -234,8 +247,10 @@ function saveLayout(store: LayoutStore | undefined, type: string, layout: SavedL
  */
 export function createDesk(options: DeskOptions = {}): Desk {
   const cascade: CascadeOptions = { ...DEFAULT_CASCADE, ...options.cascade }
-  let stage = options.stage ?? (() => DEFAULT_STAGE)
+  let stage: () => Stage = options.stage ?? (() => DEFAULT_STAGE)
   let state = normalise(options.initial ?? EMPTY)
+  // Until somebody says, who likes to be what size is not known.
+  let limits = options.limits
   const listeners = new Set<(state: DeskState) => void>()
   const layouts = options.layouts
 
@@ -289,12 +304,96 @@ export function createDesk(options: DeskOptions = {}): Desk {
     if (isMinimized(state, id)) commit(toFront(state, id))
   }
 
+  const limitsOf = (id: WindowId) => limits?.(id) ?? null
+
+  /** Is there a measured desk to place a window on, and does it know what the window likes? */
+  const ready = () => {
+    const { width, height, guess } = stage()
+    return limits && !guess && width > 0 && height > 0
+  }
+
+  /** Where a kind of window was left, on today's desk: a step on from any of its kind already free on it. */
+  const leftAt = (s: DeskState, id: WindowId, saved = loadLayout(layouts, windowType(id))): Frame | null => {
+    const kept = saved?.mode === 'floating' ? fitFrame(saved.frame, stage()) : null
+    if (!kept) return null
+    const siblings = s.stack.flatMap(other => {
+      const w = s.windows.find(w => w.id === other)
+      return w?.mode === 'floating' && windowType(w.id) === windowType(id) ? [w.frame] : []
+    })
+    return stepFrom(kept, siblings, stage(), cascade.step, cascade.margin)
+  }
+
+  /** Where a window that declares a preferred size opens among these, or null: it does not, or there is no room. */
+  const spot = (s: DeskState, id: WindowId): Frame | null => {
+    const wants = limitsOf(id)
+    if (!prefers(wants) || !ready()) return null
+    const { width, height, area = { x: 0, y: 0, width, height } } = stage()
+    const { margin, step } = cascade
+    const x = Math.max(margin, area.x)
+    const y = Math.max(margin, area.y)
+    const room = whole({
+      x,
+      y,
+      width: Math.min(width - margin, area.x + area.width) - x,
+      height: Math.min(height - margin, area.y + area.height) - y,
+    })
+    const size = preferredSize(wants, room)
+    if (!size) return null
+    // As drawn: one held to a maximum covers less than its frame, and one that fills the desk covers all of it.
+    const drawn = (w: DeskWindow): Frame => {
+      if (w.mode === 'filled') return room
+      const l = limitsOf(w.id)
+      return {
+        ...w.frame,
+        width: held(w.frame.width, l?.minWidth, l?.maxWidth),
+        height: held(w.frame.height, l?.minHeight, l?.maxHeight),
+      }
+    }
+    const visible = onDesk(s)
+    const front = focusedId({ ...s, stack: s.stack.filter(other => visible.some(w => w.id === other)) })
+    const focused = visible.find(w => w.id === front)
+    return openFrame({ room, size, windows: visible.map(drawn), focused: focused ? drawn(focused) : null, gap: margin, step })
+  }
+
+  /*
+   * Opened, or named by a URL, before the desk was measured or had been told who likes to be what size:
+   * placed once it knows. Kept as the window it was, so one that has since been moved is left alone.
+   */
+  const waiting = new Map<WindowId, DeskWindow>()
+  /** Of those, the ones asked to open free: on a measured desk they would have taken no kept layout, so they take none. */
+  const free = new WeakSet<DeskWindow>()
+
+  /** These windows, each where opening it would have put it: past the ones opened before, and any free one. */
+  const place = (s: DeskState, ids: ReadonlySet<WindowId>): DeskState => {
+    const unplaced = new Set(s.windows.filter(w => ids.has(w.id) && prefers(limitsOf(w.id))).map(w => w.id))
+    return [...unplaced].reduce((placed, id) => {
+      unplaced.delete(id)
+      const at = placed.windows.findIndex(w => w.id === id)
+      const around = {
+        ...placed,
+        windows: placed.windows.filter((w, i) => w.id !== id && !unplaced.has(w.id) && (i < at || w.mode === 'floating')),
+      }
+      const frame = (free.has(placed.windows[at] as DeskWindow) ? null : leftAt(around, id)) ?? spot(around, id)
+      if (!frame) return placed
+      beforeShrink.delete(id)
+      return replace(placed, { id, mode: 'floating', frame })
+    }, s)
+  }
+
+  const placeWaiting = () => {
+    if (!waiting.size || !ready()) return
+    const ids = new Set([...waiting].flatMap(([id, window]) => (find(id) === window ? [id] : [])))
+    waiting.clear()
+    commit(place(state, ids))
+  }
+
   // Plain functions rather than methods, so `const { open } = desk` works.
   const float = (id: WindowId, frame?: Frame) => {
     const window = find(id)
     if (!window) return
     if (window.mode === 'floating' && !frame) return restoreIfMinimized(id)
-    const next = frame ?? fits(remembered.get(id)) ?? nextFrame(state)
+    // One that likes a size and never was free here, having opened filling, frees to that size in unused space.
+    const next = frame ?? fits(remembered.get(id)) ?? spot({ ...state, windows: state.windows.filter(w => w.id !== id) }, id) ?? nextFrame(state)
     if (frame) {
       remembered.set(id, frame)
       // Put here on purpose, so this is where it belongs now.
@@ -307,6 +406,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
   const fill = (id: WindowId) => {
     const window = find(id)
     if (!window) return
+    waiting.delete(id)
     if (window.mode === 'filled') return restoreIfMinimized(id)
     remembered.set(id, window.frame)
     // Filled on purpose: a frame from before the desk shrank no longer belongs to it.
@@ -332,19 +432,20 @@ export function createDesk(options: DeskOptions = {}): Desk {
         commit(opts.route === undefined ? forward : withRoute(forward, id, opts.route))
         return
       }
-      const saved = opts.mode || opts.frame ? undefined : loadLayout(layouts, windowType(id))
-      const kept = saved?.mode === 'floating' ? fitFrame(saved.frame, stage()) : null
-      const mode = opts.mode ?? (opts.frame || kept || (opts.size && !saved) ? 'floating' : 'filled')
-      const frame = () => {
-        if (opts.frame) return opts.frame
-        if (!kept) return opts.size ? centredFrame(opts.size, stage(), cascade.margin) : nextFrame(state)
-        const siblings = state.stack.flatMap(other => {
-          const w = find(other)
-          return w?.mode === 'floating' && windowType(w.id) === windowType(id) ? [w.frame] : []
-        })
-        return stepFrom(kept, siblings, stage(), cascade.step, cascade.margin)
+      const asked = opts.mode || opts.frame
+      const saved = asked ? undefined : loadLayout(layouts, windowType(id))
+      // What was asked for, then where it was left, then a size asked for, centred, then where a window of its
+      // preferred size has space.
+      const given =
+        opts.frame ??
+        (saved ? leftAt(state, id, saved) : opts.mode === 'filled' ? null : opts.size ? centredFrame(opts.size, stage(), cascade.margin) : spot(state, id))
+      const mode = opts.mode ?? (given ? 'floating' : 'filled')
+      const window: DeskWindow = mode === 'filled' ? { id, mode } : { id, mode, frame: given ?? nextFrame(state) }
+      // Where it would open on a measured desk is not known yet: placed once it is. One asked to open free waits too.
+      if (!opts.frame && !opts.size && (opts.mode ?? saved?.mode) !== 'filled' && !ready()) {
+        waiting.set(id, window)
+        if (opts.mode) free.add(window)
       }
-      const window: DeskWindow = mode === 'filled' ? { id, mode } : { id, mode, frame: frame() }
       // Spread, not a fresh pair: a state literal here drops `minimized`, and every window off the desk comes back.
       const opened = { ...state, windows: [...state.windows, window], stack: [...state.stack, id] }
       commit(opts.route ? withRoute(opened, id, opts.route) : opened)
@@ -360,6 +461,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
 
     close(id) {
       if (!find(id)) return
+      waiting.delete(id)
       // A window opened again under this id is a new one, with no older frame to go back to.
       beforeShrink.delete(id)
       const closed: DeskState = { ...state, windows: state.windows.filter(w => w.id !== id), stack: state.stack.filter(x => x !== id) }
@@ -374,6 +476,8 @@ export function createDesk(options: DeskOptions = {}): Desk {
     },
 
     closeAll() {
+      // As closing each one does.
+      waiting.clear()
       beforeShrink.clear()
       if (state.windows.length) commit(EMPTY)
     },
@@ -416,19 +520,45 @@ export function createDesk(options: DeskOptions = {}): Desk {
       if (changed) commit({ ...state, windows })
     },
 
-    restore(next) {
+    restore(next, opts = {}) {
       beforeShrink.clear()
-      commit(normalise(next))
+      const restored = normalise(next)
+      const fresh = new Set<WindowId>()
+      const windows = restored.windows.map(w => {
+        if (w.mode === 'filled') return w
+        const open = find(w.id)
+        // Open and placed already, so where it is, or was before it filled the desk, is where it belongs.
+        const placed = open && waiting.get(w.id) !== open && prefers(limitsOf(w.id))
+        const was = placed ? (open.mode === 'floating' ? open.frame : fits(remembered.get(w.id))) : undefined
+        if (was) return { ...w, frame: was }
+        fresh.add(w.id)
+        return w
+      })
+      waiting.clear()
+      if (!opts.place) return commit(restored)
+      const kept = { ...restored, windows }
+      if (ready()) return commit(place(kept, fresh))
+      windows.forEach(w => fresh.has(w.id) && waiting.set(w.id, w))
+      commit(kept)
     },
 
     setStage(next) {
       stage = next
+      placeWaiting()
     },
+
+    setLimits(next) {
+      limits = next ?? options.limits ?? (() => null)
+      placeWaiting()
+    },
+
+    limits: limitsOf,
 
     fitToStage() {
       const nothing: FitResult = { moved: [], squeezed: [], restored: [] }
       const size = stage()
       if (size.width <= 0 || size.height <= 0) return nothing
+      placeWaiting()
       const moved: WindowId[] = []
       const squeezed: WindowId[] = []
       const restored: WindowId[] = []

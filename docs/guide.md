@@ -55,11 +55,12 @@ Three things follow from this:
 
 ## 3. How windows arrange themselves
 
-Every window opens filling the stage, layered over the ones before it. Arrange (⌥⌘A in the sample's Window
-menu) lays them out once — two side by side, three one tall and two stacked, four a grid — and after that each
-is an ordinary window: move or resize one and only that one changes. Drag a window to free it, drop it against
-an edge to give it that half, double-click a title bar to fill the desk and back. Nobody has to arrange
-anything, and nobody is stopped from arranging.
+Every window opens filling the stage, layered over the ones before it, unless it declares a preferred size
+(`limits`): then it opens free at that size, where it covers no other window if there is such a place. Arrange
+(⌥⌘A in the sample's Window menu) lays them out once — two side by side, three one tall and two stacked, four
+a grid — and after that each is an ordinary window: move or resize one and only that one changes. Drag a
+window to free it, drop it against an edge to give it that half, double-click a title bar to fill the desk and
+back. Nobody has to arrange anything, and nobody is stopped from arranging.
 
 **Minimize** (⌘M, or the amber control) takes a window off the desk without closing it: still open, still
 mounted, still loaded, and back to the mode and place it had when it is chosen again — from its dock item,
@@ -286,7 +287,9 @@ expect(focusedId(desk.getState())).toBe('map')
 
 For components, `DeskProvider` accepts a desk you made yourself, so a test can open windows and assert what
 rendered. In jsdom nothing has a size, so pass `createDesk({ stage: () => ({ width: 1000, height: 700 }) })`
-when a test cares where a floating window lands.
+when a test cares where a floating window lands. A window that declares a preferred size is placed only once
+the desk knows its size and the window's limits, so such a test passes `limits` too; under `<Desktop>` in
+jsdom the stage measures nothing, and the window stays filling unless the test gives the stage a size.
 
 ## 10. Things that catch people out
 

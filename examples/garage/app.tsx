@@ -9,7 +9,7 @@ import {
   syncWithLocation,
   windowType,
 } from '../../src/core/index.js'
-import type { Desk } from '../../src/core/index.js'
+import type { Desk, WindowLimits } from '../../src/core/index.js'
 import { createFx } from '../../src/fx/index.js'
 import {
   Alert,
@@ -686,7 +686,7 @@ const SHORTCUTS: readonly { readonly keys: string; readonly does: string }[] = [
 ]
 
 const TIPS = [
-  'Open things from the dock. Each window fills the desk, over the one before.',
+  'Open things from the dock. Most fill the desk; a short one opens at its own size, beside the others if there is room.',
   'Window → Arrange (⌥⌘A) lays the open windows out side by side.',
   'Stacks fan out; Back closes what you opened, in the order you opened it.',
 ]
@@ -1184,6 +1184,18 @@ export const SURFACES = {
 } as const satisfies Record<string, Surface>
 
 type Id = keyof typeof SURFACES
+
+/* What these like to open at on a screen with room: a form or a chat across a whole desk is hard to read. */
+const LIMITS: Partial<Record<Id, WindowLimits>> = {
+  chat: { preferredWidth: 640, preferredHeight: 720, minWidth: 320 },
+  shortcuts: { preferredWidth: 480, preferredHeight: 620 },
+  weather: { preferredWidth: 560, preferredHeight: 420 },
+  calendar: { preferredWidth: 480, preferredHeight: 420 },
+  notes: { preferredWidth: 480, preferredHeight: 360 },
+  playlist: { preferredWidth: 480, preferredHeight: 360 },
+}
+// Own keys only: a window called `constructor` likes nothing.
+const limits = (id: string) => (Object.hasOwn(LIMITS, kindOf(id)) ? LIMITS[kindOf(id)] : null) ?? null
 // `rides#2` is a second Rides window: the kind is what decides how it renders.
 const isKnown = (id: string): id is Id => windowType(id) in SURFACES
 const kindOf = (id: string) => windowType(id) as Id
@@ -1430,6 +1442,7 @@ function Garage({
         <main className="screen">
           <Desktop
             title={windowTitle}
+            limits={limits}
             renderWindow={id => (isKnown(id) ? body(id) : null)}
             widgets={widgets}
             empty={<div className="empty"><h2>Nothing open</h2><p>Pick something from the dock.</p></div>}

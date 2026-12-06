@@ -15,8 +15,9 @@ or later.
 
 ## Window manager defaults
 
-Every window opens filling the desk, over the ones already open, and keeps filling it when the browser
-resizes. Nothing is laid out behind anyone's back.
+A window opens filling the desk, over the ones already open, and keeps filling it when the browser
+resizes; one that declares a [preferred size](#how-big-a-window-may-be) opens free, in unused space. Nothing is
+laid out behind anyone's back.
 
 **Window → Arrange** (⌥⌘A) lays the open windows out once: two side by side, three one tall and two stacked,
 four a grid. After that they are ordinary windows. Move or resize one and only that one changes.
@@ -124,6 +125,35 @@ and is never stretched past it, however it is filled, arranged or dragged; fille
 middle of the room it was given rather than in a corner of it. `minWidth` and `minHeight` work the
 same way. `fitContent` makes such a window as tall as its content, up to `maxHeight`, while it sits in the
 middle, so a short form is not a tall window with room to spare under it; longer content scrolls inside it.
+
+A window that only *likes* a size says that instead:
+
+```tsx
+const LIMITS = {
+  chat: { preferredWidth: 860, preferredHeight: 820, minWidth: 480, minHeight: 400 },
+  search: { preferredWidth: 480 },
+}
+<Desktop limits={id => LIMITS[windowType(id)] ?? null} title={title} renderWindow={render} />
+```
+
+`preferredWidth` and `preferredHeight` limit nothing: the window is dragged bigger, zoomed, filled and
+arranged as any other. They are the size it opens at, free, where it covers no visible window: the nearest
+such place to the middle of the desk, the same every time. If it would cover one wherever it went, it opens in
+front of the focused window, a step down and to the right and whole on the desk. A minimized window uses no
+space, and one that fills the desk uses all of it. On a desk too small for it and a margin around it, it opens
+filling, and zoomed out of it later it takes its preferred size in unused space. The preferred size is held
+between the minimum and the maximum; given in one dimension only, the window opens as big as the desk allows in
+the other. Opening a window never moves or resizes another.
+
+A frame or mode given to `open` comes first, then the place the window was left in, if the desk keeps layouts,
+then a `size` given to `open`, centred, then this. So a free window in a URL opens at its preferred size, and
+one the URL says fills the desk fills it. A window opened before the desk is measured opens filling, and takes
+its place as soon as it is.
+
+`createDesk({ limits })` says the same without React, and before `<Desktop>` mounts; `<Desktop>` then draws
+those limits unless it is given its own, which replace them. Without `<Desktop>`, the desk also needs to be
+told its size (`stage` or `setStage`): its `area` is the part to keep to, inside any padding and clear of a
+dock. `openFrame` is the placement on its own, a pure function.
 
 ### What a window is looking at
 
@@ -1822,7 +1852,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 20 KiB, react 76, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 23 KiB, react 77, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

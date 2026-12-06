@@ -55,7 +55,8 @@ Rules that are easy to get wrong:
 
 ```ts
 createDesk(options?: DeskOptions): Desk
-interface DeskOptions { cascade?: Partial<CascadeOptions>; stage?: () => Size; initial?: DeskState; layouts?: LayoutStore; storageScope?: string }
+interface DeskOptions { cascade?: Partial<CascadeOptions>; stage?: () => Stage; limits?: (id) => WindowLimits | null; initial?: DeskState; layouts?: LayoutStore; storageScope?: string }
+interface Stage extends Size { area?: Frame; guess?: boolean }   // area: inside padding, clear of a dock; guess: not measured
 // layouts: remembers each window type's last mode/frame (saved by float/fill/zoom, not placeAll or open frames);
 // open() without mode/frame restores it, fitted to the stage (fills if too small); more instances step +x,+y.
 localLayoutStore(key, scope?): LayoutStore   // localStorage 'desk.layouts.<key>' ('desk.<scope>.layouts.<key>')
@@ -67,7 +68,8 @@ interface Desk {
   readonly storageScope: string                   // the option it was made with; '' for none
   getState(): DeskState
   subscribe(listener: (state: DeskState) => void): () => void
-  open(id: string, options?: { mode?: 'filled' | 'floating'; frame?: Frame; size?: Size; route?: string }): void   // default fills; a frame floats;
+  open(id: string, options?: { mode?: 'filled' | 'floating'; frame?: Frame; size?: Size; route?: string }): void   // default fills, or opens at its
+                                                  // preferred size in unused space; a frame floats;
                                                   // size: free, centred at that size, unless left filled or placed last time;
                                                   // a route moves it there, open already or not
   openInstance(type: string, options?): string    // 'query', then 'query#2' — returns the id it opened
@@ -76,7 +78,8 @@ interface Desk {
   minimize(id: string): void                      // off the desk, still open and loaded; see Minimizing
   setRoute(id: string, route: string): void       // where it is inside itself, not brought forward; '' clears
   focus(id: string): void                         // forward, and back onto the desk when minimized
-  float(id: string, frame?: Frame): void          // no frame: last place it sat, else the next cascade step
+  float(id: string, frame?: Frame): void          // no frame: last place it sat, else its preferred size
+                                                  // in unused space, else the next cascade step
   fill(id: string): void                          // fill the desk; remembers the frame for float()
   toggleMode(id: string): void                    // zoom: fill ⇄ free
   placeAll(frames: Record<string, Frame>): void   // free windows at these frames; Arrange uses it
@@ -84,8 +87,11 @@ interface Desk {
                                                   // them when the room returns; <Desktop> calls it
   // FitResult { moved, squeezed, restored }: >1 squeezed means the layout is gone, and <Desktop>
   // then arranges for the screen there is now. Frames from the bigger screen still come back.
-  restore(state: DeskState): void                 // e.g. from a URL; normalised, not trusted
-  setStage(stage: () => Size): void
+  restore(state: DeskState, options?: { place?: boolean }): void   // normalised, not trusted. place: frames are a guess
+                                                  // (a URL's): windows with a preferred size keep theirs or are placed
+  setStage(stage: () => Stage): void
+  setLimits(limits?: (id) => WindowLimits | null): void   // <Desktop> calls it; none given: back to the options'
+  limits(id: string): WindowLimits | null
 }
 
 interface DeskState {
@@ -107,11 +113,18 @@ cascadeFrame(slot, stage, options?): Frame
 cascadeSlot(frame, stage, options?): number
 nextCascadeFrame(windows, stage, options?): Frame
 EMPTY: DeskState
+preferredSize(limits, room: Size): Size | null    // what it opens at, or null: none declared, or too little room
+openFrame({ room, size, windows: Frame[], focused?, gap, step }): Frame   // the placement, pure
 ```
 
-Every window opens filled, layered over the others; a filled window follows the stage's size. Arrange
-lays windows out once as free windows (`placeAll`); moving or resizing one changes only that one. Dragging a
-filled window frees it where it sits. Edge drops take a half; double-click or the green control zooms. State is immutable; every mutator but `openInstance` returns void, and notifies
+A window opens filled, layered over the others; a filled window follows the stage's size. One whose limits say
+`preferredWidth`/`preferredHeight` opens free at that size (held between min and max; one dimension only: the room's
+other), where it covers no visible window, nearest the middle, deterministically; with no such place, a step down
+and right of the focused window, whole on the desk; filled if the desk is too small for it. Order: a frame or mode
+given to `open`, then the saved layout, then a size given to `open`, then this. Minimized windows use no space,
+filled ones all of it. Opened before the desk is measured, it fills and is placed once it is. Opening never moves
+another window. Arrange lays windows out once as free windows (`placeAll`); moving or resizing one changes only that
+one. Dragging a filled window frees it where it sits. Edge drops take a half; double-click or the green control zooms. State is immutable; every mutator but `openInstance` returns void, and notifies
 subscribers only when something actually changed.
 
 ### Minimizing
@@ -139,7 +152,7 @@ interface LocationOptions { key?: 'w'; focusKey?: 'f'; isKnown?: (id: string) =>
 ```
 
 Opening or closing pushes history (Back closes); focus, mode and route changes replace it. Frames are never in the
-URL, so on Back or Forward a window free before and after stays where it is. Other hash parameters are left alone. A URL naming no windows adopts whatever the app opened.
+URL, so on Back or Forward a window free before and after stays where it is, and one that comes back free is placed as `open` would place it when it declares a preferred size, or else on a cascade step none of them holds. Other hash parameters are left alone. A URL naming no windows adopts whatever the app opened.
 
 ### The browser tab
 
@@ -278,9 +291,11 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
   title={(id) => ReactNode}
   note?={(id) => ReactNode}                         // quiet text in the title bar: what this window is looking at
   info?={(id) => ReactNode}                         // an (i) on the bar's far edge from the controls (end on mac, start on gnome/windows): what this window IS
-  limits?={(id) => ({ maxWidth?, maxHeight?, minWidth?, minHeight?, fitContent? } | null)}  // a window with a natural
-                                                    // size is never stretched past it; filled, it centres; fitContent:
-                                                    // centred, it is as tall as its content up to maxHeight
+  limits?={(id) => WindowLimits | null}             // { maxWidth?, maxHeight?, minWidth?, minHeight?, fitContent? }: a window with a
+                                                    // natural size is never stretched past it; filled, it centres; fitContent:
+                                                    // centred, it is as tall as its content up to maxHeight.
+                                                    // { preferredWidth?, preferredHeight? }: no limit, the size it opens
+                                                    // at, free. Replaces createDesk({ limits }) while given
   actions?={(id) => ReactNode}                      // window-wide controls in the title bar; a bar too narrow folds them behind More (⋯), a popover listing them
   loading?={(id) => ReactNode}                      // inside a window while its code loads
   failed?={(id, error, reload) => ReactNode}        // inside a window that could not open
@@ -786,7 +801,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 20 KiB, react 76, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7; each is the measured size plus 1 KiB, rounded up to a half.
+- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 23 KiB, react 77, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7; each is the measured size plus 1 KiB, rounded up to a half.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM, with `"sideEffects": ["**/*.css"]`. CommonJS code (an Electron main process) can `require()` every

@@ -161,7 +161,7 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
   // The desk's own windows are known as well as the app's, asked at each read, so a declaration made later counts.
   const given = options.isKnown
   const reading: LocationOptions = given ? { ...options, isKnown: id => (deskWindows.get(desk)?.(id) ?? false) || given(id) } : options
-  const fromUrl = () => desk.restore(parse(read(), stage(), reading))
+  const fromUrl = () => desk.restore(parse(read(), stage(), reading), { place: true })
 
   const toUrl = (state: DeskState, previous: DeskState) => {
     const params = read()
@@ -184,7 +184,8 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
   const onPop = () => {
     // Back or Forward: the open windows are the entry's, so a link written by hand (`#w=a`, no `f`) is tidied in
     // place, not pushed over the entries ahead. A link carries no frames, so a window free now and in the entry stays put,
-    // and one freed by the entry takes a cascade step none of those holds, not one under them.
+    // and one freed by the entry takes a cascade step none of those holds, not one under them; one that likes a size
+    // goes back to where it was last free, or else where opening it would put it, as on a reload.
     const popped = parse(read(), stage(), reading)
     const now = desk.getState().windows
     const stays = (w: DeskWindow) => w.mode === 'floating' && now.find(o => o.id === w.id && o.mode === 'floating')
@@ -198,7 +199,7 @@ export function syncWithLocation(desk: Desk, stage: () => Size, options: Locatio
       return moved
     }
     previous = { ...popped, windows: popped.windows.map(place) }
-    desk.restore(previous)
+    desk.restore(previous, { place: true })
   }
   target.addEventListener('popstate', onPop)
 
