@@ -1,7 +1,7 @@
 import { topicMatches } from '../core/events.js'
 import { cancelOf, DESK_PROTOCOL, isAppToHost, isHostAsset, THEME_TOPIC } from '../core/hosted.js'
 import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, Publisher } from '../core/hosted.js'
-import { checkChrome } from './checkChrome.js'
+import { checkChrome, jsonSize } from './checkChrome.js'
 import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
 /*
@@ -256,17 +256,9 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const deliver = (appId: string, from: BroadcastSender, topic: string, payload: unknown) =>
     options.deliver(appId, { desk: DESK_PROTOCOL, kind: 'broadcast', from, topic, payload })
 
-  const sizeOf = (payload: unknown) => {
-    try {
-      return JSON.stringify(payload ?? null).length
-    } catch {
-      return Infinity
-    }
-  }
-
   const publish = (app: HostedApp, topic: string, raw: unknown): Refusal => {
     if (!mayPublish(app, topic)) return 'not granted'
-    if (sizeOf(raw) > maxPayload) return 'too large'
+    if (jsonSize(raw) > maxPayload) return 'too large'
     let payload = raw
     if (topic === THEME_TOPIC) {
       if (!app.primary) return 'not the primary'
@@ -469,7 +461,6 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       // Registered again with fewer grants: what they no longer cover stops being heard.
       const subs = subscriptions.get(app.id)
       if (subs) for (const [key, sub] of subs) if (!mayHear(app, sub.publisher, sub.topic)) subs.delete(key)
-      if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
       // A new primary while the last is down: the old one's theme is no longer the primary's, so it goes.
       if (app.primary && lastPrimary !== null && lastPrimary !== app.id) dropKept(lastPrimary, topic => topic === THEME_TOPIC)
       if (app.primary) lastPrimary = app.id
@@ -493,18 +484,22 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           if (payload !== undefined) kept.set(app.id, (kept.get(app.id) ?? new Map()).set(topic, { ...entry, payload }))
         }
       }
+      // Told last, once all of the above holds: a transport that throws for a window gone leaves nothing undone.
+      if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
     },
 
     unregister(appId) {
       greeted.delete(appId)
-      if (apps.delete(appId)) options.chrome?.(appId, null, [])
+      const known = apps.delete(appId)
       // What it had held goes with it, unsent; a swipe or pinch it had under way is put back.
       dropHeld(appId)
-      endGesture(appId)
       buckets.delete(appId)
       assetBuckets.delete(appId)
       subscriptions.delete(appId)
       dropKept(appId, topic => topic !== THEME_TOPIC)
+      // The host's callbacks last, so one that throws leaves nothing of the app behind.
+      endGesture(appId)
+      if (known) options.chrome?.(appId, null, [])
     },
 
     receive(appId, message) {

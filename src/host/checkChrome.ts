@@ -214,6 +214,15 @@ const about = (c: Check, value: unknown): HostAbout | null => {
   )
 }
 
+/** How much `value` takes as JSON, or Infinity when it is not data (a cycle, a BigInt): how the host bounds what an app sends. */
+export const jsonSize = (value: unknown): number => {
+  try {
+    return JSON.stringify(value ?? null).length
+  } catch {
+    return Infinity
+  }
+}
+
 /** A top-level list: refused whole when it is not one. */
 const topList = <T,>(c: Check, value: unknown, max: number, what: string, check: (value: unknown) => T): T[] => {
   if (!Array.isArray(value)) throw new Malformed(`${what} is not a list`)
@@ -229,12 +238,8 @@ const topList = <T,>(c: Check, value: unknown, max: number, what: string, check:
  * of the wrong shape (see above) is refused whole.
  */
 export function checkChrome(value: unknown, origin: string): ChromeCheck {
-  let size: number
-  try {
-    size = JSON.stringify(value ?? null).length
-  } catch {
-    return { ok: false, reason: 'not data' }
-  }
+  const size = jsonSize(value)
+  if (size === Infinity) return { ok: false, reason: 'not data' }
   if (size > MAX_CHROME) return { ok: false, reason: 'too large' }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ok: false, reason: 'chrome is not an object' }
   const chrome = value as Fields

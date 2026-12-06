@@ -198,6 +198,55 @@ describe('AppFrame', () => {
     expect(sent).not.toHaveBeenCalled()
   })
 
+  it('follows its grants as they change: one taken away stops at once', () => {
+    cleanup()
+    const desk = createDesk()
+    function Narrowing() {
+      const [wide, setWide] = useState(true)
+      return (
+        <>
+          <button type="button" onClick={() => setWide(false)}>Narrow</button>
+          <Capture />
+          <AppFrame
+            title="Ride card"
+            src="https://app.example/card"
+            sandbox="allow-scripts"
+            listens={wide ? ['ride.*'] : ['part.*']}
+            says={wide ? ['ride.selected'] : []}
+            opens={wide ? ['map'] : []}
+          />
+        </>
+      )
+    }
+    render(
+      <DeskShell desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <Narrowing />} />
+      </DeskShell>,
+    )
+    act(() => desk.open('card'))
+    const frame = document.querySelector('iframe') as HTMLIFrameElement
+    expect(frame.getAttribute('src')).toBe('https://app.example/card')
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
+    const sent = vi.fn()
+    ;(frame.contentWindow as Window).postMessage = sent as unknown as Window['postMessage']
+    fireEvent.click(screen.getByRole('button', { name: 'Narrow' }))
+    const heard = vi.fn()
+    act(() => {
+      bus.subscribe('ride.selected', heard)
+    })
+    fromApp(frame, { desk: 1, kind: 'publish', topic: 'ride.selected', payload: {} })
+    fromApp(frame, { desk: 1, kind: 'open', window: 'map' })
+    act(() => {
+      bus.publish('ride.selected', { name: 'Dandenongs loop' }, { from: 'rides' })
+      bus.publish('part.worn', { name: 'Chain' }, { from: 'parts' })
+    })
+    fromApp(frame, { desk: 1, kind: 'ready' })
+    expect(heard.mock.calls.map(([event]) => event.from)).toEqual(['rides'])
+    expect(desk.getState().windows.map(w => w.id)).not.toContain('map')
+    expect(sent.mock.calls.map(([message]) => message.kind === 'event' ? message.topic : message.kind)).toEqual(['part.worn', 'hello'])
+    expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'hello', listens: ['part.*'], says: [] }), '*')
+  })
+
   it('is no drop target when it accepts nothing', () => {
     cleanup()
     const desk = createDesk()

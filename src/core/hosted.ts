@@ -115,6 +115,7 @@ export interface HostAboutFact {
   readonly copy?: false
 }
 
+/** A titled group of the app's About facts, as its About panel draws one, for the host's one About. */
 export interface HostAboutSection {
   readonly title?: string
   readonly facts: readonly HostAboutFact[]
