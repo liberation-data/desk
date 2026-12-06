@@ -134,6 +134,8 @@ describe('a forced palette', () => {
     '.desk-icon-cell[aria-selected="true"] .desk-icon-label',
     '.desk-shell-workspace[aria-current="true"]',
     '.desk-shell-dots > span[data-current]',
+    '.desk-dock-item[data-running]::after',
+    '.desk-dock-item[data-focused]::after',
   ]
 
   it('gives each part that is only a fill a system colour', () => {
@@ -174,6 +176,15 @@ describe('a forced palette', () => {
       }
     }
     expect(missed).toEqual([])
+  })
+
+  it('draws a minimized window’s dock dot, a ring that was only a shadow, as a border', () => {
+    const shadow = RULES.find(rule => !inMedia(rule, FORCED) && rule.selectors.includes('.desk-dock-item[data-minimized]::after'))
+    expect(shadow?.decls.get('box-shadow')).toContain('inset')
+    const ring = forcedRule('.desk-dock-item[data-minimized]::after')
+    expect(ring?.decls.get('border')).toMatch(/solid CanvasText$/)
+    expect(ring?.decls.get('box-sizing')).toBe('border-box')
+    expect(ring && shadow && ring.order > shadow.order && ring.part === shadow.part).toBe(true)
   })
 
   it('rings each focus whose only sign was a fill or a shadow, which the palette takes', () => {
@@ -267,6 +278,23 @@ describe('a narrow screen', () => {
   it('stacks the windows with the stage’s own part, so an app without the menu bar still gets it', () => {
     const narrow = RULES.filter(rule => rule.selectors.includes('.desk-stage') && rule.at.some(at => at.includes('max-width')))
     expect(narrow.map(rule => rule.part)).toEqual(['windows'])
+  })
+})
+
+describe('a declaration', () => {
+  it('is not repeated with the same value for the same selector in the same part, where one rule already says it', () => {
+    const seen = new Map<string, string>()
+    const repeated: string[] = []
+    for (const rule of RULES) {
+      for (const selector of rule.selectors) {
+        for (const [property, value] of rule.decls) {
+          const key = [rule.part, ...rule.at, selector, property].join(' § ')
+          if (seen.get(key) === value) repeated.push(`${rule.part}: ${selector} { ${property} }`)
+          seen.set(key, value)
+        }
+      }
+    }
+    expect(repeated).toEqual([])
   })
 })
 

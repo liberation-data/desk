@@ -124,7 +124,6 @@
 .desk-search-kind {
   flex: none;
   font-family: var(--desk-font-mono);
-  font-size: var(--desk-text-caption);
 }
 
 .desk-search-row[data-active] .desk-search-subtitle,

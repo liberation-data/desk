@@ -462,6 +462,14 @@
   box-shadow: 0 -6px 0 -2px var(--desk-accent);
 }
 
+/* A forced palette takes every fill and shadow, and the running dot is only that: the dot, the key window's in the
+   highlight, and a minimized one's ring as a border. */
+@media (forced-colors: active) {
+  .desk-dock-item[data-running]::after { background: CanvasText; }
+  .desk-dock-item[data-focused]::after { background: Highlight; }
+  .desk-dock-item[data-minimized]::after { box-sizing: border-box; border: 1px solid CanvasText; background: transparent; }
+}
+
 /* Last, after what they stop, and here rather than in another part, so an app that takes the dock alone gets them. */
 @media (prefers-reduced-motion: reduce) {
   .desk-dock-item,
