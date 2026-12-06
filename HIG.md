@@ -272,6 +272,11 @@ the stage.
 - A title is the name of the thing, not the app: **Dandenongs loop**, not **Garage — Map**.
 - A title bar may hold at most one or two window-wide actions on its trailing side. Anything more belongs
   in a toolbar inside the window.
+- A narrow title bar gives up its room in this order: the note shrinks, then the count drops its track,
+  then the actions fold behind a **More** button (⋯) that lists them, and last the count's words and what is
+  left of the note go — the count is still read out. The controls never leave the bar, and the title keeps
+  enough of itself to tell the window apart before anything folds. GNOME's centred title moves over when
+  one end of the bar needs more room, and is cut, never overlapped, when neither leaves enough.
 - A title bar may also carry a **note** saying what this window is looking at — the request behind it, the
   file it is editing — and an **(i)** holding what the window is. Both are quiet, and the note is cut before
   the title is when the window is narrow.

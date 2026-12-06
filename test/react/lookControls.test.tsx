@@ -53,7 +53,9 @@ describe('title bar controls by look', () => {
     mount(look, 'desktop', true)
     expect(sequence()).toEqual(['About Rides', 'Rides', 'Share', 'Minimize', 'Restore', 'Close'])
     expect(titlebar().firstElementChild?.querySelector('.desk-window-info')).toBeTruthy()
-    expect(titlebar().lastElementChild?.classList.contains('desk-controls')).toBe(true)
+    // GNOME's bar is in three parts, and the controls end the last of them.
+    const end = look === 'gnome' ? titlebar().lastElementChild?.lastElementChild : titlebar().lastElementChild
+    expect(end?.classList.contains('desk-controls')).toBe(true)
   })
 
   it.each(['mac', 'gnome', 'windows'] as const)('keeps the (i) on the far edge with a count running (%s)', look => {
@@ -74,22 +76,22 @@ describe('title bar controls by look', () => {
   })
 
   /*
-   * jsdom lays nothing out, so the boxes can't be measured here. What put the (i) under GNOME's centred
-   * heading (#68) was an auto margin on both its sides, which centred it in the free room: check that
-   * GNOME takes the leading one away, and that nothing after it in the bar reaches for the room too.
+   * jsdom lays nothing out, so the boxes can't be measured here: `npm run check:titlebar` measures them in a
+   * browser. What put the (i) under GNOME's heading (#68), and the heading under the actions (#70), was a
+   * heading laid over the bar and kept clear by a guess at how wide the ends are. Check the bar is a grid
+   * whose ends take what they need and whose middle takes what is left, and that nothing is laid over it.
    */
-  it('keeps the (i) at the start of a GNOME bar, clear of the centred heading', () => {
+  it('lays a GNOME bar out in three parts, the heading in what the ends leave', () => {
     const css = readFileSync('src/css/looks.css', 'utf8')
     const rule = (selector: string) => {
       const at = css.indexOf(`${selector} {`)
       expect(at, selector).toBeGreaterThanOrEqual(0)
       return css.slice(at, css.indexOf('}', at))
     }
-    const info = rule('[data-look="gnome"] .desk-titlebar > .desk-popover-anchor:has(> .desk-window-info)')
-    expect(info).toContain('margin-left: 0;')
-    expect(info).toContain('margin-right: auto;')
-    expect(rule('[data-look="gnome"] .desk-window-actions')).toContain('margin-left: 0;')
-    expect(rule('[data-look="gnome"] .desk-window-progress')).toContain('margin-left: 0;')
+    const bar = rule('[data-look="gnome"] .desk-titlebar')
+    expect(bar).toContain('display: grid;')
+    expect(bar).toContain('grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);')
+    expect(rule('[data-look="gnome"] .desk-titlebar-heading')).not.toContain('position: absolute')
     expect(css).not.toContain('.desk-popover-anchor:first-child')
   })
 

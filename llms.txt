@@ -277,7 +277,7 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
   limits?={(id) => ({ maxWidth?, maxHeight?, minWidth?, minHeight?, fitContent? } | null)}  // a window with a natural
                                                     // size is never stretched past it; filled, it centres; fitContent:
                                                     // centred, it is as tall as its content up to maxHeight
-  actions?={(id) => ReactNode}                      // window-wide controls in the title bar
+  actions?={(id) => ReactNode}                      // window-wide controls in the title bar; a bar too narrow folds them behind More (⋯), a popover listing them
   loading?={(id) => ReactNode}                      // inside a window while its code loads
   failed?={(id, error, reload) => ReactNode}        // inside a window that could not open
   empty?={ReactNode}

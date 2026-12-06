@@ -19,6 +19,7 @@ import { WindowBoundary } from './windowBoundary.js'
 import { watchSwipes } from '../core/swipe.js'
 import { useHost } from './hosted.js'
 import { TitleProgress } from './windowProgress.js'
+import { TitleActions, useTitleFold } from './titleActions.js'
 import type { WindowProgress } from './windowProgress.js'
 import type { WindowFailed, WindowLoading } from './windowBoundary.js'
 
@@ -400,6 +401,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   // re-renders one window rather than notifying every subscriber per pixel.
   const [live, setLive] = useState<Frame | null>(null)
   const element = useRef<HTMLElement>(null)
+  const bar = useRef<HTMLElement>(null)
   const [progress, setProgress] = useState<WindowProgress | null>(null)
   // What the content reports in place of the note and the (i) it was given: nothing, until it does.
   const [reportedNote, setNote] = useState<ReactNode>(undefined)
@@ -413,6 +415,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const startGesture = (gesture: Gesture) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || layout === 'fullscreen') return
     if (gesture === 'move' && (event.target as HTMLElement).closest('button')) return
+    // A popover from the bar (More, the (i)) is drawn elsewhere, but React passes its events up through the bar.
+    if (!event.currentTarget.contains(event.target as Node)) return
     event.preventDefault()
     const stageBox = event.currentTarget.closest<HTMLElement>(`[${STAGE_ATTRIBUTE}]`)?.getBoundingClientRect()
     const windowBox = event.currentTarget.closest<HTMLElement>(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
@@ -524,6 +528,16 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     </button>
   )
   const windowNote = note != null && note !== false && <p className="desk-window-note">{note}</p>
+  // A narrow bar folds the actions behind More, then is crowded: the count's words and the note go (titleActions.tsx).
+  const hasActions = actions != null && actions !== false
+  // What the bar holds besides the actions, title and note (read from the bar), and the look that lays it out:
+  // when any of it changes, what was measured no longer holds. A count that ends, an (i) or a way back that goes,
+  // or a look with less around the title, each leaves room a folded bar would otherwise never take back.
+  const content = [look, back?.label, progress && 'count', info != null && info !== false && 'info']
+  const folded = useTitleFold(bar, Number(hasActions) + 1, content.map(part => part || '').join('\n'))
+  const actionsFolded = hasActions && folded >= 1
+  const crowded = folded > Number(hasActions)
+  const windowActions = hasActions && <TitleActions actions={actions} folded={actionsFolded} />
 
   /*
    * The (i) is on the bar's far edge, opposite the controls: last on a Mac bar, whose start is the
@@ -562,34 +576,48 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         }}
       >
           <header
+          ref={bar}
           className="desk-titlebar"
           onPointerDown={startGesture('move')}
           onDoubleClick={event => {
-            if (!(event.target as HTMLElement).closest('button')) zoom()
+            if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest('button')) zoom()
           }}
           data-draggable={layout === 'desktop' || undefined}
           data-progress={progress ? true : undefined}
+          data-crowded={crowded || undefined}
         >
-          {look === 'mac' ? controls : windowInfo}
-          {backButton}
           {look === 'gnome' ? (
-            // Title and note stacked in the middle of the bar, as a GNOME header bar carries them.
+            /*
+             * A GNOME header bar: the (i) and the way back at the start, title over note in the middle, and the
+             * count, the actions and the controls at the end. The middle is centred on the bar while the ends
+             * leave it room, and cut, never overlapped, when they don't.
+             */
             <>
+              <div className="desk-titlebar-start">
+                {windowInfo}
+                {backButton}
+              </div>
               <div className="desk-titlebar-heading">
                 {heading}
                 {windowNote}
               </div>
-              {progress && <TitleProgress progress={progress} />}
+              <div className="desk-titlebar-end">
+                {progress && <TitleProgress progress={progress} />}
+                {windowActions}
+                {controls}
+              </div>
             </>
           ) : (
             <>
+              {look === 'mac' ? controls : windowInfo}
+              {backButton}
               {heading}
               {progress && <TitleProgress progress={progress} />}
               {windowNote}
+              {windowActions}
+              {look === 'mac' ? windowInfo : controls}
             </>
           )}
-          {actions && <div className="desk-window-actions">{actions}</div>}
-          {look === 'mac' ? windowInfo : controls}
         </header>
         <div className="desk-body">{children}</div>
         {layout === 'desktop' && (
