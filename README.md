@@ -1488,8 +1488,9 @@ escape are refused), at most 400. A token that fails is dropped, never set, and 
 choices, so a theme can't set them. A theme with no `scheme` gets one from the luminance of its
 `--desk-ground` (a hex, `rgb()` or `hsl()` colour, or a `var()` to another of its tokens); a ground that
 can't be read keeps the scheme now shown. The scheme goes on the root as `data-theme` and `color-scheme`,
-as the scheme row's does. A load that fails, or a theme whose tokens all fail, leaves the current one on,
-and the picker says so under the list.
+as the scheme row's does. A load that fails (it rejects, throws, or gives back no `tokens` object), or a
+theme whose tokens all fail, leaves the current one on, and the picker says so under the list. A `list` that
+rejects or throws lists no themes.
 
 **First paint.** The theme on (its id, scheme, checked tokens and wallpaper) is kept through the
 preference store under `desk.theme` (`THEME_KEY`), with rotation under `desk.theme.rotation` and the

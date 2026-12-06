@@ -115,6 +115,8 @@ export function groundScheme(tokens: Readonly<Record<string, string>>): 'light' 
   return rgb === null ? null : luminance(rgb) < 0.179 ? 'dark' : 'light'
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
 const isScheme = (scheme: unknown): scheme is 'light' | 'dark' => scheme === 'light' || scheme === 'dark'
 
 /**
@@ -271,10 +273,13 @@ export function applyNamedTheme(
   const done = (async (): Promise<ThemeResult> => {
     let loaded: unknown
     try {
-      loaded = (await source.load(theme.id)).tokens
+      loaded = await source.load(theme.id)
     } catch (error) {
       return { ok: false, id: theme.id, reason: error instanceof Error && error.message ? error.message : 'it could not be loaded' }
     }
+    // Tokens as an object, or the load failed: anything else would otherwise wear as a theme of none.
+    loaded = isRecord(loaded) ? loaded.tokens : undefined
+    if (!isRecord(loaded)) return { ok: false, id: theme.id, reason: 'it could not be loaded' }
     const { tokens, dropped } = checkThemeTokens(loaded)
     if (dropped.length && !Object.keys(tokens).length) return { ok: false, id: theme.id, reason: 'none of its colours could be used' }
     if (latest?.ticket !== ticket) return { ok: false, id: theme.id, reason: 'another theme was chosen' }

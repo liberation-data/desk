@@ -103,7 +103,8 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
 
   useEffect(() => {
     let live = true
-    source.list().then(
+    // A list that throws rather than rejects fails the same way.
+    new Promise<unknown>(resolve => resolve(source.list())).then(
       list => live && setThemes(listedThemes(list)),
       () => live && setThemes([]),
     )

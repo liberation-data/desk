@@ -336,6 +336,20 @@ describe('the named theme rows', () => {
     expect(token('--desk-shade')).toBe('')
   })
 
+  it('draw no choices, and nothing on, for a source whose list throws rather than rejects', async () => {
+    await mount(source({ list: () => { throw new Error('offline') } }))
+    expect(screen.getByRole('group', { name: 'Theme' })).toBeTruthy()
+    expect(screen.queryAllByRole('radio', { name: /^(Paper|Ember|Tide)/ })).toEqual([])
+    expect(token('--desk-ground')).toBe('')
+  })
+
+  it('leave the rotation row out when asked to', async () => {
+    render(<AppearanceSettings rows={{ theme: <NamedThemeRows source={source()} rotation={false} /> }} look="auto" />)
+    await settle()
+    expect(radio('Paper').checked).toBe(true)
+    expect(screen.queryByRole('radiogroup', { name: 'Change theme' })).toBeNull()
+  })
+
   it('show only plain colours in a swatch', async () => {
     await mount(source({ list: async () => [{ id: 'paper', name: 'Paper', swatch: ['#f4efe6', 'url(https://elsewhere.example/x)'] }] }))
     const icon = radio('Paper').parentElement!.querySelector('.desk-choice-icon')!
@@ -461,6 +475,18 @@ describe('putting a named theme on', () => {
   it('splits light from dark where black and white text contrast equally', () => {
     expect(groundScheme({ '--desk-ground': '#767676' })).toBe('light')
     expect(groundScheme({ '--desk-ground': '#757575' })).toBe('dark')
+  })
+
+  it('says only that a theme could not be loaded when the load gives back something other than tokens, or throws', async () => {
+    await applyNamedTheme(source(), THEMES[0]!)
+    const odd = [null, undefined, 'paper', [], { tokens: null }, { tokens: 'paper' }, { tokens: [] }]
+    const loads: ThemeSource['load'][] = [...odd.map(loaded => async () => loaded as never), () => { throw new TypeError('load is not a function') }]
+    for (const [i, load] of loads.entries()) {
+      const result = await applyNamedTheme(source({ load }), { id: `odd${i}`, name: 'Odd' })
+      expect(result).toEqual({ ok: false, id: `odd${i}`, reason: i === odd.length ? 'load is not a function' : 'it could not be loaded' })
+      expect(token('--desk-ground')).toBe('#f4efe6')
+      expect(root.dataset.theme).toBe('light')
+    }
   })
 
   it('takes the last theme’s tokens off for a theme with none, and keeps its scheme', async () => {
