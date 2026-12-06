@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk } from '../../src/core/index.js'
+import { canPerform, createDesk, DeskCommands } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 import { Desktop, DeskProvider } from '../../src/react/index.js'
 
@@ -82,6 +82,16 @@ describe('one window at a time', () => {
     })
     expect(window_('c').dataset.mode).toBe('fullscreen')
     expect(window_('c').getAttribute('style')).toBeNull()
+  })
+
+  // Windows are not moved or arranged there, so Window → Arrange is not offered.
+  it('does not offer Arrange', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a')
+      desk.open('b', { mode: 'floating' })
+    })
+    expect(canPerform(desk, DeskCommands.arrange)).toBe(false)
   })
 
   it('still fills and floats on a desktop', () => {

@@ -1,6 +1,5 @@
 import { createContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 
 /*
  * The state behind dragging, kept apart from the hooks that use it: a desk

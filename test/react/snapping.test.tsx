@@ -314,6 +314,15 @@ describe('resizing from an edge', () => {
     expect(frameOf(desk, 'a')).toMatchObject({ height: 160, y: 200 + 300 - 160 })
   })
 
+  // A window moved low runs on past the bottom of the desk; pulling its top edge down must not take its bar there.
+  it('stops the top edge where the title bar would leave the desk', () => {
+    const desk = mount()
+    act(() => desk.open('a', { frame: { x: 100, y: 600, width: 400, height: 400 } }))
+    Object.defineProperty(titleBar('a'), 'offsetHeight', { configurable: true, value: 32 })
+    pull('a', 'top', { x: 300, y: 600 }, { x: 300, y: 1200 })
+    expect(frameOf(desk, 'a')).toEqual({ x: 100, y: 700 - 32, width: 400, height: 400 - (700 - 32 - 600) })
+  })
+
   it('stops the left edge at the smallest a window can be', () => {
     const desk = pair()
     pull('b', 'left', { x: 506, y: 300 }, { x: 990, y: 300 })
