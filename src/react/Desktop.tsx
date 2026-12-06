@@ -415,6 +415,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const startGesture = (gesture: Gesture) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || layout === 'fullscreen') return
     if (gesture === 'move' && (event.target as HTMLElement).closest('button')) return
+    // A popover from the bar (More, the (i)) is drawn elsewhere, but React passes its events up through the bar.
+    if (!event.currentTarget.contains(event.target as Node)) return
     event.preventDefault()
     const stageBox = event.currentTarget.closest<HTMLElement>(`[${STAGE_ATTRIBUTE}]`)?.getBoundingClientRect()
     const windowBox = event.currentTarget.closest<HTMLElement>(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
@@ -578,7 +580,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
           className="desk-titlebar"
           onPointerDown={startGesture('move')}
           onDoubleClick={event => {
-            if (!(event.target as HTMLElement).closest('button')) zoom()
+            if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest('button')) zoom()
           }}
           data-draggable={layout === 'desktop' || undefined}
           data-progress={progress ? true : undefined}

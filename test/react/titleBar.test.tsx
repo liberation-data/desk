@@ -170,6 +170,23 @@ describe('a narrow title bar', () => {
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
   })
 
+  it('neither moves nor zooms the window from inside the More popover, which React counts as in the bar', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk} look="windows">
+        <Desktop layout="desktop" title={() => 'Rides'} actions={() => <Button>Refresh</Button>} renderWindow={() => <p>body</p>} />
+      </DeskProvider>,
+    )
+    resize(250)
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    const list = screen.getByRole('dialog', { name: 'More actions' }).querySelector('.desk-window-actions')!
+    const mode = desk.getState().windows[0]?.mode
+    expect(fireEvent.pointerDown(list, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })).toBe(true)
+    act(() => void fireEvent.doubleClick(list))
+    expect(desk.getState().windows[0]?.mode).toBe(mode)
+  })
+
   it('closes More when the bar widens under it, so it starts closed when it folds again', () => {
     mount()
     resize(250)
