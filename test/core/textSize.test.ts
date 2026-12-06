@@ -151,8 +151,11 @@ describe('the keys before a desk', () => {
     const stop = watchTextSizeKeys()
     expect(press('=').defaultPrevented).toBe(true)
     expect(textScale()).toBe(steppedTextScale(1, 1))
+    // On the page too: before a desk, nothing else puts it there.
+    expect(shown()).toBe(String(steppedTextScale(1, 1)))
     press('0')
     expect(textScale()).toBe(1)
+    expect(shown()).toBe('')
     stop()
     expect(press('=').defaultPrevented).toBe(false)
     expect(textScale()).toBe(1)

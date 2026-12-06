@@ -72,7 +72,10 @@ export function watchTextSizeKeys(): () => void {
     const step = textSizeKey(event)
     if (step === null) return
     event.preventDefault()
-    setTextScale(step === 0 ? 1 : steppedTextScale(textScale(), step))
+    const scale = step === 0 ? 1 : steppedTextScale(textScale(), step)
+    setTextScale(scale)
+    // Shown here too, for a screen before the desk, which has nothing else to show it.
+    showTextScale(scale)
   }
   addEventListener('keydown', onKey)
   return () => removeEventListener('keydown', onKey)
