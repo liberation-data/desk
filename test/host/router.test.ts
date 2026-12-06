@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { connectHost, DESK_PROTOCOL, findDeskHost, isAppToHost, isHostToApp, MAX_TOPIC } from '../../src/core/index.js'
 import { createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
-import type { RateLimits } from '../../src/host/index.js'
 import type { Broadcast } from '../../src/core/index.js'
 
 const theme = { mode: 'dark', look: 'mac', tokens: { '--desk-accent': '#ff8800' } }
@@ -504,15 +503,11 @@ describe('the chrome', () => {
 })
 
 describe('subscribe grants', () => {
-  /** Subscribes faster than SUBSCRIBE_RATE allows, to reach the cap on what an app holds in one go. */
-  const ALL_AT_ONCE: RateLimits = { subscribes: { burst: 1024 } }
-
   /** A router whose 'pub' may publish anything, and a way to register 'ear' with grants and subscribe it. */
-  function grants(limits: RateLimits = {}) {
+  function grants() {
     const heard: { to: string; topic: string; payload: unknown }[] = []
     const router = createBroadcastRouter({
       deliver: (to, message) => void (message.kind === 'broadcast' && heard.push({ to, topic: message.topic, payload: message.payload })),
-      limits,
     })
     router.register({ id: 'pub', origin: 'http://127.0.0.1:1', primary: true, publishes: ['*'] })
     const ear = (subscribes?: { from: string; topic: string }[]) => router.register({ id: 'ear', origin: 'http://127.0.0.1:2', ...(subscribes ? { subscribes } : {}) })
@@ -594,7 +589,7 @@ describe('subscribe grants', () => {
   })
 
   it('holds at most 256 subscriptions for an app at once, even of those that need no grant', () => {
-    const { router, heard, ear, say } = grants(ALL_AT_ONCE)
+    const { router, heard, ear, say } = grants()
     ear()
     const listen = (publisher: string, topic: string) => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher, topic })
     // Its own topics and the theme need no grant, so without a cap an app could add subscriptions without end.
@@ -610,19 +605,25 @@ describe('subscribe grants', () => {
   })
 
   it('takes again, with its replay, a subscription it already holds at the cap', () => {
-    const { heard, ear, listen, say } = grants(ALL_AT_ONCE)
-    say('note.added', 'kept')
-    ear([{ from: 'pub', topic: '*' }])
-    expect(listen('note.added')).toBeNull()
-    for (let i = 0; i < 255; i++) expect(listen(`own.${i}`, 'ear')).toBeNull()
-    expect(listen('note.more')).toBe('rate limited')
-    // Held already, so it adds nothing to what the cap bounds.
-    expect(listen('note.added')).toBeNull()
-    expect(heard.map(h => h.payload)).toEqual(['kept', 'kept'])
+    vi.useFakeTimers()
+    try {
+      const { heard, ear, listen, say } = grants()
+      say('note.added', 'kept')
+      ear([{ from: 'pub', topic: '*' }])
+      expect(listen('note.added')).toBeNull()
+      for (let i = 0; i < 255; i++) expect(listen(`own.${i}`, 'ear')).toBeNull()
+      expect(listen('note.more')).toBe('rate limited')
+      // Held already, so it adds nothing to what the cap bounds; replayed again once the replay window ends.
+      expect(listen('note.added')).toBeNull()
+      vi.advanceTimersByTime(1000)
+      expect(heard.map(h => h.payload)).toEqual(['kept', 'kept'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps the cap across a registration while the app is known, and gives a fresh registration a fresh 256', () => {
-    const { router, ear } = grants(ALL_AT_ONCE)
+    const { router, ear } = grants()
     ear()
     const listen = (topic: string) => router.receive('ear', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'ear', topic })
     for (let i = 0; i < 256; i++) expect(listen(`own.${i}`)).toBeNull()

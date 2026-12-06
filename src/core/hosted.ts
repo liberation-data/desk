@@ -464,21 +464,38 @@ export function serveAssets(assets: { read(name: string): HostAsset | null | Pro
 const HEARD_TOPICS = 256
 const HEARD_BYTES = 4 * 1024 * 1024
 
-/** Keeps `broadcast`, of `size` as JSON (the theme 0), as the last heard on its topic, most recent last, forgetting the least recently heard to stay within the bounds above. */
-function remember(sub: { last: Map<string, { broadcast: Broadcast; size: number }>; bytes: number }, broadcast: Broadcast, size: number) {
-  const { topic } = broadcast
+/** The last of something on each topic, the least recently set first, each with its size as JSON (the theme 0); and the bytes of those. */
+export interface Latest<T extends { readonly size: number }> {
+  readonly last: Map<string, T>
+  bytes: number
+}
+
+/** Forgets what `latest` holds on `topic`, giving back its bytes; returns it. */
+export function forgetLatest<T extends { readonly size: number }>(latest: Latest<T>, topic: string): T | undefined {
+  const was = latest.last.get(topic)
+  if (was) latest.last.delete(topic), (latest.bytes -= was.size)
+  return was
+}
+
+/**
+ * Sets `entry` as the most recent on `topic`, within `topics` topics and `bytes` bytes: forgets what was on `topic`,
+ * and the least recently set to make room, handing each to `gone`. One larger than `bytes` alone is not kept. The
+ * theme is not counted, and never forgotten to make room. What a host keeps for replay, per publisher, and
+ * `connectHost` for a late handler, per subscription.
+ */
+export function keepLatest<T extends { readonly size: number }>(latest: Latest<T>, topic: string, entry: T, topics: number, bytes: number, gone?: (entry: T) => void): void {
   const forget = (old: string) => {
-    sub.bytes -= sub.last.get(old)?.size ?? 0
-    sub.last.delete(old)
+    const was = forgetLatest(latest, old)
+    if (was) gone?.(was)
   }
   forget(topic)
-  if (size > HEARD_BYTES) return
-  for (const old of [...sub.last.keys()]) {
-    if (topic === THEME_TOPIC || (sub.last.size - Number(sub.last.has(THEME_TOPIC)) < HEARD_TOPICS && sub.bytes + size <= HEARD_BYTES)) break
+  if (topic !== THEME_TOPIC && (entry.size > bytes || topics < 1)) return
+  for (const old of [...latest.last.keys()]) {
+    if (topic === THEME_TOPIC || (latest.last.size - Number(latest.last.has(THEME_TOPIC)) < topics && latest.bytes + entry.size <= bytes)) break
     if (old !== THEME_TOPIC) forget(old)
   }
-  sub.last.set(topic, { broadcast, size })
-  sub.bytes += size
+  latest.last.set(topic, entry)
+  latest.bytes += entry.size
 }
 
 /** Connects an app to its host over `bridge`. `DeskProvider` does this for a React app; a page without React calls it itself. */
@@ -492,7 +509,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
    * Per subscription, the broadcasts last heard on each topic it covers, for a second handler that joins later,
    * the least recently heard first, each with its size as JSON; and the bytes of those, the theme aside.
    */
-  type Subscription = { publisher: Publisher; topic: string; handlers: Set<Handler>; last: Map<string, { broadcast: Broadcast; size: number }>; bytes: number }
+  type Subscription = Latest<{ broadcast: Broadcast; size: number }> & { publisher: Publisher; topic: string; handlers: Set<Handler> }
   const subscriptions = new Map<string, Subscription>()
   const keyOf = (publisher: string, topic: string) => `${publisher}\u0000${topic}`
   let primary: boolean | null = null
@@ -525,7 +542,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       const fromThem = sub.publisher === 'primary' ? from.role === 'primary' : sub.publisher === from.id
       if (!fromThem || !topicMatches(sub.topic, topic)) continue
       const broadcast: Broadcast = { from, topic, payload }
-      remember(sub, broadcast, (size ??= topic === THEME_TOPIC ? 0 : jsonSize(payload, HEARD_BYTES)))
+      size ??= topic === THEME_TOPIC ? 0 : jsonSize(payload, HEARD_BYTES)
+      keepLatest(sub, topic, { broadcast, size }, HEARD_TOPICS, HEARD_BYTES)
       tellEach(sub.handlers, handler => (handler as (b: Broadcast) => void)(broadcast))
     }
   })
