@@ -20,8 +20,10 @@
 [data-look="gnome"] .desk-titlebar {
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
-  min-height: 46px;
-  padding: 0 11px;
+  /* 46px tall at rest; room above and below a heading that grows with the text size, so it never meets the
+     bar's edges. */
+  min-height: 42px;
+  padding: 2px 11px;
 }
 
 [data-look="gnome"] .desk-titlebar-start,

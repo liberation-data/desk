@@ -528,7 +528,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const windowNote = note != null && note !== false && <p className="desk-window-note">{note}</p>
   // A narrow bar folds the actions behind More, then is crowded: the count's words and the note go (titleActions.tsx).
   const hasActions = actions != null && actions !== false
-  const folded = useTitleFold(bar, Number(hasActions) + 1)
+  const folded = useTitleFold(bar, Number(hasActions) + 1, [back?.title ?? title, note].map(part => (typeof part === 'string' ? part : '')).join('\n'))
   const actionsFolded = hasActions && folded >= 1
   const crowded = folded > Number(hasActions)
   const windowActions = hasActions && <TitleActions actions={actions} folded={actionsFolded} />

@@ -3,7 +3,8 @@
  * A narrow title bar, measured in a real browser: jsdom does no layout. In every look, at widths from the
  * least a window may be to a wide one, with and without each of the note, the count, the actions and the
  * (i): the controls stay on the bar, nothing runs past its end, a GNOME heading never runs under either
- * end of the bar, and folding never trips the browser's ResizeObserver loop error.
+ * end of the bar, nothing spills above or below it at 150% text, and folding never trips the browser's
+ * ResizeObserver loop error.
  *
  *   npm run check:titlebar    # CHROME=/path/to/chrome to use another browser
  */
@@ -27,10 +28,12 @@ await page.setViewport({ width: 1000, height: 400 })
 const parts = ['note', 'count', 'actions', 'info']
 const failures = []
 let checked = 0
+// Every combination at every width at the usual text size, and every combination at two widths at the largest.
+const runs = [...[240, 300, 400, 520, 640, 900].map(width => [width, 1]), [300, 1.5], [900, 1.5]]
 for (const look of ['mac', 'gnome', 'windows']) {
-  for (const width of [240, 300, 400, 520, 640, 900]) {
+  for (const [width, scale] of runs) {
     for (let mask = 0; mask < 1 << parts.length; mask++) {
-      const query = parts.map((part, i) => `${part}=${(mask >> i) & 1}`).join('&')
+      const query = `${parts.map((part, i) => `${part}=${(mask >> i) & 1}`).join('&')}&scale=${scale}`
       await page.goto(`${url}?look=${look}&w=${width}&${query}`, { waitUntil: 'networkidle0' })
       await page.waitForSelector('.desk-titlebar')
       // A resize is checked at the next frame: let it.
@@ -43,6 +46,10 @@ for (const look of ['mac', 'gnome', 'windows']) {
         const controls = box('.desk-controls')
         if (controls.left < edge.left - 0.5 || controls.right > edge.right + 0.5) found.push(`controls at ${controls.left}–${controls.right} on a bar at ${edge.left}–${edge.right}`)
         if (bar.scrollWidth > bar.clientWidth) found.push(`runs ${bar.scrollWidth - bar.clientWidth}px past the bar`)
+        for (const item of bar.querySelectorAll('.desk-title, .desk-window-note, .desk-controls')) {
+          const b = item.getBoundingClientRect()
+          if (b.height > 0 && (b.top < edge.top - 0.5 || b.bottom > edge.bottom + 0.5)) found.push(`.${item.classList[0]} spills above or below the bar`)
+        }
         const heading = box('.desk-titlebar-heading')
         if (heading && heading.width > 0) {
           for (const item of bar.querySelectorAll('.desk-window-info, .desk-window-back, .desk-window-progress, .desk-window-actions, .desk-window-more, .desk-controls')) {

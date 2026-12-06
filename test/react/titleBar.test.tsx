@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import type { Look } from '../../src/core/look.js'
-import { Button, Desktop, DeskProvider, useWindowProgress } from '../../src/react/index.js'
+import { useState } from 'react'
+import { Button, Desktop, DeskProvider, useWindowBack, useWindowNote, useWindowProgress } from '../../src/react/index.js'
 
 /*
  * jsdom does no layout, so the bar's widths are a model: the bar needs NEED px, plus the actions' width or
@@ -16,11 +17,14 @@ const MORE = 30
 const COUNT = 40
 let barWidth = 1000
 let titleCut = 0
+// What a longer note asks of the bar beyond NEED.
+let extra = 0
 const observers = new Set<() => void>()
 
 function needed(bar: Element) {
   return (
     NEED +
+    extra +
     (bar.querySelector('.desk-window-actions') ? ACTIONS : bar.querySelector('.desk-window-more') ? MORE : 0) +
     (bar.querySelector('.desk-window-progress') && !bar.hasAttribute('data-crowded') ? COUNT : 0)
   )
@@ -32,6 +36,7 @@ const frames = [globalThis.requestAnimationFrame, globalThis.cancelAnimationFram
 beforeEach(() => {
   barWidth = 1000
   titleCut = 0
+  extra = 0
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     configurable: true,
     get(this: HTMLElement) {
@@ -180,5 +185,93 @@ describe('a narrow title bar', () => {
     expect(parts).toEqual(['desk-titlebar-start', 'desk-titlebar-heading', 'desk-titlebar-end'])
     const end = bar.querySelector('.desk-titlebar-end')!
     expect([...end.children].map(child => child.className)).toEqual(['desk-window-progress', 'desk-window-actions', 'desk-controls'])
+  })
+
+  it('puts the way back at the start of a GNOME bar, after the (i), so Tab meets them in the order they are seen', () => {
+    function Ride() {
+      useWindowBack({ label: 'Rides', title: 'Dandenongs loop', onBack: () => {} })
+      return <p>body</p>
+    }
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk} look="gnome">
+        <Desktop layout="desktop" title={() => 'Rides'} info={() => 'Rides logged.'} renderWindow={() => <Ride />} />
+      </DeskProvider>,
+    )
+    const start = document.querySelector('.desk-titlebar-start')!
+    expect([...start.querySelectorAll('button')].map(button => button.getAttribute('aria-label'))).toEqual(['About Rides', 'Back to Rides'])
+    expect(document.querySelector('.desk-titlebar-heading')!.textContent).toBe('Dandenongs loop')
+  })
+})
+
+describe('a title bar whose steps change while folded', () => {
+  function Rides({ actions }: { actions: boolean }) {
+    return (
+      <Desktop
+        layout="desktop"
+        title={() => 'Rides'}
+        actions={() => (actions ? <Button>Refresh</Button> : null)}
+        renderWindow={() => <p>body</p>}
+      />
+    )
+  }
+
+  it('starts again from nothing folded when the actions go, rather than calling the bar crowded', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    const { rerender } = render(<DeskProvider desk={desk} look="windows"><Rides actions /></DeskProvider>)
+    resize(250)
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
+    rerender(<DeskProvider desk={desk} look="windows"><Rides actions={false} /></DeskProvider>)
+    expect(document.querySelector('.desk-titlebar')!.hasAttribute('data-crowded')).toBe(false)
+  })
+
+  it('folds as it renders where there is no ResizeObserver', () => {
+    delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver
+    barWidth = 250
+    mount()
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
+  })
+
+  it('puts focus on More when the actions fold under it, and on the first action when they unfold', () => {
+    mount()
+    screen.getByRole('button', { name: 'Refresh' }).focus()
+    resize(250)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More actions' }))
+    resize(1000)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Refresh' }))
+  })
+
+  it('leaves focus where it is when it was not in the actions', () => {
+    mount()
+    screen.getByRole('button', { name: 'Close' }).focus()
+    resize(250)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
+  })
+
+  it('starts again when the note changes, so a bar folded for a long note unfolds for a short one', () => {
+    let setNote: (note: string) => void = () => {}
+    function Noting() {
+      const [note, set] = useState('a long note')
+      setNote = set
+      useWindowNote(note)
+      return <p>body</p>
+    }
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk} look="windows">
+        <Desktop layout="desktop" title={() => 'Rides'} actions={() => <Button>Refresh</Button>} renderWindow={() => <Noting />} />
+      </DeskProvider>,
+    )
+    // Folded with the long note's needs counted in.
+    extra = 60
+    resize(NEED + ACTIONS + 30)
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
+    // The note is short now, and the bar has room for the actions again.
+    extra = 0
+    act(() => setNote('short'))
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
   })
 })

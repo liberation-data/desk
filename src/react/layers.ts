@@ -31,7 +31,7 @@ export function useLayer(id: string, open: boolean, onEscape: () => void) {
 const TABBABLE =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
-const tabbable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => !el.closest('[inert]'))
+export const tabbable = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => !el.closest('[inert]'))
 
 /** Holds keyboard focus inside `panel` while open, and gives it back on close. */
 export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean) {

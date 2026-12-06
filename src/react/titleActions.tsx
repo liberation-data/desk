@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Button } from './controls.js'
 import { Popover } from './overlays.js'
+import { tabbable } from './layers.js'
 
 /*
  * A narrow title bar gives up its room in order: the note first (it shrinks), then the count's track (CSS
@@ -28,16 +29,25 @@ function lacking(bar: HTMLElement): number {
  * edge or stays folded in a bar with room for it. Both happen before the browser paints, or, when the bar
  * is resized, by the next frame.
  */
-export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number): number {
+export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, content: string): number {
   const [folded, setFolded] = useState(0)
   // needed[n]: how wide the bar had to be with n steps folded, measured when the next one folded.
   const needed = useRef<number[]>([])
+  // What it was folded for. A step that comes or goes changes what each fold means, and a shorter title or
+  // note needs less than was measured, so either starts it again from nothing folded.
+  const at = useRef(`${steps} ${content}`)
   const shown = Math.min(folded, steps)
 
   const check = useCallback(() => {
     const element = bar.current
     if (!element) return
-    const width = element.clientWidth
+    if (at.current !== `${steps} ${content}`) {
+      at.current = `${steps} ${content}`
+      needed.current = []
+      // Folded, it unfolds and is checked again as it renders; with nothing folded, the bar is checked now.
+      if (folded > 0) return setFolded(0)
+    }
+  const width = element.clientWidth
     if (shown > 0 && width >= (needed.current[shown - 1] ?? Infinity)) return setFolded(shown - 1)
     if (shown < steps) {
       const lack = lacking(element)
@@ -45,8 +55,8 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number):
         needed.current[shown] = width + lack
         setFolded(shown + 1)
       }
-    } else if (folded !== shown) setFolded(shown)
-  }, [bar, folded, shown, steps])
+    }
+  }, [bar, folded, shown, steps, content])
 
   // After every render: a longer title, a count that appears or new actions can each take the room.
   useLayoutEffect(check)
@@ -80,11 +90,27 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number):
 /** A window's title-bar actions, or, folded, a More button holding them in a popover. */
 export function TitleActions({ actions, folded }: { readonly actions: ReactNode; readonly folded: boolean }) {
   const [open, setOpen] = useState(false)
-  // Unfolded while open, it starts closed when it next folds.
+  // Whether the keyboard was on an action, on More or in its popover. Taking away what has focus says no blur,
+  // so this still says so after a fold or unfold, and focus is put on what stands in its place.
+  const focused = useRef(false)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const more = useRef<HTMLButtonElement | null>(null)
+  const track = { onFocus: () => void (focused.current = true), onBlur: () => void (focused.current = false) }
   useLayoutEffect(() => {
+    // Unfolded while open, it starts closed when it next folds.
     if (!folded) setOpen(false)
+    const active = document.activeElement
+    if (focused.current && (!active || active === document.body)) {
+      const target = folded ? more.current : actionsRef.current && tabbable(actionsRef.current)[0]
+      target?.focus()
+    }
   }, [folded])
-  if (!folded) return <div className="desk-window-actions">{actions}</div>
+  if (!folded)
+    return (
+      <div className="desk-window-actions" ref={actionsRef} {...track}>
+        {actions}
+      </div>
+    )
   return (
     <Popover
       open={open}
@@ -92,11 +118,22 @@ export function TitleActions({ actions, folded }: { readonly actions: ReactNode;
       label="More actions"
       align="end"
       trigger={props => (
-        <Button {...props} ref={props.ref} intent="quiet" size="small" className="desk-window-more" aria-label="More actions" icon="⋯" />
+        <Button
+          {...props}
+          {...track}
+          ref={button => {
+            props.ref.current = more.current = button
+          }}
+          intent="quiet"
+          size="small"
+          className="desk-window-more"
+          aria-label="More actions"
+          icon="⋯"
+        />
       )}
     >
       {/* A choice made here is done with, as from a menu: the popover closes behind it. */}
-      <div className="desk-window-actions" data-folded="" onClick={event => (event.target as HTMLElement).closest('button') && setOpen(false)}>
+      <div className="desk-window-actions" data-folded="" {...track} onClick={event => (event.target as HTMLElement).closest('button') && setOpen(false)}>
         {actions}
       </div>
     </Popover>
