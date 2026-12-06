@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { addCommandHandler, addDeskCommands, DeskCommands, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
@@ -23,10 +23,13 @@ import { TitleActions, useTitleFold } from './titleActions.js'
 import type { WindowProgress } from './windowProgress.js'
 import type { WindowFailed, WindowLoading } from './windowBoundary.js'
 
+/** `desktop`: windows layered, filled or free, moved and resized. `fullscreen`: one window at a time, as on a phone. */
 export type DeskLayout = 'desktop' | 'fullscreen'
 
 export interface DesktopProps {
+  /** What is inside each window. Called once per window and memoised: moving or focusing a window never re-renders it. */
   readonly renderWindow: (id: WindowId) => ReactNode
+  /** Each window's name, in its title bar; it is also what a screen reader hears the window called. */
   readonly title: (id: WindowId) => ReactNode
   /**
    * A quiet line on the trailing side of the title bar, saying what this window is looking at: the
@@ -68,6 +71,7 @@ export interface DesktopProps {
   readonly widgets?: readonly Widget[]
   /** The corner they stand in: `top-right` unless said. Keep it clear in the app's default layout. */
   readonly widgetCorner?: WidgetCorner
+  /** Added to the stage's own class, for an app that sizes or places the desk. */
   readonly className?: string
 }
 
@@ -100,6 +104,10 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
   return { x: side === 'start' ? area.x : area.x + width + area.gap, y: area.y, width, height: area.height }
 }
 
+/**
+ * The desk's windows, drawn: each in a titled, labelled region with its controls, layered by the desk's stack,
+ * moved and resized by pointer, with keyboard focus following the key window. Inside a `DeskProvider`.
+ */
 export function Desktop({ renderWindow, title, note, info, actions, limits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className }: DesktopProps) {
   const desk = useDesk()
   const state = useDeskState()
@@ -399,7 +407,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const [live, setLive] = useState<Frame | null>(null)
   const element = useRef<HTMLElement>(null)
   const bar = useRef<HTMLElement>(null)
-  const [progress, setProgress] = useState<WindowProgress | null>(null)
+  const [progress, setProgress] = useState<WindowProgress | undefined>(undefined)
   // What the content reports in place of the note and the (i) it was given: nothing, until it does.
   const [reportedNote, setNote] = useState<ReactNode>(undefined)
   const [reportedInfo, setInfo] = useState<ReactNode>(undefined)
@@ -407,7 +415,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const context = useMemo(() => ({ id: window.id, element, setProgress, setNote, setInfo, setBack }), [window.id])
   const note = reportedNote ?? givenNote
   const info = reportedInfo ?? givenInfo
-  const titleId = `desk-title-${window.id}`
+  // Not made from the window's id: two desks on a page may both open `notes`, and an id may hold a space.
+  const titleId = useId()
 
   const startGesture = (gesture: Gesture) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || layout === 'fullscreen') return
@@ -427,7 +436,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
             width: windowBox?.width ?? 480,
             height: windowBox?.height ?? 360,
           }
-    let pulledOut = window.mode === 'floating'
+    // A drag once the pointer has really travelled: a click with a shaking hand neither frees nor snaps a window.
+    let travelled = false
     const startX = event.clientX
     const startY = event.clientY
     const handle = event.currentTarget
@@ -448,13 +458,13 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     const onMove = (move: PointerEvent) => {
       const dx = move.clientX - startX
       const dy = move.clientY - startY
-      if (!pulledOut && Math.hypot(dx, dy) > 5) {
-        pulledOut = true
+      if (!travelled && Math.hypot(dx, dy) > 5) {
+        travelled = true
         if (window.mode === 'filled') desk.float(window.id, origin)
       }
       latest = reshape(gesture, origin, dx, dy)
       setLive(latest)
-      snap = snapAt(move.clientX)
+      snap = travelled ? snapAt(move.clientX) : null
       if (stage) {
         if (snap) stage.dataset.snap = snap
         else delete stage.dataset.snap
@@ -468,11 +478,15 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
       if (stage) delete stage.dataset.snap
       // Dropped against an edge, it takes that half of the desk — and nothing else moves.
       if (snap && stage) desk.float(window.id, halfFrame(stage, snap))
-      else if (pulledOut && latest !== origin) desk.float(window.id, latest)
+      else if ((travelled || window.mode === 'floating') && latest !== origin) desk.float(window.id, latest)
     }
     handle.addEventListener('pointermove', onMove)
     handle.addEventListener('pointerup', onUp)
     handle.addEventListener('pointercancel', onUp)
+  }
+
+  const bringForward = () => {
+    if (!focused) desk.focus(window.id)
   }
 
   // Double-clicking a title bar, or the zoom control, fills the desk with the window and back.
@@ -568,9 +582,9 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         data-dragging={live ? true : undefined}
         aria-labelledby={titleId}
         style={style}
-        onPointerDownCapture={() => {
-          if (!focused) desk.focus(window.id)
-        }}
+        onPointerDownCapture={bringForward}
+        // Tabbing into a window behind makes it the key window too, so Close Window and the rest reach it.
+        onFocusCapture={bringForward}
       >
           <header
           ref={bar}

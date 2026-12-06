@@ -11,7 +11,9 @@ import { Loading } from './progress.js'
  * carries on.
  */
 
+/** What a window shows while its code loads (`Desktop`'s `loading`). */
 export type WindowLoading = (id: WindowId) => ReactNode
+/** What a window shows when its content threw: the error, and `reload` to mount it afresh (`Desktop`'s `failed`). */
 export type WindowFailed = (id: WindowId, error: Error, reload: () => void) => ReactNode
 
 /** How many times this window has been reloaded: a lazy window loads afresh for each. */

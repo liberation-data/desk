@@ -57,6 +57,38 @@ describe('Desktop', () => {
     expect(screen.getByRole('region', { name: 'Notes' }).dataset.focused).toBe('true')
   })
 
+  it('brings a window forward when the keyboard moves into it', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('notes')
+      desk.open('clock')
+    })
+    // Tab into the window behind: commands such as Close Window now reach it, not the one that was in front.
+    act(() => screen.getAllByRole('button', { name: 'Close' })[0]?.focus())
+    expect(focusedId(desk.getState())).toBe('notes')
+  })
+
+  it('names each window by its own title when two desks open the same id', () => {
+    const one = createDesk()
+    const two = createDesk()
+    render(
+      <>
+        <DeskProvider desk={one}>
+          <Desktop title={() => 'First'} renderWindow={() => null} />
+        </DeskProvider>
+        <DeskProvider desk={two}>
+          <Desktop title={() => 'Second'} renderWindow={() => null} />
+        </DeskProvider>
+      </>,
+    )
+    act(() => {
+      one.open('notes')
+      two.open('notes')
+    })
+    expect(screen.getByRole('region', { name: 'First' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Second' })).toBeTruthy()
+  })
+
   it('keeps each window’s DOM when focus changes', () => {
     const desk = mount()
     act(() => {

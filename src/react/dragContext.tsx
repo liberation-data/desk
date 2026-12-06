@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom'
  * provides this, and the hooks reach for the desk — so this file must not.
  */
 
+/** What is being carried: a kind, the thing, and where it came from. A drop target receives it. */
 export interface Drag<T = unknown> {
   readonly type: string
   readonly payload: T
@@ -14,6 +15,7 @@ export interface Drag<T = unknown> {
   readonly from: string | null
 }
 
+/** The kinds a target takes: one, a list, or a test. */
 export type Accepts = string | readonly string[] | ((type: string) => boolean)
 
 export const accepted = (accepts: Accepts, type: string) =>

@@ -1,5 +1,6 @@
-import { useContext, useEffect } from 'react'
+import { useContext, useMemo } from 'react'
 import { WindowContext } from './context.js'
+import { useReport } from './windowDescription.js'
 
 /*
  * HOW FAR ALONG, IN THE TITLE BAR.
@@ -35,21 +36,13 @@ export interface WindowProgress {
  * count itself — the same content can live in a window and on a page.
  */
 export function useWindowProgress(progress: WindowProgress | null): boolean {
-  const context = useContext(WindowContext)
-  const setProgress = context?.setProgress
+  const setProgress = useContext(WindowContext)?.setProgress
   const value = progress?.value
   const max = progress?.max
   const label = progress?.label
-
-  useEffect(() => {
-    if (!setProgress) return
-    setProgress(value == null || max == null || label == null ? null : { value, max, label })
-  }, [setProgress, value, max, label])
-
-  // Cleared once, on the way out, not between every change: clearing first would flash an empty bar.
-  useEffect(() => (setProgress ? () => setProgress(null) : undefined), [setProgress])
-
-  return setProgress != null
+  // By its numbers, not the object: one made afresh on every render is the same count.
+  const report = useMemo(() => (value == null || max == null || label == null ? undefined : { value, max, label }), [value, max, label])
+  return useReport(setProgress, report)
 }
 
 /** The title bar's half. Drawn by `Desktop`; not exported. */

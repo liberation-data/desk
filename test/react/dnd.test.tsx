@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
-import { Desktop, DeskShell, useDraggable, useDropTarget } from '../../src/react/index.js'
+import { Desktop, DeskShell, useDraggable, useDragging, useDragSource, useDropTarget } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -154,6 +154,20 @@ describe('dragging between windows', () => {
     expect(screen.getByText('map: nothing')).toBeTruthy()
   })
 
+  it('is called off when the browser takes the pointer away', () => {
+    mount()
+    pointAt(screen.getByTestId('map'))
+    pickUp(screen.getByTestId('ride'))
+    moveTo(200, 200)
+    act(() => {
+      document.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))
+    })
+    expect(document.querySelector('.desk-drag-preview')).toBeNull()
+    expect(screen.queryByText(/\(lifted\)/)).toBeNull()
+    release(200, 200)
+    expect(screen.getByText('map: nothing')).toBeTruthy()
+  })
+
   it('is not a drag until the pointer has actually moved', () => {
     mount()
     pointAt(screen.getByTestId('map'))
@@ -194,5 +208,48 @@ describe('dragging between windows', () => {
     moveTo(200, 200)
     release(200, 200)
     expect(screen.queryByText(/map:/)).toBeNull()
+  })
+})
+
+describe('dragging one row of a list', () => {
+  const RIDES: readonly Ride[] = [{ name: 'Dandenongs loop' }, { name: 'Bay trail' }]
+
+  function RideList() {
+    const source = useDragSource<Ride>({ type: 'ride' })
+    return (
+      <ul>
+        {RIDES.map(ride => (
+          <li key={ride.name} {...source.dragProps(ride, ride.name)}>
+            {ride.name}
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  function Watcher() {
+    const drag = useDragging()
+    return <p>{drag ? `carrying ${(drag.payload as Ride).name}` : 'carrying nothing'}</p>
+  }
+
+  it('carries the row it was picked up from, and every window can see what is carried', () => {
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <RideList /> : id === 'map' ? <MapView /> : <Watcher />)} />
+      </DeskShell>,
+    )
+    act(() => {
+      desk.open('rides')
+      desk.open('map')
+      desk.open('watch')
+    })
+    pointAt(screen.getByTestId('map'))
+    pickUp(screen.getByText('Bay trail'))
+    moveTo(200, 200)
+    expect(screen.getByText('carrying Bay trail')).toBeTruthy()
+    release(200, 200)
+    expect(screen.getByText('carrying nothing')).toBeTruthy()
+    expect(screen.getByText('map: Bay trail from rides')).toBeTruthy()
   })
 })

@@ -23,6 +23,7 @@ const rect = (f: Frame) =>
   ({ left: f.x, top: f.y, right: f.x + f.width, bottom: f.y + f.height, width: f.width, height: f.height, x: f.x, y: f.y, toJSON: () => ({}) }) as DOMRect
 
 beforeEach(() => {
+  Object.assign(STAGE, { width: 1000, height: 700 })
   Element.prototype.setPointerCapture = () => {}
   drawn = { a: { x: 0, y: 0, width: 494, height: 700 }, b: { x: 506, y: 0, width: 494, height: 700 } }
   Element.prototype.getBoundingClientRect = function () {
@@ -124,6 +125,27 @@ describe('dragging a window against an edge', () => {
     expect(stage().dataset.snap).toBe('end')
     drop('a')
     expect(frameOf(desk, 'a')).toMatchObject({ x: 500, width: 500 })
+  })
+
+  it('does not snap a window clicked near the edge with a hand that shakes', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    drag('a', { x: 20, y: 10 }, { x: 21, y: 11 })
+    expect(stage().dataset.snap).toBeUndefined()
+    drop('a')
+    expect(frameOf(desk, 'a')).toMatchObject({ x: 1, width: 494 })
+  })
+
+  it('leaves a window that fills the desk filled when its bar is clicked near the edge', () => {
+    const desk = mount()
+    act(() => desk.open('a'))
+    drawn.a = FULL
+    drag('a', { x: 20, y: 10 }, { x: 22, y: 10 })
+    drop('a')
+    expect(windowOf(desk, 'a').mode).toBe('filled')
   })
 
   it('just moves the window when it is dropped away from the edges', () => {
@@ -316,5 +338,39 @@ describe('a window that floats again', () => {
     desk.float('a')
     const window = desk.getState().windows[0]
     expect(window?.mode === 'floating' && window.frame.x).toBeLessThan(600)
+  })
+})
+
+describe('a desk that gets smaller', () => {
+  /** The browser window, and with it the stage, is now this size; a frame later the desk has followed. */
+  const shrinkTo = async (width: number, height: number) => {
+    Object.assign(STAGE, { width, height })
+    await act(async () => {
+      dispatchEvent(new Event('resize'))
+      await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)))
+    })
+  }
+
+  it('brings one window that no longer fits back in, and leaves the rest where they were', async () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    await shrinkTo(800, 700)
+    expect(frameOf(desk, 'a')).toEqual(drawn.a)
+    expect(frameOf(desk, 'b')).toMatchObject({ x: 306, width: 494 })
+  })
+
+  it('lays the windows out again for the screen there is when two of them had to shrink', async () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: drawn.a })
+      desk.open('b', { frame: drawn.b })
+    })
+    await shrinkTo(480, 400)
+    // Arranged, not clamped on top of each other: side by side, the key window first.
+    expect(frameOf(desk, 'b')).toEqual({ x: 0, y: 0, width: 240, height: 400 })
+    expect(frameOf(desk, 'a')).toEqual({ x: 240, y: 0, width: 240, height: 400 })
   })
 })

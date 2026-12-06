@@ -203,7 +203,7 @@ interface Drag<T> { type: string; payload: T; from: string | null }
 type Accepts = string | string[] | ((type: string) => boolean)
 ```
 
-Pointer Events, so touch and pen work; Escape calls a drag off; the drop brings the receiving window
+Pointer Events, so touch and pen work; Escape, or the browser taking the pointer, calls a drag off; the drop brings the receiving window
 forward. `dropProps` carries `data-ready` and `data-over`, which the stylesheet already draws. A
 `DeskProvider` supplies the drag state, as it does the bus.
 
@@ -526,7 +526,7 @@ interface Drag<T> { type: string; payload: T; from: string | null }
 type Accepts = string | string[] | ((type: string) => boolean)
 ```
 
-Pointer Events, so touch and pen work; Escape calls a drag off; the drop brings the receiving window
+Pointer Events, so touch and pen work; Escape, or the browser taking the pointer, calls a drag off; the drop brings the receiving window
 forward. `dropProps` carries `data-ready` and `data-over`, which the stylesheet already draws. A
 `DeskProvider` supplies the drag state, as it does the bus.
 

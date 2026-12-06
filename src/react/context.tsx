@@ -110,6 +110,10 @@ function useHostConnection(bridge: DeskHostBridge | null, wears: boolean, onThem
   return { client, theme }
 }
 
+/**
+ * The desk, its bus, look, app declaration and drag state for everything below: one at the root of an app,
+ * around its `Desktop`, menu bar and dock.
+ */
 export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, host, onTheme, publishTheme = true, children }: DeskProviderProps) {
   const [value] = useState(() => desk ?? createDesk(options))
   const [bus] = useState(createBus)
@@ -229,12 +233,14 @@ export const useOptionalDesk = (): Desk | null => useContext(DeskContext)
 /** The desk's `storageScope`, or none outside a desk: what a part remembers in the browser goes under it. */
 export const useStorageScope = (): string => useOptionalDesk()?.storageScope ?? ''
 
+/** The desk above, to open, close and focus windows. Throws outside a `DeskProvider`; see `useOptionalDesk`. */
 export function useDesk(): Desk {
   const desk = useContext(DeskContext)
   if (!desk) throw missingProvider('useDesk', 'a <DeskProvider>')
   return desk
 }
 
+/** The desk's state, re-rendering when it changes. */
 export function useDeskState(): DeskState {
   const desk = useDesk()
   return useSyncExternalStore(desk.subscribe, desk.getState, desk.getState)
@@ -244,7 +250,7 @@ export interface WindowContextValue {
   readonly id: WindowId
   readonly element: RefObject<HTMLElement | null>
   /** Where `useWindowProgress` reports to: the title bar draws whatever was last set, or nothing. */
-  readonly setProgress: (progress: WindowProgress | null) => void
+  readonly setProgress: (progress: WindowProgress | undefined) => void
   /** Where `useWindowNote` reports to: `null` or `undefined` leaves the note `Desktop` gave the window. */
   readonly setNote: (note: ReactNode) => void
   /** Where `useWindowInfo` reports to, the same way. */

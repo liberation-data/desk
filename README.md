@@ -616,8 +616,8 @@ const { dropProps, over, ready } = useDropTarget<Ride>({ accepts: 'ride', onDrop
 <div {...dropProps}>{ready && <p>Drop a ride here</p>}</div>
 ```
 
-Built on Pointer Events, so touch and pen work the same way, the preview is drawn by us, and Escape calls
-the drag off. A drag carries a `type` and a `payload` and says which window it came from; a target says which
+Built on Pointer Events, so touch and pen work the same way, the preview is drawn by us, and Escape (or the
+browser taking the pointer for a scroll) calls the drag off. A drag carries a `type` and a `payload` and says which window it came from; a target says which
 types it takes and lights up while something acceptable is in the air. Dropping brings the window that took
 it forward. `useDraggable` is the single-item form of the same thing.
 

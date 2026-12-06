@@ -44,8 +44,9 @@ export function useDocumentTitle(title: (id: WindowId) => string, options: Docum
   const front = id === null ? '' : (appWindowTitle(declared, id) ?? title(id))
   const next = front && base ? `${front}${separator}${base}` : front || base
 
+  // Even when it is empty: a page with no title of its own is untitled again once nothing is open.
   useEffect(() => {
-    if (next) document.title = next
+    document.title = next
   }, [next])
 
   // Only on the way out: a restore that ran between renders would flicker the real title away.

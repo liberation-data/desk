@@ -27,6 +27,7 @@ const useDrag = () => {
 /** What is being dragged right now, for a window that wants to show it is ready. */
 export const useDragging = (): Drag | null => useDrag().state?.drag ?? null
 
+/** One thing to pick up: what kind it is, which targets match against, and the thing itself. */
 export interface DraggableOptions<T> {
   readonly type: string
   readonly payload: T
@@ -35,16 +36,19 @@ export interface DraggableOptions<T> {
   readonly disabled?: boolean
 }
 
+/** Props to spread on what is picked up, and whether it is being carried now. */
 export interface DraggableResult {
   readonly dragProps: { readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void; readonly 'data-desk-draggable': true }
   readonly dragging: boolean
 }
 
+/** A list's source: the kind of thing each row carries. */
 export interface DragSourceOptions {
   readonly type: string
   readonly disabled?: boolean
 }
 
+/** Props for each row, made with that row's payload, and whether one of them is being carried now. */
 export interface DragSource<T> {
   /** Props for one item in a list: `rowProps={row => source.dragProps(row, row.name)}`. */
   readonly dragProps: (payload: T, preview?: ReactNode) => DraggableResult['dragProps']
@@ -96,6 +100,7 @@ export function useDragSource<T>({ type, disabled }: DragSourceOptions): DragSou
       const finish = (drop: boolean, released?: PointerEvent) => {
         document.removeEventListener('pointermove', onMove)
         document.removeEventListener('pointerup', onUp)
+        document.removeEventListener('pointercancel', onCancel)
         document.removeEventListener('keydown', onKey)
         if (!started) return
         setDragging(false)
@@ -119,12 +124,15 @@ export function useDragSource<T>({ type, disabled }: DragSourceOptions): DragSou
       }
 
       const onUp = (up: PointerEvent) => finish(true, up)
+      // The browser took the pointer (a touch became a scroll): called off, as Escape does.
+      const onCancel = () => finish(false)
       const onKey = (key: KeyboardEvent) => {
         if (key.key === 'Escape') finish(false)
       }
 
       document.addEventListener('pointermove', onMove)
       document.addEventListener('pointerup', onUp)
+      document.addEventListener('pointercancel', onCancel)
       document.addEventListener('keydown', onKey)
     },
     [disabled, type, from, setState, targets, desk],
@@ -142,12 +150,14 @@ export function useDraggable<T>({ type, payload, preview, disabled }: DraggableO
   return { dragProps: source.dragProps(payload, preview), dragging: source.dragging }
 }
 
+/** Which kinds this target takes, and what it does with one dropped on it. */
 export interface DropTargetOptions<T> {
   readonly accepts: Accepts
   readonly onDrop: (drag: Drag<T>) => void
   readonly disabled?: boolean
 }
 
+/** Props to spread on the target, and whether something it takes is carried now, and over it. */
 export interface DropTargetResult {
   readonly dropProps: Record<string, string | undefined>
   /** Something acceptable is being carried over this target right now. */

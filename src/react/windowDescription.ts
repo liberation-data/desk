@@ -51,7 +51,8 @@ export function useWindowBack(back: WindowBack | null | undefined): boolean {
   return useReport(setBack, back ?? undefined)
 }
 
-function useReport<T>(set: ((value: T | undefined) => void) | undefined, value: T | undefined): boolean {
+/** Reports `value` through `set` while it changes, and clears it once on unmount: the window hooks' one seam. */
+export function useReport<T>(set: ((value: T | undefined) => void) | undefined, value: T | undefined): boolean {
   useEffect(() => {
     set?.(value)
   }, [set, value])
