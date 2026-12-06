@@ -483,13 +483,13 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       if (own) for (const [topic, entry] of own) own.set(topic, { ...entry, from: senderOf(app) })
       // The host's own check, asked of the new registration, when the host says it may be: a value it would
       // refuse now goes, as a value said under a grant taken away does, and what it passes is kept as passed.
+      // Each goes back only once passed, so a check that throws partway leaves nothing kept unasked.
       if (own && options.check && options.recheckOnRegister) {
-        for (const [topic, entry] of [...own]) {
+        kept.delete(app.id)
+        for (const [topic, entry] of own) {
           const payload = options.check(topic, entry.payload, app)
-          if (payload === undefined) own.delete(topic)
-          else own.set(topic, { ...entry, payload })
+          if (payload !== undefined) kept.set(app.id, (kept.get(app.id) ?? new Map()).set(topic, { ...entry, payload }))
         }
-        if (own.size === 0) kept.delete(app.id)
       }
     },
 

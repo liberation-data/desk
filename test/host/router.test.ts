@@ -228,6 +228,28 @@ describe('broadcasts through a host', () => {
       host.router.register({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] })
       expect(host.router.kept('other', 'status')).toBeUndefined()
     })
+
+    it("with recheckOnRegister, asks it of the primary's kept theme too, which then no longer reaches new apps", () => {
+      const host = createMemoryHost({ check: (topic, payload, from) => (topic === 'theme' && from.origin !== trusted ? undefined : payload), recheckOnRegister: true })
+      const main = connectHost(host.connect({ id: 'main', origin: trusted, primary: true, publishes: ['theme'] }))
+      main.publish('theme', theme)
+      host.router.register({ id: 'main', origin: 'http://127.0.0.1:4009', primary: true, publishes: ['theme'] })
+      expect(host.router.kept('main', 'theme')).toBeUndefined()
+      const ears = heard()
+      connectHost(host.connect({ id: 'late', origin: 'http://127.0.0.1:4002', subscribes: [{ from: 'primary', topic: 'theme' }] })).subscribe('primary', 'theme', ears.handler)
+      expect(ears.list).toEqual([])
+    })
+
+    it('with recheckOnRegister, keeps only what the check passed when it throws partway', () => {
+      const { host } = start(true)
+      check.mockImplementation((topic, payload) => {
+        if (topic === 'status') throw new Error('check is down')
+        return payload
+      })
+      expect(() => host.router.register({ id: 'other', origin: trusted, publishes: ['note.*', 'status'] })).toThrow('check is down')
+      expect(host.router.kept('other', 'note.added')).toBe('said on the trusted origin')
+      expect(host.router.kept('other', 'status')).toBeUndefined()
+    })
   })
 
   it("gives an app that starts while the primary is down the primary's last theme, then the theme it sends on coming back", () => {
