@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TextField, Wizard } from '../../src/react/index.js'
+import { Popover, TextField, Wizard } from '../../src/react/index.js'
 import type { WizardStep } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -258,6 +258,21 @@ describe('Return performs Continue', () => {
     await user.keyboard('{Enter}')
     expect(onSkipKey).toHaveBeenCalledOnce()
     expect(heading().textContent).toBe('Connect a weather service')
+  })
+
+  it('leaves Return in a popover drawn from the step to the popover', () => {
+    const onFinish = vi.fn()
+    const steps: WizardStep[] = [{
+      id: 'only', name: 'Only', title: 'Only',
+      body: (
+        <Popover open onOpenChange={() => {}} label="Options" trigger={props => <button type="button" {...props}>Options</button>}>
+          <TextField label="Separator" />
+        </Popover>
+      ),
+    }]
+    render(<Wizard steps={steps} index={0} onIndexChange={() => {}} onFinish={onFinish} />)
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Separator' }), { key: 'Enter' })
+    expect(onFinish).not.toHaveBeenCalled()
   })
 
   it('does not run through the steps when the key is held', () => {

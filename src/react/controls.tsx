@@ -17,6 +17,25 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly icon?: ReactNode
 }
 
+/*
+ * What keeps Return for itself. A button under the keyboard is pressed by it, a link is followed, a text area
+ * takes a new line, a select opens and a menu or list chooses: the default button is the default, not a thief.
+ */
+const KEEPS_RETURN =
+  'button, a, textarea, select, summary, [contenteditable], [role="menu"], [role="menuitem"], [role="listbox"], [role="option"], [role="combobox"]'
+
+/**
+ * Whether a Return pressed inside `root` is the default button's (HIG.md §6, §9): one plain press, not handled
+ * already, not the end of an input method's composition, from inside `root` itself (not a popover or menu drawn
+ * from it, whose keys reach it through the portal), and not in a control whose own Return means something.
+ */
+export function returnPerformsDefault(event: KeyboardEvent, root: Element | null): boolean {
+  if (event.key !== 'Enter' || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing) return false
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false
+  const target = event.target as Element
+  return !!root?.contains(target) && !target.closest(KEEPS_RETURN)
+}
+
 /** A push button that never submits a form unless given `type="submit"`; its look comes from `intent` alone. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { intent = 'normal', size = 'regular', icon, children, type = 'button', className, ...rest },

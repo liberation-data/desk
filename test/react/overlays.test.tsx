@@ -2,6 +2,7 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { Alert, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDraggable, useToast } from '../../src/react/index.js'
@@ -473,6 +474,77 @@ describe('Sheet', () => {
     // The title and description above it, and the actions below, stay put while it scrolls.
     expect(body?.previousElementSibling?.className).toBe('desk-sheet-description')
     expect(body?.nextElementSibling?.className).toBe('desk-sheet-actions')
+  })
+})
+
+describe('Return in a sheet', () => {
+  function Export({ onExport, disabled = false, children }: { readonly onExport: () => void; readonly disabled?: boolean; readonly children?: ReactNode }) {
+    const desk = createDesk()
+    desk.open('rides')
+    return (
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={() => (
+            <Sheet
+              open
+              onDismiss={() => {}}
+              title="Export rides"
+              actions={
+                <>
+                  <Button>Cancel</Button>
+                  <Button intent="default" disabled={disabled} onClick={onExport}>Export</Button>
+                </>
+              }
+            >
+              <TextField label="File name" defaultValue="rides.csv" />
+              {children}
+            </Sheet>
+          )}
+        />
+      </DeskProvider>
+    )
+  }
+
+  it('performs the default button from a field', async () => {
+    const onExport = vi.fn()
+    render(<Export onExport={onExport} />)
+    await userEvent.setup().type(screen.getByRole('textbox', { name: 'File name' }), '{Enter}')
+    expect(onExport).toHaveBeenCalledOnce()
+  })
+
+  it('leaves Return to a text area, a focused button, a modified press and an IME composition', () => {
+    const onExport = vi.fn()
+    render(<Export onExport={onExport}><textarea aria-label="Notes" /></Export>)
+    const field = screen.getByRole('textbox', { name: 'File name' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Notes' }), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Enter' })
+    fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+    expect(onExport).not.toHaveBeenCalled()
+  })
+
+  it('does nothing while the default button is disabled', () => {
+    const onExport = vi.fn()
+    render(<Export onExport={onExport} disabled />)
+    const field = screen.getByRole('textbox', { name: 'File name' })
+    const event = createEvent.keyDown(field, { key: 'Enter' })
+    fireEvent(field, event)
+    expect(onExport).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('leaves Return in a popover drawn from the sheet to the popover', () => {
+    const onExport = vi.fn()
+    render(
+      <Export onExport={onExport}>
+        <Popover open onOpenChange={() => {}} label="Options" trigger={props => <button type="button" {...props}>Options</button>}>
+          <TextField label="Separator" />
+        </Popover>
+      </Export>,
+    )
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Separator' }), { key: 'Enter' })
+    expect(onExport).not.toHaveBeenCalled()
   })
 })
 

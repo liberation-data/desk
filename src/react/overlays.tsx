@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
-import { Button } from './controls.js'
+import { Button, returnPerformsDefault } from './controls.js'
 import { useWindowId } from './context.js'
 import { hasLayerAbove, useFocusTrap, useLayer } from './layers.js'
 import { useMediaQuery } from './mediaQuery.js'
@@ -219,7 +219,7 @@ export interface SheetProps {
   readonly onDismiss: () => void
   readonly title: string
   readonly description?: ReactNode
-  /** Buttons, trailing-aligned. Cancel before the default button. */
+  /** Buttons, trailing-aligned. Cancel before the default button (`intent="default"`), which Return performs. */
   readonly actions?: ReactNode
   readonly children?: ReactNode
 }
@@ -252,6 +252,14 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   const level = host !== null && host === document.body ? 'desk' : 'window'
   const scrim = useRef<HTMLDivElement>(null)
   const onKeyDown = useModalToDesk(scrim, open && host !== null && level === 'desk')
+  // Return performs the default button in its actions (HIG.md §6), from a field as from anywhere that doesn't keep
+  // Return for itself, and only while that button can be pressed.
+  const onReturn = (event: ReactKeyboardEvent) => {
+    const button = panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]')
+    if (!button || button.disabled || !returnPerformsDefault(event, panel.current)) return
+    event.preventDefault()
+    button.click()
+  }
   if (!open || !host) return null
 
   return createPortal(
@@ -262,7 +270,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       onKeyDown={onKeyDown}
     >
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
-        aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet">
+        aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet" onKeyDown={onReturn}>
         <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
         {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
         {/* Only this scrolls, so a sheet taller than its window keeps its title and its buttons in sight. */}

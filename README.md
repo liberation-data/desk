@@ -864,7 +864,9 @@ toast.show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: restore
 A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. A **sheet** belongs to one window
 and blocks only that window — it renders inside it, so the rest of the desk stays usable. Rendered outside any
 window, for a form that comes before one ("New …"), it is the desk's sheet instead: centred, modal to the whole
-desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. An **alert** stops
+desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. Return
+in a sheet performs its default button (`intent="default"` in `actions`) while it is enabled, from a field
+or anywhere that doesn't keep Return for itself (a button, a text area, a select, a menu). An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
 it. An **action sheet** is for one thing that can be done several ways, or a destructive choice that
@@ -1852,7 +1854,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 23 KiB, react 77, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 23 KiB, react 78.5, css 14, fx 4, host 7.5, shell 14.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
