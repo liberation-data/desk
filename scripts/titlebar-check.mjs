@@ -3,8 +3,8 @@
  * A narrow title bar, measured in a real browser: jsdom does no layout. In every look, at widths from the
  * least a window may be to a wide one, with and without each of the note, the count, the actions and the
  * (i): the controls stay on the bar, nothing runs past its end, a bar with More reaches its end, a GNOME
- * heading never runs under either end of the bar, nothing spills above or below it at 150% text, and
- * folding never trips the browser's ResizeObserver loop error.
+ * heading never runs under either end of the bar, GNOME's end is spaced evenly, nothing spills above or
+ * below it at 150% text, and folding never trips the browser's ResizeObserver loop error.
  *
  *   npm run check:titlebar    # CHROME=/path/to/chrome to use another browser
  */
@@ -58,6 +58,12 @@ for (const look of ['mac', 'gnome', 'windows']) {
             const b = item.getBoundingClientRect()
             if (b.width > 1 && heading.left < b.right - 0.5 && b.left < heading.right - 0.5) found.push(`heading under .${item.classList[0]}`)
           }
+        }
+        // GNOME's end is spaced by its gap alone, whether the actions stand there or More does.
+        const end = [...bar.querySelectorAll('.desk-titlebar-end > *')].map(item => item.getBoundingClientRect()).filter(b => b.width > 1)
+        for (let i = 1; i < end.length; i++) {
+          const gap = end[i].left - end[i - 1].right
+          if (Math.abs(gap - parseFloat(getComputedStyle(bar.querySelector('.desk-titlebar-end')).columnGap)) > 0.5) found.push(`a gap of ${gap}px at the end of the bar`)
         }
         if (window.loopErrors) found.push('ResizeObserver loop error')
         return found

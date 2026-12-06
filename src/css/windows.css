@@ -276,7 +276,7 @@
 
   /* The count has taken the spare room, so what follows it keeps to it rather than splitting the room. */
   .desk-window-progress ~ .desk-window-actions,
-  .desk-titlebar:not([data-crowded]) .desk-window-progress ~ .desk-popover-anchor:has(> .desk-window-more),
+  .desk-titlebar:not([data-crowded]) > .desk-window-progress ~ .desk-popover-anchor:has(> .desk-window-more),
   .desk-window-progress ~ .desk-popover-anchor:has(> .desk-window-info) {
     margin-left: var(--desk-space-2);
   }
