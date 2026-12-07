@@ -52,6 +52,13 @@ export interface DesktopProps {
    */
   readonly limits?: (id: WindowId) => WindowLimits | null
   /**
+   * The limits a window gets when `limits` gives it none: `WINDOW_SIZES.document`, so every window opens at a
+   * comfortable size on a large desk rather than filling it. A window with limits of its own keeps them, About
+   * and Settings keep Desk's, and on a desk too small for this size a window still opens filling. Left out, a
+   * window that declares nothing fills the desk.
+   */
+  readonly defaultLimits?: WindowLimits
+  /**
    * What this window is, behind an (i) on the far edge of its title bar, opposite the controls — the
    * same place in every window, so a person who wonders what they are looking at always knows where to ask. Explanation only: a
    * warning, or anything that changes what someone is about to do, belongs in the window itself.
@@ -125,7 +132,7 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
  * The desk's windows, drawn: each in a titled, labelled region with its controls, layered by the desk's stack,
  * moved and resized by pointer, with keyboard focus following the key window. Inside a `DeskProvider`.
  */
-export function Desktop({ renderWindow, title, note, info, actions, limits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className }: DesktopProps) {
+export function Desktop({ renderWindow, title, note, info, actions, limits, defaultLimits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className }: DesktopProps) {
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
@@ -146,8 +153,17 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
   const host = useHost()
   useEffect(() => (host && stage.current ? watchSwipes(stage.current, gesture => host.gesture(gesture)) : undefined), [host])
 
+  // Not for Desk's own windows, which have limits of their own.
+  const defaultsFor = useMemo(
+    () => (defaultLimits ? (id: WindowId) => (desksWindow(app, id) ? null : defaultLimits) : undefined),
+    [app, defaultLimits],
+  )
+
   // Before the stage: a window already open is placed as soon as the desk has both.
-  useLayoutEffect(() => desk.setLimits(limits), [desk, limits])
+  useLayoutEffect(() => {
+    desk.setDefaultLimits(defaultsFor)
+    desk.setLimits(limits)
+  }, [desk, limits, defaultsFor])
 
   useLayoutEffect(() => {
     desk.setStage(() => {
@@ -265,7 +281,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, empt
           title={appWindowTitle(app, window.id) ?? title(window.id)}
           note={note?.(window.id)}
           info={info?.(window.id)}
-          limits={(limits ? limits(window.id) : desk.limits(window.id)) ?? systemLimits(app, window.id)}
+          limits={(limits ? limits(window.id) : desk.limits(window.id)) ?? systemLimits(app, window.id) ?? defaultsFor?.(window.id) ?? null}
           actions={actions?.(window.id)}
         >
           {/* Memoised on the id and the render function: moving or focusing a window

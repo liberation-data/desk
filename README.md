@@ -155,6 +155,32 @@ those limits unless it is given its own, which replace them. Without `<Desktop>`
 told its size (`stage` or `setStage`): its `area` is the part to keep to, inside any padding and clear of a
 dock. `openFrame` is the placement on its own, a pure function.
 
+### On a large desk
+
+A window that declares nothing opens filling the desk, which is right on a laptop and a sprawl on a 27-inch
+screen. `defaultLimits` gives such windows a comfortable size instead, said once:
+
+```tsx
+import { WINDOW_SIZES } from '@liberation-data/desk'
+
+<Desktop defaultLimits={WINDOW_SIZES.document} limits={id => LIMITS[windowType(id)] ?? null} … />
+```
+
+It is used only where `limits` gives `null`: a window with limits of its own keeps them, and About and
+Settings keep Desk's. It is a preferred size like any other, so on a desk too small for it and its margin, as a
+laptop's usually is, the window still opens filling. Left out, nothing changes. `desk.setDefaultLimits(id => …)`
+says the same without React; return `null` to leave a window out.
+
+`WINDOW_SIZES` is the scale to choose from, so apps' windows sit together rather than each at a size of its own:
+
+| | Opens at | For |
+|---|---|---|
+| `WINDOW_SIZES.form` | 720 × 640 | a form or a settings window |
+| `WINDOW_SIZES.document` | 960 × 820 | a document or a conversation |
+| `WINDOW_SIZES.workspace` | 1280 × 900 | a graph, an editor, a table |
+
+Each is a preferred size and limits nothing, so it can go anywhere limits do: `limits: id => WINDOW_SIZES.form`.
+
 ### What a window is looking at
 
 ```tsx
@@ -398,6 +424,20 @@ page is a sheet on a neutral ground of its own, `--desk-page`: a shade off the w
 and a terminal's grey in a dark one. A trace of the accent is mixed into it, `--desk-page-tint`, so the
 sheet belongs to the theme it is read in; set that to `0%` for the neutral alone. `fill` makes it at least as tall as the room it is given, so a short
 section is still a whole sheet.
+
+A page of forms, cards or settings keeps to a column on a large desk rather than running edge to edge:
+
+```tsx
+<Pane padded label="Account">
+  <div className="desk-content">…</div>   {/* or <Content>…</Content> */}
+</Pane>
+```
+
+`.desk-content` is at most `--desk-content-max` wide (60rem, times the text size), centred with even margins
+in a wide window, filling a narrow one, with `--desk-space-5` either side (none in a padded pane, which already
+keeps the edge clear). `data-measure` (`<Content measure>`) holds running text to `--desk-measure` (68ch)
+instead. Both are tokens, so a theme can change them. It is opted into, because a table, a log, a graph or a
+canvas should still run edge to edge. Desk's own About, Settings and `Thread` use it.
 
 ### Two sections of one app: a split
 

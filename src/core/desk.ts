@@ -61,7 +61,13 @@ export interface Desk {
   setStage(stage: () => Stage): void
   /** How big each window may be, and likes to be. Nothing given puts back what the desk was made with. */
   setLimits(limits?: (id: WindowId) => WindowLimits | null): void
-  /** What this window has said about its size, or null. */
+  /**
+   * The limits a window gets when `limits` gives it none, such as a comfortable size for every window on a large
+   * desk: `() => WINDOW_SIZES.document`. A window with limits of its own keeps them. Returning null leaves a window
+   * out, as `<Desktop defaultLimits>` leaves About and Settings to theirs. Nothing given: none, as at first.
+   */
+  setDefaultLimits(defaults?: (id: WindowId) => WindowLimits | null): void
+  /** What this window has said about its size, else the default limits, or null. */
   limits(id: WindowId): WindowLimits | null
   /**
    * The desk changed size — an external display unplugged, a window resized. Brings every free
@@ -251,6 +257,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
   let state = normalise(options.initial ?? EMPTY)
   // Until somebody says, who likes to be what size is not known.
   let limits = options.limits
+  let defaults: ((id: WindowId) => WindowLimits | null) | undefined
   const listeners = new Set<(state: DeskState) => void>()
   const layouts = options.layouts
 
@@ -304,12 +311,12 @@ export function createDesk(options: DeskOptions = {}): Desk {
     if (isMinimized(state, id)) commit(toFront(state, id))
   }
 
-  const limitsOf = (id: WindowId) => limits?.(id) ?? null
+  const limitsOf = (id: WindowId) => limits?.(id) ?? defaults?.(id) ?? null
 
   /** Is there a measured desk to place a window on, and does it know what the window likes? */
   const ready = () => {
     const { width, height, guess } = stage()
-    return limits && !guess && width > 0 && height > 0
+    return (limits || defaults) && !guess && width > 0 && height > 0
   }
 
   /** Where a kind of window was left, on today's desk: a step on from any of its kind already free on it. */
@@ -549,6 +556,11 @@ export function createDesk(options: DeskOptions = {}): Desk {
 
     setLimits(next) {
       limits = next ?? options.limits ?? (() => null)
+      placeWaiting()
+    },
+
+    setDefaultLimits(next) {
+      defaults = next
       placeWaiting()
     },
 

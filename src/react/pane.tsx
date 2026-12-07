@@ -145,3 +145,23 @@ export function Page({ children, label, fill, className }: PageProps) {
     </article>
   )
 }
+
+export interface ContentProps {
+  readonly children: ReactNode
+  /** Running text: held to the measure (`--desk-measure`) rather than the content width. */
+  readonly measure?: boolean
+  readonly className?: string
+}
+
+/**
+ * A page of forms, cards or settings, kept to the content width (`--desk-content-max`) and centred in a wide
+ * window, so it does not run edge to edge on a large desk. Only the class `.desk-content`, for an app that
+ * prefers a component. Not for a table, a log or a canvas.
+ */
+export function Content({ children, measure, className }: ContentProps) {
+  return (
+    <div className={['desk-content', className].filter(Boolean).join(' ')} {...(measure ? { 'data-measure': '' } : {})}>
+      {children}
+    </div>
+  )
+}

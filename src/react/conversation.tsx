@@ -84,57 +84,60 @@ export function Thread({ messages, me = 'me', typing, onRetry, empty, label = 'C
   return (
     <div className={['desk-thread', className].filter(Boolean).join(' ')}>
       <div ref={scroller} className="desk-thread-scroll" role="log" aria-label={label} aria-live="polite" onScroll={onScroll}>
-        {messages.length === 0 && !typing && empty}
-        {messages.map(message => {
-          const mine = message.from === me
-          const runStart = message.from !== previous
-          previous = message.from
-          const stamp = time(message.at)
-          return (
-            <article
-              key={message.id}
-              className="desk-message"
-              data-mine={mine || undefined}
-              data-state={message.state ?? 'sent'}
-              data-run-start={runStart || undefined}
-            >
-              {runStart && !mine && (
-                <span className="desk-message-author">
-                  {message.avatar && <span className="desk-message-avatar">{message.avatar}</span>}
-                  {message.authorName ?? message.from}
-                </span>
-              )}
-              <div className="desk-bubble">{message.body}</div>
-              <span className="desk-message-foot">
-                {stamp && <time>{stamp}</time>}
-                {message.state === 'sending' && <span>Sending…</span>}
-                {message.state === 'failed' && (
-                  <>
-                    <span className="desk-message-failed">Not sent</span>
-                    {onRetry && (
-                      <Button size="small" intent="quiet" onClick={() => onRetry(message.id)}>
-                        Retry
-                      </Button>
-                    )}
-                  </>
+        {/* One column, centred in a wide window: the scroll bar stays at the window's edge. */}
+        <div className="desk-thread-column desk-content">
+          {messages.length === 0 && !typing && empty}
+          {messages.map(message => {
+            const mine = message.from === me
+            const runStart = message.from !== previous
+            previous = message.from
+            const stamp = time(message.at)
+            return (
+              <article
+                key={message.id}
+                className="desk-message"
+                data-mine={mine || undefined}
+                data-state={message.state ?? 'sent'}
+                data-run-start={runStart || undefined}
+              >
+                {runStart && !mine && (
+                  <span className="desk-message-author">
+                    {message.avatar && <span className="desk-message-avatar">{message.avatar}</span>}
+                    {message.authorName ?? message.from}
+                  </span>
                 )}
-              </span>
-            </article>
-          )
-        })}
-        {typing && (
-          <div className="desk-typing" aria-label="Typing">
-            {typing === true ? (
-              <span className="desk-typing-dots" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
-            ) : (
-              typing
-            )}
-          </div>
-        )}
+                <div className="desk-bubble">{message.body}</div>
+                <span className="desk-message-foot">
+                  {stamp && <time>{stamp}</time>}
+                  {message.state === 'sending' && <span>Sending…</span>}
+                  {message.state === 'failed' && (
+                    <>
+                      <span className="desk-message-failed">Not sent</span>
+                      {onRetry && (
+                        <Button size="small" intent="quiet" onClick={() => onRetry(message.id)}>
+                          Retry
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </span>
+              </article>
+            )
+          })}
+          {typing && (
+            <div className="desk-typing" aria-label="Typing">
+              {typing === true ? (
+                <span className="desk-typing-dots" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              ) : (
+                typing
+              )}
+            </div>
+          )}
+        </div>
       </div>
       {missed > 0 && (
         <Button className="desk-thread-jump" size="small" onClick={() => toBottom('smooth')}>

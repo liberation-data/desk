@@ -774,6 +774,29 @@ button.desk-widget:hover {
   padding: var(--desk-space-4);
 }
 
+/*
+ * A column for a page of forms or settings, opted into: centred with even margins in a wide window, filling a
+ * narrow one. Logical properties, so it is right in a page that runs right to left. Never for a table, a log or
+ * a canvas, which run edge to edge.
+ */
+.desk-content {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: calc(var(--desk-content-max) * var(--desk-text-scale));
+  margin-inline: auto;
+  padding-inline: var(--desk-space-5);
+}
+
+/* Running text: the measure, in the text's own characters. */
+.desk-content[data-measure] {
+  max-inline-size: var(--desk-measure);
+}
+
+/* A padded pane already keeps the edge clear. */
+.desk-pane-body[data-padded] > .desk-content {
+  padding-inline: 0;
+}
+
 /* A sheet for text read at length, on a ground of its own so it parts from the window's. */
 .desk-page {
   box-sizing: border-box;

@@ -110,6 +110,20 @@ export const prefers = (limits: WindowLimits | null | undefined): limits is Wind
   said(limits?.preferredWidth) || said(limits?.preferredHeight)
 
 /**
+ * The sizes a window opens at, so apps choose from the same few rather than each inventing its own. Each is a
+ * preferred size and limits nothing: `limits: id => WINDOW_SIZES.document`, or `<Desktop defaultLimits>`.
+ * On a desk too small for one and its margin, as a laptop's often is, the window opens filling.
+ */
+export const WINDOW_SIZES = Object.freeze({
+  /** A form or settings window. */
+  form: Object.freeze({ preferredWidth: 720, preferredHeight: 640 }),
+  /** A document or a conversation. */
+  document: Object.freeze({ preferredWidth: 960, preferredHeight: 820 }),
+  /** An app that is a workspace: a graph, an editor, a table. */
+  workspace: Object.freeze({ preferredWidth: 1280, preferredHeight: 900 }),
+}) satisfies Readonly<Record<string, WindowLimits>>
+
+/**
  * The size a window opens at in a room, between its minimum and maximum, or null when it does not say
  * or the room is too small for it. Said in one dimension only, it takes all the room there is in the other.
  */

@@ -91,7 +91,8 @@ interface Desk {
                                                   // (a URL's): windows with a preferred size keep theirs or are placed
   setStage(stage: () => Stage): void
   setLimits(limits?: (id) => WindowLimits | null): void   // <Desktop> calls it; none given: back to the options'
-  limits(id: string): WindowLimits | null
+  setDefaultLimits(defaults?: (id) => WindowLimits | null): void   // where limits gives null; null leaves a window out; none given: none
+  limits(id: string): WindowLimits | null          // its own, else the default, else null
 }
 
 interface DeskState {
@@ -114,6 +115,8 @@ cascadeSlot(frame, stage, options?): number
 nextCascadeFrame(windows, stage, options?): Frame
 EMPTY: DeskState
 preferredSize(limits, room: Size): Size | null    // what it opens at, or null: none declared, or too little room
+WINDOW_SIZES   // frozen preferred sizes, the scale apps choose from: form 720×640 (a form, settings), document 960×820
+               // (a document, a chat), workspace 1280×900 (graph, editor, table). WindowLimits: limits: id => WINDOW_SIZES.form
 openFrame({ room, size, windows: Frame[], focused?, gap, step }): Frame   // the placement, pure
 ```
 
@@ -296,6 +299,9 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
                                                     // centred, it is as tall as its content up to maxHeight.
                                                     // { preferredWidth?, preferredHeight? }: no limit, the size it opens
                                                     // at, free. Replaces createDesk({ limits }) while given
+  defaultLimits?={WindowLimits}                     // for every window whose limits are null, e.g. WINDOW_SIZES.document:
+                                                    // a comfortable size on a large desk rather than filling it; own limits
+                                                    // win, About and Settings keep Desk's, a desk too small still fills. Left out: unchanged
   actions?={(id) => ReactNode}                      // window-wide controls in the title bar; a bar too narrow folds them behind More (⋯), a popover listing them
   loading?={(id) => ReactNode}                      // inside a window while its code loads
   failed?={(id, error, reload) => ReactNode}        // inside a window that could not open
@@ -355,6 +361,10 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 // useDragSource/useDropTarget as anywhere else. orientation="vertical" stacks them (at=start is the top) and
 // the sizes are heights: an editor over what it runs. One app, one window: use this, not two windows side by side.
 <Page label?={string} fill?>{long text}</Page>   // a sheet for text read at length, on --desk-page; fill = at least the room's height
+<Content measure? className?>{a page of forms}</Content>   // only sets class="desk-content" (data-measure with measure)
+// .desk-content: max-inline-size calc(--desk-content-max (60rem) × --desk-text-scale), margin-inline auto, padding-inline
+// --desk-space-5 (0 inside Pane padded): centred column on a large desk, fills a narrow window. [data-measure]: --desk-measure
+// (68ch), for prose. Opt-in: never on a table, log, graph or canvas. Desk's About, Settings and Thread use it.
 // --desk-page-tint (4% light, 5% dark) is how much --desk-accent is mixed into the page; 0% for the neutral alone.
 // text size by class, never px: desk-text-body | desk-text-small | desk-text-caption, plus desk-text-muted.
 // the scale is tokens: --desk-text-caption 12, -small 13, -body 14, -lead 16, -title 18, -display 24, -hero 30 (px at text size 100%, times --desk-text-scale).
@@ -756,7 +766,8 @@ Every value reads a `--desk-*` token; redefine tokens, never override selectors.
 `--desk-ok|warn|bad`, `--desk-on-accent`. Spacing `--desk-space-1..7` = 4, 8, 12, 16, 24, 32, 48 px. Also
 `--desk-radius`, `--desk-control-height`, `--desk-control-radius`, `--desk-font`, `--desk-font-mono`,
 `--desk-ease`, `--desk-dock-size`, `--desk-dock-glass`, `--desk-dock-offset`, `--desk-dock-room`,
-`--desk-widget-width`, `--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`. Code colours (`CodeBlock`, on `--desk-page`):
+`--desk-widget-width`, `--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`, `--desk-measure` (68ch, running
+text), `--desk-content-max` (60rem, a page of forms; `.desk-content`). Code colours (`CodeBlock`, on `--desk-page`):
 `--desk-code-comment|string|keyword|number|key`, 4.5:1 in light and dark.
 An overview background for a workspace switcher: `--desk-overview-fog` (centre; default ground 82% + accent 18%,
 nudged toward mid grey), `--desk-overview-fog-far` (edge; the fog 8% darker light, 10% dark) and `--desk-overview-shadow`
