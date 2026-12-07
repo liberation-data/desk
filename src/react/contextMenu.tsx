@@ -132,17 +132,31 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
         // As the right-click a long press is elsewhere, so whatever the item does on one (selecting itself) happens too.
         const opened = !opener.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
         if (!opened) return
-        pressed.current = Date.now()
+        // Held still: the browser's own right-click for it is ignored until a second after the finger lifts.
+        pressed.current = Infinity
         // The click that lifting the finger makes is the press's, not a tap on the item.
         const swallow = (click: Event) => {
           click.preventDefault()
           click.stopPropagation()
         }
-        const release = () => opener.removeEventListener('click', swallow, true)
+        // Both counted from the lift, not the open, so however long the hold, its own click and right-click are its.
+        let holding = true
+        const up = (end: PointerEvent) => {
+          if (end.pointerId !== event.pointerId) return
+          lift()
+          pressed.current = Date.now()
+          setTimeout(release, 1000)
+        }
+        const ends = (how: typeof addEventListener) => ['pointerup', 'pointercancel'].map(type => how(type, up as EventListener, true))
+        const lift = () => holding && ends(removeEventListener) && (holding = false)
+        const release = () => {
+          opener.removeEventListener('click', swallow, true)
+          lift()
+        }
         opener.addEventListener('click', swallow, { capture: true, once: true })
+        ends(addEventListener)
         // Lifting may make no click (iPhone): the next press takes this off, so its own click is a tap.
         press.current = release
-        setTimeout(release, 1000)
       }, LONG_PRESS_MS)
       const moved = (move: PointerEvent) => {
         // As far as starts a drag, so a finger carrying the item never also opens its menu.

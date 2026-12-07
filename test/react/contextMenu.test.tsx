@@ -237,7 +237,9 @@ describe('useContextMenu, held by a finger (#186)', () => {
       const held = button()
       held.addEventListener('click', tapped)
       touch(held, 'pointerdown')
-      act(() => void vi.advanceTimersByTime(1500))
+      act(() => void vi.advanceTimersByTime(500))
+      touch(held, 'pointerup')
+      act(() => void vi.advanceTimersByTime(1000))
       fireEvent.click(held)
       expect(tapped).toHaveBeenCalledOnce()
       touch(held, 'pointerdown')
@@ -273,13 +275,44 @@ describe('useContextMenu, held by a finger (#186)', () => {
       touch(button(), 'pointerdown')
       act(() => void vi.advanceTimersByTime(500))
       expect(menu()).toBeTruthy()
+      // Open, it waits for this finger to lift: then nothing is left.
+      expect(live()).toBe(before + 2)
+      touch(button(), 'pointerup')
       expect(live()).toBe(before)
       touch(button(), 'pointerdown')
+      act(() => void vi.advanceTimersByTime(500))
       unmount()
       expect(live()).toBe(before)
     } finally {
       added.mockRestore()
       removed.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('counts a long hold from the lift, so its own click and right-click are its however long it was held', () => {
+    vi.useFakeTimers()
+    try {
+      const tapped = vi.fn()
+      render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+      const held = button()
+      held.addEventListener('click', tapped)
+      touch(held, 'pointerdown')
+      act(() => void vi.advanceTimersByTime(1500))
+      const first = menu()
+      touch(held, 'pointerup')
+      // The browser's right-click for the press, then its click, both after a hold of 1.5 s.
+      const browsers = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 90, clientY: 90 })
+      act(() => void held.dispatchEvent(browsers))
+      fireEvent.click(held)
+      expect(browsers.defaultPrevented).toBe(true)
+      expect(menu()).toBe(first)
+      expect(tapped).not.toHaveBeenCalled()
+      // A second on, the item's own again.
+      act(() => void vi.advanceTimersByTime(1000))
+      fireEvent.click(held)
+      expect(tapped).toHaveBeenCalledOnce()
+    } finally {
       vi.useRealTimers()
     }
   })
