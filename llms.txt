@@ -191,7 +191,7 @@ a command decides; if it is disabled the command stops there (AppKit's rule). Ev
 ### Shortcuts
 
 ```ts
-bindShortcuts(desk, keymap: Keymap | (() => Keymap), { target?, apple? }): () => void   // Keymap = Record<shortcut, command>; a function is read at each press
+bindShortcuts(desk, keymap: Keymap | (() => Keymap), { target?, apple? }): () => void   // Keymap = Record<shortcut, command | { command, args? }>, args performed with the command; a function is read at each press
 parseShortcut('mod+shift+z'): Shortcut
 matchesShortcut(event, shortcut, apple?): boolean
 formatShortcut('mod+comma', apple?): string        // '⌘,' or 'Ctrl+,'

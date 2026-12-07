@@ -212,6 +212,23 @@ describe('MenuBar with a host', () => {
     expect(screen.getByText('exported 10')).toBeTruthy()
   })
 
+  it('runs an item with its args from a shortcut the host does not own (#160)', () => {
+    const fake = fakeHost({ ownsShortcut: () => false })
+    const got: unknown[] = []
+    function Zoom() {
+      useCommand<number>('zoom', a => void got.push(a))
+      return <MenuBar menus={[{ id: 'view', label: 'View', items: [menuCommand('200%', 'zoom', { args: 2, shortcut: 'ctrl+2' })] }]} host={fake.host} />
+    }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Zoom />
+      </DeskProvider>,
+    )
+    fake.pick('200%')
+    fireEvent.keyDown(document.body, { key: '2', ctrlKey: true })
+    expect(got).toEqual([2, 2])
+  })
+
   it('lets the host say which shortcuts it owns', () => {
     const fake = fakeHost({ ownsShortcut: () => true })
     const { desk } = mount(fake.host)
