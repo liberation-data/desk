@@ -53,7 +53,7 @@ function setup(front: string | null = 'notes', rate?: { burst: number; perSecond
     gesture: (appId, gesture) => heard.push({ appId, gesture }),
     front: () => front,
     clock,
-    ...(rate ? { limits: { topics: { gesture: rate } } } : {}),
+    ...(rate ? { limits: { gestures: rate } } : {}),
   })
   router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
   router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
@@ -122,7 +122,7 @@ describe('routing gestures', () => {
       gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`),
       front: () => front,
       clock,
-      limits: { topics: { gesture: { burst: 2, perSecond: 10 } } },
+      limits: { gestures: { burst: 2, perSecond: 10 } },
     })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
@@ -144,7 +144,7 @@ describe('routing gestures', () => {
       gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`),
       front: () => front,
       clock,
-      limits: { topics: { gesture: { burst: 2, perSecond: 10 } } },
+      limits: { gestures: { burst: 2, perSecond: 10 } },
     })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.receive('notes', swipe('begin', 0))
@@ -279,7 +279,7 @@ describe('routing gestures', () => {
       front: () => front,
       gesture: (id, g) => heard.push(`${id} ${g.phase}:${amount(g)}`),
       clock: fakeClock(),
-      limits: { topics: { gesture: { burst: 1, perSecond: 10 } } },
+      limits: { gestures: { burst: 1, perSecond: 10 } },
     })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
@@ -346,6 +346,34 @@ describe('routing gestures', () => {
     expect(heard).toEqual(['note.added'])
   })
 
+  it('takes its rate from limits.gestures, so a topic named gesture keeps a rate of its own (#168)', () => {
+    const heard: unknown[] = []
+    const router = createBroadcastRouter({
+      deliver: (_, message) => void (message.kind === 'broadcast' && heard.push(message.payload)),
+      gesture: () => {},
+      clock: fakeClock(),
+      limits: { gestures: { burst: 1, perSecond: 1 }, topics: { gesture: { burst: 5, perSecond: 1 } } },
+    })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true, publishes: ['gesture'] })
+    router.receive('notes', { desk: DESK_PROTOCOL, kind: 'subscribe', publisher: 'notes', topic: 'gesture' })
+    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
+    expect(router.receive('notes', swipe('begin', 0))).toBe('rate limited')
+    // The topic's burst of 5 is its own: the gesture rate of 1 neither shares it nor took from it.
+    for (const n of [1, 2, 3, 4, 5, 6]) router.receive('notes', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'gesture', payload: n })
+    expect(heard).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('still reads a rate given as limits.topics.gesture while limits.gestures is unset (deprecated)', () => {
+    const router = createBroadcastRouter({ deliver: () => {}, gesture: () => {}, clock: fakeClock(), limits: { topics: { gesture: { burst: 1, perSecond: 1 } } } })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
+    expect(router.receive('notes', swipe('begin', 0))).toBe('rate limited')
+  })
+
+  it('refuses a gestures rate it cannot keep', () => {
+    expect(() => createBroadcastRouter({ deliver: () => {}, limits: { gestures: { perSecond: 0 } } })).toThrow(RangeError)
+  })
+
   it('follows fingers frame by frame at the default rate', () => {
     const { router, clock, phases } = setup()
     router.receive('notes', swipe('begin', 0))
@@ -398,7 +426,7 @@ describe('routing gestures, driven at random', () => {
       },
       front: () => front,
       clock: counted,
-      limits: { topics: { gesture: { burst: 1 + pick(3), perSecond: 20 + pick(100) } } },
+      limits: { gestures: { burst: 1 + pick(3), perSecond: 20 + pick(100) } },
     })
     const registered = new Set<string>()
     const register = (id: string) => (router.register({ id, origin: `http://127.0.0.1:${ids.indexOf(id) + 1}`, primary: id === 'notes' }), registered.add(id))
