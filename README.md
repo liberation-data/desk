@@ -1481,6 +1481,8 @@ touchpad gestures, a mouse-gesture daemon, a remapped trackpad), may act on the 
 learn which it has taken, so the router refuses every swipe and pinch (`'not granted'`) unless the host names
 it: `createBroadcastRouter({ gesture, acceptGestures: ['swipe', 'pinch'] })`, or just one of them. Without
 gestures, the Workspaces control (on a screen with a pointer) and the keys move between workspaces.
+**Upgrading:** before `acceptGestures`, a router with a `gesture` callback took every swipe and pinch. Now it
+takes none, so a host that wants them names them. Anything but an array throws (`TypeError`).
 
 The swipe between workspaces comes from the apps. A hosted app passes on a two-finger sideways swipe that
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that

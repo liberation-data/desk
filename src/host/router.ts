@@ -291,6 +291,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   if (!(keptTopics >= 0 && keptBytes >= 0 && replayWindow >= 0 && budget.values >= 0 && budget.bytes >= 0 && (limits.maxTopics ?? 0) >= 0)) {
     throw new RangeError('limits: maxTopics, keptTopics, keptBytes, replayWindow and replayBudget >= 0')
   }
+  // A string would grant by substring, and anything else without includes would throw at each gesture.
+  if (options.acceptGestures != null && !Array.isArray(options.acceptGestures)) throw new TypeError('acceptGestures: an array')
   /** Per publisher, a bucket per topic; and how many of its broadcasts the limits held or refused. */
   const buckets = new Map<string, Map<string, Bucket>>()
   const overLimit = new Map<string, number>()

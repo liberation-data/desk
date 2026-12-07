@@ -132,6 +132,16 @@ describe('gestures a host takes (#192)', () => {
     expect(heard).toEqual(['swipe begin'])
   })
 
+  it('refuses a host’s list that is not an array, and takes one with repeats or types it does not know', () => {
+    // From JS: a string would match by substring ('swipepinch' takes both), and a Set has no includes, so would throw at each gesture.
+    for (const odd of ['swipe', 'swipepinch', new Set(['swipe']), true, {}])
+      expect(() => createBroadcastRouter({ deliver: () => {}, acceptGestures: odd as unknown as AppGesture['type'][] })).toThrow(TypeError)
+    const { router, heard } = make(['swipe', 'swipe', 'zoom' as AppGesture['type']])
+    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
+    expect(router.receive('notes', pinchMessage('begin', 1))).toBe('not granted')
+    expect(heard).toEqual(['notes swipe begin'])
+  })
+
   it('takes both when both are named', () => {
     const { router, heard } = make(['swipe', 'pinch'])
     router.receive('notes', pinchMessage('begin', 1))
