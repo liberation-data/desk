@@ -163,7 +163,7 @@ describe('release summary', () => {
     const out = summary(plan())
     expect(out).toContain('**Planned version: 0.2.0** (minor, from a change pushed to main)')
     expect(out).toContain('| #1 | Pull request 1 \\| piped | patch | changes other files the package ships |')
-    expect(out).toContain('| (none) | a change pushed to main without a pull request | minor | no label to read |')
+    expect(out).toContain("| (none) | a change pushed to main without a pull request (on a pull request's dry run, its own test merge) | minor | no label to read |")
   })
 
   it('does not name a change pushed to main as the reason when a larger bump decided', () => {
@@ -172,7 +172,7 @@ describe('release summary', () => {
 
     const out = summary(plan())
     expect(out).toContain('**Planned version: 1.0.0** (major, from #1)')
-    expect(out).toContain('| (none) | a change pushed to main without a pull request | minor | no label to read |')
+    expect(out).toContain("| (none) | a change pushed to main without a pull request (on a pull request's dry run, its own test merge) | minor | no label to read |")
   })
 
   it('lists a change pushed straight to main when no pull request was merged', () => {
@@ -180,7 +180,7 @@ describe('release summary', () => {
 
     const out = summary(plan())
     expect(out).toContain('**Planned version: 0.2.0** (minor, from a change pushed to main)')
-    expect(out).toContain('| (none) | a change pushed to main without a pull request | minor | no label to read |')
+    expect(out).toContain("| (none) | a change pushed to main without a pull request (on a pull request's dry run, its own test merge) | minor | no label to read |")
   })
 
   it('says there is nothing to release, and leaves a title gh can’t fetch blank', () => {
