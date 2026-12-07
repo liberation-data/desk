@@ -294,8 +294,9 @@ describe('a forced palette', () => {
           missed.push(`${part}: what is inside it is not listed`)
           continue
         }
-        // What an app puts in it, which no rule here names: in the highlight's text, and its lines with it.
-        const net = mine.some(f => subject(f.selector) === '*' && !AUTHORED.test(f.decls.get('color') ?? 'var(') &&
+        // What an app puts in it, which no rule here names: in the highlight's text, and its lines with it (less what a
+        // :where() gives back to the palette).
+        const net = mine.some(f => subject(f.selector).replace(/:where\(.*\)$/, '') === '*' && !AUTHORED.test(f.decls.get('color') ?? 'var(') &&
           f.selector.split(COMBINATOR).slice(0, -1).some(compound => bare(compound) === base && share(compound, part) && holds(compound, new Set(wants(part)))))
         if (inside.length && !net) missed.push(`${part} › *: an app’s colour`)
         for (const other of rules) {
@@ -363,6 +364,44 @@ describe('a forced palette', () => {
     const parts = RULES.filter(rule => inMedia(rule, FORCED) && rule.decls.get('background') === 'Highlight' && rule.decls.get('color') === 'HighlightText').flatMap(rule => rule.selectors.flatMap(choices))
     const restored = parse(sources.map(({ part, css }) => ({ part, css: css.replaceAll('forced-color-adjust: none', 'forced-color-adjust: auto') })))
     expect(backplate(restored).missed.filter(miss => miss.endsWith(': left in the palette'))).toHaveLength(parts.length)
+  })
+
+  /*
+   * A cell holds whatever an app puts in it. Out of the palette, what has a fill or a ring of its own would draw it as
+   * written, with the row's HighlightText for its text: a chip or a button in a selected row in a light palette is a
+   * white box with white text. So these go back to the palette, which draws them as it does anywhere, and the row's
+   * colours stay off them and what is in them. An app's plain text in the cell keeps the row's colours.
+   */
+  it('gives back to the palette each control an app puts in a selected row, with what is in it', () => {
+    const CONTROLS: Record<string, string> = {
+      button: '<button><span>Label</span></button>',
+      input: '<input>',
+      select: '<select><option>A</option></select>',
+      textarea: '<textarea></textarea>',
+      '.desk-chip': '<span class="desk-chip">A<button class="desk-chip-remove"></button></span>',
+      '.desk-segmented': '<div class="desk-segmented"><button class="desk-segment">A</button><span class="desk-segment-thumb"></span></div>',
+      '.desk-progress': '<div class="desk-progress"><i></i></div>',
+      '.desk-spinner-ring': '<span class="desk-spinner-ring"></span>',
+    }
+    const row = '.desk-table tbody tr[data-selected] '
+    const mine = forced.flatMap(rule => rule.selectors.filter(s => s.startsWith(row)).map(selector => ({ selector, back: rule.decls.get('forced-color-adjust') === 'auto' })))
+    const missed: string[] = []
+    try {
+      for (const [control, markup] of Object.entries(CONTROLS)) {
+        document.body.innerHTML = `<table class="desk-table"><tbody><tr data-selected><td><span class="app">Text</span>${markup}</td></tr></tbody></table>`
+        const part = document.querySelector('td')?.lastElementChild as Element
+        if (!mine.some(f => f.back && part.matches(f.selector))) missed.push(`${control}: left out of the palette`)
+        for (const el of [part, ...part.querySelectorAll('*')]) {
+          const coloured = mine.find(f => !f.back && el.matches(f.selector))
+          if (coloured) missed.push(`${control} › ${el.tagName.toLowerCase()}${el.className ? `.${el.className}` : ''}: ${coloured.selector}`)
+        }
+        const app = document.querySelector('.app') as Element
+        if (!mine.some(f => !f.back && app.matches(f.selector))) missed.push(`${control}: the app’s text is no longer in the row’s colours`)
+      }
+    } finally {
+      document.body.innerHTML = ''
+    }
+    expect(missed).toEqual([])
   })
 
   it('draws a minimized window’s dock dot, a ring that was only a shadow, as a border', () => {

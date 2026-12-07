@@ -1410,11 +1410,13 @@
   .desk-sidebar-item[data-current],
   .desk-sidebar-item[data-current]:hover:not(:disabled),
   .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; forced-color-adjust: none; }
-  /* Whatever an app puts in it (a label of its own, a cell's content), then each part of ours. */
+  /* Whatever an app puts in it (a label of its own, a cell's content), then each part of ours. A control in a cell, which
+     has a fill or a ring of its own, goes back to the palette, and the row's colours stay off it and what is in it. */
   .desk-popup-option[data-active] *,
-  .desk-table tbody tr[data-selected] *,
+  .desk-table tbody tr[data-selected] *:where(:not(:is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring)):not(:is(button, select, .desk-chip, .desk-segmented, .desk-progress) *)),
   .desk-outline-row:is([data-current], [data-showing]) *,
   .desk-sidebar-item[data-current] * { color: HighlightText; border-color: HighlightText; }
+  .desk-table tbody tr[data-selected] :is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring) { forced-color-adjust: auto; }
   .desk-popup-option[data-active] .desk-help,
   .desk-sidebar-item[data-current] .desk-sidebar-icon { color: HighlightText; }
   .desk-sidebar-item[data-current] .desk-sidebar-badge { background: none; }
