@@ -857,6 +857,30 @@ describe('opening a menu from code (#182)', () => {
     expect(document.activeElement).toBe(widget)
   })
 
+  it('goes back to what opened it on Escape when a chosen item opened another menu', () => {
+    const onClose = vi.fn()
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <button type="button">Widget</button>
+        <DrawnMenuBar
+          menus={[{ id: 'file', label: 'File', items: [menuAction('Choose source', () => bar.current!.open('ride'))] }, { id: 'ride', label: 'Ride', items: [menuAction('Go', () => {})] }]}
+          handle={bar}
+          onClose={onClose}
+        />
+      </DeskProvider>,
+    )
+    const widget = screen.getByRole('button', { name: 'Widget' })
+    act(() => widget.focus())
+    act(() => bar.current!.open('file'))
+    key('Enter')
+    expect(title('Ride').getAttribute('aria-expanded')).toBe('true')
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(widget)
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('escape')
+  })
+
   it('leaves the handle unset where a host draws the bar', () => {
     const bar = { current: null as MenuBarHandle | null }
     const host: MenuHost = { publish: () => {}, onSelect: () => () => {} }

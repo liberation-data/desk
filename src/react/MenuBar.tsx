@@ -509,8 +509,10 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     show(null)
     // Keyboard use put focus on the menu bar; send it back so the command starts where the person was working.
     if (wasKeyboard && bar.current?.contains(document.activeElement)) leave()
+    fromCode.current = false
     runMenuItem(desk, resolved.item)
-    done('choice')
+    // A command that opened a menu (`open()`) keeps the bar in use, and where that menu goes back to.
+    if (!fromCode.current) done('choice')
   }
 
   // A layer, as the overlays are: Escape closes an open menu ahead of a sheet open in some window behind it.
