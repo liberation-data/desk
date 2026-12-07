@@ -3,7 +3,10 @@
  * drawn for all of them, and the curve the host moves their views on. Only the host's own page loads it; no
  * app does, and nothing in core or react imports it.
  */
-export { dockFromHost, HostShell, shownMenus } from './HostShell.js'
+export { dockFromHost, HostShell } from './HostShell.js'
+// Also in the core entry, with no React, for a host's main process that builds a native menu bar.
+export { shownMenus } from '../core/menus.js'
+export type { ShownMenu, ShownMenus, ShownMenusOptions, ShownMenusWorkspace } from '../core/menus.js'
 export { HostOverview } from './HostOverview.js'
 export type { MenuBarClose } from '../react/MenuBar.js'
 export type { HostOverviewProps, OverviewRequest } from './HostOverview.js'
@@ -13,10 +16,6 @@ export type {
   ShellInsets,
   ShellRect,
   ShellWorkspace,
-  ShownMenu,
-  ShownMenus,
-  ShownMenusOptions,
-  ShownMenusWorkspace,
   SwitchHow,
   WorkspacesButton,
   WorkspacesButtonPlace,

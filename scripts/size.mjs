@@ -38,14 +38,15 @@
  *   leaving the switcher out, and the overview fitting its row and keeping each title in view (15.2 measured).
  * `shell` went to 17.5 with the menu bar: the host's menus, the front app's and the status menus in one bar,
  *   status menus named for their app, and an app's menu named like one of the host's left out (17.1 measured).
- * `shell` went to 18.5 with shownMenus: the menus a host's bar shows, for a host's own key menu, and the
- *   bold host menu chosen by `primary` (17.4 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
  * `core` went to 23 with preferred sizes (#61): where a window opens among the others, waiting for a measured
  *   desk, and placing what a URL names (21.7 measured, with the core review in). Core, not an entry of its own, because `open` places a
  *   window synchronously, and a placer an app must remember to wire in would leave its windows filling unseen.
+ *
+ * `core` went to 25 with shownMenus (#176): the menus a host's bar shows, moved out of the shell so a host's
+ *   process without React can build its own key menu from the same list (23.7 measured).
  *
  * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
  * (1.8 measured), and no page.
@@ -62,7 +63,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 23, react: 79.5, css: 15.5, fx: 4, host: 9, shell: 18.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 25, react: 79.5, css: 15.5, fx: 4, host: 9, shell: 17.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

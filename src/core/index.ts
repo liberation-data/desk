@@ -73,6 +73,8 @@ export type {
   Publisher,
 } from './hosted.js'
 export type { Look, LookChoice } from './look.js'
+export { shownMenus } from './menus.js'
+export type { ShownMenu, ShownMenus, ShownMenusOptions, ShownMenusWorkspace } from './menus.js'
 export { parse, serialize, syncWithLocation } from './location.js'
 export { isTitleCase, titleCase } from './titles.js'
 export { fitFrame, localLayoutStore, openFrame, preferredSize, stepFrom, WINDOW_SIZES } from './layouts.js'

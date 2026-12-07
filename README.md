@@ -1304,6 +1304,8 @@ const shell = useRef<HostShellHandle>(null)
   nor the rule. A host that offers the apps' menus another way as well, in a native menu bar or a hidden menu that
   only holds their keys, offers exactly what the bar shows, so a menu left out here has no keys there either:
   `shownMenus(chrome, { workspaces, current, hostMenus })` gives the bar's lists, `{ host, app, appStatus, status }`,
+  from the root entry, `@liberation-data/desk`, which has no React, so a host's main process can build its native menu
+  bar with it (`desk/shell` has it too),
   after every rule below and with the marks drawn, each entry `{ id, workspace, name, menu }`: the id it is drawn under,
   the workspace whose menu it is (`null` for the host's), its title as drawn ("Mail: Notifications" for a status
   menu), and the `HostMenu` as drawn (`primary` only on the bold host menu). HostShell draws these lists itself, so
@@ -2040,7 +2042,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 23 KiB, react 79.5, css 15.5, fx 4, host 9, shell 18.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 25 KiB, react 79.5, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

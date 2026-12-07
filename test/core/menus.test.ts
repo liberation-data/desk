@@ -1,12 +1,14 @@
+import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockInstance } from 'vitest'
-import type { DeskChrome, HostMenu } from '../../src/core/index.js'
-import { shownMenus } from '../../src/shell/index.js'
-import type { ShownMenu, ShownMenusWorkspace } from '../../src/shell/index.js'
+import { shownMenus } from '../../src/core/index.js'
+import type { DeskChrome, HostMenu, ShownMenu, ShownMenusWorkspace } from '../../src/core/index.js'
+import * as shell from '../../src/shell/index.js'
 
 /*
  * shownMenus, the lists a host's bar shows, each rule on its own. That HostShell draws exactly these lists
- * is in hostShell.test.tsx. Each test names its menus afresh: a menu left out is said once per page.
+ * is in hostShell.test.tsx. It is in core, with no React, for a host's main process that builds a native menu
+ * bar. Each test names its menus afresh: a menu left out is said once per page.
  */
 
 const WORKSPACES: readonly ShownMenusWorkspace[] = [
@@ -136,5 +138,22 @@ describe('shownMenus', () => {
     it('is the first when none is marked', () => expect(bold(host(false, false))).toEqual([true, false]))
     it('is the first marked when several are', () => expect(bold(host(false, true, true))).toEqual([false, true, false]))
     it('leaves the others with no primary at all', () => expect(front([], [], host(true, true)).host.map(m => 'primary' in m.menu)).toEqual([true, false]))
+  })
+})
+
+describe('the core entry', () => {
+  it('has shownMenus, the same one the shell entry has', () => {
+    expect(shell.shownMenus).toBe(shownMenus)
+  })
+
+  it('imports no React in any of its files, so a host’s main process can load it', () => {
+    const sources = readdirSync('src/core', { recursive: true }).filter(f => /\.tsx?$/.test(f)).map(f => `src/core/${f}`)
+    expect(sources).toContain('src/core/menus.ts')
+    // Any module specifier naming React or an entry that loads it: imports, re-exports, side-effect and dynamic imports alike.
+    const react = /['"](?:react(?:-dom)?(?:\/[^'"\s]*)?|[^'"\s]*\/(?:react|shell)(?:\/[^'"\s]*)?|@liberation-data\/desk\/(?:react|shell))['"]/
+    for (const line of ["import { useMemo } from 'react'", "import type { ReactNode } from 'react'", "import 'react-dom/client'", "export { Desktop } from '../react/index.js'", "import { shownMenus } from '../shell/HostShell.js'", "await import('@liberation-data/desk/react')"])
+      expect(react.test(line), line).toBe(true)
+    expect(react.test("import { warnOnce } from './location.js'")).toBe(false)
+    expect(sources.filter(f => react.test(readFileSync(f, 'utf8')))).toEqual([])
   })
 })
