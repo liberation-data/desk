@@ -973,6 +973,25 @@ describe('the menu bar', () => {
       expect(log).toEqual(['open true', 'open false', 'command notes menu edit:1:Bold', 'close choice'])
     })
 
+    it('marks the shell while a menu shows, so its ground clears over the apps, with or without onMenuBarOpenChange', () => {
+      const { rerender } = bar()
+      const shell = () => menubar().closest('.desk-shell')!
+      expect(shell().hasAttribute('data-menu-open')).toBe(false)
+      fireEvent.click(title('Edit'))
+      expect(shell().hasAttribute('data-menu-open')).toBe(true)
+      fireEvent.pointerEnter(title('Host'), { pointerType: 'mouse' })
+      expect(shell().hasAttribute('data-menu-open')).toBe(true)
+      key('Escape')
+      expect(shell().hasAttribute('data-menu-open')).toBe(false)
+      const onMenuBarOpenChange = vi.fn()
+      act(() => rerender({ onMenuBarOpenChange }))
+      fireEvent.click(title('Edit'))
+      expect(shell().hasAttribute('data-menu-open')).toBe(true)
+      fireEvent.pointerDown(document.body)
+      expect(shell().hasAttribute('data-menu-open')).toBe(false)
+      expect(onMenuBarOpenChange.mock.calls).toEqual([[true], [false]])
+    })
+
     it('says closed on Escape, a click elsewhere, the front app changing, the overview and unmounting', () => {
       const { log, again } = told()
       const cycle = (close: () => void) => {
@@ -1127,6 +1146,18 @@ describe('the menu bar', () => {
     expect(warn).toHaveBeenCalledTimes(2)
     expect(warn.mock.calls[0]?.[0]).toContain('"™️"')
     expect(warn.mock.calls[1]?.[0]).toContain('"\u{1f399}"')
+    warn.mockRestore()
+  })
+
+  it('leaves out flags and keycaps in another app’s status menu, as pictures, and keeps plain letters and digits', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // A flag is a pair of Regional Indicators; a keycap is a digit with U+20E3 (here with U+FE0F too).
+    bar({ current: 'garage', chrome: { notes: labelled(['Calls']), garage: labelled(['\u{1f1e6}\u{1f1fa}', '1\ufe0f\u20e3', '1', 'AU']) } })
+    // Neither counts toward the three.
+    expect(titles()).toEqual(['Host', 'Garage: 1', 'Garage: AU', 'Notes: Calls'])
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn.mock.calls[0]?.[0]).toContain('"\u{1f1e6}\u{1f1fa}"')
+    expect(warn.mock.calls[1]?.[0]).toContain('"1\ufe0f\u20e3"')
     warn.mockRestore()
   })
 

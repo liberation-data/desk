@@ -50,6 +50,30 @@
   height: var(--desk-shell-top);
 }
 
+/*
+ * While a menu of the bar shows, a host lifts this page above the apps' views so the menu drops over them:
+ * the ground then stays only around the apps' area (the insets, set by HostShell), which shows through.
+ * A layer under the shell's own, cut by the even-odd rule, so the open menu and the rest of the chrome
+ * draw as ever; under forced colours it takes Canvas as the ground did.
+ */
+.desk-shell[data-menu-open] {
+  background: transparent;
+}
+
+.desk-shell[data-menu-open]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--desk-ground);
+  pointer-events: none;
+  --l: var(--desk-shell-inset-left, 0px);
+  --t: var(--desk-shell-inset-top, 0px);
+  --r: calc(100% - var(--desk-shell-inset-right, 0px));
+  --b: calc(100% - var(--desk-shell-inset-bottom, 0px));
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--l) var(--t), var(--l) var(--b), var(--r) var(--b), var(--r) var(--t), var(--l) var(--t));
+}
+
 /* A forced palette takes the bar's fill, which was all that parted it from the apps under it in a look with no rule. */
 @media (forced-colors: active) {
   .desk-shell > .desk-shell-menubar { border-bottom: 1px solid CanvasText; }

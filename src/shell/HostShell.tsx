@@ -130,7 +130,7 @@ export interface HostShellProps {
   /**
    * A menu of the bar opens (`true`), before it is drawn, or the last one closes (`false`), before
    * `onMenuBarClose`; not as the person moves between titles. A menu drops over the apps' views: lift the
-   * page above them while one is open.
+   * page above them while one is open. The shell clears its ground over the apps' area meanwhile, so they still show.
    */
   readonly onMenuBarOpenChange?: (open: boolean) => void
   /** `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. */
@@ -188,10 +188,11 @@ const leftOut = (title: string, taken: ReadonlySet<string>) =>
   taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? 'mixes letters from different alphabets within a word' : null
 
 /**
- * A picture in a status menu's label or badge: an emoji, or a symbol drawn as one. ©, ®, ™, ‼ and ⁉ are
- * ordinarily text ("Acme™ Sync"), so they count only when U+FE0F asks for them as a picture.
+ * A picture in a status menu's label or badge: an emoji, a symbol drawn as one, a flag (a pair of Regional
+ * Indicators) or a keycap (U+20E3, "1️⃣"). ©, ®, ™, ‼ and ⁉ are ordinarily text ("Acme™ Sync"), so they
+ * count only when U+FE0F asks for them as a picture.
  */
-const hasPicture = (text: string) => /\p{Extended_Pictographic}/u.test(text.replace(/[\u00a9\u00ae\u2122\u203c\u2049](?!\ufe0f)/gu, ''))
+const hasPicture = (text: string) => /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(text.replace(/[\u00a9\u00ae\u2122\u203c\u2049](?!\ufe0f)/gu, ''))
 
 /** How many status menus an app other than the primary shows: the status area stays readable. */
 const MAX_APP_STATUS = 3
@@ -309,6 +310,9 @@ function Shell(props: HostShellProps) {
   const bar = useRef<{ focus(): void }>(null)
   useImperativeHandle(props.ref, () => ({ focusMenuBar: () => bar.current?.focus() }))
   const overview = useSyncExternalStore(watchOverview, overviewShowing, () => false)
+  // A menu shows: the ground clears over the apps' area (shell.css), so a host that lifts this page above them only lifts it.
+  const [menuOpen, setMenuOpen] = useState(false)
+  const { onMenuBarOpenChange } = props
   const { menuBar, hostMenus, onHostMenu } = props
   const primary = workspaces.find(w => w.primary)?.id
   const menus = useMemo(() => {
@@ -355,6 +359,7 @@ function Shell(props: HostShellProps) {
       ref={root}
       className="desk-shell"
       data-dock-side={dockSide}
+      data-menu-open={(menus && menuOpen) || undefined}
       // How many dots there are, for their room beside a bottom dock.
       style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
     >
@@ -371,7 +376,10 @@ function Shell(props: HostShellProps) {
           inert={overview}
           handle={bar}
           {...(props.onMenuBarClose ? { onClose: props.onMenuBarClose } : {})}
-          {...(props.onMenuBarOpenChange ? { onOpenChange: props.onMenuBarOpenChange } : {})}
+          onOpenChange={open => {
+            setMenuOpen(open)
+            onMenuBarOpenChange?.(open)
+          }}
         />
       ) : props.switcher !== false && (
         <div className="desk-shell-bar">
@@ -500,12 +508,12 @@ function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly worksp
   )
 }
 
-/** Reports the room the bar and the dock take, whenever either changes size. */
+/** Reports the room the bar and the dock take, whenever either changes size, and sets it on the shell as --desk-shell-inset-top and the rest. */
 function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onInsets: ((insets: ShellInsets) => void) | undefined) {
   const last = useRef('')
   useLayoutEffect(() => {
     const el = root.current
-    if (!el || !onInsets) return
+    if (!el) return
     const measure = () => {
       const bounds = el.getBoundingClientRect()
       const bar = el.querySelector('.desk-shell-bar, .desk-shell-menubar')?.getBoundingClientRect()
@@ -526,7 +534,9 @@ function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onIns
       const key = JSON.stringify(insets)
       if (key === last.current) return
       last.current = key
-      onInsets(insets)
+      // The apps' area for the stylesheet too, which clears the ground over it while a menu shows.
+      for (const [edge, px] of Object.entries(insets)) el.style.setProperty(`--desk-shell-inset-${edge}`, `${px}px`)
+      onInsets?.(insets)
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return

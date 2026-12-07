@@ -1267,7 +1267,7 @@ const shell = useRef<HostShellHandle>(null)
   three, so the status area stays readable: they give way too, capped and cut to an ellipsis as its other
   titles, and the rest are left out, said once in the console. Only the primary's status menus may use
   pictures in their labels, so a microphone or bell always means the same thing: another app's status menu
-  with one (an emoji, say) in its label or badge is not shown, said once in the console; ©, ®, ™, ‼ and ⁉
+  with one (an emoji, a flag or a keycap, say) in its label or badge is not shown, said once in the console; ©, ®, ™, ‼ and ⁉
   are ordinarily text, so they count only when U+FE0F asks for them as pictures. A status menu is
   named and titled with its app's workspace title ("Mail: Notifications"), so a person can tell which app it
   belongs to. The microphone icons are the primary's, so they always mean the same thing: another app's
@@ -1286,7 +1286,9 @@ const shell = useRef<HostShellHandle>(null)
   clicked, tabbed or switched elsewhere. Put the focus back into the app's view on the first two, never on
   `'away'`. A menu opens down over the apps' views, so a host lifts its page above them while one is open:
   `onMenuBarOpenChange(true)` comes as the first menu opens, before it is drawn, and `false` as the last
-  closes, before `onMenuBarClose`; moving between titles says nothing.
+  closes, before `onMenuBarClose`; moving between titles says nothing. Desk clears the page's ground over the
+  apps' area by itself while a menu is open (the shell carries `data-menu-open`, and its ground stays only in
+  the bar's and the dock's room), so the apps still show and a host only raises its page.
   The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the
   insets' `top` and `--desk-shell-top`, the same in every look at a given text size, so a change of look or
   theme never moves the apps' views; only the person's text size does. It wears the host's look (GNOME's dark

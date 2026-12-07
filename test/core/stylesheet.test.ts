@@ -420,7 +420,7 @@ describe('a forced palette', () => {
     'a ground, a scrim or a surface: what is on it is drawn': [
       '.desk-stage', '.desk-app-frame-page', '.desk-sheet-scrim', '.desk-alert-scrim', '.desk-inputbar-scrim', '.desk-search-scrim',
       '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
-      '.desk-dock-preview > span', '.desk-shell', '.desk-overview-fog', '.desk-overview-shadow', '.desk-overview-note',
+      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-overview-fog', '.desk-overview-shadow', '.desk-overview-note',
     ],
     'a rule between groups, not a state': ['.desk-dock-separator', '.desk-menu-separator'],
     'text or a glyph on it, which the palette draws': [

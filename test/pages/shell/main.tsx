@@ -34,7 +34,7 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  * `?search=1` puts a plain search field in it; `?crowd=1` gives the notes fifty menus with very long titles,
  * and `?crowd=status` gives the garage fifty status menus with very long titles (`&current=garage` to see them). A host
  * lifts its page over the apps' views while a menu is open, so the menu shows: here, the page's own layer, told
- * by `onMenuBarOpenChange`.
+ * by `onMenuBarOpenChange`. The shell clears its ground over the apps' area meanwhile, so they still show.
  */
 
 const params = new URLSearchParams(location.search)
@@ -217,7 +217,7 @@ function Host() {
       ]
     : [{ id: current, x: 0, opacity: 1 }]
 
-  // The page over the apps' views while a menu of the bar is open, so the menu shows.
+  // The page over the apps' views while a menu of the bar is open, so the menu shows; the shell clears its ground over them.
   const [lifted, setLifted] = useState(false)
 
   return (
@@ -262,6 +262,8 @@ function Host() {
                 background: `color-mix(in oklab, ${w.accent} 22%, var(--desk-ground))`,
                 color: 'var(--desk-ink)',
                 font: '600 22px var(--desk-font)',
+                // An app's own view, which the page's forced palette never reaches.
+                forcedColorAdjust: 'none',
               }}
             >
               {w.title}: the app’s own view

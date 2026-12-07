@@ -96,6 +96,21 @@ describe('the menu bar’s room', () => {
   })
 })
 
+describe('the ground while a menu of the bar shows', () => {
+  it('stays only around the apps’ area, the insets HostShell sets, cut out of a layer under the chrome', () => {
+    expect(find(['.desk-shell'])[0]?.decls.get('background')).toBe('var(--desk-ground)')
+    expect(find(['.desk-shell[data-menu-open]'])[0]?.decls.get('background')).toBe('transparent')
+    const ground = find(['.desk-shell[data-menu-open]::before'])[0]!.decls
+    expect(ground.get('background')).toBe('var(--desk-ground)')
+    expect([ground.get('position'), ground.get('inset'), ground.get('z-index'), ground.get('pointer-events')]).toEqual(['absolute', '0', '-1', 'none'])
+    // The page's edge, then the apps' area, as a hole by the even-odd rule.
+    expect(ground.get('clip-path')).toMatch(/^polygon\(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var\(--l\) var\(--t\), var\(--l\) var\(--b\), var\(--r\) var\(--b\), var\(--r\) var\(--t\), var\(--l\) var\(--t\)\)$/)
+    for (const edge of ['top', 'right', 'bottom', 'left']) expect([...ground.values()].join(' ')).toContain(`var(--desk-shell-inset-${edge}, 0px)`)
+    // A forced palette sets no ground of its own that would cover the hole.
+    expect(RULES.filter(rule => FORCED(rule) && rule.selectors.some(s => s.startsWith('.desk-shell[data-menu-open]')))).toEqual([])
+  })
+})
+
 describe('the Workspaces dots', () => {
   it('draw the current workspace as a wider pill, its width moving, and the move stopped under reduced motion, after it', () => {
     const pip = find(['.desk-shell-pip'])[0]!

@@ -6,7 +6,9 @@
  * room and to their cap, and an app's menu opened there is drawn whole, over the rest of the page, under its
  * title, even one the keyboard scrolled in from past the room. Then a front app, not the primary, with fifty
  * status menus with 1000-character titles: three of them show, each capped, and give way, so the primary's
- * status menus, the host's menus, the rule and the search all stay whole inside the bar.
+ * status menus, the host's menus, the rule and the search all stay whole inside the bar. Last, with a menu
+ * open and the page lifted over the apps, the ground stays in the bar's and the dock's room and the apps show
+ * through, in every look and in forced colours.
  *
  *   npm run check:menubar    # CHROME=/path/to/chrome to use another browser
  */
@@ -155,8 +157,102 @@ for (const look of ['mac', 'gnome', 'windows']) {
   }
 }
 
+/*
+ * The page lifted over the apps' views while a menu is open, as a host lifts its own: the ground stays in the
+ * bar's and the dock's room, and the apps show through it, in every look, light and dark, and in forced colours,
+ * where the open menu keeps its Canvas.
+ */
+/** The colour drawn at each point, from a screenshot of the page. */
+const pixels = async points => {
+  const shot = await page.screenshot({ encoding: 'base64' })
+  return page.evaluate(
+    async (shot, points) => {
+      const img = new Image()
+      img.src = `data:image/png;base64,${shot}`
+      await img.decode()
+      const canvas = new OffscreenCanvas(img.width, img.height)
+      const g = canvas.getContext('2d')
+      g.drawImage(img, 0, 0)
+      const ratio = img.width / innerWidth
+      return points.map(([x, y]) => [...g.getImageData(Math.round(x * ratio), Math.round(y * ratio), 1, 1).data.slice(0, 3)].join(','))
+    },
+    shot,
+    points,
+  )
+}
+/** Two colours as one, within a screenshot's rounding. */
+const near = (a, b) => a.split(',').every((v, i) => Math.abs(v - b.split(',')[i]) <= 2)
+let grounds = 0
+const groundFailures = []
+// Puppeteer's own call refuses forced-colors; Chrome's protocol takes it, and draws with the forced palette.
+const cdp = await page.createCDPSession()
+for (const forced of [false, true]) {
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: forced ? 'active' : 'none' }] })
+  for (const look of ['mac', 'gnome', 'windows']) {
+    for (const theme of ['light', 'dark']) {
+      await load(`look=${look}&theme=${theme}`, 1000, 1)
+      const where = await page.evaluate(() => {
+        const shell = document.querySelector('.desk-shell')
+        const at = edge => parseFloat(getComputedStyle(shell).getPropertyValue(`--desk-shell-inset-${edge}`))
+        const [top, left, right, bottom] = ['top', 'right', 'bottom', 'left'].map(at).map((v, i, a) => [a[0], a[3], a[1], a[2]][i])
+        const probe = document.createElement('div')
+        probe.style.background = 'var(--desk-ground)'
+        shell.append(probe)
+        const ground = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        // The dock's strip with the dock hidden (its room kept), so its shadow doesn't tint the ground there.
+        for (const dock of document.querySelectorAll('.desk-dock')) dock.style.visibility = 'hidden'
+        let strip = null
+        for (let y = innerHeight - 120; y > top && !strip; y -= 4) if (document.elementFromPoint(2, y) === shell) strip = [2, y]
+        // Inside the apps' area, away from the menu; the bar, past its titles.
+        return { top, left, right, bottom, ground, apps: [innerWidth - right - 20, innerHeight - bottom - 20], strip, bar: [innerWidth * 0.6, top / 2] }
+      })
+      const problems = []
+      if (!(where.top > 0 && where.left > 0 && where.strip)) problems.push(`insets not set on the shell, or no bare strip: ${JSON.stringify(where)}`)
+      const [appsBefore, barBefore, stripBefore] = await pixels([where.apps, where.bar, where.strip])
+      await page.click('.desk-menubar-slot:not([data-align]) > .desk-menubar-title')
+      await page.mouse.move(where.apps[0], where.apps[1])
+      const open = await page.evaluate(() => ({
+        marked: document.querySelector('.desk-shell').hasAttribute('data-menu-open'),
+        menu: (() => {
+          const menu = document.querySelector('.desk-shell .desk-menu')
+          return menu && getComputedStyle(menu).backgroundColor
+        })(),
+        canvas: (() => {
+          const probe = document.createElement('div')
+          probe.style.background = 'Canvas'
+          document.body.append(probe)
+          const c = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return c
+        })(),
+      }))
+      if (!open.marked) problems.push('no data-menu-open with a menu open')
+      if (!open.menu) problems.push('no menu open')
+      else if (forced && open.menu !== open.canvas) problems.push(`the open menu on ${open.menu}, not Canvas (${open.canvas})`)
+      const [apps, strip, bar] = await pixels([where.apps, where.strip, where.bar])
+      const ground = (await page.evaluate(c => {
+        const canvas = new OffscreenCanvas(1, 1)
+        const g = canvas.getContext('2d')
+        g.fillStyle = c
+        g.fillRect(0, 0, 1, 1)
+        return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(',')
+      }, where.ground))
+      if (apps !== appsBefore) problems.push(`the apps' area ${apps} with a menu open, ${appsBefore} under no menu`)
+      if (!near(strip, ground) || !near(stripBefore, ground)) problems.push(`the dock's strip ${strip} with a menu open, ${stripBefore} under none, not the ground ${ground}`)
+      if (bar !== barBefore) problems.push(`the bar ${bar} with a menu open, ${barBefore} under no menu`)
+      await page.keyboard.press('Escape')
+      grounds++
+      for (const problem of problems) groundFailures.push(`${forced ? 'forced ' : ''}${look} ${theme} ground: ${problem}`)
+    }
+  }
+}
+await cdp.send('Emulation.setEmulatedMedia', { features: [] })
+failures.push(...groundFailures)
+
 await browser.close()
 await server.close()
 for (const failure of failures) console.log(failure)
-console.log(`${checked - new Set(failures.map(f => f.split(':')[0])).size}/${checked} crowded bars fine`)
+console.log(`${checked - new Set(failures.filter(f => !groundFailures.includes(f)).map(f => f.split(':')[0])).size}/${checked} crowded bars fine`)
+console.log(`${grounds - new Set(groundFailures.map(f => f.split(':')[0])).size}/${grounds} grounds clear over the apps with a menu open`)
 process.exit(failures.length ? 1 : 0)
