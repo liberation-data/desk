@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { createRef } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { createRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys } from '../../src/shell/index.js'
-import type { HostShellHandle, HostShellProps, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
+import type { HostShellHandle, HostShellProps, OverviewRequest, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
 
 afterEach(cleanup)
 
@@ -496,6 +497,58 @@ describe('the Workspaces control as dots (#193: one control)', () => {
     fireEvent.pointerEnter(pips()[1]!)
     fireEvent.focus(control())
     expect(document.querySelector('.desk-shell-peek, img')).toBeNull()
+  })
+
+  it('in the dock, where the dots are wider than an item, is the button', () => {
+    // The types refuse it; a host in plain JavaScript gets the button.
+    mount({ onOverview: vi.fn(), workspacesButton: { place: 'dock', style: 'dots' } as unknown as WorkspacesButton })
+    expect(document.querySelector('.desk-shell-pip')).toBeNull()
+    expect(within(screen.getByRole('toolbar', { name: 'Notes dock' })).getAllByRole('button').at(-1)?.getAttribute('aria-label')).toBe('Workspaces: Notes (1 of 3)')
+  })
+
+  describe('wired to the overview, as a host does', () => {
+    function Host() {
+      const [current, setCurrent] = useState('notes')
+      const [request, setRequest] = useState<OverviewRequest | null>(null)
+      return (
+        <>
+          <HostShell workspaces={WORKSPACES} current={current} chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={from => setRequest({ kind: 'open', ...(from ? { from } : {}) })} />
+          <HostOverview workspaces={WORKSPACES} current={current} request={request} reducedMotion onArrive={id => (setCurrent(id), setRequest(null))} />
+        </>
+      )
+    }
+    // Open once the focus is on the current workspace's tile.
+    const isOpen = () => waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Notes'), { timeout: 2000 })
+    const arrived = (title: string) =>
+      waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Overview' })).toBeNull()
+        expect(control().getAttribute('aria-label')).toMatch(new RegExp(`^Workspaces: ${title} `))
+      }, { timeout: 2000 })
+
+    it('opens it by keyboard, where the arrows and Enter choose a workspace', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      control().focus()
+      await user.keyboard('{Enter}')
+      await isOpen()
+      await user.keyboard('{ArrowRight}')
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Garage')
+      await user.keyboard('{Enter}')
+      await arrived('Garage')
+    })
+
+    it('opens it on a click on a dot, where a click on a tile chooses it; Escape goes back', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      await user.click(pips()[2]!)
+      await isOpen()
+      await user.click(within(screen.getByRole('dialog', { name: 'Overview' })).getByRole('button', { name: 'Mail' }))
+      await arrived('Mail')
+      await user.click(control())
+      await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Mail'), { timeout: 2000 })
+      await user.keyboard('{Escape}')
+      await arrived('Mail')
+    })
   })
 })
 
