@@ -6,9 +6,11 @@
  * room and to their cap, and an app's menu opened there is drawn whole, over the rest of the page, under its
  * title, even one the keyboard scrolled in from past the room. Then a front app, not the primary, with fifty
  * status menus with 1000-character titles: three of them show, each capped, and give way, so the primary's
- * status menus, the host's menus, the rule and the search all stay whole inside the bar. Last, with a menu
+ * status menus, the host's menus, the rule and the search all stay whole inside the bar, and, given the room,
+ * the app's own menus and its short status title show whole: the long status titles give way first. In both,
+ * no title is cut mid-letter: each shows whole, ends in an ellipsis that shows, or is hidden whole. Last, with a menu
  * open and the page lifted over the apps, the ground stays in the bar's and the dock's room and the apps show
- * through, in every look and in forced colours.
+ * through, in every look and in forced colours, and a row's shortcut sits on its label's baseline.
  *
  *   npm run check:menubar    # CHROME=/path/to/chrome to use another browser
  */
@@ -34,9 +36,35 @@ const load = async (query, width, scale) => {
   if (scale !== 1) await page.evaluate(s => document.documentElement.style.setProperty('--desk-text-scale', String(s)), scale)
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
 }
+/*
+ * No title in the bar is cut mid-glyph: each shows whole, or ends in an ellipsis of its own that shows whole, or is
+ * hidden whole by the row it is in.
+ */
+const cutTitles = () => {
+  const found = []
+  for (const title of document.querySelectorAll('.desk-shell-menubar .desk-menubar-title')) {
+    const name = (title.getAttribute('aria-label') ?? title.textContent).slice(0, 24)
+    const box = title.getBoundingClientRect()
+    let [left, right, top, bottom] = [box.left, box.right, box.top, box.bottom]
+    for (let el = title.parentElement; el && !el.matches('.desk-shell'); el = el.parentElement) {
+      if (getComputedStyle(el).overflowX === 'visible') continue
+      const clip = el.getBoundingClientRect()
+      ;[left, right, top, bottom] = [Math.max(left, clip.left), Math.min(right, clip.right), Math.max(top, clip.top), Math.min(bottom, clip.bottom)]
+    }
+    // Hidden whole.
+    if (right - left < 0.5 || bottom - top < 0.5) continue
+    if (right - left < box.width - 0.5) found.push(`${name} cut at its row's edge, ${(box.width - (right - left)).toFixed(1)}px of it hidden`)
+    for (const el of [title, ...title.querySelectorAll('*')]) {
+      if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis') found.push(`${name} cut with no ellipsis`)
+    }
+  }
+  return found
+}
+
 for (const look of ['mac', 'gnome', 'windows']) {
   for (const [width, scale] of [[1400, 1], [800, 1], [800, 1.5]]) {
     await load(`crowd=1&look=${look}`, width, scale)
+    const cuts = await page.evaluate(cutTitles)
     const problems = await page.evaluate(() => {
       const bar = document.querySelector('.desk-shell-menubar')
       const edge = bar.getBoundingClientRect()
@@ -68,6 +96,7 @@ for (const look of ['mac', 'gnome', 'windows']) {
       if (first.title.length !== 1000) found.push(`an app's tooltip ${first.title.length} characters, not its whole title`)
       return found
     })
+    problems.push(...cuts)
     // An app's menu opens whole, over the page: not cut by the row its title is in.
     await page.click('.desk-menubar-yield .desk-menubar-title')
     const menu = await page.evaluate(() => {
@@ -104,9 +133,20 @@ for (const look of ['mac', 'gnome', 'windows']) {
 }
 
 for (const look of ['mac', 'gnome', 'windows']) {
-  for (const [width, scale] of [[1400, 1], [800, 1], [800, 1.5]]) {
+  for (const [width, scale] of [[1400, 1], [1000, 1], [800, 1], [800, 1.5]]) {
     await load(`crowd=status&current=garage&look=${look}`, width, scale)
-    const problems = await page.evaluate(() => {
+    const problems = await page.evaluate(cutTitles)
+    // Room for the app's own menus and for its short status title whole, the long ones at their least: none is cut.
+    if (width >= 1000) {
+      problems.push(...(await page.evaluate(() => {
+        const bar = document.querySelector('.desk-shell-menubar')
+        return [...bar.querySelectorAll('.desk-menubar-yield .desk-menubar-title, .desk-menubar-slot[data-yield] > .desk-menubar-title')]
+          .filter(el => !el.textContent.startsWith('Status '))
+          .flatMap(el => [el, ...el.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth).map(() => `${el.textContent} cut short with room for it`))
+          .filter((problem, i, all) => all.indexOf(problem) === i)
+      })))
+    }
+    problems.push(...await page.evaluate(() => {
       const bar = document.querySelector('.desk-shell-menubar')
       const edge = bar.getBoundingClientRect()
       const found = []
@@ -142,7 +182,7 @@ for (const look of ['mac', 'gnome', 'windows']) {
       }
       if (bar.scrollWidth > bar.clientWidth) found.push(`runs ${bar.scrollWidth - bar.clientWidth}px past the bar`)
       return found
-    })
+    }))
     // A front app's status menu opens whole, under its title.
     await page.click('.desk-menubar-slot[data-yield] > .desk-menubar-title')
     const menu = await page.evaluate(() => {
@@ -228,6 +268,25 @@ for (const forced of [false, true]) {
         })(),
       }))
       if (!open.marked) problems.push('no data-menu-open with a menu open')
+      // A row's shortcut or detail, smaller than its label, sits on the label's baseline.
+      const offBaseline = await page.evaluate(() => {
+        const baseline = el => {
+          const mark = document.createElement('i')
+          mark.style.cssText = 'display: inline-block; width: 0; height: 0'
+          el.append(mark)
+          const y = mark.getBoundingClientRect().bottom
+          mark.parentNode.removeChild(mark)
+          return y
+        }
+        return [...document.querySelectorAll('.desk-shell .desk-menu-item')].flatMap(row => {
+          const label = row.querySelector('.desk-menu-label')
+          return [...row.querySelectorAll('.desk-menu-detail, .desk-menu-shortcut')]
+            .map(el => baseline(el) - baseline(label))
+            .filter(off => Math.abs(off) > 0.25)
+            .map(off => `${row.textContent}: its ${off.toFixed(1)}px off the label's baseline`)
+        })
+      })
+      problems.push(...offBaseline)
       if (!open.menu) problems.push('no menu open')
       else if (forced && open.menu !== open.canvas) problems.push(`the open menu on ${open.menu}, not Canvas (${open.canvas})`)
       const [apps, strip, bar] = await pixels([where.apps, where.strip, where.bar])

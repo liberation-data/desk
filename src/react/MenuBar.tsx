@@ -398,12 +398,13 @@ export interface DrawnMenuBarProps extends MenuBarProps {
   readonly handle?: Ref<{ focus(): void }>
   /**
    * Menus after `menus` that give way when the bar is short of room: each title is capped and cut to an
-   * ellipsis, its whole name its tooltip, so `menus`, `search` and `status` always show. After a rule.
+   * ellipsis, its whole name its tooltip, narrower still, and those past the room hidden whole, so `menus`,
+   * `search` and `status` always show. After a rule.
    */
   readonly yielding?: readonly Menu[]
   /**
    * Status menus before `status` that give way too: each title capped and cut to an ellipsis as in
-   * `yielding`, and narrower still when the bar is short of room, so `status` always shows.
+   * `yielding`, and narrower still when the bar is short of room, before `yielding` does, so `status` always shows.
    */
   readonly yieldingStatus?: readonly Menu[]
   /** A title's accessible name and tooltip in place of its label: who the menu belongs to, say. */

@@ -1262,10 +1262,11 @@ const shell = useRef<HostShellHandle>(null)
   different alphabets within a word is not shown either, so look-alike titles can't stand in for the host's; a
   title wholly in one alphabet is, and so are words in different ones ("File Файл"). The front app's menus give way when the bar runs short,
   so the host's own menus, the search and the primary's status menus always show: each title stops at 12em with an ellipsis,
-  its whole name its tooltip and accessible name, and the titles past the room are cut off (the keyboard
-  still reaches them, scrolling them in). The primary's status menus always show; another app shows at most
-  three, so the status area stays readable: they give way too, capped and cut to an ellipsis as its other
-  titles, and the rest are left out, said once in the console. Only the primary's status menus may use
+  its whole name its tooltip and accessible name, then narrows to about four letters, and the titles past the
+  room are hidden whole, never cut mid-letter (the keyboard still reaches them, scrolling them in). The primary's
+  status menus always show; another app shows at most three, so the status area stays readable: they give way
+  too, capped and cut to an ellipsis as its other titles, and first, down to about four letters each, so the app's
+  own menus keep their room; the rest are left out, said once in the console. Only the primary's status menus may use
   pictures in their labels, so a microphone or bell always means the same thing: another app's status menu
   with one (an emoji, a flag or a keycap, say) in its label or badge is not shown, said once in the console; ©, ®, ™, ‼ and ⁉
   are ordinarily text, so they count only when U+FE0F asks for them as pictures. A status menu is
