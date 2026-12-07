@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { useState } from 'react'
+import { StrictMode, useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
@@ -658,6 +658,40 @@ describe('A destructive action in a sheet', () => {
     await userEvent.setup().type(field, '{Enter}')
     expect(onSave).toHaveBeenCalledOnce()
     expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('opens on itself when its Cancel is disabled, so Return deletes nothing', async () => {
+    const onDelete = vi.fn()
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={() => (
+            <Sheet open onDismiss={() => {}} title="Delete ride"
+              actions={<><Button intent="destructive" onClick={onDelete}>Delete</Button><Button disabled>Cancel</Button></>} />
+          )}
+        />
+      </DeskProvider>,
+    )
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
+    await userEvent.setup().keyboard('{Enter}')
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('opens on Cancel under StrictMode, whose effects run twice', () => {
+    render(<StrictMode><Remove onDelete={() => {}} field={false} deleteFirst /></StrictMode>)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('opens on Cancel as the desk sheet, outside any window', () => {
+    render(
+      <Sheet open onDismiss={() => {}} title="Delete all rides"
+        actions={<><Button intent="destructive">Delete</Button><Button>Cancel</Button></>} />,
+    )
+    expect(screen.getByRole('dialog').closest('[data-level]')?.getAttribute('data-level')).toBe('desk')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
   })
 
   it('leaves a sheet with no destructive action as it was: focus on its first field, Return performs the default', async () => {
