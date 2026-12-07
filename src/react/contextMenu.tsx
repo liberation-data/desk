@@ -83,8 +83,8 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
     })
   }, [])
 
-  // A long press under way: its cancel, or once it opened the menu, the end of swallowing its click. And when one
-  // last opened the menu, so the browser's own right-click for the same press, where it gives one, does not open it again.
+  // A long press under way: its cancel, or once it opened the menu, the end of swallowing its click. And when the
+  // finger of one that opened it lifted (Infinity while it holds), so the browser's own right-click for the same press, where it gives one, does not open it again.
   const press = useRef<(() => void) | null>(null)
   const pressed = useRef(0)
   useEffect(() => () => press.current?.(), [])

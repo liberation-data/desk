@@ -317,6 +317,36 @@ describe('useContextMenu, held by a finger (#186)', () => {
     }
   })
 
+  it('holds past another finger lifting, counts from a cancelled lift too, and gives way to a mouse while still held', () => {
+    vi.useFakeTimers()
+    try {
+      render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+      const rightClick = (x: number) => fireEvent.contextMenu(button(), { clientX: x, clientY: 90 })
+      touch(button(), 'pointerdown')
+      act(() => void vi.advanceTimersByTime(500))
+      touch(button(), 'pointerup', { pointerId: 2, isPrimary: false })
+      act(() => void vi.advanceTimersByTime(2000))
+      rightClick(90)
+      expect(menu().style.left).toBe('50px')
+      touch(button(), 'pointercancel')
+      act(() => void vi.advanceTimersByTime(999))
+      rightClick(90)
+      expect(menu().style.left).toBe('50px')
+      act(() => void vi.advanceTimersByTime(1))
+      rightClick(90)
+      expect(menu().style.left).toBe('90px')
+      // Held open, a mouse's right-click comes after its own press, which ends the hold.
+      act(() => void vi.advanceTimersByTime(5000))
+      touch(button(), 'pointerdown')
+      act(() => void vi.advanceTimersByTime(500))
+      touch(button(), 'pointerdown', { pointerType: 'mouse', button: 2 })
+      rightClick(120)
+      expect(menu().style.left).toBe('120px')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the system callout off what has a menu', () => {
     render(<RideLog onOpen={() => {}} onPin={() => {}} />)
     expect(button().hasAttribute('data-desk-context-menu')).toBe(true)
