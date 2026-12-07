@@ -72,17 +72,39 @@ const inMedia = (rule: Rule, query: string) => rule.at.some(at => at.startsWith(
 const REDUCED = 'prefers-reduced-motion: reduce'
 const FORCED = 'forced-colors: active'
 
-/** Specificity as [classes, types], counting what is inside :is() and :not() and nothing in :where(). Enough for these selectors, which use no ids. */
+const higher = (x: [number, number], y: [number, number]) => (x[0] !== y[0] ? x[0] > y[0] : x[1] > y[1])
+
+/**
+ * Specificity as [classes, types]: :is(), :not() and :has() as their most specific choice, :where() as nothing, a
+ * pseudo-element as a type. Enough for these selectors, which use no ids.
+ */
 function specificity(selector: string): [number, number] {
-  const plain = selector.replace(/:where\([^)]*\)/g, '').replace(/:(is|not|has)\(/g, ' (')
-  const classes = (plain.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g) ?? []).length
-  const types = (plain.match(/(^|[\s>+~(])[a-z][\w-]*/g) ?? []).length
-  return [classes, types]
+  let plain = selector.replace(/:where\([^()]*\)/g, '')
+  const counted: [number, number] = [0, 0]
+  for (let inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/); inner; inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/)) {
+    const most = splitTop(inner[1] ?? '').map(specificity).reduce((a, b) => (higher(b, a) ? b : a), [0, 0])
+    counted[0] += most[0]
+    counted[1] += most[1]
+    plain = plain.replace(inner[0], '')
+  }
+  const classes = (plain.match(/\.[\w-]+|\[[^\]]+\]|(?<!:):(?!:)[\w-]+/g) ?? []).length
+  const types = (plain.match(/(^|[\s>+~])[a-z][\w-]*|::[\w-]+/g) ?? []).length
+  return [counted[0] + classes, counted[1] + types]
 }
 const beats = (a: { selector: string; order: number }, b: { selector: string; order: number }) => {
   const [x, y] = [specificity(a.selector), specificity(b.selector)]
-  return x[0] !== y[0] ? x[0] > y[0] : x[1] !== y[1] ? x[1] > y[1] : a.order > b.order
+  return higher(x, y) || (!higher(y, x) && a.order > b.order)
 }
+
+describe('the specificity the rules are compared by', () => {
+  it('counts :is() and :not() as their most specific choice, :where() as nothing, and a pseudo-element as a type', () => {
+    expect(specificity('.a::after')).toEqual([1, 1])
+    expect(specificity('.a :is(.b, .c)')).toEqual([2, 0])
+    expect(specificity('.a:is([x], .b .c)')).toEqual([3, 0])
+    expect(specificity('.a:not(.b .c)')).toEqual([3, 0])
+    expect(specificity(':where(.a) .b')).toEqual([1, 0])
+  })
+})
 
 describe('reduced motion', () => {
   /** What moves: an animation, or a transition of where or how big something is. */

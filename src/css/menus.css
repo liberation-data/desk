@@ -211,7 +211,7 @@
 }
 
 /* A forced palette takes the row's fill, which is all that says where the keys are: it gets the palette's highlight.
-   Rooted, to come before a look's own fill. */
+   Rooted, to win over a look's own fill, which comes later. */
 @media (forced-colors: active) {
   :root .desk-menu .desk-menu-item[data-active] { background: Highlight; color: HighlightText; }
   :root .desk-menu .desk-menu-item[data-active] :is(.desk-menu-detail, .desk-menu-shortcut) { color: HighlightText; }
