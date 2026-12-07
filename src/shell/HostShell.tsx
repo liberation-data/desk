@@ -267,7 +267,8 @@ interface Dots {
  * workspace's, or the first while the current one is not listed), moved through with the arrow keys,
  * Home and End. A dot goes to its workspace; the dots' backing, or the current pill, opens the overview.
  * A dot pointed at or focused shows its workspace's picture, if the host has one, and its name above the
- * row: only a picture, which takes no pointer and is hidden from assistive tech, as the dot's name says it.
+ * row: only a picture, hidden from assistive tech, as the dot's name says it. A click on the card switches
+ * to the workspace it shows, as its dot does; it closes as the pointer leaves the dot.
  * A dot with no picture has its name as a tooltip instead.
  */
 function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly workspaces: readonly ShellWorkspace[]; readonly current: string; readonly onChoose: (id: string) => void; readonly dots?: Dots }) {
@@ -278,6 +279,8 @@ function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly worksp
   const peek = workspaces.find(w => w.id === pointed)
   const picture = peek && dots?.snapshots?.[peek.id]
   const show = (id: string | null) => () => dots && setPointed(id)
+  // A dot, or its card, goes to its workspace; the current one's opens the overview from the dots.
+  const press = (id: string) => (dots && id === current ? dots.onOpen(toolbar.current!) : onChoose(id))
   // Arrowing moves the stop by hand; once the host has moved, it is the current workspace's again.
   useLayoutEffect(() => {
     toolbar.current?.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.tabIndex = b.dataset.workspace === stop ? 0 : -1))
@@ -309,7 +312,7 @@ function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly worksp
           title={dots && !dots.snapshots?.[w.id] ? w.title : undefined}
           aria-current={w.id === current ? 'true' : undefined}
           data-state={w.state}
-          onClick={event => (dots && w.id === current ? dots.onOpen(event.currentTarget.parentElement!) : onChoose(w.id))}
+          onClick={() => press(w.id)}
           onPointerEnter={show(w.id)}
           onPointerLeave={show(null)}
           onFocus={show(w.id)}
@@ -320,7 +323,8 @@ function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly worksp
         </button>
       ))}
       {picture && (
-        <span className="desk-shell-peek" aria-hidden="true">
+        // A click on the card goes where its dot does; pressing it leaves the focus on the dot, so it stays.
+        <span className="desk-shell-peek" aria-hidden="true" onMouseDown={event => event.preventDefault()} onClick={() => press(peek.id)}>
           <img src={picture} alt="" draggable={false} />
           {peek.title}
         </span>

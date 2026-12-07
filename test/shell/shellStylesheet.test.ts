@@ -104,8 +104,11 @@ describe('the Workspaces dots', () => {
 })
 
 describe('a dot’s preview', () => {
-  it('takes no pointer: moving onto it leaves the dot', () => {
-    expect(find(['.desk-shell-peek'])[0]?.decls.get('pointer-events')).toBe('none')
+  it('takes the pointer, so a click on it goes to its workspace rather than to what lies under it', () => {
+    const card = find(['.desk-shell-peek'])[0]!
+    expect(card.decls.get('pointer-events') ?? 'auto').toBe('auto')
+    expect(find(['.desk-shell-peek'], REDUCED)[0]?.decls.has('pointer-events') ?? false).toBe(false)
+    expect(find(['.desk-shell-peek'], FORCED)[0]?.decls.has('pointer-events') ?? false).toBe(false)
   })
 
   it('comes in on a short fade and rise, which stops under reduced motion, after it', () => {

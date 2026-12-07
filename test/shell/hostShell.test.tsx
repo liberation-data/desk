@@ -534,6 +534,37 @@ describe('the Workspaces control as dots', () => {
       expect([...card.children].map(child => child.tagName)).toEqual(['IMG'])
     })
 
+    it('goes to the workspace it shows on a click, as its dot does, with the dot keeping the focus', () => {
+      const onOverview = vi.fn()
+      const { onSwitch } = mount({ onOverview, workspacesButton: { style: 'dots' }, snapshots: { ...SNAPSHOTS, notes: 'data:image/png;base64,NN' }, clickSwitch: 'slide' })
+      act(() => pips()[1]!.focus())
+      // A press on the card leaves the focus on the dot, so the card is still there for the click.
+      expect(fireEvent.mouseDown(peek()!)).toBe(false)
+      expect(document.activeElement).toBe(pips()[1])
+      fireEvent.click(peek()!.querySelector('img')!)
+      expect(onSwitch).toHaveBeenCalledWith('garage', 'slide')
+      expect(onOverview).not.toHaveBeenCalled()
+      // The current workspace's card opens the overview from the dots, as its pill does.
+      act(() => pips()[0]!.focus())
+      fireEvent.click(peek()!)
+      expect(onSwitch).toHaveBeenCalledTimes(1)
+      expect(onOverview).toHaveBeenCalledTimes(1)
+    })
+
+    it('closes as the pointer leaves its dot, and a pointer over the card of a focused dot leaves it shown', () => {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      const garage = within(dots()).getByRole('button', { name: 'Garage' })
+      fireEvent.pointerOver(garage)
+      const card = peek()!
+      // Off the dot towards its card: the card closes at once, and nothing brings it back.
+      fireEvent.pointerOut(garage, { relatedTarget: card })
+      expect(peek()).toBeNull()
+      act(() => pips()[2]!.focus())
+      fireEvent.pointerOver(peek()!)
+      fireEvent.pointerOut(peek()!)
+      expect(peek()?.textContent).toBe('Mail')
+    })
+
     it('shows nothing for a workspace with no picture, nor with none at all', () => {
       mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
       fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Notes' }))

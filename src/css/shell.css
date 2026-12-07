@@ -276,8 +276,8 @@
 
 /*
  * A dot pointed at or focused: its workspace's picture and name, just above the row and as wide as it, so
- * it keeps to the corner's column, which the apps' views leave uncovered. Only a picture, which takes no
- * pointer: moving onto it leaves the dot, and it goes.
+ * it keeps to the corner's column, which the apps' views leave uncovered. A click on the card switches to
+ * the workspace it shows, as its dot does; moving the pointer off the dot closes it.
  */
 .desk-shell-peek {
   position: absolute;
@@ -298,7 +298,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  pointer-events: none;
   animation: desk-shell-peek 0.12s var(--desk-ease);
 }
 

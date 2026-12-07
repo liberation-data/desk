@@ -1245,8 +1245,9 @@ import '@liberation-data/desk/css/shell.css'
   `place: 'dock'` gets the button). `--desk-shell-dots-backing` and `--desk-shell-dots-ink` restyle them.
   A dot pointed at or focused shows its workspace's picture from `snapshots`, with its title, just above
   the row and as wide as it: the same picture as the overview's tile, as a plain `<img>`, hidden from
-  assistive tech (the dot's name says it) and taking no pointer. A workspace with no picture shows none,
-  and its dot has its name as a tooltip instead.
+  assistive tech (the dot's name says it). A click on the card switches to the workspace it shows, as
+  its dot does; moving the pointer off the dot closes it. A workspace with no picture shows none, and its
+  dot has its name as a tooltip instead.
   The page is under the apps' views, so the card keeps to the corner's column, the room the insets leave
   for it; beside a bottom dock the corner is in the dock's row, with no room above it, and shows none. It
   fades in over 120 ms (at once under reduced motion) and keeps a `CanvasText` edge under forced colours.
@@ -1294,7 +1295,7 @@ and does what the overlay says:
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
   click beside the tiles goes back to the current workspace. The tile under a pointer that hovers is
   raised as the focused one is, with a soft ring and a lift (the system highlight under forced colours;
-  no movement under reduced motion), and none is while the tiles move.
+  the lift at once under reduced motion), and none is while the tiles move.
 - A row that fits is shown whole and centred, as GNOME's is (two or three workspaces); a longer one is
   centred on the current workspace, or the focused one, its neighbours running off the edges. Either way each title stays in
   view, under the part of its tile that shows, and is hidden under a tile that has all but gone
