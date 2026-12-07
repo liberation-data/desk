@@ -192,6 +192,98 @@ describe('useContextMenu, held by a finger (#186)', () => {
     }
   })
 
+  it('opens nothing, and swallows no tap, when the menu has nothing to offer or is disabled by the time the hold is timed', () => {
+    vi.useFakeTimers()
+    try {
+      function Later({ disabled, items }: { readonly disabled: boolean; readonly items: () => ReturnType<typeof menuAction>[] }) {
+        const { target, menu: element } = useContextMenu({ label: 'Later', items, disabled })
+        return (
+          <>
+            <button type="button" {...target}>Later</button>
+            {element}
+          </>
+        )
+      }
+      const tapped = vi.fn()
+      const { rerender } = render(<Later disabled={false} items={() => []} />)
+      const later = screen.getByRole('button', { name: 'Later' })
+      later.addEventListener('click', tapped)
+      touch(later, 'pointerdown')
+      act(() => void vi.advanceTimersByTime(500))
+      touch(later, 'pointerup')
+      fireEvent.click(later)
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(tapped).toHaveBeenCalledOnce()
+      // And the browser keeps its own menu for the press.
+      expect(fireEvent.contextMenu(later)).toBe(true)
+      rerender(<Later disabled={false} items={() => [menuAction('Open', () => {})]} />)
+      touch(later, 'pointerdown')
+      rerender(<Later disabled items={() => [menuAction('Open', () => {})]} />)
+      act(() => void vi.advanceTimersByTime(500))
+      touch(later, 'pointerup')
+      fireEvent.click(later)
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(tapped).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('lets a tap through a second after a long press, or once the item has gone', () => {
+    vi.useFakeTimers()
+    try {
+      const tapped = vi.fn()
+      const { unmount } = render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+      const held = button()
+      held.addEventListener('click', tapped)
+      touch(held, 'pointerdown')
+      act(() => void vi.advanceTimersByTime(1500))
+      fireEvent.click(held)
+      expect(tapped).toHaveBeenCalledOnce()
+      touch(held, 'pointerdown')
+      act(() => void vi.advanceTimersByTime(500))
+      unmount()
+      fireEvent.click(held)
+      expect(tapped).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves no listener behind however the press ends, and only its own finger or a fresh press ends it', () => {
+    vi.useFakeTimers()
+    const added = vi.spyOn(globalThis, 'addEventListener')
+    const removed = vi.spyOn(globalThis, 'removeEventListener')
+    const kinds = ['pointermove', 'pointerup', 'pointercancel']
+    const live = () =>
+      added.mock.calls.filter(([kind]) => kinds.includes(kind)).length - removed.mock.calls.filter(([kind]) => kinds.includes(kind)).length
+    try {
+      const { unmount } = render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+      const before = live()
+      touch(button(), 'pointerdown')
+      expect(live()).toBe(before + 3)
+      // Another finger lifting is not this one.
+      touch(button(), 'pointerup', { pointerId: 2, isPrimary: false })
+      expect(live()).toBe(before + 3)
+      // A mouse going down calls the press off.
+      touch(button(), 'pointerdown', { pointerType: 'mouse' })
+      expect(live()).toBe(before)
+      act(() => void vi.advanceTimersByTime(1000))
+      expect(screen.queryByRole('menu')).toBeNull()
+      touch(button(), 'pointerdown')
+      act(() => void vi.advanceTimersByTime(500))
+      expect(menu()).toBeTruthy()
+      expect(live()).toBe(before)
+      touch(button(), 'pointerdown')
+      unmount()
+      expect(live()).toBe(before)
+    } finally {
+      added.mockRestore()
+      removed.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the system callout off what has a menu', () => {
     render(<RideLog onOpen={() => {}} onPin={() => {}} />)
     expect(button().hasAttribute('data-desk-context-menu')).toBe(true)
