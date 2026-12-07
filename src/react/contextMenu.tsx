@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isApplePlatform } from '../core/shortcuts.js'
 import { useOptionalDesk } from './context.js'
@@ -10,7 +10,9 @@ import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
 /*
  * The menu a right-click opens: the things you can do to this one item, where the pointer is.
  *
- * The keyboard reaches it too — the Menu key, or Shift+F10 — and it opens at the item instead.
+ * The keyboard reaches it too — the Menu key, or Shift+F10 — and it opens at the item instead. A finger held on
+ * the item opens it too: a browser that gives no right-click for a long press (Safari on iPhone and iPad) is
+ * timed here, and one that does is not opened twice.
  * It uses the menu bar's items, so a command in a context menu asks the responder chain whether it
  * is enabled exactly as a menu-bar command does, and runs from the item that was right-clicked.
  */
@@ -24,11 +26,19 @@ export interface ContextMenuOptions {
   readonly disabled?: boolean
 }
 
-/** The handlers that open the menu: a right-click, the Menu key or Shift+F10. */
+/** The handlers that open the menu: a right-click, a long press, the Menu key or Shift+F10. */
 export interface ContextMenuTargetProps {
   readonly onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void
   readonly onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void
+  /** Times a finger held on the item. Chain your own `onPointerDown` through it, as `onKeyDown`. */
+  readonly onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void
+  /** Keeps the system's own callout for a long press off the item, so the menu is the one that opens. */
+  readonly 'data-desk-context-menu': true
 }
+
+/** How long a finger is held before the menu opens, and how far it may wander meanwhile: the platforms' own. */
+const LONG_PRESS_MS = 500
+const LONG_PRESS_SLOP = 10
 
 /** What `useContextMenu` gives back. */
 export interface ContextMenuResult {
@@ -73,6 +83,12 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
     })
   }, [])
 
+  // A long press under way: its cancel. And when one last opened the menu, so the browser's own right-click for
+  // the same press, where it gives one, does not open it again.
+  const press = useRef<(() => void) | null>(null)
+  const pressed = useRef(0)
+  useEffect(() => () => press.current?.(), [])
+
   // A layer, as the overlays are: opened inside a popover or sheet, Escape closes the menu and leaves the overlay.
   useLayer(menuId, state !== null, () => close(true))
 
@@ -88,6 +104,8 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
   const target: ContextMenuTargetProps = {
     onContextMenu: event => {
       if (disabled) return
+      // The same press a long press opened the menu for: the browser's menu stays shut, ours stays as it is.
+      if (Date.now() - pressed.current < 1000) return event.preventDefault()
       const opener = event.currentTarget
       if (!show(event.clientX, event.clientY, opener, false)) return
       event.preventDefault()
@@ -100,6 +118,42 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
         if (show(box.left + 8, box.bottom - 4, event.currentTarget, true)) event.preventDefault()
       }
     },
+    onPointerDown: event => {
+      press.current?.()
+      if (disabled || event.pointerType !== 'touch' || !event.isPrimary) return
+      const opener = event.currentTarget
+      const { clientX: x, clientY: y } = event
+      const timer = setTimeout(() => {
+        cancel()
+        // As the right-click a long press is elsewhere, so whatever the item does on one (selecting itself) happens too.
+        const opened = !opener.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+        if (!opened) return
+        pressed.current = Date.now()
+        // The click that lifting the finger makes is the press's, not a tap on the item.
+        const swallow = (click: Event) => {
+          click.preventDefault()
+          click.stopPropagation()
+        }
+        opener.addEventListener('click', swallow, { capture: true, once: true })
+        setTimeout(() => opener.removeEventListener('click', swallow, { capture: true }), 1000)
+      }, LONG_PRESS_MS)
+      const moved = (move: PointerEvent) => {
+        if (move.pointerId === event.pointerId && Math.hypot(move.clientX - x, move.clientY - y) > LONG_PRESS_SLOP) cancel()
+      }
+      const lifted = (up: PointerEvent) => up.pointerId === event.pointerId && cancel()
+      const cancel = () => {
+        clearTimeout(timer)
+        removeEventListener('pointermove', moved, true)
+        removeEventListener('pointerup', lifted, true)
+        removeEventListener('pointercancel', lifted, true)
+        press.current = null
+      }
+      addEventListener('pointermove', moved, true)
+      addEventListener('pointerup', lifted, true)
+      addEventListener('pointercancel', lifted, true)
+      press.current = cancel
+    },
+    'data-desk-context-menu': true,
   }
 
   // Keep it on screen: measured once it exists, then moved in from the edges it would cross.

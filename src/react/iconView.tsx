@@ -182,6 +182,11 @@ function IconCell({ item, selected, tabbable, openOn, onSelect, onOpen, menu, dr
       data-icon-id={item.id}
       className="desk-icon-cell"
       {...(dragProps ?? {})}
+      onPointerDown={event => {
+        dragProps?.onPointerDown(event)
+        context.target.onPointerDown(event)
+      }}
+      data-desk-context-menu
       onClick={() => {
         onSelect()
         if (openOn === 'single' && !item.disabled) onOpen()

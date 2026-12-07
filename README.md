@@ -1577,8 +1577,11 @@ function RideRow({ ride }) {
 }
 ```
 
-A right-click opens the menu where the pointer is; the Menu key or Shift+F10 opens it at the item, with the
-first item ready. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
+A right-click opens the menu where the pointer is, and so does a finger held on the item for half a second,
+on every touch screen, Safari on iPhone and iPad included. Lifting the finger isn't also a tap, and a browser
+that gives its own right-click for the press doesn't open it twice. The Menu key or Shift+F10 opens it at the
+item, with the first item ready. `target` carries `onPointerDown` for the long press: chain your own through it,
+as with `onKeyDown`. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
 gives focus back. The HIG's rule stands: nothing lives only in a context menu.
 

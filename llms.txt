@@ -457,8 +457,10 @@ windowMenuItems(state, focus, title): MenuItem[]
 widgetMenuItems(widgets): MenuItem[]   // "Widgets in front" + a checkable item per widget; [] for none (see Widgets)
 
 const { target, menu, open } = useContextMenu({ label, items: () => MenuItem[], disabled? })
-// spread `target` (onContextMenu, onKeyDown) on the element; render `menu` anywhere (portal).
-// Right-click opens at the pointer; Menu key / Shift+F10 at the element. Commands run from that element.
+// spread `target` (onContextMenu, onKeyDown, onPointerDown, data-desk-context-menu) on the element; render `menu` anywhere (portal).
+// Right-click opens at the pointer, and so does a touch held 500 ms (moving 10 px, lifting or cancelling first opens nothing;
+// the click lifting makes is swallowed; a browser's own contextmenu for the same press doesn't open it twice; iOS callout off via CSS).
+// Menu key / Shift+F10 at the element. Commands run from that element. Chain your own onPointerDown/onKeyDown through target's.
 
 <IconView label items={{id, label, icon, subtitle?, badge?, disabled?, draggable?}[]} onOpen={item => …}
   openOn?="double"|"single" selected? onSelectionChange? contextMenu?={item => MenuItem[]}
