@@ -9,8 +9,17 @@ import type { Desk } from './desk.js'
  * so ⌘C still copies when no window has claimed Copy.
  */
 
-/** Shortcuts as written, `mod+shift+z`, to the command each performs: the keys are text, so one keymap serves every platform. */
-export type Keymap = Readonly<Record<string, CommandId>>
+/** A command a shortcut performs, with the arguments to perform it with, as a menu item that has `args` runs it. */
+export interface KeyBinding {
+  readonly command: CommandId
+  readonly args?: unknown
+}
+
+/**
+ * Shortcuts as written, `mod+shift+z`, to the command each performs, or the command and its arguments: the keys
+ * are text, so one keymap serves every platform.
+ */
+export type Keymap = Readonly<Record<string, CommandId | KeyBinding>>
 
 export interface Shortcut {
   readonly key: string
@@ -116,7 +125,8 @@ export interface ShortcutOptions {
 /** Performs commands from keyboard shortcuts. Returns a function that stops listening. */
 export function bindShortcuts(desk: Desk | null, keymap: Keymap | (() => Keymap), options: ShortcutOptions = {}): () => void {
   const target = options.target ?? globalThis
-  const bind = (map: Keymap) => Object.entries(map).map(([text, command]) => ({ shortcut: parseShortcut(text), command }))
+  const bind = (map: Keymap) =>
+    Object.entries(map).map(([text, to]) => ({ shortcut: parseShortcut(text), ...(typeof to === 'string' ? { command: to } : to) }))
   // A keymap given as a function is read at each key press, for menus whose items change.
   const fixed = typeof keymap === 'function' ? null : bind(keymap)
 
@@ -130,7 +140,7 @@ export function bindShortcuts(desk: Desk | null, keymap: Keymap | (() => Keymap)
     // A bare key belongs to whatever is being typed into; a modified one can still be a command.
     const plain = !binding.shortcut.mod && !binding.shortcut.ctrl && !binding.shortcut.alt
     if (plain && isEditable(key.target)) return
-    if (perform(desk, binding.command)) key.preventDefault()
+    if (perform(desk, binding.command, binding.args)) key.preventDefault()
   }
 
   target.addEventListener('keydown', onKeyDown)

@@ -1850,6 +1850,7 @@ function RideList() {
 const perform = usePerform()        // perform('edit.copy') → true if something handled it
 const canPerform = useCanPerform()  // what a menu asks before drawing the item enabled
 useShortcuts(KEYMAP)                // { 'mod+c': 'edit.copy', 'mod+shift+z': 'edit.redo' }
+                                    // with arguments: { 'ctrl+2': { command: 'zoom', args: 2 } }
 ```
 
 `isInstalledApp()` says whether the app is running installed rather than in a tab. Only then may it take

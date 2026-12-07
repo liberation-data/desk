@@ -95,6 +95,15 @@ describe('bindShortcuts', () => {
     expect(event.defaultPrevented).toBe(true)
   })
 
+  it('performs a bound command with its arguments, and a plain one with none', () => {
+    const zoom = vi.fn()
+    removers.push(addCommandHandler(document, 'zoom', zoom))
+    removers.push(bindShortcuts(createDesk(), { 'ctrl+2': { command: 'zoom', args: 2 }, 'ctrl+0': 'zoom' }, { target: document, apple: true }))
+    expect(press(document.body, { key: '2', ctrlKey: true }).defaultPrevented).toBe(true)
+    press(document.body, { key: '0', ctrlKey: true })
+    expect(zoom.mock.calls.map(c => c[0])).toEqual([2, undefined])
+  })
+
   it('leaves the browser default alone when nothing handles the command', () => {
     removers.push(bindShortcuts(createDesk(), { 'mod+c': 'copy' }, { target: document, apple: true }))
     expect(press(document.body, { key: 'c', metaKey: true }).defaultPrevented).toBe(false)
