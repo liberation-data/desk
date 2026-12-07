@@ -136,6 +136,13 @@ export interface MenuBarProps {
   /** Bind the shortcuts of command items, in every menu. Default true. A `host` still gets every shortcut. */
   readonly shortcuts?: boolean
   readonly className?: string
+  /**
+   * Drives the bar from code. `focus()` puts the focus on the first title, as Tab arriving at the bar does.
+   * `open(id)` opens the menu or status menu with that id as the keyboard does, ready for the arrow keys, and gives
+   * the focus back where it was on a choice or Escape (from a title, where the keyboard came from): a status widget opening the status menu that changes it, say. No such
+   * menu, or inert: nothing. Set only where the bar is drawn here: a host's menu bar leaves it null.
+   */
+  readonly handle?: Ref<MenuBarHandle>
 }
 
 /** A menu item as it stands when the menu opens: whether it can be chosen, and whether it is checked. */
@@ -399,8 +406,6 @@ export interface DrawnMenuBarProps extends MenuBarProps {
   readonly onClose?: (reason: MenuBarClose) => void
   /** Shown, and nothing in it opens or takes the focus. */
   readonly inert?: boolean
-  /** `focus()` puts the focus on the first title, as Tab arriving at the bar does. */
-  readonly handle?: Ref<{ focus(): void }>
   /**
    * Menus after `menus` that give way when the bar is short of room: each title is capped and cut to an
    * ellipsis, its whole name its tooltip, narrower still, and those past the room hidden whole, so `menus`,
@@ -416,6 +421,12 @@ export interface DrawnMenuBarProps extends MenuBarProps {
   readonly nameOf?: (menu: Menu) => string
   /** True as a menu opens, before it is drawn; false as the last closes, before `onClose`. Not between titles. */
   readonly onOpenChange?: (open: boolean) => void
+}
+
+/** What `handle` gives: the bar driven from code. */
+export interface MenuBarHandle {
+  focus(): void
+  open(menuId: string): void
 }
 
 /** The bar drawn on the page. A host's shell draws its one bar with it too. */
@@ -448,7 +459,13 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
 
   // A menu open, or a title with the focus: the bar is in use until it is done with, said once (onClose).
   const engaged = useRef(false)
+  /*
+   * A menu `open()` showed: what had the focus then, or null for nothing. One rule: a choice, Escape, or a command
+   * that opens another menu goes back to it; anything else ends the bar's use as ever. Undefined: not opened so.
+   */
+  const opener = useRef<HTMLElement | null | undefined>(undefined)
   const done = (reason: MenuBarClose) => {
+    opener.current = undefined
     if (!engaged.current) return
     engaged.current = false
     onClose?.(reason)
@@ -456,9 +473,9 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
   const isTitle = (el: unknown) => [...titles.current.values()].includes(el as HTMLButtonElement)
   // The bar moving the focus out itself, which says why on its own.
   const moving = useRef(false)
-  const leave = () => {
+  const leave = (to = returnTo.current) => {
     moving.current = true
-    if (returnTo.current?.isConnected) returnTo.current.focus()
+    if (to?.isConnected) to.focus()
     else (document.activeElement as HTMLElement | null)?.blur()
     moving.current = false
   }
@@ -489,8 +506,10 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
 
   // Closed without a choice: done with, unless the keyboard is still on a title.
   const dismiss = (returnFocus: boolean) => {
-    close(returnFocus)
-    if (!bar.current?.contains(document.activeElement)) done('escape')
+    const from = opener.current
+    close(returnFocus && from === undefined)
+    if (from !== undefined) leave(from)
+    if (from !== undefined || !bar.current?.contains(document.activeElement)) done('escape')
   }
 
   const activate = (resolved: Resolved | undefined) => {
@@ -498,9 +517,13 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     const wasKeyboard = open?.via === 'keyboard'
     show(null)
     // Keyboard use put focus on the menu bar; send it back so the command starts where the person was working.
-    if (wasKeyboard && bar.current?.contains(document.activeElement)) leave()
+    const from = opener.current
+    opener.current = undefined
+    if (from !== undefined) leave(from)
+    else if (wasKeyboard && bar.current?.contains(document.activeElement)) leave()
     runMenuItem(desk, resolved.item)
-    done('choice')
+    // A command that opened a menu (`open()`) keeps the bar in use, going back where this one would have.
+    if (opener.current === undefined) done('choice')
   }
 
   // A layer, as the overlays are: Escape closes an open menu ahead of a sheet open in some window behind it.
@@ -519,8 +542,19 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
       if (inert || !first) return
       // Asked for from another page or view: there is no element here to go back to, so the bar gives the focus up.
       returnTo.current = null
+      // The person is in the bar now: Escape from a menu `open()` showed stays there.
+      opener.current = undefined
       setRoving(0)
       titles.current.get(first.id)?.focus()
+    },
+    open: menuId => {
+      const index = all.findIndex(m => m.id === menuId)
+      if (inert || index < 0) return
+      const from = document.activeElement
+      // What has the focus now, or nothing; on a title, the opener of a menu `open()` showed, else where the keyboard came from to the bar.
+      const to = isTitle(from) ? (opener.current !== undefined ? opener.current : returnTo.current) : from instanceof HTMLElement && from !== document.body ? from : null
+      openMenu(index, 'keyboard')
+      opener.current = to
     },
   }))
 

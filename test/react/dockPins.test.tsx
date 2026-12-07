@@ -119,6 +119,38 @@ describe('Dock pins', () => {
     expect(remove).toHaveBeenCalledOnce()
   })
 
+  it('opens a kept item menu on a finger held on it, but not once the finger starts carrying it', () => {
+    vi.useFakeTimers()
+    try {
+      const desk = mount([dockItem({ id: 'routes', label: 'Routes', icon, movable: true, contextMenu: () => [menuAction('Remove from Dock', () => {})] })], {
+        accepts: 'app',
+        onPin: () => {},
+        onMove: () => {},
+      })
+      const routes = screen.getByRole('button', { name: 'Routes' })
+      const touch = (type: string, x: number) =>
+        act(() => {
+          const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 10 })
+          Object.assign(event, { pointerType: 'touch', pointerId: 1, isPrimary: true })
+          ;(type === 'pointerdown' ? routes : document).dispatchEvent(event)
+        })
+      touch('pointerdown', 10)
+      touch('pointermove', 17)
+      act(() => void vi.advanceTimersByTime(500))
+      expect(screen.queryByRole('menu')).toBeNull()
+      touch('pointerup', 17)
+      act(() => void vi.runAllTimers())
+      touch('pointerdown', 10)
+      act(() => void vi.advanceTimersByTime(500))
+      expect(screen.getByRole('menuitem', { name: 'Remove from Dock' })).toBeTruthy()
+      touch('pointerup', 10)
+      fireEvent.click(routes)
+      expect(desk.getState().windows).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   const KEPT_STACK = [
     ...ENTRIES,
     dockStack({ id: 'plan', label: 'Plan', items: [{ id: 'calendar', label: 'Calendar', icon }], movable: true }),

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { DeskProvider, IconView, menuAction } from '../../src/react/index.js'
@@ -66,6 +66,24 @@ describe('IconView', () => {
     expect(icon('Weather').tabIndex).toBe(0)
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
     expect(onOpen).toHaveBeenCalledWith(ITEMS[2])
+  })
+
+  it('selects and offers its menu on a finger held on an icon, and lifting the finger does not open it', () => {
+    vi.useFakeTimers()
+    try {
+      const onOpen = vi.fn()
+      view({ onOpen, openOn: 'single', contextMenu: item => [menuAction(`Remove ${item.label}`, () => {})] })
+      const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
+      Object.assign(down, { pointerType: 'touch', pointerId: 1, isPrimary: true })
+      act(() => void icon('Weather').dispatchEvent(down))
+      act(() => void vi.advanceTimersByTime(500))
+      expect(icon('Weather').getAttribute('aria-selected')).toBe('true')
+      expect(screen.getByRole('menuitem', { name: 'Remove Weather' })).toBeTruthy()
+      fireEvent.click(icon('Weather'))
+      expect(onOpen).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('opens the item context menu, and choosing from it does not count as a click on the icon', () => {
