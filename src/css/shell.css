@@ -74,6 +74,21 @@
   clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--l) var(--t), var(--l) var(--b), var(--r) var(--b), var(--r) var(--t), var(--l) var(--t));
 }
 
+/*
+ * The wallpaper under the menu bar's strip, as an app's desk has it under its own bar, so the bar's glass frosts
+ * over it rather than over the bare ground. Sized to the page, as a desk's is to its stage; above the ground, and
+ * above the open-menu ground (::before), which it follows in the page, so the bar looks the same with a menu open.
+ */
+.desk-shell:has(> .desk-shell-menubar)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat;
+  pointer-events: none;
+  clip-path: inset(0 0 calc(100% - var(--desk-shell-top)) 0);
+}
+
 /* A forced palette takes the bar's fill, which was all that parted it from the apps under it in a look with no rule. */
 @media (forced-colors: active) {
   .desk-shell > .desk-shell-menubar { border-bottom: 1px solid CanvasText; }

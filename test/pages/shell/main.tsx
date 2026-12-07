@@ -27,7 +27,8 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  *
  * `?look=gnome` (or windows) wears another look, `?count=6` runs that many workspaces (2 to 6),
  * `?switcher=0` leaves the switcher out, `?button=dots` draws the Workspaces control as dots,
- * `?corner=bottom-right` or `?corner=dock` moves it, `?dock=bottom` moves the dock, and `?current=mail` starts there.
+ * `?corner=bottom-right` or `?corner=dock` moves it, `?dock=bottom` moves the dock, `?current=mail` starts there, and
+ * `?wallpaper=` gives the theme a wallpaper (a colour, a gradient, or a picture's URL), drawn under the menu bar.
  *
  * `?menubar=1` draws the one menu bar in place of the switcher: a host menu, the front app's menus and the status
  * menus (the primary's bell with a count and its muted microphone; the garage's microphone, drawn as its label);
@@ -146,7 +147,8 @@ const CHROME: Record<string, DeskChrome> = {
 }
 
 const look = params.get('look')
-const THEME: DeskTheme = { mode, look: look === 'gnome' || look === 'windows' ? look : 'mac', tokens: {} }
+const wallpaper = params.get('wallpaper')
+const THEME: DeskTheme = { mode, look: look === 'gnome' || look === 'windows' ? look : 'mac', tokens: {}, ...(wallpaper ? { wallpaper } : {}) }
 
 function Host() {
   // A held overview is at rest, so the workspace it centres is the current one, as the switcher shows.
