@@ -126,7 +126,7 @@ export interface ShortcutOptions {
 export function bindShortcuts(desk: Desk | null, keymap: Keymap | (() => Keymap), options: ShortcutOptions = {}): () => void {
   const target = options.target ?? globalThis
   const bind = (map: Keymap) =>
-    Object.entries(map).map(([text, to]) => ({ shortcut: parseShortcut(text), ...(typeof to === 'string' ? { command: to } : to) }))
+    Object.entries(map).map(([text, to]) => ({ ...(typeof to === 'string' ? { command: to } : to), shortcut: parseShortcut(text) }))
   // A keymap given as a function is read at each key press, for menus whose items change.
   const fixed = typeof keymap === 'function' ? null : bind(keymap)
 
