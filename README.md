@@ -1305,7 +1305,7 @@ const shell = useRef<HostShellHandle>(null)
   only holds their keys, offers exactly what the bar shows, so a menu left out here has no keys there either:
   `shownMenus(chrome, { workspaces, current, hostMenus })` gives the bar's lists, `{ host, app, appStatus, status }`,
   from the root entry, `@liberation-data/desk`, which has no React, so a host's main process can build its native menu
-  bar with it (`desk/shell` has it too),
+  bar with it (`@liberation-data/desk/shell` has it too),
   after every rule below and with the marks drawn, each entry `{ id, workspace, name, menu }`: the id it is drawn under,
   the workspace whose menu it is (`null` for the host's), its title as drawn ("Mail: Notifications" for a status
   menu), and the `HostMenu` as drawn (`primary` only on the bold host menu). HostShell draws these lists itself, so

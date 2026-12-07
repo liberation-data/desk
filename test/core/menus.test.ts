@@ -146,14 +146,15 @@ describe('the core entry', () => {
     expect(shell.shownMenus).toBe(shownMenus)
   })
 
-  it('imports no React in any of its files, so a host’s main process can load it', () => {
+  it('imports no React in any of its files, nor anything outside core, so a host’s main process can load it', () => {
     const sources = readdirSync('src/core', { recursive: true }).filter(f => /\.tsx?$/.test(f)).map(f => `src/core/${f}`)
     expect(sources).toContain('src/core/menus.ts')
-    // Any module specifier naming React or an entry that loads it: imports, re-exports, side-effect and dynamic imports alike.
-    const react = /['"](?:react(?:-dom)?(?:\/[^'"\s]*)?|[^'"\s]*\/(?:react|shell)(?:\/[^'"\s]*)?|@liberation-data\/desk\/(?:react|shell))['"]/
-    for (const line of ["import { useMemo } from 'react'", "import type { ReactNode } from 'react'", "import 'react-dom/client'", "export { Desktop } from '../react/index.js'", "import { shownMenus } from '../shell/HostShell.js'", "await import('@liberation-data/desk/react')"])
-      expect(react.test(line), line).toBe(true)
-    expect(react.test("import { warnOnce } from './location.js'")).toBe(false)
-    expect(sources.filter(f => react.test(readFileSync(f, 'utf8')))).toEqual([])
+    // Every module it names stays in core: no package, so no React, and no other folder, which might load it (themes does).
+    // Imports, re-exports, side-effect and dynamic imports alike; "@import" in a comment is not one.
+    const leaves = (source: string) => [...source.matchAll(/(?<![@\w])(?:from|import)\s*\(?\s*(['"])([^'"\n]+)\1/g)].map(m => m[2] ?? '').filter(s => !s.startsWith('./'))
+    for (const line of ["import { useMemo } from 'react'", "import type { ReactNode } from 'react'", "import 'react-dom/client'", "export { Desktop } from '../react/index.js'", "import { shownMenus } from '../shell/HostShell.js'", "await import('@liberation-data/desk/react')", "export { Rows } from '../themes/rows.js'"])
+      expect(leaves(line), line).toHaveLength(1)
+    expect(leaves("import { warnOnce } from './location.js' // an @import's sheet")).toEqual([])
+    expect(sources.flatMap(f => leaves(readFileSync(f, 'utf8')).map(s => `${f}: ${s}`))).toEqual([])
   })
 })
