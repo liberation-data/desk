@@ -302,6 +302,18 @@ describe('the insets', () => {
       spy.mockRestore()
     }
   })
+
+  it('measures nothing for a host that asks for neither the insets nor the menu bar', () => {
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    try {
+      const { rerender } = mount()
+      act(() => rerender({ current: 'garage' }))
+      expect(spy.mock.contexts.filter(el => (el as HTMLElement).classList.contains('desk-shell'))).toEqual([])
+      expect((document.querySelector('.desk-shell') as HTMLElement).style.getPropertyValue('--desk-shell-inset-top')).toBe('')
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })
 
 describe('the Workspaces button', () => {
@@ -929,8 +941,14 @@ describe('the menu bar', () => {
       return rect({})
     })
     try {
+      // Set on the shell for its open ground (shell.css), whether or not the host asks for them.
+      const inset = () => Object.fromEntries(['top', 'left', 'right', 'bottom'].map(edge => [edge, (menubar().closest('.desk-shell') as HTMLElement).style.getPropertyValue(`--desk-shell-inset-${edge}`)]))
+      bar()
+      expect(inset()).toEqual({ top: '32px', left: '76px', right: '0px', bottom: '0px' })
+      cleanup()
       const { rerender } = bar({ onInsets })
       expect(onInsets).toHaveBeenLastCalledWith({ top: 32, left: 76, right: 0, bottom: 0 })
+      expect(inset()).toEqual({ top: '32px', left: '76px', right: '0px', bottom: '0px' })
       expect(menubar().classList).toContain('desk-shell-menubar')
       // A look is drawn by the CSS at one height (shellStylesheet): the room the bar takes stays, and is not said again.
       for (const look of ['gnome', 'windows', 'mac'] as const) act(() => rerender({ onInsets, theme: { mode: 'dark', look, tokens: {} } }))

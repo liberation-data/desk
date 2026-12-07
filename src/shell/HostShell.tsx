@@ -298,7 +298,7 @@ function Shell(props: HostShellProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [bound, workspaces, current, onSwitch, onOverview])
 
-  useInsets(root, dockSide, onInsets)
+  useInsets(root, dockSide, onInsets, props.menuBar === true)
 
   /*
    * The menu bar: the host's menus, then the front app's (but its status menus), which give way when room
@@ -508,12 +508,15 @@ function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly worksp
   )
 }
 
-/** Reports the room the bar and the dock take, whenever either changes size, and sets it on the shell as --desk-shell-inset-top and the rest. */
-function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onInsets: ((insets: ShellInsets) => void) | undefined) {
+/**
+ * Reports the room the bar and the dock take, whenever either changes size, and sets it on the shell as
+ * --desk-shell-inset-top and the rest for the menu bar's open ground; nothing is measured when neither is wanted.
+ */
+function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onInsets: ((insets: ShellInsets) => void) | undefined, menuBar: boolean) {
   const last = useRef('')
   useLayoutEffect(() => {
     const el = root.current
-    if (!el) return
+    if (!el || (!onInsets && !menuBar)) return
     const measure = () => {
       const bounds = el.getBoundingClientRect()
       const bar = el.querySelector('.desk-shell-bar, .desk-shell-menubar')?.getBoundingClientRect()
