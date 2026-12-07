@@ -458,8 +458,10 @@ at all.
 - **Cancel** sits before the default button; Escape performs it.
 - **Destructive** buttons use the bad colour and are never the default.
 - **Return never does what can't be taken back.** An action that overrides, deletes or grants access is never
-  `intent="default"`: mark it destructive, or make the safe choice the default. Where the main action is
-  destructive, `Alert` and `Sheet` start with the focus on Cancel, so Return cancels.
+  `intent="default"`: mark it destructive, or make the safe choice the default. A destructive `Alert` starts
+  with the focus on Cancel, so Return cancels. A `Sheet` never starts on a destructive button: where one
+  would come first, with no field before it, the focus starts on Cancel; a field keeps it, and Return there
+  presses only the default button.
 - A button's label is a verb or verb phrase.
 
 ### Text input

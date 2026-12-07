@@ -584,11 +584,14 @@ describe('Return in a sheet', () => {
 })
 
 describe('A destructive action in a sheet', () => {
-  /** A sheet that deletes, with a field, Cancel and Delete (destructive), and optionally a default button too. */
-  function Remove({ onDelete, onSave }: { readonly onDelete: () => void; readonly onSave?: () => void }) {
+  /** A sheet that deletes: Cancel and Delete (destructive), in either order, a field if asked, and a default button too. */
+  function Remove({ onDelete, onSave, field = true, deleteFirst = false }: {
+    readonly onDelete: () => void; readonly onSave?: () => void; readonly field?: boolean; readonly deleteFirst?: boolean
+  }) {
     const desk = createDesk()
     desk.open('rides')
     const [open, setOpen] = useState(true)
+    const remove = <Button intent="destructive" onClick={onDelete}>Delete</Button>
     return (
       <DeskProvider desk={desk}>
         <Desktop
@@ -600,13 +603,14 @@ describe('A destructive action in a sheet', () => {
               title="Delete ride"
               actions={
                 <>
+                  {deleteFirst && remove}
                   <Button onClick={() => setOpen(false)}>Cancel</Button>
-                  <Button intent="destructive" onClick={onDelete}>Delete</Button>
+                  {!deleteFirst && remove}
                   {onSave && <Button intent="default" onClick={onSave}>Save</Button>}
                 </>
               }
             >
-              <TextField label="Reason" />
+              {field && <TextField label="Name of the ride" />}
             </Sheet>
           )}
         />
@@ -614,22 +618,32 @@ describe('A destructive action in a sheet', () => {
     )
   }
 
-  it('opens on Cancel when the destructive action is its main one, so Return closes it and deletes nothing', async () => {
+  it('opens on Cancel when it has no field and Cancel comes first, so Return closes it and deletes nothing', async () => {
     const onDelete = vi.fn()
-    render(<Remove onDelete={onDelete} />)
+    render(<Remove onDelete={onDelete} field={false} />)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
     await userEvent.setup().keyboard('{Enter}')
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(onDelete).not.toHaveBeenCalled()
   })
 
-  it('never takes Return from a field for the destructive action', async () => {
+  it('opens on Cancel, not on the destructive action that would be its first stop', async () => {
+    const onDelete = vi.fn()
+    render(<Remove onDelete={onDelete} field={false} deleteFirst />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.setup().keyboard('{Enter}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('opens on its field, as a sheet that asks for a name to confirm must, and Return there never deletes', async () => {
     const onDelete = vi.fn()
     render(<Remove onDelete={onDelete} />)
-    const field = screen.getByRole('textbox', { name: 'Reason' })
+    const field = screen.getByRole('textbox', { name: 'Name of the ride' })
+    expect(document.activeElement).toBe(field)
     const event = createEvent.keyDown(field, { key: 'Enter' })
     fireEvent(field, event)
-    await userEvent.setup().type(field, 'sold{Enter}')
+    await userEvent.setup().type(field, 'Sunday loop{Enter}')
     expect(onDelete).not.toHaveBeenCalled()
     expect(event.defaultPrevented).toBe(false)
     expect(screen.getByRole('dialog')).toBeTruthy()
@@ -639,7 +653,7 @@ describe('A destructive action in a sheet', () => {
     const onDelete = vi.fn()
     const onSave = vi.fn()
     render(<Remove onDelete={onDelete} onSave={onSave} />)
-    const field = screen.getByRole('textbox', { name: 'Reason' })
+    const field = screen.getByRole('textbox', { name: 'Name of the ride' })
     expect(document.activeElement).toBe(field)
     await userEvent.setup().type(field, '{Enter}')
     expect(onSave).toHaveBeenCalledOnce()

@@ -868,8 +868,9 @@ window, for a form that comes before one ("New …"), it is the desk's sheet ins
 desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. Return
 in a sheet performs its default button (`intent="default"` in `actions`) while it is enabled, from a field
 or anywhere that doesn't keep Return for itself (a button, a text area, a select, a menu, a field whose form
-has its own submit button). A destructive action is never the default: in a sheet whose main action is
-destructive, with no default button, focus starts on Cancel, so Return cancels. An **alert** stops
+has its own submit button). A destructive action is never the default, and a sheet never opens on one: where
+it would be the first stop (no field before it), focus starts on Cancel, so Return cancels. A field keeps
+the focus, and Return there presses only the default button. An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
 it. An **action sheet** is for one thing that can be done several ways, or a destructive choice that
