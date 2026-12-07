@@ -83,8 +83,8 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
     })
   }, [])
 
-  // A long press under way: its cancel. And when one last opened the menu, so the browser's own right-click for
-  // the same press, where it gives one, does not open it again.
+  // A long press under way: its cancel, or once it opened the menu, the end of swallowing its click. And when one
+  // last opened the menu, so the browser's own right-click for the same press, where it gives one, does not open it again.
   const press = useRef<(() => void) | null>(null)
   const pressed = useRef(0)
   useEffect(() => () => press.current?.(), [])
@@ -138,8 +138,11 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
           click.preventDefault()
           click.stopPropagation()
         }
+        const release = () => opener.removeEventListener('click', swallow, true)
         opener.addEventListener('click', swallow, { capture: true, once: true })
-        setTimeout(() => opener.removeEventListener('click', swallow, { capture: true }), 1000)
+        // Lifting may make no click (iPhone): the next press takes this off, so its own click is a tap.
+        press.current = release
+        setTimeout(release, 1000)
       }, LONG_PRESS_MS)
       const moved = (move: PointerEvent) => {
         // As far as starts a drag, so a finger carrying the item never also opens its menu.

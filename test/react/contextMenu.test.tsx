@@ -159,6 +159,24 @@ describe('useContextMenu, held by a finger (#186)', () => {
     }
   })
 
+  it('lets a tap through straight after a long press whose lifting made no click, as on iPhone', () => {
+    vi.useFakeTimers()
+    try {
+      const tapped = vi.fn()
+      render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+      button().addEventListener('click', tapped)
+      touch(button(), 'pointerdown')
+      act(() => void vi.advanceTimersByTime(500))
+      touch(button(), 'pointerup')
+      touch(button(), 'pointerdown')
+      touch(button(), 'pointerup')
+      fireEvent.click(button())
+      expect(tapped).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('opens once, where the browser put it, when its own right-click comes before the hold is timed', () => {
     vi.useFakeTimers()
     try {
