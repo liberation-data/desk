@@ -422,14 +422,19 @@
 }
 
 /*
- * The tile under the pointer, or with the focus: a soft ring, and a lift. The lift is `translate`, as the
+ * The tile under the pointer, or with the focus: a ring, and a lift. The lift is `translate`, as the
  * tile's place is its own `transform`. Never while the tiles are disabled, closed or zooming.
  */
 .desk-overview-tile:focus-visible,
 .desk-overview-tile:not(:disabled):hover {
-  outline: 8px solid color-mix(in srgb, var(--desk-accent) 55%, transparent);
+  outline: 8px solid var(--desk-accent);
   outline-offset: 10px;
   translate: 0 -12px;
+}
+
+/* Under the pointer alone the ring is soft; the focus keeps the full accent, as a softer one is too faint on the fog. */
+.desk-overview-tile:not(:disabled):not(:focus-visible):hover {
+  outline-color: color-mix(in srgb, var(--desk-accent) 55%, transparent);
 }
 
 /* Only a pointer that hovers: a tap leaves :hover on the tile it touched. */
@@ -443,5 +448,6 @@
 
 @media (forced-colors: active) {
   .desk-overview-tile:focus-visible,
-  .desk-overview-tile:not(:disabled):hover { outline-color: Highlight; }
+  .desk-overview-tile:not(:disabled):hover,
+  .desk-overview-tile:not(:disabled):not(:focus-visible):hover { outline-color: Highlight; }
 }

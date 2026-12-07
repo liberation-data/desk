@@ -128,14 +128,25 @@ describe('the overview’s tiles', () => {
   })
 
   const RAISED = ['.desk-overview-tile:focus-visible', '.desk-overview-tile:not(:disabled):hover']
+  /** The tile under the pointer without the focus, whose ring alone is soft. */
+  const POINTED = '.desk-overview-tile:not(:disabled):not(:focus-visible):hover'
 
-  it('raise the tile under the pointer as the focused one, in one shared rule: a soft ring and a lift', () => {
+  it('raise the tile under the pointer as the focused one, in one shared rule: a ring and a lift', () => {
     const shared = find(RAISED)
     expect(shared).toHaveLength(1)
-    expect(shared[0]!.decls.get('outline')).toMatch(/color-mix\(in srgb, var\(--desk-accent\) \d+%, transparent\)/)
+    expect(shared[0]!.decls.get('outline')).toMatch(/^\d+px solid /)
     expect(shared[0]!.decls.get('translate')).toMatch(/^0 -\d+px$/)
-    // No other rule raises a tile on its own.
-    expect(RULES.filter(rule => plain(rule) && rule !== shared[0] && rule.selectors.some(s => /^\.desk-overview-tile:.*(focus-visible|hover)$/.test(s)))).toEqual([])
+    // No other rule raises a tile on its own: the pointer's rule only softens the ring's colour.
+    expect(RULES.filter(rule => plain(rule) && rule !== shared[0] && rule.selectors.some(s => /^\.desk-overview-tile:.*(focus-visible|hover)$/.test(s)))
+      .map(rule => [...rule.decls.keys()])).toEqual([['outline-color']])
+  })
+
+  it('ring the focused tile in the full accent, as every focus ring is; a soft ring, too faint on the fog for the focus, is the pointer’s alone', () => {
+    // Measured on the fog, light and dark: the full accent about 3:1, at 55% under 2:1.
+    expect(find(RAISED)[0]!.decls.get('outline')).toMatch(/ solid var\(--desk-accent\)$/)
+    const soft = find([POINTED])
+    expect(soft).toHaveLength(1)
+    expect(soft[0]!.decls.get('outline-color')).toMatch(/^color-mix\(in srgb, var\(--desk-accent\) \d+%, transparent\)$/)
   })
 
   it('raise on hover only where the pointer hovers, never while the tiles are disabled', () => {
@@ -156,9 +167,10 @@ describe('the overview’s tiles', () => {
   })
 
   it('ring in the system highlight in a forced palette, after the ring it replaces', () => {
-    const forced = find(RAISED, FORCED)[0]
+    // The pointer's soft colour too, whose selector outweighs the others.
+    const forced = find([...RAISED, POINTED], FORCED)[0]
     expect(forced?.decls.get('outline-color')).toBe('Highlight')
-    expect(forced!.order).toBeGreaterThan(find(RAISED)[0]!.order)
+    expect(forced!.order).toBeGreaterThan(find([POINTED])[0]?.order ?? Infinity)
   })
 
   it('keep each title clear of the raised tile’s ring, which a forced palette’s backplate behind the title would cut', () => {

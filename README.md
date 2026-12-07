@@ -1295,8 +1295,9 @@ and does what the overlay says:
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
   click beside the tiles goes back to the current workspace. The tile under a pointer that hovers is
-  raised as the focused one is, with a soft ring and a lift (the system highlight under forced colours;
-  the lift at once under reduced motion), and none is while the overview opens or closes.
+  raised as the focused one is, with a ring and a lift: the focus's ring in the full accent, the pointer's
+  alone a softer one (the system highlight under forced colours; the lift at once under reduced motion),
+  and none is while the overview opens or closes.
 - A row that fits is shown whole and centred, as GNOME's is (two or three workspaces); a longer one is
   centred on the current workspace, or the focused one, its neighbours running off the edges. Either way each title stays in
   view, under the part of its tile that shows, and is hidden under a tile that has all but gone
