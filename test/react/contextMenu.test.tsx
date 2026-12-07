@@ -28,7 +28,7 @@ describe('useContextMenu, held by a finger (#186)', () => {
     act(() => {
       const { pointerType = 'touch', ...at } = init
       const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 50, clientY: 60, ...at })
-      Object.assign(event, { pointerType, pointerId: 1, isPrimary: true })
+      Object.assign(event, { pointerType, pointerId: 1, isPrimary: true }, 'pointerId' in at && { pointerId: at.pointerId, isPrimary: at.isPrimary })
       target.dispatchEvent(event)
     })
   const button = () => screen.getByRole('button', { name: 'Ride Log' })
@@ -76,7 +76,7 @@ describe('useContextMenu, held by a finger (#186)', () => {
     try {
       render(<RideLog onOpen={() => {}} onPin={() => {}} />)
       touch(button(), 'pointerdown')
-      touch(button(), 'pointermove', { clientX: 56, clientY: 66 })
+      touch(button(), 'pointermove', { clientX: 53, clientY: 64 })
       act(() => void vi.advanceTimersByTime(500))
       expect(menu()).toBeTruthy()
     } finally {
@@ -108,6 +108,66 @@ describe('useContextMenu, held by a finger (#186)', () => {
       const { unmount } = render(<RideLog onOpen={() => {}} onPin={() => {}} />)
       touch(button(), 'pointerdown')
       unmount()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('times nothing for a disabled menu, and a second finger calls the press off', () => {
+    vi.useFakeTimers()
+    try {
+      function Off() {
+        const { target, menu } = useContextMenu({ label: 'Off', items: () => [menuAction('Open', () => {})], disabled: true })
+        return (
+          <>
+            <button type="button" {...target}>Off</button>
+            {menu}
+          </>
+        )
+      }
+      render(<><Off /><RideLog onOpen={() => {}} onPin={() => {}} /></>)
+      touch(screen.getByRole('button', { name: 'Off' }), 'pointerdown')
+      expect(vi.getTimerCount()).toBe(0)
+      touch(button(), 'pointerdown')
+      touch(button(), 'pointerdown', { pointerId: 2, isPrimary: false })
+      act(() => void vi.advanceTimersByTime(1000))
+      expect(screen.queryByRole('menu')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('opens again for a fresh press, and for a right-click, straight after a long press', () => {
+    vi.useFakeTimers()
+    try {
+      render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+      touch(button(), 'pointerdown')
+      act(() => void vi.advanceTimersByTime(500))
+      touch(button(), 'pointerup')
+      // A tap elsewhere closes it, then the same item is held again at once.
+      touch(document.body, 'pointerdown')
+      expect(screen.queryByRole('menu')).toBeNull()
+      touch(button(), 'pointerdown')
+      act(() => void vi.advanceTimersByTime(500))
+      expect(menu()).toBeTruthy()
+      touch(button(), 'pointerdown', { pointerType: 'mouse', button: 2 })
+      fireEvent.contextMenu(button(), { clientX: 90, clientY: 90 })
+      expect(menu().style.left).toBe('90px')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('opens once, where the browser put it, when its own right-click comes before the hold is timed', () => {
+    vi.useFakeTimers()
+    try {
+      render(<RideLog onOpen={() => {}} onPin={() => {}} />)
+      touch(button(), 'pointerdown')
+      act(() => void vi.advanceTimersByTime(400))
+      fireEvent.contextMenu(button(), { clientX: 90, clientY: 90 })
+      act(() => void vi.advanceTimersByTime(600))
+      expect(menu().style.left).toBe('90px')
       expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()

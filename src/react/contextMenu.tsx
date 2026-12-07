@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import { createPortal } from 'react-dom'
 import { isApplePlatform } from '../core/shortcuts.js'
 import { useOptionalDesk } from './context.js'
+import { dragged } from './dragContext.js'
 import { useLayer } from './layers.js'
 import { menuMove, MenuRow, resolveMenuItems, revealMenuItem, runMenuItem, selectable, stepMenu } from './MenuBar.js'
 import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
@@ -36,13 +37,12 @@ export interface ContextMenuTargetProps {
   readonly 'data-desk-context-menu': true
 }
 
-/** How long a finger is held before the menu opens, and how far it may wander meanwhile: the platforms' own. */
+/** How long a finger is held before the menu opens: the platforms' own. */
 const LONG_PRESS_MS = 500
-const LONG_PRESS_SLOP = 10
 
 /** What `useContextMenu` gives back. */
 export interface ContextMenuResult {
-  /** Spread on the thing that has the menu. Chain your own `onKeyDown` through `target.onKeyDown`. */
+  /** Spread on the thing that has the menu. Chain your own `onKeyDown` and `onPointerDown` through `target`'s. */
   readonly target: ContextMenuTargetProps
   /** Render it anywhere: it draws into the document body. */
   readonly menu: ReactNode
@@ -106,6 +106,8 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
       if (disabled) return
       // The same press a long press opened the menu for: the browser's menu stays shut, ours stays as it is.
       if (Date.now() - pressed.current < 1000) return event.preventDefault()
+      // The browser's own, before the hold was timed: it opens the menu, and the timer stands down.
+      press.current?.()
       const opener = event.currentTarget
       if (!show(event.clientX, event.clientY, opener, false)) return
       event.preventDefault()
@@ -120,6 +122,8 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
     },
     onPointerDown: event => {
       press.current?.()
+      // A fresh press, by finger or mouse, is not the one a browser's right-click may still be following.
+      pressed.current = 0
       if (disabled || event.pointerType !== 'touch' || !event.isPrimary) return
       const opener = event.currentTarget
       const { clientX: x, clientY: y } = event
@@ -138,7 +142,8 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
         setTimeout(() => opener.removeEventListener('click', swallow, { capture: true }), 1000)
       }, LONG_PRESS_MS)
       const moved = (move: PointerEvent) => {
-        if (move.pointerId === event.pointerId && Math.hypot(move.clientX - x, move.clientY - y) > LONG_PRESS_SLOP) cancel()
+        // As far as starts a drag, so a finger carrying the item never also opens its menu.
+        if (move.pointerId === event.pointerId && dragged(move.clientX - x, move.clientY - y)) cancel()
       }
       const lifted = (up: PointerEvent) => up.pointerId === event.pointerId && cancel()
       const cancel = () => {
