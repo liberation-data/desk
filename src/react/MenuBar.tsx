@@ -537,6 +537,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     open: menuId => {
       const index = all.findIndex(m => m.id === menuId)
       if (inert || index < 0) return
+      // From outside the bar, where to go back is what has the focus now (onFocus), or nowhere: not an older visit's.
+      if (!bar.current?.contains(document.activeElement)) returnTo.current = null
       openMenu(index, 'keyboard')
       fromCode.current = true
     },

@@ -734,6 +734,43 @@ describe('opening a menu from code (#182)', () => {
     expect(onClose).toHaveBeenCalledExactlyOnceWith('escape')
   })
 
+  it('gives the focus up on Escape when nothing had it, not to what had it before', () => {
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <button type="button">Widget</button>
+        <DrawnMenuBar menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }]} handle={bar} />
+      </DeskProvider>,
+    )
+    const widget = screen.getByRole('button', { name: 'Widget' })
+    act(() => widget.focus())
+    act(() => bar.current!.open('file'))
+    key('Escape')
+    expect(document.activeElement).toBe(widget)
+    act(() => widget.blur())
+    act(() => bar.current!.open('file'))
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('goes back to where the keyboard came from on Escape when the bar already had the focus', () => {
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <button type="button">Widget</button>
+        <DrawnMenuBar menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }, { id: 'ride', label: 'Ride', items: [menuAction('Go', () => {})] }]} handle={bar} />
+      </DeskProvider>,
+    )
+    const widget = screen.getByRole('button', { name: 'Widget' })
+    act(() => widget.focus())
+    act(() => title('File').focus())
+    act(() => bar.current!.open('ride'))
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(widget)
+  })
+
   it('leaves the handle unset where a host draws the bar', () => {
     const bar = { current: null as MenuBarHandle | null }
     const host: MenuHost = { publish: () => {}, onSelect: () => () => {} }
