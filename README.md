@@ -956,14 +956,14 @@ the bar, arrow keys move between menus and items (skipping separators and disabl
 to an item, Enter chooses, Escape closes, and Escape again leaves the bar for where the keyboard was.
 
 In the GNOME and Windows looks the bar is frosted glass, as the Mac look's is, so it reads as part of the desk
-under it: the theme's glass (`--desk-dock-glass`, read at the root, before a look redefines it on the bar) at 70%
+under it: the theme's glass (`--desk-dock-glass`, read where the bar is, so a theme set below the root reaches it) at 70%
 opacity, blurred and saturated, with a faint sheen, a 1px light along its top and a rule along its foot. GNOME's
 bar holds white text, so its glass is never lighter than an OKLCH lightness of 0.3. Each part is a token, for a
 theme or a host to tune:
 
 | Token | Default | |
 |---|---|---|
-| `--desk-menubar-glass` | `var(--desk-dock-glass)` | the glass, its colour taken and its alpha replaced |
+| `--desk-menubar-glass` | unset: `--desk-dock-glass` | the glass, its colour taken and its alpha replaced |
 | `--desk-menubar-alpha` | `0.7` | the glass's opacity: the least that keeps the bar's text at 4.5:1 over any wallpaper |
 | `--desk-menubar-lightness-max` | `0.3` | GNOME: the most OKLCH lightness the glass may have, under its white text |
 | `--desk-menubar-blur` | `24px` | the blur of what is behind (every look) |

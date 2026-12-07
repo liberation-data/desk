@@ -603,19 +603,27 @@ describe('the menu bar’s glass', () => {
   const bar = (look: string) => `[data-look="${look}"] .desk-menubar`
   const TOKENS = ['glass', 'alpha', 'lightness-max', 'blur', 'saturate', 'sheen', 'highlight', 'rule'].map(name => `--desk-menubar-${name}`)
 
-  it('is a token for every knob, on the root, the glass read from the theme’s there', () => {
+  it('is a token for every knob on the root, the glass aside, which falls back to the theme’s where the bar is', () => {
     const root = plain.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root'))
-    for (const token of TOKENS) expect(root?.decls.has(token), token).toBe(true)
-    expect(root?.decls.get('--desk-menubar-glass')).toBe('var(--desk-dock-glass)')
+    for (const token of TOKENS.filter(token => token !== '--desk-menubar-glass')) expect(root?.decls.has(token), token).toBe(true)
     expect(root?.decls.get('--desk-menubar-alpha')).toBe('0.7')
-    // Read nowhere else, or a look's own glass on the bar would be the one frosted.
-    expect(RULES.filter(rule => rule !== root && rule.decls.has('--desk-menubar-glass')).flatMap(rule => rule.selectors)).toEqual([])
+  })
+
+  it('frosts the glass of a theme set below the root, on an element the bar is in', () => {
+    // Declared on the root, the glass would be resolved there and inherited as that: a theme on a desk's element unseen.
+    expect(RULES.filter(rule => rule.decls.has('--desk-menubar-glass')).flatMap(rule => rule.selectors)).toEqual([])
+    // Redefined on the bar, the bar's own would be the one frosted, not the theme's.
+    expect(RULES.filter(rule => rule.decls.has('--desk-dock-glass')).flatMap(rule => rule.selectors).filter(s => s.endsWith('.desk-menubar'))).toEqual([])
+    for (const look of ['gnome', 'windows']) {
+      const colour = frost.find(rule => rule.selectors.includes(bar(look)) && rule.decls.has('background-color'))?.decls.get('background-color')
+      expect(colour, look).toMatch(/^oklch\(from var\(--desk-menubar-glass, var\(--desk-dock-glass\)\) /)
+    }
   })
 
   it('frosts the GNOME and Windows bars from those tokens, where relative colour is', () => {
     for (const look of ['gnome', 'windows']) {
       const colour = frost.find(rule => rule.selectors.includes(bar(look)) && rule.decls.has('background-color'))?.decls.get('background-color')
-      expect(colour, look).toMatch(/^oklch\(from var\(--desk-menubar-glass\) .* \/ var\(--desk-menubar-alpha\)\)$/)
+      expect(colour, look).toMatch(/^oklch\(from var\(--desk-menubar-glass, var\(--desk-dock-glass\)\) .* \/ var\(--desk-menubar-alpha\)\)$/)
       const glass = frost.filter(rule => rule.selectors.includes(bar(look)))
       const set = (property: string) => glass.find(rule => rule.decls.has(property))?.decls.get(property)
       expect(set('backdrop-filter'), look).toBe('blur(var(--desk-menubar-blur)) saturate(var(--desk-menubar-saturate))')

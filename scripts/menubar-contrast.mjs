@@ -4,7 +4,8 @@
  * A host's bar, frosted over the wallpaper under it, in the GNOME and Windows looks, light and dark, over the
  * wallpapers below: the brightest and the darkest there are, a bright gradient, and a photograph (the website's).
  * Each title's text is hidden, the bar drawn and captured, and the title's ink measured against every pixel under
- * its text: the worst must be at least 4.5:1 (WCAG AA). Then the same at an alpha of 0.6, which must fail
+ * its text: the worst must be at least 4.5:1 (WCAG AA), and differ between white and black, or the wallpaper is not
+ * under the bar and the check would measure the ground. Then the same at an alpha of 0.6, which must fail
  * somewhere, so the check is known to find what it is for. The Mac look's bar, which is not this glass, is
  * measured too and reported, not held to it.
  *
@@ -122,11 +123,16 @@ async function run(alpha) {
       for (const wallpaper of Object.keys(WALLPAPERS)) rows.push({ look, theme, wallpaper, ...(await measure(look, theme, wallpaper, alpha)) })
     }
   }
-  const failures = rows.filter(row => row.look !== 'mac' && !(row.worst >= MIN))
+  // The same pixel over white and over black: the wallpaper isn't under the bar, and the check measures the ground.
+  for (const row of rows.filter(row => row.wallpaper === 'black')) {
+    const white = rows.find(other => other.look === row.look && other.theme === row.theme && other.wallpaper === 'white')
+    if (white.pixel === row.pixel) row.blind = white.blind = true
+  }
+  const failures = rows.filter(row => row.look !== 'mac' && (row.blind || !(row.worst >= MIN)))
   console.log(`\nAlpha ${alpha ?? 'as shipped (--desk-menubar-alpha)'}: look × theme × wallpaper → worst ratio under a title's text`)
   for (const row of rows) {
     const held = row.look !== 'mac'
-    const mark = !held ? '(not held)' : row.worst >= MIN ? 'ok' : 'FAIL'
+    const mark = row.blind ? 'FAIL (no wallpaper under the bar: the same pixel over white and black)' : !held ? '(not held)' : row.worst >= MIN ? 'ok' : 'FAIL'
     console.log(`  ${row.look.padEnd(8)} ${row.theme.padEnd(6)} ${row.wallpaper.padEnd(9)} ${row.worst.toFixed(2).padStart(6)}:1  ${mark}  worst at "${row.title}" over ${row.pixel}`)
   }
   return failures

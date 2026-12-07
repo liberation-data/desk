@@ -93,12 +93,12 @@
   --desk-dock-room: calc(var(--desk-dock-offset) + var(--desk-dock-size) + 16px);
   --desk-dock-glass: rgb(255 255 255 / 72%);
   --desk-dock-icon: linear-gradient(160deg, #ffffff, #eceff5);
-  /* The menu bar's frosted glass in the GNOME and Windows looks (looks.css): the theme's glass, read here at the
-     root, before a look redefines --desk-dock-glass on the bar, at its own opacity. 0.7 is the least that keeps the
-     bar's text at 4.5:1 over any wallpaper (scripts/menubar-contrast.mjs). GNOME's bar holds white text, so its
-     glass is no lighter than --desk-menubar-lightness-max (OKLCH lightness). The sheen and the highlight are white
-     over the glass, the highlight a 1px line along its top; the rule is the bar's text colour, faint. */
-  --desk-menubar-glass: var(--desk-dock-glass);
+  /* The menu bar's frosted glass in the GNOME and Windows looks (looks.css), at its own opacity. Its colour is
+     --desk-menubar-glass, else the theme's --desk-dock-glass where the bar is, so a theme set on an element under the
+     root reaches it too; --desk-menubar-glass is not declared here, where it would be resolved for the whole page. 0.7 is the least
+     that keeps the bar's text at 4.5:1 over any wallpaper (scripts/menubar-contrast.mjs). GNOME's bar holds white
+     text, so its glass is no lighter than --desk-menubar-lightness-max (OKLCH lightness). The sheen and the highlight
+     are white over the glass, the highlight a 1px line along its top; the rule is the bar's text colour, faint. */
   --desk-menubar-alpha: 0.7;
   --desk-menubar-lightness-max: 0.3;
   --desk-menubar-blur: 24px;

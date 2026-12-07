@@ -227,10 +227,10 @@
   --desk-dock-icon: transparent;
 }
 
-/* The glass here is where no relative colour is (below, the frost): the frost reads the theme's from the root. */
+/* The fill where no relative colour is (below, the frost). A fill, not --desk-dock-glass, which the frost reads. */
 [data-look="gnome"] .desk-menubar {
   height: calc(32px * var(--desk-text-scale));
-  --desk-dock-glass: rgb(0 0 0 / 94%);
+  background: rgb(0 0 0 / 94%);
   border-bottom: 0;
   font-weight: 600;
 }
@@ -327,9 +327,9 @@
 
 /*
  * ── The menu bar's glass, in GNOME and Windows: the theme's glass at --desk-menubar-alpha, frosted, so the bar reads
- * as part of the desk under it. The glass is the theme's, read at the root (tokens.css), not the bar's own redefined
- * one; GNOME's no lighter than --desk-menubar-lightness-max, under its white text. 0.7 keeps the text at 4.5:1 over
- * any wallpaper. A browser with no relative colour keeps the bar above. The open menus stay opaque (menus.css).
+ * as part of the desk under it. The glass is --desk-menubar-glass, else the theme's --desk-dock-glass where the bar
+ * is (tokens.css); GNOME's no lighter than --desk-menubar-lightness-max, under its white text. 0.7 keeps the text
+ * at 4.5:1 over any wallpaper. A browser with no relative colour keeps the bar above. The open menus stay opaque (menus.css).
  */
 @supports (background-color: oklch(from red min(l, 0.3) c h / 0.5)) {
   [data-look="gnome"] .desk-menubar,
@@ -342,11 +342,11 @@
   }
 
   [data-look="gnome"] .desk-menubar {
-    background-color: oklch(from var(--desk-menubar-glass) min(l, var(--desk-menubar-lightness-max)) c h / var(--desk-menubar-alpha));
+    background-color: oklch(from var(--desk-menubar-glass, var(--desk-dock-glass)) min(l, var(--desk-menubar-lightness-max)) c h / var(--desk-menubar-alpha));
   }
 
   [data-look="windows"] .desk-menubar {
-    background-color: oklch(from var(--desk-menubar-glass) l c h / var(--desk-menubar-alpha));
+    background-color: oklch(from var(--desk-menubar-glass, var(--desk-dock-glass)) l c h / var(--desk-menubar-alpha));
   }
 }
 
