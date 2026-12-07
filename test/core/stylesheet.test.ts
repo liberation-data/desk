@@ -558,6 +558,44 @@ describe('an active menu row', () => {
   }
 })
 
+describe('the menu bar’s bold title', () => {
+  const root = document.documentElement
+  let style: HTMLStyleElement | undefined
+  afterEach(() => {
+    style?.remove()
+    delete root.dataset.look
+    document.body.innerHTML = ''
+  })
+  /** The weights of a plain title, the bold one and the trailing text, in an app's bar or a host's (shell.css too). */
+  const weights = (look: string, shell: boolean) => {
+    style = document.createElement('style')
+    style.textContent = sources.filter(s => s.part !== 'shell' || shell).map(s => s.css).join('\n')
+    document.head.append(style)
+    root.dataset.look = look
+    document.body.innerHTML =
+      `<div class="${shell ? 'desk-shell' : 'desk'}"><div role="menubar" class="desk-menubar${shell ? ' desk-shell-menubar' : ''}">` +
+      '<button class="desk-menubar-title" data-emphasis="true">Host</button><button class="desk-menubar-title">Edit</button>' +
+      '<div class="desk-menubar-trailing"><span>12:00</span></div></div></div>'
+    // Unset, or 'normal', is regular.
+    const weight = (selector: string) => Number(getComputedStyle(document.querySelector(selector) as Element).fontWeight.replace(/^(normal)?$/, '400'))
+    return { plain: weight('.desk-menubar-title:not([data-emphasis])'), bold: weight('[data-emphasis]'), trailing: weight('.desk-menubar-trailing > span') }
+  }
+
+  for (const shell of [false, true]) {
+    it(`stands out from the other titles by two steps in the gnome look, in ${shell ? 'a host’s' : 'an app’s'} bar, whose clock stays semibold`, () => {
+      expect(weights('gnome', shell)).toEqual({ plain: 500, bold: 700, trailing: 600 })
+    })
+  }
+
+  it('is bold over lighter titles in the other looks', () => {
+    for (const look of ['mac', 'windows']) {
+      const { plain, bold } = weights(look, false)
+      expect([look, bold]).toEqual([look, 700])
+      expect(plain, look).toBeLessThanOrEqual(500)
+    }
+  })
+})
+
 describe('the scheme', () => {
   it('reaches the browser’s own parts through color-scheme: both by default, the chosen one when chosen', () => {
     const tokens = RULES.filter(rule => rule.part === 'tokens' && rule.at.length === 0)

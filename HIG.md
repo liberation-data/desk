@@ -433,7 +433,7 @@ open.
 - A checkmark shows a state that the item toggles.
 - A host that runs several apps draws one menu bar for all of them on Linux and Windows, in its shell (`menuBar`):
   the host's menus, the app in front's, and the status menus, the same bar in every workspace. On a Mac the
-  apps' menus go in the system's own bar instead. The host's menus come first, the first in bold, and a rule
+  apps' menus go in the system's own bar instead. The host's menus come first, one in bold (the one it marks, or the first), and a rule
   sets them apart; an app's menus are never bold, and one named like one of them is not shown, so a person always knows which
   menus are the host's. An app's menu title, or another app's status label, that mixes letters from different alphabets within a word is not
   shown, so look-alike titles can't stand in for the host's. Short of room, the app's titles give way, so the host's menus and the primary's status menus always show: another app's status menus narrow first, then the app's menus, and a title too long for its room ends in an ellipsis or is hidden whole, never cut mid-letter. A

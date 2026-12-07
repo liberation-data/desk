@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
-import { HostOverview, HostShell, switchKeys } from '../../src/shell/index.js'
-import type { HostShellHandle, HostShellProps, ShellWorkspace, WorkspacesButton } from '../../src/shell/index.js'
+import { HostOverview, HostShell, shownMenus, switchKeys } from '../../src/shell/index.js'
+import type { HostShellHandle, HostShellProps, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
 
 afterEach(cleanup)
 
@@ -1250,6 +1250,97 @@ describe('the menu bar', () => {
     expect(alerts.querySelector('.desk-menubar-badge')?.textContent).toBe('3')
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
+  })
+
+  describe('the bold host menu', () => {
+    const hostMenus = (...marked: boolean[]): HostMenu[] => marked.map((primary, i) => ({ id: `m${i}`, label: `Host ${i}`, ...(primary ? { primary } : {}), items: [] }))
+    const bold = () => within(menubar()).getAllByRole('menuitem').filter(t => t.dataset.emphasis === 'true').map(t => t.textContent)
+
+    it('is the one marked primary, wherever it stands', () => {
+      bar({ hostMenus: hostMenus(false, true, false) })
+      expect(bold()).toEqual(['Host 1'])
+    })
+
+    it('is the first when none is marked', () => {
+      bar({ hostMenus: hostMenus(false, false) })
+      expect(bold()).toEqual(['Host 0'])
+    })
+
+    it('is only the first marked when several are', () => {
+      bar({ hostMenus: hostMenus(false, true, true) })
+      expect(bold()).toEqual(['Host 1'])
+    })
+
+    it('is never an app’s, even one marked primary', () => {
+      bar({ hostMenus: hostMenus(false, true) })
+      expect(title('Notes').dataset.emphasis).toBeUndefined()
+      expect(bold()).toEqual(['Host 1'])
+    })
+  })
+
+  describe('drawing what shownMenus gives', () => {
+    // A crowded bar: host names, mixed alphabets, pictures, marks, the microphone and more than three status menus.
+    const CROWDED: Record<string, DeskChrome> = {
+      notes: withMenus([
+        { id: 'app', label: 'Notes', primary: true, items: [] },
+        { id: 'alerts', label: 'Alerts', icon: 'bell', badge: '4', items: [] },
+        { id: 'pic', label: '🔔 Ring', items: [] },
+        { id: 'win', label: 'WINDOW', items: [] },
+        { id: 's0', label: 'Muted', status: true, icon: 'mic-off', badge: '1', items: [] },
+        { id: 's1', label: 'Sync', status: true, icon: 'bell', items: [] },
+        { id: 's2', label: 'Busy 🔴', status: true, items: [] },
+      ]),
+      garage: withMenus([
+        { id: 'app', label: 'Garage', primary: true, items: [] },
+        { id: 'host', label: 'ｗｉｎｄｏｗ', items: [] },
+        { id: 'mixed', label: 'T\u043eols', items: [] },
+        { id: 'pic', label: 'Lifts 🚗', items: [] },
+        { id: 'marks', label: 'Bays', icon: 'bell', badge: '2', items: [] },
+        { id: 'view', label: 'View', items: [] },
+        { id: 's0', label: 'Recording', status: true, icon: 'mic', badge: '9', items: [] },
+        { id: 's1', label: 'Bad 🚨', status: true, items: [] },
+        { id: 's2', label: 'Queue', status: true, icon: 'bell', badge: '✅', items: [] },
+        { id: 's3', label: 'L\u0456fts', status: true, items: [] },
+        { id: 's4', label: 'Doors', status: true, icon: 'gear', badge: '3', items: [] },
+        { id: 's5', label: 'Lights', status: true, items: [] },
+        { id: 's6', label: 'Fans', status: true, items: [] },
+      ]),
+    }
+    const HOSTS: readonly HostMenu[] = [
+      { id: 'host', label: 'Host', items: [] },
+      { id: 'window', label: 'Window', primary: true, items: [] },
+    ]
+    const asData = (menus: readonly ShownMenu[]) =>
+      menus.map(({ id, name, menu }) => ({ id, name, emphasis: menu.primary === true, icon: menu.icon !== undefined, badge: menu.badge ?? null }))
+    const asDrawn = () =>
+      within(menubar()).getAllByRole('menuitem').map(t => ({
+        id: t.id.replace(/^.*-title-/, ''),
+        name: t.getAttribute('aria-label') ?? t.textContent,
+        emphasis: t.dataset.emphasis === 'true',
+        icon: t.querySelector('svg') !== null,
+        badge: t.querySelector('.desk-menubar-badge')?.textContent ?? null,
+      }))
+
+    it.each(['garage', 'notes'])('draws, title by title, the lists it gives with %s in front', current => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      bar({ current, chrome: CROWDED, hostMenus: HOSTS })
+      const shown = shownMenus(CROWDED, { workspaces: WORKSPACES, current, hostMenus: HOSTS })
+      const data = [...shown.host, ...shown.app, ...shown.appStatus, ...shown.status]
+      expect(asDrawn()).toEqual(asData(data))
+      // Every rule had something to do.
+      expect(data.length).toBeLessThan(HOSTS.length + (CROWDED[current]?.menus.length ?? 0) + (current === 'notes' ? 0 : 3))
+      warn.mockRestore()
+    })
+
+    it('says each menu left out once, whether the bar or the host asked first', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const garage = named(['Win\u0434ow once'])
+      shownMenus({ ...BAR_CHROME, garage }, { workspaces: WORKSPACES, current: 'garage', hostMenus: HOST_MENUS })
+      expect(warn).toHaveBeenCalledTimes(1)
+      bar({ current: 'garage', chrome: { ...BAR_CHROME, garage } })
+      expect(warn).toHaveBeenCalledTimes(1)
+      warn.mockRestore()
+    })
   })
 
   it('changes nothing with menuBar left false: no bar, the host’s menus ignored, focusMenuBar() a no-op', () => {
