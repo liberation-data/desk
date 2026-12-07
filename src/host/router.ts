@@ -65,7 +65,7 @@ export interface BroadcastRouterOptions {
    * passed on, and the app keeps what it last sent. Null when the app is unregistered: the host stops
    * drawing its chrome. At most `limits.chrome`'s rate: over it, the latest is held, replacing one held before,
    * and drawn when the rate allows, so the host always ends on the app's last chrome. `dropped` names the parts
-   * the check refused in the chrome being drawn; a hold is never in it, only counted in `limited`.
+   * the check refused in the chrome being drawn; a hold is never in it, and one replaced is counted in `limited`.
    */
   readonly chrome?: (appId: string, chrome: DeskChrome | null, dropped: readonly string[]) => void
   /**
@@ -198,7 +198,8 @@ export interface BroadcastRouter {
   /**
    * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn; and for an id
    * longer than `MAX_TOPIC`, which no subscription could name. An update
-   * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
+   * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces;
+   * a chrome held, only on a new origin, as chrome needs no grant.
    * It also drops the app's subscriptions its new `subscribes` no longer cover, and what it kept on topics
    * its new `publishes` no longer cover; its kept theme too, once it is not the primary or the theme fails
    * the check on its new `origin`, and a down primary's once another app is the primary. With
@@ -620,11 +621,11 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     for (const topic of [...(kept.get(appId)?.last.keys() ?? [])]) if (goes(topic)) forget(appId, topic)
   }
 
-  /** Cancels what an app held over its rate. */
-  const dropHeld = (appId: string) => {
+  /** Cancels what an app held over its rate; its chrome unless `keepChrome`, as chrome is checked against its origin alone. */
+  const dropHeld = (appId: string, keepChrome = false) => {
     for (const bucket of buckets.get(appId)?.values() ?? []) bucket.held?.cancel(), delete bucket.held
     const chrome = chromeBuckets.get(appId)
-    if (chrome?.held) chrome.held.cancel(), delete chrome.held
+    if (chrome?.held && !keepChrome) chrome.held.cancel(), delete chrome.held
   }
 
   /**
@@ -666,7 +667,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     register(app) {
       if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
       if (app.id.length > MAX_TOPIC) throw new RangeError(`app id longer than ${MAX_TOPIC} characters`)
-      dropHeld(app.id)
+      // A chrome held on the same origin is still the app's last, checked as it would be now: it still goes out.
+      dropHeld(app.id, apps.get(app.id)?.origin === app.origin)
       const was = apps.get(app.id)
       apps.set(app.id, app)
       // Registered again with fewer grants: what they no longer cover stops being heard.

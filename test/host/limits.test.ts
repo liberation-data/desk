@@ -410,6 +410,34 @@ describe('rate limits on chrome (#167)', () => {
     expect(drawn.map(d => d.name)).toEqual(['Garage 1', undefined])
   })
 
+  it('keeps a held chrome when its app is registered again on the same origin, so the host still ends on its last', () => {
+    const { clock, router, send, names } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    send(1)
+    send(2)
+    router.register({ id: 'main', origin: ORIGIN, primary: true, publishes: ['x'] })
+    clock.advance(1000)
+    expect(names()).toEqual(['Garage 1', 'Garage 2'])
+  })
+
+  it('drops a held chrome when its app is registered again on another origin: it was checked against the old one', () => {
+    const { clock, router, send, names } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    send(1)
+    send(2)
+    router.register({ id: 'main', origin: 'http://127.0.0.1:2', primary: true })
+    clock.advance(5000)
+    expect(names()).toEqual(['Garage 1'])
+    expect(clock.waiting()).toBe(0)
+  })
+
+  it('draws chrome whatever maxTopics allows the topics, and goes on after a clock that goes back', () => {
+    const { clock, send, names } = setUpChrome({ chrome: { burst: 1, perSecond: 1 }, maxTopics: 0 })
+    send(1)
+    clock.back(5000)
+    send(2)
+    clock.advance(1000)
+    expect(names()).toEqual(['Garage 1', 'Garage 2'])
+  })
+
   it('reports a host callback that throws for a held chrome as uncaught, and draws later ones', () => {
     const uncaught: unknown[] = []
     const spy = vi.spyOn(globalThis, 'queueMicrotask').mockImplementation(run => {
