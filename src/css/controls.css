@@ -542,6 +542,11 @@
   animation: desk-spin .8s linear infinite;
 }
 
+/* A forced palette draws the ring in one colour, and a ring that turns shows nothing turning: the arc in the highlight. */
+@media (forced-colors: active) {
+  .desk-task[data-state="working"] .desk-task-mark { border-top-color: Highlight; }
+}
+
 .desk-task[data-state="done"] .desk-task-mark {
   border: 0;
   background: color-mix(in srgb, var(--desk-ok) 18%, transparent);
@@ -1271,6 +1276,11 @@
   border: 2px solid color-mix(in srgb, var(--desk-ink) 20%, transparent);
   border-top-color: var(--desk-ink);
   animation: desk-spin 900ms linear infinite;
+}
+
+/* The same under a forced palette as a task's ring: the arc in the highlight. */
+@media (forced-colors: active) {
+  .desk-spinner-ring { border-top-color: Highlight; }
 }
 
 .desk-spinner-ring[data-size="small"] { width: 12px; height: 12px; border-width: 1.5px; }

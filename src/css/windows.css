@@ -44,6 +44,11 @@
   border-color: color-mix(in srgb, var(--desk-accent) 45%, var(--desk-rule));
 }
 
+/* A forced palette draws every border in one colour, and the key window was only its border's: the highlight. */
+@media (forced-colors: active) {
+  .desk-window[data-focused] { border-color: Highlight; }
+}
+
 .desk-window[data-hidden] {
   display: none;
 }

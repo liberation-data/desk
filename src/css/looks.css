@@ -112,6 +112,11 @@
   border-color: var(--desk-rule);
 }
 
+/* A forced palette takes the shadow and the title's colour: the key window in the highlight, as in the others. */
+@media (forced-colors: active) {
+  [data-look="gnome"] .desk-window[data-focused] { border-color: Highlight; }
+}
+
 /* ── Windows 11 ── */
 
 [data-look="windows"] {

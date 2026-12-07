@@ -228,6 +228,28 @@ describe('a forced palette', () => {
     }
   })
 
+  it('marks the key window, whose only sign was its border’s colour, in the highlight in every look', () => {
+    const borders = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('border-color'))
+      .flatMap(rule => rule.selectors.filter(s => s.endsWith('.desk-window[data-focused]')).map(selector => ({ selector, rule })))
+    expect(borders.length).toBeGreaterThan(1)
+    for (const { selector, rule } of borders) {
+      const mine = forced.find(f => f.part === rule.part && f.decls.get('border-color') === 'Highlight' &&
+        f.selectors.some(s => s.endsWith('.desk-window[data-focused]') && beats({ selector: s, order: f.order }, { selector, order: rule.order })))
+      expect(mine, selector).toBeDefined()
+    }
+  })
+
+  it('keeps a spinner’s arc apart from its track, which the palette draws in one colour', () => {
+    const spinners = RULES.filter(rule => !inMedia(rule, FORCED) && /\bdesk-spin\b/.test(rule.decls.get('animation') ?? ''))
+    expect(spinners.length).toBeGreaterThan(1)
+    for (const spinner of spinners) {
+      for (const selector of spinner.selectors) {
+        const arc = forced.find(f => f.part === spinner.part && f.order > spinner.order && f.selectors.includes(selector))?.decls.get('border-top-color')
+        expect(arc, selector).toBe('Highlight')
+      }
+    }
+  })
+
   it('shows the marks in the Mac look’s window controls, which are dots of colour until the pointer arrives', () => {
     const mine = forcedRule('.desk-control-glyph')
     expect(mine?.decls.get('opacity')).toBe('1')
@@ -295,12 +317,16 @@ describe('a forced palette', () => {
     const is = selector.match(/:is\(([^()]*)\)/)
     return is ? splitTop(is[1] ?? '').flatMap(choice => choices(selector.replace(is[0], choice))) : [selector]
   }
-  const drawnByForced = new Set(forced.flatMap(rule => rule.selectors.flatMap(choices).map(subject)))
+  const forcedChoices = forced.flatMap(rule => rule.selectors.flatMap(choices))
+  /** The attribute values a selector asks for, outside :not(): one asking another value of the same is another state. */
+  const asks = (selector: string) => new Map([...selector.replace(/:not\([^()]*\)/g, '').matchAll(/\[([\w-]+)="([^"]*)"\]/g)].map(m => [m[1], m[2]]))
+  const agree = (a: string, b: string) => [...asks(a)].every(([name, value]) => (asks(b).get(name) ?? value) === value)
+  const drawnByForced = (selector: string) => forcedChoices.some(f => subject(f) === subject(selector) && agree(f, selector))
   /** A border or an outline that draws a line, which the palette keeps in its own colour. */
   const lined = new Set(RULES.filter(rule => !inMedia(rule, FORCED) && rule.at.length === 0 && [...rule.decls].some(([property, value]) =>
     /^(border|outline)(-(top|right|bottom|left|width|style))?$/.test(property) && !/^(0|none)\b/.test(value))).flatMap(rule => rule.selectors))
   const isState = (selector: string) => selector.split(' ').some(compound => !/^(\[data-(look|theme)|:root)/.test(compound) && /\[|::/.test(compound))
-  const drawn = (selector: string) => drawnByForced.has(subject(selector)) || lined.has(selector) ||
+  const drawn = (selector: string) => drawnByForced(selector) || lined.has(selector) ||
     (!isState(selector) && lined.has(subject(selector).match(/^\.[\w-]+/)?.[0] ?? ''))
 
   it('draws every part with a fill or a shadow some other way, or keeps it so for a reason', () => {
