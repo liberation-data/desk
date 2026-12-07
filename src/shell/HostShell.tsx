@@ -281,6 +281,15 @@ function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly worksp
   const show = (id: string | null) => () => dots && setPointed(id)
   // A dot, or its card, goes to its workspace; the current one's opens the overview from the dots.
   const press = (id: string) => (dots && id === current ? dots.onOpen(toolbar.current!) : onChoose(id))
+  // A side dock, centred in a short window, can reach down into the column above the dots: the card
+  // would cover its items, so it shows none there, as beside a bottom dock.
+  const card = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const at = card.current?.getBoundingClientRect()
+    const dock = toolbar.current?.parentElement?.querySelector('.desk-dock')?.getBoundingClientRect()
+    // Hidden in place, not taken out, so it is measured again as it moves to another dot.
+    if (card.current && at && dock) card.current.style.visibility = dock.width > 0 && at.left < dock.right && at.right > dock.left && at.top < dock.bottom && at.bottom > dock.top ? 'hidden' : ''
+  }, [peek?.id, picture])
   // Arrowing moves the stop by hand; once the host has moved, it is the current workspace's again.
   useLayoutEffect(() => {
     toolbar.current?.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.tabIndex = b.dataset.workspace === stop ? 0 : -1))
@@ -324,7 +333,7 @@ function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly worksp
       ))}
       {picture && (
         // A click on the card goes where its dot does; pressing it leaves the focus on the dot, so it stays.
-        <span className="desk-shell-peek" aria-hidden="true" onMouseDown={event => event.preventDefault()} onClick={() => press(peek.id)}>
+        <span ref={card} className="desk-shell-peek" aria-hidden="true" onMouseDown={event => event.preventDefault()} onClick={() => press(peek.id)}>
           <img src={picture} alt="" draggable={false} />
           {peek.title}
         </span>

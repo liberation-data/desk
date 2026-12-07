@@ -603,6 +603,29 @@ describe('the Workspaces control as dots', () => {
       expect(peek()).toBeNull()
     })
 
+    it('shows none where it would cover the dock beside it, as a side dock in a short window', () => {
+      // A left dock centred in a short window reaches down into the column above the dots.
+      let dockBottom = 260
+      const box = (top: number, bottom: number) => ({ x: 12, y: top, top, bottom, left: 12, right: 76, width: 64, height: bottom - top, toJSON: () => ({}) })
+      const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('desk-dock')) return box(100, dockBottom)
+        if (this.classList.contains('desk-shell-peek')) return box(240, 300)
+        return box(0, 0)
+      })
+      try {
+        mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+        fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Garage' }))
+        expect(peek()?.style.visibility).toBe('hidden')
+        fireEvent.pointerOut(within(dots()).getByRole('button', { name: 'Garage' }))
+        // With room above the dots, it shows.
+        dockBottom = 200
+        fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Mail' }))
+        expect(peek()?.style.visibility).toBe('')
+      } finally {
+        rect.mockRestore()
+      }
+    })
+
     it('is the dots’ only: the switcher shows none', () => {
       mount({ onOverview: vi.fn(), snapshots: SNAPSHOTS })
       const garage = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getByRole('button', { name: 'Garage' })

@@ -1249,7 +1249,8 @@ import '@liberation-data/desk/css/shell.css'
   its dot does; moving the pointer off the dot closes it. A workspace with no picture shows none, and its
   dot has its name as a tooltip instead.
   The page is under the apps' views, so the card keeps to the corner's column, the room the insets leave
-  for it; beside a bottom dock the corner is in the dock's row, with no room above it, and shows none. It
+  for it; beside a bottom dock the corner is in the dock's row, with no room above it, and shows none,
+  nor does it where it would cover a side dock, as in a short window. It
   fades in over 120 ms (at once under reduced motion) and keeps a `CanvasText` edge under forced colours.
 - The switching keys step around each OS's own: Ctrl+Option+←/→ on a Mac, Super+Alt+←/→ on Linux,
   Ctrl+Alt+←/→ on Windows (`switchKeys(platform)`; pass `keys` for others, or null for none). A key goes

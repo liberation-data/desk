@@ -137,7 +137,7 @@ export interface TileTitle {
 /** The overview layer's CSS `perspective`, in px (shell.css): how far back a tile at `z` looks. */
 export const OVERVIEW_PERSPECTIVE = 1600
 
-/** The centred tile's scale in the overview, and how much space is between tiles. */
+/** The centred tile's scale in an overview row too long to show whole (one that fits is smaller), and how much space is between tiles. */
 export const OVERVIEW_SCALE = 0.62
 const GAP = 1.08
 /** Each step away from the centre: this far back, this much smaller, this much fainter. */
