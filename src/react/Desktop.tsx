@@ -309,12 +309,12 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       else if (keep) desk.placeAll({ [id]: keyed.frame })
       if (desk.getState().windows.some(w => w.id === id)) say(`${nameOf(id)} ${given ? 'kept there' : 'put back'}.`)
     }
+    // Snapped, arranged, zoomed or closed meanwhile: that is what it shows now, even if another became key at once.
+    if (state.windows.find(w => w.id === id) !== was) return setKeyed(null)
     // The key window changed or went: what was shown is kept, as a click elsewhere keeps a drag.
     if (focused !== id) return end(true)
     // One window at a time shows no frame to keep.
     if (mode !== 'desktop') return end(false)
-    // Snapped, arranged or zoomed meanwhile: that is what it shows now.
-    if (state.windows.find(w => w.id === id) !== was) return setKeyed(null)
     const area = arrangementArea(element)
     const lowest = area.y + area.height - (windowElement(element, id)?.querySelector<HTMLElement>('.desk-titlebar')?.offsetHeight ?? 0)
     const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }

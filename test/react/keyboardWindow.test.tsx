@@ -237,6 +237,27 @@ describe('the keyboard mode, when the desk changes under it', () => {
     expect(said()).not.toMatch(/kept/)
   })
 
+  it('shows what the desk did to the window in the same change that made another key', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    act(() => {
+      desk.placeAll({ b: { x: 0, y: 0, width: 400, height: 300 } })
+      desk.focus('a')
+    })
+    expect(frameOf(desk, 'b').x).toBe(0)
+  })
+
+  it('remembers nothing of a window closed while it was moved: opened again, it frees to a place of its own', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    act(() => desk.close('b'))
+    act(() => desk.open('b', { mode: 'filled' }))
+    act(() => desk.toggleMode('b'))
+    expect(frameOf(desk, 'b').x).not.toBe(530)
+  })
+
   it('a second command carries on from what is shown, and Escape still fills a filled window again', () => {
     const desk = twoFree()
     run(desk, DeskCommands.moveWindow)
