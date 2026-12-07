@@ -539,6 +539,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
       if (inert || index < 0) return
       // From outside the bar, where to go back is what has the focus now (onFocus), or nowhere: not an older visit's.
       if (!bar.current?.contains(document.activeElement)) returnTo.current = null
+      // From a control of the bar's own (in `trailing`, say), back to it: the title's focus doesn't count it as from outside.
+      else if (!isTitle(document.activeElement)) returnTo.current = document.activeElement as HTMLElement
       openMenu(index, 'keyboard')
       fromCode.current = true
     },

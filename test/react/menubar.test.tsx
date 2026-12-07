@@ -771,6 +771,92 @@ describe('opening a menu from code (#182)', () => {
     expect(document.activeElement).toBe(widget)
   })
 
+  // One entry, open() from a widget outside the bar, against the exits the other tests leave out.
+  const opened = (onClose: (reason: string) => void) => {
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <button type="button">Widget</button>
+        <DrawnMenuBar menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }]} handle={bar} onClose={onClose} />
+      </DeskProvider>,
+    )
+    const widget = screen.getByRole('button', { name: 'Widget' })
+    act(() => widget.focus())
+    act(() => bar.current!.open('file'))
+    return widget
+  }
+
+  it('goes back to what opened it on a click on an item, saying so once', () => {
+    const onClose = vi.fn()
+    const widget = opened(onClose)
+    fireEvent.click(within(menu()).getByRole('menuitem', { name: 'New' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(widget)
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('choice')
+  })
+
+  it('closes on Tab, saying so once, and a later keyboard visit stays in the bar on Escape', () => {
+    const onClose = vi.fn()
+    opened(onClose)
+    key('Tab')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('away')
+    act(() => title('File').focus())
+    key('ArrowDown')
+    key('Escape')
+    expect(document.activeElement).toBe(title('File'))
+  })
+
+  it('closes when the window loses the focus, saying so once', () => {
+    const onClose = vi.fn()
+    opened(onClose)
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('away')
+  })
+
+  it('closes when the bar turns inert, saying so once', () => {
+    const onClose = vi.fn()
+    const bar = { current: null as MenuBarHandle | null }
+    const view = (inert: boolean) => (
+      <DeskProvider desk={createDesk()}>
+        <DrawnMenuBar menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }]} handle={bar} onClose={onClose} inert={inert} />
+      </DeskProvider>
+    )
+    const { rerender } = render(view(false))
+    act(() => bar.current!.open('file'))
+    rerender(view(true))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('away')
+  })
+
+  it('goes back to a widget in the bar that opened it, on Escape and on a choice', () => {
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <button type="button">Before</button>
+        <DrawnMenuBar
+          menus={[]}
+          status={[{ id: 'source', label: 'Local', items: [menuAction('Cloud', () => {})] }]}
+          trailing={<button type="button" onClick={() => bar.current?.open('source')}>Source widget</button>}
+          handle={bar}
+        />
+      </DeskProvider>,
+    )
+    act(() => screen.getByRole('button', { name: 'Before' }).focus())
+    const widget = screen.getByRole('button', { name: 'Source widget' })
+    act(() => widget.focus())
+    fireEvent.click(widget)
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(widget)
+    fireEvent.click(widget)
+    key('Enter')
+    expect(document.activeElement).toBe(widget)
+  })
+
   it('leaves the handle unset where a host draws the bar', () => {
     const bar = { current: null as MenuBarHandle | null }
     const host: MenuHost = { publish: () => {}, onSelect: () => () => {} }
