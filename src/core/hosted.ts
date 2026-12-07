@@ -60,7 +60,7 @@ export interface HostMenu {
   readonly id: string
   /** The menu's `label`: a host draws text, so a status menu's richer `title` stays behind. */
   readonly label: string
-  /** The app's own menu, which a `Menu` calls `emphasis`. */
+  /** The app's own menu, which a `Menu` calls `emphasis`; among a host's `hostMenus`, the one drawn bold. */
   readonly primary?: boolean
   /** One of the bar's status menus, which a host puts after the others. */
   readonly status?: boolean

@@ -55,7 +55,7 @@ describe('shownMenus', () => {
   })
 
   it('leaves out an app’s menu named like one of the host’s, however written, and says so once', () => {
-    const alike = ['HOST', ' host ', 'Ｈｏｓｔ', 'Ho​st', '‮Host']
+    const alike = ['HOST', ' host ', 'Ｈｏｓｔ', 'Ho\u200bst', '\u202eHost']
     expect(names(front(menus([...alike, 'Hostess'])).app)).toEqual(['Hostess'])
     expect(said()).toHaveLength(alike.length)
     expect(said()[0]).toBe('Desk: Garage\'s menu "HOST" is named like one of the host\'s, so it is not shown.')

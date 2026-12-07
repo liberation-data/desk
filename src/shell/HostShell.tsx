@@ -222,7 +222,7 @@ export interface ShownMenus {
 /** A menu title as a person reads it: case, width, spacing and invisible marks set aside. */
 const titleKey = (title: string) =>
   title
-    .replace(/[­؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/g, '')
+    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '')
     .normalize('NFKC')
     .toLowerCase()
     .replace(/\s+/g, ' ')
@@ -249,7 +249,7 @@ const leftOut = (title: string, taken: ReadonlySet<string>) =>
  * Indicators) or a keycap (U+20E3, "1️⃣"). ©, ®, ™, ‼ and ⁉ are ordinarily text ("Acme™ Sync"), so they
  * count only when U+FE0F asks for them as a picture.
  */
-const hasPicture = (text: string) => /[\p{Extended_Pictographic}\p{Regional_Indicator}⃣]/u.test(text.replace(/[©®™‼⁉](?!️)/gu, ''))
+const hasPicture = (text: string) => /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(text.replace(/[\u00a9\u00ae\u2122\u203c\u2049](?!\ufe0f)/gu, ''))
 
 /** How many status menus an app other than the primary shows: the status area stays readable. */
 const MAX_APP_STATUS = 3
