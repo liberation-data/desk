@@ -94,6 +94,41 @@ describe('the Workspaces dots', () => {
     expect(find(['.desk-shell-pip:hover::before', '.desk-shell-pip[aria-current="true"]::before'])[0]?.decls.get('background')).toBe('var(--desk-shell-dots-ink, #fff)')
   })
 
+  it('leave a bottom dock room as wide as their row, border and padding included, for 2, 3 and 6 workspaces', () => {
+    const px = (value: string | undefined) => {
+      const match = /(-?[\d.]+)px/.exec(value ?? '')
+      if (!match) throw new Error(`no px in ${value}`)
+      return Number(match[1])
+    }
+    const button = find(['.desk-shell-workspaces'])[0]!
+    const row = find(['.desk-shell-workspaces[data-style="dots"]'])[0]!
+    // The row's width is its content's: its own width is auto, its box its border's.
+    expect(row.decls.get('width')).toBe('auto')
+    expect(button.decls.get('box-sizing')).toBe('border-box')
+    const border = px(row.decls.get('border') ?? button.decls.get('border'))
+    const padding = px(row.decls.get('padding')?.split(' ')[1])
+    const dot = px(find(['.desk-shell-pip'])[0]!.decls.get('width'))
+    const pill = px(find(['.desk-shell-pip[aria-current="true"]'])[0]!.decls.get('width'))
+    const room = find(['.desk-shell[data-dock-side="bottom"]:has(> .desk-shell-workspaces[data-style="dots"])'])[0]!.decls.get('--desk-shell-workspaces-room')!
+    for (const count of [2, 3, 6]) {
+      // The room, less the dock's offset it adds: a calc of px and the count alone, worked out here.
+      const sum = room.replace(/^calc\((.*)\)$/, '$1').replace(/ \+ var\(--desk-dock-offset\)$/, '').replace(/var\(--desk-shell-workspaces-count\)/g, String(count)).replace(/px/g, '')
+      expect(sum).toMatch(/^[\d\s+*()-]+$/)
+      expect(new Function(`return ${sum}`)(), `${count} workspaces`).toBe(2 * border + 2 * padding + pill + (count - 1) * dot)
+    }
+  })
+
+  it('take their width as their room beside a bottom dock only: a side dock keeps the button’s, which is taller than the row', () => {
+    document.head.innerHTML = `<style>${CSS}</style>`
+    const room = (side: string) => {
+      document.body.innerHTML = `<div class="desk-shell" data-dock-side="${side}"><div class="desk-shell-workspaces" data-corner="bottom-left" data-style="dots"></div></div>`
+      return getComputedStyle(document.querySelector('.desk-shell')!).getPropertyValue('--desk-shell-workspaces-room').trim()
+    }
+    expect(room('bottom')).toMatch(/--desk-shell-workspaces-count/)
+    expect(room('left')).toBe(find(['.desk-shell']).find(rule => rule.decls.has('--desk-shell-workspaces-room'))!.decls.get('--desk-shell-workspaces-room'))
+    expect(room('right')).toBe(room('left'))
+  })
+
   it('show which dot has the focus, on the dot drawn', () => {
     expect(find(['.desk-shell-pip:focus-visible::before'])[0]?.decls.get('outline')).toMatch(/var\(--desk-accent\)/)
   })

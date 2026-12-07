@@ -206,9 +206,12 @@
  * backing, the current one a pill whose width moves on a switch. Each dot is a button as tall as the
  * backing, drawn smaller inside it; centred on a bottom dock's line.
  */
-/* Its room is its width: 9 px at each end, the pill's 30, and 14 for each other dot. */
-.desk-shell:has(> .desk-shell-workspaces[data-style="dots"]) {
-  --desk-shell-workspaces-room: calc(48px + (var(--desk-shell-workspaces-count) - 1) * 14px + var(--desk-dock-offset));
+/*
+ * Beside a bottom dock its room is its width: at each end 1 px of border and 9 of padding, the pill's 30,
+ * and 14 for each other dot. A side dock keeps the button's room, which is taller than the row.
+ */
+.desk-shell[data-dock-side="bottom"]:has(> .desk-shell-workspaces[data-style="dots"]) {
+  --desk-shell-workspaces-room: calc(50px + (var(--desk-shell-workspaces-count) - 1) * 14px + var(--desk-dock-offset));
 }
 
 .desk-shell-workspaces[data-style="dots"] {
