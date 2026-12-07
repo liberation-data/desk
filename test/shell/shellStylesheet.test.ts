@@ -98,6 +98,21 @@ describe('the Workspaces dots', () => {
     expect(pill!.order).toBeGreaterThan(find(['.desk-shell-pip[aria-current="true"]::before'])[0]!.order)
   })
 
+  it('take their backing and ink from the page’s root, where a theme or the host’s own CSS sets them', () => {
+    document.head.innerHTML = `<style>${CSS}</style>`
+    document.documentElement.style.setProperty('--desk-shell-dots-backing', 'red')
+    document.documentElement.style.setProperty('--desk-shell-dots-ink', 'blue')
+    try {
+      document.body.innerHTML = '<div class="desk-shell"><div class="desk-shell-workspaces" data-style="dots"></div></div>'
+      const dots = getComputedStyle(document.querySelector('.desk-shell-workspaces')!)
+      expect(dots.getPropertyValue('--desk-shell-dots-backing').trim()).toBe('red')
+      expect(dots.getPropertyValue('--desk-shell-dots-ink').trim()).toBe('blue')
+    } finally {
+      document.documentElement.style.removeProperty('--desk-shell-dots-backing')
+      document.documentElement.style.removeProperty('--desk-shell-dots-ink')
+    }
+  })
+
   it('show which dot has the focus, on the dot drawn', () => {
     expect(find(['.desk-shell-pip:focus-visible::before'])[0]?.decls.get('outline')).toMatch(/var\(--desk-accent\)/)
   })

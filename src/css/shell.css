@@ -124,7 +124,10 @@
   /* As thick as the dock, so beside a bottom dock it lines up with it. */
   --desk-shell-workspaces-size: calc(var(--desk-dock-size) + 16px);
   --desk-shell-workspaces-room: calc(var(--desk-shell-workspaces-size) + var(--desk-dock-offset));
-  /* The dots' backing and their ink. */
+}
+
+/* The dots' backing and their ink: on the root, as a theme's tokens are, so a theme or a host restyles them. */
+:root {
   --desk-shell-dots-backing: rgb(0 0 0 / 72%);
   --desk-shell-dots-ink: #fff;
 }
