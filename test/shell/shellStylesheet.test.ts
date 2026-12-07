@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OVERVIEW_PERSPECTIVE } from '../../src/shell/zoom.js'
-import { inMedia, parse } from '../stylesheet.js'
+import { inMedia, parse, splitTop } from '../stylesheet.js'
 import type { Rule } from '../stylesheet.js'
 
 /*
@@ -113,6 +113,21 @@ describe('a dot’s preview', () => {
     const stop = find(['.desk-shell-peek'], REDUCED)[0]
     expect(stop?.decls.get('animation')).toBe('none')
     expect(stop!.order).toBeGreaterThan(card.order)
+  })
+
+  it('casts no shadow below itself, where it would grey the dots under it', () => {
+    const shadows = RULES.filter(rule => rule.selectors.includes('.desk-shell-peek') && rule.decls.has('box-shadow')).map(rule => rule.decls.get('box-shadow')!)
+    expect(shadows.length).toBeGreaterThan(0)
+    for (const shadow of shadows) {
+      // Written out, not a token whose reach can't be read here.
+      expect(shadow).not.toMatch(/var\(/)
+      for (const layer of splitTop(shadow)) {
+        // x, y, blur and spread, the colour's own numbers left out: how far below the card the blur reaches.
+        const [, y = 0, blur = 0, spread = 0] = layer.replace(/\w+\([^)]*\)/g, '').match(/-?[\d.]+(?=px)|\b0\b/g)!.map(Number)
+        expect(layer).not.toMatch(/inset/)
+        expect(y + spread + blur, layer).toBeLessThanOrEqual(0)
+      }
+    }
   })
 
   it('keeps an edge in a forced palette, after the one it replaces', () => {

@@ -288,7 +288,8 @@
   border: 1px solid var(--desk-rule);
   border-radius: 10px;
   background: var(--desk-surface);
-  box-shadow: var(--desk-shadow-floating);
+  /* Up and to the sides only: offset up as far as it blurs, so none of it falls on the dots below. */
+  box-shadow: 0 -8px 24px -16px rgb(0 0 0 / 45%);
   color: var(--desk-ink);
   font-size: var(--desk-text-caption);
   font-weight: 600;
@@ -360,6 +361,14 @@
   will-change: transform, opacity;
   cursor: default;
   transition: translate 0.12s var(--desk-ease);
+}
+
+/*
+ * A forced palette takes the tile's ground, which is all that draws a tile with no picture: an edge in
+ * CanvasText, thick enough to read once the tile is small. A border, so the Highlight ring stays the outline.
+ */
+@media (forced-colors: active) {
+  .desk-overview-tile { border: 4px solid CanvasText; }
 }
 
 .desk-overview-tile img {

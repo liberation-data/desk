@@ -148,6 +148,27 @@ describe('the overview’s titles', () => {
     }
   })
 
+  it('lay a row that fits out as GNOME’s overview does: one size, one depth, one line, centred', () => {
+    for (const width of WIDTHS) {
+      for (const count of [2, 3]) {
+        for (let centre = 0; centre < count; centre++) {
+          const row = overviewTiles(count, overview(centre), width)
+          const where = `${count} at ${width} px, centre ${centre}`
+          const tiles = row.map(place => tileOnScreen(place, width))
+          for (const place of row) {
+            expect(place.scale, where).toBeCloseTo(row[0]!.scale, 9)
+            expect(place.z, where).toBeCloseTo(row[0]!.z, 9)
+            expect(place.opacity, where).toBeCloseTo(row[0]!.opacity, 9)
+          }
+          // Scaled about its middle, a tile's top on screen is where its height and depth put it: one line for all.
+          for (const tile of tiles) expect(tile.unit, where).toBeCloseTo(tiles[0]!.unit, 9)
+          // As much space left of the row as right of it.
+          expect(Math.abs(tiles[0]!.left - (width - tiles.at(-1)!.right)), where).toBeLessThanOrEqual(1)
+        }
+      }
+    }
+  })
+
   it('keep the row centred on the current workspace when it can’t fit', () => {
     const row = overviewTiles(6, overview(4), 1124)
     expect(row[4]!.x).toBe(0)

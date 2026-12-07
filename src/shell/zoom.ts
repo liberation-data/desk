@@ -172,12 +172,13 @@ function titleOf(x: number, z: number, scale: number, width: number): TileTitle 
 
 /**
  * Every tile's place at a pose, for a desktop area `width` px wide. At zoom 0 the centred tile fills
- * the area and its neighbours sit just beside it, as in the slide; at 1 the row floats in the fog,
- * neighbours further back, smaller and fainter, and nothing rotates.
+ * the area and its neighbours sit just beside it, as in the slide; at 1 the row floats in the fog and
+ * nothing rotates: a row that fits all alike, a longer one with neighbours further back, smaller and fainter.
  */
 export function overviewTiles(count: number, pose: OverviewPose, width: number): TilePlace[] {
-  // A row that fits is shown whole, centred on its middle, as GNOME's is; a longer one is centred on the
-  // current workspace, its neighbours running off the edges.
+  // A row that fits is shown whole, centred on its middle, as GNOME's is: every tile the same size, at
+  // the same depth, on one line, the current one told by its focus and aria-current alone. A longer one is
+  // centred on the current workspace, its neighbours further back and running off the edges.
   const fit = FIT_SPAN / (count + (count - 1) * (GAP - 1))
   const fits = fit >= FIT_LEAST
   const end = fits ? Math.min(OVERVIEW_SCALE, fit) : OVERVIEW_SCALE
@@ -185,7 +186,7 @@ export function overviewTiles(count: number, pose: OverviewPose, width: number):
   const scale = lerp(1, end, pose.zoom)
   const pitch = width * lerp(1, end * GAP, pose.zoom)
   return Array.from({ length: count }, (_, i) => {
-    const away = Math.min(Math.abs(i - pose.centre), 2)
+    const away = fits ? 0 : Math.min(Math.abs(i - pose.centre), 2)
     const x = Math.round((i - middle) * pitch)
     const z = -STEP_BACK * away * pose.zoom
     const size = scale * lerp(1, STEP_SCALE ** away, pose.zoom)
