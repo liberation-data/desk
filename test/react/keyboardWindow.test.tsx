@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { canPerform, createDesk, DeskCommands, focusedId, perform } from '../../src/core/index.js'
 import type { Desk, DeskWindow, Frame } from '../../src/core/index.js'
-import { Desktop, DeskProvider } from '../../src/react/index.js'
+import { Desktop, DeskProvider, MenuBar, menuCommand } from '../../src/react/index.js'
 
 /*
  * Moving, resizing and snapping the key window from the keyboard (#158), as a pointer would.
@@ -196,6 +196,30 @@ describe('moving a window from the keyboard', () => {
     toolbar.remove()
   })
 
+  it('leaves the keyboard on a field in the window that has it, and takes it without scrolling when not', () => {
+    const desk = mount(id => <input aria-label={`Find in ${id}`} />)
+    act(() => {
+      desk.open('a', { frame: { x: 100, y: 100, width: 400, height: 300 } })
+      desk.open('b', { frame: { x: 520, y: 100, width: 400, height: 300 } })
+    })
+    drawn = { a: { x: 100, y: 100, width: 400, height: 300 }, b: { x: 520, y: 100, width: 400, height: 300 } }
+    const field = document.querySelector<HTMLInputElement>('[data-desk-window="b"] input')!
+    act(() => field.focus())
+    run(desk, DeskCommands.moveWindow)
+    expect(document.activeElement).toBe(field)
+    press('ArrowRight')
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(530)
+    const shown = document.querySelector<HTMLElement>('[data-desk-window="b"]')!
+    const focus = shown.focus.bind(shown)
+    const asked: unknown[] = []
+    shown.focus = (options?: FocusOptions) => void (asked.push(options), focus(options))
+    act(() => field.blur())
+    run(desk, DeskCommands.moveWindow)
+    expect(asked).toEqual([{ preventScroll: true }])
+    expect(document.activeElement).toBe(shown)
+  })
+
   it('keeps the keys with nothing focused, as when the field that had them goes away', () => {
     const desk = twoFree()
     run(desk, DeskCommands.moveWindow)
@@ -377,5 +401,48 @@ describe('the keyboard mode, when the desk changes under it', () => {
     press('ArrowRight')
     press('Enter')
     expect(frameOf(desk, 'about')).toEqual({ x: 0, y: 0, width: 900, height: 600 })
+  })
+})
+
+describe('moving a window from the menu bar', () => {
+  function withBar() {
+    const desk = createDesk({ stage: () => STAGE })
+    render(
+      <DeskProvider desk={desk}>
+        <MenuBar menus={[{ id: 'window', label: 'Window', items: [menuCommand('Move', DeskCommands.moveWindow)] }]} />
+        <Desktop title={id => id} renderWindow={id => <p>{id}</p>} actions={id => <input aria-label={`Find in ${id}`} />} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('a', { frame: { x: 100, y: 100, width: 400, height: 300 } })
+      desk.open('b', { frame: { x: 520, y: 100, width: 400, height: 300 } })
+    })
+    drawn = { a: { x: 100, y: 100, width: 400, height: 300 }, b: { x: 520, y: 100, width: 400, height: 300 } }
+    return desk
+  }
+  const windowTitle = () => within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Window' })
+
+  it('chosen from the keyboard, gives the keys back to the field in the window and steps it', () => {
+    const desk = withBar()
+    const field = document.querySelector<HTMLInputElement>('[data-desk-window="b"] input')!
+    act(() => field.focus())
+    act(() => windowTitle().focus())
+    press('ArrowDown')
+    press('Enter')
+    expect(document.activeElement).toBe(field)
+    press('ArrowRight')
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(530)
+  })
+
+  it('chosen with the pointer, takes the keys into the window from the menu', () => {
+    const desk = withBar()
+    act(() => windowTitle().focus())
+    fireEvent.click(windowTitle())
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Move/ }))
+    expect(document.activeElement).toBe(document.querySelector('[data-desk-window="b"]'))
+    press('ArrowRight')
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(530)
   })
 })
