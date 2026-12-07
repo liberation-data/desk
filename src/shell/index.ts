@@ -4,10 +4,22 @@
  * app does, and nothing in core or react imports it.
  */
 export { dockFromHost, HostShell } from './HostShell.js'
+// Also in the core entry, with no React, for a host's main process that builds a native menu bar.
+export { shownMenus } from '../core/menus.js'
+export type { ShownMenu, ShownMenus, ShownMenusOptions, ShownMenusWorkspace } from '../core/menus.js'
 export { HostOverview } from './HostOverview.js'
 export type { MenuBarClose } from '../react/MenuBar.js'
 export type { HostOverviewProps, OverviewRequest } from './HostOverview.js'
-export type { HostShellHandle, HostShellProps, ShellInsets, ShellRect, ShellWorkspace, SwitchHow, WorkspacesButton, WorkspacesButtonPlace } from './HostShell.js'
+export type {
+  HostShellHandle,
+  HostShellProps,
+  ShellInsets,
+  ShellRect,
+  ShellWorkspace,
+  SwitchHow,
+  WorkspacesButton,
+  WorkspacesButtonPlace,
+} from './HostShell.js'
 export { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 export type { KeyInput, ShellPlatform, SwitchKey, SwitchKeys } from './keys.js'
 export { animate, FADE_MS, linear, pageClock, SLIDE_MS, slideOffsets, slidePlan, spring, timerClock } from './motion.js'

@@ -1296,11 +1296,20 @@ const shell = useRef<HostShellHandle>(null)
   no switcher (the menu bar's height with `menuBar`). A host's own CSS uses `var(--desk-shell-top)` rather than a number.
 - **The host's menu bar** (`menuBar`) is one bar along the top, the same in every workspace, for a host on
   Linux or Windows, whose systems have no menu bar for an app's menus. On a Mac the host puts the menus in
-  the system's own bar and leaves `menuBar` off. It shows, in order, the host's own menus (`hostMenus`, the
-  first in bold, as a Mac draws its app menu), a rule, the front workspace's menus (none of them bold, so the host's first is
+  the system's own bar and leaves `menuBar` off. It shows, in order, the host's own menus (`hostMenus`, one
+  in bold, as a Mac draws its app menu: the one marked `primary`, the first so marked if several are, or the first
+  when none is), a rule, the front workspace's menus (none of them bold, so the host's is
   the only bold one), the host's search control (`menuBarSearch`), and the status menus: the front
   app's first, when it is not the primary, then the primary's. With no host menus there is neither the bold
-  nor the rule. An app's menu named like one of the host's is not shown, so a person always knows which menus
+  nor the rule. A host that offers the apps' menus another way as well, in a native menu bar or a hidden menu that
+  only holds their keys, offers exactly what the bar shows, so a menu left out here has no keys there either:
+  `shownMenus(chrome, { workspaces, current, hostMenus })` gives the bar's lists, `{ host, app, appStatus, status }`,
+  from the root entry, `@liberation-data/desk`, which has no React, so a host's main process can build its native menu
+  bar with it (`@liberation-data/desk/shell` has it too),
+  after every rule below and with the marks drawn, each entry `{ id, workspace, name, menu }`: the id it is drawn under,
+  the workspace whose menu it is (`null` for the host's), its title as drawn ("Mail: Notifications" for a status
+  menu), and the `HostMenu` as drawn (`primary` only on the bold host menu). HostShell draws these lists itself, so
+  the two never differ, and each menu left out is said once in the console, whichever asks first. An app's menu named like one of the host's is not shown, so a person always knows which menus
   are the host's: names are compared as a person reads them, whatever their case, width, spacing or invisible
   marks, and the page says so once in the console. An app's menu title, or another app's status label, that mixes letters from
   different alphabets within a word is not shown either, so look-alike titles can't stand in for the host's; a
@@ -2033,7 +2042,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 23 KiB, react 79.5, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 25 KiB, react 79.5, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

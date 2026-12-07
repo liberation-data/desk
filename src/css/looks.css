@@ -234,8 +234,15 @@
   font-weight: 600;
 }
 
+/* Titles a step lighter than the bar's own text (its clock), so the bold one, the app's or the host's menu,
+ * stands out from the rest as GNOME's bold app menu does. Here, after the plain rule, so it wins it. */
 [data-look="gnome"] .desk-menubar-title {
   border-radius: 999px;
+  font-weight: 500;
+}
+
+[data-look="gnome"] .desk-menubar-title[data-emphasis] {
+  font-weight: 700;
 }
 
 [data-look="gnome"] .desk-menu {

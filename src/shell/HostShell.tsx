@@ -1,7 +1,8 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, ReactNode, Ref, RefObject } from 'react'
 import type { CommandTarget, DeskChrome, HostDockEntry, HostDockItem, HostMenu } from '../core/hosted.js'
-import { warnOnce } from '../core/location.js'
+import { shownMenus } from '../core/menus.js'
+import type { ShownMenu } from '../core/menus.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import type { Frame } from '../core/types.js'
@@ -118,7 +119,10 @@ export interface HostShellProps {
    * picture in what is drawn is left out, said once in the console.
    */
   readonly menuBar?: boolean
-  /** The host's own menus, first on the bar. */
+  /**
+   * The host's own menus, first on the bar. The one marked `primary` is bold (the first so marked), or the
+   * first when none is. `shownMenus` gives the same lists the bar draws, for a host's menu of its own.
+   */
   readonly hostMenus?: readonly HostMenu[]
   /** An item of `hostMenus` was chosen: its id. */
   readonly onHostMenu?: (itemId: string) => void
@@ -167,41 +171,6 @@ export function dockFromHost(entries: readonly HostDockEntry[], choose: (itemId:
     return { type: 'stack', id: entry.id, label: entry.label, icon: imageIcon(entry.label, entry.image), items: entry.items.map(item) }
   })
 }
-
-/** A menu title as a person reads it: case, width, spacing and invisible marks set aside. */
-const titleKey = (title: string) =>
-  title
-    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
-
-/**
- * A word mixing Latin letters with Cyrillic or Greek ones, as a browser's rule for domain names finds it: a
- * look-alike of a title in one alphabet. A title wholly in one, or words in different ones, are not.
- */
-const mixesAlphabets = (title: string) =>
-  titleKey(title)
-    .split(' ')
-    .some(word => /\p{Script=Latin}/u.test(word) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(word))
-
-/** Why a menu whose title mixes alphabets within a word is not shown. */
-const MIXED = 'mixes letters from different alphabets within a word'
-
-/** Why an app's menu is not shown, or null when it is. */
-const leftOut = (title: string, taken: ReadonlySet<string>) =>
-  taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? MIXED : null
-
-/**
- * A picture in a menu's label or badge: an emoji, a symbol drawn as one, a flag (a pair of Regional
- * Indicators) or a keycap (U+20E3, "1️⃣"). ©, ®, ™, ‼ and ⁉ are ordinarily text ("Acme™ Sync"), so they
- * count only when U+FE0F asks for them as a picture.
- */
-const hasPicture = (text: string) => /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(text.replace(/[\u00a9\u00ae\u2122\u203c\u2049](?!\ufe0f)/gu, ''))
-
-/** How many status menus an app other than the primary shows: the status area stays readable. */
-const MAX_APP_STATUS = 3
 
 /** A menu as data turned back into one the drawn bar draws, under `id`; choosing an item asks for it by its id. */
 export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string) => void): Menu {
@@ -320,52 +289,24 @@ function Shell(props: HostShellProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const { onMenuBarOpenChange } = props
   const { menuBar, hostMenus, onHostMenu } = props
-  const primary = workspaces.find(w => w.primary)?.id
   const menus = useMemo(() => {
     if (!menuBar) return null
-    const host = (hostMenus ?? []).map((m, i) => ({ ...menuFromHost(m, `h${i}`, itemId => onHostMenu?.(itemId)), emphasis: i === 0 }))
-    // A person always knows which menus are the host's: an app's menu named like one, or with a look-alike name, is not shown.
-    const taken = new Set(host.map(m => titleKey(m.label)))
+    // The same lists a host offers in a menu of its own, so the two never differ.
+    const shown = shownMenus(chrome, { workspaces, current, ...(hostMenus ? { hostMenus } : {}) })
     const names = new Map<string, string>()
-    const from = (id: string, status: boolean) => {
-      const at = workspaces.findIndex(w => w.id === id)
-      const title = workspaces[at]?.title ?? ''
-      /*
-       * Icons, badges and pictures are the primary's, so they always mean the same thing. Another app's
-       * ordinary menu, beside the host's, is its label alone; its status menu keeps its badge and any icon
-       * but a microphone. Either is left out with a picture in what is drawn: its label, and a status menu's badge.
-       * Another app's status label that mixes alphabets within a word is left out too, as its ordinary titles are.
-       */
-      const own = id === primary
-      const shown = (chrome[id]?.menus ?? []).filter(m => {
-        if (Boolean(m.status) !== status) return false
-        const drawn = own ? [] : status ? [m.label, m.badge ?? ''] : [m.label]
-        const why = (status ? !own && mixesAlphabets(m.label) && MIXED : leftOut(m.label, taken)) || (drawn.some(hasPicture) ? `has a picture in its ${status ? 'label or badge' : 'title'}, which only the primary's menus may` : null)
-        if (why) warnOnce(`Desk: ${title}'s menu "${m.label}" ${why}, so it is not shown.`)
-        return !why
+    const draw = (list: readonly ShownMenu[]) =>
+      list.map(({ id, workspace, name, menu }) => {
+        names.set(id, name)
+        return menuFromHost(menu, id, itemId => (workspace === null ? onHostMenu?.(itemId) : onCommand(workspace, 'menu', itemId)))
       })
-      // The primary's status menus always show; another app's give way, at most MAX_APP_STATUS of them.
-      const yields = status && !own
-      if (yields && shown.length > MAX_APP_STATUS) warnOnce(`Desk: ${title}'s status menus after its first ${MAX_APP_STATUS} are not shown.`)
-      return (yields ? shown.slice(0, MAX_APP_STATUS) : shown)
-        .map((m, i) => {
-          // Only the host's first menu is bold, so an app's is never taken for it.
-          const { icon, badge, primary: _bold, ...drawn } = m
-          const marks = own || status ? { ...(icon && (own || !icon.startsWith('mic')) ? { icon } : {}), ...(badge === undefined ? {} : { badge }) } : {}
-          const menu = menuFromHost({ ...drawn, ...marks }, `w${at}${status ? 's' : 'm'}${i}`, itemId => onCommand(id, 'menu', itemId))
-          if (status) names.set(menu.id, `${title}: ${m.label}`)
-          return menu
-        })
-    }
     return {
-      host,
-      app: from(current, false),
-      // The front app's give way; the primary's never do.
-      appStatus: current === primary ? [] : from(current, true),
-      status: primary === undefined ? [] : from(primary, true),
+      host: draw(shown.host),
+      app: draw(shown.app),
+      appStatus: draw(shown.appStatus),
+      status: draw(shown.status),
       nameOf: (menu: Menu) => names.get(menu.id) ?? menu.label,
     }
-  }, [menuBar, hostMenus, onHostMenu, chrome, current, primary, workspaces, onCommand])
+  }, [menuBar, hostMenus, onHostMenu, chrome, current, workspaces, onCommand])
 
   return (
     <div
