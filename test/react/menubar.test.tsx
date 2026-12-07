@@ -888,3 +888,123 @@ describe('opening a menu from code (#182)', () => {
     expect(bar.current).toBeNull()
   })
 })
+
+describe('a menu opened from code, every way in and out (#182)', () => {
+  // Where the focus is when open() is called, and what it should come back to.
+  type Entry = 'outside' | 'nothing' | 'in the bar' | 'on a title'
+  // How the session ends, and what onClose says: ending back at the opener, or 'away' as ever.
+  type Exit = 'choice by key' | 'choice by click' | 'Escape' | 'a chained open, then Escape'
+  const entries: Entry[] = ['outside', 'nothing', 'in the bar', 'on a title']
+  const exits: Exit[] = ['choice by key', 'choice by click', 'Escape', 'a chained open, then Escape']
+
+  function Harness({ onClose }: { readonly onClose: (reason: string) => void }) {
+    const bar = useRef<MenuBarHandle>(null)
+    const menus: Menu[] = [
+      { id: 'file', label: 'File', items: [menuAction('New', () => {}), menuAction('Source…', () => bar.current?.open('source'))] },
+    ]
+    const status: Menu[] = [{ id: 'source', label: 'Local', items: [menuAction('Local', () => {}), menuAction('Cloud', () => {})] }]
+    return (
+      <>
+        <button type="button">Before</button>
+        <button type="button" onClick={() => bar.current?.open('source')}>Widget</button>
+        <MenuBar menus={menus} status={status} trailing={<button type="button" onClick={() => bar.current?.open('source')}>In bar</button>} handle={bar} {...({ onClose } as object)} />
+        <button type="button" data-testid="open-file" onClick={() => bar.current?.open('file')} />
+      </>
+    )
+  }
+
+  const enter = (entry: Entry): Element | null => {
+    const before = screen.getByRole('button', { name: 'Before' })
+    if (entry === 'outside') {
+      const widget = screen.getByRole('button', { name: 'Widget' })
+      widget.focus()
+      fireEvent.click(widget)
+      return widget
+    }
+    if (entry === 'nothing') {
+      before.focus()
+      before.blur()
+      act(() => void screen.getByRole('button', { name: 'Widget' }).click())
+      return document.body
+    }
+    if (entry === 'in the bar') {
+      const inBar = screen.getByRole('button', { name: 'In bar' })
+      inBar.focus()
+      fireEvent.click(inBar)
+      return inBar
+    }
+    // On a title, the keyboard having come from Before: back to Before.
+    before.focus()
+    act(() => screen.getByRole('menuitem', { name: 'File' }).focus())
+    act(() => void screen.getByRole('button', { name: 'Widget' }).click())
+    return before
+  }
+
+  const leave = (exit: Exit) => {
+    const keys = () => document.activeElement!
+    if (exit === 'choice by key') {
+      fireEvent.keyDown(keys(), { key: 'ArrowDown' })
+      fireEvent.keyDown(keys(), { key: 'Enter' })
+    } else if (exit === 'choice by click') {
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Cloud' }))
+    } else if (exit === 'Escape') {
+      fireEvent.keyDown(keys(), { key: 'Escape' })
+    } else {
+      // The File menu's "Source…" opens the status menu: it goes back where File would have.
+      fireEvent.keyDown(keys(), { key: 'Escape' })
+      return 'chained'
+    }
+    return 'single'
+  }
+
+  for (const entry of entries)
+    for (const exit of exits)
+      it(`from ${entry}, ended by ${exit}: back to the opener, said once`, () => {
+        const onClose = vi.fn()
+        render(<DeskProvider desk={createDesk()}><Harness onClose={onClose} /></DeskProvider>)
+        let opener: Element | null
+        if (exit === 'a chained open, then Escape') {
+          opener = enter(entry === 'outside' ? 'outside' : entry)
+          // Swap the status menu for File, then choose Source… there, which opens the status menu again.
+          fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+          onClose.mockClear()
+          if (entry === 'outside') screen.getByRole('button', { name: 'Widget' }).focus()
+          else if (entry === 'in the bar') screen.getByRole('button', { name: 'In bar' }).focus()
+          else if (entry === 'nothing') (document.activeElement as HTMLElement | null)?.blur()
+          else {
+            screen.getByRole('button', { name: 'Before' }).focus()
+            act(() => screen.getByRole('menuitem', { name: 'File' }).focus())
+          }
+          act(() => void screen.getByTestId('open-file').click())
+          fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Source…' }))
+          expect(screen.getByRole('menu')).toBeTruthy()
+          leave('Escape')
+        } else {
+          opener = enter(entry)
+          expect(screen.getByRole('menu')).toBeTruthy()
+          leave(exit)
+        }
+        expect(screen.queryByRole('menu')).toBeNull()
+        expect(document.activeElement).toBe(opener)
+        expect(onClose).toHaveBeenCalledOnce()
+        expect(onClose).toHaveBeenCalledWith(exit.startsWith('choice') ? 'choice' : 'escape')
+      })
+
+  it.each(['click away', 'Tab', 'window blur'] as const)('from outside, ended by %s: away, said once, and the next keyboard visit is as ever', how => {
+    const onClose = vi.fn()
+    render(<DeskProvider desk={createDesk()}><Harness onClose={onClose} /></DeskProvider>)
+    enter('outside')
+    if (how === 'click away') fireEvent.pointerDown(screen.getByRole('button', { name: 'Before' }))
+    else if (how === 'Tab') fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+    else act(() => void window.dispatchEvent(new Event('blur')))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onClose).toHaveBeenCalledWith('away')
+    expect(onClose).toHaveBeenCalledOnce()
+    // A later visit by keyboard: Escape from its menu goes to the title, not to the old opener.
+    const file = screen.getByRole('menuitem', { name: 'File' })
+    act(() => file.focus())
+    fireEvent.keyDown(file, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(document.activeElement).toBe(file)
+  })
+})

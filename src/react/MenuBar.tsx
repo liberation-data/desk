@@ -454,10 +454,13 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
 
   // A menu open, or a title with the focus: the bar is in use until it is done with, said once (onClose).
   const engaged = useRef(false)
-  // Opened by `open()`: the person never went to the bar, so dismissing it goes straight back, as after a click.
-  const fromCode = useRef(false)
+  /*
+   * A menu `open()` showed: what had the focus then, or null for nothing. One rule: a choice, Escape, or a command
+   * that opens another menu goes back to it; anything else ends the bar's use as ever. Undefined: not opened so.
+   */
+  const opener = useRef<HTMLElement | null | undefined>(undefined)
   const done = (reason: MenuBarClose) => {
-    fromCode.current = false
+    opener.current = undefined
     if (!engaged.current) return
     engaged.current = false
     onClose?.(reason)
@@ -465,9 +468,9 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
   const isTitle = (el: unknown) => [...titles.current.values()].includes(el as HTMLButtonElement)
   // The bar moving the focus out itself, which says why on its own.
   const moving = useRef(false)
-  const leave = () => {
+  const leave = (to = returnTo.current) => {
     moving.current = true
-    if (returnTo.current?.isConnected) returnTo.current.focus()
+    if (to?.isConnected) to.focus()
     else (document.activeElement as HTMLElement | null)?.blur()
     moving.current = false
   }
@@ -498,9 +501,10 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
 
   // Closed without a choice: done with, unless the keyboard is still on a title.
   const dismiss = (returnFocus: boolean) => {
-    close(returnFocus && !fromCode.current)
-    if (fromCode.current) leave()
-    if (!bar.current?.contains(document.activeElement)) done('escape')
+    const from = opener.current
+    close(returnFocus && from === undefined)
+    if (from !== undefined) leave(from)
+    if (from !== undefined || !bar.current?.contains(document.activeElement)) done('escape')
   }
 
   const activate = (resolved: Resolved | undefined) => {
@@ -508,11 +512,13 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     const wasKeyboard = open?.via === 'keyboard'
     show(null)
     // Keyboard use put focus on the menu bar; send it back so the command starts where the person was working.
-    if (wasKeyboard && bar.current?.contains(document.activeElement)) leave()
-    fromCode.current = false
+    const from = opener.current
+    opener.current = undefined
+    if (from !== undefined) leave(from)
+    else if (wasKeyboard && bar.current?.contains(document.activeElement)) leave()
     runMenuItem(desk, resolved.item)
-    // A command that opened a menu (`open()`) keeps the bar in use, and where that menu goes back to.
-    if (!fromCode.current) done('choice')
+    // A command that opened a menu (`open()`) keeps the bar in use, going back where this one would have.
+    if (opener.current === undefined) done('choice')
   }
 
   // A layer, as the overlays are: Escape closes an open menu ahead of a sheet open in some window behind it.
@@ -532,19 +538,18 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
       // Asked for from another page or view: there is no element here to go back to, so the bar gives the focus up.
       returnTo.current = null
       // The person is in the bar now: Escape from a menu `open()` showed stays there.
-      fromCode.current = false
+      opener.current = undefined
       setRoving(0)
       titles.current.get(first.id)?.focus()
     },
     open: menuId => {
       const index = all.findIndex(m => m.id === menuId)
       if (inert || index < 0) return
-      // From outside the bar, where to go back is what has the focus now (onFocus), or nowhere: not an older visit's.
-      if (!bar.current?.contains(document.activeElement)) returnTo.current = null
-      // From a control of the bar's own (in `trailing`, say), back to it: the title's focus doesn't count it as from outside.
-      else if (!isTitle(document.activeElement)) returnTo.current = document.activeElement as HTMLElement
+      const from = document.activeElement
+      // What has the focus now, or nothing; on a title, where the keyboard came from to the bar.
+      const to = isTitle(from) ? returnTo.current : from instanceof HTMLElement && from !== document.body ? from : null
       openMenu(index, 'keyboard')
-      fromCode.current = true
+      opener.current = to
     },
   }))
 
