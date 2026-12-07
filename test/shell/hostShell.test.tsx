@@ -1197,12 +1197,12 @@ describe('the menu bar', () => {
     warn.mockRestore()
   })
 
-  it('leaves out another app’s status menus with pictures before capping it at three', () => {
+  it('leaves out another app’s status menus with pictures or mixing alphabets before capping it at three', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    bar({ current: 'garage', chrome: { notes: labelled(['Calls']), garage: labelled(['🔔 Ring', 'One', '🎤 Talk', 'Two', 'Three', 'Four']) } })
+    bar({ current: 'garage', chrome: { notes: labelled(['Calls']), garage: labelled(['🔔 Ring', 'One', 'R\u0456ng', '🎤 Talk', 'Two', 'Three', 'Four']) } })
     expect(titles()).toEqual(['Host', 'Garage: One', 'Garage: Two', 'Garage: Three', 'Notes: Calls'])
     // The cap was said already, earlier in this file: said once.
-    expect(warn.mock.calls.map(c => String(c[0]))).toEqual([expect.stringContaining('"🔔 Ring"'), expect.stringContaining('"🎤 Talk"')])
+    expect(warn.mock.calls.map(c => String(c[0]))).toEqual([expect.stringContaining('"🔔 Ring"'), expect.stringContaining('"R\u0456ng"'), expect.stringContaining('"🎤 Talk"')])
     warn.mockRestore()
   })
 

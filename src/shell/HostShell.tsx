@@ -186,9 +186,12 @@ const mixesAlphabets = (title: string) =>
     .split(' ')
     .some(word => /\p{Script=Latin}/u.test(word) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(word))
 
+/** Why a menu whose title mixes alphabets within a word is not shown. */
+const MIXED = 'mixes letters from different alphabets within a word'
+
 /** Why an app's menu is not shown, or null when it is. */
 const leftOut = (title: string, taken: ReadonlySet<string>) =>
-  taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? 'mixes letters from different alphabets within a word' : null
+  taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? MIXED : null
 
 /**
  * A picture in a menu's label or badge: an emoji, a symbol drawn as one, a flag (a pair of Regional
@@ -337,7 +340,7 @@ function Shell(props: HostShellProps) {
       const shown = (chrome[id]?.menus ?? []).filter(m => {
         if (Boolean(m.status) !== status) return false
         const drawn = own ? [] : status ? [m.label, m.badge ?? ''] : [m.label]
-        const why = (status ? !own && mixesAlphabets(m.label) && 'mixes letters from different alphabets within a word' : leftOut(m.label, taken)) || (drawn.some(hasPicture) ? `has a picture in its ${status ? 'label or badge' : 'title'}, which only the primary's menus may` : null)
+        const why = (status ? !own && mixesAlphabets(m.label) && MIXED : leftOut(m.label, taken)) || (drawn.some(hasPicture) ? `has a picture in its ${status ? 'label or badge' : 'title'}, which only the primary's menus may` : null)
         if (why) warnOnce(`Desk: ${title}'s menu "${m.label}" ${why}, so it is not shown.`)
         return !why
       })
