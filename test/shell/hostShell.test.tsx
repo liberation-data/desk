@@ -1179,6 +1179,45 @@ describe('the menu bar', () => {
     warn.mockRestore()
   })
 
+  it('draws another app’s ordinary menu as its label: no icon, no badge', () => {
+    bar({ current: 'garage', chrome: { ...BAR_CHROME, garage: withMenus([{ id: 'alerts', label: 'Alerts', icon: 'bell', badge: '3', items: [] }]) } })
+    expect(titles()).toEqual(['Host', 'Alerts', 'Notes: Sync, 3 waiting'])
+    const alerts = title('Alerts')
+    expect(alerts.querySelector('svg')).toBeNull()
+    expect(alerts.querySelector('.desk-menubar-badge')).toBeNull()
+    expect(alerts.textContent).toBe('Alerts')
+  })
+
+  it('leaves out another app’s ordinary menu with a picture in its title, says so once, and keeps text symbols', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const garage = named(['🔔 Alerts', '\u{1f1e6}\u{1f1fa}', 'Acme™', 'File'])
+    const { rerender } = bar({ current: 'garage', chrome: { ...BAR_CHROME, garage } })
+    expect(titles()).toEqual(['Host', 'Acme™', 'File', 'Notes: Sync, 3 waiting'])
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn.mock.calls[0]?.[0]).toContain('Garage')
+    expect(warn.mock.calls[0]?.[0]).toContain('"🔔 Alerts"')
+    expect(warn.mock.calls[1]?.[0]).toContain('"\u{1f1e6}\u{1f1fa}"')
+    act(() => rerender({ chrome: { ...BAR_CHROME, garage: named(['🔔 Alerts', '\u{1f1e6}\u{1f1fa}']) } }))
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
+  it('keeps the icon, badge and pictures of the primary’s ordinary menus when it is in front', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const notes = withMenus([
+      { id: 'alerts', label: 'Alerts', icon: 'bell', badge: '3', items: [] },
+      { id: 'au', label: '\u{1f1e6}\u{1f1fa}', items: [] },
+      { id: 'bell', label: '🔔 Alerts', items: [] },
+    ])
+    bar({ chrome: { ...BAR_CHROME, notes } })
+    expect(titles()).toEqual(['Host', 'Alerts', '\u{1f1e6}\u{1f1fa}', '🔔 Alerts'])
+    const alerts = title('Alerts')
+    expect(alerts.querySelector('svg')).toBeTruthy()
+    expect(alerts.querySelector('.desk-menubar-badge')?.textContent).toBe('3')
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it('changes nothing with menuBar left false: no bar, the host’s menus ignored, focusMenuBar() a no-op', () => {
     const ref = createRef<HostShellHandle>()
     mount({ hostMenus: HOST_MENUS, menuBarSearch: <input aria-label="Search everything" />, ref })

@@ -905,7 +905,8 @@ A status menu can be drawn as one of Desk's own icons, `icon: 'bell' | 'mic' | '
 with a `badge` of at most 4 characters beside it (`'99+'`; `''` draws a dot). Its `label` is its name, so say the
 count there too (`'Alerts, 120 waiting'`). Unlike a `title`, both cross to a host as data, which draws them the same,
 except that a host's shell draws `mic` and `mic-off` only for its primary app: the microphone icons are the
-primary's, so they always mean the same thing, and another app's is drawn as its label.
+primary's, so they always mean the same thing, and another app's is drawn as its label. In a host's bar, only
+the primary's ordinary menus keep an `icon` or `badge`; another app's are drawn as their labels.
 
 A `menuCommand` is enabled when something in the responder chain can perform it right now, and chooses the
 same responder a shortcut would: opening a menu never takes focus from the window you were working in. Menus
@@ -1268,10 +1269,13 @@ const shell = useRef<HostShellHandle>(null)
   room are hidden whole, never cut mid-letter (the keyboard still reaches them, scrolling them in). The primary's
   status menus always show; another app shows at most three, so the status area stays readable: they give way
   too, capped and cut to an ellipsis as its other titles, and first, down to about four letters each, so the app's
-  own menus keep their room; the rest are left out, said once in the console. Only the primary's status menus may use
-  pictures in their labels, so a microphone or bell always means the same thing: another app's status menu
-  with one (an emoji, a flag or a keycap, say) in its label or badge is not shown, said once in the console; ©, ®, ™, ‼ and ⁉
-  are ordinarily text, so they count only when U+FE0F asks for them as pictures. A status menu is
+  own menus keep their room; the rest are left out, said once in the console. Only the primary's menus may
+  carry icons, badges or pictures, so they always mean the same thing: another app's menu (not a status
+  menu) is drawn as its label, its `icon` and `badge` left off, and one with a picture (an emoji, a flag or a
+  keycap, say) in its title is not shown; another app's status menu with one in its label or badge is not
+  shown either, each said once in the console; ©, ®, ™, ‼ and ⁉
+  are ordinarily text ("Acme™"), so they count only when U+FE0F asks for them as pictures. When the primary is
+  in front, its menus are drawn as they are. A status menu is
   named and titled with its app's workspace title ("Mail: Notifications"), so a person can tell which app it
   belongs to. The microphone icons are the primary's, so they always mean the same thing: another app's
   status menu with `mic` or `mic-off` is drawn as its label, its badge still beside it. Until the front app has sent its chrome, or while it is down, the bar holds the host's menus and
@@ -1279,7 +1283,7 @@ const shell = useRef<HostShellHandle>(null)
   `onCommand(workspaceId, 'menu', itemId)` for the workspace whose menu it was, the primary's for its status
   menus; one from the host's is `onHostMenu(itemId)`. Items are drawn as the in-app bar draws them: checked,
   disabled, a detail, a header, a separator, a shortcut. A shortcut is only shown: the page binds no key for
-  it, as the keys are the apps' and the host's. A status menu's `icon` and `badge` are drawn too.
+  it, as the keys are the apps' and the host's. A status menu's `icon` and `badge` are drawn too, and the primary's menus' too.
   It is the drawn bar itself, so the keyboard is the same: one Tab stop, the arrow keys, Home and End, a
   letter to jump, Escape back to the title and then out, and a menu opening under the pointer once one is
   open. F10 and a lone Alt pressed in an app's view never reach this page, so the host catches them and calls
