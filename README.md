@@ -28,7 +28,7 @@ control, to fill the desk and back.
 
 Without a pointer, the same goes from the keyboard. `DeskCommands.moveWindow` and `resizeWindow` let the arrow
 keys move or resize the key window, 10 px a step or 50 with Shift, held to the desk as a drag is. Return keeps
-it, and Escape puts it back. `snapWindowLeft` and `snapWindowRight` give it a half. Each is announced to a
+it, and Escape, or the page losing the focus, puts it back. `snapWindowLeft` and `snapWindowRight` give it a half. Each is announced to a
 screen reader. A mounted `Desktop` answers them; put them in the Window menu with keys, as the garage does
 (⌥⌘M, ⌥⌘R, ⌥⌘[ and ⌥⌘]).
 

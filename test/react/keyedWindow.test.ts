@@ -37,6 +37,7 @@ describe('the keyboard mode, every event', () => {
     ['a pointer with nothing stepped changes nothing', { type: 'pointer' }, end('keep'), FROM],
     ['focus moving within the window goes on', { type: 'focus', inside: true }, PASS],
     ['focus leaving the window keeps it', { type: 'focus', inside: false }, end('keep', 'float')],
+    ['the page losing the focus puts it back', { type: 'blur' }, end('back')],
     // The keys.
     ['an arrow steps 10', key('ArrowRight'), { kind: 'step', dx: 10, dy: 0 }],
     ['an arrow with Shift steps 50', key('ArrowUp', { shift: true }), { kind: 'step', dx: 0, dy: -50 }],

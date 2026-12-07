@@ -344,7 +344,10 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
     document.addEventListener('keydown', onKey, true)
     document.addEventListener('pointerdown', onPointer, true)
     document.addEventListener('focusin', onFocus, true)
+    const onBlur = () => void run({ type: 'blur' })
+    addEventListener('blur', onBlur)
     return () => {
+      removeEventListener('blur', onBlur)
       document.removeEventListener('keydown', onKey, true)
       document.removeEventListener('pointerdown', onPointer, true)
       document.removeEventListener('focusin', onFocus, true)

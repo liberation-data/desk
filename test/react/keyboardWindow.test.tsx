@@ -169,6 +169,18 @@ describe('moving a window from the keyboard', () => {
     expect(frameOf(desk, 'b')).toEqual({ x: 520, y: 110, width: 400, height: 300 })
   })
 
+  it('puts the window back when the page loses the focus, as to another workspace, and leaves the arrows alone on return', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowDown')
+    act(() => void window.dispatchEvent(new Event('blur')))
+    expect(frameOf(desk, 'b')).toEqual({ x: 520, y: 100, width: 400, height: 300 })
+    expect(document.querySelector('.desk-stage-announce')?.textContent).toMatch(/put back/)
+    // Back again: the arrows are the window's, the mode is over.
+    expect(press('ArrowDown')).toBe(true)
+    expect(frameOf(desk, 'b').y).toBe(100)
+  })
+
   it('keeps what was shown when focus goes outside the window, as to a context menu opened from the keyboard, and leaves it the keys', () => {
     const desk = twoFree()
     run(desk, DeskCommands.moveWindow)

@@ -31,6 +31,8 @@ export type KeyedEvent =
   | { readonly type: 'pointer' }
   /** The focus moved; `inside` says whether into the moving window. */
   | { readonly type: 'focus'; readonly inside: boolean }
+  /** The page lost the focus: another app or workspace, the arrows no longer the person's here. */
+  | { readonly type: 'blur' }
 
 /**
  * What to do: nothing (the event is not the mode's), a step to take, or the end of the mode. Ending `keep`s what is
@@ -72,6 +74,9 @@ export function nextKeyed(keyed: Keyed, event: KeyedEvent): KeyedNext {
       return keep(keyed, true)
     case 'focus':
       return event.inside ? PASS : keep(keyed, true)
+    case 'blur':
+      // Left mid-move, as a drag that loses its pointer: nothing kept that the person didn't say to keep.
+      return BACK
     case 'key': {
       if (!event.plain || !event.inside) return PASS
       const step = STEPS[event.key]
