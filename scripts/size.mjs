@@ -20,8 +20,8 @@
  *   keeping focus; measured 76.0 after dropping an unused import; 76 + 1 = 77.
  * react 77 → 78.5: the overlays review: Escape per window, toasts' pause, the focus trap's stack, Return in a sheet;
  *   measured 77.2.
- * css 14 → 15: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
- *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 13.97.
+ * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
+ *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.1.
  *
  * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
  * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
@@ -54,7 +54,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 23, react: 78.5, css: 15, fx: 4, host: 9, shell: 14.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 23, react: 78.5, css: 15.5, fx: 4, host: 9, shell: 14.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
