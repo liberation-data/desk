@@ -139,7 +139,7 @@ export interface MenuBarProps {
   /**
    * Drives the bar from code. `focus()` puts the focus on the first title, as Tab arriving at the bar does.
    * `open(id)` opens the menu or status menu with that id as the keyboard does, ready for the arrow keys, and gives
-   * the focus back where it was on a choice or Escape: a status widget opening the status menu that changes it, say. No such
+   * the focus back where it was on a choice or Escape (from a title, where the keyboard came from): a status widget opening the status menu that changes it, say. No such
    * menu, or inert: nothing. Set only where the bar is drawn here: a host's menu bar leaves it null.
    */
   readonly handle?: Ref<MenuBarHandle>

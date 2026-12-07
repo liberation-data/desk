@@ -968,14 +968,9 @@ describe('a menu opened from code, every way in and out (#182)', () => {
       fireEvent.keyDown(keys(), { key: 'Enter' })
     } else if (exit === 'choice by click') {
       fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Cloud' }))
-    } else if (exit === 'Escape') {
-      fireEvent.keyDown(keys(), { key: 'Escape' })
     } else {
-      // The File menu's "Source…" opens the status menu: it goes back where File would have.
       fireEvent.keyDown(keys(), { key: 'Escape' })
-      return 'chained'
     }
-    return 'single'
   }
 
   for (const entry of entries)
@@ -985,10 +980,7 @@ describe('a menu opened from code, every way in and out (#182)', () => {
         render(<DeskProvider desk={createDesk()}><Harness onClose={onClose} /></DeskProvider>)
         let opener: Element | null
         if (exit === 'a chained open, then Escape') {
-          opener = enter(entry === 'outside' ? 'outside' : entry)
-          // Swap the status menu for File, then choose Source… there, which opens the status menu again.
-          fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-          onClose.mockClear()
+          // The focus as `enter` leaves it, but File opened, then Source… chosen there, which opens the status menu.
           if (entry === 'outside') screen.getByRole('button', { name: 'Widget' }).focus()
           else if (entry === 'in the bar') screen.getByRole('button', { name: 'In bar' }).focus()
           else if (entry === 'nothing') (document.activeElement as HTMLElement | null)?.blur()
@@ -996,6 +988,7 @@ describe('a menu opened from code, every way in and out (#182)', () => {
             screen.getByRole('button', { name: 'Before' }).focus()
             act(() => screen.getByRole('menuitem', { name: 'File' }).focus())
           }
+          opener = entry === 'on a title' ? screen.getByRole('button', { name: 'Before' }) : document.activeElement
           act(() => void screen.getByTestId('open-file').click())
           fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Source…' }))
           expect(screen.getByRole('menu')).toBeTruthy()
@@ -1027,5 +1020,28 @@ describe('a menu opened from code, every way in and out (#182)', () => {
     fireEvent.keyDown(file, { key: 'ArrowDown' })
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     expect(document.activeElement).toBe(file)
+  })
+
+  it.each(['keyboard', 'pointer'] as const)('opened by %s, a chosen item that opens a menu goes back where the choice would have, said once', via => {
+    const onClose = vi.fn()
+    render(<DeskProvider desk={createDesk()}><Harness onClose={onClose} /></DeskProvider>)
+    const widget = screen.getByRole('button', { name: 'Widget' })
+    act(() => widget.focus())
+    const file = screen.getByRole('menuitem', { name: 'File' })
+    if (via === 'keyboard') {
+      act(() => file.focus())
+      fireEvent.keyDown(file, { key: 'ArrowDown' })
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+      fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+    } else {
+      fireEvent.click(file)
+      fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Source…' }))
+    }
+    expect(screen.getByRole('menuitem', { name: 'Local', expanded: true })).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(widget)
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('escape')
   })
 })
