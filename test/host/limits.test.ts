@@ -441,6 +441,38 @@ describe('rate limits on chrome (#167)', () => {
     expect(names()).toEqual(['Garage 1', 'Garage 3'])
   })
 
+  it("gives no fresh rate on hello, so saying it again can't skip the hold", () => {
+    const { clock, router, send, names } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    send(1)
+    router.receive('main', { desk: DESK_PROTOCOL, kind: 'hello' })
+    send(2)
+    expect(names()).toEqual(['Garage 1'])
+    clock.advance(1000)
+    expect(names()).toEqual(['Garage 1', 'Garage 2'])
+  })
+
+  it("keeps another app's held chrome when one app says hello", () => {
+    const { clock, router, send, names } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    router.register({ id: 'other', origin: 'http://127.0.0.1:2' })
+    send(1)
+    send(2)
+    router.receive('other', { desk: DESK_PROTOCOL, kind: 'hello' })
+    clock.advance(1000)
+    expect(names()).toEqual(['Garage 1', 'Garage 2'])
+  })
+
+  it('drops the held chrome on hello even when telling the app its role throws', () => {
+    const clock = fakeClock()
+    const drawn: string[] = []
+    const router = createBroadcastRouter({ deliver: () => { throw new Error('gone') }, chrome: (_, c) => void drawn.push(c?.about?.name ?? ''), limits: { chrome: { burst: 1, perSecond: 1 } }, clock })
+    router.register({ id: 'main', origin: ORIGIN, primary: true })
+    for (const n of [1, 2]) router.receive('main', { desk: DESK_PROTOCOL, kind: 'chrome', chrome: chrome(n) })
+    expect(() => router.receive('main', { desk: DESK_PROTOCOL, kind: 'hello' })).toThrow('gone')
+    expect(clock.waiting()).toBe(0)
+    clock.advance(5000)
+    expect(drawn).toEqual(['Garage 1'])
+  })
+
   it('keeps one app flooding from holding up another', () => {
     const clock = fakeClock()
     const drawn: string[] = []
