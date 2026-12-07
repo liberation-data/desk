@@ -52,7 +52,7 @@ if [[ -n "$(value pr)" || "$direct" == true ]]; then
     echo "| #$n | $title | $asks | $why |"
   done < <(value pr)
   if [[ "$direct" == true ]]; then
-    echo "| (none) | a change pushed to main without a pull request | minor | no label to read |"
+    echo "| (none) | a change pushed to main without a pull request (on a pull request's dry run, its own test merge) | minor | no label to read |"
   fi
 fi
 

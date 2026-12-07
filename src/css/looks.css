@@ -227,9 +227,10 @@
   --desk-dock-icon: transparent;
 }
 
+/* The fill where no relative colour is (below, the frost). A fill, not --desk-dock-glass, which the frost reads. */
 [data-look="gnome"] .desk-menubar {
   height: calc(32px * var(--desk-text-scale));
-  --desk-dock-glass: rgb(0 0 0 / 94%);
+  background: rgb(0 0 0 / 94%);
   border-bottom: 0;
   font-weight: 600;
 }
@@ -315,12 +316,58 @@
   background: color-mix(in srgb, var(--desk-ink) 12%, transparent);
 }
 
-/* ── Windows: a flat bar, taskbar tiles, and a pill that widens for the key window ── */
+/* ── Windows: a frosted bar, taskbar tiles, and a pill that widens for the key window ── */
 
+/* A flat bar where no relative colour is (below, the frost). */
 [data-look="windows"] .desk-menubar {
   background: var(--desk-surface);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+/*
+ * ── The menu bar's glass, in GNOME and Windows: the theme's glass at --desk-menubar-alpha, frosted, so the bar reads
+ * as part of the desk under it. The glass is --desk-menubar-glass, else the theme's --desk-dock-glass where the bar
+ * is (tokens.css); GNOME's no lighter than --desk-menubar-lightness-max, under its white text. 0.7 keeps the text
+ * at 4.5:1 over any wallpaper. A browser with no relative colour keeps the bar above. The open menus stay opaque (menus.css).
+ */
+@supports (background-color: oklch(from red min(l, 0.3) c h / 0.5)) {
+  [data-look="gnome"] .desk-menubar,
+  [data-look="windows"] .desk-menubar {
+    background-image: linear-gradient(var(--desk-menubar-sheen), var(--desk-menubar-sheen));
+    backdrop-filter: blur(var(--desk-menubar-blur)) saturate(var(--desk-menubar-saturate));
+    -webkit-backdrop-filter: blur(var(--desk-menubar-blur)) saturate(var(--desk-menubar-saturate));
+    box-shadow: inset 0 1px 0 var(--desk-menubar-highlight);
+    border-bottom: 1px solid var(--desk-menubar-rule);
+  }
+
+  [data-look="gnome"] .desk-menubar {
+    background-color: oklch(from var(--desk-menubar-glass, var(--desk-dock-glass)) min(l, var(--desk-menubar-lightness-max)) c h / var(--desk-menubar-alpha));
+  }
+
+  [data-look="windows"] .desk-menubar {
+    background-color: oklch(from var(--desk-menubar-glass, var(--desk-dock-glass)) l c h / var(--desk-menubar-alpha));
+  }
+}
+
+/* Less transparency asked for: the bar on the opaque surface, unblurred, in every look. */
+@media (prefers-reduced-transparency: reduce) {
+  :root .desk-menubar {
+    background: var(--desk-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
+/* A forced palette takes the glass, which would be drawn in its alpha over what is behind: the bar on Canvas, unblurred. */
+@media (forced-colors: active) {
+  :root .desk-menubar {
+    background: Canvas;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
 }
 
 [data-look="windows"] .desk-menubar-title,

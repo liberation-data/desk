@@ -955,6 +955,34 @@ own their shortcuts, as in AppKit — a command item's `shortcut` is shown and b
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
 to an item, Enter chooses, Escape closes, and Escape again leaves the bar for where the keyboard was.
 
+In the GNOME and Windows looks the bar is frosted glass, as the Mac look's is, so it reads as part of the desk
+under it: the theme's glass (`--desk-dock-glass`, read where the bar is, so a theme set below the root reaches it) at 70%
+opacity, blurred and saturated, with a faint sheen, a 1px light along its top and a rule along its foot. GNOME's
+bar holds white text, so its glass is never lighter than an OKLCH lightness of 0.3. Each part is a token, for a
+theme or a host to tune:
+
+| Token | Default | |
+|---|---|---|
+| `--desk-menubar-glass` | unset: `--desk-dock-glass` | the glass, its colour taken and its alpha replaced |
+| `--desk-menubar-alpha` | `0.7` | the glass's opacity: the least that keeps the bar's text at 4.5:1 over any wallpaper |
+| `--desk-menubar-lightness-max` | `0.3` | GNOME: the most OKLCH lightness the glass may have, under its white text |
+| `--desk-menubar-blur` | `24px` | the blur of what is behind (every look) |
+| `--desk-menubar-saturate` | `160%` | the saturation of what is behind (every look) |
+| `--desk-menubar-sheen` | `rgb(255 255 255 / 4%)` | laid over the glass |
+| `--desk-menubar-highlight` | `rgb(255 255 255 / 12%)` | the 1px light along the top |
+| `--desk-menubar-rule` | `color-mix(in srgb, currentColor 12%, transparent)` | the line along the foot, in the bar's text colour |
+
+`npm run check:menubar-contrast` measures it: the bar drawn over the brightest and darkest wallpapers, a bright
+gradient and a photograph, in both looks, light and dark, each title's ink against the worst pixel under its
+text. Every case is at least 4.5:1 at 0.7, and some fall under it at 0.6. A lower alpha, or a lighter GNOME
+glass, is the theme's to measure. The frost shows what is drawn behind the bar, so put the bar over the desk's
+wallpaper, or over whatever the app wants seen through it; laid out above the stage, it frosts the page's ground.
+
+Where the person asks for less transparency (`prefers-reduced-transparency`), the bar is the opaque
+`--desk-surface`, unblurred, in every look; under forced colours it is `Canvas`. A browser without relative
+colour (`oklch(from …)`) keeps the earlier bar: GNOME's near-black, Windows' flat `--desk-surface`. A menu opened
+from the bar is opaque, always.
+
 Short of room, as on a phone, the text in `trailing` gives way first: it shrinks to an ellipsis on one line, and
 the menus and status menus keep their width. A control in `trailing` (a button, a link, an account menu) keeps
 its size too, and the area never clips, so a menu or popover it opens is drawn whole, its text wrapping as usual. Under 480px the bar also takes less padding and no gap, and its titles less
@@ -1347,8 +1375,10 @@ const shell = useRef<HostShellHandle>(null)
   the bar's and the dock's room), so the apps still show and a host only raises its page.
   The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the
   insets' `top` and `--desk-shell-top`, the same in every look at a given text size, so a change of look or
-  theme never moves the apps' views; only the person's text size does. It wears the host's look (GNOME's dark
-  top bar on Linux, Windows' flat one) and theme. While a `HostOverview` on the page shows, open or moving,
+  theme never moves the apps' views; only the person's text size does. It wears the host's look and theme,
+  frosted glass in GNOME and Windows as in an app's bar (see [Menu bar](#menu-bar)), and the shell draws the
+  theme's wallpaper (`--desk-wallpaper`, else the ground) in the bar's strip behind it, so it frosts over the
+  wallpaper as an app's bar over its desk. While a `HostOverview` on the page shows, open or moving,
   the bar stays in sight and is inert: nothing opens and Tab passes it by.
 - The **Workspaces button** is the dependable way in for a mouse, whose own swipes belong to the system's
   spaces. It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
@@ -2047,6 +2077,7 @@ npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
 npm run check:menubar   # a host's menu bar crowded by an app's menus, in every look, measured in headless Chrome
+npm run check:menubar-contrast  # the menu bar's glass over wallpapers: its text at 4.5:1, in headless Chrome
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```

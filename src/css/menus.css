@@ -10,8 +10,8 @@
   height: calc(30px * var(--desk-text-scale));
   padding: 0 10px;
   background: var(--desk-dock-glass);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(var(--desk-menubar-blur)) saturate(var(--desk-menubar-saturate));
+  -webkit-backdrop-filter: blur(var(--desk-menubar-blur)) saturate(var(--desk-menubar-saturate));
   border-bottom: 1px solid var(--desk-rule);
   color: var(--desk-ink);
   font-family: var(--desk-font);

@@ -424,7 +424,7 @@ describe('a forced palette', () => {
     'a ground, a scrim or a surface: what is on it is drawn': [
       '.desk-stage', '.desk-app-frame-page', '.desk-sheet-scrim', '.desk-alert-scrim', '.desk-inputbar-scrim', '.desk-search-scrim',
       '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
-      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-overview-fog', '.desk-overview-shadow', '.desk-overview-note',
+      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow', '.desk-overview-note',
     ],
     'text or a glyph on it, which the palette draws': [
       '.desk-button[data-intent="default"]', '.desk-tab-badge', '.desk-sidebar-badge', '.desk-icon-badge', '.desk-thread-jump', '.desk-wizard-error',
@@ -593,6 +593,82 @@ describe('the menu bar’s bold title', () => {
       expect([look, bold]).toEqual([look, 700])
       expect(plain, look).toBeLessThanOrEqual(500)
     }
+  })
+})
+
+describe('the menu bar’s glass', () => {
+  const SUPPORTS = '@supports (background-color: oklch(from'
+  const plain = RULES.filter(rule => rule.at.length === 0)
+  const frost = RULES.filter(rule => rule.at.some(at => at.startsWith(SUPPORTS)))
+  const bar = (look: string) => `[data-look="${look}"] .desk-menubar`
+  const TOKENS = ['glass', 'alpha', 'lightness-max', 'blur', 'saturate', 'sheen', 'highlight', 'rule'].map(name => `--desk-menubar-${name}`)
+
+  it('is a token for every knob on the root, the glass aside, which falls back to the theme’s where the bar is', () => {
+    const root = plain.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root'))
+    for (const token of TOKENS.filter(token => token !== '--desk-menubar-glass')) expect(root?.decls.has(token), token).toBe(true)
+    expect(root?.decls.get('--desk-menubar-alpha')).toBe('0.7')
+  })
+
+  it('frosts the glass of a theme set below the root, on an element the bar is in', () => {
+    // Declared on the root, the glass would be resolved there and inherited as that: a theme on a desk's element unseen.
+    expect(RULES.filter(rule => rule.decls.has('--desk-menubar-glass')).flatMap(rule => rule.selectors)).toEqual([])
+    // Redefined on the bar, the bar's own would be the one frosted, not the theme's.
+    expect(RULES.filter(rule => rule.decls.has('--desk-dock-glass')).flatMap(rule => rule.selectors).filter(s => s.endsWith('.desk-menubar'))).toEqual([])
+    for (const look of ['gnome', 'windows']) {
+      const colour = frost.find(rule => rule.selectors.includes(bar(look)) && rule.decls.has('background-color'))?.decls.get('background-color')
+      expect(colour, look).toMatch(/^oklch\(from var\(--desk-menubar-glass, var\(--desk-dock-glass\)\) /)
+    }
+  })
+
+  it('frosts the GNOME and Windows bars from those tokens, where relative colour is', () => {
+    for (const look of ['gnome', 'windows']) {
+      const colour = frost.find(rule => rule.selectors.includes(bar(look)) && rule.decls.has('background-color'))?.decls.get('background-color')
+      expect(colour, look).toMatch(/^oklch\(from var\(--desk-menubar-glass, var\(--desk-dock-glass\)\) .* \/ var\(--desk-menubar-alpha\)\)$/)
+      const glass = frost.filter(rule => rule.selectors.includes(bar(look)))
+      const set = (property: string) => glass.find(rule => rule.decls.has(property))?.decls.get(property)
+      expect(set('backdrop-filter'), look).toBe('blur(var(--desk-menubar-blur)) saturate(var(--desk-menubar-saturate))')
+      expect(set('background-image'), look).toContain('var(--desk-menubar-sheen)')
+      expect(set('box-shadow'), look).toBe('inset 0 1px 0 var(--desk-menubar-highlight)')
+      expect(set('border-bottom'), look).toBe('1px solid var(--desk-menubar-rule)')
+      // Without relative colour, the look's bar as it was before the frost: GNOME's near-black, Windows' flat surface.
+      const fallback = plain.filter(rule => rule.selectors.includes(bar(look)) && rule.decls.has('background')).map(rule => rule.decls.get('background'))
+      expect(fallback, look).toEqual([look === 'gnome' ? 'rgb(0 0 0 / 94%)' : 'var(--desk-surface)'])
+      // After that rule, so the frost wins where it applies.
+      const last = Math.max(...plain.filter(rule => rule.selectors.includes(bar(look))).map(rule => rule.order))
+      expect(glass.every(rule => rule.order > last), look).toBe(true)
+    }
+    // GNOME's white text: its glass no lighter than the cap.
+    const gnome = frost.find(rule => rule.selectors.includes(bar('gnome')) && rule.decls.has('background-color'))
+    expect(gnome?.decls.get('background-color')).toContain('min(l, var(--desk-menubar-lightness-max))')
+  })
+
+  /** Every rule outside a media query that fills or blurs the bar, in any look. */
+  const rivals = RULES.filter(rule => !rule.at.some(at => at.startsWith('@media')) &&
+    ['background', 'background-color', 'background-image', 'backdrop-filter', 'box-shadow'].some(p => rule.decls.has(p)))
+    .flatMap(rule => rule.selectors.filter(s => s.endsWith('.desk-menubar')).map(selector => ({ selector, order: rule.order })))
+
+  for (const [query, fill] of [['prefers-reduced-transparency: reduce', 'var(--desk-surface)'], [FORCED, 'Canvas']] as const) {
+    it(`draws the bar opaque and unblurred under ${query}, over every look’s glass`, () => {
+      expect(rivals.length).toBeGreaterThan(3)
+      const mine = RULES.filter(rule => inMedia(rule, query) && rule.decls.get('background') === fill && rule.decls.get('backdrop-filter') === 'none' && rule.decls.get('box-shadow') === 'none')
+        .flatMap(rule => rule.selectors.map(selector => ({ selector, order: rule.order })))
+      for (const rival of rivals) expect(mine.some(m => beats(m, rival)), rival.selector).toBe(true)
+    })
+  }
+
+  it('keeps the open menus opaque', () => {
+    const menu = plain.find(rule => rule.part === 'menus' && rule.selectors.includes('.desk-menu'))
+    expect(menu?.decls.get('background')).toBe('var(--desk-surface)')
+    expect(RULES.filter(rule => rule.selectors.some(s => s.endsWith('.desk-menu')) && rule.decls.has('backdrop-filter'))).toEqual([])
+  })
+
+  it('has the wallpaper under a host’s bar, in the bar’s strip alone', () => {
+    const strip = plain.find(rule => rule.part === 'shell' && rule.selectors.includes('.desk-shell:has(> .desk-shell-menubar)::after'))
+    expect(strip?.decls.get('background')).toMatch(/^var\(--desk-wallpaper, var\(--desk-ground\)\)/)
+    expect(strip?.decls.get('clip-path')).toBe('inset(0 0 calc(100% - var(--desk-shell-top)) 0)')
+    // Over the open-menu ground, which is drawn before it at the same level.
+    const ground = plain.find(rule => rule.selectors.includes('.desk-shell[data-menu-open]::before'))
+    expect(strip?.decls.get('z-index')).toBe(ground?.decls.get('z-index'))
   })
 })
 
