@@ -549,10 +549,11 @@ label is read aloud rather than drawn, because inline the thing it sits beside h
 `Loading` fills the space the content will take, names what is on its way, and adds `slow` once the wait
 passes three seconds, which is where a spinner alone stops being an answer.
 
-There is no determinate bar, and that is deliberate. A bar needs a fraction the browser can actually see,
+There is no determinate bar for a wait, and that is deliberate. A bar needs a fraction the browser can actually see,
 and one request whose progress the server never reports has none — a bar drawn over it invents the single
 number it exists to report. Work that has real steps has them named instead, in order, with the
-[setup assistant's](#setup-assistant) `Checklist`.
+[setup assistant's](#setup-assistant) `Checklist`, and a window holding a real count puts it in its title bar
+with [`useWindowProgress`](#what-a-window-is-looking-at).
 
 Each is one `role="status"`, and `slow` arrives inside that same region so a screen reader hears the
 explanation as news. Under `prefers-reduced-motion` the ring stops turning and breathes instead: nothing
@@ -1749,7 +1750,7 @@ they are in the native menu once and the key works once.
 
 Many apps want a few named palettes, not only light and dark. Desk owns the `--desk-*` tokens, so it owns
 named themes too: the picker, putting one on, working out whether it is light or dark, and keeping it for
-the next first paint. They are in their own entry, `@liberation-data/desk/themes` (about 6 KiB gzipped), so
+the next first paint. They are in their own entry, `@liberation-data/desk/themes` (about 7 KiB gzipped), so
 an app with none loads none of it. The app says where its themes come from:
 
 ```tsx
@@ -1859,7 +1860,7 @@ shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and
 The chain is the DOM: commands travel as events that bubble from the focused element, so there is no second
 tree to keep in step. The first responder that implements a command decides — if it is disabled, the
 command stops there. `mod` means ⌘ on Apple devices and Ctrl elsewhere; a shortcut nothing handles leaves
-the browser's default alone. The desk answers `DeskCommands` (close, zoom, arrange, next and previous
+the browser's default alone. The desk answers `DeskCommands` (close, minimize, zoom, arrange, next and previous
 window) at the stage, and any window can override them.
 
 ## The core has no React in it
