@@ -120,6 +120,38 @@ describe('moving a window from the keyboard', () => {
     expect(frameOf(desk, 'b')).toEqual({ x: 520, y: 100, width: 400, height: 300 })
   })
 
+  it('leaves a window not stepped, or stepped back to where it was, exactly as it was: a filled one stays filled', () => {
+    const desk = twoFree()
+    act(() => desk.fill('b'))
+    drawn.b = FULL
+    run(desk, DeskCommands.moveWindow)
+    press('Enter')
+    expect(windowOf(desk, 'b').mode).toBe('filled')
+    run(desk, DeskCommands.resizeWindow)
+    fireEvent.pointerDown(document.body)
+    expect(windowOf(desk, 'b').mode).toBe('filled')
+    run(desk, DeskCommands.moveWindow)
+    act(() => desk.focus('a'))
+    expect(windowOf(desk, 'b').mode).toBe('filled')
+    act(() => desk.focus('b'))
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    press('ArrowLeft')
+    press('Enter')
+    expect(windowOf(desk, 'b').mode).toBe('filled')
+    act(() => desk.toggleMode('b'))
+    expect(frameOf(desk, 'b')).toEqual({ x: 520, y: 100, width: 400, height: 300 })
+  })
+
+  it('still keeps a move when a resize after it takes no step', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    run(desk, DeskCommands.resizeWindow)
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(530)
+  })
+
   it('holds the window to the desk as a drag does: never above its top', () => {
     const desk = twoFree()
     run(desk, DeskCommands.moveWindow)
@@ -283,5 +315,9 @@ describe('the keyboard mode, when the desk changes under it', () => {
     run(desk, DeskCommands.resizeWindow)
     press('ArrowLeft')
     expect(said()).toBe('390 by 300')
+    // Stepped back to the size it is drawn at, its frame is left as it was rather than set to that size.
+    press('ArrowRight')
+    press('Enter')
+    expect(frameOf(desk, 'about')).toEqual({ x: 0, y: 0, width: 900, height: 600 })
   })
 })

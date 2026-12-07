@@ -248,9 +248,10 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
    * Moving or resizing the key window from the keyboard (#158): the frame lives here until Return keeps it, as a
    * drag's lives in its window until release, so Escape changes nothing, not even where a filled window goes when
    * zoomed out. `was` is the window as the mode found it, so a snap, Arrange or zoom meanwhile ends the mode rather
-   * than being hidden by it.
+   * than being hidden by it. `from` is where it was shown then: a window shown there again, never stepped or stepped
+   * back, is left exactly as it was, so a filled one stays filled.
    */
-  const [keyed, setKeyed] = useState<{ id: WindowId; gesture: 'move' | 'resize'; origin: Frame; frame: Frame; was: DeskWindow } | null>(null)
+  const [keyed, setKeyed] = useState<{ id: WindowId; gesture: 'move' | 'resize'; origin: Frame; frame: Frame; from: Frame; was: DeskWindow } | null>(null)
   const [said, say] = useState('')
   const nameOf = (id: WindowId) => {
     const name = appWindowTitle(app, id) ?? title(id)
@@ -277,7 +278,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       const box = element.getBoundingClientRect()
       // As a drag starts: from the frame, or from where a filled or capped window is drawn.
       const origin: Frame = window.mode === 'floating' && !limitsOf(id) ? window.frame : { x: drawn.left - box.left, y: drawn.top - box.top, width: drawn.width, height: drawn.height }
-      setKeyed({ id, gesture, origin, frame: origin, was: window })
+      setKeyed({ id, gesture, origin, frame: origin, from: origin, was: window })
       say(`${gesture === 'move' ? 'Moving' : 'Resizing'} ${nameOf(id)}. Arrow keys, Shift for bigger steps; Return to keep, Escape to put back.`)
     }
     const snap = (side: 'start' | 'end') => () => {
@@ -298,13 +299,15 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   useEffect(() => {
     const element = stage.current
     if (!keyed || !element) return undefined
-    const { id, gesture, origin, was } = keyed
-    const end = (keep: boolean) => {
+    const { id, gesture, origin, from, was } = keyed
+    const end = (given: boolean) => {
       setKeyed(null)
+      const { x, y, width, height } = keyed.frame
+      const keep = given && !(x === from.x && y === from.y && width === from.width && height === from.height)
       if (keep && focused === id) desk.float(id, keyed.frame)
       // No longer key, or in the dock: kept where it was shown, without float bringing it forward or back.
       else if (keep) desk.placeAll({ [id]: keyed.frame })
-      if (desk.getState().windows.some(w => w.id === id)) say(`${nameOf(id)} ${keep ? 'kept there' : 'put back'}.`)
+      if (desk.getState().windows.some(w => w.id === id)) say(`${nameOf(id)} ${given ? 'kept there' : 'put back'}.`)
     }
     // The key window changed or went: what was shown is kept, as a click elsewhere keeps a drag.
     if (focused !== id) return end(true)
