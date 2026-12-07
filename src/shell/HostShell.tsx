@@ -78,7 +78,7 @@ export interface HostShellProps {
   readonly chrome: Readonly<Record<string, DeskChrome | null | undefined>>
   /** The primary's theme, applied to this page. Its `asset:` fonts come from `serveAssets`, called before it is worn. */
   readonly theme?: DeskTheme | null
-  /** A picture of each workspace that isn't live, for the overview. */
+  /** A picture of each workspace that isn't live, for the overview, and for the dots' card over a dot. */
   readonly snapshots?: Readonly<Record<string, string>>
   /** The person asked for another workspace. */
   readonly onSwitch: (id: string, how: SwitchHow) => void
@@ -88,7 +88,7 @@ export interface HostShellProps {
   readonly onInsets?: (insets: ShellInsets) => void
   /** The switching keys; the platform's defaults if left out, none at all with null. */
   readonly keys?: SwitchKeys | null
-  /** How a click in the switcher switches: through the overview by default; the keys always slide. */
+  /** How a click in the switcher, or on a dot, switches: through the overview by default; the keys always slide. */
   readonly clickSwitch?: SwitchHow
   /**
    * The person asked for the overview: the overview key on this page (a host catches it first when an app
