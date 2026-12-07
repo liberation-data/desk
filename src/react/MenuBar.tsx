@@ -139,7 +139,7 @@ export interface MenuBarProps {
   /**
    * Drives the bar from code. `focus()` puts the focus on the first title, as Tab arriving at the bar does.
    * `open(id)` opens the menu or status menu with that id as the keyboard does, ready for the arrow keys, and gives
-   * the focus back where it was once done: a status widget opening the status menu that changes it, say. No such
+   * the focus back where it was on a choice or Escape: a status widget opening the status menu that changes it, say. No such
    * menu, or inert: nothing. Set only where the bar is drawn here: a host's menu bar leaves it null.
    */
   readonly handle?: Ref<MenuBarHandle>
@@ -418,13 +418,13 @@ export interface DrawnMenuBarProps extends MenuBarProps {
   readonly onOpenChange?: (open: boolean) => void
 }
 
-/** The bar drawn on the page. A host's shell draws its one bar with it too. */
 /** What `handle` gives: the bar driven from code. */
 export interface MenuBarHandle {
   focus(): void
   open(menuId: string): void
 }
 
+/** The bar drawn on the page. A host's shell draws its one bar with it too. */
 export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className, search, onClose, inert, handle, yielding, yieldingStatus = [], nameOf, onOpenChange }: DrawnMenuBarProps) {
   const desk = useDesk()
   const all = useMemo(() => [...menus, ...(yielding ?? []), ...yieldingStatus, ...status], [menus, yielding, yieldingStatus, status])
@@ -454,7 +454,10 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
 
   // A menu open, or a title with the focus: the bar is in use until it is done with, said once (onClose).
   const engaged = useRef(false)
+  // Opened by `open()`: the person never went to the bar, so dismissing it goes straight back, as after a click.
+  const fromCode = useRef(false)
   const done = (reason: MenuBarClose) => {
+    fromCode.current = false
     if (!engaged.current) return
     engaged.current = false
     onClose?.(reason)
@@ -495,7 +498,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
 
   // Closed without a choice: done with, unless the keyboard is still on a title.
   const dismiss = (returnFocus: boolean) => {
-    close(returnFocus)
+    close(returnFocus && !fromCode.current)
+    if (fromCode.current) leave()
     if (!bar.current?.contains(document.activeElement)) done('escape')
   }
 
@@ -530,7 +534,9 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     },
     open: menuId => {
       const index = all.findIndex(m => m.id === menuId)
-      if (!inert && index >= 0) openMenu(index, 'keyboard')
+      if (inert || index < 0) return
+      openMenu(index, 'keyboard')
+      fromCode.current = true
     },
   }))
 

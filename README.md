@@ -990,7 +990,7 @@ padding.
 
 To open one of the bar's menus from somewhere else, as a status widget opening the status menu that changes what
 it shows, give the bar a `handle` and call `open(id)` with the menu's `id`. It opens as from the keyboard, ready for
-the arrow keys, and gives the focus back to where it was once done; an id the bar doesn't have does nothing.
+the arrow keys, and gives the focus back to where it was on a choice or Escape; an id the bar doesn't have does nothing.
 `focus()` puts the focus on the first title, as Tab does. Where a host draws the bar, the handle stays null.
 
 ```tsx

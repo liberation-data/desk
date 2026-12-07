@@ -20,6 +20,7 @@ import {
   windowMenuItems,
 } from '../../src/react/index.js'
 import type { Menu, MenuBarHandle, MenuHost } from '../../src/react/index.js'
+import { DrawnMenuBar } from '../../src/react/MenuBar.js'
 
 afterEach(cleanup)
 
@@ -519,10 +520,13 @@ describe('opening a menu from code (#182)', () => {
       <>
         <button type="button" onClick={() => bar.current?.open('source')}>Source widget</button>
         <button type="button" onClick={() => bar.current?.open('nowhere')}>Lost widget</button>
+        <button type="button" onClick={() => bar.current?.open('file')}>File widget</button>
         <MenuBar menus={menus} status={status} handle={bar} />
       </>
     )
   }
+  // The status menu's title, ahead of its item of the same name.
+  const source = () => within(screen.getByRole('menubar')).getAllByRole('menuitem', { name: 'Local' })[0]!
   const mount = (props: { onPick?: (source: string) => void } = {}) => {
     const desk = createDesk()
     render(<DeskProvider desk={desk}><Bar onPick={props.onPick ?? (() => {})} /></DeskProvider>)
@@ -549,6 +553,122 @@ describe('opening a menu from code (#182)', () => {
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Lost widget' }))
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('goes back to what opened it on Escape, as from a click on its title, and says the bar is done with', () => {
+    const onClose = vi.fn()
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <button type="button">Source widget</button>
+        <DrawnMenuBar menus={[]} status={[{ id: 'source', label: 'Local', items: [menuAction('Cloud', () => {})] }]} handle={bar} onClose={onClose} />
+      </DeskProvider>,
+    )
+    const widget = screen.getByRole('button', { name: 'Source widget' })
+    act(() => widget.focus())
+    act(() => bar.current!.open('source'))
+    expect(screen.getByRole('menu')).toBeTruthy()
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(widget)
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('escape')
+  })
+
+  it('goes back to what opened it when its open title is clicked', () => {
+    mount()
+    const widget = screen.getByRole('button', { name: 'Source widget' })
+    widget.focus()
+    fireEvent.click(widget)
+    fireEvent.click(source())
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(widget)
+  })
+
+  it('closes on a click away, saying so once', () => {
+    const onClose = vi.fn()
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <p>Elsewhere</p>
+        <DrawnMenuBar menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }]} handle={bar} onClose={onClose} />
+      </DeskProvider>,
+    )
+    act(() => bar.current!.open('file'))
+    fireEvent.pointerDown(screen.getByText('Elsewhere'))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('away')
+  })
+
+  it('switches from a menu already open, and gives the focus back once chosen', () => {
+    const onPick = vi.fn()
+    mount({ onPick })
+    const widget = screen.getByRole('button', { name: 'Source widget' })
+    widget.focus()
+    fireEvent.click(title('File'))
+    expect(within(menu()).getByRole('menuitem', { name: 'New' })).toBeTruthy()
+    // The widget's click: the menu open closes on its pointerdown, then the widget opens its own.
+    fireEvent.pointerDown(widget)
+    fireEvent.click(widget)
+    expect(source().getAttribute('aria-expanded')).toBe('true')
+    expect(title('File').getAttribute('aria-expanded')).toBe('false')
+    key('Enter')
+    expect(onPick).toHaveBeenCalledWith('local')
+    expect(document.activeElement).toBe(widget)
+  })
+
+  it('opens a menu as well as a status menu, and twice is as once', () => {
+    mount()
+    const widget = screen.getByRole('button', { name: 'Source widget' })
+    widget.focus()
+    fireEvent.click(widget)
+    fireEvent.click(widget)
+    expect(screen.getAllByRole('menu')).toHaveLength(1)
+    key('Escape')
+    expect(document.activeElement).toBe(widget)
+    fireEvent.click(screen.getByRole('button', { name: 'File widget' }))
+    expect(title('File').getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(title('File'))
+  })
+
+  it('opens a menu that gave way for room, hanging from the bar', () => {
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <DrawnMenuBar menus={[]} yielding={[{ id: 'app', label: 'Ride', items: [menuAction('Go', () => {})] }]} handle={bar} />
+      </DeskProvider>,
+    )
+    act(() => bar.current!.open('app'))
+    expect(document.activeElement).toBe(title('Ride'))
+    // Hung from the bar, not from its hidden row.
+    expect(menu().style.left).not.toBe('')
+  })
+
+  it('does nothing while inert', () => {
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <DrawnMenuBar menus={[{ id: 'file', label: 'File', items: [] }]} handle={bar} inert />
+      </DeskProvider>,
+    )
+    act(() => bar.current!.open('file'))
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('closes when its menu leaves the bar, saying so', () => {
+    const onClose = vi.fn()
+    const bar = { current: null as MenuBarHandle | null }
+    const view = (menus: Menu[]) => (
+      <DeskProvider desk={createDesk()}>
+        <DrawnMenuBar menus={menus} handle={bar} onClose={onClose} />
+      </DeskProvider>
+    )
+    const file: Menu = { id: 'file', label: 'File', items: [menuAction('New', () => {})] }
+    const ride: Menu = { id: 'ride', label: 'Ride', items: [menuAction('Go', () => {})] }
+    const { rerender } = render(view([file, ride]))
+    act(() => bar.current!.open('ride'))
+    rerender(view([file]))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('away')
   })
 
   it('leaves the handle unset where a host draws the bar', () => {
