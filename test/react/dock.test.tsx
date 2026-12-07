@@ -378,6 +378,16 @@ describe('telling a host a stack shows', () => {
     expect(told.mock.calls).toEqual([[true], [false]])
   })
 
+  // As a menu: left open while the window is away, a lifted page would stay over the app the person comes back to.
+  it('closes and says so as the window loses focus', () => {
+    const told = vi.fn()
+    render(view(TWO, told))
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    fireEvent.blur(window)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
   it('says each change once under StrictMode, to the latest callback', () => {
     const first = vi.fn()
     const latest = vi.fn()

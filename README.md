@@ -1406,7 +1406,7 @@ const shell = useRef<HostShellHandle>(null)
   apps' area by itself while a menu is open (the shell carries `data-menu-open`, and its ground stays only in
   the bar's and the dock's room), so the apps still show and a host only raises its page.
   A dock stack's panel opens over the apps' views too, menu bar or not: `onDockStackOpenChange(true)` comes as a
-  stack opens and `false` as it closes (an item chosen, Escape, a click away, the front app changing, unmounting);
+  stack opens and `false` as it closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
   moving from one stack to another says nothing. The shell carries `data-stack-open` meanwhile and clears its
   ground as it does for a menu. A host lifts its page while either a menu or a stack is open.
   The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the

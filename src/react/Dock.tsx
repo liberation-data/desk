@@ -371,8 +371,14 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
       const target = event.target as Node
       if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpenStack(null)
     }
+    // Switching away closes it, as a menu: left open, a host's lifted page would stay over the app it comes back to.
+    const onAway = () => setOpenStack(null)
     document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
+    addEventListener('blur', onAway)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      removeEventListener('blur', onAway)
+    }
   }, [open, setOpenStack])
 
   // Anchored to its slot, a stack from a low item would open past the bottom of the screen.
