@@ -32,6 +32,8 @@
  * `shell` went to 13 with the pinch: its numbers and gate, and HostOverview's driven mode (12.0 measured).
  * `shell` went to 14.5 with the Workspaces button (#144): the button and its dots, in a corner or at the dock's end,
  *   its insets, and the overview growing out of it (13.3 measured).
+ * `shell` went to 16 with the dots: the Workspaces control as a pill and dots with a picture of a workspace over a dot,
+ *   leaving the switcher out, and the overview fitting its row and keeping each title in view (15.2 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -54,7 +56,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 23, react: 78.5, css: 15.5, fx: 4, host: 9, shell: 14.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 23, react: 78.5, css: 15.5, fx: 4, host: 9, shell: 16, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

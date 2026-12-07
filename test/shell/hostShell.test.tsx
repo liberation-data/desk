@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome } from '../../src/core/index.js'
 import { HostShell, switchKeys } from '../../src/shell/index.js'
-import type { HostShellProps, ShellWorkspace } from '../../src/shell/index.js'
+import type { HostShellProps, ShellWorkspace, WorkspacesButton } from '../../src/shell/index.js'
 
 afterEach(cleanup)
 
@@ -176,6 +176,38 @@ describe('the switcher', () => {
     const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')
     expect(buttons.map(b => b.tabIndex)).toEqual([0, -1, -1])
     expect(buttons.some(b => b.hasAttribute('aria-current'))).toBe(false)
+  })
+})
+
+describe('switcher={false}', () => {
+  it('leaves the switcher out and gives its room to the apps; the keys and the overview still work', () => {
+    const onInsets = vi.fn()
+    const onOverview = vi.fn()
+    const rect = (r: Partial<DOMRect>) => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {}, ...r }) as DOMRect
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('desk-shell')) return rect({ right: 1440, bottom: 900, width: 1440, height: 900 })
+      if (this.classList.contains('desk-shell-bar')) return rect({ bottom: 40, right: 1440, width: 1440, height: 40 })
+      if (this.classList.contains('desk-dock')) return rect({ left: 12, right: 76, top: 300, bottom: 600, width: 64, height: 300 })
+      return rect({})
+    })
+    try {
+      const { onSwitch, rerender } = mount({ switcher: false, onInsets, onOverview, keys: switchKeys('linux') })
+      expect(document.querySelector('.desk-shell-bar')).toBeNull()
+      expect(screen.queryByRole('toolbar', { name: 'Workspaces' })).toBeNull()
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 0, left: 76, right: 0, bottom: 0 })
+      fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true })
+      expect(onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
+      fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+      expect(onOverview).toHaveBeenCalledTimes(1)
+      fireEvent.click(screen.getByRole('button', { name: /^Workspaces:/ }))
+      expect(onOverview).toHaveBeenCalledTimes(2)
+      // Back on: the bar and its room return.
+      act(() => rerender({ switcher: true, onInsets, onOverview, keys: switchKeys('linux') }))
+      expect(screen.getByRole('toolbar', { name: 'Workspaces' })).toBeTruthy()
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 40, left: 76, right: 0, bottom: 0 })
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 
@@ -372,5 +404,241 @@ describe('the Workspaces button', () => {
     expect(dots).toHaveLength(7)
     expect(dots.findIndex(d => d.hasAttribute('data-current'))).toBe(6)
     expect(screen.getByRole('button', { name: 'Workspaces: W12 (13 of 13)' })).toBeTruthy()
+  })
+})
+
+describe('the Workspaces control as dots', () => {
+  const dots = () => screen.getByRole('toolbar', { name: /^Workspaces: / })
+  const pips = () => within(dots()).getAllByRole('button')
+
+  it('is opt-in: the string form and { style: "button" } draw the button as before', () => {
+    mount({ onOverview: vi.fn(), workspacesButton: { place: 'bottom-right' } })
+    const button = screen.getByRole('button', { name: 'Workspaces: Notes (1 of 3)' })
+    expect(button.dataset.corner).toBe('bottom-right')
+    expect(button.dataset.style).toBeUndefined()
+    expect(document.querySelector('.desk-shell-pip')).toBeNull()
+  })
+
+  it('draws a dot for each workspace, named for it, the current one marked, in the corner asked for', () => {
+    mount({ onOverview: vi.fn(), workspacesButton: { place: 'bottom-right', style: 'dots' } })
+    const row = dots()
+    expect(row.getAttribute('aria-label')).toBe('Workspaces: Notes (1 of 3)')
+    expect(row.dataset.corner).toBe('bottom-right')
+    expect(row.dataset.style).toBe('dots')
+    expect(pips().map(b => b.getAttribute('aria-label'))).toEqual(['Notes', 'Garage', 'Mail'])
+    expect(pips().map(b => b.getAttribute('aria-current'))).toEqual(['true', null, null])
+    // Its width, for the dock's room: the stylesheet reads the count.
+    expect((document.querySelector('.desk-shell') as HTMLElement).style.getPropertyValue('--desk-shell-workspaces-count')).toBe('3')
+    // Nothing else draws the button.
+    expect(screen.queryByRole('button', { name: /^Workspaces:/ })).toBeNull()
+  })
+
+  it('goes to a dot’s workspace on a click; the backing, or the current pill, opens the overview from the backing', () => {
+    const onOverview = vi.fn()
+    const { onSwitch } = mount({ onOverview, workspacesButton: { style: 'dots' } })
+    expect(dots().dataset.corner).toBe('bottom-left')
+    fireEvent.click(within(dots()).getByRole('button', { name: 'Garage' }))
+    expect(onSwitch).toHaveBeenCalledWith('garage', 'zoom')
+    expect(onOverview).not.toHaveBeenCalled()
+    fireEvent.click(dots())
+    expect(onOverview).toHaveBeenCalledTimes(1)
+    fireEvent.click(within(dots()).getByRole('button', { name: 'Notes' }))
+    expect(onOverview).toHaveBeenCalledTimes(2)
+    expect(onSwitch).toHaveBeenCalledTimes(1)
+  })
+
+  it('switches as the switcher does with clickSwitch="slide"', () => {
+    const { onSwitch } = mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, clickSwitch: 'slide' })
+    fireEvent.click(within(dots()).getByRole('button', { name: 'Mail' }))
+    expect(onSwitch).toHaveBeenCalledWith('mail', 'slide')
+  })
+
+  it('is one Tab stop, moved with the arrow keys, Home and End; Enter and Space are a click', () => {
+    const { rerender } = mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' } })
+    expect(pips().map(b => b.tabIndex)).toEqual([0, -1, -1])
+    pips()[0]!.focus()
+    fireEvent.keyDown(pips()[0]!, { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(pips()[1])
+    fireEvent.keyDown(pips()[1]!, { key: 'End' })
+    expect(document.activeElement).toBe(pips()[2])
+    expect(pips().map(b => b.tabIndex)).toEqual([-1, -1, 0])
+    fireEvent.keyDown(pips()[2]!, { key: 'Home' })
+    expect(document.activeElement).toBe(pips()[0])
+    // The dots are buttons, so Enter and Space click them, as the switcher's do.
+    expect(pips().every(b => b.tagName === 'BUTTON' && b.getAttribute('type') === 'button')).toBe(true)
+    rerender({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, current: 'mail' })
+    expect(pips().map(b => b.tabIndex)).toEqual([-1, -1, 0])
+    expect(dots().getAttribute('aria-label')).toBe('Workspaces: Mail (3 of 3)')
+  })
+
+  it('leaves a switching key to the page: no roving on a held modifier', () => {
+    const { onSwitch } = mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, keys: switchKeys('linux'), current: 'mail' })
+    pips()[2]!.focus()
+    fireEvent.keyDown(pips()[2]!, { key: 'ArrowRight', metaKey: true, altKey: true })
+    expect(onSwitch).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(pips()[2])
+  })
+
+  it('draws every workspace, however many, and hides as the button does', () => {
+    const many = Array.from({ length: 9 }, (_, i): ShellWorkspace => ({ id: `w${i}`, title: `W${i}`, state: 'live' }))
+    mount({ onOverview: vi.fn(), workspaces: many, current: 'w8', workspacesButton: { style: 'dots' } })
+    expect(pips()).toHaveLength(9)
+    expect(pips()[8]!.getAttribute('aria-current')).toBe('true')
+    cleanup()
+    mount({ onOverview: vi.fn(), workspaces: WORKSPACES.slice(0, 1), workspacesButton: { style: 'dots' } })
+    expect(document.querySelector('.desk-shell-workspaces')).toBeNull()
+    cleanup()
+    mount({ workspacesButton: { style: 'dots' } })
+    expect(document.querySelector('.desk-shell-workspaces')).toBeNull()
+  })
+
+  describe('a dot’s preview', () => {
+    const SNAPSHOTS = { garage: 'data:image/png;base64,GG', mail: 'data:image/png;base64,MM' }
+    const peek = () => document.querySelector<HTMLElement>('.desk-shell-peek')
+
+    it('shows the workspace’s picture and name while a dot is pointed at, and goes when it is left', () => {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      const garage = within(dots()).getByRole('button', { name: 'Garage' })
+      expect(peek()).toBeNull()
+      fireEvent.pointerOver(garage)
+      expect(peek()?.textContent).toBe('Garage')
+      expect(peek()!.querySelector('img')!.getAttribute('src')).toBe(SNAPSHOTS.garage)
+      fireEvent.pointerOut(garage)
+      expect(peek()).toBeNull()
+    })
+
+    it('shows while a dot has the focus, following the arrow keys', () => {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      act(() => pips()[1]!.focus())
+      expect(peek()?.textContent).toBe('Garage')
+      fireEvent.keyDown(pips()[1]!, { key: 'ArrowRight' })
+      expect(peek()?.textContent).toBe('Mail')
+      expect(peek()!.querySelector('img')!.getAttribute('src')).toBe(SNAPSHOTS.mail)
+      act(() => pips()[2]!.blur())
+      expect(peek()).toBeNull()
+    })
+
+    it('is only a picture: hidden from assistive tech, named by the dot, an <img> that can’t be dragged, and nothing else', () => {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Mail' }))
+      const card = peek()!
+      expect(card.getAttribute('aria-hidden')).toBe('true')
+      // The name is the dot's own label; the card repeats it for the eye only.
+      expect(within(dots()).getByRole('button', { name: 'Mail' })).toBeTruthy()
+      expect(card.textContent).toBe('Mail')
+      const image = card.querySelector('img')!
+      expect(image.getAttribute('alt')).toBe('')
+      expect(image.getAttribute('draggable')).toBe('false')
+      // No frame, no link, no control: a picture and the title.
+      expect(card.querySelectorAll('iframe, a, button, input, video, object, embed')).toHaveLength(0)
+      expect([...card.children].map(child => child.tagName)).toEqual(['IMG'])
+    })
+
+    it('goes to the workspace it shows on a click, as its dot does, with the dot keeping the focus', () => {
+      const onOverview = vi.fn()
+      const { onSwitch } = mount({ onOverview, workspacesButton: { style: 'dots' }, snapshots: { ...SNAPSHOTS, notes: 'data:image/png;base64,NN' }, clickSwitch: 'slide' })
+      act(() => pips()[1]!.focus())
+      // A press on the card leaves the focus on the dot, so the card is still there for the click.
+      expect(fireEvent.mouseDown(peek()!)).toBe(false)
+      expect(document.activeElement).toBe(pips()[1])
+      fireEvent.click(peek()!.querySelector('img')!)
+      expect(onSwitch).toHaveBeenCalledWith('garage', 'slide')
+      expect(onOverview).not.toHaveBeenCalled()
+      // The current workspace's card opens the overview from the dots, as its pill does.
+      act(() => pips()[0]!.focus())
+      fireEvent.click(peek()!)
+      expect(onSwitch).toHaveBeenCalledTimes(1)
+      expect(onOverview).toHaveBeenCalledTimes(1)
+    })
+
+    it('closes as the pointer leaves its dot, and a pointer over the card of a focused dot leaves it shown', () => {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      const garage = within(dots()).getByRole('button', { name: 'Garage' })
+      fireEvent.pointerOver(garage)
+      const card = peek()!
+      // Off the dot towards its card: the card closes at once, and nothing brings it back.
+      fireEvent.pointerOut(garage, { relatedTarget: card })
+      expect(peek()).toBeNull()
+      act(() => pips()[2]!.focus())
+      fireEvent.pointerOver(peek()!)
+      fireEvent.pointerOut(peek()!)
+      expect(peek()?.textContent).toBe('Mail')
+    })
+
+    it('shows nothing for a workspace with no picture, nor with none at all', () => {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Notes' }))
+      expect(peek()).toBeNull()
+      cleanup()
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' } })
+      fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Garage' }))
+      act(() => pips()[2]!.focus())
+      expect(peek()).toBeNull()
+    })
+
+    it('follows the workspaces the host passes: a dot gone takes its card with it, and a renamed one shows its new name', () => {
+      const { rerender } = mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Garage' }))
+      expect(peek()?.textContent).toBe('Garage')
+      rerender({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS, workspaces: WORKSPACES.map(w => (w.id === 'garage' ? { ...w, title: 'Workshop' } : w)) })
+      expect(peek()?.textContent).toBe('Workshop')
+      // Gone while pointed at: its dot leaves with no pointer leaving it.
+      rerender({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS, workspaces: WORKSPACES.filter(w => w.id !== 'garage') })
+      expect(peek()).toBeNull()
+    })
+
+    it('leaves a dot with no picture its name as a tooltip, as an icon in a toolbar has', () => {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      expect(pips().map(b => b.getAttribute('title'))).toEqual(['Notes', null, null])
+      cleanup()
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS, dockSide: 'bottom' })
+      expect(pips().map(b => b.getAttribute('title'))).toEqual(['Notes', 'Garage', 'Mail'])
+      // The switcher's workspaces show their names already.
+      expect(within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button').some(b => b.hasAttribute('title'))).toBe(false)
+    })
+
+    it('shows none beside a bottom dock, where the apps’ views would cover it', () => {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS, dockSide: 'bottom' })
+      fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Garage' }))
+      expect(peek()).toBeNull()
+    })
+
+    it('shows none where it would cover the dock beside it, as a side dock in a short window', () => {
+      // A left dock centred in a short window reaches down into the column above the dots.
+      let dockBottom = 260
+      const box = (top: number, bottom: number) => ({ x: 12, y: top, top, bottom, left: 12, right: 76, width: 64, height: bottom - top, toJSON: () => ({}) })
+      const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('desk-dock')) return box(100, dockBottom)
+        if (this.classList.contains('desk-shell-peek')) return box(240, 300)
+        return box(0, 0)
+      })
+      try {
+        mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+        fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Garage' }))
+        expect(peek()?.style.visibility).toBe('hidden')
+        fireEvent.pointerOut(within(dots()).getByRole('button', { name: 'Garage' }))
+        // With room above the dots, it shows.
+        dockBottom = 200
+        fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Mail' }))
+        expect(peek()?.style.visibility).toBe('')
+      } finally {
+        rect.mockRestore()
+      }
+    })
+
+    it('is the dots’ only: the switcher shows none', () => {
+      mount({ onOverview: vi.fn(), snapshots: SNAPSHOTS })
+      const garage = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getByRole('button', { name: 'Garage' })
+      fireEvent.pointerOver(garage)
+      act(() => garage.focus())
+      expect(peek()).toBeNull()
+    })
+  })
+
+  it('in the dock, where a dock item can’t hold buttons, is the button', () => {
+    // The types refuse it; a host in plain JavaScript gets the button.
+    mount({ onOverview: vi.fn(), workspacesButton: { place: 'dock', style: 'dots' } as unknown as WorkspacesButton })
+    expect(document.querySelector('.desk-shell-pip')).toBeNull()
+    expect(within(screen.getByRole('toolbar', { name: 'Notes dock' })).getAllByRole('button').at(-1)?.getAttribute('aria-label')).toBe('Workspaces: Notes (1 of 3)')
   })
 })

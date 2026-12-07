@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { CSSProperties, RefObject } from 'react'
 import type { CommandTarget, DeskChrome, HostDockEntry, HostDockItem } from '../core/hosted.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
@@ -47,6 +47,17 @@ export type ShellRect = Frame
  */
 export type WorkspacesButtonPlace = 'dock' | 'bottom-left' | 'bottom-right'
 
+/**
+ * The Workspaces control: where it stands, and how it is drawn. `'button'` (the default) is one button of
+ * dots that opens the overview. `'dots'` is a workspace indicator, as GNOME's: a dot for each workspace on
+ * a dark backing, the current one a wide pill; a dot goes to its workspace, and the backing, or the current
+ * pill, opens the overview. The dots are buttons of their own, so they stand in a corner, never in the dock.
+ */
+export type WorkspacesButton =
+  | WorkspacesButtonPlace
+  | { readonly place?: WorkspacesButtonPlace; readonly style?: 'button' }
+  | { readonly place?: 'bottom-left' | 'bottom-right'; readonly style: 'dots' }
+
 /** How the host should show a switch: the desktops slide, or (from the overview) zoom. */
 export type SwitchHow = 'slide' | 'zoom'
 
@@ -67,7 +78,7 @@ export interface HostShellProps {
   readonly chrome: Readonly<Record<string, DeskChrome | null | undefined>>
   /** The primary's theme, applied to this page. Its `asset:` fonts come from `serveAssets`, called before it is worn. */
   readonly theme?: DeskTheme | null
-  /** A picture of each workspace that isn't live, for the overview. */
+  /** A picture of each workspace that isn't live, for the overview, and for the dots' card over a dot. */
   readonly snapshots?: Readonly<Record<string, string>>
   /** The person asked for another workspace. */
   readonly onSwitch: (id: string, how: SwitchHow) => void
@@ -77,7 +88,7 @@ export interface HostShellProps {
   readonly onInsets?: (insets: ShellInsets) => void
   /** The switching keys; the platform's defaults if left out, none at all with null. */
   readonly keys?: SwitchKeys | null
-  /** How a click in the switcher switches: through the overview by default; the keys always slide. */
+  /** How a click in the switcher, or on a dot, switches: through the overview by default; the keys always slide. */
   readonly clickSwitch?: SwitchHow
   /**
    * The person asked for the overview: the overview key on this page (a host catches it first when an app
@@ -85,8 +96,13 @@ export interface HostShellProps {
    */
   readonly onOverview?: (from?: ShellRect) => void
   readonly dockSide?: DockSide
-  /** Where the Workspaces button stands; a bottom-left corner by default. */
-  readonly workspacesButton?: WorkspacesButtonPlace
+  /** Where the Workspaces button stands, and how it is drawn: a button in the bottom-left corner by default. */
+  readonly workspacesButton?: WorkspacesButton
+  /**
+   * False leaves the switcher out, and its room goes to the apps (`--desk-shell-top` is 0). The switching
+   * keys, the Workspaces button and the overview stay. True by default.
+   */
+  readonly switcher?: boolean
 }
 
 const imageIcon = (label: string, image: string | undefined) =>
@@ -129,7 +145,10 @@ const rectOf = (element: Element | null | undefined): ShellRect | undefined => {
 
 function Shell(props: HostShellProps) {
   const { workspaces, current, chrome, theme, onSwitch, onCommand, onInsets, onOverview, keys, clickSwitch = 'zoom', dockSide = 'left' } = props
-  const place = props.workspacesButton ?? 'bottom-left'
+  const chosen = props.workspacesButton ?? 'bottom-left'
+  const { place = 'bottom-left', style = 'button' } = typeof chosen === 'string' ? { place: chosen } : chosen
+  // Dots are buttons, which a dock item can't hold: in the dock, the control is the button.
+  const dots = style === 'dots' && place !== 'dock'
   useLayoutEffect(() => {
     if (theme) applyTheme(theme)
   }, [theme])
@@ -159,6 +178,8 @@ function Shell(props: HostShellProps) {
     // `button` is rebuilt each render; its label says all that changes about it.
   }, [chrome, current, onCommand, button?.label, place, onOverview])
 
+  const choose = (id: string) => id !== current && onSwitch(id, clickSwitch)
+
   // The arrived workspace's title, said once, politely: only on a change, never on first showing.
   const [arrived, setArrived] = useState('')
   const shown = useRef(current)
@@ -187,12 +208,21 @@ function Shell(props: HostShellProps) {
   useInsets(root, dockSide, onInsets)
 
   return (
-    <div ref={root} className="desk-shell" data-dock-side={dockSide}>
-      <div className="desk-shell-bar">
-        <Switcher workspaces={workspaces} current={current} onChoose={id => id !== current && onSwitch(id, clickSwitch)} />
-      </div>
+    <div
+      ref={root}
+      className="desk-shell"
+      data-dock-side={dockSide}
+      // How many dots there are, for their room beside a bottom dock.
+      style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
+    >
+      {props.switcher !== false && (
+        <div className="desk-shell-bar">
+          <WorkspaceRow workspaces={workspaces} current={current} onChoose={choose} />
+        </div>
+      )}
       <Dock entries={entries} side={dockSide} label={`${workspaces.find(w => w.id === current)?.title ?? 'App'} dock`} />
-      {button && place !== 'dock' && (
+      {button && dots && <WorkspaceRow workspaces={workspaces} current={current} onChoose={choose} dots={{ label: button.label, corner: place, onOpen: openFrom, snapshots: dockSide === 'bottom' ? undefined : props.snapshots }} />}
+      {button && !dots && place !== 'dock' && (
         <button type="button" className="desk-shell-workspaces" data-corner={place} aria-label={button.label} title={button.label} onClick={event => openFrom(event.currentTarget)}>
           {button.icon}
         </button>
@@ -219,16 +249,61 @@ function WorkspaceDots({ count, current }: { readonly count: number; readonly cu
   )
 }
 
-function Switcher({ workspaces, current, onChoose }: { readonly workspaces: readonly ShellWorkspace[]; readonly current: string; readonly onChoose: (id: string) => void }) {
-  // One Tab stop: the current workspace's, or the first while the current one is not listed.
+/** The Workspaces control drawn as dots: its name, its corner, and what opens the overview from it. */
+interface Dots {
+  readonly label: string
+  readonly corner: string
+  readonly onOpen: (from: Element) => void
+  /**
+   * Each workspace's picture, shown above a dot pointed at or focused. None beside a bottom dock: the
+   * corner is in the dock's row then, and anything above it is under the apps' views.
+   */
+  readonly snapshots: Readonly<Record<string, string>> | undefined
+}
+
+/**
+ * The workspaces in a row: the switcher, or, given `dots`, the Workspaces control drawn as dots in a
+ * corner, a dot for each workspace and the current one a pill. Either is one Tab stop (the current
+ * workspace's, or the first while the current one is not listed), moved through with the arrow keys,
+ * Home and End. A dot goes to its workspace; the dots' backing, or the current pill, opens the overview.
+ * A dot pointed at or focused shows its workspace's picture, if the host has one, and its name above the
+ * row: only a picture, hidden from assistive tech, as the dot's name says it. A click on the card switches
+ * to the workspace it shows, as its dot does; it closes as the pointer leaves the dot.
+ * A dot with no picture has its name as a tooltip instead.
+ */
+function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly workspaces: readonly ShellWorkspace[]; readonly current: string; readonly onChoose: (id: string) => void; readonly dots?: Dots }) {
   const stop = workspaces.some(w => w.id === current) ? current : workspaces[0]?.id
   const toolbar = useRef<HTMLDivElement>(null)
+  // By id, read from the workspaces passed now: a dot that leaves takes its card with it, unpointed.
+  const [pointed, setPointed] = useState<string | null>(null)
+  const peek = workspaces.find(w => w.id === pointed)
+  const picture = peek && dots?.snapshots?.[peek.id]
+  const show = (id: string | null) => () => dots && setPointed(id)
+  // A dot, or its card, goes to its workspace; the current one's opens the overview from the dots.
+  const press = (id: string) => (dots && id === current ? dots.onOpen(toolbar.current!) : onChoose(id))
+  // A side dock, centred in a short window, can reach down into the column above the dots: the card
+  // would cover its items, so it shows none there, as beside a bottom dock.
+  const card = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const at = card.current?.getBoundingClientRect()
+    const dock = toolbar.current?.parentElement?.querySelector('.desk-dock')?.getBoundingClientRect()
+    // Hidden in place, not taken out, so it is measured again as it moves to another dot.
+    if (card.current && at && dock) card.current.style.visibility = dock.width > 0 && at.left < dock.right && at.right > dock.left && at.top < dock.bottom && at.bottom > dock.top ? 'hidden' : ''
+  }, [peek?.id, picture])
   // Arrowing moves the stop by hand; once the host has moved, it is the current workspace's again.
   useLayoutEffect(() => {
     toolbar.current?.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.tabIndex = b.dataset.workspace === stop ? 0 : -1))
   }, [stop, workspaces])
   return (
-    <div ref={toolbar} role="toolbar" aria-label="Workspaces" className="desk-shell-switcher" onKeyDown={event => {
+    <div
+      ref={toolbar}
+      role="toolbar"
+      aria-label={dots?.label ?? 'Workspaces'}
+      className={dots ? 'desk-shell-workspaces' : 'desk-shell-switcher'}
+      data-corner={dots?.corner}
+      data-style={dots && 'dots'}
+      onClick={event => dots && event.target === event.currentTarget && dots.onOpen(event.currentTarget)}
+      onKeyDown={event => {
         // A held modifier makes the arrow a switching key, which the page's listener handles: don't rove too.
         if (!event.ctrlKey && !event.altKey && !event.metaKey) roveFocus(event, { next: ['ArrowRight'], previous: ['ArrowLeft'] })
       }}
@@ -237,18 +312,32 @@ function Switcher({ workspaces, current, onChoose }: { readonly workspaces: read
         <button
           key={w.id}
           type="button"
-          className="desk-shell-workspace"
+          className={dots ? 'desk-shell-pip' : 'desk-shell-workspace'}
           data-rove
           data-workspace={w.id}
           tabIndex={w.id === stop ? 0 : -1}
+          aria-label={dots && w.title}
+          // With no picture to show, the name is a tooltip, as an icon in a toolbar has.
+          title={dots && !dots.snapshots?.[w.id] ? w.title : undefined}
           aria-current={w.id === current ? 'true' : undefined}
           data-state={w.state}
-          onClick={() => onChoose(w.id)}
+          onClick={() => press(w.id)}
+          onPointerEnter={show(w.id)}
+          onPointerLeave={show(null)}
+          onFocus={show(w.id)}
+          onBlur={show(null)}
         >
-          {w.icon ? <img src={w.icon} alt="" draggable={false} /> : <span className="desk-shell-mark" style={w.accent ? { background: w.accent } : undefined} aria-hidden="true" />}
-          <span>{w.title}</span>
+          {!dots && (w.icon ? <img src={w.icon} alt="" draggable={false} /> : <span className="desk-shell-mark" style={w.accent ? { background: w.accent } : undefined} aria-hidden="true" />)}
+          {!dots && <span>{w.title}</span>}
         </button>
       ))}
+      {picture && (
+        // A click on the card goes where its dot does; pressing it leaves the focus on the dot, so it stays.
+        <span ref={card} className="desk-shell-peek" aria-hidden="true" onMouseDown={event => event.preventDefault()} onClick={() => press(peek.id)}>
+          <img src={picture} alt="" draggable={false} />
+          {peek.title}
+        </span>
+      )}
     </div>
   )
 }

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CAPTURE_WAIT_MS, HostOverview } from '../../src/shell/index.js'
+import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, ZOOM_ACROSS_MS, ZOOM_IN_MS, ZOOM_OUT_MS } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(() => {
@@ -169,6 +169,18 @@ describe('the open overview', () => {
     await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
   })
 
+  it('zooms straight into a tile clicked in a row that fits, with no still beat first where nothing moves', async () => {
+    vi.useFakeTimers()
+    const { onArrive } = mount({ kind: 'open' })
+    // Faked, the frames and the page's clock move only as the test moves them.
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + 100))
+    expect(screen.getByRole('status').textContent).toBe('Overview, 3 workspaces')
+    fireEvent.click(tilesOf()[2]!)
+    // In alone is ZOOM_IN_MS; across first would add ZOOM_ACROSS_MS of a row standing still.
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_IN_MS + ZOOM_ACROSS_MS / 2))
+    expect(onArrive).toHaveBeenCalledWith('mail')
+  })
+
   it('closes on Escape, back into the current workspace', async () => {
     const { onArrive } = await opened()
     fireEvent.keyDown(tilesOf()[0]!, { key: 'Escape' })
@@ -178,6 +190,39 @@ describe('the open overview', () => {
   it('opens in place under reduced motion', async () => {
     const { onCover } = await opened({ reducedMotion: true })
     expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('lays the row out again when a workspace comes or goes, between a row that fits and one that doesn’t', async () => {
+    const { rerender } = await opened()
+    const four = [...WORKSPACES, { id: 'shop', title: 'Shop', state: 'live' } as const]
+    const drawn = (count: number, centre: number) =>
+      tilesOf().forEach((tile, i) => {
+        const place = overviewTiles(count, { zoom: 1, centre, fog: 1, opacity: 1 }, 1)[i]!
+        expect(tile.style.transform, `${count}, tile ${i}`).toBe(`translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`)
+        expect(tile.style.opacity).toBe(String(place.opacity))
+      })
+    act(() => rerender({ workspaces: four }))
+    drawn(4, 0)
+    act(() => rerender({ workspaces: WORKSPACES }))
+    drawn(3, 0)
+    // A move under way when one goes draws the row as it is now, to its end: the longer row moving across, then one that fits.
+    act(() => rerender({ workspaces: four }))
+    fireEvent.keyDown(tilesOf()[0]!, { key: 'ArrowRight' })
+    act(() => rerender({ workspaces: WORKSPACES }))
+    await wait(600)
+    drawn(3, 1)
+  })
+
+  it('keeps the centred workspace in the middle when one before it comes or goes', async () => {
+    const five = [...WORKSPACES, { id: 'shop', title: 'Shop', state: 'live' } as const, { id: 'docs', title: 'Docs', state: 'live' } as const]
+    const { rerender } = mount({ kind: 'open' }, { workspaces: five, current: 'mail' })
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Overview, 5 workspaces'), { timeout: 2000 })
+    const centred = () => tilesOf().find(tile => tile.style.transform.startsWith('translate3d(0px, 0, 0px)'))?.getAttribute('aria-label')
+    expect(centred()).toBe('Mail')
+    act(() => rerender({ workspaces: five.slice(1) }))
+    expect(centred()).toBe('Mail')
+    act(() => rerender({ workspaces: [{ id: 'news', title: 'News', state: 'live' }, ...five] }))
+    expect(centred()).toBe('Mail')
   })
 
   it('clears when the host clears the request', async () => {
@@ -192,8 +237,36 @@ describe('a held pose', () => {
     const { onWantCapture } = mount({ kind: 'open' }, { pose: { zoom: 1, centre: 1, fog: 1, opacity: 1 } })
     expect(onWantCapture).not.toHaveBeenCalled()
     const [, garage] = tilesOf()
-    expect(garage!.style.transform).toContain('scale(0.62)')
+    expect(garage!.style.transform).toContain(`scale(${overviewTiles(3, { zoom: 1, centre: 1, fog: 1, opacity: 1 }, 1)[1]!.scale})`)
     expect((document.querySelector('.desk-overview-fog') as HTMLElement).style.opacity).toBe('1')
+  })
+})
+
+describe('the titles', () => {
+  it('are kept to the part of each tile inside the layer, and hidden where too little of it is', () => {
+    const width = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!
+    Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get: () => 1124 })
+    try {
+      const many = Array.from({ length: 6 }, (_, i): ShellWorkspace => ({ id: `w${i}`, title: `W${i}`, state: 'live' }))
+      const pose = { zoom: 1, centre: 0, fog: 1, opacity: 1 }
+      mount({ kind: 'open' }, { workspaces: many, current: 'w0', pose })
+      const places = overviewTiles(6, pose, 1124)
+      tilesOf().forEach((tile, i) => {
+        const title = tile.querySelector<HTMLElement>('.desk-overview-title')!
+        const place = places[i]!.title
+        expect(title.style.visibility).toBe(place ? '' : 'hidden')
+        if (!place) return
+        expect(title.style.left).toBe(`${place.left}px`)
+        expect(title.style.right).toBe(`${place.right}px`)
+        expect(title.style.transform).toBe(`scale(${place.scale})`)
+      })
+      // The neighbour runs off the right edge: its title keeps to the part in view.
+      expect(places[1]!.title!.right).toBeGreaterThan(0)
+      // Far off the edge, a title is hidden.
+      expect(places[5]!.title).toBeNull()
+    } finally {
+      Object.defineProperty(Element.prototype, 'clientWidth', width)
+    }
   })
 })
 

@@ -6,7 +6,7 @@
 export { dockFromHost, HostShell } from './HostShell.js'
 export { HostOverview } from './HostOverview.js'
 export type { HostOverviewProps, OverviewRequest } from './HostOverview.js'
-export type { HostShellProps, ShellInsets, ShellRect, ShellWorkspace, SwitchHow, WorkspacesButtonPlace } from './HostShell.js'
+export type { HostShellProps, ShellInsets, ShellRect, ShellWorkspace, SwitchHow, WorkspacesButton, WorkspacesButtonPlace } from './HostShell.js'
 export { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 export type { KeyInput, ShellPlatform, SwitchKey, SwitchKeys } from './keys.js'
 export { animate, FADE_MS, linear, pageClock, SLIDE_MS, slideOffsets, slidePlan, spring, timerClock } from './motion.js'
@@ -26,7 +26,7 @@ export {
   ZOOM_IN_MS,
   ZOOM_OUT_MS,
 } from './zoom.js'
-export type { OverviewPose, TilePlace, ZoomPhase, ZoomPlan } from './zoom.js'
+export type { OverviewPose, TilePlace, TileTitle, ZoomPhase, ZoomPlan } from './zoom.js'
 export { COMMIT_DISTANCE, COMMIT_SPEED, createSwipeController, swipeDecision, swipeProgress } from './swipe.js'
 export type { SlideFrame, SwipeController, SwipeControllerOptions } from './swipe.js'
 export { createGestureGate, createPinchFeed, OPEN_SCALE, OPEN_SPEED, pinchOpens, pinchSpeed, pinchZoom } from './pinch.js'

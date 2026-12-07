@@ -144,20 +144,25 @@ export function HostOverview(props: HostOverviewProps) {
       const grown = at.fog / 0.6
       fog.current.style.clipPath = from && grown < 1 ? `circle(${grown * from.reach}px at ${from.x}px ${from.y}px)` : ''
     }
-    overviewTiles(workspaces.length, at, width).forEach((place, i) => {
+    // The workspaces as they are now, not when a move under way started: one may come or go mid-move.
+    overviewTiles(latest.current.workspaces.length, at, width).forEach((place, i) => {
       const tile = tiles.current[i]
       if (!tile) return
       tile.style.transform = `translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`
       tile.style.opacity = String(place.opacity * at.opacity)
       tile.style.zIndex = String(place.layer)
       tile.style.setProperty('--desk-overview-depth', String(at.zoom))
+      // The title keeps to the part of the tile inside the layer, which clips the rest.
+      const title = tile.querySelector<HTMLElement>('.desk-overview-title')
+      const t = place.title
+      if (title) title.style.cssText = t ? `left:${t.left}px;right:${t.right}px;transform:scale(${t.scale})` : 'visibility:hidden'
     })
   }
 
   /** Runs a move to a pose, from where things stand. */
   const move = (to: OverviewPose, reduced: boolean): Promise<'finished' | 'jumped' | 'stopped'> => {
     running.current?.stop()
-    const plan = planZoom(pose.current, to, reduced)
+    const plan = planZoom(pose.current, to, reduced, latest.current.workspaces.length)
     if (!plan.phases.length || pageHidden() || latest.current.visible === false) {
       paint(to)
       return Promise.resolve('jumped')
@@ -333,6 +338,21 @@ export function HostOverview(props: HostOverviewProps) {
     paint(props.pose)
   })
 
+  // A workspace come or gone while the overlay shows: the row is laid out again where it stands, at once,
+  // a row that fits and one that doesn't being laid out differently, the centred workspace kept in the middle
+  // as one before it comes or goes. A held pose draws itself on each render.
+  const laidOut = useRef(workspaces)
+  useLayoutEffect(() => {
+    const before = laidOut.current
+    if (before === workspaces) return
+    laidOut.current = workspaces
+    if (!request || props.pose) return
+    const at = Math.round(pose.current.centre)
+    const now = workspaces.findIndex(w => w.id === before[at]?.id)
+    const centre = now < 0 ? Math.min(pose.current.centre, Math.max(0, workspaces.length - 1)) : pose.current.centre + now - at
+    paint({ ...pose.current, centre })
+  }, [workspaces])
+
   // While the overlay shows, a ctrl+wheel on it is never the host page's zoom.
   const shown = Boolean(request || props.pose)
   useEffect(() => {
@@ -467,7 +487,7 @@ export function HostOverview(props: HostOverviewProps) {
     // The one Tab stop goes with the focus, as in the switcher.
     tiles.current.forEach((tile, i) => tile && (tile.tabIndex = i === next ? 0 : -1))
     tiles.current[next]?.focus()
-    // The row follows the focus, so the chosen tile comes to the centre.
+    // A row too long to show whole follows the focus to the centre, the chosen tile coming forward; one that fits stays.
     void move({ ...pose.current, zoom: 1, centre: next }, false)
   }
 

@@ -1,0 +1,240 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it } from 'vitest'
+import { OVERVIEW_PERSPECTIVE } from '../../src/shell/zoom.js'
+import { inMedia, parse, splitTop } from '../stylesheet.js'
+import type { Rule } from '../stylesheet.js'
+
+/*
+ * shell.css's rules for the switcher's room, the Workspaces dots and the overview's tiles, read from the
+ * CSS itself. jsdom matches no media query and draws nothing, so what sits in a media query is checked as
+ * written, and its place in the file: a forced-colour or reduced-motion rule after the rule it overrides.
+ */
+
+const CSS = readFileSync('src/css/shell.css', 'utf8')
+
+const RULES = parse([{ part: 'shell', css: CSS }])
+const plain = (rule: Rule) => rule.at.length === 0
+const within = (query: string) => (rule: Rule) => inMedia(rule, query)
+/** The rules for exactly these selectors, in these media (none for plain). */
+const find = (selectors: readonly string[], where: (rule: Rule) => boolean = plain) =>
+  RULES.filter(rule => where(rule) && selectors.every(s => rule.selectors.includes(s)))
+
+const REDUCED = within('prefers-reduced-motion: reduce')
+const FORCED = within('forced-colors: active')
+
+afterEach(() => {
+  document.head.innerHTML = ''
+  document.body.innerHTML = ''
+})
+
+describe('the switcher’s room', () => {
+  it('is --desk-shell-top: a registered length, 0 unless the page has a switcher, and as tall as the bar', () => {
+    const registered = /@property --desk-shell-top \{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(registered).toMatch(/syntax: "<length>"/)
+    expect(registered).toMatch(/initial-value: 0px/)
+    expect(find([':root:has(.desk-shell-bar)'])[0]?.decls.get('--desk-shell-top')).toMatch(/var\(--desk-text-scale\)/)
+    expect(find(['.desk-shell-bar'])[0]?.decls.get('height')).toBe('var(--desk-shell-top)')
+  })
+
+  it('is set on the page only while the shell draws its switcher', () => {
+    // jsdom registers no @property, so with no switcher the property is simply not set: the browser reads its initial 0px.
+    document.head.innerHTML = `<style>:root { --desk-space-2: 8px; --desk-text-scale: 1; }\n${CSS}</style>`
+    const top = () => getComputedStyle(document.documentElement).getPropertyValue('--desk-shell-top').trim()
+    document.body.innerHTML = '<div class="desk-shell"><div class="desk-shell-bar"></div></div>'
+    expect(top()).toMatch(/^calc\(/)
+    document.body.innerHTML = '<div class="desk-shell"></div>'
+    expect(top()).toBe('')
+  })
+})
+
+describe('the Workspaces dots', () => {
+  it('draw the current workspace as a wider pill, its width moving, and the move stopped under reduced motion, after it', () => {
+    const pip = find(['.desk-shell-pip'])[0]!
+    expect(pip.decls.get('transition')).toMatch(/^width /)
+    expect(find(['.desk-shell-pip[aria-current="true"]'])[0]!.decls.get('width')).not.toBe(pip.decls.get('width'))
+    const stop = find(['.desk-shell-pip'], REDUCED)[0]
+    expect(stop?.decls.get('transition')).toBe('none')
+    expect(stop!.order).toBeGreaterThan(pip.order)
+  })
+
+  it('stay drawn in a forced palette: ButtonText dots and a Highlight pill, after the fills they replace', () => {
+    // A dot pointed at too: its full-ink hover would be forced to the backing's colour.
+    const dot = find(['.desk-shell-pip::before', '.desk-shell-pip:hover::before'], FORCED)[0]
+    const pill = find(['.desk-shell-pip[aria-current="true"]::before'], FORCED)[0]
+    expect(dot?.decls.get('background')).toBe('ButtonText')
+    expect(pill?.decls.get('background')).toBe('Highlight')
+    expect(dot!.order).toBeGreaterThan(find(['.desk-shell-pip::before'])[0]!.order)
+    expect(pill!.order).toBeGreaterThan(find(['.desk-shell-pip[aria-current="true"]::before'])[0]!.order)
+  })
+
+  it('take their backing and ink from the page’s root, where a theme or the host’s own CSS sets them', () => {
+    document.head.innerHTML = `<style>${CSS}</style>`
+    document.documentElement.style.setProperty('--desk-shell-dots-backing', 'red')
+    document.documentElement.style.setProperty('--desk-shell-dots-ink', 'blue')
+    try {
+      document.body.innerHTML = '<div class="desk-shell"><div class="desk-shell-workspaces" data-style="dots"></div></div>'
+      const dots = getComputedStyle(document.querySelector('.desk-shell-workspaces')!)
+      expect(dots.getPropertyValue('--desk-shell-dots-backing').trim()).toBe('red')
+      expect(dots.getPropertyValue('--desk-shell-dots-ink').trim()).toBe('blue')
+    } finally {
+      document.documentElement.style.removeProperty('--desk-shell-dots-backing')
+      document.documentElement.style.removeProperty('--desk-shell-dots-ink')
+    }
+  })
+
+  it('take them from a host’s own :root rule loaded before shell.css, and have their defaults otherwise', () => {
+    // As the other parts' restyling properties: read with a default, never declared, so any rule of the host's wins.
+    document.head.innerHTML = `<style>:root { --desk-shell-dots-backing: red; --desk-shell-dots-ink: blue; }</style><style>${CSS}</style>`
+    document.body.innerHTML = '<div class="desk-shell"><div class="desk-shell-workspaces" data-style="dots"></div></div>'
+    const dots = getComputedStyle(document.querySelector('.desk-shell-workspaces')!)
+    expect(dots.getPropertyValue('--desk-shell-dots-backing').trim()).toBe('red')
+    expect(dots.getPropertyValue('--desk-shell-dots-ink').trim()).toBe('blue')
+    expect(find(['.desk-shell-workspaces[data-style="dots"]'])[0]?.decls.get('background')).toBe('var(--desk-shell-dots-backing, rgb(0 0 0 / 72%))')
+    expect(find(['.desk-shell-pip:hover::before', '.desk-shell-pip[aria-current="true"]::before'])[0]?.decls.get('background')).toBe('var(--desk-shell-dots-ink, #fff)')
+  })
+
+  it('leave a bottom dock room as wide as their row, border and padding included, for 2, 3 and 6 workspaces', () => {
+    const px = (value: string | undefined) => {
+      const match = /(-?[\d.]+)px/.exec(value ?? '')
+      if (!match) throw new Error(`no px in ${value}`)
+      return Number(match[1])
+    }
+    const button = find(['.desk-shell-workspaces'])[0]!
+    const row = find(['.desk-shell-workspaces[data-style="dots"]'])[0]!
+    // The row's width is its content's: its own width is auto, its box its border's.
+    expect(row.decls.get('width')).toBe('auto')
+    expect(button.decls.get('box-sizing')).toBe('border-box')
+    const border = px(row.decls.get('border') ?? button.decls.get('border'))
+    const padding = px(row.decls.get('padding')?.split(' ')[1])
+    const dot = px(find(['.desk-shell-pip'])[0]!.decls.get('width'))
+    const pill = px(find(['.desk-shell-pip[aria-current="true"]'])[0]!.decls.get('width'))
+    const room = find(['.desk-shell[data-dock-side="bottom"]:has(> .desk-shell-workspaces[data-style="dots"])'])[0]!.decls.get('--desk-shell-workspaces-room')!
+    for (const count of [2, 3, 6]) {
+      // The room, less the dock's offset it adds: a calc of px and the count alone, worked out here.
+      const sum = room.replace(/^calc\((.*)\)$/, '$1').replace(/ \+ var\(--desk-dock-offset\)$/, '').replace(/var\(--desk-shell-workspaces-count\)/g, String(count)).replace(/px/g, '')
+      expect(sum).toMatch(/^[\d\s+*()-]+$/)
+      expect(new Function(`return ${sum}`)(), `${count} workspaces`).toBe(2 * border + 2 * padding + pill + (count - 1) * dot)
+    }
+  })
+
+  it('take their width as their room beside a bottom dock only: a side dock keeps the button’s, which is taller than the row', () => {
+    document.head.innerHTML = `<style>${CSS}</style>`
+    const room = (side: string) => {
+      document.body.innerHTML = `<div class="desk-shell" data-dock-side="${side}"><div class="desk-shell-workspaces" data-corner="bottom-left" data-style="dots"></div></div>`
+      return getComputedStyle(document.querySelector('.desk-shell')!).getPropertyValue('--desk-shell-workspaces-room').trim()
+    }
+    expect(room('bottom')).toMatch(/--desk-shell-workspaces-count/)
+    expect(room('left')).toBe(find(['.desk-shell']).find(rule => rule.decls.has('--desk-shell-workspaces-room'))!.decls.get('--desk-shell-workspaces-room'))
+    expect(room('right')).toBe(room('left'))
+  })
+
+  it('show which dot has the focus, on the dot drawn', () => {
+    expect(find(['.desk-shell-pip:focus-visible::before'])[0]?.decls.get('outline')).toMatch(/var\(--desk-accent\)/)
+  })
+})
+
+describe('a dot’s preview', () => {
+  it('takes the pointer, so a click on it goes to its workspace rather than to what lies under it', () => {
+    const card = find(['.desk-shell-peek'])[0]!
+    expect(card.decls.get('pointer-events') ?? 'auto').toBe('auto')
+    expect(find(['.desk-shell-peek'], REDUCED)[0]?.decls.has('pointer-events') ?? false).toBe(false)
+    expect(find(['.desk-shell-peek'], FORCED)[0]?.decls.has('pointer-events') ?? false).toBe(false)
+  })
+
+  it('comes in on a short fade and rise, which stops under reduced motion, after it', () => {
+    const card = find(['.desk-shell-peek'])[0]!
+    expect(card.decls.get('animation')).toMatch(/^desk-shell-peek 0\.12s /)
+    const stop = find(['.desk-shell-peek'], REDUCED)[0]
+    expect(stop?.decls.get('animation')).toBe('none')
+    expect(stop!.order).toBeGreaterThan(card.order)
+  })
+
+  it('casts no shadow below itself, where it would grey the dots under it', () => {
+    const shadows = RULES.filter(rule => rule.selectors.includes('.desk-shell-peek') && rule.decls.has('box-shadow')).map(rule => rule.decls.get('box-shadow')!)
+    expect(shadows.length).toBeGreaterThan(0)
+    for (const shadow of shadows) {
+      // Written out, not a token whose reach can't be read here.
+      expect(shadow).not.toMatch(/var\(/)
+      for (const layer of splitTop(shadow)) {
+        // x, y, blur and spread, the colour's own numbers left out: how far below the card the blur reaches.
+        const [, y = 0, blur = 0, spread = 0] = layer.replace(/\w+\([^)]*\)/g, '').match(/-?[\d.]+(?=px)|\b0\b/g)!.map(Number)
+        expect(layer).not.toMatch(/inset/)
+        expect(y + spread + blur, layer).toBeLessThanOrEqual(0)
+      }
+    }
+  })
+
+  it('keeps an edge in a forced palette, after the one it replaces', () => {
+    const forced = find(['.desk-shell-peek'], FORCED)[0]
+    expect(forced?.decls.get('border-color')).toBe('CanvasText')
+    expect(forced!.order).toBeGreaterThan(find(['.desk-shell-peek'])[0]!.order)
+  })
+})
+
+describe('the overview’s tiles', () => {
+  it('are drawn under the perspective the titles are placed by', () => {
+    expect(find(['.desk-overview'])[0]?.decls.get('perspective')).toBe(`${OVERVIEW_PERSPECTIVE}px`)
+  })
+
+  const RAISED = ['.desk-overview-tile:focus-visible', '.desk-overview-tile:not(:disabled):hover']
+  /** The tile under the pointer without the focus, whose ring alone is soft. */
+  const POINTED = '.desk-overview-tile:not(:disabled):not(:focus-visible):hover'
+
+  it('raise the tile under the pointer as the focused one, in one shared rule: a ring and a lift', () => {
+    const shared = find(RAISED)
+    expect(shared).toHaveLength(1)
+    expect(shared[0]!.decls.get('outline')).toMatch(/^\d+px solid /)
+    expect(shared[0]!.decls.get('translate')).toMatch(/^0 -\d+px$/)
+    // No other rule raises a tile on its own: the pointer's rule only softens the ring's colour.
+    expect(RULES.filter(rule => plain(rule) && rule !== shared[0] && rule.selectors.some(s => /^\.desk-overview-tile:.*(focus-visible|hover)$/.test(s)))
+      .map(rule => [...rule.decls.keys()])).toEqual([['outline-color']])
+  })
+
+  it('ring the focused tile in the full accent, as every focus ring is; a soft ring, too faint on the fog for the focus, is the pointer’s alone', () => {
+    // Measured on the fog, light and dark: the full accent about 3:1, at 55% under 2:1.
+    expect(find(RAISED)[0]!.decls.get('outline')).toMatch(/ solid var\(--desk-accent\)$/)
+    const soft = find([POINTED])
+    expect(soft).toHaveLength(1)
+    expect(soft[0]!.decls.get('outline-color')).toMatch(/^color-mix\(in srgb, var\(--desk-accent\) \d+%, transparent\)$/)
+  })
+
+  it('raise on hover only where the pointer hovers, never while the tiles are disabled', () => {
+    expect(RAISED[1]).toContain(':not(:disabled)')
+    const off = find(['.desk-overview-tile:not(:focus-visible):hover'], within('not (hover: hover)'))[0]
+    expect(off?.decls.get('outline')).toBe('none')
+    expect(off?.decls.get('translate')).toBe('none')
+    expect(off!.order).toBeGreaterThan(find(RAISED)[0]!.order)
+  })
+
+  it('lift on the shell’s curve, stopped under reduced motion, after the rule that moves it', () => {
+    const tile = find(['.desk-overview-tile'])[0]!
+    expect(tile.decls.get('transition')).toMatch(/^translate .*var\(--desk-ease\)/)
+    expect(tile.decls.get('cursor')).toBe('default')
+    const stop = find(['.desk-overview-tile'], REDUCED)[0]
+    expect(stop?.decls.get('transition')).toBe('none')
+    expect(stop!.order).toBeGreaterThan(tile.order)
+  })
+
+  it('ring in the system highlight in a forced palette, after the ring it replaces', () => {
+    // The pointer's soft colour too, whose selector outweighs the others.
+    const forced = find([...RAISED, POINTED], FORCED)[0]
+    expect(forced?.decls.get('outline-color')).toBe('Highlight')
+    expect(forced!.order).toBeGreaterThan(find([POINTED])[0]?.order ?? Infinity)
+  })
+
+  it('keep each title clear of the raised tile’s ring, which a forced palette’s backplate behind the title would cut', () => {
+    // The overview scales a small tile's title up: from its top, below the ring, so it grows away from it.
+    const ring = find(RAISED)[0]!
+    const reach = parseFloat(ring.decls.get('outline-offset') ?? '') + parseFloat(ring.decls.get('outline') ?? '')
+    const title = find(['.desk-overview-title'])[0]!
+    expect(title.decls.get('transform-origin')).toBe('top')
+    expect(Number(/^calc\(100% \+ (\d+)px\)$/.exec(title.decls.get('top') ?? '')?.[1])).toBeGreaterThan(reach)
+  })
+
+  it('keep a title to its box, which the overview sets to the part of the tile in view', () => {
+    const title = find(['.desk-overview-title'])[0]!
+    expect(title.decls.get('overflow')).toBe('hidden')
+    expect(title.decls.get('text-overflow')).toBe('ellipsis')
+  })
+})

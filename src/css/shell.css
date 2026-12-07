@@ -12,7 +12,24 @@
   background: var(--desk-ground);
 }
 
+/*
+ * The switcher's height, which the apps' area starts under: a host reads it here rather than hard-coding
+ * it, in CSS or, as a registered length, in px from getComputedStyle. Its padding, its rule, and a
+ * workspace's, whose line is set to fit; 0 while there is no switcher (`switcher={false}`).
+ */
+@property --desk-shell-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root:has(.desk-shell-bar) {
+  --desk-shell-top: calc(2 * var(--desk-space-2) + 1px + 10px + 15px * var(--desk-text-scale));
+}
+
 .desk-shell-bar {
+  box-sizing: border-box;
+  height: var(--desk-shell-top);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -37,6 +54,7 @@
   color: var(--desk-muted);
   font: inherit;
   font-size: var(--desk-text-small);
+  line-height: calc(15px * var(--desk-text-scale));
   cursor: default;
 }
 
@@ -183,6 +201,127 @@
   outline-offset: 2px;
 }
 
+/*
+ * The control as dots (`style: 'dots'`), as GNOME's workspace indicator: a dot for each workspace on a dark
+ * backing, the current one a pill whose width moves on a switch. Each dot is a button as tall as the
+ * backing, drawn smaller inside it; centred on a bottom dock's line.
+ */
+/*
+ * Beside a bottom dock its room is its width: at each end 1 px of border and 9 of padding, the pill's 30,
+ * and 14 for each other dot. A side dock keeps the button's room, which is taller than the row.
+ */
+.desk-shell[data-dock-side="bottom"]:has(> .desk-shell-workspaces[data-style="dots"]) {
+  --desk-shell-workspaces-room: calc(50px + (var(--desk-shell-workspaces-count) - 1) * 14px + var(--desk-dock-offset));
+}
+
+.desk-shell-workspaces[data-style="dots"] {
+  display: flex;
+  width: auto;
+  height: 32px;
+  bottom: calc(var(--desk-dock-offset) + var(--desk-shell-workspaces-size) / 2 - 16px);
+  padding: 0 9px;
+  border-radius: 999px;
+  /* Restyled by --desk-shell-dots-backing and --desk-shell-dots-ink, set by a theme or the host's CSS anywhere above. */
+  background: var(--desk-shell-dots-backing, rgb(0 0 0 / 72%));
+}
+
+.desk-shell-pip {
+  position: relative;
+  width: 14px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  transition: width 0.2s var(--desk-ease);
+}
+
+.desk-shell-pip::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 4px) 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--desk-shell-dots-ink, #fff) 50%, transparent);
+}
+
+.desk-shell-pip[aria-current="true"] {
+  width: 30px;
+}
+
+/* The pill, and a dot under the pointer, in full ink. */
+.desk-shell-pip:hover::before,
+.desk-shell-pip[aria-current="true"]::before {
+  background: var(--desk-shell-dots-ink, #fff);
+}
+
+/* Its focus ring is the dot's. */
+.desk-shell-pip:focus-visible {
+  outline: none;
+}
+
+.desk-shell-pip:focus-visible::before {
+  outline: 2px solid var(--desk-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-shell-pip { transition: none; }
+}
+
+/* A forced palette takes every fill, and the dots and the pill are only fills. */
+@media (forced-colors: active) {
+  .desk-shell-workspaces[data-style="dots"] { background: Canvas; }
+  .desk-shell-pip::before,
+  .desk-shell-pip:hover::before { background: ButtonText; }
+  .desk-shell-pip[aria-current="true"]::before { background: Highlight; }
+}
+
+/*
+ * A dot pointed at or focused: its workspace's picture and name, just above the row and as wide as it, so
+ * it keeps to the corner's column, which the apps' views leave uncovered. A click on the card switches to
+ * the workspace it shows, as its dot does; moving the pointer off the dot closes it.
+ */
+.desk-shell-peek {
+  position: absolute;
+  bottom: calc(100% + var(--desk-space-2));
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: var(--desk-space-1);
+  padding: var(--desk-space-1);
+  border: 1px solid var(--desk-rule);
+  border-radius: 10px;
+  background: var(--desk-surface);
+  /* Up and to the sides only: offset up as far as it blurs, so none of it falls on the dots below. */
+  box-shadow: 0 -8px 24px -16px rgb(0 0 0 / 45%);
+  color: var(--desk-ink);
+  font-size: var(--desk-text-caption);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: desk-shell-peek 0.12s var(--desk-ease);
+}
+
+@keyframes desk-shell-peek { from { opacity: 0; translate: 0 4px; } }
+
+.desk-shell-peek img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+/* Less motion: it appears where it stands. */
+@media (prefers-reduced-motion: reduce) {
+  .desk-shell-peek { animation: none; }
+}
+
+/* A forced palette draws the card in its own colours: its edge in CanvasText, so it stands off the page. */
+@media (forced-colors: active) {
+  .desk-shell-peek { border-color: CanvasText; }
+}
+
 /* A dock on the button's edge, or standing in its corner's column, keeps clear of it. */
 .desk-shell:has(> .desk-shell-workspaces) > .desk-dock[data-side="bottom"] {
   max-width: calc(100% - 2 * var(--desk-shell-workspaces-room) - 2 * var(--desk-dock-offset));
@@ -224,6 +363,15 @@
   transform-origin: center;
   will-change: transform, opacity;
   cursor: default;
+  transition: translate 0.12s var(--desk-ease);
+}
+
+/*
+ * A forced palette takes the tile's ground, which is all that draws a tile with no picture: an edge in
+ * CanvasText, thick enough to read once the tile is small. A border, so the Highlight ring stays the outline.
+ */
+@media (forced-colors: active) {
+  .desk-overview-tile { border: 4px solid CanvasText; }
 }
 
 .desk-overview-tile img {
@@ -265,19 +413,53 @@
   color: var(--desk-ink);
 }
 
-/* The title under each tile, at a size that reads once the tile is small. */
+/*
+ * The title under each tile, at a size that reads once the tile is small. Its box keeps to the part of
+ * the tile inside the layer, and grows when the tile is very small (overviewTiles' `title`): down from its
+ * top, which is below a raised tile's ring, so the ring is never under the title.
+ */
 .desk-overview-title {
   position: absolute;
   top: calc(100% + 24px);
   left: 0;
   right: 0;
+  transform-origin: top;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   text-align: center;
   font-size: var(--desk-text-hero);
   font-weight: 600;
   opacity: var(--desk-overview-depth, 0);
 }
 
-.desk-overview-tile:focus-visible {
-  outline: 5px solid var(--desk-accent);
-  outline-offset: 6px;
+/*
+ * The tile under the pointer, or with the focus: a ring, and a lift. The lift is `translate`, as the
+ * tile's place is its own `transform`. Never while the tiles are disabled, closed or zooming.
+ */
+.desk-overview-tile:focus-visible,
+.desk-overview-tile:not(:disabled):hover {
+  outline: 8px solid var(--desk-accent);
+  outline-offset: 10px;
+  translate: 0 -12px;
+}
+
+/* Under the pointer alone the ring is soft; the focus keeps the full accent, as a softer one is too faint on the fog. */
+.desk-overview-tile:not(:disabled):not(:focus-visible):hover {
+  outline-color: color-mix(in srgb, var(--desk-accent) 55%, transparent);
+}
+
+/* Only a pointer that hovers: a tap leaves :hover on the tile it touched. */
+@media not (hover: hover) {
+  .desk-overview-tile:not(:focus-visible):hover { outline: none; translate: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-overview-tile { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .desk-overview-tile:focus-visible,
+  .desk-overview-tile:not(:disabled):hover,
+  .desk-overview-tile:not(:disabled):not(:focus-visible):hover { outline-color: Highlight; }
 }
