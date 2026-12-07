@@ -331,12 +331,13 @@ function Shell(props: HostShellProps) {
        * Icons, badges and pictures are the primary's, so they always mean the same thing. Another app's
        * ordinary menu, beside the host's, is its label alone; its status menu keeps its badge and any icon
        * but a microphone. Either is left out with a picture in what is drawn: its label, and a status menu's badge.
+       * Another app's status label that mixes alphabets within a word is left out too, as its ordinary titles are.
        */
       const own = id === primary
       const shown = (chrome[id]?.menus ?? []).filter(m => {
         if (Boolean(m.status) !== status) return false
         const drawn = own ? [] : status ? [m.label, m.badge ?? ''] : [m.label]
-        const why = (!status && leftOut(m.label, taken)) || (drawn.some(hasPicture) ? `has a picture in its ${status ? 'label or badge' : 'title'}, which only the primary's menus may` : null)
+        const why = (status ? !own && mixesAlphabets(m.label) && 'mixes letters from different alphabets within a word' : leftOut(m.label, taken)) || (drawn.some(hasPicture) ? `has a picture in its ${status ? 'label or badge' : 'title'}, which only the primary's menus may` : null)
         if (why) warnOnce(`Desk: ${title}'s menu "${m.label}" ${why}, so it is not shown.`)
         return !why
       })

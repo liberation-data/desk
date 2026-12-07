@@ -1206,11 +1206,15 @@ describe('the menu bar', () => {
     warn.mockRestore()
   })
 
-  it('keeps another app’s status menus named like the host’s or mixing alphabets: they are named with its title', () => {
+  it('keeps another app’s status menus named like the host’s, and leaves out its status label mixing alphabets within a word, said once; the primary’s are kept', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    bar({ current: 'garage', chrome: { notes: labelled(['Host']), garage: labelled(['Host', 'F\u0456le']) } })
-    expect(titles()).toEqual(['Host', 'Garage: Host', 'Garage: F\u0456le', 'Notes: Host'])
-    expect(warn).not.toHaveBeenCalled()
+    const { rerender } = bar({ current: 'garage', chrome: { notes: labelled(['Host', 'F\u0456le']), garage: labelled(['Host', 'St\u0430tus', 'Файл', 'Mail Почта']) } })
+    expect(titles()).toEqual(['Host', 'Garage: Host', 'Garage: Файл', 'Garage: Mail Почта', 'Notes: Host', 'Notes: F\u0456le'])
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain('"St\u0430tus"')
+    expect(warn.mock.calls[0]?.[0]).toContain('alphabets')
+    act(() => rerender({ current: 'garage', chrome: { notes: labelled(['Host']), garage: labelled(['St\u0430tus']) } }))
+    expect(warn).toHaveBeenCalledTimes(1)
     warn.mockRestore()
   })
 

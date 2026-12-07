@@ -1261,7 +1261,7 @@ const shell = useRef<HostShellHandle>(null)
   app's first, when it is not the primary, then the primary's. With no host menus there is neither the bold
   nor the rule. An app's menu named like one of the host's is not shown, so a person always knows which menus
   are the host's: names are compared as a person reads them, whatever their case, width, spacing or invisible
-  marks, and the page says so once in the console. An app's menu title that mixes letters from
+  marks, and the page says so once in the console. An app's menu title, or another app's status label, that mixes letters from
   different alphabets within a word is not shown either, so look-alike titles can't stand in for the host's; a
   title wholly in one alphabet is, and so are words in different ones ("File Файл"). The front app's menus give way when the bar runs short,
   so the host's own menus, the search and the primary's status menus always show: each title stops at 12em with an ellipsis,
