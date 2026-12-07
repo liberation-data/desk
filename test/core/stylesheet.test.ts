@@ -169,6 +169,15 @@ describe('a forced palette', () => {
     for (const selector of FILLS) expect(forcedRule(selector)?.decls.get('background'), selector).toMatch(SYSTEM)
   })
 
+  it('gives the text on a fill in the highlight the highlight’s text, not the palette’s ink', () => {
+    /** Dots: no text on them. */
+    const DOTS = ['.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]']
+    const highlit = forced.filter(rule => rule.decls.get('background') === 'Highlight')
+      .flatMap(rule => rule.selectors.filter(selector => !DOTS.includes(selector)).map(selector => [selector, rule.decls.get('color')]))
+    expect(highlit.length).toBeGreaterThan(5)
+    for (const [selector, color] of highlit) expect(color, selector).toBe('HighlightText')
+  })
+
   /*
    * Each forced rule wins over every other rule that sets what it sets on the same part, in any state the two can
    * share: a look's, a hover's, a focus's, a theme's, the part's own plainer rule. A rival that leaves the forced value
@@ -206,7 +215,15 @@ describe('a forced palette', () => {
         if (!values.length) continue
         for (const selector of rule.selectors.flatMap(choices)) {
           const shared = mine.filter(f => share(f.selector, selector) && !values.every(p => harmless(property, rule.decls.get(p) ?? '', f.value)))
-          if (shared.length && !shared.some(f => beats(f, { selector, order: rule.order }))) missed.push(`${property}: ${selector}`)
+          // In each state a forced rule shares with the rival, one that holds there must win: a forced :hover that wins
+          // leaves the rival in place when the part is not hovered.
+          const rival = { selector, order: rule.order }
+          const lost = shared.some(f => {
+            const state = new Set([...wants(f.selector), ...wants(selector)])
+            return !mine.some(g => share(g.selector, selector) && share(g.selector, f.selector) && beats(g, rival) &&
+              [...wants(g.selector)].every(c => state.has(c)) && ![...without(g.selector)].some(c => c !== undefined && state.has(c)))
+          })
+          if (lost) missed.push(`${property}: ${selector}`)
         }
       }
     }

@@ -21,7 +21,7 @@
  * react 77 → 78.5: the overlays review: Escape per window, toasts' pause, the focus trap's stack, Return in a sheet;
  *   measured 77.2.
  * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
- *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.1.
+ *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.2.
  *
  * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
  * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
