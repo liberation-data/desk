@@ -12,6 +12,7 @@ export interface PopUpOption<T extends string> {
   readonly value: T
   readonly label: string
   readonly description?: string
+  /** Before the label, on the button when chosen and on its row in the list; hidden from assistive technology, so the label and description carry the meaning. */
   readonly icon?: ReactNode
   readonly disabled?: boolean
 }
@@ -137,6 +138,7 @@ export function PopUpButton<T extends string>({
     }
   }
 
+  const iconColumn = options.some(o => o.icon)
   return (
     <div className="desk-field" data-popup>
       <span id={`${id}-label`} className="desk-label" data-hidden={labelHidden || undefined}>
@@ -184,6 +186,8 @@ export function PopUpButton<T extends string>({
                 onClick={() => choose(index)}
               >
                 <span className="desk-popup-check" aria-hidden="true">{option.value === value ? '✓' : ''}</span>
+                {/* Each option's icon, as the button shows the chosen one's; a column kept for all when any has one, so labels line up. */}
+                {iconColumn && <span className="desk-popup-icon" aria-hidden="true">{option.icon}</span>}
                 <span className="desk-popup-text">
                   <span className="desk-popup-label">{option.label}</span>
                   {option.description && <span className="desk-help">{option.description}</span>}

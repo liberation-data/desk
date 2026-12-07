@@ -63,7 +63,10 @@ export interface BroadcastRouterOptions {
    * An app's menus and dock changed: the host draws them. Checked first (`checkChrome`): a part that
    * fails is dropped and named in `dropped`, for the host to log; chrome of the wrong shape is not
    * passed on, and the app keeps what it last sent. Null when the app is unregistered: the host stops
-   * drawing its chrome.
+   * drawing its chrome. At most `limits.chrome`'s rate: over it, the latest is held, replacing one held before,
+   * and drawn when the rate allows, so the host always ends on the app's last chrome. `dropped` names the parts
+   * the check refused in the chrome being drawn; a hold is never in it, and one replaced is counted in `limited`.
+   * One held when the app says `hello` again is the last page's, and is dropped: the new page sends its own.
    */
   readonly chrome?: (appId: string, chrome: DeskChrome | null, dropped: readonly string[]) => void
   /**
@@ -142,15 +145,30 @@ export interface Rate {
 
 /**
  * Per publisher and topic, a bucket of broadcasts. Gestures have a bucket per app of their own, at
- * `topics.gesture`'s rate or 30 at once then 120 a second: enough to follow fingers frame by frame. Over it, nothing is queued and nothing lost: the
+ * `gestures` rate or 30 at once then 120 a second: enough to follow fingers frame by frame. Over it, nothing is queued and nothing lost: the
  * latest payload is held, replacing any held before, and goes out when the bucket allows, so every
  * subscriber still ends on the last value. Defaults: 20 at once then 10 a second; the theme 2 then 1
  * a second, since it changes on a person's choice; and 64 topics per publisher at once, past which a
  * broadcast on yet another topic is refused (`'rate limited'`) unless one of them is idle and full.
  */
 export interface RateLimits extends Partial<Rate> {
-  /** Rates for particular topics, by exact name. The theme keeps its own unless named here. */
+  /**
+   * Rates for particular topics, by exact name. The theme keeps its own unless named here. A rate for `gesture`
+   * here is also read as `gestures` while that is unset, as it was before `gestures` had its own key; that reading
+   * is deprecated and goes in a later release.
+   */
   readonly topics?: Readonly<Record<string, Partial<Rate>>>
+  /**
+   * Each app's rate for its chrome (menus, dock, settings, about), apart from its broadcasts': default 30 at once
+   * then 20 a second. Every chrome is measured, checked and copied before the host redraws, so this bounds that
+   * work; an app redrawing a live badge each frame is held to it, and its last chrome still drawn.
+   */
+  readonly chrome?: Partial<Rate>
+  /**
+   * Each app's rate for swipe and pinch gestures, apart from every topic's: default 30 at once then 120 a second.
+   * Its own key, so a broadcast topic that happens to be named `gesture` has a rate of its own.
+   */
+  readonly gestures?: Partial<Rate>
   readonly maxTopics?: number
   /**
    * How many topics of each publisher the host keeps the last broadcast of, for replay to a later subscriber.
@@ -190,7 +208,8 @@ export interface BroadcastRouter {
   /**
    * Adds an app, or updates one. Throws for a second primary: two looks cannot both be worn; and for an id
    * longer than `MAX_TOPIC`, which no subscription could name. An update
-   * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces.
+   * drops what the app had held over its rate, unsent: it was vetted under the grants and origin it replaces;
+   * a chrome held, only on a new origin, as chrome needs no grant.
    * It also drops the app's subscriptions its new `subscribes` no longer cover, and what it kept on topics
    * its new `publishes` no longer cover; its kept theme too, once it is not the primary or the theme fails
    * the check on its new `origin`, and a down primary's once another app is the primary. With
@@ -206,7 +225,7 @@ export interface BroadcastRouter {
   primary(): string | null
   /** The last broadcast `publisher` made on `topic` that went out, if it is kept: see `keptTopics` and `keptBytes`. */
   kept(publisher: string, topic: string): unknown
-  /** How many of an app's broadcasts were held and replaced by a newer one, or refused for its rate; and its asset requests refused for theirs. */
+  /** How many of an app's broadcasts and chromes were held and replaced by a newer one, or refused for its rate; and its asset requests refused for theirs. */
   limited(appId: string): number
 }
 
@@ -218,6 +237,7 @@ const DEFAULT_REPLAY_WINDOW = 1000
 const RATE: Rate = { burst: 20, perSecond: 10 }
 const THEME_RATE: Rate = { burst: 2, perSecond: 1 }
 const GESTURE_RATE: Rate = { burst: 30, perSecond: 120 }
+const CHROME_RATE: Rate = { burst: 30, perSecond: 20 }
 /** The key of an app's gesture bucket among its topics': no topic can be empty. */
 const GESTURES = ''
 
@@ -254,7 +274,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   // setTimeout runs a delay past 2^31 - 1 ms at once, which would let a very slow rate send every held value.
   const clock = options.clock ?? { now: Date.now, later: (run: () => void, ms: number) => clearTimeout.bind(null, setTimeout(run, Math.min(ms, 2 ** 31 - 1))) }
   // A rate that cannot refill (0, negative, NaN) would hold a value for ever or, through setTimeout, not at all.
-  for (const rate of [limits, ...Object.values(limits.topics ?? {})]) {
+  for (const rate of [limits, ...Object.values(limits.topics ?? {}), limits.gestures ?? {}, limits.chrome ?? {}]) {
     if (!((rate.burst ?? 0) >= 0 && (rate.perSecond ?? 1) > 0)) throw new RangeError('limits: burst >= 0, perSecond > 0')
   }
   const keptTopics = limits.keptTopics ?? DEFAULT_KEPT_TOPICS
@@ -278,6 +298,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const listed = () => options.assets?.list() ?? []
   const maxAsset = options.maxAsset ?? DEFAULT_MAX_ASSET
   const assetBuckets = new Map<string, Bucket>()
+  /** Per app, a bucket for its chrome: apart from its topics, so neither counts against the other. */
+  const chromeBuckets = new Map<string, Bucket>()
   /** Hands an app one of the host's assets, or none, under the same id it asked with. */
   const asset = (app: HostedApp, id: number, name: string): Refusal => {
     const bucket = assetBuckets.get(app.id) ?? { tokens: ASSET_RATE.burst, at: clock.now(), rate: ASSET_RATE }
@@ -567,7 +589,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     buckets.set(app.id, own)
     let b = own.get(GESTURES)
     if (!b) {
-      const rate = { ...GESTURE_RATE, ...limits.topics?.gesture }
+      const rate = { ...GESTURE_RATE, ...(limits.gestures ?? limits.topics?.gesture) }
       own.set(GESTURES, (b = { tokens: rate.burst, at: clock.now(), rate }))
     }
     refill(b)
@@ -609,16 +631,59 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     for (const topic of [...(kept.get(appId)?.last.keys() ?? [])]) if (goes(topic)) forget(appId, topic)
   }
 
-  /** Cancels what an app held over its rate. */
-  const dropHeld = (appId: string) => {
+  /** Cancels what an app held over its rate; its chrome unless `keepChrome`, as chrome is checked against its origin alone. */
+  const dropHeld = (appId: string, keepChrome = false) => {
     for (const bucket of buckets.get(appId)?.values() ?? []) bucket.held?.cancel(), delete bucket.held
+    if (!keepChrome) dropChrome(appId)
+  }
+
+  /** Cancels an app's chrome held over its rate, unsent. */
+  const dropChrome = (appId: string) => {
+    const chrome = chromeBuckets.get(appId)
+    if (chrome?.held) chrome.held.cancel(), delete chrome.held
+  }
+
+  /**
+   * Draws an app's checked chrome now if its bucket has a token; else holds it, replacing one held before, and
+   * draws the latest when the bucket allows, through the clock, so a host's clock hears when it goes out.
+   */
+  const drawChrome = (app: HostedApp, chrome: DeskChrome, dropped: readonly string[]): Refusal => {
+    let b = chromeBuckets.get(app.id)
+    if (!b) {
+      const rate = { ...CHROME_RATE, ...limits.chrome }
+      chromeBuckets.set(app.id, (b = { tokens: rate.burst, at: clock.now(), rate }))
+    }
+    refill(b)
+    if (b.held) return count(app.id), (b.held.payload = { chrome, dropped }), null
+    if (b.tokens >= 1) {
+      b.tokens--
+      options.chrome?.(app.id, chrome, dropped)
+      return null
+    }
+    const bucket = b
+    const cancel = clock.later(() => {
+      const held = bucket.held
+      if (!held) return
+      delete bucket.held
+      refill(bucket)
+      bucket.tokens = Math.max(0, bucket.tokens - 1)
+      const last = held.payload as { chrome: DeskChrome; dropped: readonly string[] }
+      try {
+        options.chrome?.(app.id, last.chrome, last.dropped)
+      } catch (error) {
+        report(error)
+      }
+    }, Math.ceil(((1 - bucket.tokens) * 1000) / bucket.rate.perSecond))
+    bucket.held = { from: senderOf(app), payload: { chrome, dropped }, cancel }
+    return null
   }
 
   return {
     register(app) {
       if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
       if (app.id.length > MAX_TOPIC) throw new RangeError(`app id longer than ${MAX_TOPIC} characters`)
-      dropHeld(app.id)
+      // A chrome held on the same origin is still the app's last, checked as it would be now: it still goes out.
+      dropHeld(app.id, apps.get(app.id)?.origin === app.origin)
       const was = apps.get(app.id)
       apps.set(app.id, app)
       // Registered again with fewer grants: what they no longer cover stops being heard.
@@ -670,6 +735,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       dropHeld(appId)
       buckets.delete(appId)
       assetBuckets.delete(appId)
+      chromeBuckets.delete(appId)
       replays.get(appId)?.cancel?.()
       replays.delete(appId)
       subscriptions.delete(appId)
@@ -691,8 +757,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           // Drawn in the host's own frame, so checked as a theme is, and only the checked copy drawn.
           const checked = checkChrome(message.chrome, app.origin)
           if (!checked.ok) return 'refused by check'
-          options.chrome?.(appId, checked.chrome, checked.dropped)
-          return null
+          return drawChrome(app, checked.chrome, checked.dropped)
         }
         case 'publish':
           return publish(app, message.topic, message.payload)
@@ -713,8 +778,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           return null
         case 'hello':
           greeted.set(appId, ++hellos)
-          // A page connecting afresh (reloaded) has no gesture under way, whatever its last one left open.
+          // A page connecting afresh (reloaded) has no gesture under way, whatever its last one left open; and a
+          // chrome held from it is the last page's menus and dock, which the new page sends its own of.
           dropGesture(appId)
+          dropChrome(appId)
           tellRole(app)
           return null
         case 'gesture':
@@ -739,7 +806,7 @@ export interface MemoryHost {
   readonly router: BroadcastRouter
   /** Registers an app and gives it a bridge to this host. */
   connect(app: HostedApp): DeskHostBridge
-  /** The chrome each app last sent. */
+  /** The chrome each app last sent that was drawn: one held over `limits.chrome` shows once it goes out. */
   chrome(appId: string): DeskChrome | undefined
   /** Sends an app a choice from its menus, its dock or its Settings, as a host's frame would. */
   command(appId: string, target: CommandTarget, id: string): void

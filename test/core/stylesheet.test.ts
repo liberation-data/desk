@@ -218,7 +218,7 @@ describe('a forced palette', () => {
   /** What is drawn inside each part a forced rule fills in the highlight, from its markup (src/react, src/shell). */
   const INSIDE: Record<string, string[]> = {
     '.desk-page-dot': [],
-    '.desk-popup-option': ['.desk-popup-check', '.desk-popup-text', '.desk-popup-label', '.desk-help'],
+    '.desk-popup-option': ['.desk-popup-check', '.desk-popup-icon', '.desk-popup-text', '.desk-popup-label', '.desk-help'],
     '.desk-menu-item': ['.desk-menu-check', '.desk-menu-label', '.desk-menu-detail', '.desk-menu-shortcut'],
     '.desk-menubar-title': ['.desk-menubar-text', '.desk-menubar-badge'],
     '.desk-search-row': ['.desk-search-icon', '.desk-search-text', '.desk-search-title', '.desk-search-subtitle', '.desk-search-kind'],
