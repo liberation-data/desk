@@ -370,8 +370,27 @@ describe('routing gestures', () => {
     expect(router.receive('notes', swipe('begin', 0))).toBe('rate limited')
   })
 
+  it('fills a partial limits.gestures from the defaults, never from limits.topics.gesture', () => {
+    // Once gestures is set, the deprecated key is not read at all: mixing the two would tie the topic to gestures again.
+    const begins = (gestures: { burst?: number }) => {
+      const clock = fakeClock()
+      const topics = { gesture: { burst: 1, perSecond: 1 } }
+      const router = createBroadcastRouter({ deliver: () => {}, gesture: () => {}, clock, limits: { gestures, topics } })
+      router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+      const out = [router.receive('notes', swipe('begin', 0)), router.receive('notes', swipe('begin', 0))]
+      clock.advance(10)
+      return [...out, router.receive('notes', swipe('begin', 0))]
+    }
+    // A burst of 1 at the default 120 a second: the second begin is over it, and 10 ms later one is back.
+    expect(begins({ burst: 1 })).toEqual([null, 'rate limited', null])
+    // An empty one is all defaults: 30 at once, not the topic's 1.
+    expect(begins({})).toEqual([null, null, null])
+  })
+
   it('refuses a gestures rate it cannot keep', () => {
-    expect(() => createBroadcastRouter({ deliver: () => {}, limits: { gestures: { perSecond: 0 } } })).toThrow(RangeError)
+    for (const gestures of [{ perSecond: 0 }, { perSecond: -1 }, { perSecond: NaN }, { burst: -1 }, { burst: NaN }]) {
+      expect(() => createBroadcastRouter({ deliver: () => {}, limits: { gestures } })).toThrow(RangeError)
+    }
   })
 
   it('follows fingers frame by frame at the default rate', () => {

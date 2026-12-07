@@ -1474,7 +1474,7 @@ The swipe between workspaces comes from the apps. A hosted app passes on a two-f
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
 starts in a window stays the window's, and three and four fingers stay the system's. The router passes
 gestures from the app in front only (`createBroadcastRouter({ gesture, front })`), holding back moves over
-the rate (30 at once then 120 a second, `limits.gestures`), refusing a begin over it (`'rate limited'`, its
+the rate (30 at once then 120 a second, `limits.gestures`; `limits.topics.gesture`, deprecated, is read while that is unset), refusing a begin over it (`'rate limited'`, its
 app's gesture under way put back and the moves after it dropped) but never holding an end or cancel, and cancels
 a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:
 it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
