@@ -131,11 +131,14 @@
   color: color-mix(in srgb, var(--desk-on-accent) 80%, transparent);
 }
 
-/* A forced palette takes the row's fill, which is all that says where the keys are. After the subtitle's colour,
-   which it overrides at the same specificity. */
+/* A forced palette takes the row's fill, which is all that says where the keys are. Out of the palette, which would draw
+   a backplate in Canvas (a dark palette's HighlightText) behind the text; so what has a colour of its own on the row gets
+   the palette's here, after it at the same specificity: the subtitle, the kind, the icon's frame. */
 @media (forced-colors: active) {
-  .desk-search-row[data-active] { background: Highlight; color: HighlightText; }
+  .desk-search-row[data-active] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .desk-search-row[data-active] * { color: HighlightText; border-color: HighlightText; }
   .desk-search-row[data-active] :is(.desk-search-subtitle, .desk-search-kind) { color: HighlightText; }
+  .desk-search-row[data-active] .desk-search-icon { border-color: HighlightText; background: none; }
 }
 
 .desk-search-empty {

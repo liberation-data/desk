@@ -211,9 +211,11 @@
 }
 
 /* A forced palette takes the row's fill, which is all that says where the keys are: it gets the palette's highlight.
-   Rooted, to win over a look's own fill, which comes later. */
+   Rooted, to win over a look's own fill, which comes later. Out of the palette, which would draw a backplate in Canvas
+   (a dark palette's HighlightText) behind the text: what has a colour of its own on it gets the palette's here. */
 @media (forced-colors: active) {
-  :root .desk-menu .desk-menu-item[data-active] { background: Highlight; color: HighlightText; }
+  :root .desk-menu .desk-menu-item[data-active] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  :root .desk-menu .desk-menu-item[data-active] * { color: HighlightText; border-color: HighlightText; }
   :root .desk-menu .desk-menu-item[data-active] :is(.desk-menu-detail, .desk-menu-shortcut) { color: HighlightText; }
 }
 

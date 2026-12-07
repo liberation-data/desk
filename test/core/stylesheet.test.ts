@@ -178,6 +178,18 @@ describe('a forced palette', () => {
     for (const [selector, color] of highlit) expect(color, selector).toBe('HighlightText')
   })
 
+  /** The part a selector draws, without its state: the last compound less attributes and pseudo-classes. */
+  const bare = (selector: string) => subject(selector).replace(/\[[^\]]*\]|(?<!:):(?!:)[\w-]+(\([^()]*\))?/g, '')
+  /** The attributes and pseudo-classes a selector asks for, outside :not(), and those it asks to be without. */
+  const wants = (selector: string) => new Set(selector.replace(/:not\([^()]*\)/g, '').match(/\[[\w-]+|(?<!:):(?!:)(?!is\(|where\(|root\b)[\w-]+/g) ?? [])
+  const without = (selector: string) => new Set([...selector.matchAll(/:not\(([^()]*)\)/g)].flatMap(m => splitTop(m[1] ?? '')).map(c => c.match(/^\[[\w-]+|^:[\w-]+/)?.[0]))
+  /** Two selectors for the same part that can hold at once. */
+  const share = (a: string, b: string) => bare(a) === bare(b) && agree(a, b) && agree(b, a) &&
+    ![...wants(a)].some(c => without(b).has(c)) && ![...wants(b)].some(c => without(a).has(c))
+  /** Whether a forced rule asks for no state the two others do not hold together, and for none they do hold to be absent. */
+  const holds = (selector: string, state: Set<string>) =>
+    [...wants(selector)].every(c => state.has(c)) && ![...without(selector)].some(c => c !== undefined && state.has(c))
+
   /*
    * Each forced rule wins over every other rule that sets what it sets on the same part, in any state the two can
    * share: a look's, a hover's, a focus's, a theme's, the part's own plainer rule. A rival that leaves the forced value
@@ -196,13 +208,6 @@ describe('a forced palette', () => {
     }
     /** Left on purpose: under reduced motion the arc breathes instead of turning, and a forced palette draws it in one colour. */
     const LEFT = ['border-top-color: .desk-spinner-ring']
-    /** The part a selector draws, without its state: the last compound less attributes and pseudo-classes. */
-    const bare = (selector: string) => subject(selector).replace(/\[[^\]]*\]|(?<!:):(?!:)[\w-]+(\([^()]*\))?/g, '')
-    /** The attributes and pseudo-classes a selector asks for, outside :not(), and those it asks to be without. */
-    const wants = (selector: string) => new Set(selector.replace(/:not\([^()]*\)/g, '').match(/\[[\w-]+|(?<!:):(?!:)(?!is\(|where\(|root\b)[\w-]+/g) ?? [])
-    const without = (selector: string) => new Set([...selector.matchAll(/:not\(([^()]*)\)/g)].flatMap(m => splitTop(m[1] ?? '')).map(c => c.match(/^\[[\w-]+|^:[\w-]+/)?.[0]))
-    const share = (a: string, b: string) => bare(a) === bare(b) && agree(a, b) && agree(b, a) &&
-      ![...wants(a)].some(c => without(b).has(c)) && ![...wants(b)].some(c => without(a).has(c))
     const harmless = (property: string, value: string, mine: string) =>
       value === mine || /^(currentColor|inherit)$/i.test(value) || (property === 'opacity' && value !== '0')
     const missed: string[] = []
@@ -220,8 +225,7 @@ describe('a forced palette', () => {
           const rival = { selector, order: rule.order }
           const lost = shared.some(f => {
             const state = new Set([...wants(f.selector), ...wants(selector)])
-            return !mine.some(g => share(g.selector, selector) && share(g.selector, f.selector) && beats(g, rival) &&
-              [...wants(g.selector)].every(c => state.has(c)) && ![...without(g.selector)].some(c => c !== undefined && state.has(c)))
+            return !mine.some(g => share(g.selector, selector) && share(g.selector, f.selector) && beats(g, rival) && holds(g.selector, state))
           })
           if (lost) missed.push(`${property}: ${selector}`)
         }
@@ -248,6 +252,117 @@ describe('a forced palette', () => {
       }
     }
     expect(missed).toEqual([])
+  })
+
+  /*
+   * Behind each line of text the palette forces, Chrome draws a backplate in Canvas, and a dark palette's HighlightText
+   * is its Canvas: the name on a part filled in the highlight would be a block of the ground. So each such part leaves
+   * the palette (forced-color-adjust: none), which then forces nothing on it or in it: every colour of its own that the
+   * part or something in it has is the palette's, by a forced rule that wins in each state the two share; or what has no
+   * text returns to the palette.
+   */
+  /** What is drawn inside each part a forced rule fills in the highlight, from its markup (src/react, src/shell). */
+  const INSIDE: Record<string, string[]> = {
+    '.desk-page-dot': [],
+    '.desk-popup-option': ['.desk-popup-check', '.desk-popup-text', '.desk-popup-label', '.desk-help'],
+    '.desk-menu-item': ['.desk-menu-check', '.desk-menu-label', '.desk-menu-detail', '.desk-menu-shortcut'],
+    '.desk-search-row': ['.desk-search-icon', '.desk-search-text', '.desk-search-title', '.desk-search-subtitle', '.desk-search-kind'],
+    tr: ['td'],
+    '.desk-outline-row': ['.desk-outline-label'],
+    '.desk-sidebar-item': ['.desk-sidebar-icon', '.desk-sidebar-label', '.desk-sidebar-badge'],
+    '.desk-icon-label': [],
+    '.desk-shell-workspace': ['.desk-shell-mark'],
+  }
+  /** A property drawn in a colour; and the one a forced rule overrides it by, a longhand by its shorthand. */
+  const COLOURED = /^(color|background(-color|-image)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|box-shadow|text-shadow|fill|stroke|text-decoration(-color)?|caret-color|accent-color)$/
+  const group = (property: string) => property.replace(/^(background|border|text-decoration).*/, '$1').replace(/-color$/, '')
+  /** A colour of the author's, which a part out of the palette draws as written. */
+  const AUTHORED = /var\(|rgba?\(|hsla?\(|#[\da-f]{3}|color-mix|\b(white|black)\b/i
+  const COMBINATOR = /\s*[\s>+~]\s*(?![^(]*\))/
+
+  function backplate(rules: Rule[]): { checked: number; missed: string[] } {
+    const forcedRules = rules.filter(rule => inMedia(rule, FORCED))
+    const mine = forcedRules.flatMap(rule => rule.selectors.flatMap(choices).map(selector => ({ selector, order: rule.order, decls: rule.decls })))
+    const missed: string[] = []
+    let checked = 0
+    for (const rule of forcedRules.filter(rule => rule.decls.get('background') === 'Highlight' && rule.decls.get('color') === 'HighlightText')) {
+      for (const part of rule.selectors.flatMap(choices)) {
+        if (rule.decls.get('forced-color-adjust') !== 'none') missed.push(`${part}: left in the palette`)
+        const base = bare(part)
+        const inside = INSIDE[base]
+        if (!inside) {
+          missed.push(`${part}: what is inside it is not listed`)
+          continue
+        }
+        // What an app puts in it, which no rule here names: in the highlight's text, and its lines with it.
+        const net = mine.some(f => subject(f.selector) === '*' && !AUTHORED.test(f.decls.get('color') ?? 'var(') &&
+          f.selector.split(COMBINATOR).slice(0, -1).some(compound => bare(compound) === base && share(compound, part) && holds(compound, new Set(wants(part)))))
+        if (inside.length && !net) missed.push(`${part} › *: an app’s colour`)
+        for (const other of rules) {
+          if (inMedia(other, FORCED) || other.at.some(at => at.startsWith('@keyframes'))) continue
+          const coloured = [...other.decls].filter(([property, value]) => COLOURED.test(property) && AUTHORED.test(value)).map(([property]) => property)
+          if (!coloured.length) continue
+          for (const selector of other.selectors.flatMap(choices)) {
+            const head = selector.split(COMBINATOR).slice(0, -1)
+            const own = share(part, selector)
+            // Inside: a part listed in it, under the part in a state it can share, or under nothing that names it.
+            const at = head.find(compound => bare(compound) === base)
+            const within = !own && inside.includes(bare(selector)) && (at === undefined || share(at, part))
+            if (!own && !within) continue
+            const state = new Set([...wants(part), ...wants(own ? selector : (at ?? ''))])
+            const rival = { selector, order: other.order }
+            for (const property of coloured) {
+              checked++
+              const covered = mine.some(f => {
+                const sets = [...f.decls].some(([p, value]) => COLOURED.test(p) && group(p) === group(property) && !AUTHORED.test(value))
+                if (own) return sets && share(f.selector, selector) && share(f.selector, part) && holds(f.selector, state) && beats(f, rival)
+                if (bare(f.selector) !== bare(selector)) return false
+                const fAt = f.selector.split(COMBINATOR).slice(0, -1).find(compound => bare(compound) === base)
+                if (fAt === undefined || !share(fAt, part) || !holds(fAt, state)) return false
+                return f.decls.get('forced-color-adjust') === 'auto' || (sets && beats(f, rival))
+              })
+              if (!covered) missed.push(`${part} › ${selector} { ${property} }`)
+            }
+          }
+        }
+      }
+    }
+    return { checked, missed }
+  }
+
+  it('takes each part filled in the highlight out of the palette’s backplate, and draws all in it in the palette’s colours', () => {
+    const { checked, missed } = backplate(RULES)
+    expect(missed).toEqual([])
+    expect(checked).toBeGreaterThan(100)
+  })
+
+  it('finds a highlighted part left in the palette, and a colour of its own on it or in it', () => {
+    const rules = (css: string) => parse([{ part: 'example', css }])
+    const fill = '.desk-sidebar-item[data-current] { background: Highlight; color: HighlightText; forced-color-adjust: none } .desk-sidebar-item[data-current] * { color: HighlightText }'
+    const forcedCss = (css: string) => `@media (forced-colors: active) { ${css} }`
+    expect(backplate(rules(forcedCss('.desk-sidebar-item[data-current] { background: Highlight; color: HighlightText }'))).missed)
+      .toEqual(['.desk-sidebar-item[data-current]: left in the palette', '.desk-sidebar-item[data-current] › *: an app’s colour'])
+    expect(backplate(rules(forcedCss('.desk-thing[data-current] { background: Highlight; color: HighlightText; forced-color-adjust: none }'))).missed)
+      .toEqual(['.desk-thing[data-current]: what is inside it is not listed'])
+    // A badge's own fill, a ring in the accent: each needs a forced rule that wins.
+    const badge = '.desk-sidebar-badge { background: rgb(0 0 0 / 12%) } .desk-sidebar-item:focus-visible { outline: 2px solid var(--desk-accent) }'
+    expect(backplate(rules(badge + forcedCss(fill))).missed).toEqual([
+      '.desk-sidebar-item[data-current] › .desk-sidebar-badge { background }',
+      '.desk-sidebar-item[data-current] › .desk-sidebar-item:focus-visible { outline }',
+    ])
+    const covered = '.desk-sidebar-item[data-current] .desk-sidebar-badge { background: none } .desk-sidebar-item[data-current]:focus-visible { outline-color: HighlightText }'
+    expect(backplate(rules(badge + forcedCss(fill + covered))).missed).toEqual([])
+    // A rival after it at the same weight wins over it; one for another state does not hold in this one.
+    expect(backplate(rules(forcedCss(fill + covered) + '.desk-sidebar-item[data-current] .desk-sidebar-badge { background: rgb(0 0 0 / 12%) }')).missed)
+      .toEqual(['.desk-sidebar-item[data-current] › .desk-sidebar-item[data-current] .desk-sidebar-badge { background }'])
+    expect(backplate(rules(badge + forcedCss(fill + covered.replace('[data-current] .desk-sidebar-badge', '[data-current]:hover .desk-sidebar-badge')))).missed)
+      .toEqual(['.desk-sidebar-item[data-current] › .desk-sidebar-badge { background }'])
+    // What has no text may return to the palette instead.
+    expect(backplate(rules(badge + forcedCss(fill + '.desk-sidebar-item[data-current]:focus-visible { outline-color: HighlightText } .desk-sidebar-item[data-current] .desk-sidebar-badge { forced-color-adjust: auto }'))).missed).toEqual([])
+    // The stylesheet itself, each part put back in the palette: every one of them is found.
+    const parts = RULES.filter(rule => inMedia(rule, FORCED) && rule.decls.get('background') === 'Highlight' && rule.decls.get('color') === 'HighlightText').flatMap(rule => rule.selectors.flatMap(choices))
+    const restored = parse(sources.map(({ part, css }) => ({ part, css: css.replaceAll('forced-color-adjust: none', 'forced-color-adjust: auto') })))
+    expect(backplate(restored).missed.filter(miss => miss.endsWith(': left in the palette'))).toHaveLength(parts.length)
   })
 
   it('draws a minimized window’s dock dot, a ring that was only a shadow, as a border', () => {
@@ -329,7 +444,7 @@ describe('a forced palette', () => {
     ],
     'its state shown by another part: the knob, the mark, the open menu or popover, the side, the highlighted row or label': [
       '.desk-toggle[aria-checked="true"]', '.desk-choice[data-chosen]', '.desk-menubar-title[aria-expanded="true"]', '.desk-infotip[data-open]',
-      '.desk-message[data-mine] .desk-bubble', '.desk-search-row[data-active] .desk-search-icon', '.desk-icon-cell[aria-selected="true"] .desk-icon-glyph',
+      '.desk-message[data-mine] .desk-bubble', '.desk-icon-cell[aria-selected="true"] .desk-icon-glyph',
     ],
     'a progress bar’s track: the fill says how far, and a count or the list beside it says of what': [
       '.desk-progress', '.desk-window-progress-track', '.desk-tour-progress',
@@ -359,7 +474,9 @@ describe('a forced palette', () => {
     const is = selector.match(/:is\(([^()]*)\)/)
     return is ? splitTop(is[1] ?? '').flatMap(choice => choices(selector.replace(is[0], choice))) : [selector]
   }
-  const forcedChoices = forced.flatMap(rule => rule.selectors.flatMap(choices))
+  /** A forced rule that draws, or keeps a part's own colours: one that only clears a fill, or gives a part back to the palette, does not. */
+  const forcedChoices = forced.filter(rule => [...rule.decls].some(([property, value]) => (property === 'forced-color-adjust' ? value === 'none' : !NO_FILL.test(value))))
+    .flatMap(rule => rule.selectors.flatMap(choices))
   /** The attribute values a selector asks for, outside :not(): one asking another value of the same is another state. */
   const asks = (selector: string) => new Map([...selector.replace(/:not\([^()]*\)/g, '').matchAll(/\[([\w-]+)="([^"]*)"\]/g)].map(m => [m[1], m[2]]))
   const agree = (a: string, b: string) => [...asks(a)].every(([name, value]) => (asks(b).get(name) ?? value) === value)

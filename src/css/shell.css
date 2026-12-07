@@ -138,7 +138,12 @@
 @media (forced-colors: active) {
   .desk-shell-dots > span[data-current],
   .desk-shell-dot { background: CanvasText; }
-  .desk-shell-workspace[aria-current="true"] { background: Highlight; color: HighlightText; }
+  /* Out of the palette, which would draw a backplate in Canvas (a dark palette's HighlightText) behind the name: its
+     frame and ring in the palette's colours, and the mark, which has no text, back in the palette like the others'. */
+  .desk-shell-workspace[aria-current="true"] { border-color: Highlight; background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .desk-shell-workspace[aria-current="true"]:focus-visible { outline-color: Highlight; }
+  .desk-shell-workspace[aria-current="true"] * { color: HighlightText; }
+  .desk-shell-workspace[aria-current="true"] .desk-shell-mark { forced-color-adjust: auto; }
 }
 
 .desk-shell-workspaces {

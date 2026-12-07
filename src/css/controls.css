@@ -1398,7 +1398,9 @@
 }
 
 /* A forced palette takes every fill, and these are only a fill: the dot, the row reached or chosen, the knob, the bar,
-   and a chosen choice's mark, whose ring alone is every choice's. A chosen row is named with the hover it outranks. */
+   and a chosen choice's mark, whose ring alone is every choice's. A chosen row is named with the hover it outranks.
+   Out of the palette, or it draws a backplate in Canvas behind the text, which in a dark palette is HighlightText:
+   so it forces nothing on the row, and what has a colour of its own on it, its ring too, is given the palette's here. */
 @media (forced-colors: active) {
   .desk-page-dot[data-current],
   .desk-popup-option[data-active],
@@ -1407,10 +1409,19 @@
   .desk-outline-row:is([data-current], [data-showing]):hover:not(:disabled),
   .desk-sidebar-item[data-current],
   .desk-sidebar-item[data-current]:hover:not(:disabled),
-  .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; }
-  /* What has a colour of its own on such a row: the palette would give it its ink, not the highlight's. */
+  .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  /* Whatever an app puts in it (a label of its own, a cell's content), then each part of ours. */
+  .desk-popup-option[data-active] *,
+  .desk-table tbody tr[data-selected] *,
+  .desk-outline-row:is([data-current], [data-showing]) *,
+  .desk-sidebar-item[data-current] * { color: HighlightText; border-color: HighlightText; }
   .desk-popup-option[data-active] .desk-help,
   .desk-sidebar-item[data-current] .desk-sidebar-icon { color: HighlightText; }
+  .desk-sidebar-item[data-current] .desk-sidebar-badge { background: none; }
+  .desk-table tbody tr[data-selected] td { border-bottom-color: CanvasText; }
+  .desk-table tbody tr[data-selected]:focus-visible,
+  .desk-outline-row:is([data-current], [data-showing]):focus-visible,
+  .desk-sidebar-item[data-current]:focus-visible { outline-color: HighlightText; }
   .desk-toggle[aria-checked] .desk-toggle-knob,
   .desk-progress i,
   .desk-choice[data-chosen] .desk-choice-mark::after { background: CanvasText; }
