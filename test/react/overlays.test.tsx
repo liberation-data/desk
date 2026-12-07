@@ -583,6 +583,93 @@ describe('Return in a sheet', () => {
   })
 })
 
+describe('A destructive action in a sheet', () => {
+  /** A sheet that deletes, with a field, Cancel and Delete (destructive), and optionally a default button too. */
+  function Remove({ onDelete, onSave }: { readonly onDelete: () => void; readonly onSave?: () => void }) {
+    const desk = createDesk()
+    desk.open('rides')
+    const [open, setOpen] = useState(true)
+    return (
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={() => (
+            <Sheet
+              open={open}
+              onDismiss={() => setOpen(false)}
+              title="Delete ride"
+              actions={
+                <>
+                  <Button onClick={() => setOpen(false)}>Cancel</Button>
+                  <Button intent="destructive" onClick={onDelete}>Delete</Button>
+                  {onSave && <Button intent="default" onClick={onSave}>Save</Button>}
+                </>
+              }
+            >
+              <TextField label="Reason" />
+            </Sheet>
+          )}
+        />
+      </DeskProvider>
+    )
+  }
+
+  it('opens on Cancel when the destructive action is its main one, so Return closes it and deletes nothing', async () => {
+    const onDelete = vi.fn()
+    render(<Remove onDelete={onDelete} />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.setup().keyboard('{Enter}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('never takes Return from a field for the destructive action', async () => {
+    const onDelete = vi.fn()
+    render(<Remove onDelete={onDelete} />)
+    const field = screen.getByRole('textbox', { name: 'Reason' })
+    const event = createEvent.keyDown(field, { key: 'Enter' })
+    fireEvent(field, event)
+    await userEvent.setup().type(field, 'sold{Enter}')
+    expect(onDelete).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('keeps a default button beside it as the default: focus as before, and Return from a field performs it', async () => {
+    const onDelete = vi.fn()
+    const onSave = vi.fn()
+    render(<Remove onDelete={onDelete} onSave={onSave} />)
+    const field = screen.getByRole('textbox', { name: 'Reason' })
+    expect(document.activeElement).toBe(field)
+    await userEvent.setup().type(field, '{Enter}')
+    expect(onSave).toHaveBeenCalledOnce()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('leaves a sheet with no destructive action as it was: focus on its first field, Return performs the default', async () => {
+    const onSave = vi.fn()
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={() => (
+            <Sheet open onDismiss={() => {}} title="Rename ride"
+              actions={<><Button>Cancel</Button><Button intent="default" onClick={onSave}>Save</Button></>}>
+              <TextField label="Name" />
+            </Sheet>
+          )}
+        />
+      </DeskProvider>,
+    )
+    const field = screen.getByRole('textbox', { name: 'Name' })
+    expect(document.activeElement).toBe(field)
+    await userEvent.setup().type(field, '{Enter}')
+    expect(onSave).toHaveBeenCalledOnce()
+  })
+})
+
 describe('Sheet at the desk level, before any window', () => {
   afterEach(() => {
     vi.restoreAllMocks()

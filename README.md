@@ -868,7 +868,8 @@ window, for a form that comes before one ("New …"), it is the desk's sheet ins
 desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. Return
 in a sheet performs its default button (`intent="default"` in `actions`) while it is enabled, from a field
 or anywhere that doesn't keep Return for itself (a button, a text area, a select, a menu, a field whose form
-has its own submit button). An **alert** stops
+has its own submit button). A destructive action is never the default: in a sheet whose main action is
+destructive, with no default button, focus starts on Cancel, so Return cancels. An **alert** stops
 the app and is for what cannot be undone; Cancel comes before the action, and a destructive action is never
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
 it. An **action sheet** is for one thing that can be done several ways, or a destructive choice that
@@ -1992,8 +1993,13 @@ npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
 npm run check:menubar   # a host's menu bar crowded by an app's menus, in every look, measured in headless Chrome
+npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```
+
+A visual change gets rendered shots before its final review: every look (GNOME, Windows, Mac), light and
+dark, and forced colours. Add a crowded case, and 150% text wherever the layout can give way. A rule read
+in review misses what a picture shows at once.
 
 ## Licence
 

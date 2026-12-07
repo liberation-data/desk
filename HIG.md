@@ -53,6 +53,9 @@ can be undone, or ask first — never both, and never neither.
   places.
 - Siblings are laid out with `gap`, not margins.
 - Running text is at most **68 characters** wide.
+- **A row that fits is even and centred**, as an overview's tiles are: one size, one gap, the same space at
+  each end. A title never clips: it stays within the visible part of its tile, or it is hidden. A ragged
+  or clipped row reads as broken.
 - Keep **16 px** clear at the edges of every window body. `Pane padded` does this; a pane that runs its
   content to the edge (a table, a log) leaves it off.
 
@@ -101,6 +104,10 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 - **Never use colour alone.** Pair a status colour with a word, an icon or a shape.
 - Text contrast is at least **4.5:1** against its background; large text and icons at least **3:1**. Both
   themes, every state.
+- **Forced colours keep shape and state.** The system palette replaces ours, and it must still show what is
+  what. A part filled with `Highlight` sets `forced-color-adjust: none` and puts `HighlightText` on it, or
+  the browser paints a `Canvas` backplate behind the text and the fill reads as a smear. Tiles, cards and
+  separators keep a `CanvasText` edge, and a disabled part is `GrayText`.
 - Light and dark are designed separately, not inverted. Each follows the system setting unless the person
   chose one.
 - **Named themes assign every role, and are light or dark themselves.** An app that offers them leaves the
@@ -450,6 +457,9 @@ at all.
   performs it.
 - **Cancel** sits before the default button; Escape performs it.
 - **Destructive** buttons use the bad colour and are never the default.
+- **Return never does what can't be taken back.** An action that overrides, deletes or grants access is never
+  `intent="default"`: mark it destructive, or make the safe choice the default. Where the main action is
+  destructive, `Alert` and `Sheet` start with the focus on Cancel, so Return cancels.
 - A button's label is a verb or verb phrase.
 
 ### Text input
@@ -649,3 +659,5 @@ reach an empty desktop without knowing what to do next.
 - [ ] Respects reduced motion.
 - [ ] Copy follows §2 Writing.
 - [ ] Has tests for its behaviour and a place in a sample app.
+- [ ] A visual change has been looked at, not only read: rendered shots in every look, light and dark, and
+      forced colours, before the final review (see the README's Develop).

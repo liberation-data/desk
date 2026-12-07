@@ -219,7 +219,7 @@ export interface SheetProps {
   readonly onDismiss: () => void
   readonly title: string
   readonly description?: ReactNode
-  /** Buttons, trailing-aligned. Cancel before the default button (`intent="default"`), which Return performs. */
+  /** Buttons, trailing-aligned. Cancel before the default button (`intent="default"`), which Return performs. With a destructive action and no default, focus starts on Cancel. */
   readonly actions?: ReactNode
   readonly children?: ReactNode
 }
@@ -247,6 +247,16 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   }, [open, windowId])
   useLayer(id, open, onDismiss, host)
   useFocusTrap(panel, open && host !== null)
+  // A destructive action is never the default (HIG.md §6). Where it is the sheet's main action, with no default
+  // beside it, focus starts on Cancel (the first action that isn't destructive), as an Alert's does, so Return
+  // presses that. With a default button, the trap's first stop stands.
+  useEffect(() => {
+    if (!open || !host) return
+    const buttons = [...(panel.current?.querySelectorAll<HTMLButtonElement>('.desk-sheet-actions button') ?? [])]
+    const intent = (want: string) => buttons.some(button => button.dataset.intent === want)
+    if (!intent('destructive') || intent('default')) return
+    buttons.find(button => button.dataset.intent !== 'destructive' && !button.disabled)?.focus({ preventScroll: true })
+  }, [open, host])
   // With no window to hang from, it is the desk's sheet: centred, and modal to the whole desk. (No host yet, as on
   // a server, means no document to ask.)
   const level = host !== null && host === document.body ? 'desk' : 'window'
