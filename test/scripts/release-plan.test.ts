@@ -129,6 +129,14 @@ describe('release plan', () => {
     )
   })
 
+  it('lists a pull request once when several commits on the main line belong to it', () => {
+    merged(1, { files: ['src/a.ts'] })
+    const sha = commit('A second commit of the same pull request')
+    answer(`repos/${REPO}/commits/${sha}/pulls`, '1\n')
+
+    expect(plan()).toBe('last=v0.1.0\nbase=0.1.0\nprs=1\nbump=minor\nversion=0.2.0\npr=1 minor src\n')
+  })
+
   it('prints no pr or direct lines when nothing was merged', () => {
     expect(plan()).toBe('last=v0.1.0\nbase=0.1.0\nprs=\nbump=\nversion=\n')
   })
@@ -155,6 +163,15 @@ describe('release summary', () => {
     const out = summary(plan())
     expect(out).toContain('**Planned version: 0.2.0** (minor, from a change pushed to main)')
     expect(out).toContain('| #1 | Pull request 1 \\| piped | patch | changes other files the package ships |')
+    expect(out).toContain('| (none) | a change pushed to main without a pull request | minor | no label to read |')
+  })
+
+  it('does not name a change pushed to main as the reason when a larger bump decided', () => {
+    merged(1, { labels: 'release: major' })
+    commit('Pushed to main')
+
+    const out = summary(plan())
+    expect(out).toContain('**Planned version: 1.0.0** (major, from #1)')
     expect(out).toContain('| (none) | a change pushed to main without a pull request | minor | no label to read |')
   })
 
