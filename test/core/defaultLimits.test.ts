@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDesk, WINDOW_SIZES } from '../../src/core/index.js'
+import { createDesk, parse, WINDOW_SIZES } from '../../src/core/index.js'
 import type { Desk, Stage, WindowLimits } from '../../src/core/index.js'
 
 /* A large desk: 2560 × 1440 less a menu bar. */
@@ -95,6 +95,26 @@ describe('the limits a window gets when it declares none', () => {
     stage = STAGE
     desk.setStage(() => stage)
     expect(sizeOf(desk, 'notes')).toEqual([720, 640])
+  })
+
+  it('wait for a window’s own limits before placing one opened on a measured desk, as <Desktop> gives the defaults first', () => {
+    const desk = createDesk({ stage: () => STAGE })
+    desk.open('chat')
+    desk.open('notes')
+    desk.setDefaultLimits(() => WINDOW_SIZES.workspace)
+    desk.setLimits(limits)
+    expect(sizeOf(desk, 'chat')).toEqual([480, 400])
+    expect(sizeOf(desk, 'notes')).toEqual([1280, 900])
+  })
+
+  it('count as the window’s own when a URL is restored: one placed by them stays where it is, one new is placed', () => {
+    const desk = make()
+    desk.setDefaultLimits(() => WINDOW_SIZES.form)
+    desk.open('notes')
+    const placed = on(desk, 'notes')
+    desk.restore(parse(new URLSearchParams('w=notes~,other~'), STAGE, { isKnown: () => true }), { place: true })
+    expect(on(desk, 'notes')).toEqual(placed)
+    expect(sizeOf(desk, 'other')).toEqual([720, 640])
   })
 })
 

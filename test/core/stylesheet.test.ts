@@ -652,7 +652,7 @@ describe('a large desk', () => {
 
   it('has a measure for running text and a width for a page of forms, as tokens a theme can change', () => {
     expect(root('--desk-measure')).toBe('68ch')
-    // In rem, so it grows with the text size the person chose.
+    // In rem; .desk-content multiplies it by the text size the person chose.
     expect(root('--desk-content-max')).toBe('60rem')
   })
 
@@ -682,5 +682,12 @@ describe('a large desk', () => {
     expect(inPane?.decls.get('padding-inline')).toBe('0')
     expect(inPane && own && inPane.part === own.part &&
       beats({ selector: '.desk-pane-body[data-padded] > .desk-content', order: inPane.order }, { selector: '.desk-content', order: own.order })).toBe(true)
+  })
+
+  it('keeps it out of a conversation’s column too, whose scroll already keeps the edge clear', () => {
+    const column = RULES.find(rule => rule.selectors.includes('.desk-thread-column'))
+    const own = RULES.find(rule => rule.selectors.includes('.desk-content'))
+    expect(column?.decls.get('padding-inline')).toBe('0')
+    expect(column && own && PARTS.indexOf(column.part) > PARTS.indexOf(own.part)).toBe(true)
   })
 })

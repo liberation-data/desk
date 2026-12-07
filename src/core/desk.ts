@@ -561,7 +561,8 @@ export function createDesk(options: DeskOptions = {}): Desk {
 
     setDefaultLimits(next) {
       defaults = next
-      placeWaiting()
+      // Not before the windows' own limits are known: they win, and a window placed by the default alone stays there.
+      if (limits) placeWaiting()
     },
 
     limits: limitsOf,
