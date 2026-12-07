@@ -181,6 +181,22 @@ describe('moving a window from the keyboard', () => {
     expect(frameOf(desk, 'b').y).toBe(100)
   })
 
+  it('goes on when a field in the window loses the focus, and, ended, minds the page losing it no more', () => {
+    const desk = twoFree()
+    const field = document.querySelector('[data-desk-window="b"]')?.appendChild(document.createElement('input')) as HTMLInputElement
+    act(() => field.focus())
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    // The field's own blur passes the window on its way down: only the page's own ends the mode.
+    act(() => field.blur())
+    press('ArrowRight')
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(540)
+    act(() => void window.dispatchEvent(new Event('blur')))
+    expect(frameOf(desk, 'b').x).toBe(540)
+    expect(said()).toMatch(/kept there/)
+  })
+
   it('keeps what was shown when focus goes outside the window, as to a context menu opened from the keyboard, and leaves it the keys', () => {
     const desk = twoFree()
     run(desk, DeskCommands.moveWindow)
