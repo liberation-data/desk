@@ -415,12 +415,13 @@ open.
   the host's menus, the app in front's, and the status menus, the same bar in every workspace. On a Mac the
   apps' menus go in the system's own bar instead. The host's menus come first, the first in bold, and a rule
   sets them apart; an app's menus are never bold, and one named like one of them is not shown, so a person always knows which
-  menus are the host's. An app's menu title that mixes letters from different alphabets within a word is not
+  menus are the host's. An app's menu title, or another app's status label, that mixes letters from different alphabets within a word is not
   shown, so look-alike titles can't stand in for the host's. Short of room, the app's titles give way, so the host's menus and the primary's status menus always show: another app's status menus narrow first, then the app's menus, and a title too long for its room ends in an ellipsis or is hidden whole, never cut mid-letter. A
   status menu is named with its app's title, so a person can tell which app it belongs to, and the microphone
   icons are the primary's, so they always mean the same thing. The primary's status menus always show;
-  another app shows at most three, so the status area stays readable. Only the primary's status menus may
-  use pictures in their labels, so a microphone or bell always means the same thing.
+  another app shows at most three, so the status area stays readable. Only the primary's menus may carry
+  pictures, so they always mean the same thing: another app's menus beside the host's are drawn as their
+  labels, without icons or badges, and any of its menus with a picture in what it draws is not shown.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
   and give focus back to the item when they close.

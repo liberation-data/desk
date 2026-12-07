@@ -1103,7 +1103,7 @@ describe('the menu bar', () => {
 
   it('draws the microphone icons for the primary only; another app’s is its label, with its badge', () => {
     const mic = (label: string): DeskChrome['menus'][number] => ({ id: 'mic', label, status: true, icon: 'mic-off', badge: '2', items: [] })
-    bar({ current: 'garage', chrome: { notes: withMenus([mic('Muted, 2 missed')]), garage: withMenus([mic('Muted, 2 calls')]) } })
+    const { rerender } = bar({ current: 'garage', chrome: { notes: withMenus([mic('Muted, 2 missed')]), garage: withMenus([mic('Muted, 2 calls')]) } })
     const primary = title('Notes: Muted, 2 missed')
     expect(primary.querySelector('svg')).toBeTruthy()
     expect(primary.querySelector('.desk-menubar-badge')?.textContent).toBe('2')
@@ -1111,6 +1111,10 @@ describe('the menu bar', () => {
     expect(other.querySelector('svg')).toBeNull()
     expect(other.textContent).toBe('Muted, 2 calls2')
     expect(other.querySelector('.desk-menubar-badge')?.textContent).toBe('2')
+    // Its other icons are drawn.
+    act(() => rerender({ chrome: { notes: withMenus([]), garage: withMenus([{ id: 'bell', label: 'Alerts, 2', status: true, icon: 'bell', badge: '2', items: [] }]) } }))
+    expect(title('Garage: Alerts, 2').querySelector('svg')).toBeTruthy()
+    expect(title('Garage: Alerts, 2').querySelector('.desk-menubar-badge')?.textContent).toBe('2')
   })
 
   it('shows at most three of another app’s status menus, giving way and capped, says so once, and every one of the primary’s', () => {
@@ -1176,6 +1180,75 @@ describe('the menu bar', () => {
     expect(warn).toHaveBeenCalledTimes(2)
     expect(warn.mock.calls[0]?.[0]).toContain('"\u{1f1e6}\u{1f1fa}"')
     expect(warn.mock.calls[1]?.[0]).toContain('"1\ufe0f\u20e3"')
+    warn.mockRestore()
+  })
+
+  it('draws another app’s ordinary menu as its label: no icon, no badge', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const garage = withMenus([
+      { id: 'alerts', label: 'Alerts', icon: 'bell', badge: '3', items: [] },
+      // A picture in a badge that is not drawn leaves the menu shown.
+      { id: 'bells', label: 'Bells', badge: '🔔', items: [] },
+    ])
+    bar({ current: 'garage', chrome: { ...BAR_CHROME, garage } })
+    expect(titles()).toEqual(['Host', 'Alerts', 'Bells', 'Notes: Sync, 3 waiting'])
+    const alerts = title('Alerts')
+    expect(alerts.querySelector('svg')).toBeNull()
+    expect(alerts.querySelector('.desk-menubar-badge')).toBeNull()
+    expect(alerts.textContent).toBe('Alerts')
+    expect(title('Bells').textContent).toBe('Bells')
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('leaves out another app’s status menus with pictures or mixing alphabets before capping it at three', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    bar({ current: 'garage', chrome: { notes: labelled(['Calls']), garage: labelled(['🔔 Ring', 'One', 'R\u0456ng', '🎤 Talk', 'Two', 'Three', 'Four']) } })
+    expect(titles()).toEqual(['Host', 'Garage: One', 'Garage: Two', 'Garage: Three', 'Notes: Calls'])
+    // The cap was said already, earlier in this file: said once.
+    expect(warn.mock.calls.map(c => String(c[0]))).toEqual([expect.stringContaining('"🔔 Ring"'), expect.stringContaining('"R\u0456ng"'), expect.stringContaining('"🎤 Talk"')])
+    warn.mockRestore()
+  })
+
+  it('keeps another app’s status menus named like the host’s, and leaves out its status label mixing alphabets within a word, said once; the primary’s are kept', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { rerender } = bar({ current: 'garage', chrome: { notes: labelled(['Host', 'F\u0456le']), garage: labelled(['Host', 'St\u0430tus', 'Файл', 'Mail Почта']) } })
+    expect(titles()).toEqual(['Host', 'Garage: Host', 'Garage: Файл', 'Garage: Mail Почта', 'Notes: Host', 'Notes: F\u0456le'])
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain('"St\u0430tus"')
+    expect(warn.mock.calls[0]?.[0]).toContain('alphabets')
+    act(() => rerender({ current: 'garage', chrome: { notes: labelled(['Host']), garage: labelled(['St\u0430tus']) } }))
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  it('leaves out another app’s ordinary menu with a picture in its title, says so once, and keeps text symbols', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const garage = named(['🔔 Alerts', '\u{1f1e6}\u{1f1fa}', 'Acme™', 'File'])
+    const { rerender } = bar({ current: 'garage', chrome: { ...BAR_CHROME, garage } })
+    expect(titles()).toEqual(['Host', 'Acme™', 'File', 'Notes: Sync, 3 waiting'])
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn.mock.calls[0]?.[0]).toContain('Garage')
+    expect(warn.mock.calls[0]?.[0]).toContain('"🔔 Alerts"')
+    expect(warn.mock.calls[1]?.[0]).toContain('"\u{1f1e6}\u{1f1fa}"')
+    act(() => rerender({ chrome: { ...BAR_CHROME, garage: named(['🔔 Alerts', '\u{1f1e6}\u{1f1fa}']) } }))
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
+  it('keeps the icon, badge and pictures of the primary’s ordinary menus when it is in front', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const notes = withMenus([
+      { id: 'alerts', label: 'Alerts', icon: 'bell', badge: '3', items: [] },
+      { id: 'au', label: '\u{1f1e6}\u{1f1fa}', items: [] },
+      { id: 'bell', label: '🔔 Alerts', items: [] },
+    ])
+    bar({ chrome: { ...BAR_CHROME, notes } })
+    expect(titles()).toEqual(['Host', 'Alerts', '\u{1f1e6}\u{1f1fa}', '🔔 Alerts'])
+    const alerts = title('Alerts')
+    expect(alerts.querySelector('svg')).toBeTruthy()
+    expect(alerts.querySelector('.desk-menubar-badge')?.textContent).toBe('3')
+    expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
   })
 

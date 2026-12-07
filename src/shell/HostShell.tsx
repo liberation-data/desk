@@ -112,7 +112,10 @@ export interface HostShellProps {
    * Draw one menu bar along the top, the same in every workspace, for a host where the system has no
    * menu bar of its own to put the apps' menus in (Linux, Windows; a Mac's host leaves it off). It
    * replaces the switcher: with it, `switcher` is not drawn. Its height is the insets' `top` and
-   * `--desk-shell-top`, the same in every look, changing only with the person's text size.
+   * `--desk-shell-top`, the same in every look, changing only with the person's text size. Only the
+   * primary's menus may carry pictures, so they always mean the same thing: another app's menus are drawn
+   * as their labels (its status menus keep their badges, and icons but the microphone's), and one with a
+   * picture in what is drawn is left out, said once in the console.
    */
   readonly menuBar?: boolean
   /** The host's own menus, first on the bar. */
@@ -183,12 +186,15 @@ const mixesAlphabets = (title: string) =>
     .split(' ')
     .some(word => /\p{Script=Latin}/u.test(word) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(word))
 
+/** Why a menu whose title mixes alphabets within a word is not shown. */
+const MIXED = 'mixes letters from different alphabets within a word'
+
 /** Why an app's menu is not shown, or null when it is. */
 const leftOut = (title: string, taken: ReadonlySet<string>) =>
-  taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? 'mixes letters from different alphabets within a word' : null
+  taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? MIXED : null
 
 /**
- * A picture in a status menu's label or badge: an emoji, a symbol drawn as one, a flag (a pair of Regional
+ * A picture in a menu's label or badge: an emoji, a symbol drawn as one, a flag (a pair of Regional
  * Indicators) or a keycap (U+20E3, "1️⃣"). ©, ®, ™, ‼ and ⁉ are ordinarily text ("Acme™ Sync"), so they
  * count only when U+FE0F asks for them as a picture.
  */
@@ -324,22 +330,29 @@ function Shell(props: HostShellProps) {
     const from = (id: string, status: boolean) => {
       const at = workspaces.findIndex(w => w.id === id)
       const title = workspaces[at]?.title ?? ''
+      /*
+       * Icons, badges and pictures are the primary's, so they always mean the same thing. Another app's
+       * ordinary menu, beside the host's, is its label alone; its status menu keeps its badge and any icon
+       * but a microphone. Either is left out with a picture in what is drawn: its label, and a status menu's badge.
+       * Another app's status label that mixes alphabets within a word is left out too, as its ordinary titles are.
+       */
+      const own = id === primary
       const shown = (chrome[id]?.menus ?? []).filter(m => {
         if (Boolean(m.status) !== status) return false
-        // Pictures in a status menu's label (or badge, drawn beside it) are the primary's, so a microphone or a bell always means the same thing.
-        const why = !status ? leftOut(m.label, taken) : id !== primary && (hasPicture(m.label) || hasPicture(m.badge ?? '')) ? 'has a picture in its label or badge, which only the primary\'s status menus may' : null
+        const drawn = own ? [] : status ? [m.label, m.badge ?? ''] : [m.label]
+        const why = (status ? !own && mixesAlphabets(m.label) && MIXED : leftOut(m.label, taken)) || (drawn.some(hasPicture) ? `has a picture in its ${status ? 'label or badge' : 'title'}, which only the primary's menus may` : null)
         if (why) warnOnce(`Desk: ${title}'s menu "${m.label}" ${why}, so it is not shown.`)
         return !why
       })
       // The primary's status menus always show; another app's give way, at most MAX_APP_STATUS of them.
-      const yields = status && id !== primary
+      const yields = status && !own
       if (yields && shown.length > MAX_APP_STATUS) warnOnce(`Desk: ${title}'s status menus after its first ${MAX_APP_STATUS} are not shown.`)
       return (yields ? shown.slice(0, MAX_APP_STATUS) : shown)
         .map((m, i) => {
-          // The microphone icons are the primary's, so they always mean the same thing: another app's is its label.
           // Only the host's first menu is bold, so an app's is never taken for it.
-          const { icon, primary: _bold, ...drawn } = m
-          const menu = menuFromHost(icon && (id === primary || !icon.startsWith('mic')) ? { ...drawn, icon } : drawn, `w${at}${status ? 's' : 'm'}${i}`, itemId => onCommand(id, 'menu', itemId))
+          const { icon, badge, primary: _bold, ...drawn } = m
+          const marks = own || status ? { ...(icon && (own || !icon.startsWith('mic')) ? { icon } : {}), ...(badge === undefined ? {} : { badge }) } : {}
+          const menu = menuFromHost({ ...drawn, ...marks }, `w${at}${status ? 's' : 'm'}${i}`, itemId => onCommand(id, 'menu', itemId))
           if (status) names.set(menu.id, `${title}: ${m.label}`)
           return menu
         })
