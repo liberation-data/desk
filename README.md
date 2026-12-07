@@ -1113,7 +1113,8 @@ rules above, so every transport keeps them alike:
   window with `rel="noopener noreferrer"`, never in its own frame.
 - An app's chrome has a rate of its own (`limits.chrome`): 30 at once, then 20 a second. Over it, the latest
   is held, replacing one held before, and drawn when the rate allows, so the host always ends on the app's
-  last chrome, and nothing is refused. A held chrome replaced counts in `limited(appId)`, never in `dropped`. One
+  last chrome, and nothing is refused. One held when the app's page says `hello` again is dropped: it was the
+  last page's, and the new page sends its own. A held chrome replaced counts in `limited(appId)`, never in `dropped`. One
   held when the app is registered again on another origin is dropped, as it was checked against the old one.
 - Broadcasts are rate limited per publisher and topic (`limits`): a burst of 20, then 10 a second, and
   for the theme 2 then 1 a second, since it changes on a person's choice. Over the limit nothing is

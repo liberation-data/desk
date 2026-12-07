@@ -66,6 +66,7 @@ export interface BroadcastRouterOptions {
    * drawing its chrome. At most `limits.chrome`'s rate: over it, the latest is held, replacing one held before,
    * and drawn when the rate allows, so the host always ends on the app's last chrome. `dropped` names the parts
    * the check refused in the chrome being drawn; a hold is never in it, and one replaced is counted in `limited`.
+   * One held when the app says `hello` again is the last page's, and is dropped: the new page sends its own.
    */
   readonly chrome?: (appId: string, chrome: DeskChrome | null, dropped: readonly string[]) => void
   /**
@@ -624,8 +625,13 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   /** Cancels what an app held over its rate; its chrome unless `keepChrome`, as chrome is checked against its origin alone. */
   const dropHeld = (appId: string, keepChrome = false) => {
     for (const bucket of buckets.get(appId)?.values() ?? []) bucket.held?.cancel(), delete bucket.held
+    if (!keepChrome) dropChrome(appId)
+  }
+
+  /** Cancels an app's chrome held over its rate, unsent. */
+  const dropChrome = (appId: string) => {
     const chrome = chromeBuckets.get(appId)
-    if (chrome?.held && !keepChrome) chrome.held.cancel(), delete chrome.held
+    if (chrome?.held) chrome.held.cancel(), delete chrome.held
   }
 
   /**
@@ -763,8 +769,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           return null
         case 'hello':
           greeted.set(appId, ++hellos)
-          // A page connecting afresh (reloaded) has no gesture under way, whatever its last one left open.
+          // A page connecting afresh (reloaded) has no gesture under way, whatever its last one left open; and a
+          // chrome held from it is the last page's menus and dock, which the new page sends its own of.
           dropGesture(appId)
+          dropChrome(appId)
           tellRole(app)
           return null
         case 'gesture':

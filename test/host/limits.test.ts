@@ -424,8 +424,33 @@ describe('rate limits on chrome (#167)', () => {
     send(1)
     send(2)
     router.unregister('main')
+    expect(clock.waiting()).toBe(0)
     clock.advance(5000)
     expect(drawn.map(d => d.name)).toEqual(['Garage 1', undefined])
+  })
+
+  it("drops a chrome held from the last page when its app says hello again, and draws the new page's", () => {
+    const { clock, router, send, names } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    send(1)
+    send(2)
+    expect(router.receive('main', { desk: DESK_PROTOCOL, kind: 'hello' })).toBeNull()
+    expect(clock.waiting()).toBe(0)
+    clock.advance(5000)
+    expect(names()).toEqual(['Garage 1'])
+    send(3)
+    expect(names()).toEqual(['Garage 1', 'Garage 3'])
+  })
+
+  it('keeps one app flooding from holding up another', () => {
+    const clock = fakeClock()
+    const drawn: string[] = []
+    const router = createBroadcastRouter({ deliver: () => {}, chrome: (id, c) => void (c && drawn.push(`${id} ${c.about?.name}`)), limits: { chrome: { burst: 1, perSecond: 1 } }, clock })
+    router.register({ id: 'main', origin: ORIGIN, primary: true })
+    router.register({ id: 'other', origin: 'http://127.0.0.1:2' })
+    for (const n of [1, 2, 3]) router.receive('main', { desk: DESK_PROTOCOL, kind: 'chrome', chrome: chrome(n) })
+    router.receive('other', { desk: DESK_PROTOCOL, kind: 'chrome', chrome: chrome(9) })
+    expect(drawn).toEqual(['main Garage 1', 'other Garage 9'])
+    expect(router.limited('other')).toBe(0)
   })
 
   it('starts an app registered again after it went on a full burst, as a new app', () => {
@@ -501,7 +526,7 @@ describe('rate limits on chrome (#167)', () => {
   })
 
   it('refuses a chrome rate it cannot keep', () => {
-    for (const chrome of [{ perSecond: 0 }, { burst: -1 }, { perSecond: Number.NaN }]) {
+    for (const chrome of [{ perSecond: 0 }, { perSecond: -1 }, { burst: -1 }, { perSecond: Number.NaN }]) {
       expect(() => createBroadcastRouter({ deliver: () => {}, limits: { chrome } })).toThrow(RangeError)
     }
   })
