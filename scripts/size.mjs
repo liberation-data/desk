@@ -21,7 +21,7 @@
  * react 77 → 78.5: the overlays review: Escape per window, toasts' pause, the focus trap's stack, Return in a sheet;
  *   measured 77.2.
  * react 78.5 → 79.5: the menu bar a host's shell draws: search, icons and badges in titles, an app's menus
- *   giving way to the host's and the status menus, and a callback as a menu opens (78.5 measured).
+ *   giving way to the host's and the status menus, and a callback as a menu opens (78.6 measured).
  * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
  *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.3.
  *
@@ -37,7 +37,7 @@
  * `shell` went to 16 with the dots: the Workspaces control as a pill and dots with a picture of a workspace over a dot,
  *   leaving the switcher out, and the overview fitting its row and keeping each title in view (15.2 measured).
  * `shell` went to 17.5 with the menu bar: the host's menus, the front app's and the status menus in one bar,
- *   status menus named for their app, and an app's menu named like one of the host's left out (16.5 measured).
+ *   status menus named for their app, and an app's menu named like one of the host's left out (17.1 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
