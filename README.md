@@ -1290,7 +1290,7 @@ and does what the overlay says:
   an unmount arrives nowhere. The pictures stay the host's: revoke an object URL once its replacement is
   passed in.
 - A click on another workspace is out, across and in, about 650 ms (`ZOOM_OUT_MS`, `ZOOM_ACROSS_MS`,
-  `ZOOM_IN_MS`); under reduced motion (`reducedMotion`, else the system's) a 120 ms fade in place
+  `ZOOM_IN_MS`), with no across in a row that fits, which stands still as its centre changes; under reduced motion (`reducedMotion`, else the system's) a 120 ms fade in place
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
@@ -1303,9 +1303,9 @@ and does what the overlay says:
   size, at the same depth, on one line, the current one told by its focus and `aria-current`. A longer one is
   centred on the current workspace, or the focused one, its neighbours further back, running off the edges. Either way each title stays in
   view, under the part of its tile that shows, and is hidden under a tile that has all but gone
-  (`overviewTiles(…)[i].title`). The focus goes back where it was when the
+  (`overviewTiles(…)[i].title`). A workspace that comes or goes while it shows lays the row out again, at once. The focus goes back where it was when the
   overlay clears. Opened `from` a button, the fog grows out of it; under reduced motion it fades in place.
-- The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion)` gives the
+- The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion, count)` gives the
   phases between two poses (`{ zoom, centre, fog, opacity }`), `poseAt(plan, ms)` where they stand, and
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still.

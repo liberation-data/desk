@@ -144,7 +144,8 @@ export function HostOverview(props: HostOverviewProps) {
       const grown = at.fog / 0.6
       fog.current.style.clipPath = from && grown < 1 ? `circle(${grown * from.reach}px at ${from.x}px ${from.y}px)` : ''
     }
-    overviewTiles(workspaces.length, at, width).forEach((place, i) => {
+    // The workspaces as they are now, not when a move under way started: one may come or go mid-move.
+    overviewTiles(latest.current.workspaces.length, at, width).forEach((place, i) => {
       const tile = tiles.current[i]
       if (!tile) return
       tile.style.transform = `translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`
@@ -161,7 +162,7 @@ export function HostOverview(props: HostOverviewProps) {
   /** Runs a move to a pose, from where things stand. */
   const move = (to: OverviewPose, reduced: boolean): Promise<'finished' | 'jumped' | 'stopped'> => {
     running.current?.stop()
-    const plan = planZoom(pose.current, to, reduced)
+    const plan = planZoom(pose.current, to, reduced, latest.current.workspaces.length)
     if (!plan.phases.length || pageHidden() || latest.current.visible === false) {
       paint(to)
       return Promise.resolve('jumped')
@@ -337,6 +338,15 @@ export function HostOverview(props: HostOverviewProps) {
     paint(props.pose)
   })
 
+  // A workspace come or gone while the overlay shows: the row is laid out again where it stands, at once,
+  // a row that fits and one that doesn't being laid out differently. A held pose draws itself on each render.
+  const laidOut = useRef(workspaces)
+  useLayoutEffect(() => {
+    if (laidOut.current === workspaces) return
+    laidOut.current = workspaces
+    if (request && !props.pose) paint(pose.current)
+  }, [workspaces])
+
   // While the overlay shows, a ctrl+wheel on it is never the host page's zoom.
   const shown = Boolean(request || props.pose)
   useEffect(() => {
@@ -471,7 +481,7 @@ export function HostOverview(props: HostOverviewProps) {
     // The one Tab stop goes with the focus, as in the switcher.
     tiles.current.forEach((tile, i) => tile && (tile.tabIndex = i === next ? 0 : -1))
     tiles.current[next]?.focus()
-    // The chosen tile comes forward; a row too long to show whole follows it to the centre.
+    // A row too long to show whole follows the focus to the centre, the chosen tile coming forward; one that fits stays.
     void move({ ...pose.current, zoom: 1, centre: next }, false)
   }
 

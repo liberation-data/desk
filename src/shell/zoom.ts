@@ -71,9 +71,10 @@ export interface ZoomPlan {
  * How to get from one pose to another. Out of a full-size desktop first if the row must move or the
  * overview is the goal (200 ms, ease-out); across if another workspace is to be centred (250 ms,
  * ease-in-out); then in, if the goal is a desktop (200 ms, ease-in). A click on another workspace is
- * all three, about 650 ms. Under reduced motion it is one 120 ms fade in at the goal.
+ * all three, about 650 ms. Given the row's `count`, a row that fits, whose centre doesn't show once out,
+ * has no across: about 400 ms, or 200 from the overview. Under reduced motion it is one 120 ms fade in at the goal.
  */
-export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = false): ZoomPlan {
+export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = false, count?: number): ZoomPlan {
   if (reducedMotion) {
     const phases = [{ name: 'fade' as const, durationMs: ZOOM_FADE_MS, from: { ...to, opacity: 0 }, to: { ...to, opacity: 1 }, ease: straight }]
     return { phases, durationMs: ZOOM_FADE_MS, to }
@@ -86,7 +87,9 @@ export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = f
   }
   const moves = from.centre !== to.centre
   if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, { zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1 })
-  if (moves) go('across', ZOOM_ACROSS_MS, easeInOut, { ...at, centre: to.centre })
+  // Out, a row that fits is the same row whatever its centre: no across, where nothing would move.
+  if (moves && count !== undefined && rowFits(count)) at = { ...at, centre: to.centre }
+  else if (moves) go('across', ZOOM_ACROSS_MS, easeInOut, { ...at, centre: to.centre })
   if (to.zoom < at.zoom) go('in', ZOOM_IN_MS, easeIn, { ...to, centre: to.centre })
   return { phases, durationMs: phases.reduce((total, p) => total + p.durationMs, 0), to }
 }
@@ -151,6 +154,10 @@ const FIT_LEAST = 0.28
 const TITLE_LEAST = 0.5
 const TITLE_ROOM = 48
 
+/** The scale at which a row of `count` spans FIT_SPAN of the area, and whether it is shown whole at it. */
+const fitScale = (count: number) => FIT_SPAN / (count + (count - 1) * (GAP - 1))
+const rowFits = (count: number) => fitScale(count) >= FIT_LEAST
+
 /**
  * Where a tile's title goes: centred under the part of the tile inside the area, scaled up if the tile
  * is so small it would not read, or null with too little of the tile showing.
@@ -179,9 +186,8 @@ export function overviewTiles(count: number, pose: OverviewPose, width: number):
   // A row that fits is shown whole, centred on its middle, as GNOME's is: every tile the same size, at
   // the same depth, on one line, the current one told by its focus and aria-current alone. A longer one is
   // centred on the current workspace, its neighbours further back and running off the edges.
-  const fit = FIT_SPAN / (count + (count - 1) * (GAP - 1))
-  const fits = fit >= FIT_LEAST
-  const end = fits ? Math.min(OVERVIEW_SCALE, fit) : OVERVIEW_SCALE
+  const fits = rowFits(count)
+  const end = fits ? Math.min(OVERVIEW_SCALE, fitScale(count)) : OVERVIEW_SCALE
   const middle = fits ? lerp(pose.centre, (count - 1) / 2, pose.zoom) : pose.centre
   const scale = lerp(1, end, pose.zoom)
   const pitch = width * lerp(1, end * GAP, pose.zoom)

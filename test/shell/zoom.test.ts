@@ -33,6 +33,19 @@ describe('planZoom', () => {
     expect(planZoom(overview(0), { ...desktop(1), fog: 1 }).phases.map(p => p.name)).toEqual(['across', 'in'])
   })
 
+  it('has no across for a row that fits, where the centre shows only as the row zooms: out and in, or in alone', () => {
+    for (const count of [2, 3]) {
+      expect(planZoom(desktop(0), { ...desktop(2), fog: 1 }, false, count).phases.map(p => p.name)).toEqual(['out', 'in'])
+      expect(planZoom(overview(0), { ...desktop(1), fog: 1 }, false, count).phases.map(p => p.name)).toEqual(['in'])
+      expect(planZoom(overview(0), overview(1), false, count).phases).toEqual([])
+      // Out ends and in starts on the same row, though the centre between them is another.
+      const [out, inward] = planZoom(desktop(0), { ...desktop(1), fog: 1 }, false, count).phases
+      expect(overviewTiles(count, inward!.from, 1000)).toEqual(overviewTiles(count, out!.to, 1000).map((place, i) => ({ ...place, layer: overviewTiles(count, inward!.from, 1000)[i]!.layer })))
+    }
+    // A longer row moves across.
+    expect(planZoom(overview(0), { ...desktop(1), fog: 1 }, false, 4).phases.map(p => p.name)).toEqual(['across', 'in'])
+  })
+
   it('is one 120 ms fade at the goal under reduced motion', () => {
     const plan = planZoom(desktop(0), overview(2), true)
     expect(plan.phases).toHaveLength(1)

@@ -33,7 +33,7 @@
  * `shell` went to 14.5 with the Workspaces button (#144): the button and its dots, in a corner or at the dock's end,
  *   its insets, and the overview growing out of it (13.3 measured).
  * `shell` went to 16 with the dots: the Workspaces control as a pill and dots with a picture of a workspace over a dot,
- *   leaving the switcher out, and the overview fitting its row and keeping each title in view (15.0 measured).
+ *   leaving the switcher out, and the overview fitting its row and keeping each title in view (15.1 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).

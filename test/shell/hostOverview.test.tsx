@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CAPTURE_WAIT_MS, HostOverview, overviewTiles } from '../../src/shell/index.js'
+import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, ZOOM_ACROSS_MS, ZOOM_IN_MS } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(() => {
@@ -169,6 +169,15 @@ describe('the open overview', () => {
     await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
   })
 
+  it('zooms straight into a tile clicked in a row that fits, with no still beat first where nothing moves', async () => {
+    const { onArrive } = await opened()
+    const start = performance.now()
+    fireEvent.click(tilesOf()[2]!)
+    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000, interval: 5 })
+    // In alone is ZOOM_IN_MS (200 ms); across first would add ZOOM_ACROSS_MS (250 ms) of a row standing still.
+    expect(performance.now() - start).toBeLessThan(ZOOM_IN_MS + ZOOM_ACROSS_MS / 2)
+  })
+
   it('closes on Escape, back into the current workspace', async () => {
     const { onArrive } = await opened()
     fireEvent.keyDown(tilesOf()[0]!, { key: 'Escape' })
@@ -178,6 +187,27 @@ describe('the open overview', () => {
   it('opens in place under reduced motion', async () => {
     const { onCover } = await opened({ reducedMotion: true })
     expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it('lays the row out again when a workspace comes or goes, between a row that fits and one that doesn’t', async () => {
+    const { rerender } = await opened()
+    const four = [...WORKSPACES, { id: 'shop', title: 'Shop', state: 'live' } as const]
+    const drawn = (count: number, centre: number) =>
+      tilesOf().forEach((tile, i) => {
+        const place = overviewTiles(count, { zoom: 1, centre, fog: 1, opacity: 1 }, 1)[i]!
+        expect(tile.style.transform, `${count}, tile ${i}`).toBe(`translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`)
+        expect(tile.style.opacity).toBe(String(place.opacity))
+      })
+    act(() => rerender({ workspaces: four }))
+    drawn(4, 0)
+    act(() => rerender({ workspaces: WORKSPACES }))
+    drawn(3, 0)
+    // A move under way when one goes draws the row as it is now, to its end: the longer row moving across, then one that fits.
+    act(() => rerender({ workspaces: four }))
+    fireEvent.keyDown(tilesOf()[0]!, { key: 'ArrowRight' })
+    act(() => rerender({ workspaces: WORKSPACES }))
+    await wait(600)
+    drawn(3, 1)
   })
 
   it('clears when the host clears the request', async () => {
