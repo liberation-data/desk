@@ -169,6 +169,21 @@ describe('moving a window from the keyboard', () => {
     expect(frameOf(desk, 'b')).toEqual({ x: 520, y: 110, width: 400, height: 300 })
   })
 
+  it('keeps what was shown when focus goes outside the window, as to a context menu opened from the keyboard, and leaves it the keys', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    // Focus within the window leaves the mode alone.
+    act(() => document.querySelector<HTMLElement>('[data-desk-window="b"]')?.focus())
+    press('ArrowRight')
+    const menu = document.body.appendChild(document.createElement('button'))
+    act(() => menu.focus())
+    expect(frameOf(desk, 'b').x).toBe(530)
+    expect(press('ArrowDown')).toBe(true)
+    expect(press('Escape')).toBe(true)
+    expect(frameOf(desk, 'b').x).toBe(530)
+    menu.remove()
+  })
+
   it('keeps what was shown when another window becomes key', () => {
     const desk = twoFree()
     run(desk, DeskCommands.moveWindow)

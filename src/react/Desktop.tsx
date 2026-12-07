@@ -337,11 +337,15 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       say(gesture === 'move' ? `${Math.round(sized.x)}, ${Math.round(sized.y)}` : `${Math.round(sized.width)} by ${Math.round(sized.height)}`)
     }
     const keep = () => end(true)
+    // Focus taken outside the window, as a menu opened from the keyboard takes it, is a click elsewhere: the keys are its.
+    const away = (event: FocusEvent) => windowElement(element, id)?.contains(event.target as Node) || keep()
     document.addEventListener('keydown', onKey, true)
     document.addEventListener('pointerdown', keep, true)
+    document.addEventListener('focusin', away, true)
     return () => {
       document.removeEventListener('keydown', onKey, true)
       document.removeEventListener('pointerdown', keep, true)
+      document.removeEventListener('focusin', away, true)
     }
   }, [keyed, focused, mode, state])
 
