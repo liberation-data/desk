@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, ZOOM_ACROSS_MS, ZOOM_IN_MS } from '../../src/shell/index.js'
+import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, ZOOM_ACROSS_MS, ZOOM_IN_MS, ZOOM_OUT_MS } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(() => {
@@ -170,12 +170,15 @@ describe('the open overview', () => {
   })
 
   it('zooms straight into a tile clicked in a row that fits, with no still beat first where nothing moves', async () => {
-    const { onArrive } = await opened()
-    const start = performance.now()
+    vi.useFakeTimers()
+    const { onArrive } = mount({ kind: 'open' })
+    // Faked, the frames and the page's clock move only as the test moves them.
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + 100))
+    expect(screen.getByRole('status').textContent).toBe('Overview, 3 workspaces')
     fireEvent.click(tilesOf()[2]!)
-    await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000, interval: 5 })
-    // In alone is ZOOM_IN_MS (200 ms); across first would add ZOOM_ACROSS_MS (250 ms) of a row standing still.
-    expect(performance.now() - start).toBeLessThan(ZOOM_IN_MS + ZOOM_ACROSS_MS / 2)
+    // In alone is ZOOM_IN_MS; across first would add ZOOM_ACROSS_MS of a row standing still.
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_IN_MS + ZOOM_ACROSS_MS / 2))
+    expect(onArrive).toHaveBeenCalledWith('mail')
   })
 
   it('closes on Escape, back into the current workspace', async () => {
