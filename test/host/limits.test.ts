@@ -322,6 +322,136 @@ function replayed(router: ReturnType<typeof createBroadcastRouter>, heard: { to:
   return { count: got.length, bytes: got.reduce((sum, h) => sum + JSON.stringify(h.payload).length, 0), topics: got.map(h => h.topic) }
 }
 
+describe('rate limits on chrome (#167)', () => {
+  const ORIGIN = 'http://127.0.0.1:1'
+  /** Chrome whose dock says `n`, and, with `bad`, an About link the check drops. */
+  const chrome = (n: number, bad = false) => ({
+    menus: [],
+    dock: [],
+    settings: [],
+    about: { name: `Garage ${n}`, links: bad ? [{ label: 'Go', url: 'file:///etc/passwd' }] : [], facts: [] },
+  })
+  function setUpChrome(limits: RateLimits = {}) {
+    const clock = fakeClock()
+    const drawn: { name: string | undefined; dropped: readonly string[] }[] = []
+    const router = createBroadcastRouter({
+      deliver: () => {},
+      chrome: (_, c, dropped) => void drawn.push({ name: c?.about?.name, dropped }),
+      limits,
+      clock,
+    })
+    router.register({ id: 'main', origin: ORIGIN, primary: true })
+    const send = (n: number, bad = false) => router.receive('main', { desk: DESK_PROTOCOL, kind: 'chrome', chrome: chrome(n, bad) })
+    const names = () => drawn.map(d => d.name)
+    return { router, clock, send, drawn, names }
+  }
+
+  it('draws 30 at once, then holds the latest and draws it when the rate allows, never refusing', () => {
+    const { router, clock, send, names } = setUpChrome()
+    for (let n = 1; n <= 30; n++) expect(send(n)).toBeNull()
+    expect(names()).toHaveLength(30)
+    expect([31, 32, 33].map(n => send(n))).toEqual([null, null, null])
+    expect(names()).toHaveLength(30)
+    expect(router.limited('main')).toBe(2)
+    expect(clock.waiting()).toBe(1)
+    clock.advance(50)
+    expect(names().slice(30)).toEqual(['Garage 33'])
+    expect(clock.waiting()).toBe(0)
+  })
+
+  it('holds no more than 20 a second, sustained, and always ends on the last chrome sent', () => {
+    const { clock, send, names } = setUpChrome()
+    for (let n = 1; n <= 30; n++) send(n)
+    for (let n = 31; n <= 130; n++) {
+      clock.advance(10)
+      send(n)
+    }
+    // A second of sending every 10 ms: the burst, then about 20 drawn.
+    expect(names().length - 30).toBeLessThanOrEqual(21)
+    clock.advance(1000)
+    expect(names().at(-1)).toBe('Garage 130')
+  })
+
+  it('takes limits.chrome, and keeps chrome apart from the topics, so neither uses up the other', () => {
+    const { send, names, router } = setUpChrome({ chrome: { burst: 1, perSecond: 1 }, burst: 0 })
+    send(1)
+    send(2)
+    expect(names()).toEqual(['Garage 1'])
+    expect(router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: 1 })).toBe('not granted')
+  })
+
+  it("names only the check's refusals in dropped, never a hold, and those of the chrome it draws", () => {
+    const { clock, send, drawn } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    send(1, true)
+    send(2, true)
+    send(3)
+    clock.advance(1000)
+    expect(drawn).toEqual([
+      { name: 'Garage 1', dropped: ['a link is not an http(s) or mailto: link'] },
+      { name: 'Garage 3', dropped: [] },
+    ])
+  })
+
+  it('checks a chrome when it comes, so one the check refuses is never held', () => {
+    const { clock, router, names } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    router.receive('main', { desk: DESK_PROTOCOL, kind: 'chrome', chrome: chrome(1) })
+    expect(router.receive('main', { desk: DESK_PROTOCOL, kind: 'chrome', chrome: { ...chrome(2), menus: [{ id: 'm', label: 'x'.repeat(3 * 1024 * 1024), items: [] }] } })).toBe('refused by check')
+    expect(clock.waiting()).toBe(0)
+    clock.advance(1000)
+    expect(names()).toEqual(['Garage 1'])
+  })
+
+  it('drops a held chrome when its app goes, and draws nothing after the null', () => {
+    const { clock, router, send, drawn } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    send(1)
+    send(2)
+    router.unregister('main')
+    clock.advance(5000)
+    expect(drawn.map(d => d.name)).toEqual(['Garage 1', undefined])
+  })
+
+  it('reports a host callback that throws for a held chrome as uncaught, and draws later ones', () => {
+    const uncaught: unknown[] = []
+    const spy = vi.spyOn(globalThis, 'queueMicrotask').mockImplementation(run => {
+      try {
+        run()
+      } catch (error) {
+        uncaught.push(error)
+      }
+    })
+    try {
+      const clock = fakeClock()
+      const seen: string[] = []
+      const router = createBroadcastRouter({
+        deliver: () => {},
+        chrome: (_, c) => {
+          if (c?.about?.name === 'Garage 2') throw new Error('redraw failed')
+          if (c?.about) seen.push(c.about.name)
+        },
+        limits: { chrome: { burst: 1, perSecond: 1 } },
+        clock,
+      })
+      router.register({ id: 'main', origin: ORIGIN })
+      const send = (n: number) => router.receive('main', { desk: DESK_PROTOCOL, kind: 'chrome', chrome: chrome(n) })
+      send(1)
+      send(2)
+      clock.advance(1000)
+      clock.advance(1000)
+      send(3)
+      expect(seen).toEqual(['Garage 1', 'Garage 3'])
+      expect(uncaught).toEqual([new Error('redraw failed')])
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('refuses a chrome rate it cannot keep', () => {
+    for (const chrome of [{ perSecond: 0 }, { burst: -1 }, { perSecond: Number.NaN }]) {
+      expect(() => createBroadcastRouter({ deliver: () => {}, limits: { chrome } })).toThrow(RangeError)
+    }
+  })
+})
+
 describe('what a host keeps for replay', () => {
   it('keeps at most keptTopics topics per publisher, forgetting the least recently published', () => {
     const { router, say } = setUp({ keptTopics: 3 })
