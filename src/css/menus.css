@@ -109,6 +109,44 @@
   height: calc(15px * var(--desk-text-scale));
 }
 
+/* The host's menus drawn apart from an app's, after them. */
+.desk-menubar-rule {
+  flex: none;
+  width: 1px;
+  height: calc(16px * var(--desk-text-scale));
+  margin: 0 6px;
+  background: color-mix(in srgb, var(--desk-ink) 30%, transparent);
+}
+
+/*
+ * An app's menus give way when the bar is short of room, so the host's own menus, the search and the
+ * status always show: each title stops at a width and ends in an ellipsis (its whole name is its
+ * tooltip), and the titles past the room are cut off, the keyboard scrolling them in. Their menus hang
+ * from the bar, not the cut-off row, and so are drawn whole.
+ */
+.desk-menubar-yield {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.desk-menubar-yield > .desk-menubar-slot {
+  position: static;
+}
+
+.desk-menubar-yield .desk-menu {
+  top: auto;
+  margin-top: 4px;
+}
+
+.desk-menubar-text {
+  max-inline-size: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* A status menu's count beside its icon, as a dock item's badge; empty, a dot. */
 .desk-menubar-badge {
   box-sizing: border-box;
@@ -132,9 +170,10 @@
   padding: 0;
 }
 
-/* A forced palette takes the badge's fill: an edge keeps it a badge. */
+/* A forced palette takes the badge's fill and the rule's: an edge keeps the badge a badge, CanvasText draws the rule. */
 @media (forced-colors: active) {
   .desk-menubar-badge { border: 1px solid CanvasText; }
+  .desk-menubar-rule { background: CanvasText; }
 }
 
 /* A host's search field, before the status menus. */

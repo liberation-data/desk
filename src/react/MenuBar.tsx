@@ -396,13 +396,33 @@ export interface DrawnMenuBarProps extends MenuBarProps {
   readonly inert?: boolean
   /** `focus()` puts the focus on the first title, as Tab arriving at the bar does. */
   readonly handle?: Ref<{ focus(): void }>
+  /**
+   * Menus after `menus` that give way when the bar is short of room: each title is capped and cut to an
+   * ellipsis, its whole name its tooltip, so `menus`, `search` and `status` always show. After a rule.
+   */
+  readonly yielding?: readonly Menu[]
+  /** A title's accessible name and tooltip in place of its label: who the menu belongs to, say. */
+  readonly nameOf?: (menu: Menu) => string
+  /** True as a menu opens, before it is drawn; false as the last closes, before `onClose`. Not between titles. */
+  readonly onOpenChange?: (open: boolean) => void
 }
 
 /** The bar drawn on the page. A host's shell draws its one bar with it too. */
-export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className, search, onClose, inert, handle }: DrawnMenuBarProps) {
+export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className, search, onClose, inert, handle, yielding, nameOf, onOpenChange }: DrawnMenuBarProps) {
   const desk = useDesk()
-  const all = useMemo(() => [...menus, ...status], [menus, status])
+  const all = useMemo(() => [...menus, ...(yielding ?? []), ...status], [menus, yielding, status])
+  const lead = all.length - status.length
   const [open, setOpen] = useState<OpenMenu | null>(null)
+  // Whether a menu shows, told as it changes: before it is drawn, so a host can make room for it in time.
+  const showing = useRef(false)
+  const openChange = useRef(onOpenChange)
+  openChange.current = onOpenChange
+  const show = (next: OpenMenu | null) => {
+    if (showing.current !== !!next) openChange.current?.((showing.current = !!next))
+    setOpen(next)
+  }
+  // Gone while a menu shows: none does now.
+  useEffect(() => () => show(null), [])
   const [roving, setRoving] = useState(0)
   const bar = useRef<HTMLDivElement>(null)
   const titles = useRef(new Map<string, HTMLButtonElement>())
@@ -439,7 +459,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     const items = resolve(menu)
     engaged.current = true
     setRoving(all.indexOf(menu))
-    setOpen({
+    show({
       id: menu.id,
       items,
       via,
@@ -450,7 +470,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
 
   const close = (returnFocus: boolean) => {
     const was = open
-    setOpen(null)
+    show(null)
     if (returnFocus && was) titles.current.get(was.id)?.focus()
   }
 
@@ -463,7 +483,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
   const activate = (resolved: Resolved | undefined) => {
     if (!resolved || !selectable(resolved)) return
     const wasKeyboard = open?.via === 'keyboard'
-    setOpen(null)
+    show(null)
     // Keyboard use put focus on the menu bar; send it back so the command starts where the person was working.
     if (wasKeyboard && bar.current?.contains(document.activeElement)) leave()
     runMenuItem(desk, resolved.item)
@@ -476,7 +496,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
   // Inert, as over a host's overview: what was open closes, and the person is elsewhere.
   useEffect(() => {
     if (!inert) return
-    setOpen(null)
+    show(null)
     done('away')
   }, [inert])
 
@@ -495,7 +515,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     const menuIndex = all.findIndex(m => m.id === open.id)
     // Its menu left the bar while open (its window left the front): close it, or it takes keys unseen.
     if (menuIndex < 0) {
-      setOpen(null)
+      show(null)
       done('away')
       return
     }
@@ -526,12 +546,12 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     }
     const onPointerDown = (event: PointerEvent) => {
       if (bar.current?.contains(event.target as Node)) return
-      setOpen(null)
+      show(null)
       done('away')
     }
     // Switching away closes it, as a context menu: left open, it would take keys meant for where focus comes back.
     const onAway = () => {
-      setOpen(null)
+      show(null)
       done('away')
     }
     document.addEventListener('keydown', onKey, true)
@@ -592,6 +612,10 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     const titleId = `${baseId}-title-${menu.id}`
     const menuId = `${baseId}-menu-${menu.id}`
     // An icon and a badge, named by the label; a title of the app's own wins.
+    const name = nameOf?.(menu) ?? menu.label
+    const giving = index >= menus.length && index < lead
+    // A title in the row that gives way, perhaps scrolled to by the keyboard: its menu hangs from the bar, under it.
+    const under = giving && isOpen ? titles.current.get(menu.id) : undefined
     const face =
       menu.title ??
       (menu.icon || menu.badge !== undefined ? (
@@ -601,7 +625,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
         </>
       ) : menu.label)
     return (
-      <div className="desk-menubar-slot" key={menu.id} data-align={index >= menus.length ? 'end' : undefined}>
+      <div className="desk-menubar-slot" key={menu.id} data-align={index >= lead ? 'end' : undefined}>
         <button
           ref={el => {
             if (el) titles.current.set(menu.id, el)
@@ -614,7 +638,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
           aria-haspopup="menu"
           aria-expanded={isOpen}
           aria-controls={isOpen ? menuId : undefined}
-          aria-label={face === menu.label ? undefined : menu.label}
+          aria-label={face === name ? undefined : name}
+          title={giving || face !== name ? name : undefined}
           data-emphasis={menu.emphasis || undefined}
           tabIndex={index === stop ? 0 : -1}
           // Opening a menu with the pointer must not move focus out of the window being worked in.
@@ -625,7 +650,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
             if (open && !isOpen && event.pointerType !== 'touch') openMenu(index, open.via, open.via === 'keyboard' ? 'first' : 'none')
           }}
         >
-          {face}
+          {giving ? <span className="desk-menubar-text">{face}</span> : face}
         </button>
         {isOpen && open && (
           <div
@@ -633,6 +658,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
             role="menu"
             aria-labelledby={titleId}
             className="desk-menu"
+            style={under && { left: under.getBoundingClientRect().left - bar.current!.getBoundingClientRect().left }}
             aria-activedescendant={open.active >= 0 ? `${menuId}-${open.active}` : undefined}
           >
             {open.items.map((resolved, i) => (
@@ -678,9 +704,15 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     >
       {leading && <div className="desk-menubar-leading">{leading}</div>}
       {menus.map((menu, i) => renderMenu(menu, i))}
+      {yielding && (
+        <>
+          {menus.length > 0 && <span role="separator" aria-orientation="vertical" className="desk-menubar-rule" />}
+          <div className="desk-menubar-yield">{yielding.map((menu, i) => renderMenu(menu, menus.length + i))}</div>
+        </>
+      )}
       <span className="desk-menubar-spacer" />
       {search && <div className="desk-menubar-search">{search}</div>}
-      {status.map((menu, i) => renderMenu(menu, menus.length + i))}
+      {status.map((menu, i) => renderMenu(menu, lead + i))}
       {(trailing || trailing === 0) && (
         <div className="desk-menubar-trailing">
           {/* Bare text goes in a span, as only an element can give way to an ellipsis. */}

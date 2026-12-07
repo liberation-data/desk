@@ -901,7 +901,9 @@ import { MenuBar, menuAction, menuCommand, menuSeparator, widgetMenuItems, windo
 
 A status menu can be drawn as one of Desk's own icons, `icon: 'bell' | 'mic' | 'mic-off' | 'gear' | 'info'` (`DESK_ICONS`),
 with a `badge` of at most 4 characters beside it (`'99+'`; `''` draws a dot). Its `label` is its name, so say the
-count there too (`'Alerts, 120 waiting'`). Unlike a `title`, both cross to a host as data, which draws them the same.
+count there too (`'Alerts, 120 waiting'`). Unlike a `title`, both cross to a host as data, which draws them the same,
+except that a host's shell draws `mic` and `mic-off` only for its primary app: the microphone icons are the
+primary's, so they always mean the same thing, and another app's is drawn as its label.
 
 A `menuCommand` is enabled when something in the responder chain can perform it right now, and chooses the
 same responder a shortcut would: opening a menu never takes focus from the window you were working in. Menus
@@ -1237,6 +1239,7 @@ const shell = useRef<HostShellHandle>(null)
   onHostMenu={itemId => …}                  // one of the host's own items
   menuBarSearch={<SearchField />}           // optional: at the trailing end, before the status menus
   onMenuBarClose={reason => reason !== 'away' && focusAppView()}
+  onMenuBarOpenChange={open => liftPage(open)}  // the page over the apps' views while a menu shows
   ref={shell}                               // shell.current.focusMenuBar() on F10 or a lone Alt in an app's view
 />
 ```
@@ -1249,10 +1252,19 @@ const shell = useRef<HostShellHandle>(null)
   no switcher (the menu bar's height with `menuBar`). A host's own CSS uses `var(--desk-shell-top)` rather than a number.
 - **The host's menu bar** (`menuBar`) is one bar along the top, the same in every workspace, for a host on
   Linux or Windows, whose systems have no menu bar for an app's menus. On a Mac the host puts the menus in
-  the system's own bar and leaves `menuBar` off. It shows, in order, the host's own menus (`hostMenus`), the
-  front workspace's menus (its app menu in bold, as the in-app bar draws it), the host's search control
-  (`menuBarSearch`), and the status menus: the front app's first, when it is not the primary, then the
-  primary's. Until the front app has sent its chrome, or while it is down, the bar holds the host's menus and
+  the system's own bar and leaves `menuBar` off. It shows, in order, the host's own menus (`hostMenus`, the
+  first in bold, as a Mac draws its app menu), a rule, the front workspace's menus (its app menu in bold, as
+  the in-app bar draws it), the host's search control (`menuBarSearch`), and the status menus: the front
+  app's first, when it is not the primary, then the primary's. With no host menus there is neither the bold
+  nor the rule. An app's menu named like one of the host's is not shown, so a person always knows which menus
+  are the host's: names are compared as a person reads them, whatever their case, width, spacing or invisible
+  marks, and the page says so once in the console. The front app's menus give way when the bar runs short,
+  so the host's own menus, the search and the status always show: each title stops at 12em with an ellipsis,
+  its whole name its tooltip and accessible name, and the titles past the room are cut off (the keyboard
+  still reaches them, scrolling them in). A status menu is
+  named and titled with its app's workspace title ("Mail: Notifications"), so a person can tell which app it
+  belongs to. The microphone icons are the primary's, so they always mean the same thing: another app's
+  status menu with `mic` or `mic-off` is drawn as its label, its badge still beside it. Until the front app has sent its chrome, or while it is down, the bar holds the host's menus and
   the primary's status menus, and the app's join when its chrome comes. A choice from an app's menu is
   `onCommand(workspaceId, 'menu', itemId)` for the workspace whose menu it was, the primary's for its status
   menus; one from the host's is `onHostMenu(itemId)`. Items are drawn as the in-app bar draws them: checked,
@@ -1265,7 +1277,9 @@ const shell = useRef<HostShellHandle>(null)
   says when the bar is done with: `'choice'` after the item's `onCommand` or `onHostMenu`, `'escape'` when a
   menu was dismissed (Escape, or its open title clicked) or Escape left a title, and `'away'` when the person
   clicked, tabbed or switched elsewhere. Put the focus back into the app's view on the first two, never on
-  `'away'`. A menu opens down over the apps' views, so a host lifts its page above them while one is open.
+  `'away'`. A menu opens down over the apps' views, so a host lifts its page above them while one is open:
+  `onMenuBarOpenChange(true)` comes as the first menu opens, before it is drawn, and `false` as the last
+  closes, before `onMenuBarClose`; moving between titles says nothing.
   The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the
   insets' `top` and `--desk-shell-top`, the same in every look at a given text size, so a change of look or
   theme never moves the apps' views; only the person's text size does. It wears the host's look (GNOME's dark
@@ -1967,6 +1981,7 @@ npm run size        # the budget, gzipped without comments: core 23 KiB, react 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
+npm run check:menubar   # a host's menu bar crowded by an app's menus, in every look, measured in headless Chrome
 npm run build       # dist/
 ```
 

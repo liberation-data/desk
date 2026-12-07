@@ -126,6 +126,12 @@ export interface HostShellProps {
    * view that had it, except on `'away'`.
    */
   readonly onMenuBarClose?: (reason: MenuBarClose) => void
+  /**
+   * A menu of the bar opens (`true`), before it is drawn, or the last one closes (`false`), before
+   * `onMenuBarClose`; not as the person moves between titles. A menu drops over the apps' views: lift the
+   * page above them while one is open.
+   */
+  readonly onMenuBarOpenChange?: (open: boolean) => void
   /** `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. */
   readonly ref?: Ref<HostShellHandle>
 }
@@ -156,6 +162,23 @@ export function dockFromHost(entries: readonly HostDockEntry[], choose: (itemId:
     if (entry.type === 'item') return { type: 'item', ...item(entry) }
     return { type: 'stack', id: entry.id, label: entry.label, icon: imageIcon(entry.label, entry.image), items: entry.items.map(item) }
   })
+}
+
+/** A menu title as a person reads it: case, width, spacing and invisible marks set aside. */
+const titleKey = (title: string) =>
+  title
+    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const warned = new Set<string>()
+const warnOnce = (app: string, title: string) => {
+  const key = `${app}\n${title}`
+  if (warned.has(key)) return
+  warned.add(key)
+  console.warn(`Desk: ${app}'s menu "${title}" is named like one of the host's, so it is not shown.`)
 }
 
 /** A menu as data turned back into one the drawn bar draws, under `id`; choosing an item asks for it by its id. */
@@ -262,9 +285,10 @@ function Shell(props: HostShellProps) {
   useInsets(root, dockSide, onInsets)
 
   /*
-   * The menu bar: the host's menus, the front app's (but its status menus), the search, and the status
-   * menus, the front app's before the primary's. Ids by place, so no app's id can meet another's, and a
-   * menu open as the front app changes closes.
+   * The menu bar: the host's menus, then the front app's (but its status menus), which give way when room
+   * runs short; the search; and the status menus, the front app's before the primary's, each named with
+   * its app's title so a person can tell which app it belongs to. Ids by place, so no app's id can meet
+   * another's, and a menu open as the front app changes closes.
    */
   const bar = useRef<{ focus(): void }>(null)
   useImperativeHandle(props.ref, () => ({ focusMenuBar: () => bar.current?.focus() }))
@@ -273,16 +297,28 @@ function Shell(props: HostShellProps) {
   const primary = workspaces.find(w => w.primary)?.id
   const menus = useMemo(() => {
     if (!menuBar) return null
-    const own = (id: string | undefined) => (id === undefined ? [] : (chrome[id]?.menus ?? []))
+    const host = (hostMenus ?? []).map((m, i) => ({ ...menuFromHost(m, `h${i}`, itemId => onHostMenu?.(itemId)), emphasis: i === 0 }))
+    // A person always knows which menus are the host's: an app's menu named like one is not shown.
+    const taken = new Set(host.map(m => titleKey(m.label)))
+    const names = new Map<string, string>()
     const from = (id: string, status: boolean) => {
       const at = workspaces.findIndex(w => w.id === id)
-      return own(id)
-        .filter(m => Boolean(m.status) === status)
-        .map((m, i) => menuFromHost(m, `w${at}${status ? 's' : 'm'}${i}`, itemId => onCommand(id, 'menu', itemId)))
+      const title = workspaces[at]?.title ?? ''
+      return (chrome[id]?.menus ?? [])
+        .filter(m => Boolean(m.status) === status && (status || !taken.has(titleKey(m.label)) || void warnOnce(title, m.label)))
+        .map((m, i) => {
+          // The microphone icons are the primary's, so they always mean the same thing: another app's is its label.
+          const { icon, ...drawn } = m
+          const menu = menuFromHost(id === primary || !icon?.startsWith('mic') ? m : drawn, `w${at}${status ? 's' : 'm'}${i}`, itemId => onCommand(id, 'menu', itemId))
+          if (status) names.set(menu.id, `${title}: ${m.label}`)
+          return menu
+        })
     }
     return {
-      menus: [...(hostMenus ?? []).map((m, i) => menuFromHost(m, `h${i}`, itemId => onHostMenu?.(itemId))), ...from(current, false)],
+      host,
+      app: from(current, false),
       status: [...(current === primary ? [] : from(current, true)), ...(primary === undefined ? [] : from(primary, true))],
+      nameOf: (menu: Menu) => names.get(menu.id) ?? menu.label,
     }
   }, [menuBar, hostMenus, onHostMenu, chrome, current, primary, workspaces, onCommand])
 
@@ -296,14 +332,17 @@ function Shell(props: HostShellProps) {
     >
       {menus ? (
         <DrawnMenuBar
-          menus={menus.menus}
+          menus={menus.host}
+          yielding={menus.app}
           status={menus.status}
+          nameOf={menus.nameOf}
           search={props.menuBarSearch}
           shortcuts={false}
           className="desk-shell-menubar"
           inert={overview}
           handle={bar}
           {...(props.onMenuBarClose ? { onClose: props.onMenuBarClose } : {})}
+          {...(props.onMenuBarOpenChange ? { onOpenChange: props.onMenuBarOpenChange } : {})}
         />
       ) : props.switcher !== false && (
         <div className="desk-shell-bar">

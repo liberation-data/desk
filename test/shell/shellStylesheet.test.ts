@@ -72,6 +72,28 @@ describe('the menu bar’s room', () => {
     // The in-app bar's height does change with the look: what the shell's rule wins over.
     expect(heights.size).toBeGreaterThan(1)
   })
+
+  it('lets only the front app’s titles give way: capped and cut off, while the host’s menus, the search and the status keep their size', () => {
+    const menus = readFileSync('src/css/menus.css', 'utf8')
+    const looks = readFileSync('src/css/looks.css', 'utf8')
+    document.head.innerHTML = `<style>${menus}\n${looks}\n${CSS}</style>`
+    const slot = (inside = '') => `<div class="desk-menubar-slot"><button class="desk-menubar-title">${inside}</button><div class="desk-menu"></div></div>`
+    document.body.innerHTML = `<div class="desk-shell"><div class="desk-menubar desk-shell-menubar">${slot()}<span class="desk-menubar-rule"></span><div class="desk-menubar-yield">${slot('<span class="desk-menubar-text">An app’s menu</span>')}</div><span class="desk-menubar-spacer"></span><div class="desk-menubar-search"></div><div class="desk-menubar-slot" data-align="end"></div></div></div>`
+    const style = (selector: string) => getComputedStyle(document.querySelector(selector)!)
+    for (const look of ['mac', 'gnome', 'windows']) {
+      document.documentElement.dataset.look = look
+      const region = style('.desk-menubar-yield')
+      expect([region.minWidth, region.overflow], look).toEqual(['0px', 'hidden'])
+      expect(style('.desk-menubar-yield > .desk-menubar-slot').position, look).toBe('static')
+      const text = style('.desk-menubar-text')
+      expect([text.overflow, text.textOverflow], look).toEqual(['hidden', 'ellipsis'])
+      expect(text.maxInlineSize, look).not.toBe('none')
+      for (const keeps of ['.desk-menubar > .desk-menubar-slot', '.desk-menubar-rule', '.desk-menubar-search', '.desk-menubar-slot[data-align="end"]']) {
+        expect(style(keeps).flexShrink, `${look} ${keeps}`).toBe('0')
+      }
+    }
+    delete document.documentElement.dataset.look
+  })
 })
 
 describe('the Workspaces dots', () => {

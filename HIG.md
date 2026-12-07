@@ -405,7 +405,11 @@ open.
 - A checkmark shows a state that the item toggles.
 - A host that runs several apps draws one menu bar for all of them on Linux and Windows, in its shell (`menuBar`):
   the host's menus, the app in front's, and the status menus, the same bar in every workspace. On a Mac the
-  apps' menus go in the system's own bar instead.
+  apps' menus go in the system's own bar instead. The host's menus come first, the first in bold, and a rule
+  sets them apart; an app's menu named like one of them is not shown, so a person always knows which menus are
+  the host's. Short of room, the app's titles give way, so the host's menus and the status always show. A
+  status menu is named with its app's title, so a person can tell which app it belongs to, and the microphone
+  icons are the primary's, so they always mean the same thing.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
   and give focus back to the item when they close.

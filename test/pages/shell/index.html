@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Shell test page</title>
     <style>
-      /* What a host does while a menu of the bar is open: its page over the apps' views, so the menu shows. */
+      /* The ground under the page, so the shell's layer can rise over the apps' views with nothing of its own. */
       html { background: var(--desk-ground); }
-      .desk-shell:has(.desk-menu) { z-index: 1; background: none; }
+      body .desk-shell { background: none; }
       .shell-page-search {
         width: 180px;
         height: calc(22px * var(--desk-text-scale));
