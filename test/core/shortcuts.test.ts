@@ -104,6 +104,15 @@ describe('bindShortcuts', () => {
     expect(zoom.mock.calls.map(c => c[0])).toEqual([2, undefined])
   })
 
+  it('keeps arguments that are falsy but given', () => {
+    const run = vi.fn()
+    removers.push(addCommandHandler(document, 'run', run))
+    const keymap = { 'ctrl+1': { command: 'run', args: 0 }, 'ctrl+2': { command: 'run', args: '' }, 'ctrl+3': { command: 'run', args: false }, 'ctrl+4': { command: 'run', args: null } }
+    removers.push(bindShortcuts(createDesk(), () => keymap, { target: document, apple: true }))
+    for (const k of '1234') press(document.body, { key: k, ctrlKey: true })
+    expect(run.mock.calls.map(c => c[0])).toEqual([0, '', false, null])
+  })
+
   it('leaves the browser default alone when nothing handles the command', () => {
     removers.push(bindShortcuts(createDesk(), { 'mod+c': 'copy' }, { target: document, apple: true }))
     expect(press(document.body, { key: 'c', metaKey: true }).defaultPrevented).toBe(false)

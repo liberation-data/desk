@@ -157,6 +157,27 @@ describe('MenuBar', () => {
     expect(got).toEqual([2, 2])
   })
 
+  it('runs falsy args from the shortcut of an item built by a function, and of a status menu', () => {
+    const got: unknown[] = []
+    function Zoom() {
+      useCommand<unknown>('zoom', a => void got.push(a))
+      return (
+        <MenuBar
+          menus={[{ id: 'view', label: 'View', items: () => [menuCommand('Reset', 'zoom', { args: 0, shortcut: 'ctrl+0' })] }]}
+          status={[{ id: 'st', label: 'St', items: [menuCommand('Off', 'zoom', { args: false, shortcut: 'ctrl+9' })] }]}
+        />
+      )
+    }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Zoom />
+      </DeskProvider>,
+    )
+    fireEvent.keyDown(document.body, { key: '0', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: '9', ctrlKey: true })
+    expect(got).toEqual([0, false])
+  })
+
   it('shows shortcuts but binds none with shortcuts={false}, and the item still runs from the menu', () => {
     const { desk } = mount(false)
     act(() => desk.open('rides'))
