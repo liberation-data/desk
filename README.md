@@ -989,6 +989,17 @@ the menus and status menus keep their width. A control in `trailing` (a button, 
 its size too, and the area never clips, so a menu or popover it opens is drawn whole, its text wrapping as usual. Under 480px the bar also takes less padding and no gap, and its titles less
 padding.
 
+To open one of the bar's menus from somewhere else, as a status widget opening the status menu that changes what
+it shows, give the bar a `handle` and call `open(id)` with the menu's `id`. It opens as from the keyboard, ready for
+the arrow keys, and gives the focus back to where it was on a choice or Escape (from a title, to where the keyboard came from); an id the bar doesn't have does nothing.
+`focus()` puts the focus on the first title, as Tab does. Where a host draws the bar, the handle stays null.
+
+```tsx
+const bar = useRef<MenuBarHandle>(null)
+<MenuBar menus={menus} status={[{ id: 'source', label: source, items: sourceItems }]} handle={bar} />
+<Widget onClick={() => bar.current?.open('source')}>{source}</Widget>
+```
+
 In a native shell, give the bar a `host` and its menus go in the system's menu bar instead. The bar draws
 nothing: it publishes its menus and status menus to the host as plain data (`HostMenu[]`, each item under an
 id), again whenever they change or focus moves, runs the item whose id the host sends back, and publishes an
@@ -1591,8 +1602,11 @@ function RideRow({ ride }) {
 }
 ```
 
-A right-click opens the menu where the pointer is; the Menu key or Shift+F10 opens it at the item, with the
-first item ready. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
+A right-click opens the menu where the pointer is, and so does a finger held on the item for half a second,
+on every touch screen, Safari on iPhone and iPad included. Lifting the finger isn't also a tap, and a browser
+that gives its own right-click for the press doesn't open it twice. The Menu key or Shift+F10 opens it at the
+item, with the first item ready. `target` carries `onPointerDown` for the long press: chain your own through it,
+as with `onKeyDown`. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
 gives focus back. The HIG's rule stands: nothing lives only in a context menu.
 
@@ -2093,7 +2107,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 25 KiB, react 79.5, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 25 KiB, react 81, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

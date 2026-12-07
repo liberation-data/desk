@@ -11,7 +11,7 @@ import { Dock, roveFocus } from '../react/Dock.js'
 import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
-import type { Menu, MenuBarClose } from '../react/MenuBar.js'
+import type { Menu, MenuBarClose, MenuBarHandle } from '../react/MenuBar.js'
 import { overviewShowing, watchOverview } from './HostOverview.js'
 import { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 import type { SwitchKeys } from './keys.js'
@@ -282,7 +282,7 @@ function Shell(props: HostShellProps) {
    * app it belongs to. Ids by place, so no app's id can meet
    * another's, and a menu open as the front app changes closes.
    */
-  const bar = useRef<{ focus(): void }>(null)
+  const bar = useRef<MenuBarHandle>(null)
   useImperativeHandle(props.ref, () => ({ focusMenuBar: () => bar.current?.focus() }))
   const overview = useSyncExternalStore(watchOverview, overviewShowing, () => false)
   // A menu shows: the ground clears over the apps' area (shell.css), so a host that lifts this page above them only lifts it.

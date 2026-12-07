@@ -217,6 +217,11 @@
 }
 
 /* A context menu is the same menu, opened where the pointer is rather than under a title. */
+/* A long press on something with a menu opens that menu, not the system's callout for a link or picture. */
+[data-desk-context-menu] {
+  -webkit-touch-callout: none;
+}
+
 .desk-context-menu {
   position: fixed;
   /* Above a popover (1350) or an alert (1400) it is opened in; beneath search (1450) and toasts (1500). */
