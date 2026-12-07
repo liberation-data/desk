@@ -106,6 +106,20 @@ describe('moving a window from the keyboard', () => {
     expect(said()).toBe('a put back.')
   })
 
+  it('puts a filled window back as it was: zoomed out again, it goes where it last was free', () => {
+    const desk = twoFree()
+    act(() => desk.fill('b'))
+    drawn.b = FULL
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    // Drawn free where it is going, as a drag draws it, while the desk still has it filling.
+    expect(document.querySelector<HTMLElement>('[data-desk-window="b"]')?.dataset.mode).toBe('floating')
+    expect(windowOf(desk, 'b').mode).toBe('filled')
+    press('Escape')
+    act(() => desk.toggleMode('b'))
+    expect(frameOf(desk, 'b')).toEqual({ x: 520, y: 100, width: 400, height: 300 })
+  })
+
   it('holds the window to the desk as a drag does: never above its top', () => {
     const desk = twoFree()
     run(desk, DeskCommands.moveWindow)

@@ -246,10 +246,11 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
 
   /*
    * Moving or resizing the key window from the keyboard (#158): the frame lives here until Return keeps it, as a
-   * drag's lives in its window until release. `filled` says whether Escape fills it again; `was` is the window as the
-   * mode left it, so a snap, Arrange or zoom meanwhile ends the mode rather than being hidden by it.
+   * drag's lives in its window until release, so Escape changes nothing, not even where a filled window goes when
+   * zoomed out. `was` is the window as the mode found it, so a snap, Arrange or zoom meanwhile ends the mode rather
+   * than being hidden by it.
    */
-  const [keyed, setKeyed] = useState<{ id: WindowId; gesture: 'move' | 'resize'; origin: Frame; frame: Frame; filled: boolean; was: DeskWindow } | null>(null)
+  const [keyed, setKeyed] = useState<{ id: WindowId; gesture: 'move' | 'resize'; origin: Frame; frame: Frame; was: DeskWindow } | null>(null)
   const [said, say] = useState('')
   const nameOf = (id: WindowId) => {
     const name = appWindowTitle(app, id) ?? title(id)
@@ -276,9 +277,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       const box = element.getBoundingClientRect()
       // As a drag starts: from the frame, or from where a filled or capped window is drawn.
       const origin: Frame = window.mode === 'floating' && !limitsOf(id) ? window.frame : { x: drawn.left - box.left, y: drawn.top - box.top, width: drawn.width, height: drawn.height }
-      if (window.mode === 'filled') desk.float(id, origin)
-      const was = desk.getState().windows.find(w => w.id === id) ?? window
-      setKeyed({ id, gesture, origin, frame: origin, filled: window.mode === 'filled', was })
+      setKeyed({ id, gesture, origin, frame: origin, was: window })
       say(`${gesture === 'move' ? 'Moving' : 'Resizing'} ${nameOf(id)}. Arrow keys, Shift for bigger steps; Return to keep, Escape to put back.`)
     }
     const snap = (side: 'start' | 'end') => () => {
@@ -299,13 +298,12 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   useEffect(() => {
     const element = stage.current
     if (!keyed || !element) return undefined
-    const { id, gesture, origin, filled, was } = keyed
+    const { id, gesture, origin, was } = keyed
     const end = (keep: boolean) => {
       setKeyed(null)
       if (keep && focused === id) desk.float(id, keyed.frame)
       // No longer key, or in the dock: kept where it was shown, without float bringing it forward or back.
       else if (keep) desk.placeAll({ [id]: keyed.frame })
-      else if (filled) desk.fill(id)
       if (desk.getState().windows.some(w => w.id === id)) say(`${nameOf(id)} ${keep ? 'kept there' : 'put back'}.`)
     }
     // The key window changed or went: what was shown is kept, as a click elsewhere keeps a drag.
@@ -689,7 +687,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     <WindowControls
       look={look}
       layout={layout}
-      filled={window.mode === 'filled' && !live}
+      filled={window.mode === 'filled' && !(live ?? keyed)}
       onClose={() => desk.close(window.id)}
       onMinimize={() => desk.minimize(window.id)}
       onZoom={zoom}
@@ -748,7 +746,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         tabIndex={-1}
         {...{ [WINDOW_ATTRIBUTE]: window.id }}
         className="desk-window"
-        data-mode={layout === 'fullscreen' ? 'fullscreen' : live ? 'floating' : window.mode}
+        data-mode={layout === 'fullscreen' ? 'fullscreen' : (live ?? keyed) ? 'floating' : window.mode}
         data-centred={centred || undefined}
         data-fit={(centred && limits?.fitContent) || undefined}
         data-hidden={hidden || undefined}
