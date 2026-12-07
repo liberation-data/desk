@@ -136,6 +136,13 @@ export interface MenuBarProps {
   /** Bind the shortcuts of command items, in every menu. Default true. A `host` still gets every shortcut. */
   readonly shortcuts?: boolean
   readonly className?: string
+  /**
+   * Drives the bar from code. `focus()` puts the focus on the first title, as Tab arriving at the bar does.
+   * `open(id)` opens the menu or status menu with that id as the keyboard does, ready for the arrow keys, and gives
+   * the focus back where it was once done: a status widget opening the status menu that changes it, say. No such
+   * menu, or inert: nothing. Set only where the bar is drawn here: a host's menu bar leaves it null.
+   */
+  readonly handle?: Ref<MenuBarHandle>
 }
 
 /** A menu item as it stands when the menu opens: whether it can be chosen, and whether it is checked. */
@@ -394,8 +401,6 @@ export interface DrawnMenuBarProps extends MenuBarProps {
   readonly onClose?: (reason: MenuBarClose) => void
   /** Shown, and nothing in it opens or takes the focus. */
   readonly inert?: boolean
-  /** `focus()` puts the focus on the first title, as Tab arriving at the bar does. */
-  readonly handle?: Ref<{ focus(): void }>
   /**
    * Menus after `menus` that give way when the bar is short of room: each title is capped and cut to an
    * ellipsis, its whole name its tooltip, narrower still, and those past the room hidden whole, so `menus`,
@@ -414,6 +419,12 @@ export interface DrawnMenuBarProps extends MenuBarProps {
 }
 
 /** The bar drawn on the page. A host's shell draws its one bar with it too. */
+/** What `handle` gives: the bar driven from code. */
+export interface MenuBarHandle {
+  focus(): void
+  open(menuId: string): void
+}
+
 export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className, search, onClose, inert, handle, yielding, yieldingStatus = [], nameOf, onOpenChange }: DrawnMenuBarProps) {
   const desk = useDesk()
   const all = useMemo(() => [...menus, ...(yielding ?? []), ...yieldingStatus, ...status], [menus, yielding, yieldingStatus, status])
@@ -516,6 +527,10 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
       returnTo.current = null
       setRoving(0)
       titles.current.get(first.id)?.focus()
+    },
+    open: menuId => {
+      const index = all.findIndex(m => m.id === menuId)
+      if (!inert && index >= 0) openMenu(index, 'keyboard')
     },
   }))
 

@@ -988,6 +988,17 @@ the menus and status menus keep their width. A control in `trailing` (a button, 
 its size too, and the area never clips, so a menu or popover it opens is drawn whole, its text wrapping as usual. Under 480px the bar also takes less padding and no gap, and its titles less
 padding.
 
+To open one of the bar's menus from somewhere else, as a status widget opening the status menu that changes what
+it shows, give the bar a `handle` and call `open(id)` with the menu's `id`. It opens as from the keyboard, ready for
+the arrow keys, and gives the focus back to where it was once done; an id the bar doesn't have does nothing.
+`focus()` puts the focus on the first title, as Tab does. Where a host draws the bar, the handle stays null.
+
+```tsx
+const bar = useRef<MenuBarHandle>(null)
+<MenuBar menus={menus} status={[{ id: 'source', label: source, items: sourceItems }]} handle={bar} />
+<Widget onClick={() => bar.current?.open('source')}>{source}</Widget>
+```
+
 In a native shell, give the bar a `host` and its menus go in the system's menu bar instead. The bar draws
 nothing: it publishes its menus and status menus to the host as plain data (`HostMenu[]`, each item under an
 id), again whenever they change or focus moves, runs the item whose id the host sends back, and publishes an

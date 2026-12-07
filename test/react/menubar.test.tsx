@@ -19,7 +19,7 @@ import {
   useDeskState,
   windowMenuItems,
 } from '../../src/react/index.js'
-import type { Menu } from '../../src/react/index.js'
+import type { Menu, MenuBarHandle, MenuHost } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -507,5 +507,54 @@ describe('the menu bar on a server', () => {
     )
     expect(html).toContain('File')
     expect(errors).not.toHaveBeenCalled()
+  })
+})
+
+describe('opening a menu from code (#182)', () => {
+  function Bar({ onPick }: { readonly onPick: (source: string) => void }) {
+    const bar = useRef<MenuBarHandle>(null)
+    const menus: Menu[] = [{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }]
+    const status: Menu[] = [{ id: 'source', label: 'Local', items: [menuAction('Local', () => onPick('local')), menuAction('Cloud', () => onPick('cloud'))] }]
+    return (
+      <>
+        <button type="button" onClick={() => bar.current?.open('source')}>Source widget</button>
+        <button type="button" onClick={() => bar.current?.open('nowhere')}>Lost widget</button>
+        <MenuBar menus={menus} status={status} handle={bar} />
+      </>
+    )
+  }
+  const mount = (props: { onPick?: (source: string) => void } = {}) => {
+    const desk = createDesk()
+    render(<DeskProvider desk={desk}><Bar onPick={props.onPick ?? (() => {})} /></DeskProvider>)
+  }
+
+  it('opens a status menu ready for the keys, and gives the focus back to what opened it once chosen', () => {
+    const onPick = vi.fn()
+    mount({ onPick })
+    const widget = screen.getByRole('button', { name: 'Source widget' })
+    widget.focus()
+    fireEvent.click(widget)
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: 'Local' })).toBeTruthy()
+    const title = screen.getByRole('menuitem', { name: 'Local', expanded: true })
+    expect(document.activeElement).toBe(title)
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+    expect(onPick).toHaveBeenCalledWith('cloud')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(widget)
+  })
+
+  it('does nothing for a menu it does not have', () => {
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Lost widget' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('leaves the handle unset where a host draws the bar', () => {
+    const bar = { current: null as MenuBarHandle | null }
+    const host: MenuHost = { publish: () => {}, onSelect: () => () => {} }
+    render(<DeskProvider desk={createDesk()}><MenuBar menus={[{ id: 'file', label: 'File', items: [] }]} handle={bar} host={host} /></DeskProvider>)
+    expect(bar.current).toBeNull()
   })
 })
