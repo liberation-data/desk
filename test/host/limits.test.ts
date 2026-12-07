@@ -372,12 +372,16 @@ describe('rate limits on chrome (#167)', () => {
     expect(names().at(-1)).toBe('Garage 130')
   })
 
-  it('takes limits.chrome, and keeps chrome apart from the topics, so neither uses up the other', () => {
-    const { send, names, router } = setUpChrome({ chrome: { burst: 1, perSecond: 1 }, burst: 0 })
+  it("takes limits.chrome, the rest from its default, never from the topics' rate", () => {
+    const { clock, send, names } = setUpChrome({ chrome: { burst: 1 }, burst: 0, perSecond: 1000 })
     send(1)
     send(2)
     expect(names()).toEqual(['Garage 1'])
-    expect(router.receive('main', { desk: DESK_PROTOCOL, kind: 'publish', topic: 'x', payload: 1 })).toBe('not granted')
+    // The default 20 a second, not the topics' 1000.
+    clock.advance(49)
+    expect(names()).toEqual(['Garage 1'])
+    clock.advance(1)
+    expect(names()).toEqual(['Garage 1', 'Garage 2'])
   })
 
   it("names only the check's refusals in dropped, never a hold, and those of the chrome it draws", () => {
@@ -386,10 +390,24 @@ describe('rate limits on chrome (#167)', () => {
     send(2, true)
     send(3)
     clock.advance(1000)
+    send(4, true)
+    clock.advance(1000)
     expect(drawn).toEqual([
       { name: 'Garage 1', dropped: ['a link is not an http(s) or mailto: link'] },
       { name: 'Garage 3', dropped: [] },
+      { name: 'Garage 4', dropped: ['a link is not an http(s) or mailto: link'] },
     ])
+  })
+
+  it('draws a held chrome only through the clock, even once the bucket has refilled, so none goes out of order', () => {
+    const { clock, send, names } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    send(1)
+    send(2)
+    clock.back(-5000)
+    send(3)
+    expect(names()).toEqual(['Garage 1'])
+    clock.advance(0)
+    expect(names()).toEqual(['Garage 1', 'Garage 3'])
   })
 
   it('checks a chrome when it comes, so one the check refuses is never held', () => {
@@ -408,6 +426,15 @@ describe('rate limits on chrome (#167)', () => {
     router.unregister('main')
     clock.advance(5000)
     expect(drawn.map(d => d.name)).toEqual(['Garage 1', undefined])
+  })
+
+  it('starts an app registered again after it went on a full burst, as a new app', () => {
+    const { router, send, names } = setUpChrome({ chrome: { burst: 1, perSecond: 1 } })
+    send(1)
+    router.unregister('main')
+    router.register({ id: 'main', origin: ORIGIN, primary: true })
+    send(2)
+    expect(names()).toEqual(['Garage 1', undefined, 'Garage 2'])
   })
 
   it('keeps a held chrome when its app is registered again on the same origin, so the host still ends on its last', () => {

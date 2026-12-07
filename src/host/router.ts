@@ -789,7 +789,7 @@ export interface MemoryHost {
   readonly router: BroadcastRouter
   /** Registers an app and gives it a bridge to this host. */
   connect(app: HostedApp): DeskHostBridge
-  /** The chrome each app last sent. */
+  /** The chrome each app last sent that was drawn: one held over `limits.chrome` shows once it goes out. */
   chrome(appId: string): DeskChrome | undefined
   /** Sends an app a choice from its menus, its dock or its Settings, as a host's frame would. */
   command(appId: string, target: CommandTarget, id: string): void
