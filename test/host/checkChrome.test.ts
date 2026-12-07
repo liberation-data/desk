@@ -22,6 +22,7 @@ const realistic: DeskChrome = {
       ],
     },
     { id: 'clock', label: '9:41', status: true, items: [] },
+    { id: 'alerts', label: 'Alerts, 120 waiting', status: true, icon: 'bell', badge: '99+', items: [] },
   ],
   dock: [
     ...Array.from({ length: 40 }, (_, i) => ({ type: 'item' as const, id: `tool-${i}`, label: `Tool ${i}`, image: ICON, running: i === 0, focused: false, minimized: false })),
@@ -163,6 +164,28 @@ describe('checkChrome', () => {
     const { chrome, dropped } = kept({ ...realistic, menus: [{ id: 'm', label: 'M', items: [{ type: 'item', enabled: 'false' }, { type: 'separator' }] }] })
     expect(chrome.menus).toEqual([{ id: 'm', label: 'M', items: [{ type: 'separator' }] }])
     expect(dropped).toEqual(['enabled is not true or false'])
+  })
+
+  it('takes a menu’s icon from Desk’s own and a badge of at most 4 characters, and drops either from the menu when it fails', () => {
+    const menu = (more: object) => ({ id: 'mic', label: 'Microphone', status: true, items: [], ...more })
+    for (const icon of ['bell', 'mic', 'mic-off', 'gear', 'info']) expect(kept({ ...realistic, menus: [menu({ icon })] }).chrome.menus[0]?.icon).toBe(icon)
+    for (const badge of ['', '1', '99+', '1234']) expect(kept({ ...realistic, menus: [menu({ badge })] }).chrome.menus[0]?.badge).toBe(badge)
+    const refused = [
+      [{ icon: 'skull' }, 'a menu icon is not one of Desk’s'],
+      [{ icon: 'toString' }, 'a menu icon is not one of Desk’s'],
+      [{ icon: 3 }, 'a menu icon is not one of Desk’s'],
+      [{ badge: '12345' }, 'a menu badge is not text of at most 4 characters'],
+      [{ badge: 5 }, 'a menu badge is not text of at most 4 characters'],
+      [{ badge: ['9'] }, 'a menu badge is not text of at most 4 characters'],
+      [{ badge: '9\u202e' }, 'a menu badge is not plain text'],
+    ] as const
+    for (const [more, reason] of refused) {
+      const { chrome, dropped } = kept({ ...realistic, menus: [menu(more)] })
+      expect(chrome.menus, JSON.stringify(more)).toEqual([menu({})])
+      expect(dropped).toEqual([reason])
+    }
+    // Each is dropped alone: a good badge stays beside a bad icon.
+    expect(kept({ ...realistic, menus: [menu({ icon: 'skull', badge: '3' })] }).chrome.menus).toEqual([menu({ badge: '3' })])
   })
 
   it('drops a fact that fails, and keeps its section', () => {

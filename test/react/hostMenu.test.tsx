@@ -348,6 +348,11 @@ describe('hostMenuModel', () => {
     expect([...run.keys()]).toEqual(['view:0:Grid', 'view:1:Zoom'])
   })
 
+  it('passes a status menu’s icon and badge on, which its title can’t carry', () => {
+    const { model } = hostMenuModel([], [{ id: 'mic', label: 'Microphone off, 2 waiting', title: <b>off</b>, icon: 'mic-off', badge: '2', items: [] }], () => true)
+    expect(model).toEqual([{ id: 'mic', label: 'Microphone off, 2 waiting', status: true, icon: 'mic-off', badge: '2', items: [] }])
+  })
+
   it('knows a mod shortcut', () => {
     expect(hasModKey('mod+k')).toBe(true)
     expect(hasModKey('Mod+Alt+A')).toBe(true)

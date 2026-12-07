@@ -1,4 +1,4 @@
-import { jsonSize } from '../core/hosted.js'
+import { DESK_ICONS, jsonSize } from '../core/hosted.js'
 import type { DeskChrome, HostAbout, HostAboutFact, HostDockEntry, HostDockItem, HostMenu, HostMenuItem, HostSettingsSection } from '../core/hosted.js'
 import { fromOriginOrData, IMAGE_DATA, onOrigin } from './checkTheme.js'
 
@@ -32,6 +32,8 @@ const MAX_MENUS = 50
 const MAX_ROWS = 500
 const MAX_SECTIONS = 200
 const MAX_LINKS = 50
+/** A menu's badge: a short count, "99+". */
+const MAX_BADGE = 4
 
 /** Thrown for a part that fails: the part is dropped, for this reason. */
 class Refused extends Error {}
@@ -131,6 +133,9 @@ const menu = (c: Check, value: unknown): HostMenu => {
     label: text(m.label, 'a menu label'),
     ...optional(m, 'primary', flag),
     ...optional(m, 'status', flag),
+    // Dropped from the menu when they fail, as an image from its dock item: the label still names it.
+    ...orDrop(c, () => optional(m, 'icon', value => ((DESK_ICONS as readonly unknown[]).includes(value) ? (value as HostMenu['icon']) : refuse('a menu icon is not one of Desk’s'))), {}),
+    ...orDrop(c, () => optional(m, 'badge', value => (typeof value === 'string' && value.length <= MAX_BADGE ? text(value, 'a menu badge') : refuse('a menu badge is not text of at most 4 characters'))), {}),
     items: list(c, m.items, MAX_ROWS, 'a menu', menuItem),
   }
 }

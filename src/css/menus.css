@@ -103,9 +103,117 @@
   outline-offset: -2px;
 }
 
+/* An icon in a title grows with the text beside it. */
 .desk-menubar-title svg {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--desk-text-scale));
+  height: calc(15px * var(--desk-text-scale));
+}
+
+/* The host's menus drawn apart from an app's, after them. */
+.desk-menubar-rule {
+  flex: none;
+  width: 1px;
+  height: calc(16px * var(--desk-text-scale));
+  margin: 0 6px;
+  background: color-mix(in srgb, var(--desk-ink) 30%, transparent);
+}
+
+/*
+ * An app's menus give way when the bar is short of room, so the host's own menus, the search and the
+ * status always show: each title stops at a width and ends in an ellipsis (its whole name is its
+ * tooltip), narrower still down to about four letters, and the titles past the room wrap onto a row the
+ * bar hides, whole, the keyboard scrolling them in. Their menus hang from the bar, not the hidden row, and
+ * so are drawn whole.
+ */
+.desk-menubar-yield {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  /* One row: a title's height. */
+  height: calc(22px * var(--desk-text-scale));
+  overflow: hidden;
+}
+
+.desk-menubar-yield > .desk-menubar-slot {
+  position: static;
+  flex: 1 1 5em;
+}
+
+.desk-menubar-yield .desk-menu {
+  top: auto;
+  margin-top: 4px;
+}
+
+.desk-menubar-text {
+  max-inline-size: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * A front app's status menus give way first, so the app's own menus keep their room: from their cap down to
+ * about four letters, after which the app's menus give way, and they last. So the primary's status menus, the
+ * host's menus and the search always show whole. Each starts at the least and grows to its whole title, ahead
+ * of the spacer.
+ */
+.desk-menubar-slot[data-yield] {
+  flex: 1000000 0.001 5em;
+}
+
+.desk-menubar-yield > .desk-menubar-slot,
+.desk-menubar-slot[data-yield] {
+  min-width: 0;
+  max-width: max-content;
+}
+
+.desk-menubar-yield > .desk-menubar-slot > .desk-menubar-title,
+.desk-menubar-slot[data-yield] > .desk-menubar-title {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.desk-menubar-yield .desk-menubar-title > :not(.desk-menubar-text),
+.desk-menubar-slot[data-yield] .desk-menubar-title > :not(.desk-menubar-text) {
+  flex: none;
+}
+
+/* A status menu's count beside its icon, as a dock item's badge; empty, a dot. */
+.desk-menubar-badge {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-width: calc(16px * var(--desk-text-scale));
+  height: calc(16px * var(--desk-text-scale));
+  margin-left: -3px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--desk-badge);
+  color: var(--desk-badge-ink);
+  font-size: var(--desk-text-caption);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-menubar-badge:empty {
+  min-width: 8px;
+  height: 8px;
+  padding: 0;
+}
+
+/* A forced palette takes the badge's fill and the rule's: an edge keeps the badge a badge, CanvasText draws the rule. */
+@media (forced-colors: active) {
+  .desk-menubar-badge { border: 1px solid CanvasText; }
+  .desk-menubar-rule { background: CanvasText; }
+}
+
+/* A host's search field, before the status menus. */
+.desk-menubar-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 6px;
 }
 
 /* A context menu is the same menu, opened where the pointer is rather than under a title. */
@@ -150,9 +258,10 @@
   }
 }
 
+/* The label, a detail and a shortcut, smaller, share a baseline; the label's line, as tall as the row, centres them in it. */
 .desk-menu-item {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
   min-height: 24px;
   padding: 2px 10px 2px 4px;
@@ -178,6 +287,10 @@
 }
 
 /* A detail is caller text of any length: it gives way before the label, down to 60% of the row. */
+.desk-menu-label {
+  line-height: max(24px, 1.2em);
+}
+
 .desk-menu-label,
 .desk-menu-detail {
   flex: 1;
@@ -223,6 +336,18 @@
   height: 1px;
   margin: 5px 8px;
   background: var(--desk-rule);
+}
+
+/* A forced palette takes the fills a separator and the open title are drawn with, and dims nothing: the rule in CanvasText,
+   a disabled row in GrayText, and the open title in the highlight, out of the palette as an active row is (above). */
+@media (forced-colors: active) {
+  .desk-menu-separator { background: CanvasText; }
+  .desk-menu-item[aria-disabled="true"],
+  .desk-menu-item[aria-disabled="true"] :is(.desk-menu-detail, .desk-menu-shortcut) { color: GrayText; opacity: 1; }
+  :root .desk-menubar-title[aria-expanded="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  :root .desk-menubar-title[aria-expanded="true"] * { color: HighlightText; border-color: HighlightText; }
+  :root .desk-menubar-title[aria-expanded="true"]:focus-visible { outline-color: HighlightText; }
+  :root .desk-menubar-title[aria-expanded="true"] .desk-menubar-badge { background: none; color: HighlightText; }
 }
 
 .desk-menu-header {

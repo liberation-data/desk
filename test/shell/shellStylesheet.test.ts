@@ -48,6 +48,69 @@ describe('the switcher’s room', () => {
   })
 })
 
+describe('the menu bar’s room', () => {
+  it('is --desk-shell-top too, set only with the bar, and grows with the text size alone', () => {
+    const set = RULES.filter(rule => rule.decls.has('--desk-shell-top')).flatMap(rule => rule.selectors)
+    expect(set).toEqual([':root:has(.desk-shell-bar)', ':root:has(.desk-shell-menubar)'])
+    expect(find([':root:has(.desk-shell-menubar)'])[0]?.decls.get('--desk-shell-top')).toBe('calc(32px * var(--desk-text-scale))')
+  })
+
+  it('is the bar’s height in every look, whatever height a look gives the in-app bar', () => {
+    const menus = readFileSync('src/css/menus.css', 'utf8')
+    const looks = readFileSync('src/css/looks.css', 'utf8')
+    // desk.css (the menu bar and the looks), then shell.css, as a host's page loads them.
+    document.head.innerHTML = `<style>${menus}\n${looks}\n${CSS}</style>`
+    document.body.innerHTML = '<div class="desk-shell"><div class="desk-menubar desk-shell-menubar"></div></div><div class="desk-menubar"></div>'
+    const [shell, inApp] = [...document.querySelectorAll('.desk-menubar')] as HTMLElement[]
+    const heights = new Set<string>()
+    for (const look of ['mac', 'gnome', 'windows']) {
+      document.documentElement.dataset.look = look
+      expect(getComputedStyle(shell!).height, look).toBe('var(--desk-shell-top)')
+      heights.add(getComputedStyle(inApp!).height)
+    }
+    delete document.documentElement.dataset.look
+    // The in-app bar's height does change with the look: what the shell's rule wins over.
+    expect(heights.size).toBeGreaterThan(1)
+  })
+
+  it('lets only the front app’s titles give way: capped and cut off, while the host’s menus, the search and the status keep their size', () => {
+    const menus = readFileSync('src/css/menus.css', 'utf8')
+    const looks = readFileSync('src/css/looks.css', 'utf8')
+    document.head.innerHTML = `<style>${menus}\n${looks}\n${CSS}</style>`
+    const slot = (inside = '') => `<div class="desk-menubar-slot"><button class="desk-menubar-title">${inside}</button><div class="desk-menu"></div></div>`
+    document.body.innerHTML = `<div class="desk-shell"><div class="desk-menubar desk-shell-menubar">${slot()}<span class="desk-menubar-rule"></span><div class="desk-menubar-yield">${slot('<span class="desk-menubar-text">An app’s menu</span>')}</div><span class="desk-menubar-spacer"></span><div class="desk-menubar-search"></div><div class="desk-menubar-slot" data-align="end"></div></div></div>`
+    const style = (selector: string) => getComputedStyle(document.querySelector(selector)!)
+    for (const look of ['mac', 'gnome', 'windows']) {
+      document.documentElement.dataset.look = look
+      const region = style('.desk-menubar-yield')
+      expect([region.minWidth, region.overflow], look).toEqual(['0px', 'hidden'])
+      expect(style('.desk-menubar-yield > .desk-menubar-slot').position, look).toBe('static')
+      const text = style('.desk-menubar-text')
+      expect([text.overflow, text.textOverflow], look).toEqual(['hidden', 'ellipsis'])
+      expect(text.maxInlineSize, look).not.toBe('none')
+      for (const keeps of ['.desk-menubar > .desk-menubar-slot', '.desk-menubar-rule', '.desk-menubar-search', '.desk-menubar-slot[data-align="end"]']) {
+        expect(style(keeps).flexShrink, `${look} ${keeps}`).toBe('0')
+      }
+    }
+    delete document.documentElement.dataset.look
+  })
+})
+
+describe('the ground while a menu of the bar shows', () => {
+  it('stays only around the apps’ area, the insets HostShell sets, cut out of a layer under the chrome', () => {
+    expect(find(['.desk-shell'])[0]?.decls.get('background')).toBe('var(--desk-ground)')
+    expect(find(['.desk-shell[data-menu-open]'])[0]?.decls.get('background')).toBe('transparent')
+    const ground = find(['.desk-shell[data-menu-open]::before'])[0]!.decls
+    expect(ground.get('background')).toBe('var(--desk-ground)')
+    expect([ground.get('position'), ground.get('inset'), ground.get('z-index'), ground.get('pointer-events')]).toEqual(['absolute', '0', '-1', 'none'])
+    // The page's edge, then the apps' area, as a hole by the even-odd rule.
+    expect(ground.get('clip-path')).toMatch(/^polygon\(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var\(--l\) var\(--t\), var\(--l\) var\(--b\), var\(--r\) var\(--b\), var\(--r\) var\(--t\), var\(--l\) var\(--t\)\)$/)
+    for (const edge of ['top', 'right', 'bottom', 'left']) expect([...ground.values()].join(' ')).toContain(`var(--desk-shell-inset-${edge}, 0px)`)
+    // A forced palette sets no ground of its own that would cover the hole.
+    expect(RULES.filter(rule => FORCED(rule) && rule.selectors.some(s => s.startsWith('.desk-shell[data-menu-open]')))).toEqual([])
+  })
+})
+
 describe('the Workspaces dots', () => {
   it('draw the current workspace as a wider pill, its width moving, and the move stopped under reduced motion, after it', () => {
     const pip = find(['.desk-shell-pip'])[0]!

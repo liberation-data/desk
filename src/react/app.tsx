@@ -9,6 +9,7 @@ import type { Size, WindowId, WindowLimits } from '../core/types.js'
 import type { AppearanceRows } from './appearance.js'
 import type { DockEntry, DockItem } from './Dock.js'
 import type { Menu, MenuItem } from './MenuBar.js'
+import { deskIcon } from './icons.js'
 
 /*
  * WHAT AN APP SAYS ABOUT ITSELF, ONCE. Its name, icon, version and links give it an About; its settings,
@@ -278,16 +279,8 @@ export function declareOn(desk: Desk, app: () => DeskApp | null): () => void {
  */
 export const openSettings = (desk: Desk, route?: string): void => openAppSettings(desk, declarations.get(desk)?.() ?? null, route)
 
-const glyph = (path: string) => (
-  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={path} />
-  </svg>
-)
-
-const GEAR = glyph(
-  'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
-)
-const INFO = glyph('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01')
+const GEAR = deskIcon('gear')
+const INFO = deskIcon('info')
 
 /**
  * Where the gear goes, when the app wants it somewhere other than just before About: put this among its own

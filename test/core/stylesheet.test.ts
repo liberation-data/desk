@@ -100,6 +100,9 @@ describe('a forced palette', () => {
     '.desk-typing-dots i',
     '.desk-popup-option[data-active]',
     ':root .desk-menu .desk-menu-item[data-active]',
+    ':root .desk-menubar-title[aria-expanded="true"]',
+    '.desk-menu-separator',
+    '.desk-dock-separator',
     '.desk-search-row[data-active]',
     '.desk-table tbody tr[data-selected]',
     '.desk-outline-row:is([data-current], [data-showing])',
@@ -217,6 +220,7 @@ describe('a forced palette', () => {
     '.desk-page-dot': [],
     '.desk-popup-option': ['.desk-popup-check', '.desk-popup-text', '.desk-popup-label', '.desk-help'],
     '.desk-menu-item': ['.desk-menu-check', '.desk-menu-label', '.desk-menu-detail', '.desk-menu-shortcut'],
+    '.desk-menubar-title': ['.desk-menubar-text', '.desk-menubar-badge'],
     '.desk-search-row': ['.desk-search-icon', '.desk-search-text', '.desk-search-title', '.desk-search-subtitle', '.desk-search-kind'],
     tr: ['td'],
     '.desk-outline-row': ['.desk-outline-label'],
@@ -420,9 +424,8 @@ describe('a forced palette', () => {
     'a ground, a scrim or a surface: what is on it is drawn': [
       '.desk-stage', '.desk-app-frame-page', '.desk-sheet-scrim', '.desk-alert-scrim', '.desk-inputbar-scrim', '.desk-search-scrim',
       '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
-      '.desk-dock-preview > span', '.desk-shell', '.desk-overview-fog', '.desk-overview-shadow', '.desk-overview-note',
+      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-overview-fog', '.desk-overview-shadow', '.desk-overview-note',
     ],
-    'a rule between groups, not a state': ['.desk-dock-separator', '.desk-menu-separator'],
     'text or a glyph on it, which the palette draws': [
       '.desk-button[data-intent="default"]', '.desk-tab-badge', '.desk-sidebar-badge', '.desk-icon-badge', '.desk-thread-jump', '.desk-wizard-error',
       '.desk-task[data-state="done"] .desk-task-mark', '.desk-task[data-state="failed"] .desk-task-mark',
@@ -433,7 +436,7 @@ describe('a forced palette', () => {
       '.desk-window[data-focused] .desk-control[data-control="mode"]',
     ],
     'its state shown by another part: the knob, the mark, the open menu or popover, the side, the highlighted row or label': [
-      '.desk-toggle[aria-checked="true"]', '.desk-choice[data-chosen]', '.desk-menubar-title[aria-expanded="true"]', '.desk-infotip[data-open]',
+      '.desk-toggle[aria-checked="true"]', '.desk-choice[data-chosen]', '.desk-infotip[data-open]',
       '.desk-message[data-mine] .desk-bubble', '.desk-icon-cell[aria-selected="true"] .desk-icon-glyph',
     ],
     'a progress bar’s track: the fill says how far, and a count or the list beside it says of what': [
@@ -503,6 +506,8 @@ describe('a forced palette', () => {
       rule.selectors.some(s => s === selector || s.startsWith(`${selector} `)))
     const grey = (selector: string) => forced.some(rule => rule.selectors.includes(selector) && rule.decls.get('color') === 'GrayText')
     expect(states.filter(selector => !dimmed(selector) && !grey(selector))).toEqual([])
+    // A menu row's text, dimmed, is a faint CanvasText under the palette: its GrayText reads as disabled.
+    expect(grey('.desk-menu-item[aria-disabled="true"]')).toBe(true)
   })
 })
 

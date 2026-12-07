@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, RefObject } from 'react'
-import type { CommandTarget, DeskChrome, HostDockEntry, HostDockItem } from '../core/hosted.js'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { CSSProperties, ReactNode, Ref, RefObject } from 'react'
+import type { CommandTarget, DeskChrome, HostDockEntry, HostDockItem, HostMenu } from '../core/hosted.js'
+import { warnOnce } from '../core/location.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import type { Frame } from '../core/types.js'
@@ -8,14 +9,18 @@ import { DeskProvider } from '../react/context.js'
 import { Dock, roveFocus } from '../react/Dock.js'
 import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
+import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
+import type { Menu, MenuBarClose } from '../react/MenuBar.js'
+import { overviewShowing, watchOverview } from './HostOverview.js'
 import { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
 /*
- * ONE DOCK AND ONE SWITCHER FOR SEVERAL APPS.
+ * ONE DOCK AND ONE SWITCHER (OR MENU BAR) FOR SEVERAL APPS.
  *
  * A host that runs several Desk apps side by side, each in a view of its own, draws the chrome they
- * share once: the dock, and a switcher between them. This is that chrome, for the host's own page.
+ * share once: the dock, and a switcher between them or one menu bar along the top. This is that
+ * chrome, for the host's own page.
  * It draws; it moves nothing. The apps' views are the host's, and so is moving them: the shell says
  * what the person asked for (`onSwitch`, `onCommand`) and the host does it, then says where it landed
  * (`current`).
@@ -103,6 +108,39 @@ export interface HostShellProps {
    * keys, the Workspaces button and the overview stay. True by default.
    */
   readonly switcher?: boolean
+  /**
+   * Draw one menu bar along the top, the same in every workspace, for a host where the system has no
+   * menu bar of its own to put the apps' menus in (Linux, Windows; a Mac's host leaves it off). It
+   * replaces the switcher: with it, `switcher` is not drawn. Its height is the insets' `top` and
+   * `--desk-shell-top`, the same in every look, changing only with the person's text size.
+   */
+  readonly menuBar?: boolean
+  /** The host's own menus, first on the bar. */
+  readonly hostMenus?: readonly HostMenu[]
+  /** An item of `hostMenus` was chosen: its id. */
+  readonly onHostMenu?: (itemId: string) => void
+  /** The host's search control, at the bar's trailing end, before the status menus. */
+  readonly menuBarSearch?: ReactNode
+  /**
+   * The bar's menus closed: dismissed (`'escape'`), an item chosen (`'choice'`, after `onCommand` or
+   * `onHostMenu`), or the person clicked or tabbed elsewhere (`'away'`). Put the focus back into the app
+   * view that had it, except on `'away'`.
+   */
+  readonly onMenuBarClose?: (reason: MenuBarClose) => void
+  /**
+   * A menu of the bar opens (`true`), before it is drawn, or the last one closes (`false`), before
+   * `onMenuBarClose`; not as the person moves between titles. A menu drops over the apps' views: lift the
+   * page above them while one is open. The shell clears its ground over the apps' area meanwhile, so they still show.
+   */
+  readonly onMenuBarOpenChange?: (open: boolean) => void
+  /** `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. */
+  readonly ref?: Ref<HostShellHandle>
+}
+
+/** What a host can ask of the shell it drew. */
+export interface HostShellHandle {
+  /** Puts the focus on the menu bar's first title, as Tab arriving at it does; nothing while it is inert or off. */
+  focusMenuBar(): void
 }
 
 const imageIcon = (label: string, image: string | undefined) =>
@@ -125,6 +163,61 @@ export function dockFromHost(entries: readonly HostDockEntry[], choose: (itemId:
     if (entry.type === 'item') return { type: 'item', ...item(entry) }
     return { type: 'stack', id: entry.id, label: entry.label, icon: imageIcon(entry.label, entry.image), items: entry.items.map(item) }
   })
+}
+
+/** A menu title as a person reads it: case, width, spacing and invisible marks set aside. */
+const titleKey = (title: string) =>
+  title
+    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/**
+ * A word mixing Latin letters with Cyrillic or Greek ones, as a browser's rule for domain names finds it: a
+ * look-alike of a title in one alphabet. A title wholly in one, or words in different ones, are not.
+ */
+const mixesAlphabets = (title: string) =>
+  titleKey(title)
+    .split(' ')
+    .some(word => /\p{Script=Latin}/u.test(word) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(word))
+
+/** Why an app's menu is not shown, or null when it is. */
+const leftOut = (title: string, taken: ReadonlySet<string>) =>
+  taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? 'mixes letters from different alphabets within a word' : null
+
+/**
+ * A picture in a status menu's label or badge: an emoji, a symbol drawn as one, a flag (a pair of Regional
+ * Indicators) or a keycap (U+20E3, "1️⃣"). ©, ®, ™, ‼ and ⁉ are ordinarily text ("Acme™ Sync"), so they
+ * count only when U+FE0F asks for them as a picture.
+ */
+const hasPicture = (text: string) => /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(text.replace(/[\u00a9\u00ae\u2122\u203c\u2049](?!\ufe0f)/gu, ''))
+
+/** How many status menus an app other than the primary shows: the status area stays readable. */
+const MAX_APP_STATUS = 3
+
+/** A menu as data turned back into one the drawn bar draws, under `id`; choosing an item asks for it by its id. */
+export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string) => void): Menu {
+  return {
+    id,
+    label: menu.label,
+    ...(menu.primary ? { emphasis: true } : {}),
+    ...(menu.icon === undefined ? {} : { icon: menu.icon }),
+    ...(menu.badge === undefined ? {} : { badge: menu.badge }),
+    items: menu.items.map(item =>
+      item.type === 'separator' ? menuSeparator()
+      : item.type === 'header' ? menuHeader(item.label ?? '')
+      : menuAction(item.label ?? '', () => item.id !== undefined && choose(item.id), {
+          // An item with no id can't be asked for.
+          disabled: item.enabled === false || item.id === undefined,
+          ...(item.checked === undefined ? {} : { checked: item.checked }),
+          // Only shown: an action's shortcut is never bound, and the keys are the apps' or the host's.
+          ...(item.shortcut === undefined ? {} : { shortcut: item.shortcut }),
+          ...(item.detail === undefined ? {} : { detail: item.detail }),
+        }),
+    ),
+  }
 }
 
 const defaultKeys = (): SwitchKeys => switchKeys(platformOf(typeof navigator === 'undefined' ? '' : navigator.platform || navigator.userAgent))
@@ -205,17 +298,90 @@ function Shell(props: HostShellProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [bound, workspaces, current, onSwitch, onOverview])
 
-  useInsets(root, dockSide, onInsets)
+  useInsets(root, dockSide, onInsets, props.menuBar === true)
+
+  /*
+   * The menu bar: the host's menus, then the front app's (but its status menus), which give way when room
+   * runs short; the search; and the status menus, the front app's (at most three, which give way too)
+   * before the primary's (which always show), each named with its app's title so a person can tell which
+   * app it belongs to. Ids by place, so no app's id can meet
+   * another's, and a menu open as the front app changes closes.
+   */
+  const bar = useRef<{ focus(): void }>(null)
+  useImperativeHandle(props.ref, () => ({ focusMenuBar: () => bar.current?.focus() }))
+  const overview = useSyncExternalStore(watchOverview, overviewShowing, () => false)
+  // A menu shows: the ground clears over the apps' area (shell.css), so a host that lifts this page above them only lifts it.
+  const [menuOpen, setMenuOpen] = useState(false)
+  const { onMenuBarOpenChange } = props
+  const { menuBar, hostMenus, onHostMenu } = props
+  const primary = workspaces.find(w => w.primary)?.id
+  const menus = useMemo(() => {
+    if (!menuBar) return null
+    const host = (hostMenus ?? []).map((m, i) => ({ ...menuFromHost(m, `h${i}`, itemId => onHostMenu?.(itemId)), emphasis: i === 0 }))
+    // A person always knows which menus are the host's: an app's menu named like one, or with a look-alike name, is not shown.
+    const taken = new Set(host.map(m => titleKey(m.label)))
+    const names = new Map<string, string>()
+    const from = (id: string, status: boolean) => {
+      const at = workspaces.findIndex(w => w.id === id)
+      const title = workspaces[at]?.title ?? ''
+      const shown = (chrome[id]?.menus ?? []).filter(m => {
+        if (Boolean(m.status) !== status) return false
+        // Pictures in a status menu's label (or badge, drawn beside it) are the primary's, so a microphone or a bell always means the same thing.
+        const why = !status ? leftOut(m.label, taken) : id !== primary && (hasPicture(m.label) || hasPicture(m.badge ?? '')) ? 'has a picture in its label or badge, which only the primary\'s status menus may' : null
+        if (why) warnOnce(`Desk: ${title}'s menu "${m.label}" ${why}, so it is not shown.`)
+        return !why
+      })
+      // The primary's status menus always show; another app's give way, at most MAX_APP_STATUS of them.
+      const yields = status && id !== primary
+      if (yields && shown.length > MAX_APP_STATUS) warnOnce(`Desk: ${title}'s status menus after its first ${MAX_APP_STATUS} are not shown.`)
+      return (yields ? shown.slice(0, MAX_APP_STATUS) : shown)
+        .map((m, i) => {
+          // The microphone icons are the primary's, so they always mean the same thing: another app's is its label.
+          // Only the host's first menu is bold, so an app's is never taken for it.
+          const { icon, primary: _bold, ...drawn } = m
+          const menu = menuFromHost(icon && (id === primary || !icon.startsWith('mic')) ? { ...drawn, icon } : drawn, `w${at}${status ? 's' : 'm'}${i}`, itemId => onCommand(id, 'menu', itemId))
+          if (status) names.set(menu.id, `${title}: ${m.label}`)
+          return menu
+        })
+    }
+    return {
+      host,
+      app: from(current, false),
+      // The front app's give way; the primary's never do.
+      appStatus: current === primary ? [] : from(current, true),
+      status: primary === undefined ? [] : from(primary, true),
+      nameOf: (menu: Menu) => names.get(menu.id) ?? menu.label,
+    }
+  }, [menuBar, hostMenus, onHostMenu, chrome, current, primary, workspaces, onCommand])
 
   return (
     <div
       ref={root}
       className="desk-shell"
       data-dock-side={dockSide}
+      data-menu-open={(menus && menuOpen) || undefined}
       // How many dots there are, for their room beside a bottom dock.
       style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
     >
-      {props.switcher !== false && (
+      {menus ? (
+        <DrawnMenuBar
+          menus={menus.host}
+          yielding={menus.app}
+          yieldingStatus={menus.appStatus}
+          status={menus.status}
+          nameOf={menus.nameOf}
+          search={props.menuBarSearch}
+          shortcuts={false}
+          className="desk-shell-menubar"
+          inert={overview}
+          handle={bar}
+          {...(props.onMenuBarClose ? { onClose: props.onMenuBarClose } : {})}
+          onOpenChange={open => {
+            setMenuOpen(open)
+            onMenuBarOpenChange?.(open)
+          }}
+        />
+      ) : props.switcher !== false && (
         <div className="desk-shell-bar">
           <WorkspaceRow workspaces={workspaces} current={current} onChoose={choose} />
         </div>
@@ -342,15 +508,18 @@ function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly worksp
   )
 }
 
-/** Reports the room the bar and the dock take, whenever either changes size. */
-function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onInsets: ((insets: ShellInsets) => void) | undefined) {
+/**
+ * Reports the room the bar and the dock take, whenever either changes size, and sets it on the shell as
+ * --desk-shell-inset-top and the rest for the menu bar's open ground; nothing is measured when neither is wanted.
+ */
+function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onInsets: ((insets: ShellInsets) => void) | undefined, menuBar: boolean) {
   const last = useRef('')
   useLayoutEffect(() => {
     const el = root.current
-    if (!el || !onInsets) return
+    if (!el || (!onInsets && !menuBar)) return
     const measure = () => {
       const bounds = el.getBoundingClientRect()
-      const bar = el.querySelector('.desk-shell-bar')?.getBoundingClientRect()
+      const bar = el.querySelector('.desk-shell-bar, .desk-shell-menubar')?.getBoundingClientRect()
       const dock = el.querySelector('.desk-dock')?.getBoundingClientRect()
       const gap = dock && dock.width > 0 ? 1 : 0
       const insets = {
@@ -368,13 +537,15 @@ function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onIns
       const key = JSON.stringify(insets)
       if (key === last.current) return
       last.current = key
-      onInsets(insets)
+      // The apps' area for the stylesheet too, which clears the ground over it while a menu shows.
+      for (const [edge, px] of Object.entries(insets)) el.style.setProperty(`--desk-shell-inset-${edge}`, `${px}px`)
+      onInsets?.(insets)
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(el)
-    el.querySelectorAll('.desk-shell-bar, .desk-dock, .desk-shell-workspaces').forEach(node => observer.observe(node))
+    el.querySelectorAll('.desk-shell-bar, .desk-shell-menubar, .desk-dock, .desk-shell-workspaces').forEach(node => observer.observe(node))
     return () => observer.disconnect()
   })
 }

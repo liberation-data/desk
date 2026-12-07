@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../../../src/css/tokens.css'
 import '../../../src/css/dock.css'
+import '../../../src/css/menus.css'
 import '../../../src/css/looks.css'
 import '../../../src/css/shell.css'
-import type { DeskChrome, DeskTheme } from '../../../src/core/index.js'
+import type { DeskChrome, DeskTheme, HostMenu } from '../../../src/core/index.js'
 import { watchSwipes } from '../../../src/core/index.js'
 import { createGestureGate, createPinchFeed, createSwipeController, HostOverview, HostShell, OPEN_SCALE, pageClock, planZoom, poseAt } from '../../../src/shell/index.js'
 import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideFrame, SwipeController, WorkspacesButton } from '../../../src/shell/index.js'
@@ -27,6 +28,13 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  * `?look=gnome` (or windows) wears another look, `?count=6` runs that many workspaces (2 to 6),
  * `?switcher=0` leaves the switcher out, `?button=dots` draws the Workspaces control as dots,
  * `?corner=bottom-right` or `?corner=dock` moves it, `?dock=bottom` moves the dock, and `?current=mail` starts there.
+ *
+ * `?menubar=1` draws the one menu bar in place of the switcher: a host menu, the front app's menus and the status
+ * menus (the primary's bell with a count and its muted microphone; the garage's microphone, drawn as its label);
+ * `?search=1` puts a plain search field in it; `?crowd=1` gives the notes fifty menus with very long titles,
+ * and `?crowd=status` gives the garage fifty status menus with very long titles (`&current=garage` to see them). A host
+ * lifts its page over the apps' views while a menu is open, so the menu shows: here, the page's own layer, told
+ * by `onMenuBarOpenChange`. The shell clears its ground over the apps' area meanwhile, so they still show.
  */
 
 const params = new URLSearchParams(location.search)
@@ -69,20 +77,71 @@ const glyph = (text: string, fill: string) =>
 const item = (id: string, label: string, fill: string, more: object = {}) =>
   ({ type: 'item', id, label, image: glyph(label[0]!, fill), running: false, focused: false, minimized: false, ...more }) as const
 
-const chrome = (dock: DeskChrome['dock']): DeskChrome => ({ menus: [], dock, settings: [], about: null })
+const chrome = (dock: DeskChrome['dock'], menus: DeskChrome['menus'] = []): DeskChrome => ({ menus, dock, settings: [], about: null })
+
+const HOST_MENUS: readonly HostMenu[] = [
+  {
+    id: 'workspaces',
+    label: 'Workspaces',
+    items: [
+      { type: 'item', id: 'overview', label: 'Show Overview', shortcut: 'ctrl+alt+up' },
+      { type: 'separator' },
+      { type: 'item', id: 'settings', label: 'Settings…' },
+    ],
+  },
+]
+
+const NOTES_MENUS: DeskChrome['menus'] = [
+  { id: 'app', label: 'Notes', primary: true, items: [{ type: 'item', id: 'new', label: 'New Note', shortcut: 'mod+n' }, { type: 'item', id: 'close', label: 'Close Note', shortcut: 'mod+w' }] },
+  {
+    id: 'edit',
+    label: 'Edit',
+    items: [
+      { type: 'item', id: 'undo', label: 'Undo', shortcut: 'mod+z' },
+      { type: 'item', id: 'redo', label: 'Redo', shortcut: 'mod+shift+z', enabled: false },
+      { type: 'separator' },
+      { type: 'header', label: 'Text' },
+      { type: 'item', id: 'bold', label: 'Bold', shortcut: 'mod+b', checked: true },
+      { type: 'item', id: 'italic', label: 'Italic', shortcut: 'mod+i', checked: false },
+      { type: 'item', id: 'paste', label: 'Paste as Plain Text', detail: 'Nothing copied', enabled: false },
+    ],
+  },
+  { id: 'view', label: 'View', items: [{ type: 'item', id: 'sidebar', label: 'Show Sidebar', checked: true }] },
+  { id: 'sync', label: 'Sync, 3 waiting', status: true, icon: 'bell', badge: '3', items: [{ type: 'item', id: 'sync', label: 'Sync Now' }] },
+  { id: 'calls', label: 'Calls muted, 120 missed', status: true, icon: 'mic-off', badge: '99+', items: [] },
+]
+
+// Far more than fits, each title far longer than a title should be: they give way, and the rest of the bar shows.
+const CROWD: DeskChrome['menus'] = [
+  ...Array.from({ length: 50 }, (_, i) => ({ id: `m${i}`, label: `Menu ${i + 1} ${'with a very long title '.repeat(46)}`.slice(0, 1000), items: [{ type: 'item', id: `m${i}`, label: 'Item' }] }) as const),
+  ...NOTES_MENUS.filter(m => m.status),
+]
+
+const GARAGE_MENUS: DeskChrome['menus'] = [
+  { id: 'app', label: 'Garage', primary: true, items: [{ type: 'item', id: 'ride', label: 'New Ride' }] },
+  { id: 'ride', label: 'Ride', items: [{ type: 'item', id: 'export', label: 'Export Rides…' }] },
+  { id: 'mic', label: 'Microphone on', status: true, icon: 'mic', items: [{ type: 'item', id: 'mute', label: 'Mute' }] },
+  // Far more status menus than fit, from an app that isn't the primary: three show, giving way, and the primary's all show.
+  ...(params.get('crowd') === 'status'
+    ? Array.from({ length: 50 }, (_, i) => ({ id: `s${i}`, label: `Status ${i + 1} ${'with a very long title '.repeat(46)}`.slice(0, 1000), status: true, items: [{ type: 'item', id: `s${i}`, label: 'Item' }] }) as const)
+    : []),
+]
 
 const CHROME: Record<string, DeskChrome> = {
-  notes: chrome([
-    item('notebook', 'Notebook', '#5b57f5', { running: true, focused: true }),
-    item('search', 'Search', '#7a77ff', { badge: '3' }),
-    { type: 'separator', id: 's' },
-    item('trash', 'Trash', '#8890a0'),
-  ]),
+  notes: chrome(
+    [
+      item('notebook', 'Notebook', '#5b57f5', { running: true, focused: true }),
+      item('search', 'Search', '#7a77ff', { badge: '3' }),
+      { type: 'separator', id: 's' },
+      item('trash', 'Trash', '#8890a0'),
+    ],
+    params.get('crowd') === '1' ? CROWD : NOTES_MENUS,
+  ),
   garage: chrome([
     item('rides', 'Rides', '#e0752d', { running: true }),
     item('service', 'Service', '#c75b1a', { badge: '2' }),
     { type: 'stack', id: 'tools', label: 'Tools', image: glyph('T', '#a0522d'), items: [item('lift', 'Lift', '#a0522d')] },
-  ]),
+  ], GARAGE_MENUS),
   mail: chrome([item('inbox', 'Inbox', '#2a9d8f', { badge: '' })]),
 }
 
@@ -158,22 +217,33 @@ function Host() {
       ]
     : [{ id: current, x: 0, opacity: 1 }]
 
+  // The page over the apps' views while a menu of the bar is open, so the menu shows; the shell clears its ground over them.
+  const [lifted, setLifted] = useState(false)
+
   return (
     <>
-      <HostShell
-        workspaces={WORKSPACES}
-        current={current}
-        chrome={CHROME}
-        theme={THEME}
-        onSwitch={onSwitch}
-        onCommand={(app, target, id) => console.log('command', app, target, id)}
-        onInsets={setInsets}
-        onOverview={from => !request && setRequest({ kind: 'open', ...(from ? { from } : {}) })}
-        switcher={params.get('switcher') !== '0'}
-        workspacesButton={workspacesButton}
-        dockSide={params.get('dock') === 'bottom' ? 'bottom' : 'left'}
-        snapshots={snapshots}
-      />
+      <div style={{ position: 'relative', zIndex: lifted ? 1 : 0 }}>
+        <HostShell
+          workspaces={WORKSPACES}
+          current={current}
+          chrome={CHROME}
+          theme={THEME}
+          onSwitch={onSwitch}
+          onCommand={(app, target, id) => console.log('command', app, target, id)}
+          onInsets={setInsets}
+          onOverview={from => !request && setRequest({ kind: 'open', ...(from ? { from } : {}) })}
+          switcher={params.get('switcher') !== '0'}
+          menuBar={params.get('menubar') === '1'}
+          hostMenus={HOST_MENUS}
+          onHostMenu={id => console.log('host menu', id)}
+          onMenuBarClose={reason => console.log('menu bar closed', reason)}
+          onMenuBarOpenChange={setLifted}
+          menuBarSearch={params.get('search') === '1' ? <input type="search" placeholder="Search" aria-label="Search" className="shell-page-search" /> : undefined}
+          workspacesButton={workspacesButton}
+          dockSide={params.get('dock') === 'bottom' ? 'bottom' : 'left'}
+          snapshots={snapshots}
+        />
+      </div>
       {/* Where a host bounds the apps' views: inside the insets. */}
       <div ref={area} style={{ visibility: covered ? 'hidden' : 'visible', position: 'fixed', top: insets.top, left: insets.left, right: insets.right, bottom: insets.bottom, overflow: 'hidden' }}>
         {panels.map(p => {
@@ -192,6 +262,8 @@ function Host() {
                 background: `color-mix(in oklab, ${w.accent} 22%, var(--desk-ground))`,
                 color: 'var(--desk-ink)',
                 font: '600 22px var(--desk-font)',
+                // An app's own view, which the page's forced palette never reaches.
+                forcedColorAdjust: 'none',
               }}
             >
               {w.title}: the app’s own view
