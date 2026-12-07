@@ -675,6 +675,13 @@ reach an empty desktop without knowing what to do next.
 - Dragging surfaces set `touch-action` so the page does not scroll underneath them.
 - See §3 for the one-window-at-a-time arrangement.
 
+### Gestures the system may own
+
+- A swipe or pinch that moves between workspaces is off unless the host turns it on. The system, or a gesture
+  tool the person installed, may already act on the same fingers, and a page can't learn which it has taken:
+  one movement doing two things is worse than one that does nothing. A host turns on only those it knows are free.
+- The Workspaces control and the keyboard always move between workspaces, gestures or not.
+
 ---
 
 ## 10. Checklist for a new component

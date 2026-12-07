@@ -1476,10 +1476,16 @@ and does what the overlay says:
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still.
 
+Gestures are off unless a host turns them on. The system, or a gesture tool the person installed (GNOME's
+touchpad gestures, a mouse-gesture daemon, a remapped trackpad), may act on the same fingers, and a page can't
+learn which it has taken, so the router refuses every swipe and pinch (`'not granted'`) unless the host names
+it: `createBroadcastRouter({ gesture, acceptGestures: ['swipe', 'pinch'] })`, or just one of them. Without
+gestures, the Workspaces control and the keys move between workspaces.
+
 The swipe between workspaces comes from the apps. A hosted app passes on a two-finger sideways swipe that
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
 starts in a window stays the window's, and three and four fingers stay the system's. The router passes
-gestures from the app in front only (`createBroadcastRouter({ gesture, front })`), holding back moves over
+the gestures it takes from the app in front only (`createBroadcastRouter({ gesture, acceptGestures, front })`), holding back moves over
 the rate (30 at once then 120 a second, `limits.gestures`; `limits.topics.gesture`, deprecated, is read while that is unset), refusing a begin over it (`'rate limited'`, its
 app's gesture under way put back and the moves after it dropped) but never holding an end or cancel, and cancels
 a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:

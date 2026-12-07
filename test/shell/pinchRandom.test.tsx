@@ -79,6 +79,7 @@ async function drive(seed: number, steps: number) {
   const router = createBroadcastRouter({
     deliver: () => {},
     front: () => front,
+    acceptGestures: ['swipe', 'pinch'],
     gesture: (appId, g) => {
       log.push(`  host ← ${appId} ${g.type} ${g.phase}`)
       gate.gesture(g)
