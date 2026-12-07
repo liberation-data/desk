@@ -677,9 +677,10 @@ reach an empty desktop without knowing what to do next.
 
 ### Gestures the system may own
 
-- A swipe or pinch that moves between workspaces is off unless the host turns it on. The system, or a gesture
-  tool the person installed, may already act on the same fingers, and a page can't learn which it has taken:
-  one movement doing two things is worse than one that does nothing. A host turns on only those it knows are free.
+- Swiping to switch workspaces is the person's setting, in the host's settings, and off until they turn it on.
+  The system, or a gesture tool the person installed, may already act on the same two fingers, and a page can't
+  learn which it has taken: one movement doing two things is worse than one that does nothing.
+- A pinch opens the overview whatever the swipe setting says.
 - The Workspaces control (on a screen with a pointer) and the keyboard move between workspaces, gestures or not.
 
 ---

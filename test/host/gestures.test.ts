@@ -48,7 +48,7 @@ const pinchMessage = (phase: AppGesture['phase'], scale: number, velocity?: numb
 function setup(front: string | null = 'notes', rate?: { burst: number; perSecond: number }) {
   const clock = fakeClock()
   const heard: { appId: string; gesture: AppGesture }[] = []
-  const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'],
+  const router = createBroadcastRouter({ swipe: () => true,
     deliver: () => {},
     gesture: (appId, gesture) => heard.push({ appId, gesture }),
     front: () => front,
@@ -71,46 +71,52 @@ describe('a gesture message', () => {
   })
 })
 
-describe('gestures a host takes (#192)', () => {
-  const make = (accept?: readonly AppGesture['type'][]) => {
+describe('swipe to switch, the person’s setting (#192)', () => {
+  const make = (swipeOn?: () => boolean) => {
     const heard: string[] = []
     const router = createBroadcastRouter({
       deliver: () => {},
       gesture: (appId, g) => heard.push(`${appId} ${g.type} ${g.phase}`),
-      ...(accept ? { acceptGestures: accept } : {}),
+      ...(swipeOn ? { swipe: swipeOn } : {}),
     })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     return { router, heard }
   }
 
-  it('takes none by default: every swipe and pinch is refused, and none reaches the host', () => {
+  it('takes no swipe without the setting, and a pinch always, which opens the overview', () => {
     const { router, heard } = make()
-    for (const message of [swipe('begin', 0), swipe('move', 40), swipe('end', 80), pinchMessage('begin', 1), pinchMessage('move', 0.6), pinchMessage('end', 0.5)])
-      expect(router.receive('notes', message)).toBe('not granted')
-    expect(heard).toEqual([])
-  })
-
-  it('takes none from an empty list', () => {
-    const { router, heard } = make([])
     expect(router.receive('notes', swipe('begin', 0))).toBe('not granted')
-    expect(heard).toEqual([])
-  })
-
-  it('takes only those named: a host that opts in to swipes still hears them, and no pinch', () => {
-    const { router, heard } = make(['swipe'])
-    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
+    // A move or end of a swipe the host never heard begin goes nowhere, as ever.
+    expect(router.receive('notes', swipe('move', 40))).toBeNull()
     expect(router.receive('notes', swipe('end', 80))).toBeNull()
-    expect(router.receive('notes', pinchMessage('begin', 1))).toBe('not granted')
-    expect(heard).toEqual(['notes swipe begin', 'notes swipe end'])
+    expect(router.receive('notes', pinchMessage('begin', 1))).toBeNull()
+    expect(router.receive('notes', pinchMessage('end', 0.5))).toBeNull()
+    expect(heard).toEqual(['notes pinch begin', 'notes pinch end'])
   })
 
-  it('leaves a swipe under way alone when a pinch it does not take comes, whatever its phase', () => {
-    const { router, heard } = make(['swipe'])
+  it('takes swipes while the setting is on, and asks it as each begins: one under way finishes when it is turned off', () => {
+    let on = true
+    const ask = vi.fn(() => on)
+    const { router, heard } = make(ask)
     router.receive('notes', swipe('begin', 0))
-    for (const phase of ['begin', 'move', 'end', 'cancel'] as const) expect(router.receive('notes', pinchMessage(phase, 0.5))).toBe('not granted')
+    on = false
     router.receive('notes', swipe('move', 40))
     router.receive('notes', swipe('end', 80))
-    expect(heard).toEqual(['notes swipe begin', 'notes swipe move', 'notes swipe end'])
+    expect(router.receive('notes', swipe('begin', 0))).toBe('not granted')
+    on = true
+    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
+    expect(heard).toEqual(['notes swipe begin', 'notes swipe move', 'notes swipe end', 'notes swipe begin'])
+    // Asked at a begin only: never for a move, an end or a pinch.
+    router.receive('notes', pinchMessage('begin', 1))
+    expect(ask).toHaveBeenCalledTimes(3)
+  })
+
+  it('leaves a pinch under way alone when a swipe it does not take begins', () => {
+    const { router, heard } = make(() => false)
+    router.receive('notes', pinchMessage('begin', 1))
+    expect(router.receive('notes', swipe('begin', 0))).toBe('not granted')
+    router.receive('notes', pinchMessage('end', 0.5))
+    expect(heard).toEqual(['notes pinch begin', 'notes pinch end'])
   })
 
   it('refuses cheaply: asks no front, counts nothing in limited(), and spends none of the rate', () => {
@@ -119,62 +125,50 @@ describe('gestures a host takes (#192)', () => {
     const router = createBroadcastRouter({
       deliver: () => {},
       gesture: (_, g) => heard.push(`${g.type} ${g.phase}`),
-      acceptGestures: ['swipe'],
+      swipe: () => false,
       front,
       clock: fakeClock(),
       limits: { gestures: { burst: 1, perSecond: 1 } },
     })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
-    for (let i = 0; i < 1000; i++) router.receive('notes', pinchMessage(i % 2 ? 'move' : 'begin', 0.5))
+    for (let i = 0; i < 1000; i++) router.receive('notes', swipe('begin', 0))
     expect(front).not.toHaveBeenCalled()
     expect(router.limited('notes')).toBe(0)
-    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
-    expect(heard).toEqual(['swipe begin'])
+    expect(router.receive('notes', pinchMessage('begin', 1))).toBeNull()
+    expect(heard).toEqual(['pinch begin'])
   })
 
-  it('refuses a host’s list that is not an array, and takes one with repeats or types it does not know', () => {
-    // From JS: a string would match by substring ('swipepinch' takes both), and a Set has no includes, so would throw at each gesture.
-    for (const odd of ['swipe', 'swipepinch', new Set(['swipe']), true, {}])
-      expect(() => createBroadcastRouter({ deliver: () => {}, acceptGestures: odd as unknown as AppGesture['type'][] })).toThrow(TypeError)
-    const { router, heard } = make(['swipe', 'swipe', 'zoom' as AppGesture['type']])
-    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
-    expect(router.receive('notes', pinchMessage('begin', 1))).toBe('not granted')
-    expect(heard).toEqual(['notes swipe begin'])
+  it('refuses a setting that is not a function, as the router is made', () => {
+    for (const odd of [true, 'on', {}, 1]) expect(() => createBroadcastRouter({ deliver: () => {}, swipe: odd as unknown as () => boolean })).toThrow(TypeError)
   })
 
-  it('hears only the type it takes by every path: a held move sent later, and the cancels it makes itself', () => {
+  it('hears no swipe it refused by any path: a held pinch move sent later, and the cancels it makes itself', () => {
     let front: string | null = 'notes'
     const clock = fakeClock()
     const heard: string[] = []
     const router = createBroadcastRouter({
       deliver: () => {},
       gesture: (appId, g) => heard.push(`${appId} ${g.type} ${g.phase}`),
-      acceptGestures: ['swipe'],
+      swipe: () => false,
       front: () => front,
       clock,
       limits: { gestures: { burst: 1, perSecond: 1 } },
     })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
-    router.receive('notes', swipe('begin', 0))
-    router.receive('notes', swipe('move', 40))
-    for (const phase of ['begin', 'move', 'end', 'cancel'] as const) router.receive('notes', pinchMessage(phase, 0.5))
+    router.receive('notes', pinchMessage('begin', 1))
+    router.receive('notes', pinchMessage('move', 0.8))
+    for (const phase of ['begin', 'move', 'end', 'cancel'] as const) router.receive('notes', swipe(phase, 40))
     clock.advance(1000)
     front = 'garage'
-    router.receive('garage', swipe('begin', 0))
+    router.receive('garage', pinchMessage('begin', 1))
     router.unregister('garage')
     clock.advance(2000)
     front = 'notes'
-    router.receive('notes', swipe('begin', 0))
-    router.receive('notes', { desk: DESK_PROTOCOL, kind: 'hello' })
-    expect(heard).toEqual(['notes swipe begin', 'notes swipe move', 'notes swipe cancel', 'garage swipe begin', 'garage swipe cancel', 'notes swipe begin', 'notes swipe cancel'])
-  })
-
-  it('takes both when both are named', () => {
-    const { router, heard } = make(['swipe', 'pinch'])
     router.receive('notes', pinchMessage('begin', 1))
-    router.receive('notes', pinchMessage('end', 0.5))
-    expect(heard).toEqual(['notes pinch begin', 'notes pinch end'])
+    router.receive('notes', { desk: DESK_PROTOCOL, kind: 'hello' })
+    expect(heard.every(h => h.includes(' pinch '))).toBe(true)
+    expect(heard).toEqual(['notes pinch begin', 'notes pinch move', 'notes pinch cancel', 'garage pinch begin', 'garage pinch cancel', 'notes pinch begin', 'notes pinch cancel'])
   })
 })
 
@@ -189,7 +183,7 @@ describe('routing gestures', () => {
   it('cancels a swipe whose app leaves the front or goes mid-way, from where it had got to', () => {
     let front: string | null = 'notes'
     const heard: { appId: string; gesture: AppGesture }[] = []
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'], deliver: () => {}, gesture: (appId, gesture) => heard.push({ appId, gesture }), front: () => front })
+    const router = createBroadcastRouter({ swipe: () => true, deliver: () => {}, gesture: (appId, gesture) => heard.push({ appId, gesture }), front: () => front })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
     router.receive('notes', swipe('begin', 0))
@@ -207,7 +201,7 @@ describe('routing gestures', () => {
 
   it('takes an unregistered app’s chrome away even when the host fails to hear its swipe put back', () => {
     const chrome = vi.fn()
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'],
+    const router = createBroadcastRouter({ swipe: () => true,
       deliver: () => {},
       chrome,
       gesture: (_, gesture) => {
@@ -224,7 +218,7 @@ describe('routing gestures', () => {
     let front: string | null = 'notes'
     const clock = fakeClock()
     const heard: string[] = []
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'],
+    const router = createBroadcastRouter({ swipe: () => true,
       deliver: () => {},
       gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`),
       front: () => front,
@@ -246,7 +240,7 @@ describe('routing gestures', () => {
     let front: string | null = 'notes'
     const clock = fakeClock()
     const heard: string[] = []
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'],
+    const router = createBroadcastRouter({ swipe: () => true,
       deliver: () => {},
       gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`),
       front: () => front,
@@ -293,7 +287,7 @@ describe('routing gestures', () => {
   it('passes on no end or cancel for a swipe the host never heard begin', () => {
     // No `front`: any app's gestures count.
     const heard: string[] = []
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'], deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`) })
+    const router = createBroadcastRouter({ swipe: () => true, deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`) })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
     router.receive('garage', swipe('begin', 0))
@@ -306,7 +300,7 @@ describe('routing gestures', () => {
   it('passes on no move of a swipe the host already put back, nor one it never heard begin', () => {
     let front: string | null = 'notes'
     const heard: string[] = []
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'], deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`), front: () => front })
+    const router = createBroadcastRouter({ swipe: () => true, deliver: () => {}, gesture: (appId, gesture) => heard.push(`${appId} ${gesture.phase}:${amount(gesture)}`), front: () => front })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
     router.receive('notes', swipe('move', 5))
@@ -381,7 +375,7 @@ describe('routing gestures', () => {
   it('leaves another app’s swipe under way alone on a refused begin, and passes a cancel with no token left', () => {
     let front = 'notes'
     const heard: string[] = []
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'],
+    const router = createBroadcastRouter({ swipe: () => true,
       deliver: () => {},
       front: () => front,
       gesture: (id, g) => heard.push(`${id} ${g.phase}:${amount(g)}`),
@@ -440,7 +434,7 @@ describe('routing gestures', () => {
 
   it('keeps its gesture bucket out of the topics an app may have at once', () => {
     const heard: string[] = []
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'],
+    const router = createBroadcastRouter({ swipe: () => true,
       deliver: (_, message) => void (message.kind === 'broadcast' && heard.push(message.topic)),
       gesture: () => {},
       limits: { maxTopics: 1 },
@@ -455,7 +449,7 @@ describe('routing gestures', () => {
 
   it('takes its rate from limits.gestures, so a topic named gesture keeps a rate of its own (#168)', () => {
     const heard: unknown[] = []
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'],
+    const router = createBroadcastRouter({ swipe: () => true,
       deliver: (_, message) => void (message.kind === 'broadcast' && heard.push(message.payload)),
       gesture: () => {},
       clock: fakeClock(),
@@ -471,7 +465,7 @@ describe('routing gestures', () => {
   })
 
   it('still reads a rate given as limits.topics.gesture while limits.gestures is unset (deprecated)', () => {
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'], deliver: () => {}, gesture: () => {}, clock: fakeClock(), limits: { topics: { gesture: { burst: 1, perSecond: 1 } } } })
+    const router = createBroadcastRouter({ swipe: () => true, deliver: () => {}, gesture: () => {}, clock: fakeClock(), limits: { topics: { gesture: { burst: 1, perSecond: 1 } } } })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     expect(router.receive('notes', swipe('begin', 0))).toBeNull()
     expect(router.receive('notes', swipe('begin', 0))).toBe('rate limited')
@@ -482,7 +476,7 @@ describe('routing gestures', () => {
     const begins = (gestures: { burst?: number }) => {
       const clock = fakeClock()
       const topics = { gesture: { burst: 1, perSecond: 1 } }
-      const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'], deliver: () => {}, gesture: () => {}, clock, limits: { gestures, topics } })
+      const router = createBroadcastRouter({ swipe: () => true, deliver: () => {}, gesture: () => {}, clock, limits: { gestures, topics } })
       router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
       const out = [router.receive('notes', swipe('begin', 0)), router.receive('notes', swipe('begin', 0))]
       clock.advance(10)
@@ -496,7 +490,7 @@ describe('routing gestures', () => {
 
   it('refuses a gestures rate it cannot keep', () => {
     for (const gestures of [{ perSecond: 0 }, { perSecond: -1 }, { perSecond: NaN }, { burst: -1 }, { burst: NaN }]) {
-      expect(() => createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'], deliver: () => {}, limits: { gestures } })).toThrow(RangeError)
+      expect(() => createBroadcastRouter({ swipe: () => true, deliver: () => {}, limits: { gestures } })).toThrow(RangeError)
     }
   })
 
@@ -534,7 +528,7 @@ describe('routing gestures, driven at random', () => {
     /** The app whose swipe or pinch the host has open, as the host has heard it, and which. */
     let open: string | null = null
     let openType: AppGesture['type'] | null = null
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'],
+    const router = createBroadcastRouter({ swipe: () => true,
       deliver: () => {},
       gesture: (appId, g) => {
         log.push(`  host ← ${appId} ${g.phase}:${Math.round(amount(g))}`)
@@ -621,7 +615,7 @@ describe('routing pinches', () => {
   it('puts back a pinch at its last scale when its app leaves the front or goes, and never mixes it with a swipe', () => {
     let front: string | null = 'notes'
     const heard: string[] = []
-    const router = createBroadcastRouter({ acceptGestures: ['swipe', 'pinch'], deliver: () => {}, front: () => front, gesture: (id, g) => heard.push(`${id} ${g.type} ${g.phase}:${amount(g)}`) })
+    const router = createBroadcastRouter({ swipe: () => true, deliver: () => {}, front: () => front, gesture: (id, g) => heard.push(`${id} ${g.type} ${g.phase}:${amount(g)}`) })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
     router.receive('notes', pinch('begin', 1))

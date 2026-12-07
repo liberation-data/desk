@@ -270,7 +270,7 @@ describe('a pinch', () => {
 describe('a hosted desktop', () => {
   function mount(hosted: boolean) {
     const heard: AppGesture[] = []
-    const host = createMemoryHost({ gesture: (_, g) => heard.push(g), acceptGestures: ['swipe', 'pinch'] })
+    const host = createMemoryHost({ gesture: (_, g) => heard.push(g), swipe: () => true })
     const bridge = host.connect({ id: 'notes', origin: 'http://127.0.0.1:1' })
     const desk = createDesk()
     const view = render(
@@ -299,7 +299,7 @@ describe('a hosted desktop', () => {
   it('puts back a pinch under way at its last scale when the desktop or the connection goes', async () => {
     for (const goes of ['desktop', 'connection'] as const) {
       const heard: AppGesture[] = []
-      const host = createMemoryHost({ gesture: (_, g) => heard.push(g), acceptGestures: ['swipe', 'pinch'] })
+      const host = createMemoryHost({ gesture: (_, g) => heard.push(g), swipe: () => true })
       const bridge = host.connect({ id: 'notes', origin: 'http://127.0.0.1:1' })
       // The connection goes when the app's terms change: a new one is made, as in the swipe's test below.
       const tree = (themeFromHost: boolean) => (
@@ -323,7 +323,7 @@ describe('a hosted desktop', () => {
 
   it('watches once under StrictMode, and puts back a swipe once whichever goes first, the desktop or the connection', async () => {
     const heard: AppGesture[] = []
-    const host = createMemoryHost({ gesture: (_, g) => heard.push(g), acceptGestures: ['swipe', 'pinch'] })
+    const host = createMemoryHost({ gesture: (_, g) => heard.push(g), swipe: () => true })
     const bridge = host.connect({ id: 'notes', origin: 'http://127.0.0.1:1' })
     const tree = (desktop: boolean, themeFromHost: boolean) => (
       <StrictMode>

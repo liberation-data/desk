@@ -72,7 +72,7 @@ describe('a pinch cut off by its app losing the front', () => {
         deliver: () => {},
         front: () => front,
         gesture: (appId, g) => (started.push(`${appId} ${g.type} ${g.phase}`), gate.current?.gesture(g)),
-        acceptGestures: ['swipe', 'pinch'],
+        swipe: () => true,
       })
       router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
       router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
