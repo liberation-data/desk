@@ -12,6 +12,10 @@
 #                        that changes only other files the package ships (the README, llms.txt) is patch, and one that
 #                        ships nothing (CI, tests, docs/) is none. Empty when nothing asks for a release.
 #   version=0.37.0       base bumped by that, or empty when there is nothing to release
+#   pr=46 minor src      one line per pull request, in the order of prs: its number, what it asks for (major, minor,
+#                        patch or none) and why: label (a release: label), src (it changes src/), shipped (it changes
+#                        only other files the package ships) or none (it ships nothing)
+#   direct=true          only when a change pushed to main without a pull request counted, as a minor release
 #
 # Needs git with tags fetched, node, and gh with GH_TOKEN able to read this repository's pull requests. Reads only.
 set -euo pipefail
@@ -57,23 +61,30 @@ SHIPPED='README\.md|LICENSE|NOTICE|llms\.txt|package\.json|package-lock\.json|ts
 rank() { case "$1" in major) echo 3 ;; minor) echo 2 ;; patch) echo 1 ;; *) echo 0 ;; esac; }
 bump=''
 consider() { if (( $(rank "$1") > $(rank "$bump") )); then bump="$1"; fi; }
+# Each pull request's own bump and why, so a person can see which of them decided the release.
+decided=()
 for n in "${prs[@]-}"; do
   [[ -z "$n" ]] && continue
   labels=$(gh api "repos/$repo/issues/$n/labels" --jq '[.[].name] | join(",")')
+  reason=label
   case ",$labels," in
-    *",release: major,"*) consider major ;;
-    *",release: minor,"*) consider minor ;;
-    *",release: patch,"*) consider patch ;;
-    *",release: none,"*) ;;
+    *",release: major,"*) asks=major ;;
+    *",release: minor,"*) asks=minor ;;
+    *",release: patch,"*) asks=patch ;;
+    *",release: none,"*) asks=none ;;
     *)
       files=$(gh api --paginate "repos/$repo/pulls/$n/files" --jq '.[].filename')
       if grep -q '^src/' <<< "$files"; then
-        consider minor
+        asks=minor reason=src
       elif grep -qxE "$SHIPPED" <<< "$files"; then
-        consider patch
+        asks=patch reason=shipped
+      else
+        asks=none reason=none
       fi
       ;;
   esac
+  consider "$asks"
+  decided+=("pr=$n $asks $reason")
 done
 # A change pushed to main without a pull request has no label to read, so it counts as a feature.
 $direct && consider minor
@@ -88,3 +99,7 @@ echo "base=$base"
 echo "prs=${prs[*]-}"
 echo "bump=$bump"
 echo "version=$version"
+for line in "${decided[@]-}"; do
+  if [[ -n "$line" ]]; then echo "$line"; fi
+done
+if $direct; then echo "direct=true"; fi

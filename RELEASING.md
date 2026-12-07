@@ -12,11 +12,15 @@ by hand.
    (`.github/workflows/publish.yml`) as a dry run: CI, the plan and a dry run of the package. Its summary says what the
    next version would be. It opens no release.
 2. **Run Release when you want it out.** On the Actions tab, choose Release, then **Run workflow** on `main`. It runs
-   CI and the dry run, then waits for approval in the `release` environment. Approve it. It releases everything
+   CI and the dry run, then waits for approval in the `release` environment. Its summary starts with the version it
+   will publish and the pull requests that decided it (**Planned version: 0.57.0** (minor, from #175, #176)), with a
+   table of every pull request's bump and why. Read it, then approve it. It releases everything
    merged since the last release, as one version: what `main` held when you ran it. Anything merged while it waits
    goes in the next release. One run releases at a time, and GitHub keeps one more waiting behind it, a newer run
    replacing that one. One approved after another has released everything finds nothing new and does nothing.
-3. **CI releases.** Approved, the job plans the version, runs `npm run check`, packs and checks the
+3. **CI releases.** Approved, the job plans the version again and stops, publishing nothing, if it isn't the one the
+   summary showed (an earlier run released part of it, or a label changed meanwhile): run Release again and approve
+   the new plan. Then it runs `npm run check`, packs and checks the
    package, installs it alone and loads it, and publishes it with provenance. Then it commits the version to `main`
    ("Release vX.Y.Z", changing only `package.json` and `package-lock.json`), tags that commit `vX.Y.Z`, and creates
    the GitHub release with notes since the last one.
@@ -32,7 +36,21 @@ bumped by the biggest change merged since that tag, one pull request at a time.
   package ships (the README, `llms.txt`) is a **patch**, and one that ships nothing (CI, tests, `docs/`) is **none**.
 - A change pushed to `main` without a pull request counts as minor.
 
-Run it yourself to see what a release would be: `scripts/release-plan.sh origin/main`. It only reads.
+Run it yourself to see what a release would be: `scripts/release-plan.sh origin/main`. It only reads. Below the
+version it prints a line per pull request, its bump and why (`pr=175 minor src`: `label`, `src`, `shipped` or `none`),
+and `direct=true` when a change pushed to main counted.
+
+## A patch release while features wait
+
+One run releases everything merged since the last release, so a fix merged beside a feature goes out as a minor release.
+
+- **Check the plan first:** `scripts/release-plan.sh origin/main`. The `pr=` lines say which pull requests ask for more
+  than a patch.
+- **The `release: patch` label doesn't lower the release.** It sets that pull request's own bump; the release takes the
+  biggest, so a merged pull request that changes `src/` still makes it minor.
+- **For a patch, release before the features merge,** or hold their merge until the patch is out.
+- **There is no release from a branch or a tag.** The workflow publishes only when run on `main`: on any other branch
+  or a tag it is a dry run. So a patch can't skip features already on `main`.
 
 ## Credentials
 
