@@ -142,15 +142,24 @@ export interface Rate {
 
 /**
  * Per publisher and topic, a bucket of broadcasts. Gestures have a bucket per app of their own, at
- * `topics.gesture`'s rate or 30 at once then 120 a second: enough to follow fingers frame by frame. Over it, nothing is queued and nothing lost: the
+ * `gestures` rate or 30 at once then 120 a second: enough to follow fingers frame by frame. Over it, nothing is queued and nothing lost: the
  * latest payload is held, replacing any held before, and goes out when the bucket allows, so every
  * subscriber still ends on the last value. Defaults: 20 at once then 10 a second; the theme 2 then 1
  * a second, since it changes on a person's choice; and 64 topics per publisher at once, past which a
  * broadcast on yet another topic is refused (`'rate limited'`) unless one of them is idle and full.
  */
 export interface RateLimits extends Partial<Rate> {
-  /** Rates for particular topics, by exact name. The theme keeps its own unless named here. */
+  /**
+   * Rates for particular topics, by exact name. The theme keeps its own unless named here. A rate for `gesture`
+   * here is also read as `gestures` while that is unset, as it was before `gestures` had its own key; that reading
+   * is deprecated and goes in a later release.
+   */
   readonly topics?: Readonly<Record<string, Partial<Rate>>>
+  /**
+   * Each app's rate for swipe and pinch gestures, apart from every topic's: default 30 at once then 120 a second.
+   * Its own key, so a broadcast topic that happens to be named `gesture` has a rate of its own.
+   */
+  readonly gestures?: Partial<Rate>
   readonly maxTopics?: number
   /**
    * How many topics of each publisher the host keeps the last broadcast of, for replay to a later subscriber.
@@ -254,7 +263,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   // setTimeout runs a delay past 2^31 - 1 ms at once, which would let a very slow rate send every held value.
   const clock = options.clock ?? { now: Date.now, later: (run: () => void, ms: number) => clearTimeout.bind(null, setTimeout(run, Math.min(ms, 2 ** 31 - 1))) }
   // A rate that cannot refill (0, negative, NaN) would hold a value for ever or, through setTimeout, not at all.
-  for (const rate of [limits, ...Object.values(limits.topics ?? {})]) {
+  for (const rate of [limits, ...Object.values(limits.topics ?? {}), limits.gestures ?? {}]) {
     if (!((rate.burst ?? 0) >= 0 && (rate.perSecond ?? 1) > 0)) throw new RangeError('limits: burst >= 0, perSecond > 0')
   }
   const keptTopics = limits.keptTopics ?? DEFAULT_KEPT_TOPICS
@@ -567,7 +576,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     buckets.set(app.id, own)
     let b = own.get(GESTURES)
     if (!b) {
-      const rate = { ...GESTURE_RATE, ...limits.topics?.gesture }
+      const rate = { ...GESTURE_RATE, ...(limits.gestures ?? limits.topics?.gesture) }
       own.set(GESTURES, (b = { tokens: rate.burst, at: clock.now(), rate }))
     }
     refill(b)
