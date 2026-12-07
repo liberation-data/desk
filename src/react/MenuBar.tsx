@@ -504,6 +504,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     focus: () => {
       const first = all[0]
       if (inert || !first) return
+      // Asked for from another page or view: there is no element here to go back to, so the bar gives the focus up.
+      returnTo.current = null
       setRoving(0)
       titles.current.get(first.id)?.focus()
     },
@@ -694,8 +696,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
       onKeyDown={onBarKeyDown}
       onFocus={event => {
         const from = event.relatedTarget
-        // From another page or view, there is no element to go back to: the bar gives the focus up.
-        if (!(from instanceof Node && bar.current?.contains(from))) returnTo.current = from instanceof HTMLElement ? from : null
+        // From nowhere on the page (the window got the focus back), where it came from before still holds.
+        if (from instanceof HTMLElement && !bar.current?.contains(from)) returnTo.current = from
         if (isTitle(event.target)) engaged.current = true
       }}
       onBlur={event => {

@@ -1253,12 +1253,14 @@ const shell = useRef<HostShellHandle>(null)
 - **The host's menu bar** (`menuBar`) is one bar along the top, the same in every workspace, for a host on
   Linux or Windows, whose systems have no menu bar for an app's menus. On a Mac the host puts the menus in
   the system's own bar and leaves `menuBar` off. It shows, in order, the host's own menus (`hostMenus`, the
-  first in bold, as a Mac draws its app menu), a rule, the front workspace's menus (its app menu in bold, as
-  the in-app bar draws it), the host's search control (`menuBarSearch`), and the status menus: the front
+  first in bold, as a Mac draws its app menu), a rule, the front workspace's menus (none of them bold, so the host's first is
+  the only bold one), the host's search control (`menuBarSearch`), and the status menus: the front
   app's first, when it is not the primary, then the primary's. With no host menus there is neither the bold
   nor the rule. An app's menu named like one of the host's is not shown, so a person always knows which menus
   are the host's: names are compared as a person reads them, whatever their case, width, spacing or invisible
-  marks, and the page says so once in the console. The front app's menus give way when the bar runs short,
+  marks, and the page says so once in the console. An app's menu title that mixes letters from
+  different alphabets within a word is not shown either, so look-alike titles can't stand in for the host's; a
+  title wholly in one alphabet is, and so are words in different ones ("File Файл"). The front app's menus give way when the bar runs short,
   so the host's own menus, the search and the status always show: each title stops at 12em with an ellipsis,
   its whole name its tooltip and accessible name, and the titles past the room are cut off (the keyboard
   still reaches them, scrolling them in). A status menu is

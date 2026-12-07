@@ -712,8 +712,9 @@ describe('the menu bar', () => {
     const { rerender } = bar()
     // The primary in front: its status menus once.
     expect(titles()).toEqual(['Host', 'Notes', 'Edit', 'Notes: Sync, 3 waiting'])
-    expect(title('Notes').dataset.emphasis).toBe('true')
+    // Only the host's first menu is bold: an app's own menu, bold in its own bar, is not here.
     expect(title('Host').dataset.emphasis).toBe('true')
+    expect(title('Notes').dataset.emphasis).toBeUndefined()
     act(() => rerender({ current: 'garage' }))
     expect(titles()).toEqual(['Host', 'Garage', 'Garage: Microphone on', 'Notes: Sync, 3 waiting'])
     // The search between the menus and the status menus, which open from their trailing edge.
@@ -871,6 +872,25 @@ describe('the menu bar', () => {
     expect(document.activeElement).not.toBe(title('Host'))
   })
 
+  it('gives the focus up after focusMenuBar(), not to what the page had before', () => {
+    const { ref } = bar()
+    // A control of the host's own, on the page beside the shell.
+    const field = document.body.appendChild(document.createElement('input'))
+    try {
+      act(() => field.focus())
+      act(() => title('Host').focus())
+      key('Escape')
+      expect(document.activeElement).toBe(field)
+      // The person works in an app's view, then asks for the bar from there.
+      act(() => title('Host').focus())
+      act(() => ref.current?.focusMenuBar())
+      key('Escape')
+      expect(document.activeElement).not.toBe(field)
+    } finally {
+      field.remove()
+    }
+  })
+
   it('opens the menu under the pointer once one is open', () => {
     bar()
     fireEvent.click(title('Host'))
@@ -1003,6 +1023,21 @@ describe('the menu bar', () => {
     // Spaces inside a title count as one.
     act(() => rerender({ hostMenus: [{ id: 'go', label: 'Go  To', items: [] }], chrome: { ...BAR_CHROME, garage: named(['go to', 'Go\tTo', 'GoTo']) } }))
     expect(titles()).toEqual(['Go  To', 'GoTo', 'Notes: Sync, 3 waiting'])
+    warn.mockRestore()
+  })
+
+  it('leaves out an app’s menu whose title mixes letters from different alphabets within a word, and says so once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const named = (labels: string[]) => withMenus(labels.map((label, i) => ({ id: `m${i}`, label, items: [] })))
+    // Cyrillic Н and о, and Cyrillic і, among Latin letters.
+    const mixed = ['\u041d\u043est', 'F\u0456le']
+    const { rerender } = bar({ chrome: { ...BAR_CHROME, garage: named([...mixed, 'Файл', 'Αρχείο', 'File Файл', 'café']) }, current: 'garage' })
+    expect(titles()).toEqual(['Host', 'Файл', 'Αρχείο', 'File Файл', 'café', 'Notes: Sync, 3 waiting'])
+    expect(warn).toHaveBeenCalledTimes(mixed.length)
+    expect(warn.mock.calls[1]?.[0]).toContain('Garage')
+    expect(warn.mock.calls[1]?.[0]).toContain(`"${mixed[1]}"`)
+    act(() => rerender({ chrome: { ...BAR_CHROME, garage: named(mixed) } }))
+    expect(warn).toHaveBeenCalledTimes(mixed.length)
     warn.mockRestore()
   })
 

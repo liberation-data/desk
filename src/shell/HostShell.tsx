@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, ReactNode, Ref, RefObject } from 'react'
 import type { CommandTarget, DeskChrome, HostDockEntry, HostDockItem, HostMenu } from '../core/hosted.js'
+import { warnOnce } from '../core/location.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import type { Frame } from '../core/types.js'
@@ -173,13 +174,18 @@ const titleKey = (title: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-const warned = new Set<string>()
-const warnOnce = (app: string, title: string) => {
-  const key = `${app}\n${title}`
-  if (warned.has(key)) return
-  warned.add(key)
-  console.warn(`Desk: ${app}'s menu "${title}" is named like one of the host's, so it is not shown.`)
-}
+/**
+ * A word mixing Latin letters with Cyrillic or Greek ones, as a browser's rule for domain names finds it: a
+ * look-alike of a title in one alphabet. A title wholly in one, or words in different ones, are not.
+ */
+const mixesAlphabets = (title: string) =>
+  titleKey(title)
+    .split(' ')
+    .some(word => /\p{Script=Latin}/u.test(word) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(word))
+
+/** Why an app's menu is not shown, or null when it is. */
+const leftOut = (title: string, taken: ReadonlySet<string>) =>
+  taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? 'mixes letters from different alphabets within a word' : null
 
 /** A menu as data turned back into one the drawn bar draws, under `id`; choosing an item asks for it by its id. */
 export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string) => void): Menu {
@@ -298,18 +304,24 @@ function Shell(props: HostShellProps) {
   const menus = useMemo(() => {
     if (!menuBar) return null
     const host = (hostMenus ?? []).map((m, i) => ({ ...menuFromHost(m, `h${i}`, itemId => onHostMenu?.(itemId)), emphasis: i === 0 }))
-    // A person always knows which menus are the host's: an app's menu named like one is not shown.
+    // A person always knows which menus are the host's: an app's menu named like one, or with a look-alike name, is not shown.
     const taken = new Set(host.map(m => titleKey(m.label)))
     const names = new Map<string, string>()
     const from = (id: string, status: boolean) => {
       const at = workspaces.findIndex(w => w.id === id)
       const title = workspaces[at]?.title ?? ''
       return (chrome[id]?.menus ?? [])
-        .filter(m => Boolean(m.status) === status && (status || !taken.has(titleKey(m.label)) || void warnOnce(title, m.label)))
+        .filter(m => {
+          if (Boolean(m.status) !== status) return false
+          const why = status ? null : leftOut(m.label, taken)
+          if (why) warnOnce(`Desk: ${title}'s menu "${m.label}" ${why}, so it is not shown.`)
+          return !why
+        })
         .map((m, i) => {
           // The microphone icons are the primary's, so they always mean the same thing: another app's is its label.
-          const { icon, ...drawn } = m
-          const menu = menuFromHost(id === primary || !icon?.startsWith('mic') ? m : drawn, `w${at}${status ? 's' : 'm'}${i}`, itemId => onCommand(id, 'menu', itemId))
+          // Only the host's first menu is bold, so an app's is never taken for it.
+          const { icon, primary: _bold, ...drawn } = m
+          const menu = menuFromHost(icon && (id === primary || !icon.startsWith('mic')) ? { ...drawn, icon } : drawn, `w${at}${status ? 's' : 'm'}${i}`, itemId => onCommand(id, 'menu', itemId))
           if (status) names.set(menu.id, `${title}: ${m.label}`)
           return menu
         })

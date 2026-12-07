@@ -272,6 +272,23 @@ describe('MenuBar', () => {
     expect(document.activeElement).toBe(field)
   })
 
+  it('still sends a command back to where focus was after the window lost the focus and got it back', () => {
+    const { desk } = mount()
+    act(() => desk.open('notes'))
+    const field = screen.getByRole('textbox', { name: 'Note' })
+    act(() => field.focus())
+    act(() => title('Ride').focus())
+    // Another window takes the focus and gives it back: the title has it again, from nowhere on the page.
+    fireEvent.blur(title('Ride'), { relatedTarget: null })
+    fireEvent.blur(window)
+    fireEvent.focus(window)
+    fireEvent.focus(title('Ride'), { relatedTarget: null })
+    key('ArrowUp')
+    key('Enter')
+    expect(screen.getByText('cleared field')).toBeTruthy()
+    expect(document.activeElement).toBe(field)
+  })
+
   it('goes to the first and last item with Home and End, and closes on Tab', () => {
     const { desk } = mount()
     act(() => {
