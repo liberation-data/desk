@@ -751,6 +751,12 @@
   opacity: .5;
 }
 
+/* A row's icon centred on its first line, beside the label rather than its description. */
+.desk-popup-option > .desk-popup-icon {
+  flex: none;
+  height: 1lh;
+}
+
 .desk-popup-check {
   width: 14px;
   flex: none;
