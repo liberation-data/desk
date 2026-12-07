@@ -92,6 +92,19 @@ describe('defaultLimits on <Desktop>', () => {
     expect(document.querySelector<HTMLElement>('[data-desk-window="notes"]')?.style.maxWidth).toBe('')
   })
 
+  it('clears, when it is not given, defaults set earlier with desk.setDefaultLimits, as its limits replace the desk’s', () => {
+    const desk = createDesk()
+    desk.setDefaultLimits(() => WINDOW_SIZES.form)
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop layout="desktop" title={id => id} renderWindow={id => <p>{id}</p>} limits={limits} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('notes'))
+    expect(sizeOf(desk, 'notes')).toBe('filled')
+    expect(desk.limits('notes')).toBeNull()
+  })
+
   it('still fills a desk too small for it, as a laptop’s is', () => {
     stage = { width: 1280, height: 760 }
     const desk = mount({ defaultLimits: WINDOW_SIZES.workspace })

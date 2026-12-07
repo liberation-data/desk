@@ -302,7 +302,8 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
                                                     // at, free. Replaces createDesk({ limits }) while given
   defaultLimits?={WindowLimits}                     // for every window whose limits are null, e.g. WINDOW_SIZES.document:
                                                     // a comfortable size on a large desk rather than filling it; own limits
-                                                    // win, About and Settings keep Desk's, a desk too small still fills. Left out: unchanged
+                                                    // win, About and Settings keep Desk's, a desk too small still fills. Left out: none,
+                                                    // clearing any desk.setDefaultLimits set earlier, as limits replaces the desk's
   actions?={(id) => ReactNode}                      // window-wide controls in the title bar; a bar too narrow folds them behind More (⋯), a popover listing them
   loading?={(id) => ReactNode}                      // inside a window while its code loads
   failed?={(id, error, reload) => ReactNode}        // inside a window that could not open

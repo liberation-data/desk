@@ -168,8 +168,9 @@ import { WINDOW_SIZES } from '@liberation-data/desk'
 
 It is used only where `limits` gives `null`: a window with limits of its own keeps them, and About and
 Settings keep Desk's. It is a preferred size like any other, so on a desk too small for it and its margin, as a
-laptop's usually is, the window still opens filling. Left out, nothing changes. `desk.setDefaultLimits(id => …)`
-says the same without React; return `null` to leave a window out.
+laptop's usually is, the window still opens filling. Left out, a window that declares nothing fills the desk, as
+before, and `<Desktop>` clears any defaults set earlier with `desk.setDefaultLimits`, as its `limits` replaces the
+desk's. `desk.setDefaultLimits(id => …)` says the same without React; return `null` to leave a window out.
 
 `WINDOW_SIZES` is the scale to choose from, so apps' windows sit together rather than each at a size of its own:
 
