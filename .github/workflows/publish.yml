@@ -42,6 +42,7 @@ on:
       - scripts/css.mjs
       - scripts/release-version.mjs
       - scripts/release-plan.sh
+      - scripts/release-summary.sh
       - scripts/release-pack.sh
 
 permissions:
@@ -70,6 +71,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WANTED: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         run: |
+          # A step's default shell has no pipefail, so without it tee would hide the summary failing.
+          set -o pipefail
           scripts/release-plan.sh HEAD > plan.txt
           version=$(sed -n 's/^version=//p' plan.txt)
           publish=false
@@ -82,7 +85,13 @@ jobs:
           [[ -n "$version" ]] || version=$(node scripts/release-version.mjs bump "$(sed -n 's/^base=//p' plan.txt)" patch)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
-          { echo "### Release plan"; echo; sed 's/^/    /' plan.txt; echo; echo "Publish: $publish"; } >> "$GITHUB_STEP_SUMMARY"
+          # The planned version and the pull requests that decided it, at the top of the summary the approver sees.
+          {
+            scripts/release-summary.sh plan.txt
+            echo
+            echo "Publish: $publish"
+            [[ -n "$(sed -n 's/^version=//p' plan.txt)" ]] || echo "(A dry run packs it as $version.)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The full CI, as it runs on main and on pull requests.
   gate:
@@ -152,12 +161,16 @@ jobs:
       - run: npm install -g npm@11.21.1
       - name: Plan the release
         id: plan
+        env:
+          # The version the check job planned, which the person approving was shown.
+          SHOWN: ${{ needs.check.outputs.version }}
         run: |
-          # A step's default shell has no pipefail, so without it tee would hide the plan failing.
+          # A step's default shell has no pipefail, so without it tee would hide the summary failing.
           set -o pipefail
           # The plan goes on without npm when it can't reach it. A release can't: npm's latest may be ahead of the tags.
           npm view @liberation-data/desk dist-tags.latest > /dev/null
-          scripts/release-plan.sh HEAD | tee plan.txt
+          scripts/release-plan.sh HEAD > plan.txt
+          scripts/release-summary.sh plan.txt | tee -a "$GITHUB_STEP_SUMMARY"
           last=$(sed -n 's/^last=//p' plan.txt)
           base=$(sed -n 's/^base=//p' plan.txt)
           # npm ahead of the tags is a release that published and was never recorded. Releasing on top of it would
@@ -166,9 +179,15 @@ jobs:
             echo "::error::npm's latest is $base, but the newest tag is ${last:-none}: a release published without being recorded. Tag the commit it was built from v$base, merge that tag into main, then run Release from main again."
             exit 1
           fi
-          cat plan.txt >> "$GITHUB_OUTPUT"
           version=$(sed -n 's/^version=//p' plan.txt)
-          [[ -n "$version" ]] || echo "::notice::Nothing new to release since $last: an earlier approval released it."
+          # The approval was for the version shown. Planned again, it can differ: an earlier run released part of it, or
+          # a label changed while this one waited. Then this run publishes nothing, and a new run shows the new plan.
+          if [[ -n "$version" && "$version" != "$SHOWN" ]]; then
+            echo "::error::This run was approved as $SHOWN, but planned again it would publish $version. Nothing was published. Run Release from main again to see the new plan and approve that."
+            exit 1
+          fi
+          grep -E '^(last|base|prs|bump|version)=' plan.txt >> "$GITHUB_OUTPUT"
+          [[ -n "$version" ]] || echo "::notice::Nothing new to release since $last: an earlier approval released it, or a label changed to release: none."
       - if: steps.plan.outputs.version != ''
         run: npm ci && npm run check
       - if: steps.plan.outputs.version != ''

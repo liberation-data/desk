@@ -7,7 +7,27 @@
 declare module 'node:fs' {
   export function readFileSync(path: string, encoding: 'utf8'): string
   export function readdirSync(path: string, options: { recursive: true }): string[]
+  export function writeFileSync(path: string, text: string): void
+  export function mkdtempSync(prefix: string): string
+  export function mkdirSync(path: string, options: { recursive: true }): void
+  export function chmodSync(path: string, mode: number): void
+  export function rmSync(path: string, options: { recursive: true; force: true }): void
 }
+
+/*
+ * And running a release script on a throwaway repository, with fake gh and npm put first on its PATH.
+ */
+declare module 'node:child_process' {
+  export function execFileSync(
+    file: string,
+    args: readonly string[],
+    options: { cwd: string; env: Record<string, string | undefined>; encoding: 'utf8' },
+  ): string
+}
+declare module 'node:os' {
+  export function tmpdir(): string
+}
+declare const process: { env: Record<string, string | undefined> }
 
 /*
  * And a second HMAC implementation, Node's own, for the backend entry's tests to check Web Crypto's
