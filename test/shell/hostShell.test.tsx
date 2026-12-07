@@ -177,6 +177,17 @@ describe('the shell’s dock', () => {
       expect(screen.queryByText('Quill')).toBeNull()
       expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
     })
+
+    it('closes the stack when the front app goes and the next, at its place, has a stack of the same id', () => {
+      const onDockStackOpenChange = vi.fn()
+      const other = chrome([{ type: 'stack', id: 'tools', label: 'Pens', items: [{ type: 'item', id: 'p1', label: 'Quill', running: false, focused: false, minimized: false }] }])
+      const { rerender } = mount({ current: 'garage', chrome: { ...CHROME, mail: other }, onDockStackOpenChange })
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      // The garage closes: the mail moves up to its place as it comes to the front.
+      act(() => rerender({ workspaces: WORKSPACES.filter(w => w.id !== 'garage'), current: 'mail' }))
+      expect(screen.queryByText('Quill')).toBeNull()
+      expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
+    })
   })
 })
 

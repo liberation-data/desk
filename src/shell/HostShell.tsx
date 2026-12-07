@@ -243,8 +243,9 @@ function Shell(props: HostShellProps) {
   const openFrom = (element: Element | null | undefined) => onOverview?.(rectOf(element))
 
   const entries = useMemo(() => {
-    // Stacks by place, as the bar's menus are, so a stack open as the front app changes closes, whatever its id.
-    const own = dockFromHost(chrome[current]?.dock ?? [], itemId => onCommand(current, 'dock', itemId)).map(e => (e.type === 'stack' ? { ...e, id: `w${index}:${e.id}` } : e))
+    // Stacks by app (not by place, which the next app takes as the front one closes; joined so "a:b" + "c" never meets "a" + "b:c"),
+    // so a stack open as the front app changes closes, whatever its id.
+    const own = dockFromHost(chrome[current]?.dock ?? [], itemId => onCommand(current, 'dock', itemId)).map(e => (e.type === 'stack' ? { ...e, id: JSON.stringify([current, e.id]) } : e))
     if (!button || place !== 'dock') return own
     // At the foot of the dock, as a dash's Show Apps button: one of its items, so it moves and hides with it.
     const item: DockItem = { id: WORKSPACES_ITEM, label: button.label, icon: button.icon, onSelect: () => openFrom(root.current?.querySelector('.desk-shell-dots')?.closest('button')) }
@@ -252,7 +253,7 @@ function Shell(props: HostShellProps) {
     const rule: DockEntry[] = own.length > 0 ? [{ type: 'separator', id: `${WORKSPACES_ITEM}-rule` }] : []
     return [...own, ...rule, { type: 'item', ...item }] satisfies DockEntry[]
     // `button` is rebuilt each render; its label says all that changes about it.
-  }, [chrome, current, index, onCommand, button?.label, place, onOverview])
+  }, [chrome, current, onCommand, button?.label, place, onOverview])
 
   const choose = (id: string) => id !== current && onSwitch(id, clickSwitch)
 
