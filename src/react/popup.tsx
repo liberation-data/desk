@@ -12,6 +12,7 @@ export interface PopUpOption<T extends string> {
   readonly value: T
   readonly label: string
   readonly description?: string
+  /** Before the label, on the button when chosen and on its row in the list; hidden from assistive technology, so the label and description carry the meaning. */
   readonly icon?: ReactNode
   readonly disabled?: boolean
 }
