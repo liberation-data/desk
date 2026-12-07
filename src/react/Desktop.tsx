@@ -18,6 +18,8 @@ import { ABOUT_WINDOW, appWindowLimits, appWindowTitle, desksWindow, SETTINGS_WI
 import { AboutContent, SettingsContent } from './appPanels.js'
 import { WindowBoundary } from './windowBoundary.js'
 import { dragged } from './dragContext.js'
+import { nextKeyed } from './keyedWindow.js'
+import type { Keyed, KeyedEvent } from './keyedWindow.js'
 import { watchSwipes } from '../core/swipe.js'
 import { useHost } from './hosted.js'
 import { TitleProgress } from './windowProgress.js'
@@ -251,7 +253,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
    * than being hidden by it. `from` is where it was shown then: a window shown there again, never stepped or stepped
    * back, is left exactly as it was, so a filled one stays filled.
    */
-  const [keyed, setKeyed] = useState<{ id: WindowId; gesture: 'move' | 'resize'; origin: Frame; frame: Frame; from: Frame; was: DeskWindow } | null>(null)
+  const [keyed, setKeyed] = useState<Keyed | null>(null)
   const [said, say] = useState('')
   const nameOf = (id: WindowId) => {
     const name = appWindowTitle(app, id) ?? title(id)
@@ -299,53 +301,52 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   useEffect(() => {
     const element = stage.current
     if (!keyed || !element) return undefined
-    const { id, gesture, origin, from, was } = keyed
-    const end = (given: boolean) => {
-      setKeyed(null)
-      const { x, y, width, height } = keyed.frame
-      const keep = given && !(x === from.x && y === from.y && width === from.width && height === from.height)
-      if (keep && focused === id) desk.float(id, keyed.frame)
-      // No longer key, or in the dock: kept where it was shown, without float bringing it forward or back.
-      else if (keep) desk.placeAll({ [id]: keyed.frame })
-      if (desk.getState().windows.some(w => w.id === id)) say(`${nameOf(id)} ${given ? 'kept there' : 'put back'}.`)
-    }
-    // Snapped, arranged, zoomed or closed meanwhile: that is what it shows now, even if another became key at once.
-    if (state.windows.find(w => w.id === id) !== was) return setKeyed(null)
-    // The key window changed or went: what was shown is kept, as a click elsewhere keeps a drag.
-    if (focused !== id) return end(true)
-    // One window at a time shows no frame to keep.
-    if (mode !== 'desktop') return end(false)
-    const area = arrangementArea(element)
-    const lowest = area.y + area.height - (windowElement(element, id)?.querySelector<HTMLElement>('.desk-titlebar')?.offsetHeight ?? 0)
-    const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
-    const onKey = (event: KeyboardEvent) => {
-      // Shortcuts and text being composed are the window's.
-      if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return
-      const step = steps[event.key]
-      if (!step && event.key !== 'Enter' && event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      if (!step) return end(event.key === 'Enter')
-      const [dx, dy] = step.map(d => d * (event.shiftKey ? 50 : 10))
+    const { id, gesture, origin } = keyed
+    const windowNow = () => windowElement(element, id)
+    // One decision for every event (keyedWindow.ts): returns whether the mode took it.
+    const run = (event: KeyedEvent): boolean => {
+      const next = nextKeyed(keyed, event)
+      if (next.kind === 'pass') return false
+      if (next.kind === 'end') {
+        setKeyed(null)
+        if (next.apply === 'float') desk.float(id, keyed.frame)
+        else if (next.apply === 'place') desk.placeAll({ [id]: keyed.frame })
+        if (next.how !== 'quiet') say(`${nameOf(id)} ${next.how === 'keep' ? 'kept there' : 'put back'}.`)
+        return true
+      }
+      const area = arrangementArea(element)
+      const lowest = area.y + area.height - (windowNow()?.querySelector<HTMLElement>('.desk-titlebar')?.offsetHeight ?? 0)
       const { frame: at } = keyed
       // Through the drag's own rules, so the keyboard holds a window to the desk exactly as a pointer does.
       const sized =
         gesture === 'move'
-          ? reshape('move', origin, at.x - origin.x + dx!, at.y - origin.y + dy!, lowest)
-          : reshape('bottom-right', origin, at.width - origin.width + dx!, at.height - origin.height + dy!, lowest)
+          ? reshape('move', origin, at.x - origin.x + next.dx, at.y - origin.y + next.dy, lowest)
+          : reshape('bottom-right', origin, at.width - origin.width + next.dx, at.height - origin.height + next.dy, lowest)
       setKeyed({ ...keyed, frame: sized })
       say(gesture === 'move' ? `${Math.round(sized.x)}, ${Math.round(sized.y)}` : `${Math.round(sized.width)} by ${Math.round(sized.height)}`)
+      return true
     }
-    const keep = () => end(true)
+    if (run({ type: 'desk', window: state.windows.find(w => w.id === id), key: focused, desktop: mode === 'desktop' })) return undefined
+    // In the moving window, or with nothing focused at all, as when the mode starts on a window with no field.
+    const inside = (target: EventTarget | null) =>
+      target === document.body || target === document.documentElement || (target instanceof Node && Boolean(windowNow()?.contains(target)))
+    const onKey = (event: KeyboardEvent) => {
+      const plain = !(event.isComposing || event.ctrlKey || event.altKey || event.metaKey)
+      if (run({ type: 'key', key: event.key, shift: event.shiftKey, plain, inside: inside(event.target) })) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    const onPointer = () => void run({ type: 'pointer' })
     // Focus taken outside the window, as a menu opened from the keyboard takes it, is a click elsewhere: the keys are its.
-    const away = (event: FocusEvent) => windowElement(element, id)?.contains(event.target as Node) || keep()
+    const onFocus = (event: FocusEvent) => void run({ type: 'focus', inside: inside(event.target) })
     document.addEventListener('keydown', onKey, true)
-    document.addEventListener('pointerdown', keep, true)
-    document.addEventListener('focusin', away, true)
+    document.addEventListener('pointerdown', onPointer, true)
+    document.addEventListener('focusin', onFocus, true)
     return () => {
       document.removeEventListener('keydown', onKey, true)
-      document.removeEventListener('pointerdown', keep, true)
-      document.removeEventListener('focusin', away, true)
+      document.removeEventListener('pointerdown', onPointer, true)
+      document.removeEventListener('focusin', onFocus, true)
     }
   }, [keyed, focused, mode, state])
 
