@@ -420,8 +420,8 @@ open.
   status menu is named with its app's title, so a person can tell which app it belongs to, and the microphone
   icons are the primary's, so they always mean the same thing. The primary's status menus always show;
   another app shows at most three, so the status area stays readable. Only the primary's menus may carry
-  icons, badges or pictures, so they always mean the same thing: another app's menus beside the host's are
-  drawn as their labels, and any of its menus with a picture in its title is not shown.
+  pictures, so they always mean the same thing: another app's menus beside the host's are drawn as their
+  labels, without icons or badges, and any of its menus with a picture in what it draws is not shown.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
   and give focus back to the item when they close.

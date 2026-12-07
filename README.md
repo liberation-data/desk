@@ -1270,8 +1270,7 @@ const shell = useRef<HostShellHandle>(null)
   status menus always show; another app shows at most three, so the status area stays readable: they give way
   too, capped and cut to an ellipsis as its other titles, and first, down to about four letters each, so the app's
   own menus keep their room; the rest are left out, said once in the console. Only the primary's menus may
-  carry icons, badges or pictures, so they always mean the same thing: another app's menu (not a status
-  menu) is drawn as its label, its `icon` and `badge` left off, and one with a picture (an emoji, a flag or a
+  carry pictures, so they always mean the same thing: another app's menu (not a status menu) is drawn as its label, its `icon` and `badge` left off, and one with a picture (an emoji, a flag or a
   keycap, say) in its title is not shown; another app's status menu with one in its label or badge is not
   shown either, each said once in the console; ©, ®, ™, ‼ and ⁉
   are ordinarily text ("Acme™"), so they count only when U+FE0F asks for them as pictures. When the primary is

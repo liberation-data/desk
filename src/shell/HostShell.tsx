@@ -113,9 +113,9 @@ export interface HostShellProps {
    * menu bar of its own to put the apps' menus in (Linux, Windows; a Mac's host leaves it off). It
    * replaces the switcher: with it, `switcher` is not drawn. Its height is the insets' `top` and
    * `--desk-shell-top`, the same in every look, changing only with the person's text size. Only the
-   * primary's menus may carry icons, badges or pictures, so they always mean the same thing: another app's
-   * menus are drawn as their labels (its status menus keep their badges, and icons but the microphone's),
-   * and one with a picture in what is drawn is left out, said once in the console.
+   * primary's menus may carry pictures, so they always mean the same thing: another app's menus are drawn
+   * as their labels (its status menus keep their badges, and icons but the microphone's), and one with a
+   * picture in what is drawn is left out, said once in the console.
    */
   readonly menuBar?: boolean
   /** The host's own menus, first on the bar. */

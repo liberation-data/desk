@@ -1180,12 +1180,38 @@ describe('the menu bar', () => {
   })
 
   it('draws another app’s ordinary menu as its label: no icon, no badge', () => {
-    bar({ current: 'garage', chrome: { ...BAR_CHROME, garage: withMenus([{ id: 'alerts', label: 'Alerts', icon: 'bell', badge: '3', items: [] }]) } })
-    expect(titles()).toEqual(['Host', 'Alerts', 'Notes: Sync, 3 waiting'])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const garage = withMenus([
+      { id: 'alerts', label: 'Alerts', icon: 'bell', badge: '3', items: [] },
+      // A picture in a badge that is not drawn leaves the menu shown.
+      { id: 'bells', label: 'Bells', badge: '🔔', items: [] },
+    ])
+    bar({ current: 'garage', chrome: { ...BAR_CHROME, garage } })
+    expect(titles()).toEqual(['Host', 'Alerts', 'Bells', 'Notes: Sync, 3 waiting'])
     const alerts = title('Alerts')
     expect(alerts.querySelector('svg')).toBeNull()
     expect(alerts.querySelector('.desk-menubar-badge')).toBeNull()
     expect(alerts.textContent).toBe('Alerts')
+    expect(title('Bells').textContent).toBe('Bells')
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('leaves out another app’s status menus with pictures before capping it at three', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    bar({ current: 'garage', chrome: { notes: labelled(['Calls']), garage: labelled(['🔔 Ring', 'One', '🎤 Talk', 'Two', 'Three', 'Four']) } })
+    expect(titles()).toEqual(['Host', 'Garage: One', 'Garage: Two', 'Garage: Three', 'Notes: Calls'])
+    // The cap was said already, earlier in this file: said once.
+    expect(warn.mock.calls.map(c => String(c[0]))).toEqual([expect.stringContaining('"🔔 Ring"'), expect.stringContaining('"🎤 Talk"')])
+    warn.mockRestore()
+  })
+
+  it('keeps another app’s status menus named like the host’s or mixing alphabets: they are named with its title', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    bar({ current: 'garage', chrome: { notes: labelled(['Host']), garage: labelled(['Host', 'F\u0456le']) } })
+    expect(titles()).toEqual(['Host', 'Garage: Host', 'Garage: F\u0456le', 'Notes: Host'])
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
   })
 
   it('leaves out another app’s ordinary menu with a picture in its title, says so once, and keeps text symbols', () => {
