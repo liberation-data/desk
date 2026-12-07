@@ -1,5 +1,5 @@
-import { Children, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import { Children, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from 'react'
 import { canPerform, perform } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId, isMinimized } from '../core/desk.js'
@@ -7,6 +7,7 @@ import { bindShortcuts, formatShortcut, isApplePlatform } from '../core/shortcut
 import type { Keymap } from '../core/shortcuts.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
+import type { DeskIcon } from '../core/hosted.js'
 import { ABOUT_WINDOW, boundByDesk, hostOwnsShortcuts, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
 import { useDesk, useDeskState } from './context.js'
 import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
@@ -15,6 +16,7 @@ import { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.
 import type { Widget } from './widgets.js'
 import type { HostMenu, MenuHost } from './hostMenu.js'
 import { useHosted, useHostMenu } from './hosted.js'
+import { deskIcon } from './icons.js'
 import { joinFrontMenus, useFrontMenus } from './windowMenus.js'
 
 /*
@@ -50,6 +52,13 @@ export interface Menu {
   readonly title?: ReactNode
   /** The app's own menu: its name, set in bold. Conventionally the first one. */
   readonly emphasis?: boolean
+  /**
+   * A status menu's title as one of Desk's icons, which also crosses to a host (`title` can't). `label`
+   * names it; `title`, when given, is drawn instead.
+   */
+  readonly icon?: DeskIcon
+  /** A short count beside the icon, at most 4 characters ("99+"); `''` for a dot. Say it in `label` too. */
+  readonly badge?: string
   /** Items, or a function called each time the menu opens — for lists that change, like open windows. */
   readonly items: readonly MenuItem[] | (() => readonly MenuItem[])
 }
@@ -370,7 +379,27 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
   return null
 }
 
-function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className }: MenuBarProps) {
+/** Why the bar's menus closed: dismissed, an item chosen, or the person went elsewhere. */
+export type MenuBarClose = 'escape' | 'choice' | 'away'
+
+/** What a host's shell adds to the drawn bar, which draws the one bar for its apps. */
+export interface DrawnMenuBarProps extends MenuBarProps {
+  /** Before the status menus, at the trailing end: a search field. */
+  readonly search?: ReactNode
+  /**
+   * The bar is done with: a menu dismissed (Escape, its open title clicked) or Escape on a title, with the focus
+   * no longer in the bar; an item chosen, after it ran; or a click, Tab or the window's focus elsewhere.
+   * Once each time a menu opened or a title took the focus.
+   */
+  readonly onClose?: (reason: MenuBarClose) => void
+  /** Shown, and nothing in it opens or takes the focus. */
+  readonly inert?: boolean
+  /** `focus()` puts the focus on the first title, as Tab arriving at the bar does. */
+  readonly handle?: Ref<{ focus(): void }>
+}
+
+/** The bar drawn on the page. A host's shell draws its one bar with it too. */
+export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className, search, onClose, inert, handle }: DrawnMenuBarProps) {
   const desk = useDesk()
   const all = useMemo(() => [...menus, ...status], [menus, status])
   const [open, setOpen] = useState<OpenMenu | null>(null)
@@ -384,6 +413,23 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
   // The title in the tab order, kept in the bar when menus leave it (the window that added them went).
   const stop = Math.min(roving, all.length - 1)
 
+  // A menu open, or a title with the focus: the bar is in use until it is done with, said once (onClose).
+  const engaged = useRef(false)
+  const done = (reason: MenuBarClose) => {
+    if (!engaged.current) return
+    engaged.current = false
+    onClose?.(reason)
+  }
+  const isTitle = (el: unknown) => [...titles.current.values()].includes(el as HTMLButtonElement)
+  // The bar moving the focus out itself, which says why on its own.
+  const moving = useRef(false)
+  const leave = () => {
+    moving.current = true
+    if (returnTo.current?.isConnected) returnTo.current.focus()
+    else (document.activeElement as HTMLElement | null)?.blur()
+    moving.current = false
+  }
+
   const resolve = (menu: Menu): Resolved[] => resolveMenuItems(desk, typeof menu.items === 'function' ? menu.items() : menu.items)
   const step = stepMenu
 
@@ -391,6 +437,7 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
     const menu = all[(index + all.length) % all.length]
     if (!menu) return
     const items = resolve(menu)
+    engaged.current = true
     setRoving(all.indexOf(menu))
     setOpen({
       id: menu.id,
@@ -407,20 +454,40 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
     if (returnFocus && was) titles.current.get(was.id)?.focus()
   }
 
+  // Closed without a choice: done with, unless the keyboard is still on a title.
+  const dismiss = (returnFocus: boolean) => {
+    close(returnFocus)
+    if (!bar.current?.contains(document.activeElement)) done('escape')
+  }
+
   const activate = (resolved: Resolved | undefined) => {
     if (!resolved || !selectable(resolved)) return
     const wasKeyboard = open?.via === 'keyboard'
     setOpen(null)
     // Keyboard use put focus on the menu bar; send it back so the command starts where the person was working.
-    if (wasKeyboard && bar.current?.contains(document.activeElement)) {
-      if (returnTo.current?.isConnected) returnTo.current.focus()
-      else (document.activeElement as HTMLElement).blur()
-    }
+    if (wasKeyboard && bar.current?.contains(document.activeElement)) leave()
     runMenuItem(desk, resolved.item)
+    done('choice')
   }
 
   // A layer, as the overlays are: Escape closes an open menu ahead of a sheet open in some window behind it.
-  useLayer(`${baseId}-menu`, open !== null, () => close(open?.via === 'keyboard'))
+  useLayer(`${baseId}-menu`, open !== null, () => dismiss(open?.via === 'keyboard'))
+
+  // Inert, as over a host's overview: what was open closes, and the person is elsewhere.
+  useEffect(() => {
+    if (!inert) return
+    setOpen(null)
+    done('away')
+  }, [inert])
+
+  useImperativeHandle(handle, () => ({
+    focus: () => {
+      const first = all[0]
+      if (inert || !first) return
+      setRoving(0)
+      titles.current.get(first.id)?.focus()
+    },
+  }))
 
   // While a menu is open, the keyboard drives it without it ever holding focus.
   useEffect(() => {
@@ -429,6 +496,7 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
     // Its menu left the bar while open (its window left the front): close it, or it takes keys unseen.
     if (menuIndex < 0) {
       setOpen(null)
+      done('away')
       return
     }
     const move = (active: number) => {
@@ -442,7 +510,7 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
           case 'ArrowLeft': openMenu(menuIndex - 1, open.via); return true
           case 'Enter':
           case ' ': activate(open.items[open.active]); return true
-          case 'Tab': close(false); return false
+          case 'Tab': close(false); done('away'); return false
           default: {
             const index = menuMove(open.items, open.active, event)
             if (index === undefined) return false
@@ -457,10 +525,15 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
       }
     }
     const onPointerDown = (event: PointerEvent) => {
-      if (!bar.current?.contains(event.target as Node)) setOpen(null)
+      if (bar.current?.contains(event.target as Node)) return
+      setOpen(null)
+      done('away')
     }
     // Switching away closes it, as a context menu: left open, it would take keys meant for where focus comes back.
-    const onAway = () => setOpen(null)
+    const onAway = () => {
+      setOpen(null)
+      done('away')
+    }
     document.addEventListener('keydown', onKey, true)
     document.addEventListener('pointerdown', onPointerDown, true)
     addEventListener('blur', onAway)
@@ -507,6 +580,8 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
       case 'Enter':
       case ' ': openMenu(index, 'keyboard', 'first'); break
       case 'ArrowUp': openMenu(index, 'keyboard', 'last'); break
+      // Out of the bar, back where the keyboard came from.
+      case 'Escape': leave(); done('escape'); break
       default: return
     }
     event.preventDefault()
@@ -516,6 +591,15 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
     const isOpen = open?.id === menu.id
     const titleId = `${baseId}-title-${menu.id}`
     const menuId = `${baseId}-menu-${menu.id}`
+    // An icon and a badge, named by the label; a title of the app's own wins.
+    const face =
+      menu.title ??
+      (menu.icon || menu.badge !== undefined ? (
+        <>
+          {(menu.icon && deskIcon(menu.icon)) || menu.label}
+          {menu.badge !== undefined && <span className="desk-menubar-badge" aria-hidden="true">{menu.badge}</span>}
+        </>
+      ) : menu.label)
     return (
       <div className="desk-menubar-slot" key={menu.id} data-align={index >= menus.length ? 'end' : undefined}>
         <button
@@ -530,18 +614,18 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
           aria-haspopup="menu"
           aria-expanded={isOpen}
           aria-controls={isOpen ? menuId : undefined}
-          aria-label={menu.title ? menu.label : undefined}
+          aria-label={face === menu.label ? undefined : menu.label}
           data-emphasis={menu.emphasis || undefined}
           tabIndex={index === stop ? 0 : -1}
           // Opening a menu with the pointer must not move focus out of the window being worked in.
           onMouseDown={event => event.preventDefault()}
-          onClick={() => (isOpen ? close(false) : openMenu(index, 'pointer', 'none'))}
+          onClick={() => (isOpen ? dismiss(false) : openMenu(index, 'pointer', 'none'))}
           // A finger enters a title only as it taps it: the tap's click switches, and switching here first would make it close.
           onPointerEnter={event => {
             if (open && !isOpen && event.pointerType !== 'touch') openMenu(index, open.via, open.via === 'keyboard' ? 'first' : 'none')
           }}
         >
-          {menu.title ?? menu.label}
+          {face}
         </button>
         {isOpen && open && (
           <div
@@ -580,15 +664,22 @@ function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar
       role="menubar"
       aria-label={label}
       className={['desk-menubar', className].filter(Boolean).join(' ')}
+      inert={inert}
       onKeyDown={onBarKeyDown}
       onFocus={event => {
         const from = event.relatedTarget
-        if (from instanceof HTMLElement && !bar.current?.contains(from)) returnTo.current = from
+        // From another page or view, there is no element to go back to: the bar gives the focus up.
+        if (!(from instanceof Node && bar.current?.contains(from))) returnTo.current = from instanceof HTMLElement ? from : null
+        if (isTitle(event.target)) engaged.current = true
+      }}
+      onBlur={event => {
+        if (!moving.current && !open && !isTitle(event.relatedTarget)) done('away')
       }}
     >
       {leading && <div className="desk-menubar-leading">{leading}</div>}
       {menus.map((menu, i) => renderMenu(menu, i))}
       <span className="desk-menubar-spacer" />
+      {search && <div className="desk-menubar-search">{search}</div>}
       {status.map((menu, i) => renderMenu(menu, menus.length + i))}
       {(trailing || trailing === 0) && (
         <div className="desk-menubar-trailing">

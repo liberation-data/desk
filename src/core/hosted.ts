@@ -50,6 +50,11 @@ export interface HostMenuItem {
   readonly checked?: boolean
 }
 
+/** The names of Desk's own icons, which a menu can name to be drawn with, since a picture of its own can't cross. */
+export const DESK_ICONS = ['bell', 'gear', 'info', 'mic', 'mic-off'] as const
+/** One of Desk's own icons, by name. */
+export type DeskIcon = (typeof DESK_ICONS)[number]
+
 /** A whole menu as a host sees it. */
 export interface HostMenu {
   readonly id: string
@@ -59,6 +64,10 @@ export interface HostMenu {
   readonly primary?: boolean
   /** One of the bar's status menus, which a host puts after the others. */
   readonly status?: boolean
+  /** A status menu's title drawn as one of Desk's icons, the label its accessible name. */
+  readonly icon?: DeskIcon
+  /** A short count on its title, at most 4 characters ("99+"). The label says it in words too. */
+  readonly badge?: string
   readonly items: readonly HostMenuItem[]
 }
 

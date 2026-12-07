@@ -103,9 +103,46 @@
   outline-offset: -2px;
 }
 
+/* An icon in a title grows with the text beside it. */
 .desk-menubar-title svg {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--desk-text-scale));
+  height: calc(15px * var(--desk-text-scale));
+}
+
+/* A status menu's count beside its icon, as a dock item's badge; empty, a dot. */
+.desk-menubar-badge {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-width: calc(16px * var(--desk-text-scale));
+  height: calc(16px * var(--desk-text-scale));
+  margin-left: -3px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--desk-badge);
+  color: var(--desk-badge-ink);
+  font-size: var(--desk-text-caption);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-menubar-badge:empty {
+  min-width: 8px;
+  height: 8px;
+  padding: 0;
+}
+
+/* A forced palette takes the badge's fill: an edge keeps it a badge. */
+@media (forced-colors: active) {
+  .desk-menubar-badge { border: 1px solid CanvasText; }
+}
+
+/* A host's search field, before the status menus. */
+.desk-menubar-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 6px;
 }
 
 /* A context menu is the same menu, opened where the pointer is rather than under a title. */

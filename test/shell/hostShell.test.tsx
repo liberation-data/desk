@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DeskChrome } from '../../src/core/index.js'
-import { HostShell, switchKeys } from '../../src/shell/index.js'
-import type { HostShellProps, ShellWorkspace, WorkspacesButton } from '../../src/shell/index.js'
+import type { DeskChrome, HostMenu } from '../../src/core/index.js'
+import { HostOverview, HostShell, switchKeys } from '../../src/shell/index.js'
+import type { HostShellHandle, HostShellProps, ShellWorkspace, WorkspacesButton } from '../../src/shell/index.js'
 
 afterEach(cleanup)
 
@@ -640,5 +641,293 @@ describe('the Workspaces control as dots', () => {
     mount({ onOverview: vi.fn(), workspacesButton: { place: 'dock', style: 'dots' } as unknown as WorkspacesButton })
     expect(document.querySelector('.desk-shell-pip')).toBeNull()
     expect(within(screen.getByRole('toolbar', { name: 'Notes dock' })).getAllByRole('button').at(-1)?.getAttribute('aria-label')).toBe('Workspaces: Notes (1 of 3)')
+  })
+})
+
+describe('the menu bar', () => {
+  const HOST_MENUS: readonly HostMenu[] = [
+    {
+      id: 'host',
+      label: 'Host',
+      items: [
+        { type: 'item', id: 'about', label: 'About This Host' },
+        { type: 'separator' },
+        { type: 'item', id: 'quit', label: 'Quit', shortcut: 'mod+q' },
+      ],
+    },
+  ]
+  const withMenus = (menus: DeskChrome['menus']): DeskChrome => ({ ...chrome([]), menus })
+  const BAR_CHROME: Record<string, DeskChrome> = {
+    notes: withMenus([
+      { id: 'app', label: 'Notes', primary: true, items: [{ type: 'item', id: 'app:0:New Note', label: 'New Note', shortcut: 'mod+n' }] },
+      {
+        id: 'edit',
+        label: 'Edit',
+        items: [
+          { type: 'header', label: 'Text' },
+          { type: 'item', id: 'edit:1:Bold', label: 'Bold', checked: true, shortcut: 'mod+b' },
+          { type: 'item', id: 'edit:2:Italic', label: 'Italic', checked: false },
+          { type: 'separator' },
+          { type: 'item', id: 'edit:4:Paste', label: 'Paste', enabled: false, detail: 'Nothing copied' },
+        ],
+      },
+      { id: 'sync', label: 'Sync, 3 waiting', status: true, icon: 'bell', badge: '3', items: [{ type: 'item', id: 'sync:0:Sync Now', label: 'Sync now' }] },
+    ]),
+    garage: withMenus([
+      { id: 'app', label: 'Garage', primary: true, items: [{ type: 'item', id: 'app:0:Rides', label: 'Rides' }] },
+      { id: 'mic', label: 'Microphone on', status: true, icon: 'mic', items: [{ type: 'item', id: 'mic:0:Mute', label: 'Mute' }] },
+    ]),
+  }
+
+  function bar(overrides: Partial<HostShellProps> = {}) {
+    const log: string[] = []
+    const onCommand = vi.fn((app: string, target: string, id: string) => void log.push(`command ${app} ${target} ${id}`))
+    const onHostMenu = vi.fn((id: string) => void log.push(`host ${id}`))
+    const onMenuBarClose = vi.fn((reason: string) => void log.push(`close ${reason}`))
+    const ref = createRef<HostShellHandle>()
+    const props: HostShellProps = {
+      workspaces: WORKSPACES,
+      current: 'notes',
+      chrome: BAR_CHROME,
+      onSwitch: vi.fn(),
+      onCommand,
+      menuBar: true,
+      hostMenus: HOST_MENUS,
+      onHostMenu,
+      onMenuBarClose,
+      menuBarSearch: <input aria-label="Search everything" />,
+      ref,
+      ...overrides,
+    }
+    const view = render(<HostShell {...props} />)
+    return { log, onCommand, onHostMenu, onMenuBarClose, ref, rerender: (more: Partial<HostShellProps>) => view.rerender(<HostShell {...props} {...more} />) }
+  }
+  const menubar = () => screen.getByRole('menubar')
+  const titles = () => within(menubar()).getAllByRole('menuitem').map(t => t.getAttribute('aria-label') ?? t.textContent)
+  const title = (name: string) => within(menubar()).getByRole('menuitem', { name })
+  const row = (name: string) => within(screen.getByRole('menu')).getByText(name).closest('[role^="menuitem"]') as HTMLElement
+  const key = (k: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key: k, ...init })
+
+  it('draws the host’s menus, the front app’s, the search, then the front app’s status before the primary’s', () => {
+    const { rerender } = bar()
+    // The primary in front: its status menus once.
+    expect(titles()).toEqual(['Host', 'Notes', 'Edit', 'Sync, 3 waiting'])
+    expect(title('Notes').dataset.emphasis).toBe('true')
+    expect(title('Host').dataset.emphasis).toBeUndefined()
+    act(() => rerender({ current: 'garage' }))
+    expect(titles()).toEqual(['Host', 'Garage', 'Microphone on', 'Sync, 3 waiting'])
+    // The search between the menus and the status menus, which open from their trailing edge.
+    const search = screen.getByRole('textbox', { name: 'Search everything' })
+    expect(title('Garage').compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(search.compareDocumentPosition(title('Microphone on')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(title('Microphone on').closest('.desk-menubar-slot')?.getAttribute('data-align')).toBe('end')
+    expect(title('Garage').closest('.desk-menubar-slot')?.getAttribute('data-align')).toBeNull()
+    // In place of the switcher, which a host asking for both doesn't get.
+    expect(screen.queryByRole('toolbar', { name: 'Workspaces' })).toBeNull()
+  })
+
+  it('draws a status menu’s icon and badge, named by its label', () => {
+    bar()
+    const sync = title('Sync, 3 waiting')
+    expect(sync.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    expect(sync.querySelector('.desk-menubar-badge')?.textContent).toBe('3')
+    expect(sync.querySelector('.desk-menubar-badge')?.getAttribute('aria-hidden')).toBe('true')
+    // A menu with neither is its label.
+    expect(title('Edit').getAttribute('aria-label')).toBeNull()
+  })
+
+  it('changes the app’s menus as the front app changes, and closes a menu of the one that left', () => {
+    const { rerender, onMenuBarClose } = bar()
+    fireEvent.click(title('Edit'))
+    expect(screen.getByRole('menu')).toBeTruthy()
+    act(() => rerender({ current: 'garage' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onMenuBarClose).toHaveBeenCalledExactlyOnceWith('away')
+    expect(titles()).toContain('Garage')
+    expect(titles()).not.toContain('Edit')
+  })
+
+  it('shows the host’s menus and the primary’s status before the front app has sent its chrome, and the app’s once it has', () => {
+    const { rerender } = bar({ current: 'mail' })
+    expect(titles()).toEqual(['Host', 'Sync, 3 waiting'])
+    const mail = withMenus([{ id: 'app', label: 'Mail', primary: true, items: [] }, { id: 'unread', label: 'Unread, 2', status: true, badge: '2', items: [] }])
+    act(() => rerender({ current: 'mail', chrome: { ...BAR_CHROME, mail } }))
+    expect(titles()).toEqual(['Host', 'Mail', 'Unread, 2', 'Sync, 3 waiting'])
+    // Down again (null): back to the host's and the primary's.
+    act(() => rerender({ current: 'mail', chrome: { ...BAR_CHROME, mail: null } }))
+    expect(titles()).toEqual(['Host', 'Sync, 3 waiting'])
+  })
+
+  it('asks the host for a host menu’s item, and nothing of the apps', () => {
+    const { onHostMenu, onCommand } = bar()
+    fireEvent.click(title('Host'))
+    fireEvent.click(row('About This Host'))
+    expect(onHostMenu).toHaveBeenCalledExactlyOnceWith('about')
+    expect(onCommand).not.toHaveBeenCalled()
+  })
+
+  it('sends an app’s item to the workspace whose menu it was: the front app’s, or the primary’s status', () => {
+    const { onCommand, onHostMenu, rerender } = bar({ current: 'garage' })
+    fireEvent.click(title('Garage'))
+    fireEvent.click(row('Rides'))
+    expect(onCommand).toHaveBeenLastCalledWith('garage', 'menu', 'app:0:Rides')
+    fireEvent.click(title('Microphone on'))
+    fireEvent.click(row('Mute'))
+    expect(onCommand).toHaveBeenLastCalledWith('garage', 'menu', 'mic:0:Mute')
+    fireEvent.click(title('Sync, 3 waiting'))
+    fireEvent.click(row('Sync now'))
+    expect(onCommand).toHaveBeenLastCalledWith('notes', 'menu', 'sync:0:Sync Now')
+    act(() => rerender({ current: 'notes' }))
+    fireEvent.click(title('Notes'))
+    fireEvent.click(row('New Note'))
+    expect(onCommand).toHaveBeenLastCalledWith('notes', 'menu', 'app:0:New Note')
+    expect(onHostMenu).not.toHaveBeenCalled()
+  })
+
+  it('draws an item’s check, shortcut, detail, header, separator and disabled state as the in-app bar does, and binds no keys', () => {
+    const { onCommand, onHostMenu } = bar()
+    fireEvent.click(title('Edit'))
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /Bold/ }).getAttribute('aria-checked')).toBe('true')
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /Italic/ }).getAttribute('aria-checked')).toBe('false')
+    expect(row('Bold').querySelector('.desk-menu-shortcut')?.textContent).toMatch(/B$/)
+    expect(menu.querySelector('.desk-menu-header')?.textContent).toBe('Text')
+    expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(1)
+    expect(row('Paste').getAttribute('aria-disabled')).toBe('true')
+    expect(row('Paste').querySelector('.desk-menu-detail')?.textContent).toBe('Nothing copied')
+    fireEvent.click(row('Paste'))
+    expect(onCommand).not.toHaveBeenCalled()
+    fireEvent.click(title('Edit'))
+    // Shown only: the keys are the apps' and the host's.
+    for (const k of ['b', 'n', 'q']) {
+      fireEvent.keyDown(window, { key: k, ctrlKey: true })
+      fireEvent.keyDown(window, { key: k, metaKey: true })
+    }
+    expect(onCommand).not.toHaveBeenCalled()
+    expect(onHostMenu).not.toHaveBeenCalled()
+  })
+
+  it('says why its menus closed: after the choice has gone, on Escape, and when the person went elsewhere', () => {
+    const { log, onMenuBarClose } = bar()
+    fireEvent.click(title('Host'))
+    fireEvent.click(row('About This Host'))
+    expect(log).toEqual(['host about', 'close choice'])
+    fireEvent.click(title('Notes'))
+    fireEvent.click(row('New Note'))
+    expect(log.slice(2)).toEqual(['command notes menu app:0:New Note', 'close choice'])
+    // Opened with the pointer: Escape is done with it.
+    fireEvent.click(title('Edit'))
+    key('Escape')
+    expect(onMenuBarClose).toHaveBeenLastCalledWith('escape')
+    // So is a click on its open title.
+    fireEvent.click(title('Edit'))
+    fireEvent.click(title('Edit'))
+    expect(log.slice(4)).toEqual(['close escape', 'close escape'])
+    // A press elsewhere, or the window losing focus.
+    fireEvent.click(title('Edit'))
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(title('Edit'))
+    fireEvent.blur(window)
+    expect(log.slice(6)).toEqual(['close away', 'close away'])
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('takes the keyboard from focusMenuBar() as Tab would, back to the title on Escape and then out, once', () => {
+    const { ref, onMenuBarClose, log } = bar()
+    act(() => ref.current?.focusMenuBar())
+    expect(document.activeElement).toBe(title('Host'))
+    expect(title('Host').tabIndex).toBe(0)
+    key('ArrowRight')
+    expect(document.activeElement).toBe(title('Notes'))
+    key('End')
+    expect(document.activeElement).toBe(title('Sync, 3 waiting'))
+    key('Home')
+    key('ArrowRight')
+    key('ArrowDown')
+    expect(title('Notes').getAttribute('aria-expanded')).toBe('true')
+    key('ArrowRight')
+    // Typeahead and Home/End in the menu, skipping what can't be chosen.
+    key('i')
+    expect(document.getElementById(screen.getByRole('menu').getAttribute('aria-activedescendant') ?? '')?.textContent).toContain('Italic')
+    key('End')
+    expect(document.getElementById(screen.getByRole('menu').getAttribute('aria-activedescendant') ?? '')?.textContent).toContain('Italic')
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(title('Edit'))
+    expect(onMenuBarClose).not.toHaveBeenCalled()
+    key('Escape')
+    expect(document.activeElement).not.toBe(title('Edit'))
+    expect(log).toEqual(['close escape'])
+    // Back in, and Tab out.
+    act(() => ref.current?.focusMenuBar())
+    key('ArrowDown')
+    key('Tab')
+    expect(log).toEqual(['close escape', 'close away'])
+    // A choice from the keyboard: the item first, then the close, once.
+    act(() => ref.current?.focusMenuBar())
+    key('ArrowDown')
+    key('Enter')
+    expect(log.slice(2)).toEqual(['host about', 'close choice'])
+    expect(document.activeElement).not.toBe(title('Host'))
+  })
+
+  it('opens the menu under the pointer once one is open', () => {
+    bar()
+    fireEvent.click(title('Host'))
+    fireEvent.pointerEnter(title('Edit'), { pointerType: 'mouse' })
+    expect(title('Edit').getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('is inert while the overview shows, opening nothing and taking no focus', () => {
+    const { ref, onMenuBarClose } = bar()
+    fireEvent.click(title('Edit'))
+    const pose = { zoom: 1, centre: 0, fog: 1, opacity: 1 }
+    const overview = render(<HostOverview workspaces={WORKSPACES} current="notes" request={null} pose={pose} onArrive={() => {}} />)
+    expect(menubar().hasAttribute('inert')).toBe(true)
+    // Still drawn.
+    expect(titles()).toEqual(['Host', 'Notes', 'Edit', 'Sync, 3 waiting'])
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onMenuBarClose).toHaveBeenCalledExactlyOnceWith('away')
+    act(() => ref.current?.focusMenuBar())
+    expect(menubar().contains(document.activeElement)).toBe(false)
+    overview.unmount()
+    expect(menubar().hasAttribute('inert')).toBe(false)
+    act(() => ref.current?.focusMenuBar())
+    expect(document.activeElement).toBe(title('Host'))
+  })
+
+  it('reports its height as the insets’ top, and sets --desk-shell-top as it does with the switcher', () => {
+    const onInsets = vi.fn()
+    const rect = (r: Partial<DOMRect>) => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {}, ...r }) as DOMRect
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('desk-shell')) return rect({ right: 1440, bottom: 900, width: 1440, height: 900 })
+      if (this.classList.contains('desk-shell-menubar')) return rect({ bottom: 32, right: 1440, width: 1440, height: 32 })
+      if (this.classList.contains('desk-dock')) return rect({ left: 12, right: 76, top: 300, bottom: 600, width: 64, height: 300 })
+      return rect({})
+    })
+    try {
+      const { rerender } = bar({ onInsets })
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 32, left: 76, right: 0, bottom: 0 })
+      expect(menubar().classList).toContain('desk-shell-menubar')
+      // A look is drawn by the CSS at one height (shellStylesheet): the room the bar takes stays, and is not said again.
+      for (const look of ['gnome', 'windows', 'mac'] as const) act(() => rerender({ onInsets, theme: { mode: 'dark', look, tokens: {} } }))
+      expect(onInsets).toHaveBeenCalledOnce()
+      // Off: the switcher and its room, as before.
+      act(() => rerender({ onInsets, menuBar: false }))
+      expect(screen.queryByRole('menubar')).toBeNull()
+      expect(screen.getByRole('toolbar', { name: 'Workspaces' })).toBeTruthy()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('changes nothing with menuBar left false: no bar, the host’s menus ignored, focusMenuBar() a no-op', () => {
+    const ref = createRef<HostShellHandle>()
+    mount({ hostMenus: HOST_MENUS, menuBarSearch: <input aria-label="Search everything" />, ref })
+    expect(screen.queryByRole('menubar')).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('toolbar', { name: 'Workspaces' })).toBeTruthy()
+    act(() => ref.current?.focusMenuBar())
+    expect(document.activeElement).toBe(document.body)
   })
 })

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '../../../src/css/tokens.css'
 import '../../../src/css/dock.css'
+import '../../../src/css/menus.css'
 import '../../../src/css/looks.css'
 import '../../../src/css/shell.css'
-import type { DeskChrome, DeskTheme } from '../../../src/core/index.js'
+import type { DeskChrome, DeskTheme, HostMenu } from '../../../src/core/index.js'
 import { watchSwipes } from '../../../src/core/index.js'
 import { createGestureGate, createPinchFeed, createSwipeController, HostOverview, HostShell, OPEN_SCALE, pageClock, planZoom, poseAt } from '../../../src/shell/index.js'
 import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideFrame, SwipeController, WorkspacesButton } from '../../../src/shell/index.js'
@@ -27,6 +28,10 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  * `?look=gnome` (or windows) wears another look, `?count=6` runs that many workspaces (2 to 6),
  * `?switcher=0` leaves the switcher out, `?button=dots` draws the Workspaces control as dots,
  * `?corner=bottom-right` or `?corner=dock` moves it, `?dock=bottom` moves the dock, and `?current=mail` starts there.
+ *
+ * `?menubar=1` draws the one menu bar in place of the switcher: a host menu, the front app's menus and the status
+ * menus (the garage's microphone, the primary's bell with a count); `?search=1` puts a plain search field in
+ * it. A host lifts its page over the apps' views while a menu is open, so the menu shows: here, a rule below.
  */
 
 const params = new URLSearchParams(location.search)
@@ -69,20 +74,61 @@ const glyph = (text: string, fill: string) =>
 const item = (id: string, label: string, fill: string, more: object = {}) =>
   ({ type: 'item', id, label, image: glyph(label[0]!, fill), running: false, focused: false, minimized: false, ...more }) as const
 
-const chrome = (dock: DeskChrome['dock']): DeskChrome => ({ menus: [], dock, settings: [], about: null })
+const chrome = (dock: DeskChrome['dock'], menus: DeskChrome['menus'] = []): DeskChrome => ({ menus, dock, settings: [], about: null })
+
+const HOST_MENUS: readonly HostMenu[] = [
+  {
+    id: 'workspaces',
+    label: 'Workspaces',
+    items: [
+      { type: 'item', id: 'overview', label: 'Show Overview', shortcut: 'ctrl+alt+up' },
+      { type: 'separator' },
+      { type: 'item', id: 'settings', label: 'Settings…' },
+    ],
+  },
+]
+
+const NOTES_MENUS: DeskChrome['menus'] = [
+  { id: 'app', label: 'Notes', primary: true, items: [{ type: 'item', id: 'new', label: 'New Note', shortcut: 'mod+n' }, { type: 'item', id: 'close', label: 'Close Note', shortcut: 'mod+w' }] },
+  {
+    id: 'edit',
+    label: 'Edit',
+    items: [
+      { type: 'item', id: 'undo', label: 'Undo', shortcut: 'mod+z' },
+      { type: 'item', id: 'redo', label: 'Redo', shortcut: 'mod+shift+z', enabled: false },
+      { type: 'separator' },
+      { type: 'header', label: 'Text' },
+      { type: 'item', id: 'bold', label: 'Bold', shortcut: 'mod+b', checked: true },
+      { type: 'item', id: 'italic', label: 'Italic', shortcut: 'mod+i', checked: false },
+      { type: 'item', id: 'paste', label: 'Paste as Plain Text', detail: 'Nothing copied', enabled: false },
+    ],
+  },
+  { id: 'view', label: 'View', items: [{ type: 'item', id: 'sidebar', label: 'Show Sidebar', checked: true }] },
+  { id: 'sync', label: 'Sync, 3 waiting', status: true, icon: 'bell', badge: '3', items: [{ type: 'item', id: 'sync', label: 'Sync Now' }] },
+]
+
+const GARAGE_MENUS: DeskChrome['menus'] = [
+  { id: 'app', label: 'Garage', primary: true, items: [{ type: 'item', id: 'ride', label: 'New Ride' }] },
+  { id: 'ride', label: 'Ride', items: [{ type: 'item', id: 'export', label: 'Export Rides…' }] },
+  { id: 'mic', label: 'Microphone on', status: true, icon: 'mic', items: [{ type: 'item', id: 'mute', label: 'Mute' }] },
+  { id: 'calls', label: 'Calls muted, 120 missed', status: true, icon: 'mic-off', badge: '99+', items: [] },
+]
 
 const CHROME: Record<string, DeskChrome> = {
-  notes: chrome([
-    item('notebook', 'Notebook', '#5b57f5', { running: true, focused: true }),
-    item('search', 'Search', '#7a77ff', { badge: '3' }),
-    { type: 'separator', id: 's' },
-    item('trash', 'Trash', '#8890a0'),
-  ]),
+  notes: chrome(
+    [
+      item('notebook', 'Notebook', '#5b57f5', { running: true, focused: true }),
+      item('search', 'Search', '#7a77ff', { badge: '3' }),
+      { type: 'separator', id: 's' },
+      item('trash', 'Trash', '#8890a0'),
+    ],
+    NOTES_MENUS,
+  ),
   garage: chrome([
     item('rides', 'Rides', '#e0752d', { running: true }),
     item('service', 'Service', '#c75b1a', { badge: '2' }),
     { type: 'stack', id: 'tools', label: 'Tools', image: glyph('T', '#a0522d'), items: [item('lift', 'Lift', '#a0522d')] },
-  ]),
+  ], GARAGE_MENUS),
   mail: chrome([item('inbox', 'Inbox', '#2a9d8f', { badge: '' })]),
 }
 
@@ -170,6 +216,11 @@ function Host() {
         onInsets={setInsets}
         onOverview={from => !request && setRequest({ kind: 'open', ...(from ? { from } : {}) })}
         switcher={params.get('switcher') !== '0'}
+        menuBar={params.get('menubar') === '1'}
+        hostMenus={HOST_MENUS}
+        onHostMenu={id => console.log('host menu', id)}
+        onMenuBarClose={reason => console.log('menu bar closed', reason)}
+        menuBarSearch={params.get('search') === '1' ? <input type="search" placeholder="Search" aria-label="Search" className="shell-page-search" /> : undefined}
         workspacesButton={workspacesButton}
         dockSide={params.get('dock') === 'bottom' ? 'bottom' : 'left'}
         snapshots={snapshots}

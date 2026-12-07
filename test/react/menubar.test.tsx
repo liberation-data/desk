@@ -377,6 +377,43 @@ describe('MenuBar', () => {
     expect(within(menu()).getByText(reason).getAttribute('title')).toBe(reason)
   })
 
+  it('goes back where it came from on Escape from a title, as it does after a choice', () => {
+    const { desk } = mount()
+    act(() => desk.open('notes'))
+    const field = screen.getByRole('textbox', { name: 'Note' })
+    act(() => field.focus())
+    act(() => title('Ride').focus())
+    key('ArrowDown')
+    key('Escape')
+    expect(document.activeElement).toBe(title('Ride'))
+    key('Escape')
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('draws a menu’s icon and badge from Desk’s icons, named by its label; a title of its own wins', () => {
+    render(
+      <DeskProvider desk={createDesk()}>
+        <MenuBar
+          menus={[]}
+          status={[
+            { id: 'alerts', label: 'Alerts, 120 waiting', icon: 'bell', badge: '99+', items: [] },
+            { id: 'new', label: 'Something new', badge: '', items: [] },
+            { id: 'own', label: 'Service', icon: 'gear', title: <span>Own title</span>, items: [] },
+          ]}
+        />
+      </DeskProvider>,
+    )
+    const alerts = title('Alerts, 120 waiting')
+    expect(alerts.querySelector('svg path')?.getAttribute('d')).toBeTruthy()
+    expect(alerts.querySelector('.desk-menubar-badge')?.textContent).toBe('99+')
+    expect(alerts.textContent).toBe('99+')
+    // An empty badge is a dot, with the label as the title.
+    expect(title('Something new').querySelector('.desk-menubar-badge')?.textContent).toBe('')
+    expect(title('Something new').textContent).toBe('Something new')
+    expect(title('Service').textContent).toBe('Own title')
+    expect(title('Service').querySelector('svg')).toBeNull()
+  })
+
   it('renders leading and trailing content', () => {
     mount()
     expect(within(screen.getByRole('menubar')).getByText('Sun 14 Sep')).toBeTruthy()

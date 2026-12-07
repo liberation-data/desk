@@ -899,11 +899,15 @@ import { MenuBar, menuAction, menuCommand, menuSeparator, widgetMenuItems, windo
 />
 ```
 
+A status menu can be drawn as one of Desk's own icons, `icon: 'bell' | 'mic' | 'mic-off' | 'gear' | 'info'` (`DESK_ICONS`),
+with a `badge` of at most 4 characters beside it (`'99+'`; `''` draws a dot). Its `label` is its name, so say the
+count there too (`'Alerts, 120 waiting'`). Unlike a `title`, both cross to a host as data, which draws them the same.
+
 A `menuCommand` is enabled when something in the responder chain can perform it right now, and chooses the
 same responder a shortcut would: opening a menu never takes focus from the window you were working in. Menus
 own their shortcuts, as in AppKit — a command item's `shortcut` is shown and bound. Keyboard: Tab reaches
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
-to an item, Enter chooses, Escape closes.
+to an item, Enter chooses, Escape closes, and Escape again leaves the bar for where the keyboard was.
 
 Short of room, as on a phone, the text in `trailing` gives way first: it shrinks to an ellipsis on one line, and
 the menus and status menus keep their width. A control in `trailing` (a button, a link, an account menu) keeps
@@ -1027,7 +1031,8 @@ rules above, so every transport keeps them alike:
   lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
   the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved
   against the app. A part that fails costs only itself: a menu item, dock item, Settings section, link or
-  fact is dropped, a bad image or fact link is dropped from its item, and the rest is drawn. `chrome`
+  fact is dropped, a bad image or fact link is dropped from its item, and so is a menu's `icon` that is not one
+  of Desk's (`DESK_ICONS`) or a `badge` that is not text of at most 4 characters, and the rest is drawn. `chrome`
   gets the reasons as its third argument (`dropped`), for the host to log. Chrome of the wrong shape (a
   top-level field that is not a list, over 2 MiB, not plain JSON data, or a stack in a stack) is not drawn at all, so the app
   keeps what it last sent. A host opens About links in the system browser or mail app, or in a new
@@ -1195,7 +1200,7 @@ never for the page.
 ### The host's shell
 
 `@liberation-data/desk/shell` draws the chrome a host shares among its apps: one dock (the current app's,
-from its `DeskChrome`) and a switcher between workspaces. Only the host's own page loads it, with
+from its `DeskChrome`) and a switcher between workspaces, or one menu bar along the top. Only the host's own page loads it, with
 `css/shell.css` after desk.css; no app does. `HostShell` draws and moves nothing: it says what the person
 asked for, and the host does it and then passes the new `current`. The page has no host to ask for the
 `asset:` fonts a theme names, so it calls `serveAssets(assets)` before the first `theme` is worn.
@@ -1220,12 +1225,52 @@ import '@liberation-data/desk/css/shell.css'
 />
 ```
 
+With the menu bar, on Linux and Windows:
+
+```tsx
+const shell = useRef<HostShellHandle>(null)
+
+<HostShell
+  …
+  menuBar={process.platform !== 'darwin'}   // a Mac's host puts the menus in the system's bar instead
+  hostMenus={[{ id: 'host', label: 'Workspaces', items: [{ type: 'item', id: 'overview', label: 'Show Overview' }] }]}
+  onHostMenu={itemId => …}                  // one of the host's own items
+  menuBarSearch={<SearchField />}           // optional: at the trailing end, before the status menus
+  onMenuBarClose={reason => reason !== 'away' && focusAppView()}
+  ref={shell}                               // shell.current.focusMenuBar() on F10 or a lone Alt in an app's view
+/>
+```
+
 - The switcher is one Tab stop, moved through with the arrow keys, Home and End; arriving on a workspace
   says its title once through a polite live region. `switcher={false}` leaves it out, for a host that
   shows the workspaces another way: its room goes to the apps (the insets' `top` is 0), and the switching
   keys, the Workspaces button and the overview stay. Its height is `--desk-shell-top`, set on the page's
   root: a registered length, so `getComputedStyle(document.documentElement)` reads it in px, and 0 with
-  no switcher. A host's own CSS uses `var(--desk-shell-top)` rather than a number.
+  no switcher (the menu bar's height with `menuBar`). A host's own CSS uses `var(--desk-shell-top)` rather than a number.
+- **The host's menu bar** (`menuBar`) is one bar along the top, the same in every workspace, for a host on
+  Linux or Windows, whose systems have no menu bar for an app's menus. On a Mac the host puts the menus in
+  the system's own bar and leaves `menuBar` off. It shows, in order, the host's own menus (`hostMenus`), the
+  front workspace's menus (its app menu in bold, as the in-app bar draws it), the host's search control
+  (`menuBarSearch`), and the status menus: the front app's first, when it is not the primary, then the
+  primary's. Until the front app has sent its chrome, or while it is down, the bar holds the host's menus and
+  the primary's status menus, and the app's join when its chrome comes. A choice from an app's menu is
+  `onCommand(workspaceId, 'menu', itemId)` for the workspace whose menu it was, the primary's for its status
+  menus; one from the host's is `onHostMenu(itemId)`. Items are drawn as the in-app bar draws them: checked,
+  disabled, a detail, a header, a separator, a shortcut. A shortcut is only shown: the page binds no key for
+  it, as the keys are the apps' and the host's. A status menu's `icon` and `badge` are drawn too.
+  It is the drawn bar itself, so the keyboard is the same: one Tab stop, the arrow keys, Home and End, a
+  letter to jump, Escape back to the title and then out, and a menu opening under the pointer once one is
+  open. F10 and a lone Alt pressed in an app's view never reach this page, so the host catches them and calls
+  `focusMenuBar()` on the shell's `ref`, which puts the focus on the first title. `onMenuBarClose(reason)`
+  says when the bar is done with: `'choice'` after the item's `onCommand` or `onHostMenu`, `'escape'` when a
+  menu was dismissed (Escape, or its open title clicked) or Escape left a title, and `'away'` when the person
+  clicked, tabbed or switched elsewhere. Put the focus back into the app's view on the first two, never on
+  `'away'`. A menu opens down over the apps' views, so a host lifts its page above them while one is open.
+  The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the
+  insets' `top` and `--desk-shell-top`, the same in every look at a given text size, so a change of look or
+  theme never moves the apps' views; only the person's text size does. It wears the host's look (GNOME's dark
+  top bar on Linux, Windows' flat one) and theme. While a `HostOverview` on the page shows, open or moving,
+  the bar stays in sight and is inert: nothing opens and Tab passes it by.
 - The **Workspaces button** is the dependable way in for a mouse, whose own swipes belong to the system's
   spaces. It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.

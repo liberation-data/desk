@@ -403,6 +403,9 @@ open.
 - Short of room, the menu bar's trailing text (a clock, a date) gives way first, to an ellipsis; menus,
   status menus and any control in the trailing area keep their width, since their menus open from the bar.
 - A checkmark shows a state that the item toggles.
+- A host that runs several apps draws one menu bar for all of them on Linux and Windows, in its shell (`menuBar`):
+  the host's menus, the app in front's, and the status menus, the same bar in every workspace. On a Mac the
+  apps' menus go in the system's own bar instead.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
   and give focus back to the item when they close.

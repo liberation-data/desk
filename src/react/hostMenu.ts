@@ -87,6 +87,8 @@ export function hostMenuModel(
     label: menu.label,
     ...(menu.emphasis === true ? { primary: true } : {}),
     ...(isStatus ? { status: true } : {}),
+    ...(menu.icon === undefined ? {} : { icon: menu.icon }),
+    ...(menu.badge === undefined ? {} : { badge: menu.badge }),
     items: items.map((item, index) => itemModel(item, itemId(menu, index, item), canPerform)),
   }))
   const run = new Map(

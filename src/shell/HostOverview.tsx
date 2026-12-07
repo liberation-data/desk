@@ -32,6 +32,19 @@ import type { OverviewPose } from './zoom.js'
  * used, and only the current workspace is captured, waited for at most CAPTURE_WAIT_MS.
  */
 
+/** How many overviews on this page show now, open or moving, and who is told when that changes: HostShell's menu bar is inert under one. */
+let showing = 0
+const watchers = new Set<() => void>()
+export const overviewShowing = (): boolean => showing > 0
+export const watchOverview = (watcher: () => void): (() => void) => {
+  watchers.add(watcher)
+  return () => void watchers.delete(watcher)
+}
+const tell = (by: number) => {
+  showing += by
+  watchers.forEach(watcher => watcher())
+}
+
 /**
  * What the host asks for: the overview opened, a switch through it, or a pinch the host's gestures
  * drive through `feed` (`createGestureGate` makes one per pinch). Opened from a button, `from` is where the
@@ -355,6 +368,11 @@ export function HostOverview(props: HostOverviewProps) {
 
   // While the overlay shows, a ctrl+wheel on it is never the host page's zoom.
   const shown = Boolean(request || props.pose)
+  useLayoutEffect(() => {
+    if (!shown) return
+    tell(1)
+    return () => tell(-1)
+  }, [shown])
   useEffect(() => {
     const surface = layer.current
     if (!shown || !surface) return

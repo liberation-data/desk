@@ -48,6 +48,32 @@ describe('the switcher’s room', () => {
   })
 })
 
+describe('the menu bar’s room', () => {
+  it('is --desk-shell-top too, set only with the bar, and grows with the text size alone', () => {
+    const set = RULES.filter(rule => rule.decls.has('--desk-shell-top')).flatMap(rule => rule.selectors)
+    expect(set).toEqual([':root:has(.desk-shell-bar)', ':root:has(.desk-shell-menubar)'])
+    expect(find([':root:has(.desk-shell-menubar)'])[0]?.decls.get('--desk-shell-top')).toBe('calc(32px * var(--desk-text-scale))')
+  })
+
+  it('is the bar’s height in every look, whatever height a look gives the in-app bar', () => {
+    const menus = readFileSync('src/css/menus.css', 'utf8')
+    const looks = readFileSync('src/css/looks.css', 'utf8')
+    // desk.css (the menu bar and the looks), then shell.css, as a host's page loads them.
+    document.head.innerHTML = `<style>${menus}\n${looks}\n${CSS}</style>`
+    document.body.innerHTML = '<div class="desk-shell"><div class="desk-menubar desk-shell-menubar"></div></div><div class="desk-menubar"></div>'
+    const [shell, inApp] = [...document.querySelectorAll('.desk-menubar')] as HTMLElement[]
+    const heights = new Set<string>()
+    for (const look of ['mac', 'gnome', 'windows']) {
+      document.documentElement.dataset.look = look
+      expect(getComputedStyle(shell!).height, look).toBe('var(--desk-shell-top)')
+      heights.add(getComputedStyle(inApp!).height)
+    }
+    delete document.documentElement.dataset.look
+    // The in-app bar's height does change with the look: what the shell's rule wins over.
+    expect(heights.size).toBeGreaterThan(1)
+  })
+})
+
 describe('the Workspaces dots', () => {
   it('draw the current workspace as a wider pill, its width moving, and the move stopped under reduced motion, after it', () => {
     const pip = find(['.desk-shell-pip'])[0]!

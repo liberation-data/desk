@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, RefObject } from 'react'
-import type { CommandTarget, DeskChrome, HostDockEntry, HostDockItem } from '../core/hosted.js'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { CSSProperties, ReactNode, Ref, RefObject } from 'react'
+import type { CommandTarget, DeskChrome, HostDockEntry, HostDockItem, HostMenu } from '../core/hosted.js'
 import { applyTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import type { Frame } from '../core/types.js'
@@ -8,14 +8,18 @@ import { DeskProvider } from '../react/context.js'
 import { Dock, roveFocus } from '../react/Dock.js'
 import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
+import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
+import type { Menu, MenuBarClose } from '../react/MenuBar.js'
+import { overviewShowing, watchOverview } from './HostOverview.js'
 import { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
 /*
- * ONE DOCK AND ONE SWITCHER FOR SEVERAL APPS.
+ * ONE DOCK AND ONE SWITCHER (OR MENU BAR) FOR SEVERAL APPS.
  *
  * A host that runs several Desk apps side by side, each in a view of its own, draws the chrome they
- * share once: the dock, and a switcher between them. This is that chrome, for the host's own page.
+ * share once: the dock, and a switcher between them or one menu bar along the top. This is that
+ * chrome, for the host's own page.
  * It draws; it moves nothing. The apps' views are the host's, and so is moving them: the shell says
  * what the person asked for (`onSwitch`, `onCommand`) and the host does it, then says where it landed
  * (`current`).
@@ -103,6 +107,33 @@ export interface HostShellProps {
    * keys, the Workspaces button and the overview stay. True by default.
    */
   readonly switcher?: boolean
+  /**
+   * Draw one menu bar along the top, the same in every workspace, for a host where the system has no
+   * menu bar of its own to put the apps' menus in (Linux, Windows; a Mac's host leaves it off). It
+   * replaces the switcher: with it, `switcher` is not drawn. Its height is the insets' `top` and
+   * `--desk-shell-top`, the same in every look, changing only with the person's text size.
+   */
+  readonly menuBar?: boolean
+  /** The host's own menus, first on the bar. */
+  readonly hostMenus?: readonly HostMenu[]
+  /** An item of `hostMenus` was chosen: its id. */
+  readonly onHostMenu?: (itemId: string) => void
+  /** The host's search control, at the bar's trailing end, before the status menus. */
+  readonly menuBarSearch?: ReactNode
+  /**
+   * The bar's menus closed: dismissed (`'escape'`), an item chosen (`'choice'`, after `onCommand` or
+   * `onHostMenu`), or the person clicked or tabbed elsewhere (`'away'`). Put the focus back into the app
+   * view that had it, except on `'away'`.
+   */
+  readonly onMenuBarClose?: (reason: MenuBarClose) => void
+  /** `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. */
+  readonly ref?: Ref<HostShellHandle>
+}
+
+/** What a host can ask of the shell it drew. */
+export interface HostShellHandle {
+  /** Puts the focus on the menu bar's first title, as Tab arriving at it does; nothing while it is inert or off. */
+  focusMenuBar(): void
 }
 
 const imageIcon = (label: string, image: string | undefined) =>
@@ -125,6 +156,29 @@ export function dockFromHost(entries: readonly HostDockEntry[], choose: (itemId:
     if (entry.type === 'item') return { type: 'item', ...item(entry) }
     return { type: 'stack', id: entry.id, label: entry.label, icon: imageIcon(entry.label, entry.image), items: entry.items.map(item) }
   })
+}
+
+/** A menu as data turned back into one the drawn bar draws, under `id`; choosing an item asks for it by its id. */
+export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string) => void): Menu {
+  return {
+    id,
+    label: menu.label,
+    ...(menu.primary ? { emphasis: true } : {}),
+    ...(menu.icon === undefined ? {} : { icon: menu.icon }),
+    ...(menu.badge === undefined ? {} : { badge: menu.badge }),
+    items: menu.items.map(item =>
+      item.type === 'separator' ? menuSeparator()
+      : item.type === 'header' ? menuHeader(item.label ?? '')
+      : menuAction(item.label ?? '', () => item.id !== undefined && choose(item.id), {
+          // An item with no id can't be asked for.
+          disabled: item.enabled === false || item.id === undefined,
+          ...(item.checked === undefined ? {} : { checked: item.checked }),
+          // Only shown: an action's shortcut is never bound, and the keys are the apps' or the host's.
+          ...(item.shortcut === undefined ? {} : { shortcut: item.shortcut }),
+          ...(item.detail === undefined ? {} : { detail: item.detail }),
+        }),
+    ),
+  }
 }
 
 const defaultKeys = (): SwitchKeys => switchKeys(platformOf(typeof navigator === 'undefined' ? '' : navigator.platform || navigator.userAgent))
@@ -207,6 +261,31 @@ function Shell(props: HostShellProps) {
 
   useInsets(root, dockSide, onInsets)
 
+  /*
+   * The menu bar: the host's menus, the front app's (but its status menus), the search, and the status
+   * menus, the front app's before the primary's. Ids by place, so no app's id can meet another's, and a
+   * menu open as the front app changes closes.
+   */
+  const bar = useRef<{ focus(): void }>(null)
+  useImperativeHandle(props.ref, () => ({ focusMenuBar: () => bar.current?.focus() }))
+  const overview = useSyncExternalStore(watchOverview, overviewShowing, () => false)
+  const { menuBar, hostMenus, onHostMenu } = props
+  const primary = workspaces.find(w => w.primary)?.id
+  const menus = useMemo(() => {
+    if (!menuBar) return null
+    const own = (id: string | undefined) => (id === undefined ? [] : (chrome[id]?.menus ?? []))
+    const from = (id: string, status: boolean) => {
+      const at = workspaces.findIndex(w => w.id === id)
+      return own(id)
+        .filter(m => Boolean(m.status) === status)
+        .map((m, i) => menuFromHost(m, `w${at}${status ? 's' : 'm'}${i}`, itemId => onCommand(id, 'menu', itemId)))
+    }
+    return {
+      menus: [...(hostMenus ?? []).map((m, i) => menuFromHost(m, `h${i}`, itemId => onHostMenu?.(itemId))), ...from(current, false)],
+      status: [...(current === primary ? [] : from(current, true)), ...(primary === undefined ? [] : from(primary, true))],
+    }
+  }, [menuBar, hostMenus, onHostMenu, chrome, current, primary, workspaces, onCommand])
+
   return (
     <div
       ref={root}
@@ -215,7 +294,18 @@ function Shell(props: HostShellProps) {
       // How many dots there are, for their room beside a bottom dock.
       style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
     >
-      {props.switcher !== false && (
+      {menus ? (
+        <DrawnMenuBar
+          menus={menus.menus}
+          status={menus.status}
+          search={props.menuBarSearch}
+          shortcuts={false}
+          className="desk-shell-menubar"
+          inert={overview}
+          handle={bar}
+          {...(props.onMenuBarClose ? { onClose: props.onMenuBarClose } : {})}
+        />
+      ) : props.switcher !== false && (
         <div className="desk-shell-bar">
           <WorkspaceRow workspaces={workspaces} current={current} onChoose={choose} />
         </div>
@@ -350,7 +440,7 @@ function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onIns
     if (!el || !onInsets) return
     const measure = () => {
       const bounds = el.getBoundingClientRect()
-      const bar = el.querySelector('.desk-shell-bar')?.getBoundingClientRect()
+      const bar = el.querySelector('.desk-shell-bar, .desk-shell-menubar')?.getBoundingClientRect()
       const dock = el.querySelector('.desk-dock')?.getBoundingClientRect()
       const gap = dock && dock.width > 0 ? 1 : 0
       const insets = {
@@ -374,7 +464,7 @@ function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onIns
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(el)
-    el.querySelectorAll('.desk-shell-bar, .desk-dock, .desk-shell-workspaces').forEach(node => observer.observe(node))
+    el.querySelectorAll('.desk-shell-bar, .desk-shell-menubar, .desk-dock, .desk-shell-workspaces').forEach(node => observer.observe(node))
     return () => observer.disconnect()
   })
 }

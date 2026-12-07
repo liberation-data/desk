@@ -15,7 +15,7 @@
 /*
  * The switcher's height, which the apps' area starts under: a host reads it here rather than hard-coding
  * it, in CSS or, as a registered length, in px from getComputedStyle. Its padding, its rule, and a
- * workspace's, whose line is set to fit; 0 while there is no switcher (`switcher={false}`).
+ * workspace's, whose line is set to fit; or the menu bar's (below); 0 while there is neither.
  */
 @property --desk-shell-top {
   syntax: "<length>";
@@ -36,6 +36,23 @@
   padding: var(--desk-space-2) var(--desk-space-3);
   border-bottom: 1px solid var(--desk-rule);
   background: var(--desk-titlebar);
+}
+
+/*
+ * The menu bar (`menuBar`), in place of the switcher: one height in every look, so a look or a theme never
+ * moves the apps' views; only the person's text size changes it.
+ */
+:root:has(.desk-shell-menubar) {
+  --desk-shell-top: calc(32px * var(--desk-text-scale));
+}
+
+.desk-shell > .desk-shell-menubar {
+  height: var(--desk-shell-top);
+}
+
+/* A forced palette takes the bar's fill, which was all that parted it from the apps under it in a look with no rule. */
+@media (forced-colors: active) {
+  .desk-shell > .desk-shell-menubar { border-bottom: 1px solid CanvasText; }
 }
 
 .desk-shell-switcher {
