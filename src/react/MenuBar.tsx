@@ -529,6 +529,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
       if (inert || !first) return
       // Asked for from another page or view: there is no element here to go back to, so the bar gives the focus up.
       returnTo.current = null
+      // The person is in the bar now: Escape from a menu `open()` showed stays there.
+      fromCode.current = false
       setRoving(0)
       titles.current.get(first.id)?.focus()
     },

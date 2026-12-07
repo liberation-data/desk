@@ -671,6 +671,69 @@ describe('opening a menu from code (#182)', () => {
     expect(onClose).toHaveBeenCalledExactlyOnceWith('away')
   })
 
+  it('goes back to what opened it on Escape after the arrows moved to another menu', () => {
+    mount()
+    const widget = screen.getByRole('button', { name: 'Source widget' })
+    widget.focus()
+    fireEvent.click(widget)
+    key('ArrowRight')
+    expect(title('File').getAttribute('aria-expanded')).toBe('true')
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(widget)
+  })
+
+  it('stays in the bar on Escape once focus() takes the person there', () => {
+    const onClose = vi.fn()
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <button type="button">Widget</button>
+        <DrawnMenuBar menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }, { id: 'ride', label: 'Ride', items: [menuAction('Go', () => {})] }]} handle={bar} onClose={onClose} />
+      </DeskProvider>,
+    )
+    act(() => screen.getByRole('button', { name: 'Widget' }).focus())
+    act(() => bar.current!.open('ride'))
+    act(() => bar.current!.focus())
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getByRole('menubar').contains(document.activeElement)).toBe(true)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('leaves a later keyboard visit to the bar as it was: Escape from its menu goes back to the title', () => {
+    mount()
+    const widget = screen.getByRole('button', { name: 'Source widget' })
+    widget.focus()
+    fireEvent.click(widget)
+    key('Escape')
+    act(() => title('File').focus())
+    key('ArrowDown')
+    expect(menu()).toBeTruthy()
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(title('File'))
+  })
+
+  it('closes on Escape, saying so once, when what opened it has gone', () => {
+    const onClose = vi.fn()
+    const bar = { current: null as MenuBarHandle | null }
+    const view = (widget: boolean) => (
+      <DeskProvider desk={createDesk()}>
+        {widget && <button type="button">Widget</button>}
+        <DrawnMenuBar menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }]} handle={bar} onClose={onClose} />
+      </DeskProvider>
+    )
+    const { rerender } = render(view(true))
+    act(() => screen.getByRole('button', { name: 'Widget' }).focus())
+    act(() => bar.current!.open('file'))
+    rerender(view(false))
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+    expect(onClose).toHaveBeenCalledExactlyOnceWith('escape')
+  })
+
   it('leaves the handle unset where a host draws the bar', () => {
     const bar = { current: null as MenuBarHandle | null }
     const host: MenuHost = { publish: () => {}, onSelect: () => () => {} }
