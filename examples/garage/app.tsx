@@ -680,6 +680,10 @@ const SHORTCUTS: readonly { readonly keys: string; readonly does: string }[] = [
   { keys: 'mod+e', does: 'Export rides, from the Rides window' },
   { keys: 'mod+m', does: 'Minimize the window in front — it stays open and loaded' },
   { keys: 'mod+alt+a', does: 'Arrange the windows' },
+  { keys: 'mod+alt+m', does: 'Move the window in front with the arrow keys; Return keeps it, Escape puts it back' },
+  { keys: 'mod+alt+r', does: 'Resize the window in front with the arrow keys' },
+  { keys: 'mod+alt+[', does: 'The window in front takes the left half' },
+  { keys: 'mod+alt+]', does: 'The window in front takes the right half' },
   { keys: 'alt+]', does: 'Next window' },
   { keys: 'alt+[', does: 'Previous window' },
   { keys: 'alt+w', does: 'Close window' },
@@ -1579,6 +1583,10 @@ function GarageMenuBar({
         // Zoom on a Mac, Maximize elsewhere: the same act, named the way the title bar names it.
         menuCommand(look === 'mac' ? 'Zoom' : 'Maximize', DeskCommands.zoomWindow),
         menuCommand('Arrange', DeskCommands.arrange, { shortcut: 'mod+alt+a' }),
+        menuCommand('Move', DeskCommands.moveWindow, { shortcut: 'mod+alt+m' }),
+        menuCommand('Resize', DeskCommands.resizeWindow, { shortcut: 'mod+alt+r' }),
+        menuCommand('Left half', DeskCommands.snapWindowLeft, { shortcut: 'mod+alt+[' }),
+        menuCommand('Right half', DeskCommands.snapWindowRight, { shortcut: 'mod+alt+]' }),
         menuSeparator(),
         menuAction('New window of this kind', () => {
           const key = focusedId(desk.getState())
