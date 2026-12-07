@@ -112,6 +112,11 @@
   border-color: var(--desk-rule);
 }
 
+/* A forced palette takes the shadow and the title's colour: the key window in the highlight, as in the others. */
+@media (forced-colors: active) {
+  [data-look="gnome"] .desk-window[data-focused] { border-color: Highlight; }
+}
+
 /* ── Windows 11 ── */
 
 [data-look="windows"] {
@@ -211,9 +216,13 @@
 [data-look="gnome"] .desk-menubar,
 [data-look="gnome"] .desk-dock,
 [data-look="gnome"] .desk-widget[data-front] {
+  /* A tall menu's scroll bar, and anything native in a widget, drawn dark with them. */
+  color-scheme: dark;
   --desk-ink: #ffffff;
   --desk-muted: rgb(255 255 255 / 68%);
   --desk-surface: #2a2a2a;
+  /* A field in the bar or a widget: dark in either theme, under the white ink. */
+  --desk-field-bg: rgb(0 0 0 / 35%);
   --desk-rule: rgb(255 255 255 / 10%);
   --desk-dock-icon: transparent;
 }
@@ -243,6 +252,12 @@
 [data-look="windows"] .desk-menu-item[data-active] {
   background: color-mix(in srgb, var(--desk-ink) 10%, transparent);
   color: var(--desk-ink);
+}
+
+/* Not on the accent, so a detail and a shortcut stay muted, as in a row that is not active. */
+[data-look="gnome"] .desk-menu-item[data-active] :is(.desk-menu-detail, .desk-menu-shortcut),
+[data-look="windows"] .desk-menu-item[data-active] :is(.desk-menu-detail, .desk-menu-shortcut) {
+  color: var(--desk-muted);
 }
 
 /* A widget kept in front is the dash's material too. */

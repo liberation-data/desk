@@ -67,6 +67,15 @@
   box-shadow: none;
 }
 
+/*
+ * A forced palette draws every border in one colour, a filled window's transparent one too, and the key window was
+ * only its border's: the highlight.
+ */
+@media (forced-colors: active) {
+  .desk-window[data-focused],
+  .desk-window[data-mode="filled"][data-focused]:not([data-centred]) { border-color: Highlight; }
+}
+
 .desk-window[data-mode="floating"] {
   right: auto;
   bottom: auto;
@@ -157,6 +166,12 @@
 .desk-control:focus-visible {
   outline: 2px solid var(--desk-accent);
   outline-offset: 2px;
+}
+
+/* A forced palette takes the Mac look's dots, which are all its controls are until the pointer arrives: the marks stay,
+   in the button's text (an SVG keeps the mark's own black, on a palette's ground that may be black too). */
+@media (forced-colors: active) {
+  .desk-control-glyph { opacity: 1; color: ButtonText; }
 }
 
 .desk-title {
@@ -310,7 +325,22 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .desk-window,
   .desk-window-progress-fill { transition: none; }
+}
+
+/* A narrow screen: the windows one under another, and the stage scrolls. */
+@media (max-width: 640px) {
+  .desk-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(320px, auto);
+    overflow-y: auto;
+  }
+}
+
+/* A forced palette takes the fill, which is all the bar is. */
+@media (forced-colors: active) {
+  .desk-window-progress-fill { background: CanvasText; }
 }
 
 /* Crowded, with the actions folded, the count's words go too: still read out, no longer drawn. */
@@ -703,6 +733,14 @@ button.desk-widget:hover {
   box-shadow: 0 0 0 1px var(--desk-accent);
 }
 
+/* A forced palette takes the hairline, which is all the edge is, and its fill and glow, which were its focus. */
+@media (forced-colors: active) {
+  .desk-split-edge,
+  .desk-split-edge:hover,
+  .desk-split-edge:focus-visible,
+  .desk-split[data-dragging] > .desk-split-edge { background: CanvasText; }
+  .desk-split-edge:focus-visible { outline: 2px solid Highlight; }
+}
 
 .desk-pane {
   display: flex;

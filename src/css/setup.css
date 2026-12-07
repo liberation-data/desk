@@ -46,6 +46,11 @@
   transition: width .3s var(--desk-ease);
 }
 
+/* A forced palette takes the fill, which is all the bar is. */
+@media (forced-colors: active) {
+  .desk-tour-progress i { background: CanvasText; }
+}
+
 .desk-tour-caption {
   margin: 0 0 var(--desk-space-2);
   font-size: var(--desk-text-body);
@@ -251,6 +256,11 @@
   width: 22px;
   border-radius: 4px;
   background: var(--desk-accent);
+}
+
+/* A forced palette takes every fill, and the step you are on is only that: the highlight, as a page dot's. */
+@media (forced-colors: active) {
+  .desk-wizard-dot[data-state="now"] { background: Highlight; }
 }
 
 .desk-wizard-dot-name {

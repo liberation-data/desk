@@ -1778,7 +1778,10 @@ import '@liberation-data/desk/css/search.css'
 import '@liberation-data/desk/css/setup.css'     // the wizard and tours
 import '@liberation-data/desk/css/apps.css'      // app frames, About and Settings, and dragging between windows
 import '@liberation-data/desk/css/looks.css'     // GNOME and Windows chrome: last, it restyles the rest
-``` Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins. [Appearance](#appearance) lets
+```
+
+Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins; the browser's own
+parts (a checkbox, a slider, a scroll bar) follow too, through `color-scheme`. [Appearance](#appearance) lets
 the person choose, and sets it.
 
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
@@ -1881,7 +1884,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 23 KiB, react 78.5, css 14, fx 4, host 9, shell 14.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 23 KiB, react 78.5, css 15.5, fx 4, host 9, shell 14.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

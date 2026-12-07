@@ -542,6 +542,11 @@
   animation: desk-spin .8s linear infinite;
 }
 
+/* A forced palette draws the ring in one colour, and a ring that turns shows nothing turning: the arc in the highlight. */
+@media (forced-colors: active) {
+  .desk-task[data-state="working"] .desk-task-mark { border-top-color: Highlight; }
+}
+
 .desk-task[data-state="done"] .desk-task-mark {
   border: 0;
   background: color-mix(in srgb, var(--desk-ok) 18%, transparent);
@@ -555,11 +560,6 @@
   font-weight: 700;
 }
 
-@keyframes desk-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 .desk-task-text {
   flex: 1;
@@ -744,7 +744,7 @@
 }
 
 .desk-popup-option[data-active] .desk-help {
-  color: rgb(255 255 255 / 80%);
+  color: color-mix(in srgb, var(--desk-on-accent) 80%, transparent);
 }
 
 .desk-popup-option[aria-disabled] {
@@ -843,6 +843,11 @@
 .desk-tab[aria-disabled="true"]:focus-visible {
   opacity: 1;
   color: color-mix(in srgb, var(--desk-muted) 45%, transparent);
+}
+
+/* A forced palette takes that colour, which is then all that says the tab is unavailable: the palette's own for it. */
+@media (forced-colors: active) {
+  .desk-tab[aria-disabled="true"]:focus-visible { color: GrayText; }
 }
 
 /* Why a tab is unavailable: read by a screen reader, shown to a pointer as the tab's title. */
@@ -1169,7 +1174,7 @@
 }
 
 .desk-icon-cell:focus-visible {
-  box-shadow: 0 0 0 2px var(--desk-accent);
+  outline: 2px solid var(--desk-accent);
 }
 
 .desk-icon-glyph {
@@ -1199,7 +1204,7 @@
   padding: 0 5px;
   border-radius: 999px;
   background: var(--desk-accent);
-  color: #fff;
+  color: var(--desk-on-accent);
   font-size: var(--desk-text-caption);
   line-height: calc(18px * var(--desk-text-scale));
 }
@@ -1232,7 +1237,7 @@
 
 .desk-icon-cell[aria-selected="true"] .desk-icon-label {
   background: var(--desk-accent);
-  color: #fff;
+  color: var(--desk-on-accent);
 }
 
 .desk-icon-view-empty {
@@ -1276,6 +1281,11 @@
   border: 2px solid color-mix(in srgb, var(--desk-ink) 20%, transparent);
   border-top-color: var(--desk-ink);
   animation: desk-spin 900ms linear infinite;
+}
+
+/* The same under a forced palette as a task's ring: the arc in the highlight. */
+@media (forced-colors: active) {
+  .desk-spinner-ring { border-top-color: Highlight; }
 }
 
 .desk-spinner-ring[data-size="small"] { width: 12px; height: 12px; border-width: 1.5px; }
@@ -1380,12 +1390,43 @@
   background: var(--desk-ink);
 }
 
+/* Last, after the parts they stop: an equal selector earlier would lose to the rule that moves. */
 @media (prefers-reduced-motion: reduce) {
-  .desk-page-dot { transition: none; }
+  .desk-page-dot,
+  .desk-progress i { transition: none; }
+  .desk-popup-list { animation: none; }
 }
 
+/* A forced palette takes every fill, and these are only a fill: the dot, the row reached or chosen, the knob, the bar,
+   and a chosen choice's mark, whose ring alone is every choice's. A chosen row is named with the hover it outranks.
+   Out of the palette, or it draws a backplate in Canvas behind the text, which in a dark palette is HighlightText:
+   so it forces nothing on the row, and what has a colour of its own on it, its ring too, is given the palette's here. */
 @media (forced-colors: active) {
-  .desk-page-dot[data-current] { background: Highlight; }
+  .desk-page-dot[data-current],
+  .desk-popup-option[data-active],
+  .desk-table tbody tr[data-selected],
+  .desk-outline-row:is([data-current], [data-showing]),
+  .desk-outline-row:is([data-current], [data-showing]):hover:not(:disabled),
+  .desk-sidebar-item[data-current],
+  .desk-sidebar-item[data-current]:hover:not(:disabled),
+  .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  /* Whatever an app puts in it (a label of its own, a cell's content), then each part of ours. A control in a cell, which
+     has a fill or a ring of its own, goes back to the palette, and the row's colours stay off it and what is in it. */
+  .desk-popup-option[data-active] *,
+  .desk-table tbody tr[data-selected] *:where(:not(:is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring)):not(:is(button, select, .desk-chip, .desk-segmented, .desk-progress) *)),
+  .desk-outline-row:is([data-current], [data-showing]) *,
+  .desk-sidebar-item[data-current] * { color: HighlightText; border-color: HighlightText; }
+  .desk-table tbody tr[data-selected] :is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring) { forced-color-adjust: auto; }
+  .desk-popup-option[data-active] .desk-help,
+  .desk-sidebar-item[data-current] .desk-sidebar-icon { color: HighlightText; }
+  .desk-sidebar-item[data-current] .desk-sidebar-badge { background: none; }
+  .desk-table tbody tr[data-selected] td { border-bottom-color: CanvasText; }
+  .desk-table tbody tr[data-selected]:focus-visible,
+  .desk-outline-row:is([data-current], [data-showing]):focus-visible,
+  .desk-sidebar-item[data-current]:focus-visible { outline-color: HighlightText; }
+  .desk-toggle[aria-checked] .desk-toggle-knob,
+  .desk-progress i,
+  .desk-choice[data-chosen] .desk-choice-mark::after { background: CanvasText; }
 }
 
 @keyframes desk-spin { to { transform: rotate(360deg); } }

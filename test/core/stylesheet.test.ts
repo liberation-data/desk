@@ -1,0 +1,692 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it } from 'vitest'
+
+/*
+ * Rules the stylesheet keeps across its parts, read from the CSS itself. jsdom draws nothing and matches
+ * no media query, so what a media query holds is checked as written, and what the cascade decides outside
+ * one is checked through getComputedStyle, which jsdom cascades (custom properties left unresolved).
+ */
+
+/** desk.css's parts, in its order (scripts/css.mjs). */
+const PARTS = ['tokens', 'windows', 'dock', 'menus', 'controls', 'overlays', 'conversation', 'search', 'setup', 'apps', 'looks']
+/** Shipped beside desk.css, never in it (scripts/css.mjs): read after it, held to the same rules. */
+const SEPARATE = ['shell']
+const sources = [...PARTS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))
+
+interface Rule {
+  part: string
+  /** Its place in desk.css, for which of two equal selectors comes later. */
+  order: number
+  selectors: string[]
+  /** The at-rules it sits in, outermost first. */
+  at: string[]
+  decls: Map<string, string>
+}
+
+/** Splits at top-level commas, leaving those inside :is() and the like. */
+function splitTop(text: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++
+    else if (text[i] === ')') depth--
+    else if (text[i] === ',' && depth === 0) {
+      parts.push(text.slice(start, i))
+      start = i + 1
+    }
+  }
+  parts.push(text.slice(start))
+  return parts.map(part => part.trim().replace(/\s+/g, ' ')).filter(Boolean)
+}
+
+function parse(from: readonly { part: string; css: string }[] = sources): Rule[] {
+  const rules: Rule[] = []
+  for (const { part, css } of from) {
+    const stack: string[] = []
+    let text = ''
+    for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
+      if (ch === '{') {
+        stack.push(text.trim())
+        text = ''
+      } else if (ch === '}') {
+        const prelude = stack.pop() ?? ''
+        if (!prelude.startsWith('@')) {
+          const decls = new Map<string, string>()
+          for (const decl of text.split(';')) {
+            const colon = decl.indexOf(':')
+            if (colon > 0) decls.set(decl.slice(0, colon).trim(), decl.slice(colon + 1).trim().replace(/\s+/g, ' '))
+          }
+          rules.push({ part, order: rules.length, selectors: splitTop(prelude), at: [...stack], decls })
+        }
+        text = ''
+      } else text += ch
+    }
+  }
+  return rules
+}
+
+const RULES = parse()
+const inMedia = (rule: Rule, query: string) => rule.at.some(at => at.startsWith('@media') && at.includes(query))
+const REDUCED = 'prefers-reduced-motion: reduce'
+const FORCED = 'forced-colors: active'
+
+const higher = (x: [number, number], y: [number, number]) => (x[0] !== y[0] ? x[0] > y[0] : x[1] > y[1])
+
+/**
+ * Specificity as [classes, types]: :is(), :not() and :has() as their most specific choice, :where() as nothing, a
+ * pseudo-element as a type. Enough for these selectors, which use no ids.
+ */
+function specificity(selector: string): [number, number] {
+  let plain = selector.replace(/:where\([^()]*\)/g, '')
+  const counted: [number, number] = [0, 0]
+  for (let inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/); inner; inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/)) {
+    const most = splitTop(inner[1] ?? '').map(specificity).reduce((a, b) => (higher(b, a) ? b : a), [0, 0])
+    counted[0] += most[0]
+    counted[1] += most[1]
+    plain = plain.replace(inner[0], '')
+  }
+  const classes = (plain.match(/\.[\w-]+|\[[^\]]+\]|(?<!:):(?!:)[\w-]+/g) ?? []).length
+  const types = (plain.match(/(^|[\s>+~])[a-z][\w-]*|::[\w-]+/g) ?? []).length
+  return [counted[0] + classes, counted[1] + types]
+}
+const beats = (a: { selector: string; order: number }, b: { selector: string; order: number }) => {
+  const [x, y] = [specificity(a.selector), specificity(b.selector)]
+  return higher(x, y) || (!higher(y, x) && a.order > b.order)
+}
+
+describe('the specificity the rules are compared by', () => {
+  it('counts :is() and :not() as their most specific choice, :where() as nothing, and a pseudo-element as a type', () => {
+    expect(specificity('.a::after')).toEqual([1, 1])
+    expect(specificity('.a :is(.b, .c)')).toEqual([2, 0])
+    expect(specificity('.a:is([x], .b .c)')).toEqual([3, 0])
+    expect(specificity('.a:not(.b .c)')).toEqual([3, 0])
+    expect(specificity(':where(.a) .b')).toEqual([1, 0])
+  })
+})
+
+describe('reduced motion', () => {
+  /** What moves: an animation, or a transition of where or how big something is. */
+  const MOVES = /transform|translate|scale|rotate|width|height|margin|left|right|top|bottom|inset/
+
+  it('stops every animation, and every transition that moves, with a later rule for the same selector in the same part', () => {
+    const reduced = RULES.filter(rule => inMedia(rule, REDUCED))
+    // Later in desk.css: an equal selector before the rule that moves loses to it. In the same part: an app may import
+    // only the parts it draws (README), and a stop in a part it left out stops nothing.
+    const stopped = (part: string, selector: string, property: string, after: number) =>
+      reduced.some(rule => rule.part === part && rule.order > after && rule.selectors.includes(selector) && rule.decls.has(property))
+    const missed: string[] = []
+    for (const rule of RULES) {
+      if (inMedia(rule, REDUCED) || rule.at.some(at => at.startsWith('@keyframes'))) continue
+      // A rule that names other keyframes and nothing else takes its duration from one that is stopped.
+      const animation = rule.decls.get('animation')
+      const transition = rule.decls.get('transition')
+      for (const selector of rule.selectors) {
+        if (animation && animation !== 'none' && !stopped(rule.part, selector, 'animation', rule.order)) missed.push(`${rule.part}: ${selector} (animation)`)
+        if (transition && MOVES.test(transition) && !stopped(rule.part, selector, 'transition', rule.order)) missed.push(`${rule.part}: ${selector} (transition)`)
+      }
+    }
+    expect(missed).toEqual([])
+  })
+})
+
+describe('a forced palette', () => {
+  const forced = RULES.filter(rule => inMedia(rule, FORCED))
+  const SYSTEM = /^(Canvas|CanvasText|Highlight|HighlightText|ButtonText|ButtonFace|GrayText|LinkText|Mark|MarkText)$/
+  const forcedRule = (selector: string) => forced.find(rule => rule.selectors.includes(selector))
+
+  /*
+   * A forced palette takes every background colour and every shadow. These parts are nothing else, so
+   * without a system colour of their own they are not drawn at all: a knob that does not show where the
+   * switch is, a bar with no progress, a menu with no sign of the row the keys have reached.
+   */
+  const FILLS = [
+    '.desk-toggle[aria-checked] .desk-toggle-knob',
+    '.desk-progress i',
+    '.desk-window-progress-fill',
+    '.desk-tour-progress i',
+    '.desk-page-dot[data-current]',
+    '.desk-wizard-dot[data-state="now"]',
+    '.desk-choice[data-chosen] .desk-choice-mark::after',
+    '.desk-typing-dots i',
+    '.desk-popup-option[data-active]',
+    ':root .desk-menu .desk-menu-item[data-active]',
+    '.desk-search-row[data-active]',
+    '.desk-table tbody tr[data-selected]',
+    '.desk-outline-row:is([data-current], [data-showing])',
+    '.desk-sidebar-item[data-current]',
+    '.desk-icon-cell[aria-selected="true"] .desk-icon-label',
+    '.desk-shell-workspace[aria-current="true"]',
+    '.desk-shell-dots > span[data-current]',
+    '.desk-shell-dot',
+    '.desk-dock-item[data-running]::after',
+    '.desk-dock-item[data-focused]::after',
+    '.desk-split-edge',
+  ]
+
+  it('gives each part that is only a fill a system colour', () => {
+    for (const selector of FILLS) expect(forcedRule(selector)?.decls.get('background'), selector).toMatch(SYSTEM)
+  })
+
+  it('gives the text on a fill in the highlight the highlight’s text, not the palette’s ink', () => {
+    /** Dots: no text on them. */
+    const DOTS = ['.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]']
+    const highlit = forced.filter(rule => rule.decls.get('background') === 'Highlight')
+      .flatMap(rule => rule.selectors.filter(selector => !DOTS.includes(selector)).map(selector => [selector, rule.decls.get('color')]))
+    expect(highlit.length).toBeGreaterThan(5)
+    for (const [selector, color] of highlit) expect(color, selector).toBe('HighlightText')
+  })
+
+  /** The part a selector draws, without its state: the last compound less attributes and pseudo-classes. */
+  const bare = (selector: string) => subject(selector).replace(/\[[^\]]*\]|(?<!:):(?!:)[\w-]+(\([^()]*\))?/g, '')
+  /** The attributes and pseudo-classes a selector asks for, outside :not(), and those it asks to be without. */
+  const wants = (selector: string) => new Set(selector.replace(/:not\([^()]*\)/g, '').match(/\[[\w-]+|(?<!:):(?!:)(?!is\(|where\(|root\b)[\w-]+/g) ?? [])
+  const without = (selector: string) => new Set([...selector.matchAll(/:not\(([^()]*)\)/g)].flatMap(m => splitTop(m[1] ?? '')).map(c => c.match(/^\[[\w-]+|^:[\w-]+/)?.[0]))
+  /** Two selectors for the same part that can hold at once. */
+  const share = (a: string, b: string) => bare(a) === bare(b) && agree(a, b) && agree(b, a) &&
+    ![...wants(a)].some(c => without(b).has(c)) && ![...wants(b)].some(c => without(a).has(c))
+  /** Whether a forced rule asks for no state the two others do not hold together, and for none they do hold to be absent. */
+  const holds = (selector: string, state: Set<string>) =>
+    [...wants(selector)].every(c => state.has(c)) && ![...without(selector)].some(c => c !== undefined && state.has(c))
+
+  /*
+   * Each forced rule wins over every other rule that sets what it sets on the same part, in any state the two can
+   * share: a look's, a hover's, a focus's, a theme's, the part's own plainer rule. A rival that leaves the forced value
+   * in place is none: the same value, a colour taken from the parent (which the palette forces), an opacity that still
+   * shows the part.
+   */
+  it('wins over every rule that sets the same on the same part, in any state the two can share', () => {
+    const SETS: Record<string, string[]> = {
+      background: ['background', 'background-color'],
+      color: ['color'],
+      border: ['border', 'border-color', 'border-style', 'border-width'],
+      'border-color': ['border', 'border-color'],
+      'border-top-color': ['border', 'border-top', 'border-color', 'border-top-color'],
+      outline: ['outline', 'outline-color', 'outline-style'],
+      opacity: ['opacity'],
+    }
+    /** Left on purpose: under reduced motion the arc breathes instead of turning, and a forced palette draws it in one colour. */
+    const LEFT = ['border-top-color: .desk-spinner-ring']
+    const harmless = (property: string, value: string, mine: string) =>
+      value === mine || /^(currentColor|inherit)$/i.test(value) || (property === 'opacity' && value !== '0')
+    const missed: string[] = []
+    for (const [property, rivalling] of Object.entries(SETS)) {
+      const mine = forced.filter(rule => rule.decls.has(property))
+        .flatMap(rule => rule.selectors.flatMap(choices).map(selector => ({ selector, order: rule.order, value: rule.decls.get(property) ?? '' })))
+      for (const rule of RULES) {
+        if (inMedia(rule, FORCED) || rule.at.some(at => at.startsWith('@keyframes'))) continue
+        const values = rivalling.filter(p => rule.decls.has(p))
+        if (!values.length) continue
+        for (const selector of rule.selectors.flatMap(choices)) {
+          const shared = mine.filter(f => share(f.selector, selector) && !values.every(p => harmless(property, rule.decls.get(p) ?? '', f.value)))
+          // In each state a forced rule shares with the rival, one that holds there must win: a forced :hover that wins
+          // leaves the rival in place when the part is not hovered.
+          const rival = { selector, order: rule.order }
+          const lost = shared.some(f => {
+            const state = new Set([...wants(f.selector), ...wants(selector)])
+            return !mine.some(g => share(g.selector, selector) && share(g.selector, f.selector) && beats(g, rival) && holds(g.selector, state))
+          })
+          if (lost) missed.push(`${property}: ${selector}`)
+        }
+      }
+    }
+    expect(missed.filter(miss => !LEFT.includes(miss))).toEqual([])
+    expect(LEFT.filter(left => !missed.includes(left))).toEqual([])
+  })
+
+  it('gives what has a colour of its own on a highlighted row the highlight’s text, not the palette’s ink on its fill', () => {
+    // Each row the palette's highlight fills, as an author colour on something in it names it.
+    const ROWS = ['.desk-menu-item[data-active]', '.desk-search-row[data-active]', '.desk-popup-option[data-active]', '.desk-sidebar-item[data-current]', 'tr[data-selected]', '.desk-outline-row']
+    const classes = (text: string) => text.match(/\.[\w-]+/g) ?? []
+    const missed: string[] = []
+    for (const rule of RULES) {
+      if (inMedia(rule, FORCED) || !rule.decls.has('color')) continue
+      for (const selector of rule.selectors) {
+        const row = ROWS.find(row => selector.includes(`${row} `))
+        if (!row) continue
+        const inside = classes(selector.slice(selector.indexOf(`${row} `) + row.length))
+        const covered = forced.some(f => f.decls.get('color') === 'HighlightText' && f.selectors.some(s =>
+          s.includes(`${row} `) && inside.every(c => s.includes(c)) && beats({ selector: s, order: f.order }, { selector, order: rule.order })))
+        if (!covered) missed.push(selector)
+      }
+    }
+    expect(missed).toEqual([])
+  })
+
+  /*
+   * Behind each line of text the palette forces, Chrome draws a backplate in Canvas, and a dark palette's HighlightText
+   * is its Canvas: the name on a part filled in the highlight would be a block of the ground. So each such part leaves
+   * the palette (forced-color-adjust: none), which then forces nothing on it or in it: every colour of its own that the
+   * part or something in it has is the palette's, by a forced rule that wins in each state the two share; or what has no
+   * text returns to the palette.
+   */
+  /** What is drawn inside each part a forced rule fills in the highlight, from its markup (src/react, src/shell). */
+  const INSIDE: Record<string, string[]> = {
+    '.desk-page-dot': [],
+    '.desk-popup-option': ['.desk-popup-check', '.desk-popup-text', '.desk-popup-label', '.desk-help'],
+    '.desk-menu-item': ['.desk-menu-check', '.desk-menu-label', '.desk-menu-detail', '.desk-menu-shortcut'],
+    '.desk-search-row': ['.desk-search-icon', '.desk-search-text', '.desk-search-title', '.desk-search-subtitle', '.desk-search-kind'],
+    tr: ['td'],
+    '.desk-outline-row': ['.desk-outline-label'],
+    '.desk-sidebar-item': ['.desk-sidebar-icon', '.desk-sidebar-label', '.desk-sidebar-badge'],
+    '.desk-icon-label': [],
+    '.desk-shell-workspace': ['.desk-shell-mark'],
+  }
+  /** A property drawn in a colour; and the one a forced rule overrides it by, a longhand by its shorthand. */
+  const COLOURED = /^(color|background(-color|-image)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|box-shadow|text-shadow|fill|stroke|text-decoration(-color)?|caret-color|accent-color)$/
+  const group = (property: string) => property.replace(/^(background|border|text-decoration).*/, '$1').replace(/-color$/, '')
+  /** A colour of the author's, which a part out of the palette draws as written. */
+  const AUTHORED = /var\(|rgba?\(|hsla?\(|#[\da-f]{3}|color-mix|\b(white|black)\b/i
+  const COMBINATOR = /\s*[\s>+~]\s*(?![^(]*\))/
+
+  function backplate(rules: Rule[]): { checked: number; missed: string[] } {
+    const forcedRules = rules.filter(rule => inMedia(rule, FORCED))
+    const mine = forcedRules.flatMap(rule => rule.selectors.flatMap(choices).map(selector => ({ selector, order: rule.order, decls: rule.decls })))
+    const missed: string[] = []
+    let checked = 0
+    for (const rule of forcedRules.filter(rule => rule.decls.get('background') === 'Highlight' && rule.decls.get('color') === 'HighlightText')) {
+      for (const part of rule.selectors.flatMap(choices)) {
+        if (rule.decls.get('forced-color-adjust') !== 'none') missed.push(`${part}: left in the palette`)
+        const base = bare(part)
+        const inside = INSIDE[base]
+        if (!inside) {
+          missed.push(`${part}: what is inside it is not listed`)
+          continue
+        }
+        // What an app puts in it, which no rule here names: in the highlight's text, and its lines with it (less what a
+        // :where() gives back to the palette).
+        const net = mine.some(f => subject(f.selector).replace(/:where\(.*\)$/, '') === '*' && !AUTHORED.test(f.decls.get('color') ?? 'var(') &&
+          f.selector.split(COMBINATOR).slice(0, -1).some(compound => bare(compound) === base && share(compound, part) && holds(compound, new Set(wants(part)))))
+        if (inside.length && !net) missed.push(`${part} › *: an app’s colour`)
+        for (const other of rules) {
+          if (inMedia(other, FORCED) || other.at.some(at => at.startsWith('@keyframes'))) continue
+          const coloured = [...other.decls].filter(([property, value]) => COLOURED.test(property) && AUTHORED.test(value)).map(([property]) => property)
+          if (!coloured.length) continue
+          for (const selector of other.selectors.flatMap(choices)) {
+            const head = selector.split(COMBINATOR).slice(0, -1)
+            const own = share(part, selector)
+            // Inside: a part listed in it, under the part in a state it can share, or under nothing that names it.
+            const at = head.find(compound => bare(compound) === base)
+            const within = !own && inside.includes(bare(selector)) && (at === undefined || share(at, part))
+            if (!own && !within) continue
+            const state = new Set([...wants(part), ...wants(own ? selector : (at ?? ''))])
+            const rival = { selector, order: other.order }
+            for (const property of coloured) {
+              checked++
+              const covered = mine.some(f => {
+                const sets = [...f.decls].some(([p, value]) => COLOURED.test(p) && group(p) === group(property) && !AUTHORED.test(value))
+                if (own) return sets && share(f.selector, selector) && share(f.selector, part) && holds(f.selector, state) && beats(f, rival)
+                if (bare(f.selector) !== bare(selector)) return false
+                const fAt = f.selector.split(COMBINATOR).slice(0, -1).find(compound => bare(compound) === base)
+                if (fAt === undefined || !share(fAt, part) || !holds(fAt, state)) return false
+                return f.decls.get('forced-color-adjust') === 'auto' || (sets && beats(f, rival))
+              })
+              if (!covered) missed.push(`${part} › ${selector} { ${property} }`)
+            }
+          }
+        }
+      }
+    }
+    return { checked, missed }
+  }
+
+  it('takes each part filled in the highlight out of the palette’s backplate, and draws all in it in the palette’s colours', () => {
+    const { checked, missed } = backplate(RULES)
+    expect(missed).toEqual([])
+    expect(checked).toBeGreaterThan(100)
+  })
+
+  it('finds a highlighted part left in the palette, and a colour of its own on it or in it', () => {
+    const rules = (css: string) => parse([{ part: 'example', css }])
+    const fill = '.desk-sidebar-item[data-current] { background: Highlight; color: HighlightText; forced-color-adjust: none } .desk-sidebar-item[data-current] * { color: HighlightText }'
+    const forcedCss = (css: string) => `@media (forced-colors: active) { ${css} }`
+    expect(backplate(rules(forcedCss('.desk-sidebar-item[data-current] { background: Highlight; color: HighlightText }'))).missed)
+      .toEqual(['.desk-sidebar-item[data-current]: left in the palette', '.desk-sidebar-item[data-current] › *: an app’s colour'])
+    expect(backplate(rules(forcedCss('.desk-thing[data-current] { background: Highlight; color: HighlightText; forced-color-adjust: none }'))).missed)
+      .toEqual(['.desk-thing[data-current]: what is inside it is not listed'])
+    // A badge's own fill, a ring in the accent: each needs a forced rule that wins.
+    const badge = '.desk-sidebar-badge { background: rgb(0 0 0 / 12%) } .desk-sidebar-item:focus-visible { outline: 2px solid var(--desk-accent) }'
+    expect(backplate(rules(badge + forcedCss(fill))).missed).toEqual([
+      '.desk-sidebar-item[data-current] › .desk-sidebar-badge { background }',
+      '.desk-sidebar-item[data-current] › .desk-sidebar-item:focus-visible { outline }',
+    ])
+    const covered = '.desk-sidebar-item[data-current] .desk-sidebar-badge { background: none } .desk-sidebar-item[data-current]:focus-visible { outline-color: HighlightText }'
+    expect(backplate(rules(badge + forcedCss(fill + covered))).missed).toEqual([])
+    // A rival after it at the same weight wins over it; one for another state does not hold in this one.
+    expect(backplate(rules(forcedCss(fill + covered) + '.desk-sidebar-item[data-current] .desk-sidebar-badge { background: rgb(0 0 0 / 12%) }')).missed)
+      .toEqual(['.desk-sidebar-item[data-current] › .desk-sidebar-item[data-current] .desk-sidebar-badge { background }'])
+    expect(backplate(rules(badge + forcedCss(fill + covered.replace('[data-current] .desk-sidebar-badge', '[data-current]:hover .desk-sidebar-badge')))).missed)
+      .toEqual(['.desk-sidebar-item[data-current] › .desk-sidebar-badge { background }'])
+    // What has no text may return to the palette instead.
+    expect(backplate(rules(badge + forcedCss(fill + '.desk-sidebar-item[data-current]:focus-visible { outline-color: HighlightText } .desk-sidebar-item[data-current] .desk-sidebar-badge { forced-color-adjust: auto }'))).missed).toEqual([])
+    // The stylesheet itself, each part put back in the palette: every one of them is found.
+    const parts = RULES.filter(rule => inMedia(rule, FORCED) && rule.decls.get('background') === 'Highlight' && rule.decls.get('color') === 'HighlightText').flatMap(rule => rule.selectors.flatMap(choices))
+    const restored = parse(sources.map(({ part, css }) => ({ part, css: css.replaceAll('forced-color-adjust: none', 'forced-color-adjust: auto') })))
+    expect(backplate(restored).missed.filter(miss => miss.endsWith(': left in the palette'))).toHaveLength(parts.length)
+  })
+
+  /*
+   * A cell holds whatever an app puts in it. Out of the palette, what has a fill or a ring of its own would draw it as
+   * written, with the row's HighlightText for its text: a chip or a button in a selected row in a light palette is a
+   * white box with white text. So these go back to the palette, which draws them as it does anywhere, and the row's
+   * colours stay off them and what is in them. An app's plain text in the cell keeps the row's colours.
+   */
+  it('gives back to the palette each control an app puts in a selected row, with what is in it', () => {
+    const CONTROLS: Record<string, string> = {
+      button: '<button><span>Label</span></button>',
+      input: '<input>',
+      select: '<select><option>A</option></select>',
+      textarea: '<textarea></textarea>',
+      '.desk-chip': '<span class="desk-chip">A<button class="desk-chip-remove"></button></span>',
+      '.desk-segmented': '<div class="desk-segmented"><button class="desk-segment">A</button><span class="desk-segment-thumb"></span></div>',
+      '.desk-progress': '<div class="desk-progress"><i></i></div>',
+      '.desk-spinner-ring': '<span class="desk-spinner-ring"></span>',
+    }
+    const row = '.desk-table tbody tr[data-selected] '
+    const mine = forced.flatMap(rule => rule.selectors.filter(s => s.startsWith(row)).map(selector => ({ selector, back: rule.decls.get('forced-color-adjust') === 'auto' })))
+    const missed: string[] = []
+    try {
+      for (const [control, markup] of Object.entries(CONTROLS)) {
+        document.body.innerHTML = `<table class="desk-table"><tbody><tr data-selected><td><span class="app">Text</span>${markup}</td></tr></tbody></table>`
+        const part = document.querySelector('td')?.lastElementChild as Element
+        if (!mine.some(f => f.back && part.matches(f.selector))) missed.push(`${control}: left out of the palette`)
+        for (const el of [part, ...part.querySelectorAll('*')]) {
+          const coloured = mine.find(f => !f.back && el.matches(f.selector))
+          if (coloured) missed.push(`${control} › ${el.tagName.toLowerCase()}${el.className ? `.${el.className}` : ''}: ${coloured.selector}`)
+        }
+        const app = document.querySelector('.app') as Element
+        if (!mine.some(f => !f.back && app.matches(f.selector))) missed.push(`${control}: the app’s text is no longer in the row’s colours`)
+      }
+    } finally {
+      document.body.innerHTML = ''
+    }
+    expect(missed).toEqual([])
+  })
+
+  it('draws a minimized window’s dock dot, a ring that was only a shadow, as a border', () => {
+    const shadow = RULES.find(rule => !inMedia(rule, FORCED) && rule.selectors.includes('.desk-dock-item[data-minimized]::after'))
+    expect(shadow?.decls.get('box-shadow')).toContain('inset')
+    const ring = forcedRule('.desk-dock-item[data-minimized]::after')
+    expect(ring?.decls.get('border')).toMatch(/solid CanvasText$/)
+    expect(ring?.decls.get('box-sizing')).toBe('border-box')
+    expect(ring && shadow && ring.order > shadow.order && ring.part === shadow.part).toBe(true)
+  })
+
+  it('keeps the split edge’s hairline in every state that fills it', () => {
+    const mine = forcedRule('.desk-split-edge')
+    const fills = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('background'))
+      .flatMap(rule => rule.selectors.filter(s => /\.desk-split-edge(:[\w-]+)?$/.test(s)).map(selector => ({ selector, order: rule.order })))
+    expect(fills.length).toBeGreaterThan(1)
+    for (const fill of fills) {
+      expect(mine?.selectors, fill.selector).toContain(fill.selector)
+      expect(mine && mine.order > fill.order, fill.selector).toBe(true)
+    }
+  })
+
+  it('marks the key window, whose only sign was its border’s colour, in the highlight in every look', () => {
+    const borders = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('border-color'))
+      .flatMap(rule => rule.selectors.filter(s => s.endsWith('.desk-window[data-focused]')).map(selector => ({ selector, rule })))
+    expect(borders.length).toBeGreaterThan(1)
+    for (const { selector, rule } of borders) {
+      const mine = forced.find(f => f.part === rule.part && f.decls.get('border-color') === 'Highlight' &&
+        f.selectors.some(s => s.endsWith('.desk-window[data-focused]') && beats({ selector: s, order: f.order }, { selector, order: rule.order })))
+      expect(mine, selector).toBeDefined()
+    }
+  })
+
+  it('keeps a spinner’s arc apart from its track, which the palette draws in one colour', () => {
+    const spinners = RULES.filter(rule => !inMedia(rule, FORCED) && /\bdesk-spin\b/.test(rule.decls.get('animation') ?? ''))
+    expect(spinners.length).toBeGreaterThan(1)
+    for (const spinner of spinners) {
+      for (const selector of spinner.selectors) {
+        const arc = forced.find(f => f.part === spinner.part && f.order > spinner.order && f.selectors.includes(selector))?.decls.get('border-top-color')
+        expect(arc, selector).toBe('Highlight')
+      }
+    }
+  })
+
+  it('shows the marks in the Mac look’s window controls, which are dots of colour until the pointer arrives', () => {
+    const mine = forcedRule('.desk-control-glyph')
+    expect(mine?.decls.get('opacity')).toBe('1')
+    // The button's text: an SVG keeps the mark's own colour, which may be the palette's ground.
+    expect(mine?.decls.get('color')).toBe('ButtonText')
+    for (const rule of RULES) {
+      if (inMedia(rule, FORCED) || rule.decls.get('opacity') !== '0') continue
+      for (const other of rule.selectors.filter(s => s.endsWith('.desk-control-glyph'))) {
+        expect(beats({ selector: '.desk-control-glyph', order: mine?.order ?? 0 }, { selector: other, order: rule.order }), other).toBe(true)
+      }
+    }
+  })
+
+  /*
+   * Every part the stylesheet gives a fill or a shadow, read from the CSS: each is drawn some other way under a
+   * forced palette, or kept on purpose. Drawn: a forced rule for the same part, or a border or outline of its own
+   * (a state's border or outline only on the state's own rule, since the part's border is there either way).
+   * What is left needs a reason here; a new part that is only a fill fails until it has one or a forced rule.
+   */
+  const KEPT: Record<string, string[]> = {
+    'a ground, a scrim or a surface: what is on it is drawn': [
+      '.desk-stage', '.desk-app-frame-page', '.desk-sheet-scrim', '.desk-alert-scrim', '.desk-inputbar-scrim', '.desk-search-scrim',
+      '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
+      '.desk-dock-preview > span', '.desk-shell', '.desk-overview-fog', '.desk-overview-tile', '.desk-overview-shadow', '.desk-overview-note',
+    ],
+    'a rule between groups, not a state': ['.desk-dock-separator', '.desk-menu-separator'],
+    'text or a glyph on it, which the palette draws': [
+      '.desk-button[data-intent="default"]', '.desk-tab-badge', '.desk-sidebar-badge', '.desk-icon-badge', '.desk-thread-jump', '.desk-wizard-error',
+      '.desk-task[data-state="done"] .desk-task-mark', '.desk-task[data-state="failed"] .desk-task-mark',
+    ],
+    'a window control: its mark is drawn (a forced rule on .desk-control-glyph)': [
+      '.desk-control', '[data-look="gnome"] .desk-window .desk-control[data-control]',
+      '.desk-window[data-focused] .desk-control[data-control="close"]', '.desk-window[data-focused] .desk-control[data-control="minimize"]',
+      '.desk-window[data-focused] .desk-control[data-control="mode"]',
+    ],
+    'its state shown by another part: the knob, the mark, the open menu or popover, the side, the highlighted row or label': [
+      '.desk-toggle[aria-checked="true"]', '.desk-choice[data-chosen]', '.desk-menubar-title[aria-expanded="true"]', '.desk-infotip[data-open]',
+      '.desk-message[data-mine] .desk-bubble', '.desk-icon-cell[aria-selected="true"] .desk-icon-glyph',
+    ],
+    'a progress bar’s track: the fill says how far, and a count or the list beside it says of what': [
+      '.desk-progress', '.desk-window-progress-track', '.desk-tour-progress',
+    ],
+    'decorative beside text, or a drop’s marks, left so on purpose': [
+      '.desk-page-dot', '.desk-wizard-dot', '.desk-wizard-dot[data-state="done"]', '.desk-shell-mark',
+      '.desk-dock-item[data-desk-drop][data-ready]', '.desk-dock-item[data-desk-drop][data-over]',
+      '.desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over]',
+    ],
+  }
+
+  /** What is left of a fill or a shadow that draws nothing new: none, transparent, inherit. */
+  const NO_FILL = /^(none|transparent|inherit)$/
+  const fillCandidates = () => {
+    const filled = new Set<string>()
+    for (const rule of RULES) {
+      if (inMedia(rule, FORCED) || rule.at.some(at => at.startsWith('@keyframes'))) continue
+      if (!['background', 'background-color', 'box-shadow'].some(p => rule.decls.has(p) && !NO_FILL.test(rule.decls.get(p) ?? ''))) continue
+      // A hover is passing, and a focus is held to its ring above.
+      for (const selector of rule.selectors) if (!/:(hover|active|focus|focus-visible)\b/.test(selector)) filled.add(selector)
+    }
+    return filled
+  }
+  /** The last compound, without what :not() leaves out; :is() read as each of its choices. */
+  const subject = (selector: string) => selector.split(/\s*[\s>+~]\s*(?![^(]*\))/).pop()?.replace(/:not\([^()]*\)/g, '') ?? ''
+  const choices = (selector: string): string[] => {
+    const is = selector.match(/:is\(([^()]*)\)/)
+    return is ? splitTop(is[1] ?? '').flatMap(choice => choices(selector.replace(is[0], choice))) : [selector]
+  }
+  /** A forced rule that draws, or keeps a part's own colours: one that only clears a fill, or gives a part back to the palette, does not. */
+  const forcedChoices = forced.filter(rule => [...rule.decls].some(([property, value]) => (property === 'forced-color-adjust' ? value === 'none' : !NO_FILL.test(value))))
+    .flatMap(rule => rule.selectors.flatMap(choices))
+  /** The attribute values a selector asks for, outside :not(): one asking another value of the same is another state. */
+  const asks = (selector: string) => new Map([...selector.replace(/:not\([^()]*\)/g, '').matchAll(/\[([\w-]+)="([^"]*)"\]/g)].map(m => [m[1], m[2]]))
+  const agree = (a: string, b: string) => [...asks(a)].every(([name, value]) => (asks(b).get(name) ?? value) === value)
+  const drawnByForced = (selector: string) => forcedChoices.some(f => subject(f) === subject(selector) && agree(f, selector))
+  /** A border or an outline that draws a line, which the palette keeps in its own colour. */
+  const lined = new Set(RULES.filter(rule => !inMedia(rule, FORCED) && rule.at.length === 0 && [...rule.decls].some(([property, value]) =>
+    /^(border|outline)(-(top|right|bottom|left|width|style))?$/.test(property) && !/^(0|none)\b/.test(value))).flatMap(rule => rule.selectors))
+  const isState = (selector: string) => selector.split(' ').some(compound => !/^(\[data-(look|theme)|:root)/.test(compound) && /\[|::/.test(compound))
+  const drawn = (selector: string) => drawnByForced(selector) || lined.has(selector) ||
+    (!isState(selector) && lined.has(subject(selector).match(/^\.[\w-]+/)?.[0] ?? ''))
+
+  it('draws every part with a fill or a shadow some other way, or keeps it so for a reason', () => {
+    const kept = Object.values(KEPT).flat()
+    expect([...fillCandidates()].filter(selector => !drawn(selector) && !kept.includes(selector))).toEqual([])
+  })
+
+  it('keeps no reason for a part that no longer needs one', () => {
+    const candidates = fillCandidates()
+    expect(Object.values(KEPT).flat().filter(selector => !candidates.has(selector) || drawn(selector))).toEqual([])
+  })
+
+  it('rings each focus whose only sign was a fill or a shadow, which the palette takes', () => {
+    const unringed = RULES.filter(rule => !inMedia(rule, FORCED) && (rule.decls.get('outline') ?? 'none') === 'none' && (rule.decls.has('background') || rule.decls.has('box-shadow')))
+      .flatMap(rule => rule.selectors.filter(s => s.endsWith(':focus-visible')))
+      .filter(selector => !forced.some(rule => rule.selectors.some(s => s === selector || s === `:root ${selector}`) && rule.decls.get('outline')?.includes('Highlight')))
+    expect(unringed).toEqual([])
+  })
+
+  it('marks each disabled part some way the palette keeps: dimmed, or in its GrayText', () => {
+    const states = RULES.filter(rule => !inMedia(rule, FORCED)).flatMap(rule => rule.selectors).filter(s => /:disabled|\[(aria|data)-disabled/.test(subject(s)))
+    expect(states.length).toBeGreaterThan(5)
+    // Dimmed by its own rule or (a row whose label alone dims) by one for what is in it; else, under a forced palette, GrayText.
+    const dimmed = (selector: string) => RULES.some(rule => !inMedia(rule, FORCED) && Number(rule.decls.get('opacity') ?? 1) < 1 &&
+      rule.selectors.some(s => s === selector || s.startsWith(`${selector} `)))
+    const grey = (selector: string) => forced.some(rule => rule.selectors.includes(selector) && rule.decls.get('color') === 'GrayText')
+    expect(states.filter(selector => !dimmed(selector) && !grey(selector))).toEqual([])
+  })
+})
+
+describe('focus', () => {
+  it('is ringed in the accent everywhere, at the contrast the accent is held to', () => {
+    for (const rule of RULES) {
+      if (inMedia(rule, FORCED) || !rule.selectors.some(s => s.includes(':focus-visible'))) continue
+      const outline = rule.decls.get('outline')
+      if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain('var(--desk-accent)')
+    }
+  })
+})
+
+describe('text on the accent', () => {
+  it('is --desk-on-accent, never a literal white a theme with a light accent cannot change', () => {
+    const white = /#fff\b|#ffffff\b|rgb\(255 255 255/i
+    const literal = RULES.filter(rule => white.test(rule.decls.get('color') ?? '')).flatMap(rule => rule.selectors)
+    // The one white kept: Windows' close button on hover, on a red of its own rather than the accent.
+    expect(literal).toEqual(['[data-look="windows"] .desk-window .desk-controls .desk-control[data-control="close"]:hover'])
+  })
+})
+
+describe('an active menu row', () => {
+  const root = document.documentElement
+  let style: HTMLStyleElement | undefined
+  afterEach(() => {
+    style?.remove()
+    delete root.dataset.look
+    document.body.innerHTML = ''
+  })
+
+  for (const [look, detail] of [
+    ['mac', 'color-mix(in srgb, var(--desk-on-accent) 80%, transparent)'],
+    ['gnome', 'var(--desk-muted)'],
+    ['windows', 'var(--desk-muted)'],
+  ] as const) {
+    it(`draws its detail and shortcut ${look === 'mac' ? 'on the accent' : 'muted, on the look’s pale fill'} in the ${look} look`, () => {
+      style = document.createElement('style')
+      style.textContent = readFileSync('src/css/menus.css', 'utf8') + readFileSync('src/css/looks.css', 'utf8')
+      document.head.append(style)
+      root.dataset.look = look
+      document.body.innerHTML =
+        '<div class="desk-menu"><div class="desk-menu-item" data-active><span class="desk-menu-detail"></span><kbd class="desk-menu-shortcut"></kbd></div></div>'
+      for (const part of ['.desk-menu-detail', '.desk-menu-shortcut']) {
+        expect(getComputedStyle(document.querySelector(part) as Element).color.replace(/\s+/g, ' '), part).toBe(detail)
+      }
+    })
+  }
+})
+
+describe('the scheme', () => {
+  it('reaches the browser’s own parts through color-scheme: both by default, the chosen one when chosen', () => {
+    const tokens = RULES.filter(rule => rule.part === 'tokens' && rule.at.length === 0)
+    const scheme = (selector: string) => tokens.find(rule => rule.selectors.includes(selector))?.decls.get('color-scheme')
+    expect(scheme(':root')).toBe('light dark')
+    expect(scheme(':root[data-theme="light"]')).toBe('light')
+    expect(scheme(':root[data-theme="dark"]')).toBe('dark')
+  })
+
+  it('is the same dark from the system as from data-theme="dark", every token of it', () => {
+    const tokens = RULES.filter(rule => rule.part === 'tokens')
+    const system = tokens.find(rule => rule.selectors.includes(':root:not([data-theme="light"])') && inMedia(rule, 'prefers-color-scheme: dark'))
+    const chosen = tokens.find(rule => rule.selectors.includes(':root[data-theme="dark"]'))
+    // color-scheme apart: by default it is already "light dark", which the system's dark takes.
+    const custom = (decls?: Map<string, string>) => [...(decls ?? [])].filter(([name]) => name.startsWith('--'))
+    expect(custom(system?.decls).length).toBeGreaterThan(20)
+    expect(custom(system?.decls)).toEqual(custom(chosen?.decls))
+  })
+
+  it('is dark on GNOME’s shell, which is dark in either theme', () => {
+    const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.includes('[data-look="gnome"] .desk-menubar') && rule.decls.get('--desk-ink') === '#ffffff')
+    expect(shell?.selectors).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
+    expect(shell?.decls.get('color-scheme')).toBe('dark')
+  })
+
+  it('gives a field in GNOME’s shell the dark theme’s ground, not the light theme’s white under the shell’s white ink', () => {
+    const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.includes('[data-look="gnome"] .desk-menubar') && rule.decls.get('--desk-ink') === '#ffffff')
+    const dark = RULES.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root[data-theme="dark"]'))
+    expect(shell?.decls.get('--desk-field-bg')).toBe(dark?.decls.get('--desk-field-bg'))
+  })
+})
+
+describe('a narrow screen', () => {
+  it('stacks the windows with the stage’s own part, so an app without the menu bar still gets it', () => {
+    const narrow = RULES.filter(rule => rule.selectors.includes('.desk-stage') && rule.at.some(at => at.includes('max-width')))
+    expect(narrow.map(rule => rule.part)).toEqual(['windows'])
+  })
+})
+
+describe('a declaration', () => {
+  /**
+   * Each declaration that says again what a rule for the same selector in the same part already said, with nothing
+   * between: a rule in that part setting the property to something else, for any selector or in any at-rule, makes
+   * the repeat one that wins back over it, so it is not counted.
+   */
+  function repeats(rules: Rule[]): string[] {
+    const seen = new Map<string, { value: string; order: number }>()
+    /** For each part and property, the last rule to give it each value. */
+    const given = new Map<string, Map<string, number>>()
+    const repeated: string[] = []
+    for (const rule of rules) {
+      for (const [property, value] of rule.decls) {
+        const values = given.get(`${rule.part} § ${property}`) ?? new Map<string, number>()
+        given.set(`${rule.part} § ${property}`, values)
+        for (const selector of rule.selectors) {
+          const key = [rule.part, ...rule.at, selector, property].join(' § ')
+          const said = seen.get(key)
+          const overruled = [...values].some(([other, order]) => other !== value && order > (said?.order ?? Infinity))
+          if (said?.value === value && !overruled) repeated.push(`${rule.part}: ${selector} { ${property} }`)
+          seen.set(key, { value, order: rule.order })
+        }
+        values.set(value, rule.order)
+      }
+    }
+    return repeated
+  }
+
+  it('is not repeated with the same value for the same selector in the same part, where one rule already says it', () => {
+    expect(repeats(RULES)).toEqual([])
+  })
+
+  it('may be said again after a rule that says otherwise, which it wins back over', () => {
+    const rules = (css: string) => parse([{ part: 'example', css }])
+    expect(repeats(rules('.a { color: red } .a { color: red }'))).toEqual(['example: .a { color }'])
+    expect(repeats(rules('.a { color: red } .b { color: blue } .a { color: red }'))).toEqual([])
+    expect(repeats(rules('.a { color: red } .b { color: blue } .c { color: red } .a { color: red }'))).toEqual([])
+    expect(repeats(rules('.a { color: red } @media (forced-colors: active) { .a { color: CanvasText } } .a { color: red }'))).toEqual([])
+    expect(repeats(rules('.a { color: red } @media (forced-colors: active) { .a { color: red } }'))).toEqual([])
+    expect(repeats(rules('.a { display: -webkit-box; display: flex }'))).toEqual([])
+  })
+})
+
+describe('keyframes', () => {
+  it('are each defined once across the parts', () => {
+    const names = sources.flatMap(({ css }) => [...css.matchAll(/@keyframes\s+([\w-]+)/g)].map(match => match[1]))
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([])
+  })
+})
