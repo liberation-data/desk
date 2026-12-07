@@ -140,6 +140,13 @@ export interface HostShellProps {
    * page above them while one is open. The shell clears its ground over the apps' area meanwhile, so they still show.
    */
   readonly onMenuBarOpenChange?: (open: boolean) => void
+  /**
+   * A stack of the dock opens (`true`), as its panel is put on the page and before it is painted, or the last one
+   * closes (`false`); not as the person moves from one stack to another. A stack's panel rises over the apps' views:
+   * lift the page above them while one is open, as for a menu. The shell clears its ground over the apps' area
+   * meanwhile, so they still show.
+   */
+  readonly onDockStackOpenChange?: (open: boolean) => void
   /** `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. */
   readonly ref?: Ref<HostShellHandle>
 }
@@ -236,7 +243,8 @@ function Shell(props: HostShellProps) {
   const openFrom = (element: Element | null | undefined) => onOverview?.(rectOf(element))
 
   const entries = useMemo(() => {
-    const own = dockFromHost(chrome[current]?.dock ?? [], itemId => onCommand(current, 'dock', itemId))
+    // Stacks by place, as the bar's menus are, so a stack open as the front app changes closes, whatever its id.
+    const own = dockFromHost(chrome[current]?.dock ?? [], itemId => onCommand(current, 'dock', itemId)).map(e => (e.type === 'stack' ? { ...e, id: `w${index}:${e.id}` } : e))
     if (!button || place !== 'dock') return own
     // At the foot of the dock, as a dash's Show Apps button: one of its items, so it moves and hides with it.
     const item: DockItem = { id: WORKSPACES_ITEM, label: button.label, icon: button.icon, onSelect: () => openFrom(root.current?.querySelector('.desk-shell-dots')?.closest('button')) }
@@ -244,7 +252,7 @@ function Shell(props: HostShellProps) {
     const rule: DockEntry[] = own.length > 0 ? [{ type: 'separator', id: `${WORKSPACES_ITEM}-rule` }] : []
     return [...own, ...rule, { type: 'item', ...item }] satisfies DockEntry[]
     // `button` is rebuilt each render; its label says all that changes about it.
-  }, [chrome, current, onCommand, button?.label, place, onOverview])
+  }, [chrome, current, index, onCommand, button?.label, place, onOverview])
 
   const choose = (id: string) => id !== current && onSwitch(id, clickSwitch)
 
@@ -287,6 +295,8 @@ function Shell(props: HostShellProps) {
   const overview = useSyncExternalStore(watchOverview, overviewShowing, () => false)
   // A menu shows: the ground clears over the apps' area (shell.css), so a host that lifts this page above them only lifts it.
   const [menuOpen, setMenuOpen] = useState(false)
+  const [stackOpen, setStackOpen] = useState(false)
+  const { onDockStackOpenChange } = props
   const { onMenuBarOpenChange } = props
   const { menuBar, hostMenus, onHostMenu } = props
   const menus = useMemo(() => {
@@ -314,6 +324,7 @@ function Shell(props: HostShellProps) {
       className="desk-shell"
       data-dock-side={dockSide}
       data-menu-open={(menus && menuOpen) || undefined}
+      data-stack-open={stackOpen || undefined}
       // How many dots there are, for their room beside a bottom dock.
       style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
     >
@@ -340,7 +351,15 @@ function Shell(props: HostShellProps) {
           <WorkspaceRow workspaces={workspaces} current={current} onChoose={choose} />
         </div>
       )}
-      <Dock entries={entries} side={dockSide} label={`${workspaces.find(w => w.id === current)?.title ?? 'App'} dock`} />
+      <Dock
+        entries={entries}
+        side={dockSide}
+        label={`${workspaces.find(w => w.id === current)?.title ?? 'App'} dock`}
+        onStackOpenChange={open => {
+          setStackOpen(open)
+          onDockStackOpenChange?.(open)
+        }}
+      />
       {button && place !== 'dock' && (
         <button type="button" className="desk-shell-workspaces" data-corner={place} data-style={dots ? 'dots' : undefined} aria-label={button.label} title={button.label} onClick={event => openFrom(event.currentTarget)}>
           {dots ? (

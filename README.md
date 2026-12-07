@@ -283,7 +283,9 @@ dock takes height from every window — which is what a laptop has least of — 
 of the real one.
 
 The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side), Enter opens,
-Escape folds a stack away and returns focus to it. With `placement="overlay"` (the default) it floats over
+Escape folds a stack away and returns focus to it. `onStackOpenChange(open)` says `true` as a stack opens (its
+panel on the page, not yet painted) and `false` as the last one closes or the dock goes, nothing between stacks,
+for a host whose page sits under its apps' views to lift it meanwhile. With `placement="overlay"` (the default) it floats over
 its positioned parent and makes its own room: a `<Desktop>` beside it starts where the dock ends, so no
 window opens underneath it. That needs the dock and the desktop to be siblings; composed any other way,
 set `--desk-inset-bottom` (or pad the stage) yourself.
@@ -1341,6 +1343,7 @@ const shell = useRef<HostShellHandle>(null)
   menuBarSearch={<SearchField />}           // optional: at the trailing end, before the status menus
   onMenuBarClose={reason => reason !== 'away' && focusAppView()}
   onMenuBarOpenChange={open => liftPage(open)}  // the page over the apps' views while a menu shows
+  onDockStackOpenChange={open => liftPage(open)} // and while a dock stack's panel shows (with the menus: lift while either is open)
   ref={shell}                               // shell.current.focusMenuBar() on F10 or a lone Alt in an app's view
 />
 ```
@@ -1402,6 +1405,10 @@ const shell = useRef<HostShellHandle>(null)
   closes, before `onMenuBarClose`; moving between titles says nothing. Desk clears the page's ground over the
   apps' area by itself while a menu is open (the shell carries `data-menu-open`, and its ground stays only in
   the bar's and the dock's room), so the apps still show and a host only raises its page.
+  A dock stack's panel opens over the apps' views too, menu bar or not: `onDockStackOpenChange(true)` comes as a
+  stack opens and `false` as it closes (an item chosen, Escape, a click away, the front app changing, unmounting);
+  moving from one stack to another says nothing. The shell carries `data-stack-open` meanwhile and clears its
+  ground as it does for a menu. A host lifts its page while either a menu or a stack is open.
   The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the
   insets' `top` and `--desk-shell-top`, the same in every look at a given text size, so a change of look or
   theme never moves the apps' views; only the person's text size does. It wears the host's look and theme,

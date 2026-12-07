@@ -123,6 +123,61 @@ describe('the shell’s dock', () => {
     mount({ current: 'mail' })
     expect(within(screen.getByRole('toolbar', { name: 'Mail dock' })).queryAllByRole('button')).toHaveLength(0)
   })
+
+  describe('telling the host a stack shows', () => {
+    const shell = () => screen.getByRole('toolbar', { name: 'Garage dock' }).closest('.desk-shell')!
+
+    it('says open as a stack opens and closed as it closes, marking the shell meanwhile, with or without onDockStackOpenChange', () => {
+      const { rerender } = mount({ current: 'garage' })
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      expect(screen.getByText('Lift')).toBeTruthy()
+      expect(shell().hasAttribute('data-stack-open')).toBe(true)
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      expect(shell().hasAttribute('data-stack-open')).toBe(false)
+      const onDockStackOpenChange = vi.fn()
+      act(() => rerender({ onDockStackOpenChange }))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      expect(shell().hasAttribute('data-stack-open')).toBe(true)
+      expect(onDockStackOpenChange.mock.calls).toEqual([[true]])
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      expect(shell().hasAttribute('data-stack-open')).toBe(false)
+      expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
+    })
+
+    it('says closed once an item is chosen, on a click away, and on unmounting with a stack open', () => {
+      const onDockStackOpenChange = vi.fn()
+      const { onCommand } = mount({ current: 'garage', onDockStackOpenChange })
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      fireEvent.click(screen.getByText('Lift'))
+      expect(onCommand).toHaveBeenCalled()
+      expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      fireEvent.pointerDown(document.body)
+      expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false], [true], [false]])
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      cleanup()
+      expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false], [true], [false], [true], [false]])
+    })
+
+    it('says closed when the front app changes under an open stack', () => {
+      const onDockStackOpenChange = vi.fn()
+      const { rerender } = mount({ current: 'garage', onDockStackOpenChange })
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      act(() => rerender({ current: 'notes' }))
+      expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
+      expect(screen.getByRole('toolbar', { name: 'Notes dock' }).closest('.desk-shell')!.hasAttribute('data-stack-open')).toBe(false)
+    })
+
+    it('closes the stack and says so when the arriving app has a stack of the same id', () => {
+      const onDockStackOpenChange = vi.fn()
+      const other = chrome([{ type: 'stack', id: 'tools', label: 'Pens', items: [{ type: 'item', id: 'p1', label: 'Quill', running: false, focused: false, minimized: false }] }])
+      const { rerender } = mount({ current: 'garage', chrome: { ...CHROME, notes: other }, onDockStackOpenChange })
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      act(() => rerender({ current: 'notes' }))
+      expect(screen.queryByText('Quill')).toBeNull()
+      expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
+    })
+  })
 })
 
 describe('the switcher', () => {
@@ -345,6 +400,13 @@ describe('the Workspaces button', () => {
     const moved = screen.getByRole('toolbar', { name: 'Mail dock' })
     expect(moved.dataset.side).toBe('bottom')
     expect(within(moved).getAllByRole('button').at(-1)?.getAttribute('aria-label')).toBe('Workspaces: Mail (3 of 3)')
+  })
+
+  it('at the end of the dock, keeps focus as the front app changes, as a switching key pressed on it does', () => {
+    const { rerender } = mount({ onOverview: vi.fn(), workspacesButton: 'dock' })
+    within(screen.getByRole('toolbar', { name: 'Notes dock' })).getByRole('button', { name }).focus()
+    act(() => rerender({ onOverview: vi.fn(), workspacesButton: 'dock', current: 'garage' }))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Workspaces: Garage (2 of 3)')
   })
 
   it('at the end of an empty dock, stands alone, with no rule before it', () => {
