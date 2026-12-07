@@ -471,7 +471,7 @@ export function HostOverview(props: HostOverviewProps) {
     // The one Tab stop goes with the focus, as in the switcher.
     tiles.current.forEach((tile, i) => tile && (tile.tabIndex = i === next ? 0 : -1))
     tiles.current[next]?.focus()
-    // The row follows the focus, so the chosen tile comes to the centre.
+    // The chosen tile comes forward; a row too long to show whole follows it to the centre.
     void move({ ...pose.current, zoom: 1, centre: next }, false)
   }
 

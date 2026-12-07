@@ -276,8 +276,8 @@
 
 /*
  * A dot pointed at or focused: its workspace's picture and name, just above the row and as wide as it, so
- * it keeps to the corner's column, which the apps' views leave uncovered. Only a picture: it takes no
- * pointer, so nothing reaches past it to the app it shows.
+ * it keeps to the corner's column, which the apps' views leave uncovered. Only a picture, which takes no
+ * pointer: moving onto it leaves the dot, and it goes.
  */
 .desk-shell-peek {
   position: absolute;

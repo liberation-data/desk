@@ -268,13 +268,16 @@ interface Dots {
  * Home and End. A dot goes to its workspace; the dots' backing, or the current pill, opens the overview.
  * A dot pointed at or focused shows its workspace's picture, if the host has one, and its name above the
  * row: only a picture, which takes no pointer and is hidden from assistive tech, as the dot's name says it.
+ * A dot with no picture has its name as a tooltip instead.
  */
 function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly workspaces: readonly ShellWorkspace[]; readonly current: string; readonly onChoose: (id: string) => void; readonly dots?: Dots }) {
   const stop = workspaces.some(w => w.id === current) ? current : workspaces[0]?.id
   const toolbar = useRef<HTMLDivElement>(null)
-  const [peek, setPeek] = useState<ShellWorkspace | null>(null)
+  // By id, read from the workspaces passed now: a dot that leaves takes its card with it, unpointed.
+  const [pointed, setPointed] = useState<string | null>(null)
+  const peek = workspaces.find(w => w.id === pointed)
   const picture = peek && dots?.snapshots?.[peek.id]
-  const show = (w: ShellWorkspace | null) => () => dots && setPeek(w)
+  const show = (id: string | null) => () => dots && setPointed(id)
   // Arrowing moves the stop by hand; once the host has moved, it is the current workspace's again.
   useLayoutEffect(() => {
     toolbar.current?.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.tabIndex = b.dataset.workspace === stop ? 0 : -1))
@@ -302,12 +305,14 @@ function WorkspaceRow({ workspaces, current, onChoose, dots }: { readonly worksp
           data-workspace={w.id}
           tabIndex={w.id === stop ? 0 : -1}
           aria-label={dots && w.title}
+          // With no picture to show, the name is a tooltip, as an icon in a toolbar has.
+          title={dots && !dots.snapshots?.[w.id] ? w.title : undefined}
           aria-current={w.id === current ? 'true' : undefined}
           data-state={w.state}
           onClick={event => (dots && w.id === current ? dots.onOpen(event.currentTarget.parentElement!) : onChoose(w.id))}
-          onPointerEnter={show(w)}
+          onPointerEnter={show(w.id)}
           onPointerLeave={show(null)}
-          onFocus={show(w)}
+          onFocus={show(w.id)}
           onBlur={show(null)}
         >
           {!dots && (w.icon ? <img src={w.icon} alt="" draggable={false} /> : <span className="desk-shell-mark" style={w.accent ? { background: w.accent } : undefined} aria-hidden="true" />)}

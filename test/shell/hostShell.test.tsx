@@ -545,6 +545,27 @@ describe('the Workspaces control as dots', () => {
       expect(peek()).toBeNull()
     })
 
+    it('follows the workspaces the host passes: a dot gone takes its card with it, and a renamed one shows its new name', () => {
+      const { rerender } = mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Garage' }))
+      expect(peek()?.textContent).toBe('Garage')
+      rerender({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS, workspaces: WORKSPACES.map(w => (w.id === 'garage' ? { ...w, title: 'Workshop' } : w)) })
+      expect(peek()?.textContent).toBe('Workshop')
+      // Gone while pointed at: its dot leaves with no pointer leaving it.
+      rerender({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS, workspaces: WORKSPACES.filter(w => w.id !== 'garage') })
+      expect(peek()).toBeNull()
+    })
+
+    it('leaves a dot with no picture its name as a tooltip, as an icon in a toolbar has', () => {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS })
+      expect(pips().map(b => b.getAttribute('title'))).toEqual(['Notes', null, null])
+      cleanup()
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS, dockSide: 'bottom' })
+      expect(pips().map(b => b.getAttribute('title'))).toEqual(['Notes', 'Garage', 'Mail'])
+      // The switcher's workspaces show their names already.
+      expect(within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button').some(b => b.hasAttribute('title'))).toBe(false)
+    })
+
     it('shows none beside a bottom dock, where the apps’ views would cover it', () => {
       mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' }, snapshots: SNAPSHOTS, dockSide: 'bottom' })
       fireEvent.pointerOver(within(dots()).getByRole('button', { name: 'Garage' }))

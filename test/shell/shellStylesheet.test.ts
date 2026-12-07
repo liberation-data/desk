@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
+import { OVERVIEW_PERSPECTIVE } from '../../src/shell/zoom.js'
 
 /*
  * shell.css's rules for the switcher's room, the Workspaces dots and the overview's tiles, read from the
@@ -103,7 +104,7 @@ describe('the Workspaces dots', () => {
 })
 
 describe('a dot’s preview', () => {
-  it('takes no pointer: nothing reaches past it', () => {
+  it('takes no pointer: moving onto it leaves the dot', () => {
     expect(find(['.desk-shell-peek'])[0]?.decls.get('pointer-events')).toBe('none')
   })
 
@@ -123,6 +124,10 @@ describe('a dot’s preview', () => {
 })
 
 describe('the overview’s tiles', () => {
+  it('are drawn under the perspective the titles are placed by', () => {
+    expect(find(['.desk-overview'])[0]?.decls.get('perspective')).toBe(`${OVERVIEW_PERSPECTIVE}px`)
+  })
+
   const RAISED = ['.desk-overview-tile:focus-visible', '.desk-overview-tile:not(:disabled):hover']
 
   it('raise the tile under the pointer as the focused one, in one shared rule: a soft ring and a lift', () => {
