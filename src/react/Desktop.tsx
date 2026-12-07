@@ -244,6 +244,87 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
 
   const focused = focusedId(state)
 
+  /*
+   * Moving or resizing the key window from the keyboard (#158): the frame lives here until Return keeps it, as a
+   * drag's lives in its window until release. `filled` says whether Escape fills it again.
+   */
+  const [keyed, setKeyed] = useState<{ id: WindowId; gesture: 'move' | 'resize'; origin: Frame; frame: Frame; filled: boolean } | null>(null)
+  const [said, say] = useState('')
+  const nameOf = (id: WindowId) => {
+    const name = appWindowTitle(app, id) ?? title(id)
+    return typeof name === 'string' ? name : 'The window'
+  }
+  useEffect(() => {
+    const element = stage.current
+    if (!element || mode !== 'desktop') return undefined
+    const enabled = { enabled: () => focusedId(desk.getState()) !== null }
+    const start = (gesture: 'move' | 'resize') => () => {
+      const id = focusedId(desk.getState())
+      const window = id && desk.getState().windows.find(w => w.id === id)
+      const drawn = id && windowElement(element, id)?.getBoundingClientRect()
+      if (!window || !drawn) return
+      const box = element.getBoundingClientRect()
+      // As a drag starts: from the frame, or from where a filled or capped window is drawn.
+      const origin: Frame = window.mode === 'floating' && !desk.limits(id) ? window.frame : { x: drawn.left - box.left, y: drawn.top - box.top, width: drawn.width, height: drawn.height }
+      if (window.mode === 'filled') desk.float(id, origin)
+      setKeyed({ id, gesture, origin, frame: origin, filled: window.mode === 'filled' })
+      say(`${gesture === 'move' ? 'Moving' : 'Resizing'} ${nameOf(id)}. Arrow keys, Shift for bigger steps; Return to keep, Escape to put back.`)
+    }
+    const snap = (side: 'start' | 'end') => () => {
+      const id = focusedId(desk.getState())
+      if (!id) return
+      desk.float(id, halfFrame(element, side))
+      say(`${nameOf(id)} takes the ${side === 'start' ? 'left' : 'right'} half.`)
+    }
+    const removers = [
+      addCommandHandler(element, DeskCommands.moveWindow, start('move'), enabled),
+      addCommandHandler(element, DeskCommands.resizeWindow, start('resize'), enabled),
+      addCommandHandler(element, DeskCommands.snapWindowLeft, snap('start'), enabled),
+      addCommandHandler(element, DeskCommands.snapWindowRight, snap('end'), enabled),
+    ]
+    return () => removers.forEach(remove => remove())
+  })
+
+  useEffect(() => {
+    const element = stage.current
+    if (!keyed || !element) return undefined
+    const { id, gesture, origin, filled } = keyed
+    const end = (keep: boolean) => {
+      setKeyed(null)
+      if (keep) desk.float(id, keyed.frame)
+      else if (filled) desk.fill(id)
+      say(`${nameOf(id)} ${keep ? 'kept there' : 'put back'}.`)
+    }
+    // The key window changed or went: what was shown is kept, as a click elsewhere keeps a drag.
+    if (focused !== id) return end(true)
+    const area = arrangementArea(element)
+    const lowest = area.y + area.height - (windowElement(element, id)?.querySelector<HTMLElement>('.desk-titlebar')?.offsetHeight ?? 0)
+    const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+    const onKey = (event: KeyboardEvent) => {
+      const step = steps[event.key]
+      if (!step && event.key !== 'Enter' && event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!step) return end(event.key === 'Enter')
+      const [dx, dy] = step.map(d => d * (event.shiftKey ? 50 : 10))
+      const { frame: at } = keyed
+      // Through the drag's own rules, so the keyboard holds a window to the desk exactly as a pointer does.
+      const sized =
+        gesture === 'move'
+          ? reshape('move', origin, at.x - origin.x + dx!, at.y - origin.y + dy!, lowest)
+          : reshape('bottom-right', origin, at.width - origin.width + dx!, at.height - origin.height + dy!, lowest)
+      setKeyed({ ...keyed, frame: sized })
+      say(gesture === 'move' ? `${Math.round(sized.x)}, ${Math.round(sized.y)}` : `${Math.round(sized.width)} by ${Math.round(sized.height)}`)
+    }
+    const keep = () => end(true)
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', keep, true)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', keep, true)
+    }
+  }, [keyed, focused])
+
   // Keyboard focus follows the key window, so commands and typing reach the window the person just chose.
   // Not on first render: loading a page should not pull focus away from wherever the browser put it.
   const previousFocus = useRef<WindowId | null | undefined>(undefined)
@@ -265,6 +346,9 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       {/* Still there with none to draw, so one taken away while it had the keyboard can hand it on. */}
       <Widgets widgets={mode === 'desktop' ? widgets : NO_WIDGETS} corner={widgetCorner} />
       {onDesk(state).length === 0 && empty}
+      <p className="desk-widget-unseen" aria-live="polite">
+        {said}
+      </p>
       {state.windows.map(window => (
         <WindowView
           key={window.id}
@@ -281,6 +365,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
           info={info?.(window.id)}
           limits={(limits ? limits(window.id) : desk.limits(window.id)) ?? systemLimits(app, window.id) ?? defaultsFor?.(window.id) ?? null}
           actions={actions?.(window.id)}
+          keyed={keyed?.id === window.id ? keyed.frame : null}
         >
           {/* Memoised on the id and the render function: moving or focusing a window
               re-renders its chrome, never the app's content inside it. */}
@@ -392,6 +477,8 @@ interface WindowViewProps {
   readonly info?: ReactNode
   readonly limits?: WindowLimits | null
   readonly actions?: ReactNode
+  /** Its frame while it is moved or resized from the keyboard. */
+  readonly keyed?: Frame | null
   readonly children: ReactNode
 }
 
@@ -444,7 +531,7 @@ function reshape(gesture: Gesture, origin: Frame, dx: number, dy: number, lowest
   }
 }
 
-function WindowView({ window, layout, hidden, minimized, depth, focused, title, note: givenNote, info: givenInfo, actions, limits, children }: WindowViewProps) {
+function WindowView({ window, layout, hidden, minimized, depth, focused, title, note: givenNote, info: givenInfo, actions, limits, keyed, children }: WindowViewProps) {
   const desk = useDesk()
   const look = useLook()
   // While dragging, the frame lives here and commits once on release, so a drag
@@ -555,7 +642,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     if (layout === 'desktop') desk.toggleMode(window.id)
   }
 
-  const frame = layout === 'desktop' ? (live ?? (window.mode === 'floating' ? window.frame : null)) : null
+  const frame = layout === 'desktop' ? (live ?? keyed ?? (window.mode === 'floating' ? window.frame : null)) : null
   /*
    * A window that says how big it may be is capped in the browser rather than in the state: filling
    * the desk, being arranged into a cell and being dragged wider all end at the same place, and the

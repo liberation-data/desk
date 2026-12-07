@@ -26,6 +26,12 @@ Drag a window by its title bar to free it where it sits. Drop it against the lef
 that half. Resize from any edge or corner. Double-click the title bar, or press the green
 control, to fill the desk and back.
 
+Without a pointer, the same goes from the keyboard. `DeskCommands.moveWindow` and `resizeWindow` let the arrow
+keys move or resize the key window, 10 px a step or 50 with Shift, held to the desk as a drag is. Return keeps
+it, and Escape puts it back. `snapWindowLeft` and `snapWindowRight` give it a half. Each is announced to a
+screen reader. A mounted `Desktop` answers them; put them in the Window menu with keys, as the garage does
+(⌥⌘M, ⌥⌘R, ⌥⌘[ and ⌥⌘]).
+
 **Minimize** (⌘M, or the amber control) takes a window off the desk without closing it. It stays open and
 stays loaded — the half-written message, the paused video, the request still running — and comes back to the
 mode and the place it had. Its dock item still says it is open, with a hollow dot; the Window menu lists it
@@ -2078,7 +2084,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 25 KiB, react 79.5, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 25 KiB, react 81, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
