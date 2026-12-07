@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { canPerform, createDesk, DeskCommands, perform } from '../../src/core/index.js'
+import { canPerform, createDesk, DeskCommands, focusedId, perform } from '../../src/core/index.js'
 import type { Desk, DeskWindow, Frame } from '../../src/core/index.js'
 import { Desktop, DeskProvider } from '../../src/react/index.js'
 
@@ -167,5 +167,107 @@ describe('snapping a window from the keyboard', () => {
     for (const command of [DeskCommands.moveWindow, DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight]) {
       expect(canPerform(desk, command)).toBe(false)
     }
+  })
+})
+
+describe('the keyboard mode, when the desk changes under it', () => {
+  it('leaves the new key window in front, and a minimized one in the dock', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    act(() => desk.focus('a'))
+    expect(focusedId(desk.getState())).toBe('a')
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowLeft')
+    act(() => desk.minimize('a'))
+    expect(desk.getState().minimized).toEqual(['a'])
+    expect(frameOf(desk, 'a').x).toBe(90)
+  })
+
+  it('says nothing of a window closed while it was moved', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    act(() => desk.close('b'))
+    expect(said()).not.toMatch(/kept/)
+  })
+
+  it('a second command carries on from what is shown, and Escape still fills a filled window again', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    run(desk, DeskCommands.resizeWindow)
+    press('ArrowRight')
+    press('Enter')
+    expect(frameOf(desk, 'b')).toEqual({ x: 530, y: 100, width: 410, height: 300 })
+    act(() => desk.fill('b'))
+    drawn.b = FULL
+    run(desk, DeskCommands.moveWindow)
+    run(desk, DeskCommands.moveWindow)
+    press('Escape')
+    expect(windowOf(desk, 'b').mode).toBe('filled')
+  })
+
+  it('shows what a snap, an Arrange or a zoom did, rather than the frame it was being moved to', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    run(desk, DeskCommands.snapWindowLeft)
+    const shown = document.querySelector<HTMLElement>('[data-desk-window="b"]')!
+    expect(shown.style.left).toBe('0px')
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(0)
+  })
+
+  it('leaves keys with Ctrl, Alt or Cmd, and those composing text, to the window', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    expect(press('ArrowRight', { altKey: true })).toBe(true)
+    expect(press('ArrowRight', { ctrlKey: true })).toBe(true)
+    expect(press('Enter', { isComposing: true })).toBe(true)
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(520)
+  })
+
+  it('ends, putting the window back, when the layout goes to one window at a time', () => {
+    const desk = createDesk({ stage: () => STAGE })
+    const view = (layout: 'desktop' | 'fullscreen') => (
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => <p>{id}</p>} layout={layout} />
+      </DeskProvider>
+    )
+    const { rerender } = render(view('desktop'))
+    act(() => desk.open('a'))
+    drawn = { a: FULL, b: FULL }
+    run(desk, DeskCommands.moveWindow)
+    rerender(view('fullscreen'))
+    expect(press('ArrowRight')).toBe(true)
+    expect(windowOf(desk, 'a').mode).toBe('filled')
+  })
+
+  it('a drag straight after starts from where the window is shown', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    const bar = titleBar('b')
+    fireEvent.pointerDown(bar, { button: 0, clientX: 600, clientY: 110, pointerId: 1 })
+    act(() => {
+      bar.dispatchEvent(new PointerEvent('pointermove', { clientX: 650, clientY: 110, bubbles: true }))
+      bar.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    })
+    expect(frameOf(desk, 'b').x).toBe(580)
+  })
+
+  it('starts a capped window of Desk’s own from the size it is drawn at', () => {
+    const desk = createDesk({ stage: () => STAGE })
+    render(
+      <DeskProvider desk={desk} app={{ name: 'Garage', version: '1.0' }}>
+        <Desktop title={id => id} renderWindow={id => <p>{id}</p>} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('about', { frame: { x: 0, y: 0, width: 900, height: 600 } }))
+    drawn = { ...drawn, about: { x: 0, y: 0, width: 400, height: 300 } }
+    run(desk, DeskCommands.resizeWindow)
+    press('ArrowLeft')
+    expect(said()).toBe('390 by 300')
   })
 })

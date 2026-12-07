@@ -22,7 +22,7 @@
  *   measured 77.2.
  * react 78.5 → 79.5: the menu bar a host's shell draws: search, icons and badges in titles, an app's menus
  *   giving way to the host's and the status menus, and a callback as a menu opens (78.6 measured).
- * react 79.5 → 81: moving, resizing and snapping a window from the keyboard, announced (#158); measured 79.8.
+ * react 79.5 → 81: moving, resizing and snapping a window from the keyboard, announced (#158); measured 79.9.
  * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
  *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.3.
  *

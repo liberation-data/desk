@@ -246,14 +246,18 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
 
   /*
    * Moving or resizing the key window from the keyboard (#158): the frame lives here until Return keeps it, as a
-   * drag's lives in its window until release. `filled` says whether Escape fills it again.
+   * drag's lives in its window until release. `filled` says whether Escape fills it again; `was` is the window as the
+   * mode left it, so a snap, Arrange or zoom meanwhile ends the mode rather than being hidden by it.
    */
-  const [keyed, setKeyed] = useState<{ id: WindowId; gesture: 'move' | 'resize'; origin: Frame; frame: Frame; filled: boolean } | null>(null)
+  const [keyed, setKeyed] = useState<{ id: WindowId; gesture: 'move' | 'resize'; origin: Frame; frame: Frame; filled: boolean; was: DeskWindow } | null>(null)
   const [said, say] = useState('')
   const nameOf = (id: WindowId) => {
     const name = appWindowTitle(app, id) ?? title(id)
     return typeof name === 'string' ? name : 'The window'
   }
+  // The limits a window is drawn with: what WindowView is given.
+  const limitsOf = (id: WindowId) => (limits ? limits(id) : desk.limits(id)) ?? systemLimits(app, id) ?? defaultsFor?.(id) ?? null
+  // Every render, not on [desk, mode] as Arrange's: it reads the latest keyed, title and limits, and costs only listeners.
   useEffect(() => {
     const element = stage.current
     if (!element || mode !== 'desktop') return undefined
@@ -263,11 +267,18 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       const window = id && desk.getState().windows.find(w => w.id === id)
       const drawn = id && windowElement(element, id)?.getBoundingClientRect()
       if (!window || !drawn) return
+      // Already moving or resizing it: the other gesture carries on from what is shown.
+      if (keyed?.id === id) {
+        setKeyed({ ...keyed, gesture, origin: keyed.frame })
+        say(`${gesture === 'move' ? 'Moving' : 'Resizing'} ${nameOf(id)}.`)
+        return
+      }
       const box = element.getBoundingClientRect()
       // As a drag starts: from the frame, or from where a filled or capped window is drawn.
-      const origin: Frame = window.mode === 'floating' && !desk.limits(id) ? window.frame : { x: drawn.left - box.left, y: drawn.top - box.top, width: drawn.width, height: drawn.height }
+      const origin: Frame = window.mode === 'floating' && !limitsOf(id) ? window.frame : { x: drawn.left - box.left, y: drawn.top - box.top, width: drawn.width, height: drawn.height }
       if (window.mode === 'filled') desk.float(id, origin)
-      setKeyed({ id, gesture, origin, frame: origin, filled: window.mode === 'filled' })
+      const was = desk.getState().windows.find(w => w.id === id) ?? window
+      setKeyed({ id, gesture, origin, frame: origin, filled: window.mode === 'filled', was })
       say(`${gesture === 'move' ? 'Moving' : 'Resizing'} ${nameOf(id)}. Arrow keys, Shift for bigger steps; Return to keep, Escape to put back.`)
     }
     const snap = (side: 'start' | 'end') => () => {
@@ -288,19 +299,27 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   useEffect(() => {
     const element = stage.current
     if (!keyed || !element) return undefined
-    const { id, gesture, origin, filled } = keyed
+    const { id, gesture, origin, filled, was } = keyed
     const end = (keep: boolean) => {
       setKeyed(null)
-      if (keep) desk.float(id, keyed.frame)
+      if (keep && focused === id) desk.float(id, keyed.frame)
+      // No longer key, or in the dock: kept where it was shown, without float bringing it forward or back.
+      else if (keep) desk.placeAll({ [id]: keyed.frame })
       else if (filled) desk.fill(id)
-      say(`${nameOf(id)} ${keep ? 'kept there' : 'put back'}.`)
+      if (desk.getState().windows.some(w => w.id === id)) say(`${nameOf(id)} ${keep ? 'kept there' : 'put back'}.`)
     }
     // The key window changed or went: what was shown is kept, as a click elsewhere keeps a drag.
     if (focused !== id) return end(true)
+    // One window at a time shows no frame to keep.
+    if (mode !== 'desktop') return end(false)
+    // Snapped, arranged or zoomed meanwhile: that is what it shows now.
+    if (state.windows.find(w => w.id === id) !== was) return setKeyed(null)
     const area = arrangementArea(element)
     const lowest = area.y + area.height - (windowElement(element, id)?.querySelector<HTMLElement>('.desk-titlebar')?.offsetHeight ?? 0)
     const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
     const onKey = (event: KeyboardEvent) => {
+      // Shortcuts and text being composed are the window's.
+      if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return
       const step = steps[event.key]
       if (!step && event.key !== 'Enter' && event.key !== 'Escape') return
       event.preventDefault()
@@ -323,7 +342,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       document.removeEventListener('keydown', onKey, true)
       document.removeEventListener('pointerdown', keep, true)
     }
-  }, [keyed, focused])
+  }, [keyed, focused, mode, state])
 
   // Keyboard focus follows the key window, so commands and typing reach the window the person just chose.
   // Not on first render: loading a page should not pull focus away from wherever the browser put it.
@@ -346,7 +365,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       {/* Still there with none to draw, so one taken away while it had the keyboard can hand it on. */}
       <Widgets widgets={mode === 'desktop' ? widgets : NO_WIDGETS} corner={widgetCorner} />
       {onDesk(state).length === 0 && empty}
-      <p className="desk-widget-unseen" aria-live="polite">
+      <p className="desk-stage-announce" aria-live="polite">
         {said}
       </p>
       {state.windows.map(window => (
@@ -363,7 +382,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
           title={appWindowTitle(app, window.id) ?? title(window.id)}
           note={note?.(window.id)}
           info={info?.(window.id)}
-          limits={(limits ? limits(window.id) : desk.limits(window.id)) ?? systemLimits(app, window.id) ?? defaultsFor?.(window.id) ?? null}
+          limits={limitsOf(window.id)}
           actions={actions?.(window.id)}
           keyed={keyed?.id === window.id ? keyed.frame : null}
         >
@@ -572,9 +591,10 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     const windowBox = event.currentTarget.closest<HTMLElement>(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
     // A filled window is freed exactly where it already sits, so it does not jump under the pointer; a capped one
     // is pulled from the size it is drawn at, which may not be its frame's.
+    // One being moved from the keyboard starts from where it is shown: this press ends that mode, too late for this render.
     const origin: Frame =
       window.mode === 'floating' && !limits
-        ? window.frame
+        ? (keyed ?? window.frame)
         : {
             x: (windowBox?.left ?? 0) - (stageBox?.left ?? 0),
             y: (windowBox?.top ?? 0) - (stageBox?.top ?? 0),

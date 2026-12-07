@@ -130,6 +130,7 @@ export const DeskCommands = {
    * Shift, further), Return keeps it and Escape puts it back. For someone who can't drag.
    */
   moveWindow: 'desk.window.move',
+  /** As `moveWindow`, the arrow keys pulling its bottom-right corner. Desk binds no keys to these four: the app's menu does. */
   resizeWindow: 'desk.window.resize',
   /** Gives the key window the left or the right half of the desk, as dragging it to that edge does. */
   snapWindowLeft: 'desk.window.snap.left',
