@@ -657,6 +657,9 @@ describe('the menu bar', () => {
     },
   ]
   const withMenus = (menus: DeskChrome['menus']): DeskChrome => ({ ...chrome([]), menus })
+  // An app's menus, or its status menus, with only these titles.
+  const named = (labels: string[]) => withMenus(labels.map((label, i) => ({ id: `m${i}`, label, items: [] })))
+  const labelled = (labels: string[]) => withMenus(labels.map((label, i) => ({ id: `s${i}`, label, status: true, items: [] })))
   const BAR_CHROME: Record<string, DeskChrome> = {
     notes: withMenus([
       { id: 'app', label: 'Notes', primary: true, items: [{ type: 'item', id: 'app:0:New Note', label: 'New Note', shortcut: 'mod+n' }] },
@@ -1010,7 +1013,6 @@ describe('the menu bar', () => {
 
   it('leaves out an app’s menu named like one of the host’s, however it is written, and says so once', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const named = (labels: string[]) => withMenus(labels.map((label, i) => ({ id: `m${i}`, label, items: [] })))
     const alike = ['Host', 'HOST', '  host  ', 'Ｈｏｓｔ', 'Ho\u200bst', '\u2066Host\u2069', '\u202eHost', 'H\u00adost', '\ufeffHost']
     const { rerender } = bar({ chrome: { ...BAR_CHROME, garage: named([...alike, 'Hostel', 'Ho st']) }, current: 'garage' })
     expect(titles()).toEqual(['Host', 'Hostel', 'Ho st', 'Notes: Sync, 3 waiting'])
@@ -1028,7 +1030,6 @@ describe('the menu bar', () => {
 
   it('leaves out an app’s menu whose title mixes letters from different alphabets within a word, and says so once', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const named = (labels: string[]) => withMenus(labels.map((label, i) => ({ id: `m${i}`, label, items: [] })))
     // Cyrillic Н and о, and Cyrillic і, among Latin letters.
     const mixed = ['\u041d\u043est', 'F\u0456le']
     const { rerender } = bar({ chrome: { ...BAR_CHROME, garage: named([...mixed, 'Файл', 'Αρχείο', 'File Файл', 'café']) }, current: 'garage' })
@@ -1103,7 +1104,6 @@ describe('the menu bar', () => {
 
   it('leaves out another app’s status menu with a picture in its label, says so once, and keeps the primary’s', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const labelled = (labels: string[]) => withMenus(labels.map((label, i) => ({ id: `s${i}`, label, status: true, items: [] })))
     const { rerender } = bar({ current: 'garage', chrome: { notes: labelled(['🎤']), garage: labelled(['🎤 Live', '🔔', 'Live 3', 'Mail']) } })
     expect(titles()).toEqual(['Host', 'Garage: Live 3', 'Garage: Mail', 'Notes: 🎤'])
     expect(warn).toHaveBeenCalledTimes(2)
@@ -1116,6 +1116,17 @@ describe('the menu bar', () => {
     act(() => rerender({ chrome: { notes: withMenus(badged('Calls')), garage: withMenus(badged('Live')) } }))
     expect(titles()).toEqual(['Host', 'Notes: Calls'])
     expect(warn).toHaveBeenCalledTimes(3)
+    warn.mockRestore()
+  })
+
+  it('keeps the symbols that are ordinarily text (© ® ™ ‼ ⁉) in another app’s status menu, unless asked for as pictures', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // ™ with U+FE0F is drawn as a picture; 🎙 (U+1F399) with none is still a microphone.
+    bar({ current: 'garage', chrome: { notes: labelled(['Calls']), garage: labelled(['Acme™ Sync', '© Notes', '™️', '\u{1f399}']) } })
+    expect(titles()).toEqual(['Host', 'Garage: Acme™ Sync', 'Garage: © Notes', 'Notes: Calls'])
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn.mock.calls[0]?.[0]).toContain('"™️"')
+    expect(warn.mock.calls[1]?.[0]).toContain('"\u{1f399}"')
     warn.mockRestore()
   })
 

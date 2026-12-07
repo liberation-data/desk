@@ -187,6 +187,12 @@ const mixesAlphabets = (title: string) =>
 const leftOut = (title: string, taken: ReadonlySet<string>) =>
   taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? 'mixes letters from different alphabets within a word' : null
 
+/**
+ * A picture in a status menu's label or badge: an emoji, or a symbol drawn as one. ©, ®, ™, ‼ and ⁉ are
+ * ordinarily text ("Acme™ Sync"), so they count only when U+FE0F asks for them as a picture.
+ */
+const hasPicture = (text: string) => /\p{Extended_Pictographic}/u.test(text.replace(/[\u00a9\u00ae\u2122\u203c\u2049](?!\ufe0f)/gu, ''))
+
 /** How many status menus an app other than the primary shows: the status area stays readable. */
 const MAX_APP_STATUS = 3
 
@@ -317,7 +323,7 @@ function Shell(props: HostShellProps) {
       const shown = (chrome[id]?.menus ?? []).filter(m => {
         if (Boolean(m.status) !== status) return false
         // Pictures in a status menu's label (or badge, drawn beside it) are the primary's, so a microphone or a bell always means the same thing.
-        const why = !status ? leftOut(m.label, taken) : id !== primary && /\p{Extended_Pictographic}/u.test(m.label + (m.badge ?? '')) ? 'has a picture in its label or badge, which only the primary\'s status menus may' : null
+        const why = !status ? leftOut(m.label, taken) : id !== primary && (hasPicture(m.label) || hasPicture(m.badge ?? '')) ? 'has a picture in its label or badge, which only the primary\'s status menus may' : null
         if (why) warnOnce(`Desk: ${title}'s menu "${m.label}" ${why}, so it is not shown.`)
         return !why
       })

@@ -1267,7 +1267,8 @@ const shell = useRef<HostShellHandle>(null)
   three, so the status area stays readable: they give way too, capped and cut to an ellipsis as its other
   titles, and the rest are left out, said once in the console. Only the primary's status menus may use
   pictures in their labels, so a microphone or bell always means the same thing: another app's status menu
-  with one (an emoji, say) in its label or badge is not shown, said once in the console. A status menu is
+  with one (an emoji, say) in its label or badge is not shown, said once in the console; ©, ®, ™, ‼ and ⁉
+  are ordinarily text, so they count only when U+FE0F asks for them as pictures. A status menu is
   named and titled with its app's workspace title ("Mail: Notifications"), so a person can tell which app it
   belongs to. The microphone icons are the primary's, so they always mean the same thing: another app's
   status menu with `mic` or `mic-off` is drawn as its label, its badge still beside it. Until the front app has sent its chrome, or while it is down, the bar holds the host's menus and
