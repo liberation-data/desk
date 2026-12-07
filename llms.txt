@@ -821,7 +821,7 @@ in the accessibility tree.
 - A `DeskProvider` already carries an event bus; `BusProvider` is only for supplying or sharing one.
 - `renderWindow` must be stable (module scope or `useCallback`) for the memoisation to hold.
 - `parse`/`syncWithLocation` warn once when no `isKnown` is given: unknown ids from a URL are then trusted.
-- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 23 KiB, react 79.5, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7; each is the measured size plus 1 KiB, rounded up to a half.
+- `npm run size` enforces a budget on each entry, measured gzipped without comments (so explanations cost nothing): core 23 KiB, react 79.5, css 15.5, fx 4, host 9, shell 18.5, backend 3, themes 7; each is the measured size plus 1 KiB, rounded up to a half.
 - `fx.play` never resumes audio itself: outside a press a browser's resume may never settle. Call
   `fx.unlock()` at startup, or nothing sounds until a press after the sound was due.
 - The package is ESM, with `"sideEffects": ["**/*.css"]`. CommonJS code (an Electron main process) can `require()` every
