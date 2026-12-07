@@ -462,7 +462,7 @@ describe('the Workspaces control as dots (#193: one control)', () => {
     expect(onSwitch).not.toHaveBeenCalled()
   })
 
-  it('is one Tab stop that Enter and Space open, as a button; the arrows are the overview’s', () => {
+  it('is one Tab stop, and leaves the arrows to the overview (Enter is in the wired tests)', () => {
     const onOverview = vi.fn()
     const { onSwitch } = mount({ onOverview, workspacesButton: { style: 'dots' } })
     expect(control().tabIndex).toBe(0)
@@ -497,6 +497,32 @@ describe('the Workspaces control as dots (#193: one control)', () => {
     fireEvent.pointerEnter(pips()[1]!)
     fireEvent.focus(control())
     expect(document.querySelector('.desk-shell-peek, img')).toBeNull()
+  })
+
+  it('hides on a touch-first screen, where the overview is a gesture away', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }))
+    try {
+      mount({ onOverview: vi.fn(), workspacesButton: { style: 'dots' } })
+      expect(document.querySelector('.desk-shell-workspaces')).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('takes its column into the insets, as the button does', () => {
+    const onInsets = vi.fn()
+    const rect = (r: Partial<DOMRect>) => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {}, ...r }) as DOMRect
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('desk-shell')) return rect({ right: 1440, bottom: 900, width: 1440, height: 900 })
+      if (this.classList.contains('desk-shell-workspaces')) return rect({ left: 1360, right: 1428, top: 856, bottom: 888, width: 68, height: 32 })
+      return rect({})
+    })
+    try {
+      mount({ onInsets, onOverview: vi.fn(), workspacesButton: { place: 'bottom-right', style: 'dots' } })
+      expect(onInsets).toHaveBeenLastCalledWith({ top: 0, left: 0, right: 80, bottom: 0 })
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('in the dock, where the dots are wider than an item, is the button', () => {

@@ -243,7 +243,6 @@ function Host() {
           menuBarSearch={params.get('search') === '1' ? <input type="search" placeholder="Search" aria-label="Search" className="shell-page-search" /> : undefined}
           workspacesButton={workspacesButton}
           dockSide={params.get('dock') === 'bottom' ? 'bottom' : 'left'}
-          snapshots={snapshots}
         />
       </div>
       {/* Where a host bounds the apps' views: inside the insets. */}
