@@ -630,8 +630,9 @@ describe('the menu bar’s glass', () => {
       expect(set('background-image'), look).toContain('var(--desk-menubar-sheen)')
       expect(set('box-shadow'), look).toBe('inset 0 1px 0 var(--desk-menubar-highlight)')
       expect(set('border-bottom'), look).toBe('1px solid var(--desk-menubar-rule)')
-      // Without relative colour, the look's bar as it was: one plain rule gives it a fill.
-      expect(plain.some(rule => rule.selectors.includes(bar(look)) && (rule.decls.has('background') || rule.decls.has('--desk-dock-glass'))), look).toBe(true)
+      // Without relative colour, the look's bar as it was before the frost: GNOME's near-black, Windows' flat surface.
+      const fallback = plain.filter(rule => rule.selectors.includes(bar(look)) && rule.decls.has('background')).map(rule => rule.decls.get('background'))
+      expect(fallback, look).toEqual([look === 'gnome' ? 'rgb(0 0 0 / 94%)' : 'var(--desk-surface)'])
       // After that rule, so the frost wins where it applies.
       const last = Math.max(...plain.filter(rule => rule.selectors.includes(bar(look))).map(rule => rule.order))
       expect(glass.every(rule => rule.order > last), look).toBe(true)
