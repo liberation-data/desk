@@ -39,7 +39,9 @@ if [[ -n "$(value pr)" || "$direct" == true ]]; then
   echo "| --- | --- | --- | --- |"
   while read -r n asks reason; do
     [[ -z "$n" ]] && continue
-    title=$(gh api "repos/$repo/pulls/$n" --jq .title 2>/dev/null | tr -d '\r\n' || true)
+    # On a failure (a rate limit, say) gh prints the error's body on stdout, so its output is kept only on success.
+    title=$(gh api "repos/$repo/pulls/$n" --jq .title 2>/dev/null) || title=''
+    title=$(tr -d '\r\n' <<< "$title")
     title=${title//|/\\|}
     case "$reason" in
       label) why="label \`release: $asks\`" ;;

@@ -61,7 +61,10 @@ beforeEach(() => {
     `#!/usr/bin/env bash
 for a; do case "$a" in repos/*) path="$a" ;; esac; done
 f="${api}/\${path//\\//_}"
-if [[ -f "$f" ]]; then cat "$f"; elif [[ "$path" == */commits/*/pulls ]]; then exit 0; else echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
+if [[ -f "$f" ]]; then cat "$f"; elif [[ "$path" == */commits/*/pulls ]]; then exit 0; else
+  # As gh does: the error's body on stdout, even with --jq, and the status on stderr.
+  echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1
+fi
 `,
   )
   writeFileSync(join(bin, 'npm'), '#!/usr/bin/env bash\nexit 1\n')
@@ -153,5 +156,14 @@ describe('release summary', () => {
     const out = summary(plan())
     expect(out).toContain('**Nothing to release** since v0.1.0')
     expect(out).toContain('| #1 |  | none | ships nothing |')
+  })
+
+  it('prints a title as it is, never running it', () => {
+    merged(1, { files: ['src/a.ts'] })
+    answer(`repos/${REPO}/pulls/1`, 'Fix `$(touch ran)` and $(touch ran) | `code`\n')
+
+    const out = summary(plan())
+    expect(out).toContain('| #1 | Fix `$(touch ran)` and $(touch ran) \\| `code` | minor | changes `src/` |')
+    expect(() => git('ls-files', '--error-unmatch', '--others', 'ran')).toThrow()
   })
 })

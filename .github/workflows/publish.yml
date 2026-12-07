@@ -187,7 +187,7 @@ jobs:
             exit 1
           fi
           grep -E '^(last|base|prs|bump|version)=' plan.txt >> "$GITHUB_OUTPUT"
-          [[ -n "$version" ]] || echo "::notice::Nothing new to release since $last: an earlier approval released it."
+          [[ -n "$version" ]] || echo "::notice::Nothing new to release since $last: an earlier approval released it, or a label changed to release: none."
       - if: steps.plan.outputs.version != ''
         run: npm ci && npm run check
       - if: steps.plan.outputs.version != ''

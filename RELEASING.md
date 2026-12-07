@@ -13,7 +13,7 @@ by hand.
    next version would be. It opens no release.
 2. **Run Release when you want it out.** On the Actions tab, choose Release, then **Run workflow** on `main`. It runs
    CI and the dry run, then waits for approval in the `release` environment. Its summary starts with the version it
-   will publish and the pull requests that decided it (**Planned version: 0.57.0** (minor, from #175, #176)), with a
+   will publish and the pull requests that decided it (**Planned version: 0.57.0** (minor, from #176, #175)), with a
    table of every pull request's bump and why. Read it, then approve it. It releases everything
    merged since the last release, as one version: what `main` held when you ran it. Anything merged while it waits
    goes in the next release. One run releases at a time, and GitHub keeps one more waiting behind it, a newer run
