@@ -113,6 +113,17 @@ describe('the Workspaces dots', () => {
     }
   })
 
+  it('take them from a host’s own :root rule loaded before shell.css, and have their defaults otherwise', () => {
+    // As the other parts' restyling properties: read with a default, never declared, so any rule of the host's wins.
+    document.head.innerHTML = `<style>:root { --desk-shell-dots-backing: red; --desk-shell-dots-ink: blue; }</style><style>${CSS}</style>`
+    document.body.innerHTML = '<div class="desk-shell"><div class="desk-shell-workspaces" data-style="dots"></div></div>'
+    const dots = getComputedStyle(document.querySelector('.desk-shell-workspaces')!)
+    expect(dots.getPropertyValue('--desk-shell-dots-backing').trim()).toBe('red')
+    expect(dots.getPropertyValue('--desk-shell-dots-ink').trim()).toBe('blue')
+    expect(find(['.desk-shell-workspaces[data-style="dots"]'])[0]?.decls.get('background')).toBe('var(--desk-shell-dots-backing, rgb(0 0 0 / 72%))')
+    expect(find(['.desk-shell-pip:hover::before', '.desk-shell-pip[aria-current="true"]::before'])[0]?.decls.get('background')).toBe('var(--desk-shell-dots-ink, #fff)')
+  })
+
   it('show which dot has the focus, on the dot drawn', () => {
     expect(find(['.desk-shell-pip:focus-visible::before'])[0]?.decls.get('outline')).toMatch(/var\(--desk-accent\)/)
   })

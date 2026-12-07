@@ -126,12 +126,6 @@
   --desk-shell-workspaces-room: calc(var(--desk-shell-workspaces-size) + var(--desk-dock-offset));
 }
 
-/* The dots' backing and their ink: on the root, as a theme's tokens are, so a theme or a host restyles them. */
-:root {
-  --desk-shell-dots-backing: rgb(0 0 0 / 72%);
-  --desk-shell-dots-ink: #fff;
-}
-
 /* Rows of up to four, to fit a dock's item. */
 .desk-shell-dots {
   display: inline-flex;
@@ -224,7 +218,8 @@
   bottom: calc(var(--desk-dock-offset) + var(--desk-shell-workspaces-size) / 2 - 16px);
   padding: 0 9px;
   border-radius: 999px;
-  background: var(--desk-shell-dots-backing);
+  /* Restyled by --desk-shell-dots-backing and --desk-shell-dots-ink, set by a theme or the host's CSS anywhere above. */
+  background: var(--desk-shell-dots-backing, rgb(0 0 0 / 72%));
 }
 
 .desk-shell-pip {
@@ -242,7 +237,7 @@
   position: absolute;
   inset: calc(50% - 4px) 3px;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--desk-shell-dots-ink) 50%, transparent);
+  background: color-mix(in srgb, var(--desk-shell-dots-ink, #fff) 50%, transparent);
 }
 
 .desk-shell-pip[aria-current="true"] {
@@ -252,7 +247,7 @@
 /* The pill, and a dot under the pointer, in full ink. */
 .desk-shell-pip:hover::before,
 .desk-shell-pip[aria-current="true"]::before {
-  background: var(--desk-shell-dots-ink);
+  background: var(--desk-shell-dots-ink, #fff);
 }
 
 /* Its focus ring is the dot's. */
