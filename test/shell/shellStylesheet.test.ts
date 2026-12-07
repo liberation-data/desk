@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OVERVIEW_PERSPECTIVE } from '../../src/shell/zoom.js'
+import { inMedia, parse } from '../stylesheet.js'
+import type { Rule } from '../stylesheet.js'
 
 /*
  * shell.css's rules for the switcher's room, the Workspaces dots and the overview's tiles, read from the
@@ -11,41 +13,9 @@ import { OVERVIEW_PERSPECTIVE } from '../../src/shell/zoom.js'
 
 const CSS = readFileSync('src/css/shell.css', 'utf8')
 
-interface Rule {
-  readonly order: number
-  readonly selectors: readonly string[]
-  /** The at-rules it sits in, outermost first. */
-  readonly at: readonly string[]
-  readonly decls: ReadonlyMap<string, string>
-}
-
-function parse(css: string): Rule[] {
-  const rules: Rule[] = []
-  const stack: string[] = []
-  let text = ''
-  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
-    if (ch === '{') {
-      stack.push(text.trim().replace(/\s+/g, ' '))
-      text = ''
-    } else if (ch === '}') {
-      const prelude = stack.pop() ?? ''
-      if (!prelude.startsWith('@')) {
-        const decls = new Map<string, string>()
-        for (const decl of text.split(';')) {
-          const colon = decl.indexOf(':')
-          if (colon > 0) decls.set(decl.slice(0, colon).trim(), decl.slice(colon + 1).trim().replace(/\s+/g, ' '))
-        }
-        rules.push({ order: rules.length, selectors: prelude.split(/,(?![^(]*\))/).map(s => s.trim()), at: [...stack], decls })
-      }
-      text = ''
-    } else text += ch
-  }
-  return rules
-}
-
-const RULES = parse(CSS)
+const RULES = parse([{ part: 'shell', css: CSS }])
 const plain = (rule: Rule) => rule.at.length === 0
-const within = (query: string) => (rule: Rule) => rule.at.some(at => at.startsWith('@media') && at.includes(query))
+const within = (query: string) => (rule: Rule) => inMedia(rule, query)
 /** The rules for exactly these selectors, in these media (none for plain). */
 const find = (selectors: readonly string[], where: (rule: Rule) => boolean = plain) =>
   RULES.filter(rule => where(rule) && selectors.every(s => rule.selectors.includes(s)))
@@ -189,6 +159,15 @@ describe('the overview’s tiles', () => {
     const forced = find(RAISED, FORCED)[0]
     expect(forced?.decls.get('outline-color')).toBe('Highlight')
     expect(forced!.order).toBeGreaterThan(find(RAISED)[0]!.order)
+  })
+
+  it('keep each title clear of the raised tile’s ring, which a forced palette’s backplate behind the title would cut', () => {
+    // The overview scales a small tile's title up: from its top, below the ring, so it grows away from it.
+    const ring = find(RAISED)[0]!
+    const reach = parseFloat(ring.decls.get('outline-offset') ?? '') + parseFloat(ring.decls.get('outline') ?? '')
+    const title = find(['.desk-overview-title'])[0]!
+    expect(title.decls.get('transform-origin')).toBe('top')
+    expect(Number(/^calc\(100% \+ (\d+)px\)$/.exec(title.decls.get('top') ?? '')?.[1])).toBeGreaterThan(reach)
   })
 
   it('keep a title to its box, which the overview sets to the part of the tile in view', () => {

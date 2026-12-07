@@ -126,7 +126,7 @@ export interface TilePlace {
 
 /**
  * A tile's title, in the tile's own (unscaled) px: its box runs `left` and `right` in from the tile's
- * edges, and is scaled by `scale` about its centre, so a small tile's title still reads.
+ * edges, and is scaled by `scale` about the middle of its top edge, so a small tile's title still reads.
  */
 export interface TileTitle {
   readonly left: number

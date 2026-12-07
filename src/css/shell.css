@@ -403,13 +403,15 @@
 
 /*
  * The title under each tile, at a size that reads once the tile is small. Its box keeps to the part of
- * the tile inside the layer, and grows when the tile is very small (overviewTiles' `title`).
+ * the tile inside the layer, and grows when the tile is very small (overviewTiles' `title`): down from its
+ * top, which is below a raised tile's ring, so the ring is never under the title.
  */
 .desk-overview-title {
   position: absolute;
   top: calc(100% + 24px);
   left: 0;
   right: 0;
+  transform-origin: top;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

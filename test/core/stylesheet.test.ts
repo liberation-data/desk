@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
+import { inMedia, parse, splitTop } from '../stylesheet.js'
+import type { Rule } from '../stylesheet.js'
 
 /*
  * Rules the stylesheet keeps across its parts, read from the CSS itself. jsdom draws nothing and matches
@@ -14,61 +16,7 @@ const PARTS = ['tokens', 'windows', 'dock', 'menus', 'controls', 'overlays', 'co
 const SEPARATE = ['shell']
 const sources = [...PARTS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))
 
-interface Rule {
-  part: string
-  /** Its place in desk.css, for which of two equal selectors comes later. */
-  order: number
-  selectors: string[]
-  /** The at-rules it sits in, outermost first. */
-  at: string[]
-  decls: Map<string, string>
-}
-
-/** Splits at top-level commas, leaving those inside :is() and the like. */
-function splitTop(text: string): string[] {
-  const parts: string[] = []
-  let depth = 0
-  let start = 0
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '(') depth++
-    else if (text[i] === ')') depth--
-    else if (text[i] === ',' && depth === 0) {
-      parts.push(text.slice(start, i))
-      start = i + 1
-    }
-  }
-  parts.push(text.slice(start))
-  return parts.map(part => part.trim().replace(/\s+/g, ' ')).filter(Boolean)
-}
-
-function parse(from: readonly { part: string; css: string }[] = sources): Rule[] {
-  const rules: Rule[] = []
-  for (const { part, css } of from) {
-    const stack: string[] = []
-    let text = ''
-    for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
-      if (ch === '{') {
-        stack.push(text.trim())
-        text = ''
-      } else if (ch === '}') {
-        const prelude = stack.pop() ?? ''
-        if (!prelude.startsWith('@')) {
-          const decls = new Map<string, string>()
-          for (const decl of text.split(';')) {
-            const colon = decl.indexOf(':')
-            if (colon > 0) decls.set(decl.slice(0, colon).trim(), decl.slice(colon + 1).trim().replace(/\s+/g, ' '))
-          }
-          rules.push({ part, order: rules.length, selectors: splitTop(prelude), at: [...stack], decls })
-        }
-        text = ''
-      } else text += ch
-    }
-  }
-  return rules
-}
-
-const RULES = parse()
-const inMedia = (rule: Rule, query: string) => rule.at.some(at => at.startsWith('@media') && at.includes(query))
+const RULES = parse(sources)
 const REDUCED = 'prefers-reduced-motion: reduce'
 const FORCED = 'forced-colors: active'
 
@@ -160,6 +108,8 @@ describe('a forced palette', () => {
     '.desk-shell-workspace[aria-current="true"]',
     '.desk-shell-dots > span[data-current]',
     '.desk-shell-dot',
+    '.desk-shell-pip::before',
+    '.desk-shell-pip[aria-current="true"]::before',
     '.desk-dock-item[data-running]::after',
     '.desk-dock-item[data-focused]::after',
     '.desk-split-edge',
@@ -204,6 +154,7 @@ describe('a forced palette', () => {
       'border-color': ['border', 'border-color'],
       'border-top-color': ['border', 'border-top', 'border-color', 'border-top-color'],
       outline: ['outline', 'outline-color', 'outline-style'],
+      'outline-color': ['outline', 'outline-color'],
       opacity: ['opacity'],
     }
     /** Left on purpose: under reduced motion the arc breathes instead of turning, and a forced palette draws it in one colour. */
