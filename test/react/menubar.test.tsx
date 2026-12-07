@@ -754,6 +754,27 @@ describe('opening a menu from code (#182)', () => {
     expect(document.activeElement).toBe(document.body)
   })
 
+  it('keeps what opened the menu open() showed when open() is called again, as by a shortcut', () => {
+    const bar = { current: null as MenuBarHandle | null }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <button type="button">Widget</button>
+        <DrawnMenuBar menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }, { id: 'ride', label: 'Ride', items: [menuAction('Go', () => {})] }]} handle={bar} />
+      </DeskProvider>,
+    )
+    const widget = screen.getByRole('button', { name: 'Widget' })
+    act(() => widget.focus())
+    act(() => bar.current!.open('file'))
+    key('Escape')
+    act(() => widget.blur())
+    act(() => bar.current!.open('file'))
+    act(() => bar.current!.open('ride'))
+    expect(title('Ride').getAttribute('aria-expanded')).toBe('true')
+    key('Escape')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it('goes back to where the keyboard came from on Escape when the bar already had the focus', () => {
     const bar = { current: null as MenuBarHandle | null }
     render(

@@ -546,8 +546,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
       const index = all.findIndex(m => m.id === menuId)
       if (inert || index < 0) return
       const from = document.activeElement
-      // What has the focus now, or nothing; on a title, where the keyboard came from to the bar.
-      const to = isTitle(from) ? returnTo.current : from instanceof HTMLElement && from !== document.body ? from : null
+      // What has the focus now, or nothing; on a title, the opener of a menu `open()` showed, else where the keyboard came from to the bar.
+      const to = isTitle(from) ? (opener.current !== undefined ? opener.current : returnTo.current) : from instanceof HTMLElement && from !== document.body ? from : null
       openMenu(index, 'keyboard')
       opener.current = to
     },
