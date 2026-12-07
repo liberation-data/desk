@@ -105,6 +105,35 @@ describe('PopUpButton', () => {
   })
 })
 
+describe('PopUpButton icons', () => {
+  const lamp = (state: string) => <i data-testid={`lamp-${state}`} />
+  const icons = () => [...screen.getByRole('listbox').querySelectorAll('[role="option"]')].map(o => o.querySelector('.desk-popup-icon'))
+
+  it('shows each option its icon in the open list, hidden from assistive technology, with a column kept for one without', async () => {
+    const user = userEvent.setup()
+    const options = [
+      { value: 'small', label: 'Small', icon: lamp('loaded') },
+      { value: 'large', label: 'Large', icon: lamp('loading') },
+      { value: 'none', label: 'None' },
+    ] as const
+    render(<PopUpButton label="Model" options={options} value="small" onChange={() => {}} />)
+    await user.click(screen.getByRole('button', { name: /Model/ }))
+    const [small, large, none] = icons()
+    expect(small?.querySelector('[data-testid="lamp-loaded"]')).toBeTruthy()
+    expect(large?.querySelector('[data-testid="lamp-loading"]')).toBeTruthy()
+    expect(none?.childElementCount).toBe(0)
+    for (const icon of icons()) expect(icon?.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByRole('option', { name: 'Large' })).toBeTruthy()
+  })
+
+  it('draws no icon column in a list whose options have none', async () => {
+    const user = userEvent.setup()
+    render(<PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} value="road" onChange={() => {}} />)
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(icons()).toEqual([null, null])
+  })
+})
+
 describe('Table', () => {
   interface Ride {
     readonly id: string

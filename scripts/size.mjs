@@ -22,7 +22,9 @@
  *   measured 77.2.
  * react 78.5 → 79.5: the menu bar a host's shell draws: search, icons and badges in titles, an app's menus
  *   giving way to the host's and the status menus, and a callback as a menu opens (78.6 measured).
- * react 79.5 → 81: moving, resizing and snapping a window from the keyboard, announced (#158); measured 80.6.
+ * react 79.5 → 81: a long press opens a context menu on touch screens, Safari on iPhone and iPad too (#186);
+ *   measured 79.6 with 0.58.0's changes.
+ * react 81 → 82.5: moving, resizing and snapping a window from the keyboard, announced (#158); measured 81.5 with 0.58.0 and the long press.
  * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
  *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.3.
  *
@@ -64,7 +66,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 25, react: 81, css: 15.5, fx: 4, host: 9, shell: 17.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 25, react: 82.5, css: 15.5, fx: 4, host: 9, shell: 17.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

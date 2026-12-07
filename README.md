@@ -555,10 +555,11 @@ label is read aloud rather than drawn, because inline the thing it sits beside h
 `Loading` fills the space the content will take, names what is on its way, and adds `slow` once the wait
 passes three seconds, which is where a spinner alone stops being an answer.
 
-There is no determinate bar, and that is deliberate. A bar needs a fraction the browser can actually see,
+There is no determinate bar for a wait, and that is deliberate. A bar needs a fraction the browser can actually see,
 and one request whose progress the server never reports has none — a bar drawn over it invents the single
 number it exists to report. Work that has real steps has them named instead, in order, with the
-[setup assistant's](#setup-assistant) `Checklist`.
+[setup assistant's](#setup-assistant) `Checklist`, and a window holding a real count puts it in its title bar
+with [`useWindowProgress`](#what-a-window-is-looking-at).
 
 Each is one `role="status"`, and `slow` arrives inside that same region so a screen reader hears the
 explanation as news. Under `prefers-reduced-motion` the ring stops turning and breathes instead: nothing
@@ -994,6 +995,17 @@ the menus and status menus keep their width. A control in `trailing` (a button, 
 its size too, and the area never clips, so a menu or popover it opens is drawn whole, its text wrapping as usual. Under 480px the bar also takes less padding and no gap, and its titles less
 padding.
 
+To open one of the bar's menus from somewhere else, as a status widget opening the status menu that changes what
+it shows, give the bar a `handle` and call `open(id)` with the menu's `id`. It opens as from the keyboard, ready for
+the arrow keys, and gives the focus back to where it was on a choice or Escape (from a title, to where the keyboard came from); an id the bar doesn't have does nothing.
+`focus()` puts the focus on the first title, as Tab does. Where a host draws the bar, the handle stays null.
+
+```tsx
+const bar = useRef<MenuBarHandle>(null)
+<MenuBar menus={menus} status={[{ id: 'source', label: source, items: sourceItems }]} handle={bar} />
+<Widget onClick={() => bar.current?.open('source')}>{source}</Widget>
+```
+
 In a native shell, give the bar a `host` and its menus go in the system's menu bar instead. The bar draws
 nothing: it publishes its menus and status menus to the host as plain data (`HostMenu[]`, each item under an
 id), again whenever they change or focus moves, runs the item whose id the host sends back, and publishes an
@@ -1117,6 +1129,11 @@ rules above, so every transport keeps them alike:
   top-level field that is not a list, over 2 MiB, not plain JSON data, or a stack in a stack) is not drawn at all, so the app
   keeps what it last sent. A host opens About links in the system browser or mail app, or in a new
   window with `rel="noopener noreferrer"`, never in its own frame.
+- An app's chrome has a rate of its own (`limits.chrome`): 30 at once, then 20 a second. Over it, the latest
+  is held, replacing one held before, and drawn when the rate allows, so the host always ends on the app's
+  last chrome, and nothing is refused. One held when the app's page says `hello` again is dropped: it was the
+  last page's, and the new page sends its own. A held chrome replaced counts in `limited(appId)`, never in `dropped`. One
+  held when the app is registered again on another origin is dropped, as it was checked against the old one.
 - Broadcasts are rate limited per publisher and topic (`limits`): a burst of 20, then 10 a second, and
   for the theme 2 then 1 a second, since it changes on a person's choice. Over the limit nothing is
   queued or lost: the latest payload is held, replacing any held before, and goes out when the bucket
@@ -1480,7 +1497,7 @@ The swipe between workspaces comes from the apps. A hosted app passes on a two-f
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
 starts in a window stays the window's, and three and four fingers stay the system's. The router passes
 gestures from the app in front only (`createBroadcastRouter({ gesture, front })`), holding back moves over
-the rate (30 at once then 120 a second, `limits.topics.gesture`), refusing a begin over it (`'rate limited'`, its
+the rate (30 at once then 120 a second, `limits.gestures`; `limits.topics.gesture`, deprecated, is read while that is unset), refusing a begin over it (`'rate limited'`, its
 app's gesture under way put back and the moves after it dropped) but never holding an end or cancel, and cancels
 a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:
 it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
@@ -1583,8 +1600,11 @@ function RideRow({ ride }) {
 }
 ```
 
-A right-click opens the menu where the pointer is; the Menu key or Shift+F10 opens it at the item, with the
-first item ready. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
+A right-click opens the menu where the pointer is, and so does a finger held on the item for half a second,
+on every touch screen, Safari on iPhone and iPad included. Lifting the finger isn't also a tap, and a browser
+that gives its own right-click for the press doesn't open it twice. The Menu key or Shift+F10 opens it at the
+item, with the first item ready. `target` carries `onPointerDown` for the long press: chain your own through it,
+as with `onKeyDown`. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
 gives focus back. The HIG's rule stands: nothing lives only in a context menu.
 
@@ -1755,7 +1775,7 @@ they are in the native menu once and the key works once.
 
 Many apps want a few named palettes, not only light and dark. Desk owns the `--desk-*` tokens, so it owns
 named themes too: the picker, putting one on, working out whether it is light or dark, and keeping it for
-the next first paint. They are in their own entry, `@liberation-data/desk/themes` (about 6 KiB gzipped), so
+the next first paint. They are in their own entry, `@liberation-data/desk/themes` (about 7 KiB gzipped), so
 an app with none loads none of it. The app says where its themes come from:
 
 ```tsx
@@ -1856,6 +1876,7 @@ function RideList() {
 const perform = usePerform()        // perform('edit.copy') → true if something handled it
 const canPerform = useCanPerform()  // what a menu asks before drawing the item enabled
 useShortcuts(KEYMAP)                // { 'mod+c': 'edit.copy', 'mod+shift+z': 'edit.redo' }
+                                    // with arguments: { 'ctrl+2': { command: 'zoom', args: 2 } }
 ```
 
 `isInstalledApp()` says whether the app is running installed rather than in a tab. Only then may it take
@@ -1864,7 +1885,7 @@ shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and
 The chain is the DOM: commands travel as events that bubble from the focused element, so there is no second
 tree to keep in step. The first responder that implements a command decides — if it is disabled, the
 command stops there. `mod` means ⌘ on Apple devices and Ctrl elsewhere; a shortcut nothing handles leaves
-the browser's default alone. The desk answers `DeskCommands` (close, zoom, arrange, next and previous
+the browser's default alone. The desk answers `DeskCommands` (close, minimize, zoom, arrange, next and previous
 window) at the stage, and any window can override them.
 
 ## The core has no React in it
@@ -2084,7 +2105,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 25 KiB, react 81, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

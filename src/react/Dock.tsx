@@ -256,7 +256,7 @@ function DockButton({ item, tabIndex, pins }: DockButtonProps) {
   const droppable = Boolean(pins && item.movable)
   const { dropProps } = useDropTarget({ accepts: pinAccepts(pins), onDrop: drag => deliver(pins, drag, item.id), disabled: !droppable })
   const source = useDragSource<string>({ type: DOCK_ITEM, disabled: !(droppable && pins?.onMove) })
-  const drag = droppable && pins?.onMove ? source.dragProps(item.id, <span className="desk-dock-icon">{item.icon}</span>) : {}
+  const drag = droppable && pins?.onMove ? source.dragProps(item.id, <span className="desk-dock-icon">{item.icon}</span>) : null
   return (
     <>
     <button
@@ -273,7 +273,12 @@ function DockButton({ item, tabIndex, pins }: DockButtonProps) {
       disabled={item.disabled && !item.contextMenu}
       aria-disabled={(item.disabled && item.contextMenu && true) || undefined}
       {...dropProps}
-      {...drag}
+      {...(drag ?? {})}
+      onPointerDown={event => {
+        drag?.onPointerDown(event)
+        context.target.onPointerDown(event)
+      }}
+      data-desk-context-menu
       onClick={() => selectDockItem(desk, item)}
       onContextMenu={context.target.onContextMenu}
       onKeyDown={context.target.onKeyDown}
@@ -388,7 +393,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
       ))}
     </span>
   )
-  const drag = droppable && pins?.onMove ? source.dragProps(stack.id, <span className="desk-dock-icon">{preview}</span>) : {}
+  const drag = droppable && pins?.onMove ? source.dragProps(stack.id, <span className="desk-dock-icon">{preview}</span>) : null
 
   return (
     <span
@@ -418,7 +423,12 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         data-focused={focused || undefined}
         data-minimized={minimized || undefined}
         {...dropProps}
-        {...drag}
+        {...(drag ?? {})}
+        onPointerDown={event => {
+          drag?.onPointerDown(event)
+          context.target.onPointerDown(event)
+        }}
+        data-desk-context-menu
         onClick={() => onOpenChange(!open)}
         onContextMenu={context.target.onContextMenu}
         // The menu's keys first; Escape and the rest are the stack's own, on its slot and panel.

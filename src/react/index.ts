@@ -125,7 +125,7 @@ export { MenuBar, menuAction, menuCommand, menuHeader, menuSeparator, widgetMenu
 export { useWindowMenus } from './windowMenus.js'
 export { useContextMenu } from './contextMenu.js'
 export type { ContextMenuOptions, ContextMenuResult, ContextMenuTargetProps } from './contextMenu.js'
-export type { Menu, MenuBarProps, MenuItem } from './MenuBar.js'
+export type { Menu, MenuBarHandle, MenuBarProps, MenuItem } from './MenuBar.js'
 export { hasModKey, hostMenuModel } from './hostMenu.js'
 export type { HostMenu, HostMenuItem, HostMenuModel, MenuHost } from './hostMenu.js'
 export { IconView } from './iconView.js'
