@@ -181,7 +181,7 @@ windowElement(doc, id): Element | null
 DeskCommands = { closeWindow, minimizeWindow, zoomWindow, arrange, moveWindow, resizeWindow, snapWindowLeft, snapWindowRight, nextWindow, previousWindow }
 // moveWindow/resizeWindow/snapWindowLeft/snapWindowRight are answered by a mounted Desktop, for the key window, so a window can be placed without a pointer:
 // move/resize step it with the arrow keys (10 px, Shift 50), held to the desk as a drag is; Return keeps it, Escape puts it back (a filled one fills
-// again; one not moved, or stepped back to where it was, is left as it was, still filled), a click elsewhere or another key window keeps what is shown; snap gives it that half. Each start, step and end is announced (polite).
+// again; one not moved, or stepped back to where it was, is left as it was, still filled), a click or focus elsewhere, or another key window, keeps what is shown; snap gives it that half. Each start, step and end is announced (polite).
 // Desk binds no keys: put them in the Window menu, e.g. Move 'mod+alt+m', Resize 'mod+alt+r', Left half 'mod+alt+[', Right half 'mod+alt+]'.
 // arrange is answered by a mounted Desktop: 1 fills, 2 split, 3 one tall + two stacked, 4+ a grid of usable cells;
 // the focused window takes the first place. Put it in the Window menu as "Arrange", shortcut 'mod+alt+a'.

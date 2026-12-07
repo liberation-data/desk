@@ -184,6 +184,28 @@ describe('moving a window from the keyboard', () => {
     menu.remove()
   })
 
+  it('takes the keyboard into the window when started from outside it, as from a toolbar, so the arrows step it', () => {
+    const desk = twoFree()
+    const toolbar = document.body.appendChild(document.createElement('button'))
+    act(() => toolbar.focus())
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    expect(document.querySelector<HTMLElement>('[data-desk-window="b"]')!.style.left).toBe('530px')
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(530)
+    toolbar.remove()
+  })
+
+  it('keeps the keys with nothing focused, as when the field that had them goes away', () => {
+    const desk = twoFree()
+    run(desk, DeskCommands.moveWindow)
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(document.activeElement).toBe(document.body)
+    press('ArrowRight')
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(530)
+  })
+
   it('keeps what was shown when another window becomes key', () => {
     const desk = twoFree()
     run(desk, DeskCommands.moveWindow)

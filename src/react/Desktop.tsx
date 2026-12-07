@@ -249,9 +249,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   /*
    * Moving or resizing the key window from the keyboard (#158): the frame lives here until Return keeps it, as a
    * drag's lives in its window until release, so Escape changes nothing, not even where a filled window goes when
-   * zoomed out. `was` is the window as the mode found it, so a snap, Arrange or zoom meanwhile ends the mode rather
-   * than being hidden by it. `from` is where it was shown then: a window shown there again, never stepped or stepped
-   * back, is left exactly as it was, so a filled one stays filled.
+   * zoomed out. When it ends, and how, is keyedWindow.ts's.
    */
   const [keyed, setKeyed] = useState<Keyed | null>(null)
   const [said, say] = useState('')
@@ -269,8 +267,11 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
     const start = (gesture: 'move' | 'resize') => () => {
       const id = focusedId(desk.getState())
       const window = id && desk.getState().windows.find(w => w.id === id)
-      const drawn = id && windowElement(element, id)?.getBoundingClientRect()
-      if (!window || !drawn) return
+      const shown = id && windowElement(element, id)
+      if (!window || !(shown instanceof HTMLElement)) return
+      const drawn = shown.getBoundingClientRect()
+      // The mode has only the keys in its window: started from elsewhere, as a toolbar, it takes the keyboard there.
+      if (!shown.contains(document.activeElement)) shown.focus({ preventScroll: true })
       // Already moving or resizing it: the other gesture carries on from what is shown.
       if (keyed?.id === id) {
         setKeyed({ ...keyed, gesture, origin: keyed.frame })
