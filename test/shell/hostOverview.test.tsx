@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CAPTURE_WAIT_MS, HostOverview } from '../../src/shell/index.js'
+import { CAPTURE_WAIT_MS, HostOverview, overviewTiles } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(() => {
@@ -192,8 +192,36 @@ describe('a held pose', () => {
     const { onWantCapture } = mount({ kind: 'open' }, { pose: { zoom: 1, centre: 1, fog: 1, opacity: 1 } })
     expect(onWantCapture).not.toHaveBeenCalled()
     const [, garage] = tilesOf()
-    expect(garage!.style.transform).toContain('scale(0.62)')
+    expect(garage!.style.transform).toContain(`scale(${overviewTiles(3, { zoom: 1, centre: 1, fog: 1, opacity: 1 }, 1)[1]!.scale})`)
     expect((document.querySelector('.desk-overview-fog') as HTMLElement).style.opacity).toBe('1')
+  })
+})
+
+describe('the titles', () => {
+  it('are kept to the part of each tile inside the layer, and hidden where too little of it is', () => {
+    const width = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!
+    Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get: () => 1124 })
+    try {
+      const many = Array.from({ length: 6 }, (_, i): ShellWorkspace => ({ id: `w${i}`, title: `W${i}`, state: 'live' }))
+      const pose = { zoom: 1, centre: 0, fog: 1, opacity: 1 }
+      mount({ kind: 'open' }, { workspaces: many, current: 'w0', pose })
+      const places = overviewTiles(6, pose, 1124)
+      tilesOf().forEach((tile, i) => {
+        const title = tile.querySelector<HTMLElement>('.desk-overview-title')!
+        const place = places[i]!.title
+        expect(title.style.visibility).toBe(place ? '' : 'hidden')
+        if (!place) return
+        expect(title.style.left).toBe(`${place.left}px`)
+        expect(title.style.right).toBe(`${place.right}px`)
+        expect(title.style.transform).toBe(`scale(${place.scale})`)
+      })
+      // The neighbour runs off the right edge: its title keeps to the part in view.
+      expect(places[1]!.title!.right).toBeGreaterThan(0)
+      // Far off the edge, a title is hidden.
+      expect(places[5]!.title).toBeNull()
+    } finally {
+      Object.defineProperty(Element.prototype, 'clientWidth', width)
+    }
   })
 })
 

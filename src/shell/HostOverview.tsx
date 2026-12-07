@@ -151,6 +151,10 @@ export function HostOverview(props: HostOverviewProps) {
       tile.style.opacity = String(place.opacity * at.opacity)
       tile.style.zIndex = String(place.layer)
       tile.style.setProperty('--desk-overview-depth', String(at.zoom))
+      // The title keeps to the part of the tile inside the layer, which clips the rest.
+      const title = tile.querySelector<HTMLElement>('.desk-overview-title')
+      const t = place.title
+      if (title) title.style.cssText = t ? `left:${t.left}px;right:${t.right}px;transform:scale(${t.scale})` : 'visibility:hidden'
     })
   }
 

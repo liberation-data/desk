@@ -1212,14 +1212,20 @@ import '@liberation-data/desk/css/shell.css'
   onSwitch={(id, how) => …}       // how: 'slide' (the keys), or 'zoom' (a click: through HostOverview)
   clickSwitch="slide"             // optional: a click slides too, for a host without HostOverview
   onOverview={from => …}          // the overview key, or the Workspaces button (`from`: where it is): open HostOverview
-  workspacesButton="dock"         // optional: at the end of the dock; 'bottom-left' (the default) or 'bottom-right'
+  workspacesButton="dock"         // optional: at the end of the dock; 'bottom-left' (the default) or 'bottom-right';
+                                  //   or { place, style: 'dots' } for dots in a corner
+  switcher={false}                // optional: no switcher, and its room goes to the apps
   onCommand={(appId, target, itemId) => …}
   onInsets={insets => …}          // bound the apps' views inside these
 />
 ```
 
 - The switcher is one Tab stop, moved through with the arrow keys, Home and End; arriving on a workspace
-  says its title once through a polite live region.
+  says its title once through a polite live region. `switcher={false}` leaves it out, for a host that
+  shows the workspaces another way: its room goes to the apps (the insets' `top` is 0), and the switching
+  keys, the Workspaces button and the overview stay. Its height is `--desk-shell-top`, set on the page's
+  root: a registered length, so `getComputedStyle(document.documentElement)` reads it in px, and 0 with
+  no switcher. A host's own CSS uses `var(--desk-shell-top)` rather than a number.
 - The **Workspaces button** is the dependable way in for a mouse, whose own swipes belong to the system's
   spaces. It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
@@ -1227,6 +1233,22 @@ import '@liberation-data/desk/css/shell.css'
   touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,
   after a rule, as a dash's Show Apps button, so it moves and hides with the dock. In a corner, a dock on
   that edge leaves it room, and the insets take it in.
+- **Dots** are the same control drawn as a workspace indicator, as GNOME's, and opt-in:
+  `workspacesButton={{ place: 'bottom-left', style: 'dots' }}` (`place` defaults to `'bottom-left'`; the
+  string form and `style: 'button'` draw the button). A dark rounded backing holds a dot for each workspace,
+  the current one a wide pill whose width moves on a switch (at once under reduced motion). A click on a
+  dot goes to its workspace, as the switcher's `clickSwitch` says; a click on the backing, or on the
+  current pill, opens the overview from it. It is a toolbar named as the button is, one Tab stop moved
+  through with the arrow keys, Home and End, each dot named for its workspace and the current one
+  `aria-current`; Enter or Space presses the dot. Under forced colours the dots are `ButtonText` and the
+  pill `Highlight`. The dots are buttons, which a dock item can't hold, so they stand in a corner only (a
+  `place: 'dock'` gets the button). `--desk-shell-dots-backing` and `--desk-shell-dots-ink` restyle them.
+  A dot pointed at or focused shows its workspace's picture from `snapshots`, with its title, just above
+  the row and as wide as it: the same picture as the overview's tile, as a plain `<img>`, hidden from
+  assistive tech (the dot's name says it) and taking no pointer. A workspace with no picture shows none.
+  The page is under the apps' views, so the card keeps to the corner's column, the room the insets leave
+  for it; beside a bottom dock the corner is in the dock's row, with no room above it, and shows none. It
+  fades in over 120 ms (at once under reduced motion) and keeps a `CanvasText` edge under forced colours.
 - The switching keys step around each OS's own: Ctrl+Option+←/→ on a Mac, Super+Alt+←/→ on Linux,
   Ctrl+Alt+←/→ on Windows (`switchKeys(platform)`; pass `keys` for others, or null for none). A key goes
   to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
@@ -1269,7 +1291,13 @@ and does what the overlay says:
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (the row follows it), Enter or a click goes there, and Escape or a
-  click beside the tiles goes back to the current workspace. The focus goes back where it was when the
+  click beside the tiles goes back to the current workspace. The tile under a pointer that hovers is
+  raised as the focused one is, with a soft ring and a lift (the system highlight under forced colours;
+  no movement under reduced motion), and none is while the tiles move.
+- A row that fits is shown whole and centred, as GNOME's is (two or three workspaces); a longer one is
+  centred on the current workspace, its neighbours running off the edges. Either way each title stays in
+  view, under the part of its tile that shows, and is hidden under a tile that has all but gone
+  (`overviewTiles(…)[i].title`). The focus goes back where it was when the
   overlay clears. Opened `from` a button, the fog grows out of it; under reduced motion it fades in place.
 - The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion)` gives the
   phases between two poses (`{ zoom, centre, fog, opacity }`), `poseAt(plan, ms)` where they stand, and
@@ -1884,7 +1912,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 23 KiB, react 78.5, css 15.5, fx 4, host 9, shell 14.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 23 KiB, react 78.5, css 15.5, fx 4, host 9, shell 16, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

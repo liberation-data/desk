@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL } from '../../src/core/index.js'
 import type { AppGesture, AppPinch } from '../../src/core/index.js'
 import { createBroadcastRouter } from '../../src/host/index.js'
-import { createGestureGate, createPinchFeed, HostOverview, OPEN_SCALE, pinchOpens, pinchSpeed, pinchZoom } from '../../src/shell/index.js'
+import { createGestureGate, createPinchFeed, HostOverview, OPEN_SCALE, overviewTiles, pinchOpens, pinchSpeed, pinchZoom } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, PinchFeed, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(cleanup)
@@ -188,7 +188,7 @@ describe('a pinch on the overview', () => {
     expect(tile().style.opacity).toBe('1')
     // Drawn where the fingers have taken it: a little smaller than the desktop.
     const scale = Number(/scale\(([\d.]+)\)/.exec(tile().style.transform)![1])
-    expect(scale).toBeCloseTo(1 - (1 - 0.62) * pinchZoom(0.9), 3)
+    expect(scale).toBeCloseTo(overviewTiles(2, { zoom: pinchZoom(0.9), centre: 0, fog: 1, opacity: 1 }, 1)[0]!.scale, 3)
     await push(p('move', 0.8))
     expect((document.querySelector('.desk-overview-fog') as HTMLElement).style.opacity).toBe(String(pinchZoom(0.8)))
   })
@@ -503,7 +503,7 @@ describe('a pinch on the overview', () => {
       expect(tile().style.opacity).toBe('0')
       await push(p('end', 0.7, 0))
       await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Overview, 2 workspaces'), { timeout: 2000 })
-      expect(tile().style.transform).toContain('scale(0.62)')
+      expect(tile().style.transform).toContain(`scale(${overviewTiles(2, { zoom: 1, centre: 0, fog: 1, opacity: 1 }, 1)[0]!.scale})`)
     })
 
     it('let go short, is dismissed with nothing covered: nothing was shown', async () => {

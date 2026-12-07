@@ -7,7 +7,7 @@ import '../../../src/css/shell.css'
 import type { DeskChrome, DeskTheme } from '../../../src/core/index.js'
 import { watchSwipes } from '../../../src/core/index.js'
 import { createGestureGate, createPinchFeed, createSwipeController, HostOverview, HostShell, OPEN_SCALE, pageClock, planZoom, poseAt } from '../../../src/shell/index.js'
-import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideFrame, SwipeController } from '../../../src/shell/index.js'
+import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideFrame, SwipeController, WorkspacesButton } from '../../../src/shell/index.js'
 
 /*
  * A TEST PAGE FOR THE SHELL, standing in for a host. The "apps" are coloured panels where a host
@@ -23,6 +23,10 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  * A pinch on a panel opens the overview, following the fingers through the same gate a host puts the
  * router's gestures through; one that starts while anything else moves is ignored. `?pinch=0.5`
  * holds a pinch half way open.
+ *
+ * `?look=gnome` (or windows) wears another look, `?count=6` runs that many workspaces (2 to 6),
+ * `?switcher=0` leaves the switcher out, `?button=dots` draws the Workspaces control as dots,
+ * `?corner=bottom-right` or `?corner=dock` moves it, `?dock=bottom` moves the dock, and `?current=mail` starts there.
  */
 
 const params = new URLSearchParams(location.search)
@@ -36,7 +40,10 @@ const heldPose: OverviewPose | undefined = params.has('overview')
     : undefined
 
 /** A stand-in for a host's capture of an app's view: its panel, drawn as a picture. */
-const PANEL = { light: { notes: '#c9cff6', garage: '#f0d6cb', mail: '#c4e3df' }, dark: { notes: '#161a3b', garage: '#2a1e1a', mail: '#122826' } }
+const PANEL = {
+  light: { notes: '#c9cff6', garage: '#f0d6cb', mail: '#c4e3df', music: '#e8d4ef', maps: '#d6ebc9', photos: '#f3e6bd' },
+  dark: { notes: '#161a3b', garage: '#2a1e1a', mail: '#122826', music: '#2a1a30', maps: '#18271a', photos: '#2b2614' },
+}
 const capture = (id: string, title: string) => {
   const ink = mode === 'dark' ? '#e6e8ee' : '#1b1f27'
   const fill = PANEL[mode][id as keyof (typeof PANEL)['light']]
@@ -47,7 +54,14 @@ const WORKSPACES: ShellWorkspace[] = [
   { id: 'notes', title: 'Notes', primary: true, accent: '#5b57f5', state: 'live' },
   { id: 'garage', title: 'Garage', accent: '#e0752d', state: 'live' },
   { id: 'mail', title: 'Mail', accent: '#2a9d8f', state: 'suspended' },
-]
+  { id: 'music', title: 'Music', accent: '#9b4dca', state: 'suspended' },
+  { id: 'maps', title: 'Maps', accent: '#4c9a2a', state: 'discarded' },
+  { id: 'photos', title: 'Photos', accent: '#c9a227', state: 'discarded' },
+].slice(0, Math.min(6, Math.max(2, Number(params.get('count')) || 3))) as ShellWorkspace[]
+
+const corner = params.get('corner') === 'bottom-right' ? 'bottom-right' : 'bottom-left'
+const workspacesButton: WorkspacesButton =
+  params.get('corner') === 'dock' ? 'dock' : params.get('button') === 'dots' ? { place: corner, style: 'dots' } : corner
 
 const glyph = (text: string, fill: string) =>
   `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="${fill}"/><text x="20" y="27" font-family="sans-serif" font-size="18" fill="white" text-anchor="middle">${text}</text></svg>`)}`
@@ -72,12 +86,13 @@ const CHROME: Record<string, DeskChrome> = {
   mail: chrome([item('inbox', 'Inbox', '#2a9d8f', { badge: '' })]),
 }
 
-const THEME: DeskTheme = { mode, look: 'mac', tokens: {} }
+const look = params.get('look')
+const THEME: DeskTheme = { mode, look: look === 'gnome' || look === 'windows' ? look : 'mac', tokens: {} }
 
 function Host() {
   // A held overview is at rest, so the workspace it centres is the current one, as the switcher shows.
   const [current, setCurrent] = useState(
-    params.has('overview') ? WORKSPACES[Number(params.get('overview')) || 0]!.id : heldSwipe === null ? 'notes' : 'garage',
+    params.has('overview') ? WORKSPACES[Number(params.get('overview')) || 0]!.id : heldSwipe === null ? (params.get('current') ?? 'notes') : 'garage',
   )
   const [insets, setInsets] = useState<ShellInsets>({ top: 0, right: 0, bottom: 0, left: 0 })
   const [frame, setFrame] = useState<SlideFrame | null>(null)
@@ -153,7 +168,11 @@ function Host() {
         onSwitch={onSwitch}
         onCommand={(app, target, id) => console.log('command', app, target, id)}
         onInsets={setInsets}
-        onOverview={() => !request && setRequest({ kind: 'open' })}
+        onOverview={from => !request && setRequest({ kind: 'open', ...(from ? { from } : {}) })}
+        switcher={params.get('switcher') !== '0'}
+        workspacesButton={workspacesButton}
+        dockSide={params.get('dock') === 'bottom' ? 'bottom' : 'left'}
+        snapshots={snapshots}
       />
       {/* Where a host bounds the apps' views: inside the insets. */}
       <div ref={area} style={{ visibility: covered ? 'hidden' : 'visible', position: 'fixed', top: insets.top, left: insets.left, right: insets.right, bottom: insets.bottom, overflow: 'hidden' }}>

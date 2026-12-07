@@ -120,7 +120,22 @@ export interface TilePlace {
   readonly opacity: number
   /** Paint order: the centred tile on top. */
   readonly layer: number
+  /** Where its title goes, kept to the part of the tile inside the area; null when too little of it is. */
+  readonly title: TileTitle | null
 }
+
+/**
+ * A tile's title, in the tile's own (unscaled) px: its box runs `left` and `right` in from the tile's
+ * edges, and is scaled by `scale` about its centre, so a small tile's title still reads.
+ */
+export interface TileTitle {
+  readonly left: number
+  readonly right: number
+  readonly scale: number
+}
+
+/** The overview layer's CSS `perspective`, in px (shell.css): how far back a tile at `z` looks. */
+export const OVERVIEW_PERSPECTIVE = 1600
 
 /** The centred tile's scale in the overview, and how much space is between tiles. */
 export const OVERVIEW_SCALE = 0.62
@@ -129,6 +144,31 @@ const GAP = 1.08
 const STEP_BACK = 80
 const STEP_SCALE = 0.92
 const STEP_OPACITY = 0.85
+/** A row that fits inside this much of the area, at no less than this scale, is shown whole, centred. */
+const FIT_SPAN = 0.94
+const FIT_LEAST = 0.28
+/** A title is never drawn smaller than this much of its full size, nor over less than this many px of a tile. */
+const TITLE_LEAST = 0.5
+const TITLE_ROOM = 48
+
+/**
+ * Where a tile's title goes: centred under the part of the tile inside the area, scaled up if the tile
+ * is so small it would not read, or null with too little of the tile showing.
+ */
+function titleOf(x: number, z: number, scale: number, width: number): TileTitle | null {
+  // How much nearer the screen's middle the perspective draws a point at this depth.
+  const near = OVERVIEW_PERSPECTIVE / (OVERVIEW_PERSPECTIVE - z)
+  const unit = scale * near
+  const left = (width / 2) * (1 - unit) + x * near
+  const from = Math.max(0, left)
+  const to = Math.min(width, left + width * unit)
+  if (to - from < TITLE_ROOM) return null
+  const grow = Math.max(1, TITLE_LEAST / unit)
+  // In the tile's own px: the centre of what shows, and a box that, scaled, spans just that.
+  const centre = ((from + to) / 2 - left) / unit
+  const half = (to - from) / unit / 2 / grow
+  return { left: centre - half, right: width - centre - half, scale: grow }
+}
 
 /**
  * Every tile's place at a pose, for a desktop area `width` px wide. At zoom 0 the centred tile fills
@@ -136,16 +176,26 @@ const STEP_OPACITY = 0.85
  * neighbours further back, smaller and fainter, and nothing rotates.
  */
 export function overviewTiles(count: number, pose: OverviewPose, width: number): TilePlace[] {
-  const scale = lerp(1, OVERVIEW_SCALE, pose.zoom)
-  const pitch = width * lerp(1, OVERVIEW_SCALE * GAP, pose.zoom)
+  // A row that fits is shown whole, centred on its middle, as GNOME's is; a longer one is centred on the
+  // current workspace, its neighbours running off the edges.
+  const fit = FIT_SPAN / (count + (count - 1) * (GAP - 1))
+  const fits = fit >= FIT_LEAST
+  const end = fits ? Math.min(OVERVIEW_SCALE, fit) : OVERVIEW_SCALE
+  const middle = fits ? lerp(pose.centre, (count - 1) / 2, pose.zoom) : pose.centre
+  const scale = lerp(1, end, pose.zoom)
+  const pitch = width * lerp(1, end * GAP, pose.zoom)
   return Array.from({ length: count }, (_, i) => {
     const away = Math.min(Math.abs(i - pose.centre), 2)
+    const x = Math.round((i - middle) * pitch)
+    const z = -STEP_BACK * away * pose.zoom
+    const size = scale * lerp(1, STEP_SCALE ** away, pose.zoom)
     return {
-      x: Math.round((i - pose.centre) * pitch),
-      z: -STEP_BACK * away * pose.zoom,
-      scale: scale * lerp(1, STEP_SCALE ** away, pose.zoom),
+      x,
+      z,
+      scale: size,
       opacity: lerp(1, STEP_OPACITY ** away, pose.zoom),
       layer: count - Math.round(Math.abs(i - pose.centre)),
+      title: titleOf(x, z, size, width),
     }
   })
 }
