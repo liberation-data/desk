@@ -271,7 +271,12 @@ const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean 
   Object.fromEntries(
     menus
       .flatMap(m => (typeof m.items === 'function' ? m.items() : m.items))
-      .flatMap(i => (i.type === 'command' && i.shortcut && !boundByDesk(i.shortcut, i.command) && keep(i.shortcut) ? [[i.shortcut, i.command] as const] : [])),
+      .flatMap(i =>
+        i.type === 'command' && i.shortcut && !boundByDesk(i.shortcut, i.command) && keep(i.shortcut)
+          ? // With its args, so the shortcut runs the command as choosing the item does.
+            [[i.shortcut, i.args === undefined ? i.command : { command: i.command, args: i.args }] as const]
+          : [],
+      ),
   )
 
 /** Whether a host gives this shortcut a key of its own: those it says, or else every one with `mod` in it. */
