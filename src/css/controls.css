@@ -1393,13 +1393,15 @@
 }
 
 /* A forced palette takes every fill, and these are only a fill: the dot, the row reached or chosen, the knob, the bar,
-   and a chosen choice's mark, whose ring alone is every choice's. */
+   and a chosen choice's mark, whose ring alone is every choice's. A chosen row is named with the hover it outranks. */
 @media (forced-colors: active) {
   .desk-page-dot[data-current],
   .desk-popup-option[data-active],
   .desk-table tbody tr[data-selected],
   .desk-outline-row:is([data-current], [data-showing]),
+  .desk-outline-row:is([data-current], [data-showing]):hover:not(:disabled),
   .desk-sidebar-item[data-current],
+  .desk-sidebar-item[data-current]:hover:not(:disabled),
   .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; }
   /* What has a colour of its own on such a row: the palette would give it its ink, not the highlight's. */
   .desk-popup-option[data-active] .desk-help,

@@ -189,6 +189,22 @@ describe('a forced palette', () => {
     }
   })
 
+  it('keeps that fill under the pointer, where a hover’s own fill of the same part would win over it', () => {
+    /** The part a selector draws, without its state: the last compound less attributes, :is(), :not() and :hover. */
+    const bare = (selector: string) => subject(selector).replace(/:is\([^()]*\)|\[[^\]]*\]|:hover/g, '')
+    const missed: string[] = []
+    for (const fill of FILLS) {
+      const mine = forcedRule(fill)
+      for (const rule of RULES) {
+        if (inMedia(rule, FORCED) || NO_FILL.test(rule.decls.get('background') ?? 'none')) continue
+        for (const hover of rule.selectors.filter(s => s.includes(':hover') && bare(s) === bare(fill) && agree(s, fill))) {
+          if (!mine?.selectors.some(s => bare(s) === bare(fill) && beats({ selector: s, order: mine.order }, { selector: hover, order: rule.order }))) missed.push(`${fill} under ${hover}`)
+        }
+      }
+    }
+    expect(missed).toEqual([])
+  })
+
   it('gives what has a colour of its own on a highlighted row the highlight’s text, not the palette’s ink on its fill', () => {
     // Each row the palette's highlight fills, as an author colour on something in it names it.
     const ROWS = ['.desk-menu-item[data-active]', '.desk-search-row[data-active]', '.desk-popup-option[data-active]', '.desk-sidebar-item[data-current]', 'tr[data-selected]', '.desk-outline-row']
