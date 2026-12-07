@@ -97,14 +97,31 @@ describe('the limits a window gets when it declares none', () => {
     expect(sizeOf(desk, 'notes')).toEqual([720, 640])
   })
 
-  it('wait for a window’s own limits before placing one opened on a measured desk, as <Desktop> gives the defaults first', () => {
+  it('go in with a window’s own limits in one step, so neither places a waiting window before the other is known, as <Desktop> does', () => {
     const desk = createDesk({ stage: () => STAGE })
     desk.open('chat')
     desk.open('notes')
-    desk.setDefaultLimits(() => WINDOW_SIZES.workspace)
-    desk.setLimits(limits)
+    desk.setLimits(limits, { defaults: () => WINDOW_SIZES.workspace })
     expect(sizeOf(desk, 'chat')).toEqual([480, 400])
     expect(sizeOf(desk, 'notes')).toEqual([1280, 900])
+    expect(desk.limits('notes')).toBe(WINDOW_SIZES.workspace)
+  })
+
+  it('place windows waiting on a measured desk at once when given alone, without React and without setLimits', () => {
+    const desk = createDesk({ stage: () => STAGE })
+    desk.open('notes')
+    expect(sizeOf(desk, 'notes')).toBe('filled')
+    desk.setDefaultLimits(() => WINDOW_SIZES.form)
+    expect(sizeOf(desk, 'notes')).toEqual([720, 640])
+  })
+
+  it('are kept by setLimits given without them, and cleared by setLimits given them as nothing', () => {
+    const desk = make()
+    desk.setDefaultLimits(() => WINDOW_SIZES.form)
+    desk.setLimits(limits)
+    expect(desk.limits('notes')).toBe(WINDOW_SIZES.form)
+    desk.setLimits(limits, {})
+    expect(desk.limits('notes')).toBeNull()
   })
 
   it('count as the window’s own when a URL is restored: one placed by them stays where it is, one new is placed', () => {

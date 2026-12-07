@@ -90,7 +90,8 @@ interface Desk {
   restore(state: DeskState, options?: { place?: boolean }): void   // normalised, not trusted. place: frames are a guess
                                                   // (a URL's): windows with a preferred size keep theirs or are placed
   setStage(stage: () => Stage): void
-  setLimits(limits?: (id) => WindowLimits | null): void   // <Desktop> calls it; none given: back to the options'
+  setLimits(limits?: (id) => WindowLimits | null, { defaults? }?): void   // <Desktop> calls it; none given: back to the options'
+                                                  // with { defaults }: sets setDefaultLimits's too, in one step
   setDefaultLimits(defaults?: (id) => WindowLimits | null): void   // where limits gives null; null leaves a window out; none given: none
   limits(id: string): WindowLimits | null          // its own, else the default, else null
 }

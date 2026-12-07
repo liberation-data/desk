@@ -62,6 +62,19 @@ describe('defaultLimits on <Desktop>', () => {
     expect(sizeOf(desk, 'notes')).toEqual([1280, 900])
   })
 
+  it('places windows open before it mounts, on a desk already measured, by their own limits first', () => {
+    const desk = createDesk({ stage: () => ({ width: 2560, height: 1400 }) })
+    desk.open('chat')
+    desk.open('notes')
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop layout="desktop" title={id => id} renderWindow={id => <p>{id}</p>} limits={limits} defaultLimits={WINDOW_SIZES.workspace} />
+      </DeskProvider>,
+    )
+    expect(sizeOf(desk, 'chat')).toEqual([480, 400])
+    expect(sizeOf(desk, 'notes')).toEqual([1280, 900])
+  })
+
   it('gives way to limits the desk was made with, too', () => {
     const desk = mount({ defaultLimits: WINDOW_SIZES.form }, { limits })
     act(() => {

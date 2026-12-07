@@ -159,11 +159,9 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
     [app, defaultLimits],
   )
 
-  // Before the stage: a window already open is placed as soon as the desk has both.
-  useLayoutEffect(() => {
-    desk.setDefaultLimits(defaultsFor)
-    desk.setLimits(limits)
-  }, [desk, limits, defaultsFor])
+  // Before the stage: a window already open is placed as soon as the desk has both. The window's own limits and
+  // the defaults go in one step, so neither places a window before the other is known.
+  useLayoutEffect(() => desk.setLimits(limits, { defaults: defaultsFor }), [desk, limits, defaultsFor])
 
   useLayoutEffect(() => {
     desk.setStage(() => {

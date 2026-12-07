@@ -59,8 +59,12 @@ export interface Desk {
   restore(state: DeskState, options?: RestoreOptions): void
   /** Where new free windows open and `fitToStage` fits to: the desk asks it each time, so it can follow the element. */
   setStage(stage: () => Stage): void
-  /** How big each window may be, and likes to be. Nothing given puts back what the desk was made with. */
-  setLimits(limits?: (id: WindowId) => WindowLimits | null): void
+  /**
+   * How big each window may be, and likes to be. Nothing given puts back what the desk was made with.
+   * Given `defaults` as well, sets both in one step, as `setDefaultLimits` would, so no window waiting to be placed
+   * is placed by one before the other is known: `<Desktop>` does this.
+   */
+  setLimits(limits?: (id: WindowId) => WindowLimits | null, options?: { readonly defaults?: ((id: WindowId) => WindowLimits | null) | undefined }): void
   /**
    * The limits a window gets when `limits` gives it none, such as a comfortable size for every window on a large
    * desk: `() => WINDOW_SIZES.document`. A window with limits of its own keeps them. Returning null leaves a window
@@ -554,15 +558,15 @@ export function createDesk(options: DeskOptions = {}): Desk {
       placeWaiting()
     },
 
-    setLimits(next) {
+    setLimits(next, opts) {
       limits = next ?? options.limits ?? (() => null)
+      if (opts) defaults = opts.defaults
       placeWaiting()
     },
 
     setDefaultLimits(next) {
       defaults = next
-      // Not before the windows' own limits are known: they win, and a window placed by the default alone stays there.
-      if (limits) placeWaiting()
+      placeWaiting()
     },
 
     limits: limitsOf,
