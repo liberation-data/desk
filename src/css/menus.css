@@ -147,6 +147,22 @@
   text-overflow: ellipsis;
 }
 
+/* A front app's status menus give way too, narrower than their cap when the bar is short of room, so the
+ * primary's status menus, the host's menus and the search always show whole. */
+.desk-menubar-slot[data-yield] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.desk-menubar-slot[data-yield] > .desk-menubar-title {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.desk-menubar-slot[data-yield] .desk-menubar-title > :not(.desk-menubar-text) {
+  flex: none;
+}
+
 /* A status menu's count beside its icon, as a dock item's badge; empty, a dot. */
 .desk-menubar-badge {
   box-sizing: border-box;

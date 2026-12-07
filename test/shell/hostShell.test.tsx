@@ -1075,6 +1075,50 @@ describe('the menu bar', () => {
     expect(other.querySelector('.desk-menubar-badge')?.textContent).toBe('2')
   })
 
+  it('shows at most three of another app’s status menus, giving way and capped, says so once, and every one of the primary’s', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const many = (app: string, n: number) => withMenus(Array.from({ length: n }, (_, i) => ({ id: `s${i}`, label: `${app} ${i + 1}`, status: true, items: [] })))
+    const { rerender } = bar({ current: 'garage', chrome: { notes: many('Note', 6), garage: many('Ride', 5) } })
+    const status = (app: string, n: number) => Array.from({ length: n }, (_, i) => `${app}: ${app === 'Notes' ? 'Note' : 'Ride'} ${i + 1}`)
+    expect(titles()).toEqual(['Host', ...status('Garage', 3), ...status('Notes', 6)])
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.[0]).toContain('Garage')
+    // The front app's give way, their text capped as its other titles; the primary's never do.
+    for (const name of status('Garage', 3)) {
+      expect(title(name).closest('.desk-menubar-slot')?.hasAttribute('data-yield')).toBe(true)
+      expect(title(name).querySelector('.desk-menubar-text')?.textContent).toBe(name.slice('Garage: '.length))
+    }
+    for (const name of status('Notes', 6)) {
+      expect(title(name).closest('.desk-menubar-slot')?.hasAttribute('data-yield')).toBe(false)
+      expect(title(name).querySelector('.desk-menubar-text')).toBeNull()
+    }
+    act(() => rerender({ chrome: { notes: many('Note', 6), garage: many('Ride', 7) } }))
+    expect(warn).toHaveBeenCalledTimes(1)
+    // The primary in front: its status menus are the primary's, all of them.
+    act(() => rerender({ current: 'notes' }))
+    expect(titles()).toEqual(['Host', ...status('Notes', 6)])
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  it('leaves out another app’s status menu with a picture in its label, says so once, and keeps the primary’s', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const labelled = (labels: string[]) => withMenus(labels.map((label, i) => ({ id: `s${i}`, label, status: true, items: [] })))
+    const { rerender } = bar({ current: 'garage', chrome: { notes: labelled(['🎤']), garage: labelled(['🎤 Live', '🔔', 'Live 3', 'Mail']) } })
+    expect(titles()).toEqual(['Host', 'Garage: Live 3', 'Garage: Mail', 'Notes: 🎤'])
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn.mock.calls[0]?.[0]).toContain('"🎤 Live"')
+    expect(warn.mock.calls[1]?.[0]).toContain('"🔔"')
+    act(() => rerender({ chrome: { notes: labelled(['🎤']), garage: labelled(['🎤 Live', '🔔']) } }))
+    expect(warn).toHaveBeenCalledTimes(2)
+    // Nor in its badge, drawn beside the label; the primary's may.
+    const badged = (label: string): DeskChrome['menus'] => [{ id: 's', label, status: true, badge: '🎤', items: [] }]
+    act(() => rerender({ chrome: { notes: withMenus(badged('Calls')), garage: withMenus(badged('Live')) } }))
+    expect(titles()).toEqual(['Host', 'Notes: Calls'])
+    expect(warn).toHaveBeenCalledTimes(3)
+    warn.mockRestore()
+  })
+
   it('changes nothing with menuBar left false: no bar, the host’s menus ignored, focusMenuBar() a no-op', () => {
     const ref = createRef<HostShellHandle>()
     mount({ hostMenus: HOST_MENUS, menuBarSearch: <input aria-label="Search everything" />, ref })

@@ -1261,9 +1261,13 @@ const shell = useRef<HostShellHandle>(null)
   marks, and the page says so once in the console. An app's menu title that mixes letters from
   different alphabets within a word is not shown either, so look-alike titles can't stand in for the host's; a
   title wholly in one alphabet is, and so are words in different ones ("File Файл"). The front app's menus give way when the bar runs short,
-  so the host's own menus, the search and the status always show: each title stops at 12em with an ellipsis,
+  so the host's own menus, the search and the primary's status menus always show: each title stops at 12em with an ellipsis,
   its whole name its tooltip and accessible name, and the titles past the room are cut off (the keyboard
-  still reaches them, scrolling them in). A status menu is
+  still reaches them, scrolling them in). The primary's status menus always show; another app shows at most
+  three, so the status area stays readable: they give way too, capped and cut to an ellipsis as its other
+  titles, and the rest are left out, said once in the console. Only the primary's status menus may use
+  pictures in their labels, so a microphone or bell always means the same thing: another app's status menu
+  with one (an emoji, say) in its label or badge is not shown, said once in the console. A status menu is
   named and titled with its app's workspace title ("Mail: Notifications"), so a person can tell which app it
   belongs to. The microphone icons are the primary's, so they always mean the same thing: another app's
   status menu with `mic` or `mic-off` is drawn as its label, its badge still beside it. Until the front app has sent its chrome, or while it is down, the bar holds the host's menus and

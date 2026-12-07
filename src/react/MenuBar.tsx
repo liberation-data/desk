@@ -401,6 +401,11 @@ export interface DrawnMenuBarProps extends MenuBarProps {
    * ellipsis, its whole name its tooltip, so `menus`, `search` and `status` always show. After a rule.
    */
   readonly yielding?: readonly Menu[]
+  /**
+   * Status menus before `status` that give way too: each title capped and cut to an ellipsis as in
+   * `yielding`, and narrower still when the bar is short of room, so `status` always shows.
+   */
+  readonly yieldingStatus?: readonly Menu[]
   /** A title's accessible name and tooltip in place of its label: who the menu belongs to, say. */
   readonly nameOf?: (menu: Menu) => string
   /** True as a menu opens, before it is drawn; false as the last closes, before `onClose`. Not between titles. */
@@ -408,10 +413,12 @@ export interface DrawnMenuBarProps extends MenuBarProps {
 }
 
 /** The bar drawn on the page. A host's shell draws its one bar with it too. */
-export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className, search, onClose, inert, handle, yielding, nameOf, onOpenChange }: DrawnMenuBarProps) {
+export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className, search, onClose, inert, handle, yielding, yieldingStatus = [], nameOf, onOpenChange }: DrawnMenuBarProps) {
   const desk = useDesk()
-  const all = useMemo(() => [...menus, ...(yielding ?? []), ...status], [menus, yielding, status])
-  const lead = all.length - status.length
+  const all = useMemo(() => [...menus, ...(yielding ?? []), ...yieldingStatus, ...status], [menus, yielding, yieldingStatus, status])
+  // Where the status menus start, and where those that give way end.
+  const lead = all.length - status.length - yieldingStatus.length
+  const kept = all.length - status.length
   const [open, setOpen] = useState<OpenMenu | null>(null)
   // Whether a menu shows, told as it changes: before it is drawn, so a host can make room for it in time.
   const showing = useRef(false)
@@ -615,19 +622,22 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     const menuId = `${baseId}-menu-${menu.id}`
     // An icon and a badge, named by the label; a title of the app's own wins.
     const name = nameOf?.(menu) ?? menu.label
-    const giving = index >= menus.length && index < lead
+    const giving = index >= menus.length && index < kept
     // A title in the row that gives way, perhaps scrolled to by the keyboard: its menu hangs from the bar, under it.
-    const under = giving && isOpen ? titles.current.get(menu.id) : undefined
+    const under = giving && index < lead && isOpen ? titles.current.get(menu.id) : undefined
+    // Only the text gives way, cut to an ellipsis; an icon and a badge keep their size.
+    const text = giving ? <span className="desk-menubar-text">{menu.label}</span> : menu.label
+    const plain = !menu.title && !menu.icon && menu.badge === undefined
     const face =
       menu.title ??
-      (menu.icon || menu.badge !== undefined ? (
+      (plain ? text : (
         <>
-          {(menu.icon && deskIcon(menu.icon)) || menu.label}
+          {(menu.icon && deskIcon(menu.icon)) || text}
           {menu.badge !== undefined && <span className="desk-menubar-badge" aria-hidden="true">{menu.badge}</span>}
         </>
-      ) : menu.label)
+      ))
     return (
-      <div className="desk-menubar-slot" key={menu.id} data-align={index >= lead ? 'end' : undefined}>
+      <div className="desk-menubar-slot" key={menu.id} data-align={index >= lead ? 'end' : undefined} data-yield={(giving && index >= lead) || undefined}>
         <button
           ref={el => {
             if (el) titles.current.set(menu.id, el)
@@ -640,8 +650,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
           aria-haspopup="menu"
           aria-expanded={isOpen}
           aria-controls={isOpen ? menuId : undefined}
-          aria-label={face === name ? undefined : name}
-          title={giving || face !== name ? name : undefined}
+          aria-label={plain && menu.label === name ? undefined : name}
+          title={giving || !plain || menu.label !== name ? name : undefined}
           data-emphasis={menu.emphasis || undefined}
           tabIndex={index === stop ? 0 : -1}
           // Opening a menu with the pointer must not move focus out of the window being worked in.
@@ -652,7 +662,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
             if (open && !isOpen && event.pointerType !== 'touch') openMenu(index, open.via, open.via === 'keyboard' ? 'first' : 'none')
           }}
         >
-          {giving ? <span className="desk-menubar-text">{face}</span> : face}
+          {giving && menu.title ? <span className="desk-menubar-text">{face}</span> : face}
         </button>
         {isOpen && open && (
           <div
@@ -714,7 +724,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
       )}
       <span className="desk-menubar-spacer" />
       {search && <div className="desk-menubar-search">{search}</div>}
-      {status.map((menu, i) => renderMenu(menu, lead + i))}
+      {yieldingStatus.map((menu, i) => renderMenu(menu, lead + i))}
+      {status.map((menu, i) => renderMenu(menu, kept + i))}
       {(trailing || trailing === 0) && (
         <div className="desk-menubar-trailing">
           {/* Bare text goes in a span, as only an element can give way to an ellipsis. */}

@@ -187,6 +187,9 @@ const mixesAlphabets = (title: string) =>
 const leftOut = (title: string, taken: ReadonlySet<string>) =>
   taken.has(titleKey(title)) ? 'is named like one of the host\'s' : mixesAlphabets(title) ? 'mixes letters from different alphabets within a word' : null
 
+/** How many status menus an app other than the primary shows: the status area stays readable. */
+const MAX_APP_STATUS = 3
+
 /** A menu as data turned back into one the drawn bar draws, under `id`; choosing an item asks for it by its id. */
 export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string) => void): Menu {
   return {
@@ -292,8 +295,9 @@ function Shell(props: HostShellProps) {
 
   /*
    * The menu bar: the host's menus, then the front app's (but its status menus), which give way when room
-   * runs short; the search; and the status menus, the front app's before the primary's, each named with
-   * its app's title so a person can tell which app it belongs to. Ids by place, so no app's id can meet
+   * runs short; the search; and the status menus, the front app's (at most three, which give way too)
+   * before the primary's (which always show), each named with its app's title so a person can tell which
+   * app it belongs to. Ids by place, so no app's id can meet
    * another's, and a menu open as the front app changes closes.
    */
   const bar = useRef<{ focus(): void }>(null)
@@ -310,13 +314,17 @@ function Shell(props: HostShellProps) {
     const from = (id: string, status: boolean) => {
       const at = workspaces.findIndex(w => w.id === id)
       const title = workspaces[at]?.title ?? ''
-      return (chrome[id]?.menus ?? [])
-        .filter(m => {
-          if (Boolean(m.status) !== status) return false
-          const why = status ? null : leftOut(m.label, taken)
-          if (why) warnOnce(`Desk: ${title}'s menu "${m.label}" ${why}, so it is not shown.`)
-          return !why
-        })
+      const shown = (chrome[id]?.menus ?? []).filter(m => {
+        if (Boolean(m.status) !== status) return false
+        // Pictures in a status menu's label (or badge, drawn beside it) are the primary's, so a microphone or a bell always means the same thing.
+        const why = !status ? leftOut(m.label, taken) : id !== primary && /\p{Extended_Pictographic}/u.test(m.label + (m.badge ?? '')) ? 'has a picture in its label or badge, which only the primary\'s status menus may' : null
+        if (why) warnOnce(`Desk: ${title}'s menu "${m.label}" ${why}, so it is not shown.`)
+        return !why
+      })
+      // The primary's status menus always show; another app's give way, at most MAX_APP_STATUS of them.
+      const yields = status && id !== primary
+      if (yields && shown.length > MAX_APP_STATUS) warnOnce(`Desk: ${title}'s status menus after its first ${MAX_APP_STATUS} are not shown.`)
+      return (yields ? shown.slice(0, MAX_APP_STATUS) : shown)
         .map((m, i) => {
           // The microphone icons are the primary's, so they always mean the same thing: another app's is its label.
           // Only the host's first menu is bold, so an app's is never taken for it.
@@ -329,7 +337,9 @@ function Shell(props: HostShellProps) {
     return {
       host,
       app: from(current, false),
-      status: [...(current === primary ? [] : from(current, true)), ...(primary === undefined ? [] : from(primary, true))],
+      // The front app's give way; the primary's never do.
+      appStatus: current === primary ? [] : from(current, true),
+      status: primary === undefined ? [] : from(primary, true),
       nameOf: (menu: Menu) => names.get(menu.id) ?? menu.label,
     }
   }, [menuBar, hostMenus, onHostMenu, chrome, current, primary, workspaces, onCommand])
@@ -346,6 +356,7 @@ function Shell(props: HostShellProps) {
         <DrawnMenuBar
           menus={menus.host}
           yielding={menus.app}
+          yieldingStatus={menus.appStatus}
           status={menus.status}
           nameOf={menus.nameOf}
           search={props.menuBarSearch}

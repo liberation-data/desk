@@ -4,7 +4,9 @@
  * menus with 1000-character titles, in every look, at a wide and a narrow window and at 150% text: the host's
  * menus, the rule, the search and every status menu stay whole inside the bar, the app's titles keep to their
  * room and to their cap, and an app's menu opened there is drawn whole, over the rest of the page, under its
- * title, even one the keyboard scrolled in from past the room.
+ * title, even one the keyboard scrolled in from past the room. Then a front app, not the primary, with fifty
+ * status menus with 1000-character titles: three of them show, each capped, and give way, so the primary's
+ * status menus, the host's menus, the rule and the search all stay whole inside the bar.
  *
  *   npm run check:menubar    # CHROME=/path/to/chrome to use another browser
  */
@@ -22,13 +24,17 @@ page.on('pageerror', error => console.log('PAGE ERROR', error.message))
 
 const failures = []
 let checked = 0
+/** The test page's bar, crowded as `query` says, at `width` and the text at `scale`, laid out. */
+const load = async (query, width, scale) => {
+  await page.setViewport({ width, height: 500 })
+  await page.goto(`${url}?menubar=1&search=1&${query}`, { waitUntil: 'networkidle0' })
+  await page.waitForSelector('.desk-shell-menubar')
+  if (scale !== 1) await page.evaluate(s => document.documentElement.style.setProperty('--desk-text-scale', String(s)), scale)
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+}
 for (const look of ['mac', 'gnome', 'windows']) {
   for (const [width, scale] of [[1400, 1], [800, 1], [800, 1.5]]) {
-    await page.setViewport({ width, height: 500 })
-    await page.goto(`${url}?menubar=1&search=1&crowd=1&look=${look}`, { waitUntil: 'networkidle0' })
-    await page.waitForSelector('.desk-shell-menubar')
-    if (scale !== 1) await page.evaluate(s => document.documentElement.style.setProperty('--desk-text-scale', String(s)), scale)
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await load(`crowd=1&look=${look}`, width, scale)
     const problems = await page.evaluate(() => {
       const bar = document.querySelector('.desk-shell-menubar')
       const edge = bar.getBoundingClientRect()
@@ -92,6 +98,60 @@ for (const look of ['mac', 'gnome', 'windows']) {
     if (under) problems.push(under)
     checked++
     for (const problem of problems) failures.push(`${look} ${width}px ${scale * 100}%: ${problem}`)
+  }
+}
+
+for (const look of ['mac', 'gnome', 'windows']) {
+  for (const [width, scale] of [[1400, 1], [800, 1], [800, 1.5]]) {
+    await load(`crowd=status&current=garage&look=${look}`, width, scale)
+    const problems = await page.evaluate(() => {
+      const bar = document.querySelector('.desk-shell-menubar')
+      const edge = bar.getBoundingClientRect()
+      const found = []
+      const giving = [...bar.querySelectorAll('.desk-menubar-slot[data-yield] > .desk-menubar-title')]
+      if (giving.length !== 3) found.push(`${giving.length} of the front app's status menus shown, not 3`)
+      const primary = [...bar.querySelectorAll('.desk-menubar-slot[data-align="end"]:not([data-yield]) > .desk-menubar-title')]
+      if (primary.length !== 2 || !primary.every(el => el.getAttribute('aria-label')?.startsWith('Notes: '))) found.push(`the primary's status menus: ${primary.map(el => el.getAttribute('aria-label'))}`)
+      const search = bar.querySelector('.desk-menubar-search')
+      const keep = [
+        ...[...bar.querySelectorAll(':scope > .desk-menubar-slot:not([data-align]) > .desk-menubar-title')].map(el => [el.textContent, el]),
+        ['the rule', bar.querySelector('.desk-menubar-rule')],
+        ['the search', search],
+        ...primary.map(el => [el.getAttribute('aria-label'), el]),
+      ]
+      for (const [name, el] of keep) {
+        if (!el) {
+          found.push(`no ${name}`)
+          continue
+        }
+        const box = el.getBoundingClientRect()
+        if (box.left < edge.left - 0.5 || box.right > edge.right + 0.5 || box.width < 1) found.push(`${name} at ${box.left}–${box.right} on a bar at ${edge.left}–${edge.right}`)
+        if (el.scrollWidth > el.clientWidth + 1) found.push(`${name} cut short`)
+      }
+      // The front app's give way between the search and the primary's, and run under neither.
+      for (const el of giving) {
+        const box = el.getBoundingClientRect()
+        if (search && box.left < search.getBoundingClientRect().right - 0.5) found.push(`a front app's status menu runs under the search`)
+        if (primary[0] && box.right > primary[0].getBoundingClientRect().left + 0.5) found.push(`a front app's status menu runs under the primary's`)
+        const em = parseFloat(getComputedStyle(el).fontSize)
+        const text = el.querySelector('.desk-menubar-text')?.getBoundingClientRect().width ?? Infinity
+        if (text > 12 * em + 0.5) found.push(`a front app's status title ${text}px wide, over 12em (${12 * em}px)`)
+        if (!el.title.startsWith('Garage: ')) found.push(`a front app's status tooltip "${el.title.slice(0, 20)}"`)
+      }
+      if (bar.scrollWidth > bar.clientWidth) found.push(`runs ${bar.scrollWidth - bar.clientWidth}px past the bar`)
+      return found
+    })
+    // A front app's status menu opens whole, under its title.
+    await page.click('.desk-menubar-slot[data-yield] > .desk-menubar-title')
+    const menu = await page.evaluate(() => {
+      const box = document.querySelector('.desk-menubar-slot[data-yield] .desk-menu')?.getBoundingClientRect()
+      if (!box) return 'no menu from a front app\'s status menu'
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height - 4)
+      return hit?.closest('.desk-menu') ? null : `the status menu's foot shows ${hit?.className}`
+    })
+    if (menu) problems.push(menu)
+    checked++
+    for (const problem of problems) failures.push(`${look} ${width}px ${scale * 100}% front status: ${problem}`)
   }
 }
 

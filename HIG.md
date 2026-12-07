@@ -401,16 +401,19 @@ open.
 - Group related items; separate groups with a rule. At most seven or so items per group.
 - Show the keyboard shortcut on the trailing side.
 - Short of room, the menu bar's trailing text (a clock, a date) gives way first, to an ellipsis; menus,
-  status menus and any control in the trailing area keep their width, since their menus open from the bar.
+  status menus and any control in the trailing area keep their width, since their menus open from the bar
+  (in a host's bar, another app's status menus give way, below).
 - A checkmark shows a state that the item toggles.
 - A host that runs several apps draws one menu bar for all of them on Linux and Windows, in its shell (`menuBar`):
   the host's menus, the app in front's, and the status menus, the same bar in every workspace. On a Mac the
   apps' menus go in the system's own bar instead. The host's menus come first, the first in bold, and a rule
   sets them apart; an app's menus are never bold, and one named like one of them is not shown, so a person always knows which
   menus are the host's. An app's menu title that mixes letters from different alphabets within a word is not
-  shown, so look-alike titles can't stand in for the host's. Short of room, the app's titles give way, so the host's menus and the status always show. A
+  shown, so look-alike titles can't stand in for the host's. Short of room, the app's titles give way, so the host's menus and the primary's status menus always show. A
   status menu is named with its app's title, so a person can tell which app it belongs to, and the microphone
-  icons are the primary's, so they always mean the same thing.
+  icons are the primary's, so they always mean the same thing. The primary's status menus always show;
+  another app shows at most three, so the status area stays readable. Only the primary's status menus may
+  use pictures in their labels, so a microphone or bell always means the same thing.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
   and give focus back to the item when they close.

@@ -31,7 +31,8 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  *
  * `?menubar=1` draws the one menu bar in place of the switcher: a host menu, the front app's menus and the status
  * menus (the primary's bell with a count and its muted microphone; the garage's microphone, drawn as its label);
- * `?search=1` puts a plain search field in it; `?crowd=1` gives the notes fifty menus with very long titles. A host
+ * `?search=1` puts a plain search field in it; `?crowd=1` gives the notes fifty menus with very long titles,
+ * and `?crowd=status` gives the garage fifty status menus with very long titles (`&current=garage` to see them). A host
  * lifts its page over the apps' views while a menu is open, so the menu shows: here, the page's own layer, told
  * by `onMenuBarOpenChange`.
  */
@@ -120,6 +121,10 @@ const GARAGE_MENUS: DeskChrome['menus'] = [
   { id: 'app', label: 'Garage', primary: true, items: [{ type: 'item', id: 'ride', label: 'New Ride' }] },
   { id: 'ride', label: 'Ride', items: [{ type: 'item', id: 'export', label: 'Export Rides…' }] },
   { id: 'mic', label: 'Microphone on', status: true, icon: 'mic', items: [{ type: 'item', id: 'mute', label: 'Mute' }] },
+  // Far more status menus than fit, from an app that isn't the primary: three show, giving way, and the primary's all show.
+  ...(params.get('crowd') === 'status'
+    ? Array.from({ length: 50 }, (_, i) => ({ id: `s${i}`, label: `Status ${i + 1} ${'with a very long title '.repeat(46)}`.slice(0, 1000), status: true, items: [{ type: 'item', id: `s${i}`, label: 'Item' }] }) as const)
+    : []),
 ]
 
 const CHROME: Record<string, DeskChrome> = {
