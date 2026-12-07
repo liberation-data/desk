@@ -1103,7 +1103,7 @@ describe('the menu bar', () => {
 
   it('draws the microphone icons for the primary only; another app’s is its label, with its badge', () => {
     const mic = (label: string): DeskChrome['menus'][number] => ({ id: 'mic', label, status: true, icon: 'mic-off', badge: '2', items: [] })
-    bar({ current: 'garage', chrome: { notes: withMenus([mic('Muted, 2 missed')]), garage: withMenus([mic('Muted, 2 calls')]) } })
+    const { rerender } = bar({ current: 'garage', chrome: { notes: withMenus([mic('Muted, 2 missed')]), garage: withMenus([mic('Muted, 2 calls')]) } })
     const primary = title('Notes: Muted, 2 missed')
     expect(primary.querySelector('svg')).toBeTruthy()
     expect(primary.querySelector('.desk-menubar-badge')?.textContent).toBe('2')
@@ -1111,6 +1111,10 @@ describe('the menu bar', () => {
     expect(other.querySelector('svg')).toBeNull()
     expect(other.textContent).toBe('Muted, 2 calls2')
     expect(other.querySelector('.desk-menubar-badge')?.textContent).toBe('2')
+    // Its other icons are drawn.
+    act(() => rerender({ chrome: { notes: withMenus([]), garage: withMenus([{ id: 'bell', label: 'Alerts, 2', status: true, icon: 'bell', badge: '2', items: [] }]) } }))
+    expect(title('Garage: Alerts, 2').querySelector('svg')).toBeTruthy()
+    expect(title('Garage: Alerts, 2').querySelector('.desk-menubar-badge')?.textContent).toBe('2')
   })
 
   it('shows at most three of another app’s status menus, giving way and capped, says so once, and every one of the primary’s', () => {
