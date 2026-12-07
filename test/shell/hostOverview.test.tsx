@@ -210,6 +210,18 @@ describe('the open overview', () => {
     drawn(3, 1)
   })
 
+  it('keeps the centred workspace in the middle when one before it comes or goes', async () => {
+    const five = [...WORKSPACES, { id: 'shop', title: 'Shop', state: 'live' } as const, { id: 'docs', title: 'Docs', state: 'live' } as const]
+    const { rerender } = mount({ kind: 'open' }, { workspaces: five, current: 'mail' })
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Overview, 5 workspaces'), { timeout: 2000 })
+    const centred = () => tilesOf().find(tile => tile.style.transform.startsWith('translate3d(0px, 0, 0px)'))?.getAttribute('aria-label')
+    expect(centred()).toBe('Mail')
+    act(() => rerender({ workspaces: five.slice(1) }))
+    expect(centred()).toBe('Mail')
+    act(() => rerender({ workspaces: [{ id: 'news', title: 'News', state: 'live' }, ...five] }))
+    expect(centred()).toBe('Mail')
+  })
+
   it('clears when the host clears the request', async () => {
     const { rerender } = await opened()
     act(() => rerender({ request: null }))

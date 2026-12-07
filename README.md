@@ -1303,7 +1303,7 @@ and does what the overlay says:
   size, at the same depth, on one line, the current one told by its focus and `aria-current`. A longer one is
   centred on the current workspace, or the focused one, its neighbours further back, running off the edges. Either way each title stays in
   view, under the part of its tile that shows, and is hidden under a tile that has all but gone
-  (`overviewTiles(…)[i].title`). A workspace that comes or goes while it shows lays the row out again, at once. The focus goes back where it was when the
+  (`overviewTiles(…)[i].title`). A workspace that comes or goes while it shows lays the row out again, at once, the centred one kept in the middle. The focus goes back where it was when the
   overlay clears. Opened `from` a button, the fog grows out of it; under reduced motion it fades in place.
 - The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion, count)` gives the
   phases between two poses (`{ zoom, centre, fog, opacity }`), `poseAt(plan, ms)` where they stand, and

@@ -339,12 +339,18 @@ export function HostOverview(props: HostOverviewProps) {
   })
 
   // A workspace come or gone while the overlay shows: the row is laid out again where it stands, at once,
-  // a row that fits and one that doesn't being laid out differently. A held pose draws itself on each render.
+  // a row that fits and one that doesn't being laid out differently, the centred workspace kept in the middle
+  // as one before it comes or goes. A held pose draws itself on each render.
   const laidOut = useRef(workspaces)
   useLayoutEffect(() => {
-    if (laidOut.current === workspaces) return
+    const before = laidOut.current
+    if (before === workspaces) return
     laidOut.current = workspaces
-    if (request && !props.pose) paint(pose.current)
+    if (!request || props.pose) return
+    const at = Math.round(pose.current.centre)
+    const now = workspaces.findIndex(w => w.id === before[at]?.id)
+    const centre = now < 0 ? Math.min(pose.current.centre, Math.max(0, workspaces.length - 1)) : pose.current.centre + now - at
+    paint({ ...pose.current, centre })
   }, [workspaces])
 
   // While the overlay shows, a ctrl+wheel on it is never the host page's zoom.
