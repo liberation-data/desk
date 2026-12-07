@@ -3,7 +3,7 @@
 #
 #   scripts/release-plan.sh [<ref>]     # default HEAD
 #
-# Prints, one per line, for $GITHUB_OUTPUT or a person:
+# Prints, one per line, for a person (the workflow sends only the first five lines to $GITHUB_OUTPUT):
 #   last=v0.36.1         the newest vX.Y.Z tag
 #   base=0.36.1          the later of that tag and npm's latest: the version this release follows
 #   prs=45 46            the pull requests merged since the tag, by the commits on the main line

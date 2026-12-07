@@ -120,6 +120,15 @@ describe('release plan', () => {
     expect(out).toContain('bump=minor\nversion=0.2.0\npr=1 patch label\ndirect=true\n')
   })
 
+  it('reads a release label among other labels, over what the files say', () => {
+    merged(1, { labels: 'bug,release: major', files: ['docs/a.md'] })
+    merged(2, { labels: 'release: minor', files: ['README.md'] })
+
+    expect(plan()).toBe(
+      'last=v0.1.0\nbase=0.1.0\nprs=2 1\nbump=major\nversion=1.0.0\npr=2 minor label\npr=1 major label\n',
+    )
+  })
+
   it('prints no pr or direct lines when nothing was merged', () => {
     expect(plan()).toBe('last=v0.1.0\nbase=0.1.0\nprs=\nbump=\nversion=\n')
   })
@@ -146,6 +155,14 @@ describe('release summary', () => {
     const out = summary(plan())
     expect(out).toContain('**Planned version: 0.2.0** (minor, from a change pushed to main)')
     expect(out).toContain('| #1 | Pull request 1 \\| piped | patch | changes other files the package ships |')
+    expect(out).toContain('| (none) | a change pushed to main without a pull request | minor | no label to read |')
+  })
+
+  it('lists a change pushed straight to main when no pull request was merged', () => {
+    commit('Pushed to main')
+
+    const out = summary(plan())
+    expect(out).toContain('**Planned version: 0.2.0** (minor, from a change pushed to main)')
     expect(out).toContain('| (none) | a change pushed to main without a pull request | minor | no label to read |')
   })
 
