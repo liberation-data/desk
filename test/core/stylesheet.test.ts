@@ -169,40 +169,49 @@ describe('a forced palette', () => {
     for (const selector of FILLS) expect(forcedRule(selector)?.decls.get('background'), selector).toMatch(SYSTEM)
   })
 
-  it('wins over every other fill of the same part, a look’s included', () => {
-    const rivals: Record<string, string> = {
-      '.desk-toggle[aria-checked] .desk-toggle-knob': '.desk-toggle-knob',
-      ':root .desk-menu .desk-menu-item[data-active]': '.desk-menu-item[data-active]',
-      '.desk-wizard-dot[data-state="now"]': '.desk-wizard-dot[data-state="now"]',
-      '.desk-choice[data-chosen] .desk-choice-mark::after': '.desk-choice-mark::after',
-      '.desk-typing-dots i': '.desk-typing-dots i',
+  /*
+   * Each forced rule wins over every other rule that sets what it sets on the same part, in any state the two can
+   * share: a look's, a hover's, a focus's, a theme's, the part's own plainer rule. A rival that leaves the forced value
+   * in place is none: the same value, a colour taken from the parent (which the palette forces), an opacity that still
+   * shows the part.
+   */
+  it('wins over every rule that sets the same on the same part, in any state the two can share', () => {
+    const SETS: Record<string, string[]> = {
+      background: ['background', 'background-color'],
+      color: ['color'],
+      border: ['border', 'border-color', 'border-style', 'border-width'],
+      'border-color': ['border', 'border-color'],
+      'border-top-color': ['border', 'border-top', 'border-color', 'border-top-color'],
+      outline: ['outline', 'outline-color', 'outline-style'],
+      opacity: ['opacity'],
     }
-    for (const [selector, part] of Object.entries(rivals)) {
-      const mine = forcedRule(selector)
-      expect(mine, selector).toBeDefined()
-      for (const rule of RULES) {
-        if (inMedia(rule, FORCED) || !rule.decls.has('background')) continue
-        for (const other of rule.selectors.filter(s => s.endsWith(part))) {
-          expect(beats({ selector, order: mine?.order ?? 0 }, { selector: other, order: rule.order }), `${selector} over ${other}`).toBe(true)
-        }
-      }
-    }
-  })
-
-  it('keeps that fill under the pointer, where a hover’s own fill of the same part would win over it', () => {
-    /** The part a selector draws, without its state: the last compound less attributes, :is(), :not() and :hover. */
-    const bare = (selector: string) => subject(selector).replace(/:is\([^()]*\)|\[[^\]]*\]|:hover/g, '')
+    /** Left on purpose: under reduced motion the arc breathes instead of turning, and a forced palette draws it in one colour. */
+    const LEFT = ['border-top-color: .desk-spinner-ring']
+    /** The part a selector draws, without its state: the last compound less attributes and pseudo-classes. */
+    const bare = (selector: string) => subject(selector).replace(/\[[^\]]*\]|(?<!:):(?!:)[\w-]+(\([^()]*\))?/g, '')
+    /** The attributes and pseudo-classes a selector asks for, outside :not(), and those it asks to be without. */
+    const wants = (selector: string) => new Set(selector.replace(/:not\([^()]*\)/g, '').match(/\[[\w-]+|(?<!:):(?!:)(?!is\(|where\(|root\b)[\w-]+/g) ?? [])
+    const without = (selector: string) => new Set([...selector.matchAll(/:not\(([^()]*)\)/g)].flatMap(m => splitTop(m[1] ?? '')).map(c => c.match(/^\[[\w-]+|^:[\w-]+/)?.[0]))
+    const share = (a: string, b: string) => bare(a) === bare(b) && agree(a, b) && agree(b, a) &&
+      ![...wants(a)].some(c => without(b).has(c)) && ![...wants(b)].some(c => without(a).has(c))
+    const harmless = (property: string, value: string, mine: string) =>
+      value === mine || /^(currentColor|inherit)$/i.test(value) || (property === 'opacity' && value !== '0')
     const missed: string[] = []
-    for (const fill of FILLS) {
-      const mine = forcedRule(fill)
+    for (const [property, rivalling] of Object.entries(SETS)) {
+      const mine = forced.filter(rule => rule.decls.has(property))
+        .flatMap(rule => rule.selectors.flatMap(choices).map(selector => ({ selector, order: rule.order, value: rule.decls.get(property) ?? '' })))
       for (const rule of RULES) {
-        if (inMedia(rule, FORCED) || NO_FILL.test(rule.decls.get('background') ?? 'none')) continue
-        for (const hover of rule.selectors.filter(s => s.includes(':hover') && bare(s) === bare(fill) && agree(s, fill))) {
-          if (!mine?.selectors.some(s => bare(s) === bare(fill) && beats({ selector: s, order: mine.order }, { selector: hover, order: rule.order }))) missed.push(`${fill} under ${hover}`)
+        if (inMedia(rule, FORCED) || rule.at.some(at => at.startsWith('@keyframes'))) continue
+        const values = rivalling.filter(p => rule.decls.has(p))
+        if (!values.length) continue
+        for (const selector of rule.selectors.flatMap(choices)) {
+          const shared = mine.filter(f => share(f.selector, selector) && !values.every(p => harmless(property, rule.decls.get(p) ?? '', f.value)))
+          if (shared.length && !shared.some(f => beats(f, { selector, order: rule.order }))) missed.push(`${property}: ${selector}`)
         }
       }
     }
-    expect(missed).toEqual([])
+    expect(missed.filter(miss => !LEFT.includes(miss))).toEqual([])
+    expect(LEFT.filter(left => !missed.includes(left))).toEqual([])
   })
 
   it('gives what has a colour of its own on a highlighted row the highlight’s text, not the palette’s ink on its fill', () => {
@@ -358,8 +367,18 @@ describe('a forced palette', () => {
   it('rings each focus whose only sign was a fill or a shadow, which the palette takes', () => {
     const unringed = RULES.filter(rule => !inMedia(rule, FORCED) && (rule.decls.get('outline') ?? 'none') === 'none' && (rule.decls.has('background') || rule.decls.has('box-shadow')))
       .flatMap(rule => rule.selectors.filter(s => s.endsWith(':focus-visible')))
-      .filter(selector => !forced.some(rule => rule.selectors.includes(selector) && rule.decls.get('outline')?.includes('Highlight')))
+      .filter(selector => !forced.some(rule => rule.selectors.some(s => s === selector || s === `:root ${selector}`) && rule.decls.get('outline')?.includes('Highlight')))
     expect(unringed).toEqual([])
+  })
+
+  it('marks each disabled part some way the palette keeps: dimmed, or in its GrayText', () => {
+    const states = RULES.filter(rule => !inMedia(rule, FORCED)).flatMap(rule => rule.selectors).filter(s => /:disabled|\[(aria|data)-disabled/.test(subject(s)))
+    expect(states.length).toBeGreaterThan(5)
+    // Dimmed by its own rule or (a row whose label alone dims) by one for what is in it; else, under a forced palette, GrayText.
+    const dimmed = (selector: string) => RULES.some(rule => !inMedia(rule, FORCED) && Number(rule.decls.get('opacity') ?? 1) < 1 &&
+      rule.selectors.some(s => s === selector || s.startsWith(`${selector} `)))
+    const grey = (selector: string) => forced.some(rule => rule.selectors.includes(selector) && rule.decls.get('color') === 'GrayText')
+    expect(states.filter(selector => !dimmed(selector) && !grey(selector))).toEqual([])
   })
 })
 

@@ -845,6 +845,11 @@
   color: color-mix(in srgb, var(--desk-muted) 45%, transparent);
 }
 
+/* A forced palette takes that colour, which is then all that says the tab is unavailable: the palette's own for it. */
+@media (forced-colors: active) {
+  .desk-tab[aria-disabled="true"]:focus-visible { color: GrayText; }
+}
+
 /* Why a tab is unavailable: read by a screen reader, shown to a pointer as the tab's title. */
 .desk-tab-why {
   position: absolute;

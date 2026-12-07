@@ -240,9 +240,10 @@
   background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
 }
 
-/* A forced palette takes that fill, which is all that says where the keys are: a ring instead. */
+/* A forced palette takes that fill, which is all that says where the keys are: a ring instead. Rooted, to win over the
+   hover's outline: none when the pointer rests on the item the keys reached. */
 @media (forced-colors: active) {
-  .desk-action-sheet-item:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  :root .desk-action-sheet-item:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 .desk-action-sheet-item:disabled {
