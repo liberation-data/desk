@@ -6,7 +6,7 @@ import type { Animation, FrameClock, SlideOffsets } from './motion.js'
  * THE SWIPE: FINGERS MOVE THE DESKTOPS, ONE TO ONE.
  *
  * The app in front passes on a two-finger swipe that started on its background; the host's router
- * passes it here. While the fingers move, the desktops follow them exactly. When they lift, the
+ * passes it here, if the host takes swipes (`acceptGestures`). While the fingers move, the desktops follow them exactly. When they lift, the
  * swipe goes on to the next workspace if it went far enough or fast enough that way, or springs back
  * if not, on part 1's spring, from where it is and as fast as it was going. A new swipe, or a key,
  * catches a slide still settling and carries on from there.

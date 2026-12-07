@@ -223,7 +223,7 @@ function Shell(props: HostShellProps) {
 
   /*
    * The Workspaces button: always there, as host chrome, for a mouse that can't make the gestures (a
-   * mouse's own swipes belong to the system's spaces). With one workspace there is nowhere to go, and on
+   * mouse's own swipes belong to the system's spaces), and for a host that takes none (`acceptGestures`). With one workspace there is nowhere to go, and on
    * a touch-first screen the overview is a gesture away.
    */
   const touch = useMediaQuery(TOUCH)

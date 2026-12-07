@@ -1480,7 +1480,7 @@ Gestures are off unless a host turns them on. The system, or a gesture tool the 
 touchpad gestures, a mouse-gesture daemon, a remapped trackpad), may act on the same fingers, and a page can't
 learn which it has taken, so the router refuses every swipe and pinch (`'not granted'`) unless the host names
 it: `createBroadcastRouter({ gesture, acceptGestures: ['swipe', 'pinch'] })`, or just one of them. Without
-gestures, the Workspaces control and the keys move between workspaces.
+gestures, the Workspaces control (on a screen with a pointer) and the keys move between workspaces.
 
 The swipe between workspaces comes from the apps. A hosted app passes on a two-finger sideways swipe that
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that

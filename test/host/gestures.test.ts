@@ -104,6 +104,34 @@ describe('gestures a host takes (#192)', () => {
     expect(heard).toEqual(['notes swipe begin', 'notes swipe end'])
   })
 
+  it('leaves a swipe under way alone when a pinch it does not take comes, whatever its phase', () => {
+    const { router, heard } = make(['swipe'])
+    router.receive('notes', swipe('begin', 0))
+    for (const phase of ['begin', 'move', 'end', 'cancel'] as const) expect(router.receive('notes', pinchMessage(phase, 0.5))).toBe('not granted')
+    router.receive('notes', swipe('move', 40))
+    router.receive('notes', swipe('end', 80))
+    expect(heard).toEqual(['notes swipe begin', 'notes swipe move', 'notes swipe end'])
+  })
+
+  it('refuses cheaply: asks no front, counts nothing in limited(), and spends none of the rate', () => {
+    const front = vi.fn(() => 'notes')
+    const heard: string[] = []
+    const router = createBroadcastRouter({
+      deliver: () => {},
+      gesture: (_, g) => heard.push(`${g.type} ${g.phase}`),
+      acceptGestures: ['swipe'],
+      front,
+      clock: fakeClock(),
+      limits: { gestures: { burst: 1, perSecond: 1 } },
+    })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    for (let i = 0; i < 1000; i++) router.receive('notes', pinchMessage(i % 2 ? 'move' : 'begin', 0.5))
+    expect(front).not.toHaveBeenCalled()
+    expect(router.limited('notes')).toBe(0)
+    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
+    expect(heard).toEqual(['swipe begin'])
+  })
+
   it('takes both when both are named', () => {
     const { router, heard } = make(['swipe', 'pinch'])
     router.receive('notes', pinchMessage('begin', 1))
