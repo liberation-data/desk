@@ -123,7 +123,7 @@ export function subscribePreferences(listener: (key: string | null) => void): ()
 
 /**
  * Keeps every choice Desk remembers in this store from now on; none puts localStorage back. `DeskShell`'s
- * `preferences` calls it. Its keys: `COLOR_SCHEME_KEY`, `LOOK_KEY`, `TEXT_SCALE_KEY` and `createFx`'s `storageKey`.
+ * `preferences` calls it. Its keys: `COLOR_SCHEME_KEY`, `LOOK_KEY`, `TEXT_SCALE_KEY`, `createFx`'s `storageKey` and the shell's `desk.shell.swipe`.
  */
 export function setPreferenceStore(next: PreferenceStore = localPreferences): void {
   unsubscribe?.()

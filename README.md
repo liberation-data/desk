@@ -1490,10 +1490,11 @@ and does what the overlay says:
 Swiping to switch workspaces is the person's setting, and it is off until they turn it on. The system, or a
 gesture tool the person installed (GNOME's touchpad gestures, a mouse-gesture daemon, a remapped trackpad), may
 act on the same two fingers, and a page can't learn which it has taken, so the person decides. The shell package
-keeps the setting, `swipeToSwitch(store?)` (`get`, `set`, `subscribe`; kept in this browser under
-`desk.shell.swipe` unless the host gives its own `SwipeSettingStore`), and draws its row for a settings page,
+keeps the setting, `swipeToSwitch()` (`get`, `set`, `subscribe`; kept in Desk's preference store under
+`desk.shell.swipe`, so every row and router on the page, and the host's other tabs, agree), and draws its row for a settings page,
 `<SwipeToSwitchSetting setting={…} />`, labelled "Switch workspaces with a two-finger swipe". The host hands it to
-the router, which asks it as each swipe begins and refuses a swipe while it is off (`'not granted'`):
+the router, which asks it as each swipe begins and refuses a swipe while it is off (`'not granted'`, putting back
+its app's gesture under way, as any begin does):
 `createBroadcastRouter({ gesture, swipe: () => setting.get() })`. A pinch is not part of it: it always opens the overview. Without swipes, the
 Workspaces control (on a screen with a pointer) and the keys move between workspaces.
 **Upgrading:** before `swipe`, a router with a `gesture` callback took every swipe. Now it takes none unless
@@ -1749,8 +1750,8 @@ a layout rendered on a server.
 
 Choices are kept in this browser's localStorage, following other tabs. An app that keeps preferences with
 the person's account gives `DeskShell` a store of its own, used for every choice Desk remembers (the scheme,
-the look, the text size, the sounds' mute) under the same keys: `COLOR_SCHEME_KEY`, `LOOK_KEY`,
-`TEXT_SCALE_KEY` and `createFx`'s `storageKey`:
+the look, the text size, the sounds' mute, a host's swipe setting) under the same keys: `COLOR_SCHEME_KEY`, `LOOK_KEY`,
+`TEXT_SCALE_KEY`, `createFx`'s `storageKey` and `desk.shell.swipe`:
 
 ```tsx
 const preferences: PreferenceStore = {

@@ -1,20 +1,25 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DESK_PROTOCOL } from '../../src/core/index.js'
+import { DESK_PROTOCOL, setPreferenceStore } from '../../src/core/index.js'
+import type { PreferenceStore } from '../../src/core/index.js'
 import { createBroadcastRouter } from '../../src/host/index.js'
-import { localSwipeStore, swipeToSwitch, SwipeToSwitchSetting } from '../../src/shell/index.js'
-import type { SwipeSettingStore } from '../../src/shell/index.js'
+import { swipeToSwitch, SwipeToSwitchSetting } from '../../src/shell/index.js'
 
 beforeEach(() => localStorage.clear())
-afterEach(cleanup)
+afterEach(() => (cleanup(), setPreferenceStore()))
 
-const memory = (saved?: boolean): SwipeSettingStore & { saved: boolean | undefined } => {
-  const store = {
-    saved: saved as boolean | undefined,
-    load: () => store.saved,
-    save: (on: boolean) => {
-      store.saved = on
+/** A host's own preference store, as one kept with the person's account: `changed` is a value arriving from it. */
+const memory = (kept: Record<string, string> = {}) => {
+  const listeners = new Set<(key: string | null) => void>()
+  const store: PreferenceStore & { kept: Record<string, string>; changed(key: string, value: string): void } = {
+    kept,
+    get: key => kept[key] ?? null,
+    set: (key, value) => void (value === null ? delete kept[key] : (kept[key] = value)),
+    subscribe: listener => (listeners.add(listener), () => void listeners.delete(listener)),
+    changed(key, value) {
+      kept[key] = value
+      listeners.forEach(listener => listener(key))
     },
   }
   return store
@@ -22,24 +27,27 @@ const memory = (saved?: boolean): SwipeSettingStore & { saved: boolean | undefin
 
 describe('swipe to switch, the person’s setting (#192)', () => {
   it('is off until the person turns it on', () => {
-    expect(swipeToSwitch(memory()).get()).toBe(false)
+    expect(swipeToSwitch().get()).toBe(false)
+    setPreferenceStore(memory())
     expect(swipeToSwitch().get()).toBe(false)
   })
 
-  it('keeps the person’s choice, either way, and tells each listener', () => {
+  it('keeps the person’s choice, either way, in the host’s preference store, and tells each listener', () => {
     const store = memory()
-    const setting = swipeToSwitch(store)
+    setPreferenceStore(store)
+    const setting = swipeToSwitch()
     const heard = vi.fn()
     const stop = setting.subscribe(heard)
     setting.set(true)
     expect(setting.get()).toBe(true)
-    expect(store.saved).toBe(true)
+    expect(store.kept['desk.shell.swipe']).toBe('on')
     expect(heard).toHaveBeenCalledTimes(1)
     stop()
     setting.set(false)
+    expect(store.kept['desk.shell.swipe']).toBe('off')
     expect(heard).toHaveBeenCalledTimes(1)
-    expect(swipeToSwitch(memory(false)).get()).toBe(false)
-    expect(swipeToSwitch(memory(true)).get()).toBe(true)
+    setPreferenceStore(memory({ 'desk.shell.swipe': 'on' }))
+    expect(swipeToSwitch().get()).toBe(true)
   })
 
   it('persists in this browser by default, and a fresh setting reads it back', () => {
@@ -49,43 +57,34 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     swipeToSwitch().set(false)
     expect(localStorage.getItem('desk.shell.swipe')).toBe('off')
     expect(swipeToSwitch().get()).toBe(false)
-    swipeToSwitch().set(true)
-    expect(swipeToSwitch().get()).toBe(true)
   })
 
-  it('takes anything else in storage, or storage that throws, as no choice', () => {
+  it('takes anything else in storage as no choice, and holds a choice storage refuses until the page closes', () => {
     localStorage.setItem('desk.shell.swipe', 'true')
-    expect(localSwipeStore().load()).toBeUndefined()
     expect(swipeToSwitch().get()).toBe(false)
-    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('denied')
-    })
     const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('full')
     })
     try {
       const setting = swipeToSwitch()
-      expect(setting.get()).toBe(false)
       setting.set(true)
       expect(setting.get()).toBe(true)
     } finally {
-      get.mockRestore()
       set.mockRestore()
+      swipeToSwitch().set(false)
     }
   })
 
   it('stores only a boolean, whatever a caller from JS passes', () => {
-    const store = memory()
-    const setting = swipeToSwitch(store)
+    const setting = swipeToSwitch()
     setting.set(true)
     // From JS, a truthy non-boolean is not "on": 'off' is a string.
     setting.set('off' as unknown as boolean)
     expect(setting.get()).toBe(false)
-    expect(store.saved).toBe(false)
   })
 
   it('is the row a settings page shows: a switch, named, that applies at once', () => {
-    const setting = swipeToSwitch(memory())
+    const setting = swipeToSwitch()
     render(<SwipeToSwitchSetting setting={setting} />)
     const toggle = screen.getByRole('switch', { name: 'Switch workspaces with a two-finger swipe' })
     expect(toggle.getAttribute('aria-checked')).toBe('false')
@@ -96,8 +95,33 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false')
   })
 
+  it('keeps every row and setting on the page as one: set by another, in another tab, or in the host’s store', () => {
+    const forRouter = swipeToSwitch()
+    render(
+      <>
+        <SwipeToSwitchSetting setting={swipeToSwitch()} />
+        <SwipeToSwitchSetting setting={swipeToSwitch()} />
+      </>,
+    )
+    const rows = () => screen.getAllByRole('switch').map(row => row.getAttribute('aria-checked'))
+    fireEvent.click(screen.getAllByRole('switch')[0]!)
+    expect(rows()).toEqual(['true', 'true'])
+    expect(forRouter.get()).toBe(true)
+    act(() => {
+      localStorage.setItem('desk.shell.swipe', 'off')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'desk.shell.swipe' }))
+    })
+    expect(rows()).toEqual(['false', 'false'])
+    expect(forRouter.get()).toBe(false)
+    const store = memory()
+    act(() => setPreferenceStore(store))
+    act(() => store.changed('desk.shell.swipe', 'on'))
+    expect(rows()).toEqual(['true', 'true'])
+    expect(forRouter.get()).toBe(true)
+  })
+
   it('wired to the router as a host does: swipes go while it is on, and a pinch always', () => {
-    const setting = swipeToSwitch(memory())
+    const setting = swipeToSwitch()
     const heard: string[] = []
     const router = createBroadcastRouter({ deliver: () => {}, gesture: (_, g) => heard.push(`${g.type} ${g.phase}`), swipe: () => setting.get() })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })

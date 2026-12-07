@@ -111,12 +111,20 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     expect(ask).toHaveBeenCalledTimes(3)
   })
 
-  it('leaves a pinch under way alone when a swipe it does not take begins', () => {
-    const { router, heard } = make(() => false)
+  it('puts back its app’s gesture under way on a swipe it refuses, as any begin does, so no move after it goes to the one before', () => {
+    let on = true
+    const { router, heard } = make(() => on)
+    router.receive('notes', swipe('begin', 0))
+    router.receive('notes', swipe('move', 40))
+    on = false
+    expect(router.receive('notes', swipe('begin', 0))).toBe('not granted')
+    router.receive('notes', swipe('move', 300))
+    router.receive('notes', swipe('end', 300))
+    // A pinch's end is the same whatever the setting: a swipe's begin overtakes it either way.
     router.receive('notes', pinchMessage('begin', 1))
     expect(router.receive('notes', swipe('begin', 0))).toBe('not granted')
     router.receive('notes', pinchMessage('end', 0.5))
-    expect(heard).toEqual(['notes pinch begin', 'notes pinch end'])
+    expect(heard).toEqual(['notes swipe begin', 'notes swipe move', 'notes swipe cancel', 'notes pinch begin', 'notes pinch cancel'])
   })
 
   it('refuses cheaply: asks no front, counts nothing in limited(), and spends none of the rate', () => {
@@ -158,8 +166,9 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
     router.receive('notes', pinchMessage('begin', 1))
     router.receive('notes', pinchMessage('move', 0.8))
-    for (const phase of ['begin', 'move', 'end', 'cancel'] as const) router.receive('notes', swipe(phase, 40))
+    for (const phase of ['move', 'end', 'cancel'] as const) router.receive('notes', swipe(phase, 40))
     clock.advance(1000)
+    router.receive('notes', swipe('begin', 0))
     front = 'garage'
     router.receive('garage', pinchMessage('begin', 1))
     router.unregister('garage')
@@ -528,13 +537,20 @@ describe('routing gestures, driven at random', () => {
     /** The app whose swipe or pinch the host has open, as the host has heard it, and which. */
     let open: string | null = null
     let openType: AppGesture['type'] | null = null
-    const router = createBroadcastRouter({ swipe: () => true,
+    /** The person's swipe setting, flipped at random; and the apps whose last begin the host did not hear. */
+    let swipeOn = true
+    const unheard = new Set<string>()
+    const router = createBroadcastRouter({ swipe: () => swipeOn,
       deliver: () => {},
       gesture: (appId, g) => {
         log.push(`  host ← ${appId} ${g.phase}:${Math.round(amount(g))}`)
         // A cancel may be the router's own, for an app that has just left the front; the rest are the app's.
         if (g.phase !== 'cancel' && front !== appId) fail(`${g.phase} from ${appId}, not in front (${front})`)
+        // After a begin it refused, an app's moves and end are of a gesture the host never heard begin.
+        if (g.phase !== 'cancel' && g.phase !== 'begin' && unheard.has(appId)) fail(`${g.phase} from ${appId} after a begin refused`)
         if (g.phase === 'begin') {
+          unheard.delete(appId)
+          if (g.type === 'swipe' && !swipeOn) fail(`a swipe begin from ${appId} with the setting off`)
           if (open !== null) fail(`begin from ${appId} with ${open}'s swipe open`)
           open = appId
           openType = g.type
@@ -559,7 +575,7 @@ describe('routing gestures, driven at random', () => {
       if (r <= 4) {
         const phase = (['begin', 'move', 'move', 'end', 'cancel'] as const)[pick(5)]!
         // Mostly the type the app began; now and then the other, which the router must not mix in.
-        if (phase === 'begin') types.set(id, random() < 0.5 ? 'swipe' : 'pinch')
+        if (phase === 'begin') types.set(id, random() < 0.5 ? 'swipe' : 'pinch'), unheard.add(id)
         const type = random() < 0.9 ? types.get(id)! : types.get(id) === 'swipe' ? 'pinch' : 'swipe'
         const delta = phase === 'begin' ? 0 : deltas.get(id)! + (random() - 0.5) * 200
         deltas.set(id, delta)
@@ -571,6 +587,9 @@ describe('routing gestures, driven at random', () => {
       } else if (r === 7) {
         log.push(`${id} hello`)
         router.receive(id, { desk: DESK_PROTOCOL, kind: 'hello' })
+      } else if (r === 8 && random() < 0.3) {
+        swipeOn = !swipeOn
+        log.push(`swipe setting ${swipeOn ? 'on' : 'off'}`)
       } else if (r === 8) {
         log.push(registered.has(id) ? `unregister ${id}` : `register ${id}`)
         if (registered.has(id)) router.unregister(id), registered.delete(id)
