@@ -4,7 +4,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { Button, returnPerformsDefault } from './controls.js'
 import { useWindowId } from './context.js'
-import { hasLayerAbove, useFocusTrap, useLayer } from './layers.js'
+import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
 
@@ -219,7 +219,7 @@ export interface SheetProps {
   readonly onDismiss: () => void
   readonly title: string
   readonly description?: ReactNode
-  /** Buttons, trailing-aligned. Cancel before the default button (`intent="default"`), which Return performs. */
+  /** Buttons, trailing-aligned. Cancel before the default button (`intent="default"`), which Return performs. A destructive button is never the default, and never where focus starts: where it would be the first stop (no field before it), focus starts on Cancel. */
   readonly actions?: ReactNode
   readonly children?: ReactNode
 }
@@ -247,6 +247,14 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   }, [open, windowId])
   useLayer(id, open, onDismiss, host)
   useFocusTrap(panel, open && host !== null)
+  // A destructive action is never the default (HIG.md §6), and Return on a focused button presses it: so where the
+  // trap's first stop would be a destructive button (a sheet with no field, its destructive action first), focus
+  // starts on the first stop that isn't one, Cancel. A field, or a Cancel that comes first, keeps it.
+  useEffect(() => {
+    const stops = open && host && panel.current ? tabbable(panel.current) : []
+    if (stops[0]?.dataset.intent !== 'destructive') return
+    ;(stops.find(stop => stop.dataset.intent !== 'destructive') ?? panel.current)?.focus({ preventScroll: true })
+  }, [open, host])
   // With no window to hang from, it is the desk's sheet: centred, and modal to the whole desk. (No host yet, as on
   // a server, means no document to ask.)
   const level = host !== null && host === document.body ? 'desk' : 'window'

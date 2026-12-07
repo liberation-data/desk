@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { useState } from 'react'
+import { StrictMode, useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
@@ -580,6 +580,141 @@ describe('Return in a sheet', () => {
     )
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Separator' }), { key: 'Enter' })
     expect(onExport).not.toHaveBeenCalled()
+  })
+})
+
+describe('A destructive action in a sheet', () => {
+  /** A sheet that deletes: Cancel and Delete (destructive), in either order, a field if asked, and a default button too. */
+  function Remove({ onDelete, onSave, field = true, deleteFirst = false }: {
+    readonly onDelete: () => void; readonly onSave?: () => void; readonly field?: boolean; readonly deleteFirst?: boolean
+  }) {
+    const desk = createDesk()
+    desk.open('rides')
+    const [open, setOpen] = useState(true)
+    const remove = <Button intent="destructive" onClick={onDelete}>Delete</Button>
+    return (
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={() => (
+            <Sheet
+              open={open}
+              onDismiss={() => setOpen(false)}
+              title="Delete ride"
+              actions={
+                <>
+                  {deleteFirst && remove}
+                  <Button onClick={() => setOpen(false)}>Cancel</Button>
+                  {!deleteFirst && remove}
+                  {onSave && <Button intent="default" onClick={onSave}>Save</Button>}
+                </>
+              }
+            >
+              {field && <TextField label="Name of the ride" />}
+            </Sheet>
+          )}
+        />
+      </DeskProvider>
+    )
+  }
+
+  it('opens on Cancel when it has no field and Cancel comes first, so Return closes it and deletes nothing', async () => {
+    const onDelete = vi.fn()
+    render(<Remove onDelete={onDelete} field={false} />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.setup().keyboard('{Enter}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('opens on Cancel, not on the destructive action that would be its first stop', async () => {
+    const onDelete = vi.fn()
+    render(<Remove onDelete={onDelete} field={false} deleteFirst />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.setup().keyboard('{Enter}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('opens on its field, as a sheet that asks for a name to confirm must, and Return there never deletes', async () => {
+    const onDelete = vi.fn()
+    render(<Remove onDelete={onDelete} />)
+    const field = screen.getByRole('textbox', { name: 'Name of the ride' })
+    expect(document.activeElement).toBe(field)
+    const event = createEvent.keyDown(field, { key: 'Enter' })
+    fireEvent(field, event)
+    await userEvent.setup().type(field, 'Sunday loop{Enter}')
+    expect(onDelete).not.toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(false)
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('keeps a default button beside it as the default: focus as before, and Return from a field performs it', async () => {
+    const onDelete = vi.fn()
+    const onSave = vi.fn()
+    render(<Remove onDelete={onDelete} onSave={onSave} />)
+    const field = screen.getByRole('textbox', { name: 'Name of the ride' })
+    expect(document.activeElement).toBe(field)
+    await userEvent.setup().type(field, '{Enter}')
+    expect(onSave).toHaveBeenCalledOnce()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('opens on itself when its Cancel is disabled, so Return deletes nothing', async () => {
+    const onDelete = vi.fn()
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={() => (
+            <Sheet open onDismiss={() => {}} title="Delete ride"
+              actions={<><Button intent="destructive" onClick={onDelete}>Delete</Button><Button disabled>Cancel</Button></>} />
+          )}
+        />
+      </DeskProvider>,
+    )
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
+    await userEvent.setup().keyboard('{Enter}')
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('opens on Cancel under StrictMode, whose effects run twice', () => {
+    render(<StrictMode><Remove onDelete={() => {}} field={false} deleteFirst /></StrictMode>)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('opens on Cancel as the desk sheet, outside any window', () => {
+    render(
+      <Sheet open onDismiss={() => {}} title="Delete all rides"
+        actions={<><Button intent="destructive">Delete</Button><Button>Cancel</Button></>} />,
+    )
+    expect(screen.getByRole('dialog').closest('[data-level]')?.getAttribute('data-level')).toBe('desk')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('leaves a sheet with no destructive action as it was: focus on its first field, Return performs the default', async () => {
+    const onSave = vi.fn()
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop
+          title={id => id}
+          renderWindow={() => (
+            <Sheet open onDismiss={() => {}} title="Rename ride"
+              actions={<><Button>Cancel</Button><Button intent="default" onClick={onSave}>Save</Button></>}>
+              <TextField label="Name" />
+            </Sheet>
+          )}
+        />
+      </DeskProvider>,
+    )
+    const field = screen.getByRole('textbox', { name: 'Name' })
+    expect(document.activeElement).toBe(field)
+    await userEvent.setup().type(field, '{Enter}')
+    expect(onSave).toHaveBeenCalledOnce()
   })
 })
 

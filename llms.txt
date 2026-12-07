@@ -694,8 +694,8 @@ sortable headings. It renders what it is given — no paging, no fetching.
 
 ```tsx
 <Popover open onOpenChange label trigger={(props) => <Button {...props} />} placement? align? />  // floats over its window, clamped to it; never resizes it
-<Sheet open onDismiss title description? actions? />        // renders inside its own window; outside any window, the desk's sheet: centred, modal to the whole desk; Return (not in a button, textarea, select, menu, or a form with its own submit button) presses the enabled `intent="default"` button in actions
-<Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />
+<Sheet open onDismiss title description? actions? />        // renders inside its own window; outside any window, the desk's sheet: centred, modal to the whole desk; Return (not in a button, textarea, select, menu, or a form with its own submit button) presses the enabled `intent="default"` button in actions, never a destructive one; focus starts on the first field or button, but never on a destructive button: where that would be first, on the next stop that isn't one (Cancel), so Return cancels
+<Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />  // destructive: not the default, and focus starts on Cancel; otherwise on the action, which Return performs
 <ActionSheet open onDismiss actions={[{ label, onSelect, destructive?, disabled? }]} title? message? anchor?={ref} cancelLabel? />
   // beside `anchor` when it fits, else across the window's foot (always when narrow); Cancel added last; role menu
 <ToastProvider>; useToast(): { show(toast): string; dismiss(id): void }
@@ -704,6 +704,7 @@ toast.show({ message, tone?: 'neutral'|'ok'|'bad', action?: { label, onSelect },
 
 All share one layer stack: Escape dismisses the topmost. Popover, Sheet, Alert and ActionSheet trap focus and return it.
 A toast pauses while the pointer or focus is on it.
+A button that overrides, deletes or grants access is never `intent="default"`: mark it destructive, or make the safe choice the default.
 
 ### Conversation
 
@@ -760,6 +761,7 @@ Every value reads a `--desk-*` token; redefine tokens, never override selectors.
 An overview background for a workspace switcher: `--desk-overview-fog` (centre; default ground 82% + accent 18%,
 nudged toward mid grey), `--desk-overview-fog-far` (edge; the fog 8% darker light, 10% dark) and `--desk-overview-shadow`
 (tile shadow colour; `rgb(0 0 0 / 0.28)` light, `0.55` dark). Derived in CSS; a theme's own values win; checkTheme takes them.
+Forced colours (HIG §2 Colour): a `Highlight` fill sets `forced-color-adjust: none` with `HighlightText` on it (else Chrome's backplate paints `Canvas` behind the text); tiles, cards and separators keep a `CanvasText` edge; disabled is `GrayText`.
 
 Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on the root wins (and sets `color-scheme`, so native checkboxes and scroll bars follow). Outside React (a canvas), listen for `desk-themechange` on `document`: once per change to the drawn scheme or look, from any source (host theme, new colours included through Desk's handler, its text size through any, the person's choice or text size, the system flipping, a look change), `detail: { scheme, look }`; `drawnTheme()` reads them; with no desk mounted and no theme applied, call `watchThemeChanges()` first. In React use the hooks. The look is
 `data-look="mac" | "gnome" | "windows"` on the root, set by the desk; don't set it yourself — pass `look`.
