@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import { isOpen } from '../core/desk.js'
-import { held } from '../core/layouts.js'
+import { held, WINDOW_SIZES } from '../core/layouts.js'
 import type { Desk } from '../core/desk.js'
 import { bindShortcuts, isWindowsPlatform } from '../core/shortcuts.js'
 import type { Keymap } from '../core/shortcuts.js'
@@ -189,8 +189,8 @@ export function hostOwnsShortcuts(desk: Desk, owns: (shortcut: string) => boolea
 export const PANEL_LIMITS: WindowLimits = { minWidth: 360, minHeight: 200, maxWidth: 560, maxHeight: 560, fitContent: true }
 /** The sidebar layout of Settings is a window like any other, for many sections and the list of them: no bigger than the desk, no smaller than this. */
 export const SIDEBAR_LIMITS: WindowLimits = { minWidth: 600, minHeight: 400 }
-/** The size the sidebar layout opens at, before the person makes it another. */
-export const SIDEBAR_SIZE: Size = { width: 720, height: 640 }
+/** The size the sidebar layout opens at, before the person makes it another: a form's, from `WINDOW_SIZES`. */
+export const SIDEBAR_SIZE: Size = { width: WINDOW_SIZES.form.preferredWidth, height: WINDOW_SIZES.form.preferredHeight }
 
 const AppContext = createContext<DeskApp | null>(null)
 /** Gives the declaration, with Appearance in place, to everything inside `DeskProvider`. */

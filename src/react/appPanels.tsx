@@ -81,7 +81,7 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
         ) : null
       }
     >
-      <div className="desk-about-body">
+      <div className="desk-about-body desk-content">
         <div className="desk-about-brand">
           {drawsSomething(app.icon) && <div className="desk-about-icon" aria-hidden="true">{app.icon}</div>}
           {drawsSomething(app.wordmark) && <div className="desk-about-wordmark" aria-hidden="true">{app.wordmark}</div>}
@@ -204,7 +204,7 @@ export function SettingsContent() {
   if (!sidebar) {
     return (
       <Pane padded label="Settings" className="desk-settings">
-        <div ref={page} className="desk-settings-page">
+        <div ref={page} className="desk-settings-page desk-content">
           {sections.map(section => (
             <div key={section.id} data-settings-section={section.id}>
               <SettingsSectionView section={section} />
@@ -232,7 +232,7 @@ export function SettingsContent() {
   if (narrow) return <NarrowSection section={chosen} onBack={back} bodyRef={section} />
   const pane = (
     <Pane padded label={chosen.title} className="desk-settings">
-      <SettingsSectionView section={chosen} windowNote />
+      <SettingsSectionView section={chosen} windowNote className="desk-content" />
     </Pane>
   )
   return (
@@ -264,7 +264,7 @@ const NARROW = '(max-width: 600px)'
  * One section: its heading, its note and its controls. With `windowNote`, the note is the window's, in the
  * title bar, while this section is the one shown; outside a window it stays under the heading.
  */
-function SettingsSectionView({ section, windowNote, heading = true }: { readonly section: SettingsSection; readonly windowNote?: boolean; readonly heading?: boolean }): ReactNode {
+function SettingsSectionView({ section, windowNote, heading = true, className }: { readonly section: SettingsSection; readonly windowNote?: boolean; readonly heading?: boolean; readonly className?: string }): ReactNode {
   // An empty note is none, as `false` is: the title bar carries no empty line.
   const note = section.note === '' ? false : section.note
   const inTitleBar = useWindowNote(windowNote ? note : undefined) && windowNote
@@ -275,5 +275,9 @@ function SettingsSectionView({ section, windowNote, heading = true }: { readonly
     </>
   )
   // Without a heading of its own, where the title row already names it: still a section, named for it.
-  return heading ? <Section title={section.title}>{body}</Section> : <section aria-label={section.title} className="desk-section">{body}</section>
+  return heading ? (
+    <Section title={section.title} {...(className ? { className } : {})}>{body}</Section>
+  ) : (
+    <section aria-label={section.title} className={['desk-section', className].filter(Boolean).join(' ')}>{body}</section>
+  )
 }

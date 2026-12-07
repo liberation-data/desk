@@ -52,7 +52,11 @@ can be undone, or ask first — never both, and never neither.
   (16 px) between — never set the outer gap per screen, or the same form reads differently in two
   places.
 - Siblings are laid out with `gap`, not margins.
-- Running text is at most **68 characters** wide.
+- Running text is at most **68 characters** wide (`--desk-measure`), because a longer line loses the eye on its
+  way back to the start of the next.
+- A page of forms, cards or settings is at most **60 rem** wide (`--desk-content-max`, times the text size), centred
+  in the window: `.desk-content`, or `<Content>`. On a large desk a form stretched edge to edge puts a label a
+  screen away from its field. A table, a log, a graph or a canvas still runs edge to edge, so this is opted into.
 - **A row that fits is even and centred**, as an overview's tiles are: one size, one gap, the same space at
   each end. A title never clips: it stays within the visible part of its tile, or it is hidden. A ragged
   or clipped row reads as broken.
@@ -256,6 +260,22 @@ Nobody has to arrange windows, and nobody is stopped from arranging them.
 
 **A window that is freed again goes back where it last was**, not to the next step of the cascade, unless
 that place no longer lands on this screen.
+
+### Sizes on a large desk
+
+A window that fills a laptop's screen is comfortable; the same window filling a 27-inch desk is a sprawl.
+
+- **Give every window with a natural size a preferred size, from the scale** (`WINDOW_SIZES`): a form or
+  settings window 720 × 640, a document or a conversation 960 × 820, a workspace (a graph, an editor, a table)
+  1280 × 900. A few shared sizes make every app's windows sit together; a size each app invents does not.
+- **Or say it once, with `defaultLimits` on `Desktop`**, for every window that declares nothing. One line keeps an
+  app with many windows from opening any of them as a sprawl.
+- **Filling is the person's choice** (zoom, fill, Arrange), not the app's opening move on a large desk, because
+  a window opened filling hides everything they were working beside.
+- **Snap and Arrange already tile several windows** on a wide desk, so an app doesn't lay out its own.
+- On a desk too small for the size, the window opens filling, as it always did, so a laptop loses nothing.
+- **Keep reading width to the measure inside the window too** (§2), because a window that is the right size can
+  still run its text edge to edge.
 
 ### Arrangement on touch devices
 

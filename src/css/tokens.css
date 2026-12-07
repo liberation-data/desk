@@ -49,6 +49,12 @@
   --desk-text-hero: calc(30px * var(--desk-text-scale));
   --desk-weight-title: 600;
 
+  /* How wide content runs on a large desk (HIG.md §2). The measure is for running text; the content width is
+   * for a page of forms, cards or settings, and `.desk-content` multiplies it by the text size, as the type
+   * scale is, so a larger size keeps as many words to the line. */
+  --desk-measure: 68ch;
+  --desk-content-max: 60rem;
+
   /* State, kept apart from the accent. */
   --desk-ok: #2f9e68;
   --desk-warn: #b7791f;

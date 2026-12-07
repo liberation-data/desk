@@ -646,3 +646,48 @@ describe('keyframes', () => {
     expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([])
   })
 })
+
+describe('a large desk', () => {
+  const root = (token: string) => RULES.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root') && rule.decls.has(token))?.decls.get(token)
+
+  it('has a measure for running text and a width for a page of forms, as tokens a theme can change', () => {
+    expect(root('--desk-measure')).toBe('68ch')
+    // In rem; .desk-content multiplies it by the text size the person chose.
+    expect(root('--desk-content-max')).toBe('60rem')
+  })
+
+  it('centres .desk-content at the content width, and data-measure at the measure', () => {
+    const style = document.head.appendChild(document.createElement('style'))
+    style.textContent = sources.filter(({ part }) => PARTS.includes(part)).map(({ css }) => css).join('\n')
+    document.body.innerHTML = '<div class="desk-content">Form</div><div class="desk-content" data-measure>Prose</div>'
+    try {
+      const [page, prose] = [...document.body.children].map(element => getComputedStyle(element))
+      expect(getComputedStyle(document.documentElement).getPropertyValue('--desk-content-max').trim()).toBe('60rem')
+      // Times the text size, as the type scale is: rem follows the browser's font size, not the one chosen in Appearance.
+      expect(page?.getPropertyValue('max-inline-size')).toBe('calc(var(--desk-content-max) * var(--desk-text-scale))')
+      expect(prose?.getPropertyValue('max-inline-size')).toBe('var(--desk-measure)')
+      // Logical, so the column centres the same in a page that runs right to left.
+      expect(page?.getPropertyValue('margin-inline')).toBe('auto')
+      expect(page?.getPropertyValue('box-sizing')).toBe('border-box')
+    } finally {
+      style.remove()
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('keeps the column’s inline padding out of a padded pane, which already keeps the edge clear', () => {
+    const inPane = RULES.find(rule => rule.selectors.includes('.desk-pane-body[data-padded] > .desk-content'))
+    const own = RULES.find(rule => rule.selectors.includes('.desk-content'))
+    expect(own?.decls.get('padding-inline')).toBe('var(--desk-space-5)')
+    expect(inPane?.decls.get('padding-inline')).toBe('0')
+    expect(inPane && own && inPane.part === own.part &&
+      beats({ selector: '.desk-pane-body[data-padded] > .desk-content', order: inPane.order }, { selector: '.desk-content', order: own.order })).toBe(true)
+  })
+
+  it('keeps it out of a conversation’s column too, whose scroll already keeps the edge clear', () => {
+    const column = RULES.find(rule => rule.selectors.includes('.desk-thread-column'))
+    const own = RULES.find(rule => rule.selectors.includes('.desk-content'))
+    expect(column?.decls.get('padding-inline')).toBe('0')
+    expect(column && own && PARTS.indexOf(column.part) > PARTS.indexOf(own.part)).toBe(true)
+  })
+})

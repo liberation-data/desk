@@ -59,9 +59,19 @@ export interface Desk {
   restore(state: DeskState, options?: RestoreOptions): void
   /** Where new free windows open and `fitToStage` fits to: the desk asks it each time, so it can follow the element. */
   setStage(stage: () => Stage): void
-  /** How big each window may be, and likes to be. Nothing given puts back what the desk was made with. */
-  setLimits(limits?: (id: WindowId) => WindowLimits | null): void
-  /** What this window has said about its size, or null. */
+  /**
+   * How big each window may be, and likes to be. Nothing given puts back what the desk was made with.
+   * Given `defaults` as well, sets both in one step, as `setDefaultLimits` would, so no window waiting to be placed
+   * is placed by one before the other is known: `<Desktop>` does this.
+   */
+  setLimits(limits?: (id: WindowId) => WindowLimits | null, options?: { readonly defaults?: ((id: WindowId) => WindowLimits | null) | undefined }): void
+  /**
+   * The limits a window gets when `limits` gives it none, such as a comfortable size for every window on a large
+   * desk: `() => WINDOW_SIZES.document`. A window with limits of its own keeps them. Returning null leaves a window
+   * out, as `<Desktop defaultLimits>` leaves About and Settings to theirs. Nothing given: none, as at first.
+   */
+  setDefaultLimits(defaults?: (id: WindowId) => WindowLimits | null): void
+  /** What this window has said about its size, else the default limits, or null. */
   limits(id: WindowId): WindowLimits | null
   /**
    * The desk changed size — an external display unplugged, a window resized. Brings every free
@@ -251,6 +261,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
   let state = normalise(options.initial ?? EMPTY)
   // Until somebody says, who likes to be what size is not known.
   let limits = options.limits
+  let defaults: ((id: WindowId) => WindowLimits | null) | undefined
   const listeners = new Set<(state: DeskState) => void>()
   const layouts = options.layouts
 
@@ -304,12 +315,12 @@ export function createDesk(options: DeskOptions = {}): Desk {
     if (isMinimized(state, id)) commit(toFront(state, id))
   }
 
-  const limitsOf = (id: WindowId) => limits?.(id) ?? null
+  const limitsOf = (id: WindowId) => limits?.(id) ?? defaults?.(id) ?? null
 
   /** Is there a measured desk to place a window on, and does it know what the window likes? */
   const ready = () => {
     const { width, height, guess } = stage()
-    return limits && !guess && width > 0 && height > 0
+    return (limits || defaults) && !guess && width > 0 && height > 0
   }
 
   /** Where a kind of window was left, on today's desk: a step on from any of its kind already free on it. */
@@ -547,8 +558,14 @@ export function createDesk(options: DeskOptions = {}): Desk {
       placeWaiting()
     },
 
-    setLimits(next) {
+    setLimits(next, opts) {
       limits = next ?? options.limits ?? (() => null)
+      if (opts) defaults = opts.defaults
+      placeWaiting()
+    },
+
+    setDefaultLimits(next) {
+      defaults = next
       placeWaiting()
     },
 
