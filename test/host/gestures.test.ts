@@ -142,6 +142,34 @@ describe('gestures a host takes (#192)', () => {
     expect(heard).toEqual(['notes swipe begin'])
   })
 
+  it('hears only the type it takes by every path: a held move sent later, and the cancels it makes itself', () => {
+    let front: string | null = 'notes'
+    const clock = fakeClock()
+    const heard: string[] = []
+    const router = createBroadcastRouter({
+      deliver: () => {},
+      gesture: (appId, g) => heard.push(`${appId} ${g.type} ${g.phase}`),
+      acceptGestures: ['swipe'],
+      front: () => front,
+      clock,
+      limits: { gestures: { burst: 1, perSecond: 1 } },
+    })
+    router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+    router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
+    router.receive('notes', swipe('begin', 0))
+    router.receive('notes', swipe('move', 40))
+    for (const phase of ['begin', 'move', 'end', 'cancel'] as const) router.receive('notes', pinchMessage(phase, 0.5))
+    clock.advance(1000)
+    front = 'garage'
+    router.receive('garage', swipe('begin', 0))
+    router.unregister('garage')
+    clock.advance(2000)
+    front = 'notes'
+    router.receive('notes', swipe('begin', 0))
+    router.receive('notes', { desk: DESK_PROTOCOL, kind: 'hello' })
+    expect(heard).toEqual(['notes swipe begin', 'notes swipe move', 'notes swipe cancel', 'garage swipe begin', 'garage swipe cancel', 'notes swipe begin', 'notes swipe cancel'])
+  })
+
   it('takes both when both are named', () => {
     const { router, heard } = make(['swipe', 'pinch'])
     router.receive('notes', pinchMessage('begin', 1))
