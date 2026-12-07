@@ -446,6 +446,8 @@ open.
   another app shows at most three, so the status area stays readable. Only the primary's menus may carry
   pictures, so they always mean the same thing: another app's menus beside the host's are drawn as their
   labels, without icons or badges, and any of its menus with a picture in what it draws is not shown.
+  These checks keep honest apps from colliding by accident. The host chooses its apps: whoever assembles the set is
+  responsible for what each one shows.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
   and give focus back to the item when they close.

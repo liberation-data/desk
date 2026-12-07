@@ -1279,6 +1279,12 @@ from its `DeskChrome`) and a switcher between workspaces, or one menu bar along 
 asked for, and the host does it and then passes the new `current`. The page has no host to ask for the
 `asset:` fonts a theme names, so it calls `serveAssets(assets)` before the first `theme` is worn.
 
+**The host chooses its apps.** Desk draws the apps a host gives it and does not vet them: whoever assembles the
+set (picks the apps, builds and signs them together) is responsible for what each one shows, its menu titles and
+status labels included. The checks below, such as leaving out an app's menu named like the host's, keep honest
+apps from colliding by accident; they are a courtesy, not a boundary. A host that runs an app it didn't choose
+should not rely on them.
+
 ```tsx
 import { HostShell } from '@liberation-data/desk/shell'
 import '@liberation-data/desk/css/shell.css'
