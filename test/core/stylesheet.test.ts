@@ -171,7 +171,7 @@ describe('a forced palette', () => {
 
   it('gives the text on a fill in the highlight the highlight’s text, not the palette’s ink', () => {
     /** Dots: no text on them. */
-    const DOTS = ['.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]']
+    const DOTS = ['.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]', '.desk-shell-pip[aria-current="true"]::before']
     const highlit = forced.filter(rule => rule.decls.get('background') === 'Highlight')
       .flatMap(rule => rule.selectors.filter(selector => !DOTS.includes(selector)).map(selector => [selector, rule.decls.get('color')]))
     expect(highlit.length).toBeGreaterThan(5)
