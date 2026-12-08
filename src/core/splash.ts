@@ -31,6 +31,7 @@ export interface SplashMarker {
   readonly title?: string
 }
 
+/** The longest `title` checkSplash keeps, in UTF-16 units: a name for one line of the card, not a sentence. */
 export const MAX_SPLASH_TITLE = 64
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 // eslint-disable-next-line no-control-regex
@@ -66,6 +67,7 @@ export const SPLASH_CSS = `
 .desk-splash-bar::after{content:"";position:absolute;inset:0;width:40%;border-radius:2px;background:color-mix(in srgb,CanvasText 55%,transparent);animation:desk-splash-sweep 1.4s ease-in-out infinite}
 @keyframes desk-splash-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 @media (prefers-reduced-motion:reduce){.desk-splash-bar::after{animation:none;width:100%;opacity:.5}}
+@media (forced-colors:active){.desk-splash-bar{border:1px solid CanvasText}.desk-splash-bar::after{background:CanvasText}}
 `.trim()
 
 /** The splash's ground: its colour, with the picture over it. A URL is quoted, so it can't end the declaration. */

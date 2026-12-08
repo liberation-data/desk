@@ -1254,7 +1254,7 @@ it:
 | `entry` | `desk-server.cjs` | the backend's entry, a CommonJS file, relative to `cwd` |
 | `icon` | `build/icon.png` | the dock's icon, a PNG of at most 256 KiB (a host draws none for a larger or missing one), relative to the app's directory |
 | `sessionCookie` | none | the name of the backend's session cookie (below) |
-| `splash` | none | what the host draws while the backend starts: `background` (a hex colour), `image` (a PNG or WebP picture over it, under `icon`'s rules) and `title` (default: `productName`, then `name`), with `icon` as the card's mark (below) |
+| `splash` | none | what the host draws while the backend starts: `background` (a hex colour), `image` (a PNG or WebP picture over it, under `icon`'s rules) and `title` (at most 64 characters; default: `productName`, then `name`), with `icon` as the card's mark (below) |
 
 - A path is relative and stays inside the app's directory: a host refuses an absolute one, or one that leaves it,
   and may refuse one that is, or goes through, a symbolic link.

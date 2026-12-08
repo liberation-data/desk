@@ -6,6 +6,7 @@
 import { SPLASH_CSS, splashGround } from '../core/splash.js'
 import type { SplashSpec } from '../core/splash.js'
 
+/** The same values a host passes to `hostSplashPage`, so both draw the same splash. */
 export type SplashProps = SplashSpec
 
 /** The app's splash: its icon and name on a card, over its ground, with a bar that says it is starting. */
