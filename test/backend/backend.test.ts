@@ -337,7 +337,7 @@ describe('sessionCookie', () => {
   })
 
   it('takes only a name every host accepts in the marker: 1 to 64 letters, digits, _ or -', () => {
-    expect(sessionCookie('fornax_studio_session', 'x')).toBe('fornax_studio_session=x; Path=/; HttpOnly; SameSite=Strict')
+    expect(sessionCookie('app_studio_session', 'x')).toBe('app_studio_session=x; Path=/; HttpOnly; SameSite=Strict')
     expect(sessionCookie('A-z_0', 'x')).toBe('A-z_0=x; Path=/; HttpOnly; SameSite=Strict')
     expect(sessionCookie('s'.repeat(64), 'x')).toContain('s'.repeat(64) + '=x;')
     // Cookie token characters a header would carry, but no host registers.

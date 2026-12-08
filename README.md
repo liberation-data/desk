@@ -1251,13 +1251,15 @@ is optional, and the defaults are what a Next.js app's standalone build gives:
 |---|---|---|
 | `cwd` | `.next/standalone` | the directory the backend runs in, relative to the app's directory |
 | `entry` | `desk-server.cjs` | the backend's entry, a CommonJS file, relative to `cwd` |
-| `icon` | `build/icon.png` | the dock's icon, a PNG of at most 256 KiB, relative to the app's directory |
-| `sessionCookie` | the host's own name | the name of the backend's session cookie (below) |
+| `icon` | `build/icon.png` | the dock's icon, a PNG of at most 256 KiB (a host draws none for a larger or missing one), relative to the app's directory |
+| `sessionCookie` | none | the name of the backend's session cookie (below) |
 
-- A path is relative and stays inside the app's directory: a host refuses an absolute one, or one that leaves it.
+- A path is relative and stays inside the app's directory: a host refuses an absolute one, or one that leaves it,
+  and may refuse one that is, or goes through, a symbolic link.
 - The host reads the icon itself: a backend started on first use isn't running yet to serve it.
 - `sessionCookie` matches `^[A-Za-z0-9_-]{1,64}$`. Every host accepts any such name, and refuses the app's
-  registration when the name doesn't match.
+  registration when the name doesn't match. An app whose backend sets a session cookie names it here: the
+  launch line doesn't carry it, so without it the backend couldn't know which name the host looks after.
 
 **The command.** The host runs `entry` with a Node.js of its own, in `cwd`, with no arguments and a minimal
 environment: `PATH`, a private `HOME`, and `NODE_ENV=production`, plus whatever the host chooses to pass on. Nothing
