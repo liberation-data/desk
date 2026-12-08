@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { createRef, useState } from 'react'
+import { createRef, StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys } from '../../src/shell/index.js'
@@ -747,6 +747,45 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       expect(control().getAttribute('aria-expanded')).toBe('false')
       await user.click(control())
       expect(onOverview).toHaveBeenCalledTimes(1)
+    })
+
+    it('goes back under StrictMode, whose effects run twice', async () => {
+      const user = userEvent.setup()
+      render(
+        <StrictMode>
+          <Host />
+        </StrictMode>,
+      )
+      await user.click(control())
+      await isOpen()
+      await user.click(control())
+      await arrived('Notes')
+    })
+
+    it('goes back to where you are now when the current workspace moves while it is open', async () => {
+      const user = userEvent.setup()
+      const onArrive = vi.fn()
+      function Moving() {
+        const [current, setCurrent] = useState('notes')
+        const [request, setRequest] = useState<OverviewRequest | null>(null)
+        return (
+          <>
+            <HostShell workspaces={WORKSPACES} current={current} chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={() => setRequest({ kind: 'open' })} />
+            <HostOverview workspaces={WORKSPACES} current={current} request={request} reducedMotion onArrive={id => (onArrive(id), setRequest(null))} />
+            <button type="button" onClick={() => setCurrent('garage')}>
+              Move
+            </button>
+          </>
+        )
+      }
+      render(<Moving />)
+      await user.click(control())
+      await isOpen()
+      await user.click(screen.getByRole('button', { name: 'Move' }))
+      await user.click(control())
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Overview' })).toBeNull(), { timeout: 2000 })
+      expect(onArrive).toHaveBeenCalledTimes(1)
+      expect(onArrive).toHaveBeenCalledWith('garage')
     })
 
     it('in the dock, is a toggle too', async () => {
