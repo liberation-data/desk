@@ -252,6 +252,15 @@ describe('swipe to switch, the person’s setting (#192)', () => {
       expect(settled()).toBeLessThanOrEqual(before)
     })
 
+    it('closes with Escape pressed on Done, where focus is, and gives focus back to the button', () => {
+      open()
+      const done = screen.getByRole('button', { name: 'Done' })
+      expect(document.activeElement).toBe(done)
+      fireEvent.keyDown(done, { key: 'Escape' })
+      expect(screen.queryByRole('group', { name: 'Try a swipe' })).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Try a swipe' }))
+    })
+
     it('keeps a sideways swipe in the area from going back or forward a page', () => {
       const area = open()
       const steps = Array.from({ length: 4 }, () => new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 12 }))
