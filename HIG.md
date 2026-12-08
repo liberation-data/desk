@@ -673,7 +673,7 @@ reach an empty desktop without knowing what to do next.
 - Tooltips appear after a short delay and never contain the only copy of information.
 - A target is at least 44 px one way and 22 px the other. Anything smaller is a picture, not a control: it takes
   no click and no hover, and what it stands for is reached through a control that can be hit. The workspace
-  dots are the example: each is 6 px, so the row of them is one control that opens the overview, where a
+  dots are the example: each is 8 px at most, so the row of them is one control that opens the overview, where a
   workspace is chosen.
 
 ### Touch
