@@ -229,6 +229,24 @@ describe('SegmentedControl', () => {
     expect(parseFloat(offset('.desk-segmented[data-overflow] .desk-segment:focus-visible') ?? '0')).toBeLessThanOrEqual(parseFloat(offset('.desk-segment-thumb') ?? '0') - 2)
   })
 
+  it('marks the track data-overflow on the render that adds options it can\'t fit, without a resize (#202)', () => {
+    const many = ['all', 'chat', 'embed', 'rerank', 'vision', 'audio', 'code', 'tools'].map(value => ({ value, label: value }))
+    const widths = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'radiogroup' ? this.querySelectorAll('[role="radio"]').length * 100 : 0
+    })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400)
+    try {
+      const { rerender } = render(<SegmentedControl label="Filter models" options={many.slice(0, 3)} value="all" onChange={() => {}} />)
+      const track = screen.getByRole('radiogroup')
+      expect(track.hasAttribute('data-overflow')).toBe(false)
+      rerender(<SegmentedControl label="Filter models" options={many} value="all" onChange={() => {}} />)
+      expect(track.hasAttribute('data-overflow')).toBe(true)
+    } finally {
+      widths.mockRestore()
+      client.mockRestore()
+    }
+  })
+
   it('marks the track data-overflow only while its options don\'t fit, as it is resized (#202)', () => {
     let resized = () => {}
     vi.stubGlobal('ResizeObserver', class {
