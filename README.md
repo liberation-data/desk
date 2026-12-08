@@ -1417,7 +1417,7 @@ const shell = useRef<HostShellHandle>(null)
   wallpaper as an app's bar over its desk. While a `HostOverview` on the page shows, open or moving,
   the bar stays in sight and is inert: nothing opens and Tab passes it by.
 - The **Workspaces button** is the dependable way in for a mouse, whose own swipes belong to the system's
-  spaces. It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
+  spaces, and for a person with swipes off (`swipeToSwitch`, off by default). It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
   It is host chrome, always there, with no setting to hide it; it hides only with one workspace, on a
   touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,
@@ -1491,10 +1491,25 @@ and does what the overlay says:
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still.
 
+Swiping to switch workspaces is the person's setting, and it is off until they turn it on. The system, or a
+gesture tool the person installed (GNOME's touchpad gestures, a mouse-gesture daemon, a remapped trackpad), may
+act on the same two fingers, and a page can't learn which it has taken, so the person decides. The shell package
+keeps the setting, `swipeToSwitch()` (`get`, `set`, `subscribe`; kept in Desk's preference store under
+`desk.shell.swipe`, so every row and router on the page, and the host's other tabs, agree), and draws its row for a settings page,
+`<SwipeToSwitchSetting setting={…} />`, labelled "Switch workspaces with a two-finger swipe". The host hands it to
+the router, which asks it as each swipe begins and refuses a swipe while it is off (`'not granted'`, putting back
+its app's gesture under way, as any begin does; anything but `true` is no):
+`const setting = swipeToSwitch()`, then `createBroadcastRouter({ gesture, swipe: () => setting.get() })` on the page that
+shows the row. A router in another process (an Electron main process) can't read the page's store: the page
+tells it the choice, `setting.get()` at start and on each `setting.subscribe` call. A pinch is not part of it: it always opens the overview. Without swipes, the
+Workspaces control (on a screen with a pointer) and the keys move between workspaces.
+**Upgrading:** before `swipe`, a router with a `gesture` callback took every swipe. Now it takes none unless
+`swipe` says yes, so a host that wants swipes passes the person's setting. Pinches pass as before.
+
 The swipe between workspaces comes from the apps. A hosted app passes on a two-finger sideways swipe that
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
 starts in a window stays the window's, and three and four fingers stay the system's. The router passes
-gestures from the app in front only (`createBroadcastRouter({ gesture, front })`), holding back moves over
+the gestures it takes from the app in front only (`createBroadcastRouter({ gesture, swipe, front })`), holding back moves over
 the rate (30 at once then 120 a second, `limits.gestures`; `limits.topics.gesture`, deprecated, is read while that is unset), refusing a begin over it (`'rate limited'`, its
 app's gesture under way put back and the moves after it dropped) but never holding an end or cancel, and cancels
 a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:
@@ -1741,8 +1756,8 @@ a layout rendered on a server.
 
 Choices are kept in this browser's localStorage, following other tabs. An app that keeps preferences with
 the person's account gives `DeskShell` a store of its own, used for every choice Desk remembers (the scheme,
-the look, the text size, the sounds' mute) under the same keys: `COLOR_SCHEME_KEY`, `LOOK_KEY`,
-`TEXT_SCALE_KEY` and `createFx`'s `storageKey`:
+the look, the text size, the sounds' mute, a host's swipe setting) under the same keys: `COLOR_SCHEME_KEY`, `LOOK_KEY`,
+`TEXT_SCALE_KEY`, `createFx`'s `storageKey` and `desk.shell.swipe`:
 
 ```tsx
 const preferences: PreferenceStore = {

@@ -84,7 +84,7 @@ export interface BroadcastRouterOptions {
   readonly recheckOnRegister?: boolean
   /**
    * A swipe or pinch on an app's desktop background: the host's shell moves between apps, or opens the
-   * overview, with it. Only from the app in front (`front`); moves come no faster than the `gesture` rate,
+   * overview, with it. A pinch always; a swipe only while `swipe` says so; from the app in front (`front`); moves come no faster than the `gesture` rate,
    * the latest held over it; a begin over it is refused (`'rate limited'`), still putting back its app's
    * gesture under way, so the moves after it are dropped; a begin that goes, an end or a cancel goes
    * after any move held before it. A
@@ -94,6 +94,14 @@ export interface BroadcastRouterOptions {
    * passed on.
    */
   readonly gesture?: (appId: string, gesture: AppGesture) => void
+  /**
+   * Whether a two-finger swipe switches workspaces now: the person's setting (`swipeToSwitch` in the shell
+   * package), asked as each swipe begins. A system's own gestures (GNOME's, a gesture tool's, a remapped
+   * trackpad's) can't be read from a page, and a swipe the system also acts on does two things at once, so the
+   * person decides. Without it, or while it says no, a swipe's begin is refused (`'not granted'`), still putting
+   * back its app's gesture under way; a pinch, which opens the overview, always passes.
+   */
+  readonly swipe?: () => boolean
   /** The app in front, whose swipes and pinches count. Without it, a gesture from any app does. */
   readonly front?: () => string | null
   /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped (`'too large'`), and so is one that is not plain JSON data, a buffer or a map (`'malformed'`). */
@@ -284,6 +292,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   if (!(keptTopics >= 0 && keptBytes >= 0 && replayWindow >= 0 && budget.values >= 0 && budget.bytes >= 0 && (limits.maxTopics ?? 0) >= 0)) {
     throw new RangeError('limits: maxTopics, keptTopics, keptBytes, replayWindow and replayBudget >= 0')
   }
+  // Anything else would throw at each swipe's begin.
+  if (options.swipe != null && typeof options.swipe !== 'function') throw new TypeError('swipe: a function')
   /** Per publisher, a bucket per topic; and how many of its broadcasts the limits held or refused. */
   const buckets = new Map<string, Map<string, Bucket>>()
   const overLimit = new Map<string, number>()
@@ -580,6 +590,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
    * is never held, and sends any move held before it first, so the host hears the phases in order.
    */
   const gesture = (app: HostedApp, g: AppGesture): Refusal => {
+    // A swipe already under way goes on: the setting is asked as one begins. Refused, a begin still puts back
+    // its app's gesture under way, as one over the rate does, so the moves after it go to none. Only true is
+    // a yes: a host's setting from JS may answer a stored string, and 'off' is truthy.
+    if (g.type === 'swipe' && g.phase === 'begin' && options.swipe?.() !== true) return dropGesture(app.id), 'not granted'
     const front = options.front?.()
     if (options.front && front !== app.id) return dropGesture(app.id), 'not in front'
     // A move, end or cancel of a gesture the host never heard begin, or already put back, or of another
@@ -818,7 +832,7 @@ export interface MemoryHost {
  * A host in memory. Messages are copied with `structuredClone` each way, as a real boundary would,
  * so an app that sends something that cannot cross fails here too.
  */
-export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'recheckOnRegister' | 'maxPayload' | 'gesture' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset'> = {}): MemoryHost {
+export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'recheckOnRegister' | 'maxPayload' | 'gesture' | 'swipe' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset'> = {}): MemoryHost {
   const listeners = new Map<string, Set<(message: HostToApp) => void>>()
   const chromes = new Map<string, DeskChrome>()
   const log: { appId: string; message: unknown; refusal: Refusal }[] = []

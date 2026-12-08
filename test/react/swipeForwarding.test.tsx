@@ -268,9 +268,9 @@ describe('a pinch', () => {
 })
 
 describe('a hosted desktop', () => {
-  function mount(hosted: boolean) {
+  function mount(hosted: boolean, swipe = true) {
     const heard: AppGesture[] = []
-    const host = createMemoryHost({ gesture: (_, g) => heard.push(g) })
+    const host = createMemoryHost({ gesture: (_, g) => heard.push(g), swipe: () => swipe })
     const bridge = host.connect({ id: 'notes', origin: 'http://127.0.0.1:1' })
     const desk = createDesk()
     const view = render(
@@ -299,7 +299,7 @@ describe('a hosted desktop', () => {
   it('puts back a pinch under way at its last scale when the desktop or the connection goes', async () => {
     for (const goes of ['desktop', 'connection'] as const) {
       const heard: AppGesture[] = []
-      const host = createMemoryHost({ gesture: (_, g) => heard.push(g) })
+      const host = createMemoryHost({ gesture: (_, g) => heard.push(g), swipe: () => true })
       const bridge = host.connect({ id: 'notes', origin: 'http://127.0.0.1:1' })
       // The connection goes when the app's terms change: a new one is made, as in the swipe's test below.
       const tree = (themeFromHost: boolean) => (
@@ -323,7 +323,7 @@ describe('a hosted desktop', () => {
 
   it('watches once under StrictMode, and puts back a swipe once whichever goes first, the desktop or the connection', async () => {
     const heard: AppGesture[] = []
-    const host = createMemoryHost({ gesture: (_, g) => heard.push(g) })
+    const host = createMemoryHost({ gesture: (_, g) => heard.push(g), swipe: () => true })
     const bridge = host.connect({ id: 'notes', origin: 'http://127.0.0.1:1' })
     const tree = (desktop: boolean, themeFromHost: boolean) => (
       <StrictMode>
@@ -359,6 +359,25 @@ describe('a hosted desktop', () => {
     act(() => desk.open('notes'))
     wheel(view.getByText('inside'), { deltaX: 30 })
     expect(heard).toEqual([])
+  })
+
+  it('forwards a pinch with swipes off, one that drifts sideways and one after a refused swipe (#192)', async () => {
+    const { heard, view } = mount(true, false)
+    await flush()
+    const stage = view.container.querySelector('.desk-stage')!
+    // A pinch is told by its ctrl flag, never by its direction: sideways drift in it is still a pinch.
+    wheel(stage, { deltaX: 25, deltaY: 2, ctrlKey: true })
+    wheel(stage, { deltaX: 25, deltaY: 10, ctrlKey: true })
+    expect(heard.map(g => `${g.type}:${g.phase}`)).toEqual(['pinch:begin', 'pinch:move', 'pinch:move'])
+    window.dispatchEvent(new Event('blur'))
+    heard.length = 0
+    // Two fingers that move sideways first: the swipe is refused; the pinch after its pause still goes.
+    wheel(stage, { deltaX: 30 })
+    wheel(stage, { deltaY: 10, ctrlKey: true })
+    expect(heard).toEqual([])
+    await act(() => new Promise(resolve => setTimeout(resolve, 200)))
+    wheel(stage, { deltaY: 10, ctrlKey: true })
+    expect(heard.map(g => `${g.type}:${g.phase}`)).toEqual(['pinch:begin', 'pinch:move'])
   })
 
   it('forwards a pinch on its background, and keeps one in a window', async () => {
