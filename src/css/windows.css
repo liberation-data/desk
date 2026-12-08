@@ -37,6 +37,18 @@
   .desk-on-wallpaper { background: Canvas; }
 }
 
+/*
+ * A host that draws the wallpaper under this app's view (its role says so, and DeskProvider marks the root): the
+ * stage's ground and the page's background go, so the host's one picture shows through with no seam at the view's
+ * edge. Windows and chrome draw as ever. Forced colours and less transparency too: the host's own ground is opaque
+ * (Canvas under forced colours), and this lets no glass through, only the ground.
+ */
+:root[data-host-draws-wallpaper],
+:root[data-host-draws-wallpaper] body,
+:root[data-host-draws-wallpaper] .desk-stage {
+  background: transparent;
+}
+
 .desk-window {
   /* Windows are placed inside the stage's padding; filled ones, below, fill it to its edges, layered in the order they were used. */
   position: absolute;

@@ -347,6 +347,31 @@ describe('hosted mode', () => {
     await flush()
     expect(host.chrome('main')?.settings).toEqual([{ id: 'appearance', title: 'Appearance' }])
   })
+
+  it('marks its root data-host-draws-wallpaper while connected to a host that draws the wallpaper, and only then', async () => {
+    const root = document.documentElement
+    const drawing = createMemoryHost({ drawsWallpaper: true })
+    const { unmount } = render(
+      <DeskShell host={drawing.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
+        <p>desktop</p>
+      </DeskShell>,
+    )
+    await flush()
+    expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(true)
+    // Not the name an app may give its own mark for a host's theme with a wallpaper.
+    expect(root.hasAttribute('data-host-wallpaper')).toBe(false)
+    unmount()
+    expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(false)
+
+    const plain = createMemoryHost()
+    render(
+      <DeskShell host={plain.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
+        <p>desktop</p>
+      </DeskShell>,
+    )
+    await flush()
+    expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(false)
+  })
 })
 
 

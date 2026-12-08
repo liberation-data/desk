@@ -429,6 +429,8 @@ describe('a forced palette', () => {
       '.desk-stage', '.desk-app-frame-page', '.desk-sheet-scrim', '.desk-alert-scrim', '.desk-inputbar-scrim', '.desk-search-scrim',
       '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
       '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow',
+      // The wallpaper under the apps' own picture, which forced colours leave under the opaque menus and panels.
+      '.desk-shell[data-draws-wallpaper] .desk-shell-backdrop',
     ],
     'glass only outside a forced palette, which keeps the opaque surface (its rule sits in (forced-colors: none))': [
       '.desk-shell[data-frost] :is(.desk-menu, .desk-stack)',
@@ -709,6 +711,40 @@ describe('the scheme', () => {
     const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.includes('[data-look="gnome"] .desk-menubar') && rule.decls.get('--desk-ink') === '#ffffff')
     const dark = RULES.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root[data-theme="dark"]'))
     expect(shell?.decls.get('--desk-field-bg')).toBe(dark?.decls.get('--desk-field-bg'))
+  })
+})
+
+describe('a host that draws the wallpaper', () => {
+  afterEach(() => {
+    document.head.innerHTML = ''
+    document.body.innerHTML = ''
+    document.documentElement.removeAttribute('data-host-draws-wallpaper')
+  })
+
+  it('leaves the stage’s ground and the page’s background transparent, and only then: windows keep their surface', () => {
+    const css = sources.filter(source => PARTS.includes(source.part)).map(source => source.css).join('\n')
+    // An app's own page background and stage, which the host's mark still clears.
+    document.head.innerHTML = `<style>${css}\nbody { background: #123456; } .app .desk-stage { background: #654321; }</style>`
+    document.body.innerHTML = '<div class="app"><div class="desk-stage"><div class="desk-window"></div></div></div>'
+    const stage = document.querySelector('.desk-stage')!
+    const window = document.querySelector('.desk-window')!
+    const fill = (element: Element) => getComputedStyle(element).backgroundColor
+    expect(fill(stage)).toBe('rgb(101, 67, 33)')
+    expect(fill(document.body)).toBe('rgb(18, 52, 86)')
+    const surface = getComputedStyle(window).background
+    document.documentElement.setAttribute('data-host-draws-wallpaper', '')
+    for (const element of [stage, document.body, document.documentElement]) {
+      expect(getComputedStyle(element).backgroundColor).toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/)
+      expect(getComputedStyle(element).backgroundImage).toMatch(/^(none|)$/)
+    }
+    expect(getComputedStyle(window).background).toBe(surface)
+  })
+
+  it('is no media query’s: forced colours and less transparency keep it, over the host’s own opaque ground', () => {
+    const rules = RULES.filter(rule => rule.selectors.some(s => s.includes('[data-host-draws-wallpaper]')))
+    expect(rules.map(rule => [rule.part, rule.at, rule.decls.get('background')])).toEqual([['windows', [], 'transparent']])
+    // Not the name an app may give its own mark for a host's theme with a wallpaper.
+    expect(RULES.some(rule => rule.selectors.some(s => s.includes('[data-host-wallpaper]')))).toBe(false)
   })
 })
 

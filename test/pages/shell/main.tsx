@@ -37,9 +37,19 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  * lifts its page over the apps' views while a menu or a dock stack is open, or the dock hovered, so it shows: here, the page's own layer,
  * told by `onMenuBarOpenChange`, `onDockStackOpenChange` and `onDockHoverChange`. The shell clears its ground over the apps' area
  * meanwhile, so they still show.
+ *
+ * `?app=desk` makes each app's view a Desk desktop, a stage with a window on it, wearing the theme's wallpaper on its
+ * stage as a hosted app does. `?draws=1` has the host draw the wallpaper instead (#217): the shell draws it across the
+ * whole page and the overview under its tiles, and each view's stage leaves its ground transparent, as a hosted app
+ * told so by its host does (here the page plays both parts, so the views are panels in it, not views of their own).
  */
 
 const params = new URLSearchParams(location.search)
+const draws = params.get('draws') === '1'
+const deskApps = params.get('app') === 'desk'
+if (deskApps) void import('../../../src/css/windows.css')
+// What DeskProvider does in each app told by its host that the host draws the wallpaper.
+if (deskApps && draws) document.documentElement.setAttribute('data-host-draws-wallpaper', '')
 const mode = params.get('theme') === 'dark' ? 'dark' : 'light'
 const heldSwipe = params.has('swipe') ? Number(params.get('swipe')) : null
 const heldPinch = params.has('pinch') ? Number(params.get('pinch')) : null
@@ -57,6 +67,11 @@ const PANEL = {
 const capture = (id: string, title: string) => {
   const ink = mode === 'dark' ? '#e6e8ee' : '#1b1f27'
   const fill = PANEL[mode][id as keyof (typeof PANEL)['light']]
+  // A Desk app whose host draws the wallpaper: its picture is its window alone, transparent where its ground was.
+  if (deskApps && draws) {
+    const window = `<rect x="218" y="103" width="845" height="601" rx="10" fill="${mode === 'dark' ? '#1c1f27' : '#ffffff'}"/>`
+    return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1364" height="859">${window}<text x="640" y="410" font-family="system-ui, sans-serif" font-size="22" font-weight="600" fill="${ink}" text-anchor="middle">${title}: a window</text></svg>`)}`
+  }
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1364" height="859"><rect width="1364" height="859" fill="${fill}"/><text x="682" y="438" font-family="system-ui, sans-serif" font-size="22" font-weight="600" fill="${ink}" text-anchor="middle">${title}: the app’s own view</text></svg>`)}`
 }
 
@@ -249,6 +264,7 @@ function Host() {
           menuBarSearch={params.get('search') === '1' ? <input type="search" placeholder="Search" aria-label="Search" className="shell-page-search" /> : undefined}
           workspacesButton={workspacesButton}
           dockSide={params.get('dock') === 'bottom' ? 'bottom' : 'left'}
+          drawsWallpaper={draws}
         />
       </div>
       {/* Where a host bounds the apps' views: inside the insets. */}
@@ -266,14 +282,14 @@ function Host() {
                 opacity: p.opacity,
                 display: 'grid',
                 placeItems: 'center',
-                background: `color-mix(in oklab, ${w.accent} 22%, var(--desk-ground))`,
+                background: deskApps ? 'none' : `color-mix(in oklab, ${w.accent} 22%, var(--desk-ground))`,
                 color: 'var(--desk-ink)',
                 font: '600 22px var(--desk-font)',
                 // An app's own view, which the page's forced palette never reaches.
                 forcedColorAdjust: 'none',
               }}
             >
-              {w.title}: the app’s own view
+              {deskApps ? <DeskView title={w.title} /> : `${w.title}: the app’s own view`}
             </div>
           )
         })}
@@ -284,6 +300,7 @@ function Host() {
         snapshots={snapshots}
         request={request}
         insets={insets}
+        drawsWallpaper={draws}
         {...(heldPose ? { pose: heldPose } : {})}
         // A capture takes a few ms in a real host; here, a drawn picture after 15, promised so that the
         // same picture as last time still counts.
@@ -308,6 +325,17 @@ function Host() {
         }}
       />
     </>
+  )
+}
+
+/** An app's view as a Desk desktop: its stage, which draws the theme's wallpaper unless the host does, and a window. */
+function DeskView({ title }: { readonly title: string }) {
+  return (
+    <div className="desk-stage" style={{ position: 'absolute', inset: 0 }}>
+      <div className="desk-window" data-focused="" style={{ inset: '12% 22% 18% 16%', display: 'grid', placeItems: 'center', font: '600 18px var(--desk-font)' }}>
+        {title}: a window
+      </div>
+    </div>
   )
 }
 

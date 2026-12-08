@@ -171,6 +171,15 @@ export interface HostShellProps {
    */
   readonly backdrop?: ShellBackdrop | null
   /**
+   * Draw the theme's wallpaper (`--desk-wallpaper`, else the ground) across the whole page, under the dock, the
+   * bar and the apps' room, sized to the page: for a host that tells its apps it draws the wallpaper (the router's
+   * `drawsWallpaper`), whose views then leave their ground transparent over it, so there is one picture and no
+   * seam. While a menu or stack is open the part over the apps' room is cut out, as the ground's is, so the live
+   * apps show, and the backdrop picture is drawn over the wallpaper. Off by default: the wallpaper only under the
+   * menu bar's strip, and the ground around the apps.
+   */
+  readonly drawsWallpaper?: boolean
+  /**
    * `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. An Alt held through a wheel
    * (an Alt + two-finger swipe, which switches workspaces) is not a lone Alt.
    */
@@ -369,6 +378,7 @@ function Shell(props: HostShellProps) {
       data-stack-open={stackOpen || undefined}
       data-dock-hover={dockHover || undefined}
       data-frost={frost || undefined}
+      data-draws-wallpaper={props.drawsWallpaper || undefined}
       // How many dots there are, for their room beside a bottom dock.
       style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
     >

@@ -92,3 +92,65 @@ describe('the role, refused or kept', () => {
     expect(heard).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('the host drawing the wallpaper', () => {
+  /** An app connected to a host that sends what the test tells it, as any host built without the router may. */
+  const byHand = () => {
+    let tell: (message: unknown) => void = () => {}
+    const bridge = { version: DESK_PROTOCOL, send: vi.fn(), onMessage: (listener: (message: unknown) => void) => ((tell = listener), () => {}) } as unknown as Parameters<typeof connectHost>[0]
+    const app = connectHost(bridge)
+    return { app, tell: (message: unknown) => tell(message) }
+  }
+
+  it('is said with the role when the router draws it, and an app hears it at once', () => {
+    const host = createMemoryHost({ drawsWallpaper: true })
+    const app = connectHost(host.connect({ id: 'ear', origin: 'http://127.0.0.1:2' }))
+    expect(app.drawsWallpaper()).toBe(true)
+    const heard = vi.fn()
+    app.onDrawsWallpaper(heard)
+    expect(heard).toHaveBeenCalledWith(true)
+  })
+
+  it('is not said by a router that does not draw it: the role is as before, and the app draws its own ground', () => {
+    const deliver = vi.fn()
+    const router = createBroadcastRouter({ deliver })
+    router.register({ id: 'ear', origin: 'http://127.0.0.1:2' })
+    router.receive('ear', { desk: DESK_PROTOCOL, kind: 'hello' })
+    expect(deliver).toHaveBeenCalledWith('ear', { desk: DESK_PROTOCOL, kind: 'role', primary: false })
+    const app = connectHost(createMemoryHost().connect({ id: 'ear', origin: 'http://127.0.0.1:2' }))
+    const heard = vi.fn()
+    app.onDrawsWallpaper(heard)
+    expect(app.drawsWallpaper()).toBe(false)
+    expect(heard).not.toHaveBeenCalled()
+  })
+
+  it('is false from a host built before it, whose role has no such field, and before any role', () => {
+    const { app, tell } = byHand()
+    expect(app.drawsWallpaper()).toBe(false)
+    tell({ desk: DESK_PROTOCOL, kind: 'role', primary: false })
+    expect(app.primary()).toBe(false)
+    expect(app.drawsWallpaper()).toBe(false)
+  })
+
+  it('is told on a change alone, without telling the role again, and taken back on closing', () => {
+    const { app, tell } = byHand()
+    const roles = vi.fn()
+    const draws = vi.fn()
+    app.onRole(roles)
+    app.onDrawsWallpaper(draws)
+    tell({ desk: DESK_PROTOCOL, kind: 'role', primary: false })
+    tell({ desk: DESK_PROTOCOL, kind: 'role', primary: false, drawsWallpaper: true })
+    expect(roles).toHaveBeenCalledTimes(1)
+    expect(draws.mock.calls).toEqual([[true]])
+    tell({ desk: DESK_PROTOCOL, kind: 'role', primary: false, drawsWallpaper: true })
+    expect(draws).toHaveBeenCalledTimes(1)
+    app.close()
+    expect(draws.mock.calls).toEqual([[true], [false]])
+    expect(app.drawsWallpaper()).toBe(false)
+  })
+
+  it('is a boolean or absent in the role', () => {
+    expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'role', primary: true, drawsWallpaper: true })).toBe(true)
+    expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'role', primary: true, drawsWallpaper: 'yes' })).toBe(false)
+  })
+})

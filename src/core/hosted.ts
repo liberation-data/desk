@@ -233,8 +233,12 @@ export type HostToApp =
   /** A menu item or dock item chosen by its id, or Settings opened at a section's id (`''` for the first). */
   | { readonly desk: 1; readonly kind: 'command'; readonly target: CommandTarget; readonly id: string }
   | { readonly desk: 1; readonly kind: 'broadcast'; readonly from: BroadcastSender; readonly topic: string; readonly payload: unknown }
-  /** Whether the app is the primary, whose theme the others wear: the answer to `hello`, and again when it changes. */
-  | { readonly desk: 1; readonly kind: 'role'; readonly primary: boolean }
+  /**
+   * Whether the app is the primary, whose theme the others wear: the answer to `hello`, and again when it changes.
+   * `drawsWallpaper`, when true, says the host draws the wallpaper under the apps' views, so an app leaves its
+   * desktop's ground transparent; absent (as from a host built before it) means false.
+   */
+  | { readonly desk: 1; readonly kind: 'role'; readonly primary: boolean; readonly drawsWallpaper?: boolean }
   /** The answer to an `asset` request: its bytes, or null for none the app may have. */
   | { readonly desk: 1; readonly kind: 'asset'; readonly id: number; readonly asset: HostAsset | null }
 
@@ -360,7 +364,7 @@ export function isHostToApp(value: unknown): value is HostToApp {
     case 'broadcast':
       return isRecord(value.from) && isString(value.from.id) && isTopic(value.topic)
     case 'role':
-      return typeof value.primary === 'boolean'
+      return typeof value.primary === 'boolean' && (value.drawsWallpaper === undefined || typeof value.drawsWallpaper === 'boolean')
     case 'asset':
       return Number.isSafeInteger(value.id) && (value.asset === null || isHostAsset(value.asset))
     default:
@@ -425,6 +429,14 @@ export interface HostClient {
   primary(): boolean | null
   /** Calls the listener when the host says whether this app is the primary, now and on any change. */
   onRole(listener: (primary: boolean) => void): () => void
+  /**
+   * Whether the host draws the wallpaper under this app's view, so the app leaves its desktop's ground and page
+   * background transparent and the host's one picture shows through. False until the host says so, and always
+   * from a host built before it. Said with the role.
+   */
+  drawsWallpaper(): boolean
+  /** Calls the listener when the host says whether it draws the wallpaper: now if it has said it does, and on any change. */
+  onDrawsWallpaper(listener: (draws: boolean) => void): () => void
   /** Passes a swipe or pinch on the desktop background to the host. `DeskProvider`'s `Desktop` does this itself. */
   gesture(gesture: AppGesture): void
   /**
@@ -532,6 +544,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   const keyOf = (publisher: string, topic: string) => `${publisher}\u0000${topic}`
   let primary: boolean | null = null
   const roles = new Set<(primary: boolean) => void>()
+  let drawsWallpaper = false
+  const wallpapers = new Set<(draws: boolean) => void>()
   /** A swipe or pinch under way, where it had got to, so closing puts it back: a watcher stopped after the close is not heard. */
   let open: AppGesture | null = null
   /** Asset requests waiting for their answer, by id. */
@@ -544,6 +558,11 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       return
     }
     if (message.kind === 'role') {
+      const draws = message.drawsWallpaper === true
+      if (draws !== drawsWallpaper) {
+        drawsWallpaper = draws
+        tellEach(wallpapers, listener => listener(draws))
+      }
       if (primary === message.primary) return
       primary = message.primary
       tellEach(roles, listener => listener(message.primary))
@@ -664,10 +683,24 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
         roles.delete(listener)
       }
     },
+    drawsWallpaper: () => drawsWallpaper,
+    onDrawsWallpaper(listener) {
+      wallpapers.add(listener)
+      if (drawsWallpaper) listener(true)
+      return () => {
+        wallpapers.delete(listener)
+      }
+    },
     close() {
       if (closed) return
       roles.clear()
       primary = null
+      // Its own page again: it draws its own ground.
+      if (drawsWallpaper) {
+        drawsWallpaper = false
+        tellEach(wallpapers, listener => listener(false))
+      }
+      wallpapers.clear()
       bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
       if (open) bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture: cancelOf(open) })
       // So the host stops sending what nobody here hears.

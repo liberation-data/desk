@@ -125,6 +125,46 @@
   clip-path: inset(0 0 calc(100% - var(--desk-shell-top)) 0);
 }
 
+/*
+ * The host draws the wallpaper (drawsWallpaper), whole: under the dock, the bar and the apps' room, sized to the page,
+ * as the apps' views leave their ground transparent over it. Lifted (a menu or stack open), the part over the apps'
+ * room is cut out by the even-odd rule, as the ground's is, so the live apps show. The page's root carries it too, for
+ * a host whose apps are frames in this page: under them, it shows through their transparent ground while lifted.
+ * Under forced colours it is the palette's Canvas: an opaque ground the apps' text reads on.
+ */
+.desk-shell[data-draws-wallpaper]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat;
+  pointer-events: none;
+  clip-path: none;
+}
+
+:root:has(.desk-shell[data-draws-wallpaper]) {
+  background: var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat fixed;
+}
+
+.desk-shell[data-draws-wallpaper][data-menu-open]::after,
+.desk-shell[data-draws-wallpaper][data-stack-open]::after {
+  --l: var(--desk-shell-inset-left, 0px);
+  --t: var(--desk-shell-inset-top, 0px);
+  --r: calc(100% - var(--desk-shell-inset-right, 0px));
+  --b: calc(100% - var(--desk-shell-inset-bottom, 0px));
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--l) var(--t), var(--l) var(--b), var(--r) var(--b), var(--r) var(--t), var(--l) var(--t));
+}
+
+/* The backdrop picture over the wallpaper, sized to the page as the shell's is: where the app's ground was, the wallpaper. */
+.desk-shell[data-draws-wallpaper] .desk-shell-backdrop {
+  background: var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat fixed;
+}
+
+@media (forced-colors: active) {
+  .desk-shell[data-draws-wallpaper]::after,
+  :root:has(.desk-shell[data-draws-wallpaper]) { background: Canvas; }
+}
+
 /* A forced palette takes the bar's fill, which was all that parted it from the apps under it in a look with no rule. */
 @media (forced-colors: active) {
   .desk-shell > .desk-shell-menubar { border-bottom: 1px solid CanvasText; }
@@ -422,6 +462,32 @@
   height: 100%;
   object-fit: cover;
   border-radius: inherit;
+}
+
+/*
+ * The host draws the wallpaper (drawsWallpaper): under each tile's picture, which is transparent where the app's
+ * ground was, the wallpaper as the page has it, sized to the page and placed around the desktop area, and clipped to
+ * the tile. A tile with no picture shows its icon and name on it too. Under forced colours, Canvas, as the note.
+ */
+.desk-overview-wall {
+  --t: var(--desk-overview-page-top, 0px);
+  --r: var(--desk-overview-page-right, 0px);
+  --b: var(--desk-overview-page-bottom, 0px);
+  --l: var(--desk-overview-page-left, 0px);
+  position: absolute;
+  inset: calc(-1 * var(--t)) calc(-1 * var(--r)) calc(-1 * var(--b)) calc(-1 * var(--l));
+  background: var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat;
+  clip-path: inset(var(--t) var(--r) var(--b) var(--l) round 14px);
+  pointer-events: none;
+}
+
+.desk-overview[data-draws-wallpaper] .desk-overview-note {
+  background: none;
+}
+
+@media (forced-colors: active) {
+  .desk-overview-wall,
+  .desk-overview[data-draws-wallpaper] .desk-overview-note { background: Canvas; }
 }
 
 /*

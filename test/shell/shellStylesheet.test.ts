@@ -137,6 +137,47 @@ describe('the ground while a menu of the bar or a stack of the dock shows, or th
   })
 })
 
+describe('the wallpaper the host draws whole (drawsWallpaper)', () => {
+  const WALL = 'var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat'
+
+  it('is under the dock, the bar and the apps’ room, sized to the page, in the layer under the chrome', () => {
+    const whole = find(['.desk-shell[data-draws-wallpaper]::after'])[0]!.decls
+    expect(whole.get('background')).toBe(WALL)
+    expect([whole.get('content'), whole.get('position'), whole.get('inset'), whole.get('z-index'), whole.get('pointer-events'), whole.get('clip-path')]).toEqual(['""', 'absolute', '0', '-1', 'none', 'none'])
+    // After the menu bar's strip, which it replaces at the same specificity.
+    const strip = find(['.desk-shell:has(> .desk-shell-menubar)::after'])[0]!
+    expect(find(['.desk-shell[data-draws-wallpaper]::after'])[0]!.order).toBeGreaterThan(strip.order)
+    // The page's root too, under the apps' frames of a host that is one page: fixed, so sized to the page as well.
+    expect(find([':root:has(.desk-shell[data-draws-wallpaper])'])[0]?.decls.get('background')).toBe(`${WALL} fixed`)
+  })
+
+  it('is cut out over the apps’ room while lifted, by the even-odd rule the ground uses, so the live apps show', () => {
+    const lifted = find(['.desk-shell[data-draws-wallpaper][data-menu-open]::after', '.desk-shell[data-draws-wallpaper][data-stack-open]::after'])[0]!.decls
+    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before'])[0]!.decls
+    for (const name of ['--l', '--t', '--r', '--b', 'clip-path']) expect(lifted.get(name)).toBe(ground.get(name))
+  })
+
+  it('is on the page’s root only while the shell draws the wallpaper whole', () => {
+    // jsdom cascades no pseudo-element, so the cut above is checked as written; the root it cascades.
+    document.head.innerHTML = `<style>${CSS}</style>`
+    document.body.innerHTML = '<div class="desk-shell" data-draws-wallpaper></div>'
+    const shell = document.querySelector<HTMLElement>('.desk-shell')!
+    expect(getComputedStyle(document.documentElement).getPropertyValue('background')).toMatch(/var\(--desk-wallpaper, var\(--desk-ground\)\).* fixed$/)
+    shell.removeAttribute('data-draws-wallpaper')
+    expect(getComputedStyle(document.documentElement).getPropertyValue('background')).not.toMatch(/--desk-wallpaper/)
+  })
+
+  it('is under the backdrop picture too, sized to the page, so the apps’ transparent ground frosts as the wallpaper', () => {
+    expect(find(['.desk-shell[data-draws-wallpaper] .desk-shell-backdrop'])[0]?.decls.get('background')).toBe(`${WALL} fixed`)
+  })
+
+  it('is the palette’s Canvas under forced colours, an opaque ground the apps’ text reads on, after the rules it overrides', () => {
+    const forced = find(['.desk-shell[data-draws-wallpaper]::after', ':root:has(.desk-shell[data-draws-wallpaper])'], FORCED)[0]!
+    expect(forced.decls.get('background')).toBe('Canvas')
+    expect(forced.order).toBeGreaterThan(find(['.desk-shell[data-draws-wallpaper]::after'])[0]!.order)
+  })
+})
+
 describe('the Workspaces dots', () => {
   it('draw the current workspace as a wider pill, its width moving, and the move stopped under reduced motion, after it', () => {
     const pip = find(['.desk-shell-pip'])[0]!
@@ -238,6 +279,16 @@ describe('a dot’s preview (gone with #193)', () => {
 })
 
 describe('the overview’s tiles', () => {
+  it('draw the wallpaper under each picture when the host draws it, as the page has it around the desktop area, clipped to the tile', () => {
+    const wall = find(['.desk-overview-wall'])[0]!.decls
+    expect(wall.get('background')).toBe('var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat')
+    expect(wall.get('inset')).toBe('calc(-1 * var(--t)) calc(-1 * var(--r)) calc(-1 * var(--b)) calc(-1 * var(--l))')
+    expect(wall.get('clip-path')).toBe(`inset(var(--t) var(--r) var(--b) var(--l) round ${find(['.desk-overview-tile'])[0]!.decls.get('border-radius')})`)
+    for (const edge of ['top', 'right', 'bottom', 'left']) expect([...wall.values()].join(' ')).toContain(`var(--desk-overview-page-${edge}, 0px)`)
+    expect(find(['.desk-overview[data-draws-wallpaper] .desk-overview-note'])[0]?.decls.get('background')).toBe('none')
+    expect(find(['.desk-overview-wall', '.desk-overview[data-draws-wallpaper] .desk-overview-note'], FORCED)[0]?.decls.get('background')).toBe('Canvas')
+  })
+
   it('are drawn under the perspective the titles are placed by', () => {
     expect(find(['.desk-overview'])[0]?.decls.get('perspective')).toBe(`${OVERVIEW_PERSPECTIVE}px`)
   })
