@@ -26,6 +26,9 @@ describe('useHostWelcome', () => {
     expect(getByTestId('w').textContent).toBe('World graph|Read-only.')
     run?.()
     expect(welcomeAction).toHaveBeenCalledWith('graph', 'go')
+    // The host takes it back: the app shows its own again.
+    await act(async () => host.router.register({ id: 'graph', origin: 'http://127.0.0.1:1' }))
+    expect(getByTestId('w').textContent).toBe('own')
     cleanup()
     const alone = render(<DeskProvider><Shown /></DeskProvider>)
     expect(alone.getByTestId('w').textContent).toBe('own')
