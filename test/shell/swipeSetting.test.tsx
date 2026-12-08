@@ -191,8 +191,10 @@ describe('swipe to switch, the person’s setting (#192)', () => {
   })
 
   it('offers no try-it button unless the host asks for one (#208)', () => {
-    render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
+    const { container } = render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
     expect(screen.queryByRole('button', { name: 'Try a swipe' })).toBeNull()
+    // The bare switch, as before: no wrapper around it.
+    expect(container.querySelector('.desk-swipe-setting')).toBeNull()
   })
 
   it('names Alt as a Mac does, ⌥, after hydrating a page rendered with Alt, without a mismatch (#192)', async () => {

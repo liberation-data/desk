@@ -100,8 +100,16 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     const plain = { desk: DESK_PROTOCOL, kind: 'gesture', gesture: { type: 'swipe', phase: 'begin', delta: 0 } }
     expect(router.receive('notes', plain)).toBe('not granted')
     expect(router.receive('notes', { ...plain, gesture: { ...plain.gesture, alt: 'yes' } })).toBe('not granted')
+    // Nor do the moves and end after it go anywhere.
+    router.receive('notes', swipe('move', 300))
+    router.receive('notes', swipe('end', 300))
     expect(heard).toEqual([])
+    // Refused, it puts back the swipe under way, as a begin refused while the setting is off does.
     expect(router.receive('notes', swipe('begin', 0))).toBeNull()
+    router.receive('notes', swipe('move', 40))
+    expect(router.receive('notes', plain)).toBe('not granted')
+    router.receive('notes', swipe('move', 300))
+    expect(heard).toEqual(['notes swipe begin', 'notes swipe move', 'notes swipe cancel'])
   })
 
   it('takes swipes while the setting is on, and asks it as each begins: one under way finishes when it is turned off', () => {

@@ -176,7 +176,7 @@ export type Publisher = 'primary' | (string & {})
 export type CommandTarget = 'menu' | 'dock' | 'settings'
 
 /**
- * A two-finger horizontal swipe that started on the app's desktop background, passed to the host,
+ * An Alt + two-finger horizontal swipe that started on the app's desktop background, passed to the host,
  * which moves between apps with it. One that starts inside a window is the window's, and never sent.
  */
 export interface AppSwipe {
