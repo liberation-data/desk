@@ -217,6 +217,20 @@ describe('the open overview', () => {
     drawn(3, 1)
   })
 
+  it('keeps a row that fits still, and whole, opened on its middle workspace: arrows and a workspace going move nothing along', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+    const { rerender } = await opened({ current: 'garage' })
+    const placed = () => tilesOf().map(tile => tile.style.transform)
+    const before = placed()
+    fireEvent.keyDown(tilesOf()[1]!, { key: 'ArrowRight' })
+    await wait(ZOOM_SLIDE_MS + 50)
+    expect(placed()).toEqual(before)
+    // One going, the two left are drawn whole, on their own middle, not slid to the centred one.
+    act(() => rerender({ workspaces: WORKSPACES.slice(1) }))
+    expect(placed()).toEqual(overviewTiles(2, { zoom: 1, centre: 0, fog: 1, opacity: 1 }, 1000).map(p => `translate3d(${p.x}px, 0, ${p.z}px) scale(${p.scale})`))
+    vi.restoreAllMocks()
+  })
+
   it('keeps the centred workspace in the middle when one before it comes or goes', async () => {
     const five = [...WORKSPACES, { id: 'shop', title: 'Shop', state: 'live' } as const, { id: 'docs', title: 'Docs', state: 'live' } as const]
     const { rerender } = mount({ kind: 'open' }, { workspaces: five, current: 'mail' })

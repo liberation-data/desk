@@ -100,7 +100,8 @@ export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = f
   const fits = count !== undefined && rowFits(count)
   // Out about its own centre: a row that fits, from a full-size desktop, is slid along so the current
   // workspace is in the middle (at zoom 0 that shows nothing); part way out, as a pinch leaves it, as it stands.
-  if (fits && at.zoom === 0) at = { ...at, slide: 1 }
+  // The middle one is there already: it rests as the overview does, at 0, so a pose taken from it moves nothing.
+  if (fits && at.zoom === 0) at = { ...at, slide: at.centre === (count - 1) / 2 ? 0 : 1 }
   if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, { zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1, ...(fits ? { slide: at.slide ?? 0 } : {}) })
   if (fits) {
     // Before zooming in, the chosen workspace in the middle; in the overview, the row on its own middle.

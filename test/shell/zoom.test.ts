@@ -119,6 +119,44 @@ describe('planZoom', () => {
     }
   })
 
+  it('from wherever a move was cut short, slides the chosen tile one way to the middle, and holds it there going in', () => {
+    // Seeded, so a failure comes back the same.
+    let seed = 201
+    const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+    const pick = (count: number) => Math.floor(random() * count)
+    const W = 1000
+    for (let run = 0; run < 400; run++) {
+      const count = 1 + pick(3)
+      const pose = (i: number) => (random() < 0.5 ? desktop(i) : overview(i))
+      const first = planZoom(pose(pick(count)), random() < 0.5 ? { ...desktop(pick(count)), fog: 1 } : overview(pick(count)), false, count)
+      const from = poseAt(first, random() * first.durationMs)
+      const chosen = pick(count)
+      const plan = planZoom(from, { ...desktop(chosen), fog: 1 }, false, count)
+      const x = (ms: number) => overviewTiles(count, poseAt(plan, ms), W)[chosen]!.x
+      const label = `${count}: ${JSON.stringify(from)} to ${chosen}`
+      expect(overviewTiles(count, poseAt(plan, 0), W), label).toEqual(overviewTiles(count, from, W).map((place, i) => ({ ...place, layer: overviewTiles(count, poseAt(plan, 0), W)[i]!.layer })))
+      let start = 0
+      for (const phase of plan.phases) {
+        const end = start + phase.durationMs
+        if (phase.name === 'across') {
+          const way = Math.sign(x(end) - x(start))
+          for (let ms = start; ms < end; ms += 5) expect((x(Math.min(ms + 5, end)) - x(ms)) * way, label).toBeGreaterThanOrEqual(0)
+          expect(x(end), label).toBe(0)
+        }
+        if (phase.name === 'in') for (let ms = start; ms <= end; ms += 10) expect(x(ms), label).toBe(0)
+        start = end
+      }
+      expect(overviewTiles(count, poseAt(plan, plan.durationMs), W)[chosen]!.x, label).toBe(0)
+    }
+  })
+
+  it('ends the overview opened on a row’s middle workspace at rest, so a pose taken from it with another centred moves nothing', () => {
+    const open = planZoom(desktop(1), overview(1), false, 3)
+    const rest = poseAt(open, open.durationMs)
+    expect(planZoom(rest, { ...rest, centre: 2 }, false, 3).phases).toEqual([])
+    expect(overviewTiles(3, rest, 1000)).toEqual(overviewTiles(3, overview(1), 1000))
+  })
+
   it('goes in from where a pinch leaves it, part way out: no slide jumps', () => {
     const partWay: OverviewPose = { zoom: 0.4, centre: 0, fog: 0.4, opacity: 1 }
     const plan = planZoom(partWay, { ...desktop(0), fog: 0 }, false, 3)
