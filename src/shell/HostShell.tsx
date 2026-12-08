@@ -336,7 +336,8 @@ function Shell(props: HostShellProps) {
   }, [menuBar, hostMenus, onHostMenu, chrome, current, workspaces, onCommand])
 
   // The host's picture of the apps under an open menu or stack, which their glass frosts (#196).
-  const frost = Boolean(props.backdrop) && ((menus && menuOpen) || stackOpen)
+  // Not under the overview, which shows its own pictures, and does not close a stack.
+  const frost = Boolean(props.backdrop) && !overview && ((menus && menuOpen) || stackOpen)
   const backdrop = useRef<HTMLImageElement>(null)
   useGlassClip(backdrop, frost)
   return (

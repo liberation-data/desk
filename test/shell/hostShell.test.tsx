@@ -1190,6 +1190,25 @@ describe('the menu bar', () => {
       }
     })
 
+    it('stops frosting once the overview opens over an open stack, which the overview does not close', async () => {
+      function Host() {
+        const [request, setRequest] = useState<OverviewRequest | null>(null)
+        return (
+          <>
+            <HostShell workspaces={WORKSPACES} current="garage" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} backdrop={BACKDROP} keys={switchKeys('mac')} onOverview={from => setRequest({ kind: 'open', ...(from ? { from } : {}) })} />
+            <HostOverview workspaces={WORKSPACES} current="garage" request={request} reducedMotion onArrive={() => setRequest(null)} />
+          </>
+        )
+      }
+      render(<Host />)
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      expect(frosted()).toBe(true)
+      fireEvent.keyDown(window, { key: 'ArrowUp', ctrlKey: true, altKey: true })
+      await waitFor(() => expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy())
+      expect(frosted()).toBe(false)
+      expect(drawn()).toBeNull()
+    })
+
     it('draws nothing without one, or with null, as before', () => {
       const { rerender } = bar()
       fireEvent.click(title('Edit'))
