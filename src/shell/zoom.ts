@@ -15,6 +15,8 @@
 export const ZOOM_OUT_MS = 200
 export const ZOOM_ACROSS_MS = 250
 export const ZOOM_IN_MS = 200
+/** A row that fits sliding its chosen workspace to the centre before zooming in on it, or back after zooming out. */
+export const ZOOM_SLIDE_MS = 120
 /** How long to wait for a fresh capture of the current workspace before zooming from the picture already held. */
 export const CAPTURE_WAIT_MS = 100
 /** Reduced motion: every move is this cross-fade, in place. */
@@ -50,6 +52,12 @@ export interface OverviewPose {
   readonly centre: number
   readonly fog: number
   readonly opacity: number
+  /**
+   * A row that fits, out in the overview: 0 shows it centred on its middle, 1 slid along until the
+   * centred workspace is in the middle, so it zooms in and out about its own centre. 0 when left out.
+   * A slide turned part way, toward a workspace on the middle's other side, passes outside 0–1 on the way.
+   */
+  readonly slide?: number
 }
 
 export interface ZoomPhase {
@@ -68,11 +76,14 @@ export interface ZoomPlan {
 }
 
 /**
- * How to get from one pose to another. Out of a full-size desktop first if the row must move or the
- * overview is the goal (200 ms, ease-out); across if another workspace is to be centred (250 ms,
- * ease-in-out); then in, if the goal is a desktop (200 ms, ease-in). A click on another workspace is
- * all three, about 650 ms. Given the row's `count`, a row that fits, whose centre doesn't show once out,
- * has no across: about 400 ms, or 200 from the overview. Under reduced motion it is one 120 ms fade in at the goal.
+ * How to get from one pose to another, one thing at a time, so nothing moves on a diagonal: out of a
+ * full-size desktop first, about its own centre, if the row must move or the overview is the goal (200 ms,
+ * ease-out); across if another workspace is to be centred (250 ms, ease-in-out); then in, about the
+ * centred workspace's centre, if the goal is a desktop (200 ms, ease-in). A click on another workspace is
+ * all three, about 650 ms. Given the row's `count`, a row that fits slides instead of moving across: along
+ * until the chosen workspace is in the middle before zooming in on it, and back to the row's middle after
+ * zooming out (120 ms, ease-in-out), none where it is already there. Under reduced motion it is one 120 ms
+ * fade in at the goal.
  */
 export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = false, count?: number): ZoomPlan {
   if (reducedMotion) {
@@ -86,11 +97,29 @@ export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = f
     at = next
   }
   const moves = from.centre !== to.centre
-  if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, { zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1 })
-  // Out, a row that fits is the same row whatever its centre: no across, where nothing would move.
-  if (moves && count !== undefined && rowFits(count)) at = { ...at, centre: to.centre }
-  else if (moves) go('across', ZOOM_ACROSS_MS, easeInOut, { ...at, centre: to.centre })
-  if (to.zoom < at.zoom) go('in', ZOOM_IN_MS, easeIn, { ...to, centre: to.centre })
+  const fits = count !== undefined && rowFits(count)
+  // On the middle workspace a slide shows nothing: there it rests at 0, as the overview does, so a pose
+  // kept from it, with another centred, moves nothing.
+  const rest = (pose: OverviewPose) => (fits && pose.centre === (count - 1) / 2 ? { ...pose, slide: 0 } : pose)
+  // Out about its own centre: a row that fits, from a full-size desktop, is slid along so the current
+  // workspace is in the middle (at zoom 0 that shows nothing); part way out, as a pinch leaves it, as it stands.
+  if (fits && at.zoom === 0) at = rest({ ...at, slide: 1 })
+  if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, rest({ zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1, ...(fits ? { slide: at.slide ?? 0 } : {}) }))
+  if (fits) {
+    // Before zooming in, the chosen workspace in the middle; in the overview, the row on its own middle.
+    // Part way out, as a pinch leaves it, it goes in from where it stands. Out, the row's centre shows only
+    // through where it has slid to: it is put as the chosen one's, or the slid-to one if that is the middle,
+    // so the slide alone moves the row, one way, not back first, from a slide cut short too.
+    if (at.zoom === 1) {
+      const mid = (count - 1) / 2
+      const now = middleOut(count, at)
+      at = to.centre === mid ? { ...at, centre: now, slide: 1 } : { ...at, centre: to.centre, slide: (now - mid) / (to.centre - mid) }
+    }
+    const goal = { ...at, centre: to.centre, slide: to.zoom < 1 ? 1 : 0 }
+    if (at.zoom === 1 && middleOut(count, at) !== middleOut(count, goal)) go('across', ZOOM_SLIDE_MS, easeInOut, goal)
+    else if (at.zoom === 1) at = goal
+  } else if (moves) go('across', ZOOM_ACROSS_MS, easeInOut, { ...at, centre: to.centre })
+  if (to.zoom < at.zoom) go('in', ZOOM_IN_MS, easeIn, fits ? { ...to, slide: at.slide ?? 0 } : to)
   return { phases, durationMs: phases.reduce((total, p) => total + p.durationMs, 0), to }
 }
 
@@ -107,6 +136,7 @@ export function poseAt(plan: ZoomPlan, elapsedMs: number): OverviewPose {
         centre: lerp(phase.from.centre, phase.to.centre, t),
         fog: lerp(phase.from.fog, phase.to.fog, t),
         opacity: lerp(phase.from.opacity, phase.to.opacity, t),
+        ...(phase.from.slide === undefined && phase.to.slide === undefined ? {} : { slide: lerp(phase.from.slide ?? 0, phase.to.slide ?? 0, t) }),
       }
     }
     left -= phase.durationMs
@@ -157,6 +187,8 @@ const TITLE_ROOM = 48
 /** The scale at which a row of `count` spans FIT_SPAN of the area, and whether it is shown whole at it. */
 const fitScale = (count: number) => FIT_SPAN / (count + (count - 1) * (GAP - 1))
 const rowFits = (count: number) => fitScale(count) >= FIT_LEAST
+/** Which workspace a row that fits has in the middle, out in the overview: its own middle, slid along toward the centred one. */
+const middleOut = (count: number, pose: OverviewPose) => lerp((count - 1) / 2, pose.centre, pose.slide ?? 0)
 
 /**
  * Where a tile's title goes: centred under the part of the tile inside the area, scaled up if the tile
@@ -188,7 +220,7 @@ export function overviewTiles(count: number, pose: OverviewPose, width: number):
   // centred on the current workspace, its neighbours further back and running off the edges.
   const fits = rowFits(count)
   const end = fits ? Math.min(OVERVIEW_SCALE, fitScale(count)) : OVERVIEW_SCALE
-  const middle = fits ? lerp(pose.centre, (count - 1) / 2, pose.zoom) : pose.centre
+  const middle = fits ? lerp(pose.centre, middleOut(count, pose), pose.zoom) : pose.centre
   const scale = lerp(1, end, pose.zoom)
   const pitch = width * lerp(1, end * GAP, pose.zoom)
   return Array.from({ length: count }, (_, i) => {

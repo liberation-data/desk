@@ -39,6 +39,7 @@ export {
   ZOOM_ACROSS_MS,
   ZOOM_FADE_MS,
   ZOOM_IN_MS,
+  ZOOM_SLIDE_MS,
   ZOOM_OUT_MS,
 } from './zoom.js'
 export type { OverviewPose, TilePlace, TileTitle, ZoomPhase, ZoomPlan } from './zoom.js'

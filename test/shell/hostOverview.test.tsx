@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, ZOOM_ACROSS_MS, ZOOM_IN_MS, ZOOM_OUT_MS } from '../../src/shell/index.js'
+import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, ZOOM_ACROSS_MS, ZOOM_IN_MS, ZOOM_OUT_MS, ZOOM_SLIDE_MS } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(() => {
@@ -179,16 +179,20 @@ describe('the open overview', () => {
     await waitFor(() => expect(onArrive).toHaveBeenCalledWith('mail'), { timeout: 2000 })
   })
 
-  it('zooms straight into a tile clicked in a row that fits, with no still beat first where nothing moves', async () => {
+  it('slides a tile clicked in a row that fits to the middle, then zooms in on it (#201): no diagonal, no long across', async () => {
     vi.useFakeTimers()
     const { onArrive } = mount({ kind: 'open' })
     // Faked, the frames and the page's clock move only as the test moves them.
-    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + 100))
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_SLIDE_MS + 100))
     expect(screen.getByRole('status').textContent).toBe('Overview, 3 workspaces')
     fireEvent.click(tilesOf()[2]!)
-    // In alone is ZOOM_IN_MS; across first would add ZOOM_ACROSS_MS of a row standing still.
-    await act(() => vi.advanceTimersByTimeAsync(ZOOM_IN_MS + ZOOM_ACROSS_MS / 2))
+    // The slide comes first: in alone isn't enough.
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_IN_MS - 20))
+    expect(onArrive).not.toHaveBeenCalled()
+    // Slide and in together, well short of the longer row's across.
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_SLIDE_MS + 60))
     expect(onArrive).toHaveBeenCalledWith('mail')
+    expect(ZOOM_SLIDE_MS).toBeLessThan(ZOOM_ACROSS_MS)
   })
 
   it('closes on Escape, back into the current workspace', async () => {
@@ -221,6 +225,20 @@ describe('the open overview', () => {
     act(() => rerender({ workspaces: WORKSPACES }))
     await wait(600)
     drawn(3, 1)
+  })
+
+  it('keeps a row that fits still, and whole, opened on its middle workspace: arrows and a workspace going move nothing along', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+    const { rerender } = await opened({ current: 'garage' })
+    const placed = () => tilesOf().map(tile => tile.style.transform)
+    const before = placed()
+    fireEvent.keyDown(tilesOf()[1]!, { key: 'ArrowRight' })
+    await wait(ZOOM_SLIDE_MS + 50)
+    expect(placed()).toEqual(before)
+    // One going, the two left are drawn whole, on their own middle, not slid to the centred one.
+    act(() => rerender({ workspaces: WORKSPACES.slice(1) }))
+    expect(placed()).toEqual(overviewTiles(2, { zoom: 1, centre: 0, fog: 1, opacity: 1 }, 1000).map(p => `translate3d(${p.x}px, 0, ${p.z}px) scale(${p.scale})`))
+    vi.restoreAllMocks()
   })
 
   it('keeps the centred workspace in the middle when one before it comes or goes', async () => {
