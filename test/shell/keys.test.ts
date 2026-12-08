@@ -50,6 +50,9 @@ describe('the switching keys', () => {
     expect(formatSwitchKey({ key: 'k', ctrl: true, alt: true, shift: true, meta: true }, 'mac')).toBe('⌃⌥⇧⌘K')
     expect(formatSwitchKey({ key: 'PageUp', ctrl: true, meta: true }, 'linux')).toBe('Super+Ctrl+PageUp')
     expect(formatSwitchKey({ key: ' ', ctrl: true }, 'mac')).toBe('⌃Space')
+    // A key with no glyph keeps its own name.
+    expect(formatSwitchKey({ key: 'F5', ctrl: true, alt: true }, 'linux')).toBe('Ctrl+Alt+F5')
+    expect(formatSwitchKey({ key: 'Tab', ctrl: true, meta: true }, 'mac')).toBe('⌃⌘Tab')
   })
 
   it('know the platform from a browser or from Node', () => {

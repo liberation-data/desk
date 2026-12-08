@@ -453,6 +453,26 @@ describe('the switching keys on the shell’s page', () => {
     expect(onSwitch).not.toHaveBeenCalled()
   })
 
+  it('take the platform’s defaults with keys left out: Ctrl+⌘ on a Mac, GNOME’s Super+Ctrl on Linux (#221)', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    try {
+      const mac = mount()
+      fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, altKey: true })
+      expect(mac.onSwitch).not.toHaveBeenCalled()
+      fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+      expect(mac.onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
+      cleanup()
+      platform.mockReturnValue('Linux x86_64')
+      const linux = mount()
+      fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true })
+      expect(linux.onSwitch).not.toHaveBeenCalled()
+      fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+      expect(linux.onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
+    } finally {
+      platform.mockRestore()
+    }
+  })
+
   it('take none with keys: null', () => {
     const { onSwitch } = mount({ keys: null })
     fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, altKey: true })
