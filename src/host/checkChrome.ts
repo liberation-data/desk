@@ -1,4 +1,4 @@
-import { DESK_ICONS, jsonSize } from '../core/hosted.js'
+import { DESK_ICONS, jsonSize, NOT_PLAIN } from '../core/hosted.js'
 import type { DeskChrome, HostAbout, HostAboutFact, HostDockEntry, HostDockItem, HostMenu, HostMenuItem, HostSettingsSection } from '../core/hosted.js'
 import { fromOriginOrData, IMAGE_DATA, onOrigin } from './checkTheme.js'
 
@@ -73,8 +73,7 @@ const list = <T,>(c: Check, value: unknown, max: number, what: string, check: (v
 
 /** Text a host draws: a string, not too long, with no control or direction-overriding characters. */
 const text = (value: unknown, what: string): string =>
-  // eslint-disable-next-line no-control-regex
-  typeof value === 'string' && value.length <= MAX_TEXT && !/[\u0000-\u0008\u000b-\u001f\u007f‪-‮⁦-⁩]/.test(value)
+  typeof value === 'string' && value.length <= MAX_TEXT && !NOT_PLAIN.test(value)
     ? value
     : refuse(`${what} is not plain text`)
 

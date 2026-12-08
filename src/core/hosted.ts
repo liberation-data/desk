@@ -228,6 +228,7 @@ export interface HostWelcome {
   readonly action?: { readonly label: string; readonly href: string } | { readonly label: string; readonly command: string }
 }
 
+/** The most characters a `HostWelcome`'s title, body and action label may have: `isHostWelcome` refuses longer. */
 export const MAX_WELCOME_TITLE = 80
 export const MAX_WELCOME_BODY = 500
 export const MAX_WELCOME_LABEL = 40
@@ -337,16 +338,18 @@ export const MAX_TOPIC = 256
 /** A topic or publisher a message may carry: a string of 1 to MAX_TOPIC characters. */
 const isTopic = (value: unknown): value is string => isString(value) && value.length > 0 && value.length <= MAX_TOPIC
 
+/** What plain text may not hold: a control character but a tab or line break, or one that overrides the text's direction. */
 // eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f]/
-/** Text of at most `max` characters with something in it, and no control character but a line break where `lines`. */
+export const NOT_PLAIN = /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/
+/** Text of at most `max` characters with something in it, plain (`NOT_PLAIN`), and one line unless `lines`. */
 const isText = (value: unknown, max: number, lines = false): value is string =>
-  isString(value) && value.trim() !== '' && value.length <= max && !CONTROL.test(value) && (lines || !value.includes('\n'))
+  isString(value) && value.trim() !== '' && value.length <= max && !NOT_PLAIN.test(value) && (lines || !value.includes('\n'))
 const isWebLink = (value: unknown): value is string => {
   if (!isString(value) || value.length > 2048) return false
   try {
     const url = new URL(value)
-    return url.protocol === 'https:' || url.protocol === 'http:'
+    // No user or password: `https://example.com@elsewhere/` would read as the one and open the other.
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
   } catch {
     return false
   }
@@ -410,8 +413,8 @@ export function isHostToApp(value: unknown): value is HostToApp {
     case 'broadcast':
       return isRecord(value.from) && isString(value.from.id) && isTopic(value.topic)
     case 'role':
+      // A welcome is not checked here: one this app refuses (a newer host's, say) leaves it its own, not its role unheard.
       return typeof value.primary === 'boolean' && (value.drawsWallpaper === undefined || typeof value.drawsWallpaper === 'boolean')
-        && (value.welcome === undefined || isHostWelcome(value.welcome))
     case 'asset':
       return Number.isSafeInteger(value.id) && (value.asset === null || isHostAsset(value.asset))
     default:
@@ -613,7 +616,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       return
     }
     if (message.kind === 'role') {
-      const said = message.welcome ?? null
+      const said = isHostWelcome(message.welcome) ? message.welcome : null
       if (JSON.stringify(said) !== JSON.stringify(welcome)) {
         welcome = said
         tellEach(welcomes, listener => listener(said))

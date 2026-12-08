@@ -110,7 +110,8 @@ export interface BroadcastRouterOptions {
   readonly swipe?: () => boolean
   /**
    * Carries out an app's welcome action, a command, when the person chooses it in the app. Only an app whose
-   * welcome has a command action gets here; any other's `welcome-action` is refused (`'not granted'`).
+   * welcome has a command action gets here; any other's `welcome-action` is refused (`'not granted'`), and one past
+   * a person's pace, about one a second, too (`'rate limited'`, counted in `limited`).
    */
   readonly welcomeAction?: (appId: string, command: string) => void
   /** The app in front, whose swipes and pinches count. Without it, a gesture from any app does. */
@@ -239,8 +240,8 @@ export interface BroadcastRouter {
    * It also drops the app's subscriptions its new `subscribes` no longer cover, and what it kept on topics
    * its new `publishes` no longer cover; its kept theme too, once it is not the primary or the theme fails
    * the check on its new `origin`, and a down primary's once another app is the primary. With
-   * `recheckOnRegister`, what the host's own `check` now refuses goes too. One that changes `primary` tells
-   * the app its new `role`, if it has said `hello`.
+   * `recheckOnRegister`, what the host's own `check` now refuses goes too. One that changes `primary` or `welcome`
+   * tells the app its new `role`, if it has said `hello`. Throws too for a `welcome` that `isHostWelcome` refuses.
    */
   register(app: HostedApp): void
   /** Forgets an app: its chrome (`chrome` is called with null), its subscriptions, and what it published, except its last theme. */
@@ -251,7 +252,7 @@ export interface BroadcastRouter {
   primary(): string | null
   /** The last broadcast `publisher` made on `topic` that went out, if it is kept: see `keptTopics` and `keptBytes`. */
   kept(publisher: string, topic: string): unknown
-  /** How many of an app's broadcasts and chromes were held and replaced by a newer one, or refused for its rate; and its asset requests refused for theirs. */
+  /** How many of an app's broadcasts and chromes were held and replaced by a newer one, or refused for its rate; and its asset requests and welcome actions refused for theirs. */
   limited(appId: string): number
 }
 
@@ -264,6 +265,8 @@ const RATE: Rate = { burst: 20, perSecond: 10 }
 const THEME_RATE: Rate = { burst: 2, perSecond: 1 }
 const GESTURE_RATE: Rate = { burst: 30, perSecond: 120 }
 const CHROME_RATE: Rate = { burst: 30, perSecond: 20 }
+/** A welcome action is a person's click: a double click goes, a page sending more does not. */
+const WELCOME_RATE: Rate = { burst: 2, perSecond: 1 }
 /** The key of an app's gesture bucket among its topics': no topic can be empty. */
 const GESTURES = ''
 
@@ -328,13 +331,19 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const assetBuckets = new Map<string, Bucket>()
   /** Per app, a bucket for its chrome: apart from its topics, so neither counts against the other. */
   const chromeBuckets = new Map<string, Bucket>()
+  /** Per app, a bucket for its welcome actions: a page sending them as fast as it likes would have the host run its command as often. */
+  const welcomeBuckets = new Map<string, Bucket>()
+  /** Takes one from the app's bucket in `map`, at `rate`; false, counted, when it has none left. */
+  const take = (map: Map<string, Bucket>, app: HostedApp, rate: Rate): boolean => {
+    const bucket = map.get(app.id) ?? { tokens: rate.burst, at: clock.now(), rate }
+    map.set(app.id, bucket)
+    refill(bucket)
+    if (bucket.tokens < 1) return count(app.id), false
+    return bucket.tokens--, true
+  }
   /** Hands an app one of the host's assets, or none, under the same id it asked with. */
   const asset = (app: HostedApp, id: number, name: string): Refusal => {
-    const bucket = assetBuckets.get(app.id) ?? { tokens: ASSET_RATE.burst, at: clock.now(), rate: ASSET_RATE }
-    assetBuckets.set(app.id, bucket)
-    refill(bucket)
-    if (bucket.tokens < 1) return count(app.id), 'rate limited'
-    bucket.tokens -= 1
+    if (!take(assetBuckets, app, ASSET_RATE)) return 'rate limited'
     const hello = greeted.get(app.id)
     const answer = (found: HostAsset | null) => {
       // Gone, registered afresh on another origin, or connected afresh, while it was read: the answer is not for
@@ -719,7 +728,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     register(app) {
       if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
       if (app.id.length > MAX_TOPIC) throw new RangeError(`app id longer than ${MAX_TOPIC} characters`)
-      if (app.welcome !== undefined && !isHostWelcome(app.welcome)) throw new TypeError(`${app.id}'s welcome is not plain text within the limits`)
+      if (app.welcome !== undefined && !isHostWelcome(app.welcome)) throw new TypeError('welcome: plain text within the limits')
       // A chrome held on the same origin is still the app's last, checked as it would be now: it still goes out.
       dropHeld(app.id, apps.get(app.id)?.origin === app.origin)
       const was = apps.get(app.id)
@@ -774,6 +783,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       dropHeld(appId)
       buckets.delete(appId)
       assetBuckets.delete(appId)
+      welcomeBuckets.delete(appId)
       chromeBuckets.delete(appId)
       replays.get(appId)?.cancel?.()
       replays.delete(appId)
@@ -830,6 +840,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         case 'welcome-action': {
           const action = app.welcome?.action
           if (!action || !('command' in action)) return 'not granted'
+          if (!take(welcomeBuckets, app, WELCOME_RATE)) return 'rate limited'
           options.welcomeAction?.(app.id, action.command)
           return null
         }
