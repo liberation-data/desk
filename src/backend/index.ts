@@ -184,12 +184,13 @@ export async function checkToken(token: string, check: TokenCheck): Promise<Toke
 /**
  * The `Set-Cookie` value for a session the backend made after a good token: host-only, the whole origin,
  * out of the page's reach, never sent from another site, and gone when the host's view closes. [value] is
- * the backend's own session id (random, never the token). Throws a TypeError unless [name] is a cookie
- * token and [value] is base64url or hex.
+ * the backend's own session id (random, never the token). Throws a TypeError unless [name] is a name every
+ * host accepts in the marker's `sessionCookie` (1 to 64 letters, digits, `_` or `-`; README "Launching a hosted
+ * app") and [value] is base64url or hex.
  */
 export function sessionCookie(name: string, value: string): string {
-  if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || !/^[A-Za-z0-9_.~-]+$/.test(value)) {
-    throw new TypeError('a session cookie needs a token-character name and a base64url or hex value')
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(name) || !/^[A-Za-z0-9_.~-]+$/.test(value)) {
+    throw new TypeError('a session cookie needs a name of 1 to 64 letters, digits, _ or -, and a base64url or hex value')
   }
   return `${name}=${value}; Path=/; HttpOnly; SameSite=Strict`
 }
