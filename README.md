@@ -1420,7 +1420,8 @@ const shell = useRef<HostShellHandle>(null)
   of an app reads through. The picture is clipped to that glass, frame by frame, so the apps themselves show sharp
   everywhere else: it can be small (Worlds sends 640px wide). The bar and the dock put their own blur down meanwhile,
   as a `backdrop-filter` sees only up to the nearest element with one of its own. Forced colours and less
-  transparency keep the menus and panels opaque.
+  transparency keep the menus and panels opaque, and so does the overview: while it shows (which does not close a
+  stack) the picture is not drawn, `data-frost` is off and the glass is off with it.
   The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the
   insets' `top` and `--desk-shell-top`, the same in every look at a given text size, so a change of look or
   theme never moves the apps' views; only the person's text size does. It wears the host's look and theme,
