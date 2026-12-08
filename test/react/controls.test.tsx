@@ -161,6 +161,22 @@ describe('SegmentedControl', () => {
     expect(track.scrollLeft).toBe(0)
   })
 
+  it('leaves a row the person scrolled where it is when it renders again with the same selection (#202)', () => {
+    const many = ['all', 'chat', 'embed', 'rerank', 'vision', 'audio', 'code', 'tools'].map(value => ({ value, label: value }))
+    const { rerender } = render(<SegmentedControl label="Filter models" options={many} value="all" onChange={() => {}} />)
+    const track = screen.getByRole('radiogroup')
+    Object.defineProperty(track, 'clientWidth', { value: 200, configurable: true })
+    Object.defineProperty(track, 'scrollWidth', { value: 800, configurable: true })
+    screen.getAllByRole('radio').forEach((radio, i) => {
+      Object.defineProperty(radio, 'offsetLeft', { value: i * 100, configurable: true })
+      Object.defineProperty(radio, 'offsetWidth', { value: 100, configurable: true })
+    })
+    track.scrollLeft = 500
+    // A count in a label changing, say: the same selection, so the row is not pulled back to it.
+    rerender(<SegmentedControl label="Filter models" options={many.map(o => ({ ...o, label: `${o.label} (1)` }))} value="all" onChange={() => {}} />)
+    expect(track.scrollLeft).toBe(500)
+  })
+
   it('keeps the selection in view when the track narrows (#202)', () => {
     let resized = () => {}
     vi.stubGlobal('ResizeObserver', class {
