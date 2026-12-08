@@ -373,6 +373,7 @@ describe('a hosted desktop', () => {
     heard.length = 0
     // Two fingers that move sideways first: the swipe is refused; the pinch after its pause still goes.
     wheel(stage, { deltaX: 30 })
+    wheel(stage, { deltaY: 10, ctrlKey: true })
     expect(heard).toEqual([])
     await act(() => new Promise(resolve => setTimeout(resolve, 200)))
     wheel(stage, { deltaY: 10, ctrlKey: true })
