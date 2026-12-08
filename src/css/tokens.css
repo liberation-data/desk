@@ -92,6 +92,11 @@
   /* The room an overlay dock takes from the stage beside it: the offset, the dock, its border and padding. */
   --desk-dock-room: calc(var(--desk-dock-offset) + var(--desk-dock-size) + 16px);
   --desk-dock-glass: rgb(255 255 255 / 72%);
+  /* Text on the wallpaper (.desk-on-wallpaper): ink only, never muted, on a panel of the surface at this opacity.
+     The least that holds ink at 4.5:1 on the worst place measured (#204): the green end of #1e3a8a → #10b981. A
+     host whose wallpaper is harsher sets its own. */
+  --desk-stage-ink: var(--desk-ink);
+  --desk-stage-panel-opacity: 38%;
   --desk-dock-icon: linear-gradient(160deg, #ffffff, #eceff5);
   /* The menu bar's frosted glass in the GNOME and Windows looks (looks.css), at its own opacity. Its colour is
      --desk-menubar-glass, else the theme's --desk-dock-glass where the bar is, so a theme set on an element under the
@@ -130,6 +135,7 @@
     --desk-shadow: 0 12px 32px rgb(0 0 0 / 45%);
     --desk-shadow-floating: 0 30px 80px rgb(0 0 0 / 70%);
     --desk-dock-glass: rgb(11 18 32 / 62%);
+    --desk-stage-panel-opacity: 42%;
     --desk-dock-icon: linear-gradient(160deg, #1a2338, #0e1526);
     --desk-ok: #3ecf8e;
     --desk-info: #3ecf8e;
@@ -168,6 +174,7 @@
   --desk-shadow: 0 12px 32px rgb(0 0 0 / 45%);
   --desk-shadow-floating: 0 30px 80px rgb(0 0 0 / 70%);
   --desk-dock-glass: rgb(11 18 32 / 62%);
+  --desk-stage-panel-opacity: 42%;
   --desk-dock-icon: linear-gradient(160deg, #1a2338, #0e1526);
   --desk-ok: #3ecf8e;
   --desk-info: #3ecf8e;

@@ -128,6 +128,9 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   bar reads as part of the desk under it rather than a strip laid across it. 0.7 is the floor, not a taste: it is
   the least that keeps the bar's text at 4.5:1 over any wallpaper, the brightest and the darkest included. Where
   the person asks for less transparency it is the opaque surface, and its menus are always opaque.
+- **Text on the wallpaper** (`.desk-on-wallpaper`) sits on a panel of the surface, see-through as far as it can
+  be while its text holds 4.5:1. The text is ink, never muted: set secondary text apart there by size or weight,
+  not colour.
 - **Opaque surfaces** are for things people read and work in: window bodies, sheets, tables.
 - **A page** (`Page`, `--desk-page`) is for text read at length: a document's section, an answer, a report.
   It is a neutral sheet, a shade off the window in a light theme and a terminal's grey in a dark one,
