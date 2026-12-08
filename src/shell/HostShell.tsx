@@ -100,7 +100,7 @@ export interface HostShellProps {
   readonly onCommand: (appId: string, target: CommandTarget, itemId: string) => void
   /** The room the chrome takes, whenever it changes: bound the apps' views inside it. */
   readonly onInsets?: (insets: ShellInsets) => void
-  /** The switching keys; the platform's defaults if left out, none at all with null. */
+  /** The switching keys; the platform's defaults if left out (on Linux GNOME's, as a page can't tell the desktop: a host passes `switchKeys(platform, linuxDesktopOf(…))`), none at all with null. */
   readonly keys?: SwitchKeys | null
   /** How a click in the switcher, or on a dot, switches: through the overview by default; the keys always slide. */
   readonly clickSwitch?: SwitchHow
