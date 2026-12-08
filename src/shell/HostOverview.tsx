@@ -47,7 +47,7 @@ const tell = (by: number) => {
 
 /** How many pinches toward an overview are under way on this page: HostShell's control still opens over one (#214). */
 let pinches = 0
-/** True while a pinch drives an overview here, before it settles: the person's click on the control still opens. */
+/** True while a pinch drives an overview here, until it settles open or ends: the person's click on the control still opens. */
 export const overviewPinching = (): boolean => pinches > 0
 
 /** The open overviews' way back, as Esc's: HostShell's Workspaces control is a toggle with it. */
@@ -437,10 +437,15 @@ export function HostOverview(props: HostOverviewProps) {
     // them, even when the host asks for this one in the same batch and the overlay never saw it clear.
     if (request.kind === 'pinch') {
       covered.current = false
+      let counted = true
+      const settle = () => {
+        if (counted) pinches--
+        counted = false
+      }
       pinches++
-      const stop = pinch(request.feed, { here, reduced, jump, cover, opened, isCancelled: () => cancelled, cancel: () => void (cancelled = true) })
+      const stop = pinch(request.feed, { here, reduced, jump, cover, opened: () => (settle(), opened()), isCancelled: () => cancelled, cancel: () => void (cancelled = true) })
       return () => {
-        pinches--
+        settle()
         stop()
       }
     }
