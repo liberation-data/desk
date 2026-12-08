@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { THEME_TOPIC } from '../core/hosted.js'
-import type { Broadcast, HostClient, Publisher } from '../core/hosted.js'
+import type { Broadcast, HostClient, HostWelcome, Publisher } from '../core/hosted.js'
 import { appliedTheme } from '../core/theme.js'
 import type { DeskTheme } from '../core/theme.js'
 import { THEME_CHANGE } from '../core/themeChange.js'
@@ -42,6 +42,20 @@ export function useHostMenu(): MenuHost | null {
       },
     [host],
   )
+}
+
+/**
+ * The host's welcome for this app, to show in place of its own default welcome, and `run` for its action when that
+ * is a command (a link's action opens as any link). Null when not hosted, or while the host says none.
+ */
+export function useHostWelcome(): { readonly welcome: HostWelcome; readonly run: () => void } | null {
+  const host = useHost()
+  const [welcome, setWelcome] = useState<HostWelcome | null>(() => host?.welcome() ?? null)
+  useEffect(() => {
+    setWelcome(host?.welcome() ?? null)
+    return host?.onWelcome(setWelcome)
+  }, [host])
+  return useMemo(() => (host && welcome ? { welcome, run: () => host.runWelcomeAction() } : null), [host, welcome])
 }
 
 /**

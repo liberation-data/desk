@@ -1,6 +1,6 @@
 import { topicMatches } from '../core/events.js'
-import { cancelOf, DESK_PROTOCOL, forgetLatest, isAppToHost, isHostAsset, jsonSize, keepLatest, MAX_TOPIC, THEME_TOPIC } from '../core/hosted.js'
-import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, Latest, Publisher } from '../core/hosted.js'
+import { cancelOf, DESK_PROTOCOL, forgetLatest, isAppToHost, isHostAsset, isHostWelcome, jsonSize, keepLatest, MAX_TOPIC, THEME_TOPIC } from '../core/hosted.js'
+import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, HostWelcome, Latest, Publisher } from '../core/hosted.js'
 import { checkChrome } from './checkChrome.js'
 import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
@@ -33,6 +33,11 @@ export interface HostedApp {
    * Each subscribe replays what it covers at once, within the app's `limits.replayBudget` and `THEME_REPLAYS`: see there.
    */
   readonly subscribes?: readonly SubscribeGrant[]
+  /**
+   * The host's welcome for this app, in place of the app's own: plain text, and at most one action, a web link or a
+   * command the host carries out (`welcomeAction`). Sent with its role. Register throws for one `isHostWelcome` refuses.
+   */
+  readonly welcome?: HostWelcome
 }
 
 /** One `subscribes` grant: what an app may hear from one publisher. */
@@ -103,6 +108,11 @@ export interface BroadcastRouterOptions {
    * switches. A pinch, which opens the overview, always passes.
    */
   readonly swipe?: () => boolean
+  /**
+   * Carries out an app's welcome action, a command, when the person chooses it in the app. Only an app whose
+   * welcome has a command action gets here; any other's `welcome-action` is refused (`'not granted'`).
+   */
+  readonly welcomeAction?: (appId: string, command: string) => void
   /** The app in front, whose swipes and pinches count. Without it, a gesture from any app does. */
   readonly front?: () => string | null
   /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped (`'too large'`), and so is one that is not plain JSON data, a buffer or a map (`'malformed'`). */
@@ -576,7 +586,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const greeted = new Map<string, number>()
   let hellos = 0
   const tellRole = (app: HostedApp) =>
-    options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary), ...(options.drawsWallpaper ? { drawsWallpaper: true } : {}) })
+    options.deliver(app.id, {
+      desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary),
+      ...(options.drawsWallpaper ? { drawsWallpaper: true } : {}), ...(app.welcome ? { welcome: app.welcome } : {}),
+    })
   /** The app whose swipe or pinch is under way, and where it had got to, to cancel it should the app leave the front or go. */
   let open: { appId: string; last: AppGesture } | null = null
   const endGesture = (appId: string) => {
@@ -706,6 +719,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     register(app) {
       if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
       if (app.id.length > MAX_TOPIC) throw new RangeError(`app id longer than ${MAX_TOPIC} characters`)
+      if (app.welcome !== undefined && !isHostWelcome(app.welcome)) throw new TypeError(`${app.id}'s welcome is not plain text within the limits`)
       // A chrome held on the same origin is still the app's last, checked as it would be now: it still goes out.
       dropHeld(app.id, apps.get(app.id)?.origin === app.origin)
       const was = apps.get(app.id)
@@ -749,7 +763,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         }
       }
       // Told last, once all of the above holds: a transport that throws for a window gone leaves nothing undone.
-      if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
+      const changed = was && (Boolean(was.primary) !== Boolean(app.primary) || JSON.stringify(was.welcome) !== JSON.stringify(app.welcome))
+      if (changed && greeted.has(app.id)) tellRole(app)
     },
 
     unregister(appId) {
@@ -812,6 +827,12 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           return gesture(app, message.gesture)
         case 'asset':
           return asset(app, message.id, message.name)
+        case 'welcome-action': {
+          const action = app.welcome?.action
+          if (!action || !('command' in action)) return 'not granted'
+          options.welcomeAction?.(app.id, action.command)
+          return null
+        }
       }
     },
 
@@ -842,7 +863,7 @@ export interface MemoryHost {
  * A host in memory. Messages are copied with `structuredClone` each way, as a real boundary would,
  * so an app that sends something that cannot cross fails here too.
  */
-export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'recheckOnRegister' | 'maxPayload' | 'gesture' | 'swipe' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset' | 'drawsWallpaper'> = {}): MemoryHost {
+export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'recheckOnRegister' | 'maxPayload' | 'gesture' | 'swipe' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset' | 'drawsWallpaper' | 'welcomeAction'> = {}): MemoryHost {
   const listeners = new Map<string, Set<(message: HostToApp) => void>>()
   const chromes = new Map<string, DeskChrome>()
   const log: { appId: string; message: unknown; refusal: Refusal }[] = []

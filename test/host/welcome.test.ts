@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from 'vitest'
+import { connectHost, DESK_PROTOCOL, isHostToApp, isHostWelcome, MAX_WELCOME_BODY } from '../../src/core/index.js'
+import { createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
+
+const WELCOME = { title: 'World graph', body: 'Inspect the graph behind this world.\nRead-only.' }
+
+describe('the host\'s welcome', () => {
+  it('reaches the app with its role, at once, and an app with none hears none', () => {
+    const host = createMemoryHost()
+    const app = connectHost(host.connect({ id: 'graph', origin: 'http://127.0.0.1:1', welcome: WELCOME }))
+    expect(app.welcome()).toEqual(WELCOME)
+    const heard = vi.fn()
+    app.onWelcome(heard)
+    expect(heard).toHaveBeenCalledWith(WELCOME)
+    const plain = connectHost(host.connect({ id: 'plain', origin: 'http://127.0.0.1:2' }))
+    const none = vi.fn()
+    plain.onWelcome(none)
+    expect(plain.welcome()).toBeNull()
+    expect(none).not.toHaveBeenCalled()
+  })
+
+  it('is told again when the host changes it, and taken back when it drops it, without telling an unchanged role twice', () => {
+    const deliver = vi.fn()
+    const router = createBroadcastRouter({ deliver })
+    router.register({ id: 'graph', origin: 'http://127.0.0.1:1', welcome: WELCOME })
+    router.receive('graph', { desk: DESK_PROTOCOL, kind: 'hello' })
+    expect(deliver).toHaveBeenLastCalledWith('graph', { desk: DESK_PROTOCOL, kind: 'role', primary: false, welcome: WELCOME })
+    deliver.mockClear()
+    router.register({ id: 'graph', origin: 'http://127.0.0.1:1', welcome: WELCOME })
+    expect(deliver).not.toHaveBeenCalled()
+    router.register({ id: 'graph', origin: 'http://127.0.0.1:1' })
+    expect(deliver).toHaveBeenLastCalledWith('graph', { desk: DESK_PROTOCOL, kind: 'role', primary: false })
+  })
+
+  it('a role without one, as from a host built before it, leaves the app its own', () => {
+    let tell: (message: unknown) => void = () => {}
+    const app = connectHost({ version: DESK_PROTOCOL, send: vi.fn(), onMessage: (listener: (m: unknown) => void) => ((tell = listener), () => {}) } as never)
+    tell({ desk: DESK_PROTOCOL, kind: 'role', primary: false, welcome: WELCOME })
+    expect(app.welcome()).toEqual(WELCOME)
+    tell({ desk: DESK_PROTOCOL, kind: 'role', primary: false })
+    expect(app.welcome()).toBeNull()
+  })
+
+  it('runs a command action at the host, only for an app whose welcome has one', () => {
+    const welcomeAction = vi.fn()
+    const host = createMemoryHost({ welcomeAction })
+    const app = connectHost(host.connect({ id: 'graph', origin: 'http://127.0.0.1:1', welcome: { ...WELCOME, action: { label: 'Open the chat', command: 'open-chat' } } }))
+    app.runWelcomeAction()
+    expect(welcomeAction).toHaveBeenCalledWith('graph', 'open-chat')
+    const linked = connectHost(host.connect({ id: 'docs', origin: 'http://127.0.0.1:2', welcome: { ...WELCOME, action: { label: 'Read more', href: 'https://example.com/guide' } } }))
+    linked.runWelcomeAction()
+    expect(welcomeAction).toHaveBeenCalledTimes(1)
+    host.router.receive('docs', { desk: DESK_PROTOCOL, kind: 'welcome-action' })
+    expect(host.router.receive('docs', { desk: DESK_PROTOCOL, kind: 'welcome-action' })).toBe('not granted')
+    expect(welcomeAction).toHaveBeenCalledTimes(1)
+  })
+
+  it('register refuses a welcome that is not plain text within the limits', () => {
+    const router = createBroadcastRouter({ deliver: () => {} })
+    expect(() => router.register({ id: 'x', origin: 'http://127.0.0.1:1', welcome: { body: '' } })).toThrow(TypeError)
+  })
+})
+
+describe('isHostWelcome', () => {
+  it.each([
+    [{ body: 'Hello' }, true],
+    [{ body: 'Two\nlines', title: 'Title', action: { label: 'Go', href: 'https://example.com/' } }, true],
+    [{ body: 'Hello', action: { label: 'Go', command: 'open-chat' } }, true],
+    [{ body: ' ' }, false],
+    [{ body: 'x'.repeat(MAX_WELCOME_BODY + 1) }, false],
+    [{ body: 'Hello', title: 'Two\nlines' }, false],
+    [{ body: 'bell \u0007' }, false],
+    [{ body: 'Hello', action: { label: 'Go', href: 'javascript:alert(1)' } }, false],
+    [{ body: 'Hello', action: { label: 'Go', href: 'file:///etc/passwd' } }, false],
+    [{ body: 'Hello', action: { label: 'Go', href: 'https://example.com/', command: 'x' } }, false],
+    [{ body: 'Hello', action: { label: '', command: 'x' } }, false],
+    [{ body: 'Hello', action: { label: 'Go', command: '' } }, false],
+    [{ body: 7 }, false],
+    [null, false],
+  ])('%j → %s', (value, ok) => {
+    expect(isHostWelcome(value)).toBe(ok)
+  })
+
+  it('a role carrying a malformed welcome is not a message the app acts on', () => {
+    expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'role', primary: false, welcome: { body: '' } })).toBe(false)
+  })
+})

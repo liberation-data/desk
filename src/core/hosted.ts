@@ -216,6 +216,22 @@ export type AppGesture = AppSwipe | AppPinch
 export const cancelOf = (gesture: AppGesture): AppGesture =>
   gesture.type === 'swipe' ? { type: 'swipe', phase: 'cancel', delta: gesture.delta } : { type: 'pinch', phase: 'cancel', scale: gesture.scale }
 
+/**
+ * What the host says in place of an app's own welcome: plain text, for a host that knows how the app is used inside
+ * it (which of its own controls reach the app's work, say). The app shows it where it would show its default
+ * welcome, and its default when there is none. `action`, at most one, is a link the app opens as any link, or a
+ * command the app sends back (`runWelcomeAction`) for the host to carry out.
+ */
+export interface HostWelcome {
+  readonly title?: string
+  readonly body: string
+  readonly action?: { readonly label: string; readonly href: string } | { readonly label: string; readonly command: string }
+}
+
+export const MAX_WELCOME_TITLE = 80
+export const MAX_WELCOME_BODY = 500
+export const MAX_WELCOME_LABEL = 40
+
 /** What an app sends its host. Untrusted at the host's end: check it with `isAppToHost`. */
 export type AppToHost =
   | { readonly desk: 1; readonly kind: 'chrome'; readonly chrome: DeskChrome }
@@ -227,6 +243,8 @@ export type AppToHost =
   | { readonly desk: 1; readonly kind: 'gesture'; readonly gesture: AppGesture }
   /** Asks for one of the host's own assets by name; the host answers with the same `id`. */
   | { readonly desk: 1; readonly kind: 'asset'; readonly id: number; readonly name: string }
+  /** The person chose the welcome's action, a command: the host carries it out. */
+  | { readonly desk: 1; readonly kind: 'welcome-action' }
 
 /** What a host sends an app: a choice from the chrome it draws, or another app's broadcast, stamped. */
 export type HostToApp =
@@ -236,9 +254,10 @@ export type HostToApp =
   /**
    * Whether the app is the primary, whose theme the others wear: the answer to `hello`, and again when it changes.
    * `drawsWallpaper`, when true, says the host draws the wallpaper under the apps' views, so an app leaves its
-   * desktop's ground transparent; absent (as from a host built before it) means false.
+   * desktop's ground transparent; absent (as from a host built before it) means false. `welcome`, when present, is
+   * the host's welcome for this app (`HostWelcome`); absent means the app shows its own.
    */
-  | { readonly desk: 1; readonly kind: 'role'; readonly primary: boolean; readonly drawsWallpaper?: boolean }
+  | { readonly desk: 1; readonly kind: 'role'; readonly primary: boolean; readonly drawsWallpaper?: boolean; readonly welcome?: HostWelcome }
   /** The answer to an `asset` request: its bytes, or null for none the app may have. */
   | { readonly desk: 1; readonly kind: 'asset'; readonly id: number; readonly asset: HostAsset | null }
 
@@ -317,6 +336,31 @@ export const MAX_TOPIC = 256
 
 /** A topic or publisher a message may carry: a string of 1 to MAX_TOPIC characters. */
 const isTopic = (value: unknown): value is string => isString(value) && value.length > 0 && value.length <= MAX_TOPIC
+
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f]/
+/** Text of at most `max` characters with something in it, and no control character but a line break where `lines`. */
+const isText = (value: unknown, max: number, lines = false): value is string =>
+  isString(value) && value.trim() !== '' && value.length <= max && !CONTROL.test(value) && (lines || !value.includes('\n'))
+const isWebLink = (value: unknown): value is string => {
+  if (!isString(value) || value.length > 2048) return false
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+/** Whether `value` is a welcome a host may send: plain text within the limits, a web link or a command id for its action. */
+export function isHostWelcome(value: unknown): value is HostWelcome {
+  if (!isRecord(value) || !isText(value.body, MAX_WELCOME_BODY, true)) return false
+  if (value.title !== undefined && !isText(value.title, MAX_WELCOME_TITLE)) return false
+  const action = value.action
+  if (action === undefined) return true
+  if (!isRecord(action) || !isText(action.label, MAX_WELCOME_LABEL)) return false
+  return 'href' in action ? !('command' in action) && isWebLink(action.href) : isTopic(action.command)
+}
 const isList = (value: unknown): value is unknown[] => Array.isArray(value)
 
 /** Whether a message from an app has the shape of one. A host checks before acting on it: the app is not trusted. */
@@ -338,6 +382,8 @@ export function isAppToHost(value: unknown): value is AppToHost {
       return isAppGesture(value.gesture)
     case 'asset':
       return Number.isSafeInteger(value.id) && isAssetName(value.name)
+    case 'welcome-action':
+      return true
     default:
       return false
   }
@@ -365,6 +411,7 @@ export function isHostToApp(value: unknown): value is HostToApp {
       return isRecord(value.from) && isString(value.from.id) && isTopic(value.topic)
     case 'role':
       return typeof value.primary === 'boolean' && (value.drawsWallpaper === undefined || typeof value.drawsWallpaper === 'boolean')
+        && (value.welcome === undefined || isHostWelcome(value.welcome))
     case 'asset':
       return Number.isSafeInteger(value.id) && (value.asset === null || isHostAsset(value.asset))
     default:
@@ -437,6 +484,12 @@ export interface HostClient {
   drawsWallpaper(): boolean
   /** Calls the listener when the host says whether it draws the wallpaper: now if it has said it does, and on any change. */
   onDrawsWallpaper(listener: (draws: boolean) => void): () => void
+  /** The host's welcome for this app, said with the role: null while it has said none (and always from a host built before it). */
+  welcome(): HostWelcome | null
+  /** Calls the listener with the host's welcome, or null: now if it has said one, and on any change. */
+  onWelcome(listener: (welcome: HostWelcome | null) => void): () => void
+  /** Tells the host the person chose the welcome's action, when it is a command; the host carries it out. */
+  runWelcomeAction(): void
   /** Passes a swipe or pinch on the desktop background to the host. `DeskProvider`'s `Desktop` does this itself. */
   gesture(gesture: AppGesture): void
   /**
@@ -546,6 +599,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   const roles = new Set<(primary: boolean) => void>()
   let drawsWallpaper = false
   const wallpapers = new Set<(draws: boolean) => void>()
+  let welcome: HostWelcome | null = null
+  const welcomes = new Set<(welcome: HostWelcome | null) => void>()
   /** A swipe or pinch under way, where it had got to, so closing puts it back: a watcher stopped after the close is not heard. */
   let open: AppGesture | null = null
   /** Asset requests waiting for their answer, by id. */
@@ -558,6 +613,11 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       return
     }
     if (message.kind === 'role') {
+      const said = message.welcome ?? null
+      if (JSON.stringify(said) !== JSON.stringify(welcome)) {
+        welcome = said
+        tellEach(welcomes, listener => listener(said))
+      }
       const draws = message.drawsWallpaper === true
       if (draws !== drawsWallpaper) {
         drawsWallpaper = draws
@@ -684,6 +744,17 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       }
     },
     drawsWallpaper: () => drawsWallpaper,
+    welcome: () => welcome,
+    onWelcome(listener) {
+      welcomes.add(listener)
+      if (welcome) listener(welcome)
+      return () => {
+        welcomes.delete(listener)
+      }
+    },
+    runWelcomeAction() {
+      if (!closed && welcome?.action && 'command' in welcome.action) bridge.send({ desk: DESK_PROTOCOL, kind: 'welcome-action' })
+    },
     onDrawsWallpaper(listener) {
       wallpapers.add(listener)
       if (drawsWallpaper) listener(true)
@@ -694,6 +765,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
     close() {
       if (closed) return
       roles.clear()
+      welcomes.clear()
       primary = null
       bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
       if (open) bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture: cancelOf(open) })
