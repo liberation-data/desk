@@ -212,6 +212,34 @@
   height: 72%;
 }
 
+/* A stack drawn from one picture of its own (a host's dock always draws an app's stack so) would read as an item:
+ * card edges behind its glyph make it a pile. Isolated, so the cards sit over the tile and under the glyph. */
+.desk-dock-item[data-stack]:not([data-preview]) .desk-dock-icon {
+  isolation: isolate;
+}
+
+.desk-dock-item[data-stack]:not([data-preview]) .desk-dock-icon::before,
+.desk-dock-item[data-stack]:not([data-preview]) .desk-dock-icon::after {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  z-index: -1;
+  border: 1px solid var(--desk-rule);
+  border-radius: 24%;
+  background: var(--desk-surface);
+  pointer-events: none;
+}
+
+/* The card at the back, further off and a shade into the ink, then the one just behind the glyph. */
+.desk-dock-item[data-stack]:not([data-preview]) .desk-dock-icon::before {
+  transform: translate(18%, -18%);
+  background: color-mix(in srgb, var(--desk-ink) 8%, var(--desk-surface));
+}
+
+.desk-dock-item[data-stack]:not([data-preview]) .desk-dock-icon::after {
+  transform: translate(9%, -9%);
+}
+
 .desk-dock-preview {
   width: 100%;
   height: 100%;
@@ -463,12 +491,15 @@
 }
 
 /* A forced palette takes every fill and shadow, and the running dot and the separator are only that: the dot, the key
-   window's in the highlight, a minimized one's ring as a border, and the separator in the palette's ink. */
+   window's in the highlight, a minimized one's ring as a border, and the separator in the palette's ink. A stack's
+   cards keep their edge in the ink, each on the palette's ground, so the pile still shows. */
 @media (forced-colors: active) {
   .desk-dock-item[data-running]::after { background: CanvasText; }
   .desk-dock-item[data-focused]::after { background: Highlight; }
   .desk-dock-item[data-minimized]::after { box-sizing: border-box; border: 1px solid CanvasText; background: transparent; }
   .desk-dock-separator { background: CanvasText; }
+  .desk-dock-item[data-stack]:not([data-preview]) .desk-dock-icon::before,
+  .desk-dock-item[data-stack]:not([data-preview]) .desk-dock-icon::after { border-color: CanvasText; background: Canvas; }
 }
 
 /* Last, after what they stop, and here rather than in another part, so an app that takes the dock alone gets them. */

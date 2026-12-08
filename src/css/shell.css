@@ -51,19 +51,22 @@
 }
 
 /*
- * While a menu of the bar or a stack of the dock shows, a host lifts this page above the apps' views so the menu
+ * While a menu of the bar or a stack of the dock shows, or the dock is hovered (its tips and the magnified item
+ * reach past its room; no frost, as nothing of glass opens over the apps), a host lifts this page above the apps' views so the menu
  * drops, or the stack's panel rises, over them:
  * the ground then stays only around the apps' area (the insets, set by HostShell), which shows through.
  * A layer under the shell's own, cut by the even-odd rule, so the open menu and the rest of the chrome
  * draw as ever; under forced colours it takes Canvas as the ground did.
  */
 .desk-shell[data-menu-open],
-.desk-shell[data-stack-open] {
+.desk-shell[data-stack-open],
+.desk-shell[data-dock-hover] {
   background: transparent;
 }
 
 .desk-shell[data-menu-open]::before,
-.desk-shell[data-stack-open]::before {
+.desk-shell[data-stack-open]::before,
+.desk-shell[data-dock-hover]::before {
   content: "";
   position: absolute;
   inset: 0;

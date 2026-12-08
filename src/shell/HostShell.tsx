@@ -12,7 +12,7 @@ import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
 import type { Menu, MenuBarClose, MenuBarHandle } from '../react/MenuBar.js'
-import { closeOverview, overviewShowing, watchOverview } from './HostOverview.js'
+import { closeOverview, overviewPinching, overviewShowing, watchOverview } from './HostOverview.js'
 import { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
@@ -156,6 +156,14 @@ export interface HostShellProps {
    */
   readonly onDockStackOpenChange?: (open: boolean) => void
   /**
+   * The pointer comes over the dock, or keyboard focus (focus-visible) onto one of its items (`true`), or neither holds
+   * any more (`false`), including when the dock goes while hovered; not as the pointer or the focus moves from one item
+   * to another. A host whose page sits under its apps' views lifts the page while the dock is hovered, so tips and the
+   * magnified item, which reach past the dock's room toward the apps, are drawn whole. The shell clears its ground over
+   * the apps' area meanwhile, as for a stack, so they still show.
+   */
+  readonly onDockHoverChange?: (hovered: boolean) => void
+  /**
    * What the apps beneath show, for the moments a menu or a dock stack is open. A host whose apps are views of their
    * own (another process, which this page's `backdrop-filter` cannot see) captures the front one as either opens and
    * passes the picture here; the shell draws it in its place under the chrome while one is open, so their glass frosts
@@ -228,6 +236,12 @@ export function HostShell(props: HostShellProps) {
   )
 }
 
+/** Marks the shell with a change of the chrome's, and passes it on to the host. */
+const telling = (mark: (on: boolean) => void, tell: ((on: boolean) => void) | undefined) => (on: boolean) => {
+  mark(on)
+  tell?.(on)
+}
+
 const rectOf = (element: Element | null | undefined): ShellRect | undefined => {
   const box = element?.getBoundingClientRect()
   return box && { x: box.x, y: box.y, width: box.width, height: box.height }
@@ -255,8 +269,12 @@ function Shell(props: HostShellProps) {
       ? { label: `Workspaces: ${workspaces[index]?.title ?? 'none'} (${index + 1} of ${workspaces.length})`, icon: <WorkspaceDots count={workspaces.length} current={index} /> }
       : null
   const root = useRef<HTMLDivElement>(null)
-  // A toggle: open, the overview goes back to where the person was, as Esc does; one still moving takes no click.
-  const openFrom = (element: Element | null | undefined) => (overviewShowing() ? void closeOverview() : onOverview?.(rectOf(element)))
+  // A toggle: open, the overview goes back to where the person was, as Esc does; one still settling takes no click.
+  // A pinch under way is the person's to overrule: the click opens, as with none showing (#214).
+  const openFrom = (element: Element | null | undefined) => {
+    if (overviewShowing() && (closeOverview() || !overviewPinching())) return
+    onOverview?.(rectOf(element))
+  }
 
   const entries = useMemo(() => {
     // Stacks by app (not by place, which the next app takes as the front one closes; joined so "a:b" + "c" never meets "a" + "b:c"),
@@ -313,8 +331,7 @@ function Shell(props: HostShellProps) {
   // A menu shows: the ground clears over the apps' area (shell.css), so a host that lifts this page above them only lifts it.
   const [menuOpen, setMenuOpen] = useState(false)
   const [stackOpen, setStackOpen] = useState(false)
-  const { onDockStackOpenChange } = props
-  const { onMenuBarOpenChange } = props
+  const [dockHover, setDockHover] = useState(false)
   const { menuBar, hostMenus, onHostMenu } = props
   const menus = useMemo(() => {
     if (!menuBar) return null
@@ -347,6 +364,7 @@ function Shell(props: HostShellProps) {
       data-dock-side={dockSide}
       data-menu-open={(menus && menuOpen) || undefined}
       data-stack-open={stackOpen || undefined}
+      data-dock-hover={dockHover || undefined}
       data-frost={frost || undefined}
       // How many dots there are, for their room beside a bottom dock.
       style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
@@ -374,10 +392,7 @@ function Shell(props: HostShellProps) {
           inert={overview}
           handle={bar}
           {...(props.onMenuBarClose ? { onClose: props.onMenuBarClose } : {})}
-          onOpenChange={open => {
-            setMenuOpen(open)
-            onMenuBarOpenChange?.(open)
-          }}
+          onOpenChange={telling(setMenuOpen, props.onMenuBarOpenChange)}
         />
       ) : props.switcher !== false && (
         <div className="desk-shell-bar">
@@ -388,10 +403,8 @@ function Shell(props: HostShellProps) {
         entries={entries}
         side={dockSide}
         label={`${workspaces.find(w => w.id === current)?.title ?? 'App'} dock`}
-        onStackOpenChange={open => {
-          setStackOpen(open)
-          onDockStackOpenChange?.(open)
-        }}
+        onStackOpenChange={telling(setStackOpen, props.onDockStackOpenChange)}
+        onHoverChange={telling(setDockHover, props.onDockHoverChange)}
       />
       {button && place !== 'dock' && (
         <button type="button" className="desk-shell-workspaces" data-corner={place} data-style={dots ? 'dots' : undefined} aria-label={button.label} aria-expanded={overview} title={button.label} onClick={event => openFrom(event.currentTarget)}>
