@@ -401,6 +401,10 @@ describe('a forced palette', () => {
     }
   })
 
+  it('draws an overview tile’s note, a tile with no picture, on Canvas', () => {
+    expect(forcedRule('.desk-overview-note')?.decls.get('background')).toBe('Canvas')
+  })
+
   it('shows the marks in the Mac look’s window controls, which are dots of colour until the pointer arrives', () => {
     const mine = forcedRule('.desk-control-glyph')
     expect(mine?.decls.get('opacity')).toBe('1')

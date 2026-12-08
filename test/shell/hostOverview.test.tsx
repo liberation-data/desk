@@ -48,6 +48,10 @@ describe('the overview overlay', () => {
     // No icon: the name alone.
     expect(mail!.querySelector('.desk-overview-note strong')!.textContent).toBe('Mail')
     expect(mail!.querySelector('img')).toBeNull()
+    // Still named by its title alone, and nothing inside it takes focus.
+    expect(notes!.getAttribute('aria-label')).toBe('Notes')
+    expect(notes!.querySelector('.desk-overview-note')!.getAttribute('aria-hidden')).toBe('true')
+    expect(notes!.querySelectorAll('a, button, input, [tabindex]').length).toBe(0)
   })
 })
 
