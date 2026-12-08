@@ -670,8 +670,7 @@ reach an empty desktop without knowing what to do next.
 - Anything draggable shows a grab cursor on hover and a grabbing cursor while dragged.
 - Tooltips appear after a short delay and never contain the only copy of information.
 - Small marks (dots, pips, badges and other indicators) are pictures, not targets: the control that holds them
-  is the target. The workspace control is the example. Its dots are too small to hit, so the whole oval is one
-  button that opens the overview, where a workspace is chosen.
+  is the target. The workspace control is the example.
 
 ### Touch
 
