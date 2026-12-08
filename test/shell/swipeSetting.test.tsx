@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL, setPreferenceStore } from '../../src/core/index.js'
 import type { PreferenceStore } from '../../src/core/index.js'
@@ -118,6 +120,38 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     act(() => store.changed('desk.shell.swipe', 'on'))
     expect(rows()).toEqual(['true', 'true'])
     expect(forRouter.get()).toBe(true)
+  })
+
+  it('shows the new store’s choice when the host swaps its preference store under a row', () => {
+    const heard = vi.fn()
+    const stop = swipeToSwitch().subscribe(heard)
+    render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
+    act(() => setPreferenceStore(memory({ 'desk.shell.swipe': 'on' })))
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true')
+    expect(heard).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it('renders off on a server, and hydrates a page whose person turned it on without a mismatch, then shows it on', async () => {
+    const setting = swipeToSwitch()
+    const page = document.createElement('div')
+    page.innerHTML = renderToString(<SwipeToSwitchSetting setting={setting} />)
+    document.body.append(page)
+    expect(page.querySelector('[role=switch]')!.getAttribute('aria-checked')).toBe('false')
+    localStorage.setItem('desk.shell.swipe', 'on')
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mismatched = vi.fn()
+    try {
+      const root = await act(async () => hydrateRoot(page, <SwipeToSwitchSetting setting={setting} />, { onRecoverableError: mismatched }))
+      expect(errors).not.toHaveBeenCalled()
+      expect(mismatched).not.toHaveBeenCalled()
+      expect(page.querySelector('[role=switch]')!.getAttribute('aria-checked')).toBe('true')
+      act(() => root.unmount())
+    } finally {
+      errors.mockRestore()
+      page.remove()
+    }
   })
 
   it('wired to the router as a host does: swipes go while it is on, and a pinch always', () => {

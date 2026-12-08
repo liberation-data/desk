@@ -45,7 +45,8 @@ export interface SwipeToSwitchSettingProps {
 
 /** The row for a host's settings page: a switch that applies at once. */
 export function SwipeToSwitchSetting({ setting }: SwipeToSwitchSettingProps) {
-  const on = useSyncExternalStore(setting.subscribe, setting.get, setting.get)
+  // Off on a server, which can't read the person's choice, and while hydrating, so the page matches its HTML.
+  const on = useSyncExternalStore(setting.subscribe, setting.get, () => false)
   return (
     <Toggle
       checked={on}

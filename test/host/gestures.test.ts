@@ -127,6 +127,21 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     expect(heard).toEqual(['notes swipe begin', 'notes swipe move', 'notes swipe cancel', 'notes pinch begin', 'notes pinch cancel'])
   })
 
+  it('puts back only the refused app’s own gesture: another app’s refused swipes never cancel the one under way', () => {
+    for (const front of [undefined, () => 'notes']) {
+      const heard: string[] = []
+      const router = createBroadcastRouter({ deliver: () => {}, gesture: (appId, g) => heard.push(`${appId} ${g.type} ${g.phase}`), swipe: () => false, ...(front ? { front } : {}) })
+      router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
+      router.register({ id: 'garage', origin: 'http://127.0.0.1:2' })
+      router.receive('notes', pinchMessage('begin', 1))
+      for (let i = 0; i < 100; i++) expect(router.receive('garage', swipe('begin', 0))).toBe('not granted')
+      router.receive('notes', pinchMessage('move', 0.8))
+      router.receive('notes', pinchMessage('end', 0.5))
+      expect(heard).toEqual(['notes pinch begin', 'notes pinch move', 'notes pinch end'])
+      expect(router.limited('garage')).toBe(0)
+    }
+  })
+
   it('refuses cheaply: asks no front, counts nothing in limited(), and spends none of the rate', () => {
     const front = vi.fn(() => 'notes')
     const heard: string[] = []
