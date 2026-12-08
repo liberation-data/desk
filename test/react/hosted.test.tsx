@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useState } from 'react'
+import { StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectHost, createDesk, focusedId } from '../../src/core/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
@@ -370,6 +370,42 @@ describe('hosted mode', () => {
       </DeskShell>,
     )
     await flush()
+    expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(false)
+  })
+
+  it('keeps the mark through StrictMode’s second effect, and follows a role that takes it back and gives it again', async () => {
+    const root = document.documentElement
+    const drawing = createMemoryHost({ drawsWallpaper: true })
+    const strict = render(
+      <StrictMode>
+        <DeskShell host={drawing.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })}>
+          <p>desktop</p>
+        </DeskShell>
+      </StrictMode>,
+    )
+    await flush()
+    expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(true)
+    strict.unmount()
+    expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(false)
+
+    // A host built without the router, which says it as it likes.
+    let tell: (message: unknown) => void = () => {}
+    const bridge = { version: 1, send: () => {}, onMessage: (listener: (message: unknown) => void) => ((tell = listener), () => {}) } as unknown as DeskHostBridge
+    render(
+      <DeskShell host={bridge}>
+        <p>desktop</p>
+      </DeskShell>,
+    )
+    await flush()
+    const role = (drawsWallpaper?: boolean) => act(() => tell({ desk: 1, kind: 'role', primary: false, ...(drawsWallpaper === undefined ? {} : { drawsWallpaper }) }))
+    role(true)
+    expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(true)
+    role(false)
+    expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(false)
+    role(true)
+    expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(true)
+    // Left out, as a host built before it leaves it: false.
+    role()
     expect(root.hasAttribute('data-host-draws-wallpaper')).toBe(false)
   })
 })
