@@ -45,6 +45,15 @@ const tell = (by: number) => {
   watchers.forEach(watcher => watcher())
 }
 
+/** The open overviews' way back, as Esc's: HostShell's Workspaces control is a toggle with it. */
+const closers = new Set<() => void>()
+/** Goes back from every open overview on this page to where the person was, as Esc does; false if none was open. */
+export const closeOverview = (): boolean => {
+  const open = [...closers]
+  open.forEach(close => close())
+  return open.length > 0
+}
+
 /**
  * What the host asks for: the overview opened, a switch through it, or a pinch the host's gestures
  * drive through `feed` (`createGestureGate` makes one per pinch). Opened from a button, `from` is where the
@@ -59,7 +68,7 @@ export interface HostOverviewProps {
   /** In the switcher's order. */
   readonly workspaces: readonly ShellWorkspace[]
   readonly current: string
-  /** A picture of each workspace, by id: URLs or `data:` URIs. A live one without one shows a note. */
+  /** A picture of each workspace, by id: URLs or `data:` URIs. One with none yet shows its icon and name on the wallpaper (#200). */
   readonly snapshots?: Readonly<Record<string, string>>
   /** What to do; a new object starts a new move, null clears the overlay. */
   readonly request: OverviewRequest | null
@@ -487,6 +496,16 @@ export function HostOverview(props: HostOverviewProps) {
     void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && latest.current.onArrive(id))
   }
 
+  // Back to where the person was, as Esc and a click beside the tiles go: also from HostShell's control (closeOverview).
+  const back = useRef(() => {})
+  back.current = () => choose(indexOf(current))
+  useEffect(() => {
+    if (!open) return
+    const close = () => back.current()
+    closers.add(close)
+    return () => void closers.delete(close)
+  }, [open])
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!open) return
     const index = tiles.current.indexOf(document.activeElement as HTMLButtonElement)
@@ -541,9 +560,10 @@ export function HostOverview(props: HostOverviewProps) {
             {picture ? (
               <img src={picture} alt="" draggable={false} />
             ) : (
+              // No picture yet (a host that starts an app on its first visit has none): its icon and name on the wallpaper.
               <span className="desk-overview-note" aria-hidden="true">
+                {w.icon ? <img className="desk-overview-note-icon" src={w.icon} alt="" draggable={false} /> : null}
                 <strong>{w.title}</strong>
-                {w.state === 'live' ? 'Live' : null}
               </span>
             )}
             <span className="desk-overview-title" aria-hidden="true">

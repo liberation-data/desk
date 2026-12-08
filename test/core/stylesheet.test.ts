@@ -401,6 +401,10 @@ describe('a forced palette', () => {
     }
   })
 
+  it('draws an overview tile’s note, a tile with no picture, on Canvas', () => {
+    expect(forcedRule('.desk-overview-note')?.decls.get('background')).toBe('Canvas')
+  })
+
   it('shows the marks in the Mac look’s window controls, which are dots of colour until the pointer arrives', () => {
     const mine = forcedRule('.desk-control-glyph')
     expect(mine?.decls.get('opacity')).toBe('1')
@@ -424,9 +428,10 @@ describe('a forced palette', () => {
     'a ground, a scrim or a surface: what is on it is drawn': [
       '.desk-stage', '.desk-app-frame-page', '.desk-sheet-scrim', '.desk-alert-scrim', '.desk-inputbar-scrim', '.desk-search-scrim',
       '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
-      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow', '.desk-overview-note',
+      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow',
     ],
     'text or a glyph on it, which the palette draws': [
+      '.desk-overview-note strong',
       '.desk-button[data-intent="default"]', '.desk-tab-badge', '.desk-sidebar-badge', '.desk-icon-badge', '.desk-thread-jump', '.desk-wizard-error',
       '.desk-task[data-state="done"] .desk-task-mark', '.desk-task[data-state="failed"] .desk-task-mark',
     ],

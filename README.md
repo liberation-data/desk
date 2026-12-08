@@ -1422,6 +1422,10 @@ const shell = useRef<HostShellHandle>(null)
 - The **Workspaces button** is the dependable way in for a mouse, whose own swipes belong to the system's
   spaces, and for a person with swipes off (`swipeToSwitch`, off by default). It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
+  It is a toggle: while an overview on this page is open, a click on it (or Enter or Space) goes back to
+  where you were, as Escape does, and asks for no new overview; in a corner, `aria-expanded` says which. One still
+  moving takes no click, as it takes no Escape. An overview
+  the host draws on another page doesn't reach it, so there the host decides what a second `onOverview` does.
   It is host chrome, always there, with no setting to hide it; it hides only with one workspace, on a
   touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,
   after a rule, as a dash's Show Apps button, so it moves and hides with the dock. In a corner, a dock on
@@ -1456,7 +1460,7 @@ and does what the overlay says:
 ```tsx
 <HostOverview
   workspaces={workspaces}  current="notes"  theme={primaryTheme}  insets={insets}
-  snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its title ("Live" if awake)
+  snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its icon and name on the wallpaper
   request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open', from? }, or { kind: 'pinch', feed }; a new object starts a new move, null clears
   onWantCapture={id => …}                     // capture this workspace's view now, pass it in `snapshots`, and return a promise of its URL
   onCover={() => …}                           // the overlay covers the desktop: the live views may hide

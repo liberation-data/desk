@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { createRef, useState } from 'react'
+import { createRef, StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys } from '../../src/shell/index.js'
+import { closeOverview } from '../../src/shell/HostOverview.js'
 import type { HostShellHandle, HostShellProps, OverviewRequest, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
 
 afterEach(cleanup)
@@ -647,6 +648,168 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Mail'), { timeout: 2000 })
       await user.keyboard('{Escape}')
       await arrived('Mail')
+    })
+
+    it('is a toggle (#199): a click while it is open goes back to where you were, as Escape does, and says so in aria-expanded', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      expect(control().getAttribute('aria-expanded')).toBe('false')
+      await user.click(control())
+      await isOpen()
+      expect(control().getAttribute('aria-expanded')).toBe('true')
+      // Focus on a workspace that isn't the current one: going back still switches nowhere.
+      await user.keyboard('{ArrowRight}')
+      await user.click(control())
+      await arrived('Notes')
+      expect(control().getAttribute('aria-expanded')).toBe('false')
+      // And it opens again.
+      await user.click(control())
+      await isOpen()
+    })
+
+    it('goes back by Enter or Space on the control while it is open', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      for (const key of ['{Enter}', ' ']) {
+        control().focus()
+        await user.keyboard(key)
+        await isOpen()
+        control().focus()
+        await user.keyboard(key)
+        await arrived('Notes')
+        expect(control().getAttribute('aria-expanded')).toBe('false')
+      }
+    })
+
+    it('asks the host for no new overview while one shows', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      function Spied() {
+        const [request, setRequest] = useState<OverviewRequest | null>(null)
+        return (
+          <>
+            <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={from => (onOverview(), setRequest({ kind: 'open', ...(from ? { from } : {}) }))} />
+            <HostOverview workspaces={WORKSPACES} current="notes" request={request} reducedMotion onArrive={() => setRequest(null)} />
+          </>
+        )
+      }
+      render(<Spied />)
+      await user.click(control())
+      await isOpen()
+      await user.click(control())
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Overview' })).toBeNull(), { timeout: 2000 })
+      expect(onOverview).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves the focus on the control once back', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      await user.click(control())
+      await isOpen()
+      await user.click(control())
+      await arrived('Notes')
+      expect(document.activeElement).toBe(control())
+    })
+
+    it('takes no click while one is still moving, as Escape takes none, and asks for no new one', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      // A pose held by hand: showing, never open.
+      render(
+        <>
+          <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={onOverview} />
+          <HostOverview workspaces={WORKSPACES} current="notes" request={null} pose={{ zoom: 0.5, centre: 0, fog: 0.5, opacity: 1 }} onArrive={vi.fn()} />
+        </>,
+      )
+      expect(control().getAttribute('aria-expanded')).toBe('true')
+      await user.click(control())
+      expect(onOverview).not.toHaveBeenCalled()
+      expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+    })
+
+    it('opens it again once an open overview has gone from the page', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      function Gone() {
+        const [there, setThere] = useState(true)
+        return (
+          <>
+            <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={onOverview} />
+            {there && <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'open' }} reducedMotion onArrive={vi.fn()} />}
+            <button type="button" onClick={() => setThere(false)}>
+              Unmount
+            </button>
+          </>
+        )
+      }
+      render(<Gone />)
+      await isOpen()
+      await user.click(screen.getByRole('button', { name: 'Unmount' }))
+      expect(control().getAttribute('aria-expanded')).toBe('false')
+      // Nothing left to go back from: the way back went with it.
+      expect(closeOverview()).toBe(false)
+      await user.click(control())
+      expect(onOverview).toHaveBeenCalledTimes(1)
+    })
+
+    it('goes back under StrictMode, whose effects run twice', async () => {
+      const user = userEvent.setup()
+      render(
+        <StrictMode>
+          <Host />
+        </StrictMode>,
+      )
+      await user.click(control())
+      await isOpen()
+      await user.click(control())
+      await arrived('Notes')
+    })
+
+    it('goes back to where you are now when the current workspace moves while it is open', async () => {
+      const user = userEvent.setup()
+      const onArrive = vi.fn()
+      function Moving() {
+        const [current, setCurrent] = useState('notes')
+        const [request, setRequest] = useState<OverviewRequest | null>(null)
+        return (
+          <>
+            <HostShell workspaces={WORKSPACES} current={current} chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={() => setRequest({ kind: 'open' })} />
+            <HostOverview workspaces={WORKSPACES} current={current} request={request} reducedMotion onArrive={id => (onArrive(id), setRequest(null))} />
+            <button type="button" onClick={() => setCurrent('garage')}>
+              Move
+            </button>
+          </>
+        )
+      }
+      render(<Moving />)
+      await user.click(control())
+      await isOpen()
+      await user.click(screen.getByRole('button', { name: 'Move' }))
+      await user.click(control())
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Overview' })).toBeNull(), { timeout: 2000 })
+      expect(onArrive).toHaveBeenCalledTimes(1)
+      expect(onArrive).toHaveBeenCalledWith('garage')
+    })
+
+    it('in the dock, is a toggle too', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      function Docked() {
+        const [request, setRequest] = useState<OverviewRequest | null>(null)
+        return (
+          <>
+            <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton="dock" onOverview={() => (onOverview(), setRequest({ kind: 'open' }))} />
+            <HostOverview workspaces={WORKSPACES} current="notes" request={request} reducedMotion onArrive={() => setRequest(null)} />
+          </>
+        )
+      }
+      render(<Docked />)
+      const item = () => within(screen.getByRole('toolbar', { name: 'Notes dock' })).getByRole('button', { name: /^Workspaces: / })
+      await user.click(item())
+      await isOpen()
+      await user.click(item())
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Overview' })).toBeNull(), { timeout: 2000 })
+      expect(onOverview).toHaveBeenCalledTimes(1)
     })
   })
 })
