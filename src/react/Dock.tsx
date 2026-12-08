@@ -205,6 +205,10 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const toolbar = useRef<HTMLDivElement>(null)
   // Roving moves the tab stop by hand, out of React's sight: after each render, make sure there still is one.
   useLayoutEffect(() => keepOneTabStop(toolbar.current))
+  // A focused item that went fired no blur: once focus is no longer in the dock, it is not hovered by the keyboard.
+  useLayoutEffect(() => {
+    if (keyIn && !toolbar.current?.contains(document.activeElement)) setKeyIn(false)
+  })
   const { dropProps } = useDropTarget({
     accepts: pinAccepts(pins),
     onDrop: drag => deliver(pins, drag, null),
@@ -221,8 +225,8 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
       data-placement={placement}
       data-side={side}
       {...dropProps}
-      onPointerEnter={event => setPointerIn(event.pointerType !== 'touch')}
-      onPointerLeave={() => setPointerIn(false)}
+      onPointerEnter={event => event.pointerType !== 'touch' && setPointerIn(true)}
+      onPointerLeave={event => event.pointerType !== 'touch' && setPointerIn(false)}
       onFocus={event => setKeyIn(event.target.matches(':focus-visible'))}
       onBlur={event => event.currentTarget.contains(event.relatedTarget) || setKeyIn(false)}
       onKeyDown={event => {

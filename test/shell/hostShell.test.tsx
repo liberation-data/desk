@@ -289,6 +289,33 @@ describe('the shell’s dock', () => {
       expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
     })
 
+    // A browser fires no blur for a focused element taken out of the page, so the dock checks after it changes.
+    it('says not hovered when the focused item goes, as the front app changes, with focus on nothing', async () => {
+      const user = userEvent.setup()
+      const onDockHoverChange = vi.fn()
+      const { rerender } = mount({ onDockHoverChange, switcher: false })
+      keyboard = true
+      await user.tab()
+      expect(onDockHoverChange.mock.calls).toEqual([[true]])
+      rerender({ onDockHoverChange, switcher: false, current: 'garage' })
+      const garage = screen.getByRole('toolbar', { name: 'Garage dock' })
+      expect(garage.contains(document.activeElement)).toBe(false)
+      expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
+      expect(garage.closest('.desk-shell')!.hasAttribute('data-dock-hover')).toBe(false)
+    })
+
+    // A finger on a touch screen beside a trackpad: the trackpad's pointer is still over the dock.
+    it('keeps a pointer’s hover through a touch on the dock', () => {
+      const onDockHoverChange = vi.fn()
+      mount({ onDockHoverChange })
+      fireEvent.pointerEnter(dock(), { pointerType: 'mouse' })
+      fireEvent.pointerEnter(dock(), { pointerType: 'touch' })
+      fireEvent.pointerLeave(dock(), { pointerType: 'touch' })
+      expect(onDockHoverChange.mock.calls).toEqual([[true]])
+      fireEvent.pointerLeave(dock(), { pointerType: 'mouse' })
+      expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
+    })
+
     // Nothing of glass opens over the apps for a tip, so the host's picture of them is not drawn.
     it('draws no backdrop and no frost for a hover', () => {
       mount({ backdrop: { src: 'data:image/png;base64,AA', x: 0, y: 0, width: 10, height: 10 } })
