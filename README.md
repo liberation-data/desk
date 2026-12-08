@@ -1418,7 +1418,7 @@ const shell = useRef<HostShellHandle>(null)
   shell carries `data-frost` and the open menus and stack panels turn to glass over it: a heavy blur
   (`--desk-frost-blur`, 48px) and a strong tint of the look's surface (`--desk-frost-tint`, 80%), so no text or edge
   of an app reads through. The picture is clipped to that glass, frame by frame, so the apps themselves show sharp
-  everywhere else: it can be small (Worlds sends 640px wide). The bar and the dock put their own blur down meanwhile,
+  everywhere else: it can be small (640px wide is plenty). The bar and the dock put their own blur down meanwhile,
   as a `backdrop-filter` sees only up to the nearest element with one of its own. Forced colours and less
   transparency keep the menus and panels opaque, and so does the overview: while it shows (which does not close a
   stack) the picture is not drawn, `data-frost` is off and the glass is off with it.
