@@ -50,6 +50,9 @@ const deskApps = params.get('app') === 'desk'
 if (deskApps) void import('../../../src/css/windows.css')
 // What DeskProvider does in each app told by its host that the host draws the wallpaper.
 if (deskApps && draws) document.documentElement.setAttribute('data-host-draws-wallpaper', '')
+// The host's part, as a page that frames its apps: the wallpaper under its views, which shows through their transparent
+// ground while the shell is lifted over them (the shell paints no root, which in an app host would hide the views).
+if (draws) document.documentElement.style.background = 'var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat fixed'
 const mode = params.get('theme') === 'dark' ? 'dark' : 'light'
 const heldSwipe = params.has('swipe') ? Number(params.get('swipe')) : null
 const heldPinch = params.has('pinch') ? Number(params.get('pinch')) : null

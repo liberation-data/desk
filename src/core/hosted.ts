@@ -695,12 +695,6 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       if (closed) return
       roles.clear()
       primary = null
-      // Its own page again: it draws its own ground.
-      if (drawsWallpaper) {
-        drawsWallpaper = false
-        tellEach(wallpapers, listener => listener(false))
-      }
-      wallpapers.clear()
       bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
       if (open) bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture: cancelOf(open) })
       // So the host stops sending what nobody here hears.
@@ -711,6 +705,11 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       for (const answer of [...waiting.values()]) answer(null)
       subscriptions.clear()
       for (const listeners of Object.values(commands)) listeners.clear()
+      // Its own page again: it draws its own ground. Told last, so a listener that throws leaves nothing open.
+      const told = drawsWallpaper
+      drawsWallpaper = false
+      if (told) tellEach(wallpapers, listener => listener(false))
+      wallpapers.clear()
     },
   }
 }

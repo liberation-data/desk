@@ -128,8 +128,9 @@
 /*
  * The host draws the wallpaper (drawsWallpaper), whole: under the dock, the bar and the apps' room, sized to the page,
  * as the apps' views leave their ground transparent over it. Lifted (a menu or stack open), the part over the apps'
- * room is cut out by the even-odd rule, as the ground's is, so the live apps show. The page's root carries it too, for
- * a host whose apps are frames in this page: under them, it shows through their transparent ground while lifted.
+ * room is cut out by the even-odd rule, as the ground's is, so the live apps show. Not on the page's root: an app host
+ * lifts this whole page over its apps' views, and a painted root would fill the cut and hide them. What lies under
+ * the apps' views while lifted is the host's: a page that frames its apps paints the wallpaper under its frames itself.
  * Under forced colours it is the palette's Canvas: an opaque ground the apps' text reads on.
  */
 .desk-shell[data-draws-wallpaper]::after {
@@ -140,10 +141,6 @@
   background: var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat;
   pointer-events: none;
   clip-path: none;
-}
-
-:root:has(.desk-shell[data-draws-wallpaper]) {
-  background: var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat fixed;
 }
 
 .desk-shell[data-draws-wallpaper][data-menu-open]::after,
@@ -161,8 +158,7 @@
 }
 
 @media (forced-colors: active) {
-  .desk-shell[data-draws-wallpaper]::after,
-  :root:has(.desk-shell[data-draws-wallpaper]) { background: Canvas; }
+  .desk-shell[data-draws-wallpaper]::after { background: Canvas; }
 }
 
 /* A forced palette takes the bar's fill, which was all that parted it from the apps under it in a look with no rule. */

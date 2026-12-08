@@ -1145,7 +1145,9 @@ rules above, so every transport keeps them alike:
   the same: it sends `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. A host that
   draws the wallpaper under the apps' views passes `drawsWallpaper: true` to the router, which adds
   `drawsWallpaper: true` to every role it sends (a host without the router adds it itself), and draws it with
-  HostShell's `drawsWallpaper`. When the
+  HostShell's `drawsWallpaper`. An app built with a Desk from before it ignores the flag and draws its own
+  wallpaper over the host's, sized to its view, so its edge shows a seam: turn it on once the apps are on a Desk
+  that has it. When the
   host unregisters an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
   lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
@@ -1495,9 +1497,11 @@ const shell = useRef<HostShellHandle>(null)
   views leave their ground transparent over it, so the dock, the bar and the apps sit on one picture, and apps
   slide over a still wallpaper as the workspace changes. While a menu or a stack is open the part over the apps'
   room is cut out, as the ground's is, so the live apps show; what shows beneath their transparent ground then is
-  whatever lies under the apps' views. In a page that frames its apps, the shell paints the page's root with the
-  wallpaper too, so it is there. An app host whose views sit over the page's own view keeps a wallpaper beneath
-  them itself (a view under the apps that draws it), or the apps' ground shows the window's background while a
+  whatever lies under the apps' views, which is the host's to draw. The shell leaves the page's root unpainted, since
+  an app host lifts the whole page over its views and a painted root would hide them. So a page that frames its
+  apps paints the wallpaper under its frames itself (`html { background: var(--desk-wallpaper, var(--desk-ground))
+  center / cover no-repeat fixed }`), and an app host whose views sit over the page's own view keeps one beneath
+  them (a view under the apps that draws it); otherwise the apps' ground shows the window's background while a
   menu is open. A `backdrop` is drawn over the wallpaper, sized to the page, so the frosted picture's ground is
   the wallpaper too. Under forced colours the wallpaper is Canvas, an opaque ground the apps' text reads on.
   Without it nothing changes.

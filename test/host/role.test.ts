@@ -154,3 +154,21 @@ describe('the host drawing the wallpaper', () => {
     expect(isHostToApp({ desk: DESK_PROTOCOL, kind: 'role', primary: true, drawsWallpaper: 'yes' })).toBe(false)
   })
 })
+
+describe('closing, with a wallpaper listener that throws', () => {
+  it('still takes the chrome away and stops listening before it tells the listeners', () => {
+    let tell: (message: unknown) => void = () => {}
+    const stopped = vi.fn()
+    const send = vi.fn()
+    const bridge = { version: DESK_PROTOCOL, send, onMessage: (listener: (message: unknown) => void) => ((tell = listener), stopped) } as unknown as Parameters<typeof connectHost>[0]
+    const app = connectHost(bridge)
+    tell({ desk: DESK_PROTOCOL, kind: 'role', primary: false, drawsWallpaper: true })
+    app.onDrawsWallpaper(draws => {
+      if (!draws) throw new Error('listener failed')
+    })
+    expect(() => app.close()).toThrow('listener failed')
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'chrome' }))
+    expect(stopped).toHaveBeenCalled()
+    expect(app.drawsWallpaper()).toBe(false)
+  })
+})

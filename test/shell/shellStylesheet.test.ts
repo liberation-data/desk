@@ -147,8 +147,6 @@ describe('the wallpaper the host draws whole (drawsWallpaper)', () => {
     // After the menu bar's strip, which it replaces at the same specificity.
     const strip = find(['.desk-shell:has(> .desk-shell-menubar)::after'])[0]!
     expect(find(['.desk-shell[data-draws-wallpaper]::after'])[0]!.order).toBeGreaterThan(strip.order)
-    // The page's root too, under the apps' frames of a host that is one page: fixed, so sized to the page as well.
-    expect(find([':root:has(.desk-shell[data-draws-wallpaper])'])[0]?.decls.get('background')).toBe(`${WALL} fixed`)
   })
 
   it('is cut out over the apps’ room while lifted, by the even-odd rule the ground uses, so the live apps show', () => {
@@ -157,14 +155,17 @@ describe('the wallpaper the host draws whole (drawsWallpaper)', () => {
     for (const name of ['--l', '--t', '--r', '--b', 'clip-path']) expect(lifted.get(name)).toBe(ground.get(name))
   })
 
-  it('is on the page’s root only while the shell draws the wallpaper whole', () => {
+  it('leaves the page’s root unpainted, lifted or not, so an app host’s views beneath show through the cut', () => {
+    // An app host lifts this whole page over its apps' views: a painted root would fill the cut and hide them.
     // jsdom cascades no pseudo-element, so the cut above is checked as written; the root it cascades.
     document.head.innerHTML = `<style>${CSS}</style>`
-    document.body.innerHTML = '<div class="desk-shell" data-draws-wallpaper></div>'
-    const shell = document.querySelector<HTMLElement>('.desk-shell')!
-    expect(getComputedStyle(document.documentElement).getPropertyValue('background')).toMatch(/var\(--desk-wallpaper, var\(--desk-ground\)\).* fixed$/)
-    shell.removeAttribute('data-draws-wallpaper')
-    expect(getComputedStyle(document.documentElement).getPropertyValue('background')).not.toMatch(/--desk-wallpaper/)
+    for (const lifted of ['', 'data-menu-open', 'data-stack-open']) {
+      document.body.innerHTML = `<div class="desk-shell" data-draws-wallpaper ${lifted}></div>`
+      const root = getComputedStyle(document.documentElement)
+      expect(root.getPropertyValue('background')).not.toMatch(/--desk-wallpaper|--desk-ground|Canvas/)
+    }
+    // Nor under forced colours, where an opaque Canvas would hide them alike.
+    expect(RULES.some(rule => rule.selectors.some(s => s.startsWith(':root') && s.includes('data-draws-wallpaper')))).toBe(false)
   })
 
   it('is under the backdrop picture too, sized to the page, so the apps’ transparent ground frosts as the wallpaper', () => {
@@ -172,7 +173,7 @@ describe('the wallpaper the host draws whole (drawsWallpaper)', () => {
   })
 
   it('is the palette’s Canvas under forced colours, an opaque ground the apps’ text reads on, after the rules it overrides', () => {
-    const forced = find(['.desk-shell[data-draws-wallpaper]::after', ':root:has(.desk-shell[data-draws-wallpaper])'], FORCED)[0]!
+    const forced = find(['.desk-shell[data-draws-wallpaper]::after'], FORCED)[0]!
     expect(forced.decls.get('background')).toBe('Canvas')
     expect(forced.order).toBeGreaterThan(find(['.desk-shell[data-draws-wallpaper]::after'])[0]!.order)
   })
