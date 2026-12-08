@@ -84,7 +84,7 @@ export interface BroadcastRouterOptions {
   readonly recheckOnRegister?: boolean
   /**
    * A swipe or pinch on an app's desktop background: the host's shell moves between apps, or opens the
-   * overview, with it. A pinch always; a swipe only while `swipe` says so; from the app in front (`front`); moves come no faster than the `gesture` rate,
+   * overview, with it. A pinch always; a swipe begun with Alt only while `swipe` says so; from the app in front (`front`); moves come no faster than the `gesture` rate,
    * the latest held over it; a begin over it is refused (`'rate limited'`), still putting back its app's
    * gesture under way, so the moves after it are dropped; a begin that goes, an end or a cancel goes
    * after any move held before it. A

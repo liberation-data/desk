@@ -17,7 +17,7 @@ import type { AppGesture } from './hosted.js'
  * Wheel steps come in pixels from a trackpad on every platform Chromium runs on, but in lines or
  * pages from some mice and other browsers: all are turned into pixels. Shift with a wheel is a
  * mouse's sideways scroll, not a swipe. Nothing else tells a mouse from a trackpad here (a wheel event has
- * no device), so a tilt or high-resolution wheel's sideways scroll is passed on too: a host decides, from
+ * no device), so a tilt or high-resolution wheel's sideways scroll with Alt held is passed on too: a host decides, from
  * its native input, which swipes were a trackpad's. On a Mac the trackpad's momentum arrives as more wheel
  * events after the fingers lift; they are taken as part of the swipe, which ends when they stop.
  *

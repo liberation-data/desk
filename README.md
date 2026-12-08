@@ -1591,17 +1591,19 @@ it follows the fingers 1:1, goes on past half way or on a flick and springs back
 slide still settling, a key's included (`slideTo`). A host closing calls `stop()`: no more frames, and no `arrive`.
 
 - **The host decides what is a trackpad swipe.** A page's wheel events carry no device and no phase, so a
-  mouse's sideways scroll on the background looks like a swipe: a tilt wheel, or a high-resolution wheel
+  mouse's sideways scroll on the background with Alt held looks like a swipe: a tilt wheel, or a high-resolution wheel
   or scroll daemon sending sideways steps (Shift with a wheel is left alone, as it says it is a mouse). A
   hosted app passes on every background swipe, and a host drops those that didn't come from a trackpad, as
   its native input events can tell. A host that can't tell says so in its own docs.
 - **Known limit, in a browser:** a host that is itself a page has no native input events either, so it
   can't tell a trackpad from a wheel, and its swipes are best-effort: a mouse's sideways scroll on the
-  background may swipe. So are a page's own swipes from `watchSwipes` with no host (a `Desktop` with no
+  background with Alt held may swipe. So are a page's own swipes from `watchSwipes` with no host (a `Desktop` with no
   host passes on none).
 - **Known limit, macOS:** the trackpad's momentum after the fingers lift arrives as more wheel events, and a
   page is given nothing to tell them apart from the swipe itself, so they count as part of it and the swipe
   ends when they stop.
+- **Known limits, outside Chromium:** Firefox may take Alt + wheel as its history (back and forward), and in
+  an Electron host or app with an auto-hidden menu bar, pressing and releasing Alt on its own shows that bar.
 
 A pinch on the desktop background opens the overview, by the same path: `watchSwipes` passes it on as a
 `pinch` gesture with its total `scale` (below 1 is pinching in), a pinch in a window stays the window's,

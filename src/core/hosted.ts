@@ -342,12 +342,14 @@ export function isAppToHost(value: unknown): value is AppToHost {
 const PHASES: readonly unknown[] = ['begin', 'move', 'end', 'cancel']
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
-/** Whether `value` is a gesture as an app sends one: a known phase, and finite numbers; a pinch's scale above 0. */
+/** Whether `value` is a gesture as an app sends one: a known phase, and finite numbers; a pinch's scale above 0; a swipe's `alt` true if there. */
 export const isAppGesture = (value: unknown): value is AppGesture =>
   isRecord(value) &&
   PHASES.includes(value.phase) &&
   (value.velocity === undefined || isFiniteNumber(value.velocity)) &&
-  (value.type === 'swipe' ? isFiniteNumber(value.delta) : value.type === 'pinch' && isFiniteNumber(value.scale) && value.scale > 0)
+  (value.type === 'swipe'
+    ? isFiniteNumber(value.delta) && (value.alt === undefined || value.alt === true)
+    : value.type === 'pinch' && isFiniteNumber(value.scale) && value.scale > 0)
 
 /** Whether a message from a host has the shape of one. */
 export function isHostToApp(value: unknown): value is HostToApp {

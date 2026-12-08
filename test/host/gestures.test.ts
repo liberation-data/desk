@@ -99,7 +99,7 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     const { router, heard } = make(() => true)
     const plain = { desk: DESK_PROTOCOL, kind: 'gesture', gesture: { type: 'swipe', phase: 'begin', delta: 0 } }
     expect(router.receive('notes', plain)).toBe('not granted')
-    expect(router.receive('notes', { ...plain, gesture: { ...plain.gesture, alt: 'yes' } })).toBe('not granted')
+    expect(router.receive('notes', { ...plain, gesture: { ...plain.gesture, alt: 'yes' } })).toBe('malformed')
     // Nor do the moves and end after it go anywhere.
     router.receive('notes', swipe('move', 300))
     router.receive('notes', swipe('end', 300))
@@ -392,6 +392,13 @@ describe('routing gestures', () => {
     const { router, heard } = setup()
     expect(router.receive('notes', swipe('move', Number.NaN))).toBe('malformed')
     expect(heard).toEqual([])
+    // `alt` is true or absent, as its type says: a host's gesture callback never sees anything else (#192).
+    for (const alt of ['yes', 1, false]) {
+      expect(router.receive('notes', { ...swipe('begin', 0), gesture: { type: 'swipe', phase: 'begin', delta: 0, alt } })).toBe('malformed')
+    }
+    router.receive('notes', swipe('begin', 0))
+    expect(router.receive('notes', { ...swipe('move', 10), gesture: { type: 'swipe', phase: 'move', delta: 10, alt: 'yes' } })).toBe('malformed')
+    expect(heard.map(h => h.gesture.phase)).toEqual(['begin'])
   })
 
   it('holds moves over the rate, keeping the latest, and never holds a begin or an end', () => {
