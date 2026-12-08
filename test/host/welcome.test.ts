@@ -69,6 +69,17 @@ describe('the host\'s welcome', () => {
     expect(welcomeAction).toHaveBeenCalledTimes(3)
   })
 
+  it('is gone once the connection closes, as the role is: the page is its own again', () => {
+    const welcomeAction = vi.fn()
+    const host = createMemoryHost({ welcomeAction })
+    const app = connectHost(host.connect({ id: 'graph', origin: 'http://127.0.0.1:1', welcome: { ...WELCOME, action: { label: 'Go', command: 'go' } } }))
+    app.close()
+    expect(app.primary()).toBeNull()
+    expect(app.welcome()).toBeNull()
+    app.runWelcomeAction()
+    expect(welcomeAction).not.toHaveBeenCalled()
+  })
+
   it('a welcome the app refuses, as a newer host\'s may be, leaves it its own and still tells it its role', () => {
     let tell: (message: unknown) => void = () => {}
     const app = connectHost({ version: DESK_PROTOCOL, send: vi.fn(), onMessage: (listener: (m: unknown) => void) => ((tell = listener), () => {}) } as never)

@@ -769,6 +769,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       if (closed) return
       roles.clear()
       welcomes.clear()
+      welcome = null
       primary = null
       bridge.send({ desk: DESK_PROTOCOL, kind: 'chrome', chrome: EMPTY_CHROME })
       if (open) bridge.send({ desk: DESK_PROTOCOL, kind: 'gesture', gesture: cancelOf(open) })
