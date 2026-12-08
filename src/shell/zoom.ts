@@ -55,6 +55,7 @@ export interface OverviewPose {
   /**
    * A row that fits, out in the overview: 0 shows it centred on its middle, 1 slid along until the
    * centred workspace is in the middle, so it zooms in and out about its own centre. 0 when left out.
+   * A slide turned part way, toward a workspace on the middle's other side, passes outside 0–1 on the way.
    */
   readonly slide?: number
 }
@@ -103,9 +104,14 @@ export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = f
   if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, { zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1, ...(fits ? { slide: at.slide ?? 0 } : {}) })
   if (fits) {
     // Before zooming in, the chosen workspace in the middle; in the overview, the row on its own middle.
-    // Part way out, as a pinch leaves it, it goes in from where it stands. Out on its own middle, the row's
-    // centre doesn't show: it takes the chosen one's, so the slide alone moves the row, one way, not back first.
-    if (at.zoom === 1 && !at.slide) at = { ...at, centre: to.centre }
+    // Part way out, as a pinch leaves it, it goes in from where it stands. Out, the row's centre shows only
+    // through where it has slid to: it is put as the chosen one's, or the slid-to one if that is the middle,
+    // so the slide alone moves the row, one way, not back first, from a slide cut short too.
+    if (at.zoom === 1) {
+      const mid = (count - 1) / 2
+      const now = middleOut(count, at)
+      at = to.centre === mid ? { ...at, centre: now, slide: 1 } : { ...at, centre: to.centre, slide: (now - mid) / (to.centre - mid) }
+    }
     const goal = { ...at, centre: to.centre, slide: to.zoom < 1 ? 1 : (to.slide ?? 0) }
     if (at.zoom === 1 && middleOut(count, at) !== middleOut(count, goal)) go('across', ZOOM_SLIDE_MS, easeInOut, goal)
     else if (at.zoom === 1) at = goal

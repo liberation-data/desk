@@ -94,6 +94,31 @@ describe('planZoom', () => {
     }
   })
 
+  it('turns a slide cut short toward another tile one way, from where it stands, never back first', () => {
+    const count = 3
+    for (const [first, second] of [[0, 2], [0, 1], [2, 0], [2, 1], [0, 0]] as const) {
+      const firstPlan = planZoom(overview(1), { ...desktop(first), fog: 1 }, false, count)
+      for (const cut of [10, 30, 60, 100]) {
+        const mid = poseAt(firstPlan, cut)
+        const plan = planZoom(mid, { ...desktop(second), fog: 1 }, false, count)
+        const x = (ms: number) => overviewTiles(count, poseAt(plan, ms), 1000)[0]!.x
+        expect(x(0)).toBeCloseTo(overviewTiles(count, mid, 1000)[0]!.x, 6)
+        const across = plan.phases[0]!
+        expect(across.name).toBe('across')
+        const way = Math.sign(x(across.durationMs) - x(0))
+        for (let ms = 0; ms < across.durationMs; ms += 5) expect((x(ms + 5) - x(ms)) * way).toBeGreaterThanOrEqual(-1e-9)
+        // Then in about the chosen tile, held in the middle.
+        expect(overviewTiles(count, poseAt(plan, across.durationMs), 1000)[second]!.x).toBeCloseTo(0, 6)
+      }
+      // Cut short and sent back to the overview, the row goes home to its middle the same way.
+      const back = planZoom(poseAt(firstPlan, 30), overview(second), false, count)
+      const bx = (ms: number) => overviewTiles(count, poseAt(back, ms), 1000)[0]!.x
+      const way = Math.sign(bx(back.durationMs) - bx(0))
+      for (let ms = 0; ms < back.durationMs; ms += 5) expect((bx(ms + 5) - bx(ms)) * way).toBeGreaterThanOrEqual(-1e-9)
+      expect(overviewTiles(count, poseAt(back, back.durationMs), 1000)).toEqual(overviewTiles(count, overview(second), 1000))
+    }
+  })
+
   it('goes in from where a pinch leaves it, part way out: no slide jumps', () => {
     const partWay: OverviewPose = { zoom: 0.4, centre: 0, fog: 0.4, opacity: 1 }
     const plan = planZoom(partWay, { ...desktop(0), fog: 0 }, false, 3)
