@@ -89,13 +89,15 @@ export function SwipeToSwitchSetting({ setting }: SwipeToSwitchSettingProps) {
  */
 function SwipeTry({ onClose }: { readonly onClose: () => void }) {
   const area = useRef<HTMLDivElement>(null)
+  const done = useRef<HTMLButtonElement>(null)
   const [heard, setHeard] = useState<'waiting' | 'swipe' | 'nothing'>('waiting')
   // A layer, like a popover: Escape closes it before a sheet or dialog it sits in.
   useLayer(useId(), true, onClose)
   useEffect(() => {
     const element = area.current
     if (!element) return
-    element.focus()
+    // Focus on Done, not the area: a swipe goes where the pointer is, and a ring on the area would hide its edge.
+    done.current?.focus()
     const timer = setTimeout(() => setHeard(now => (now === 'waiting' ? 'nothing' : now)), SWIPE_TRY_MS)
     const stop = watchSwipes(element, gesture => gesture.type === 'swipe' && setHeard('swipe'), { isBackground: () => true })
     return () => {
@@ -107,18 +109,17 @@ function SwipeTry({ onClose }: { readonly onClose: () => void }) {
     <div
       ref={area}
       className="desk-swipe-try"
-      tabIndex={-1}
       role="group"
       aria-label="Try a swipe"
     >
-      <p role="status">
+      <p role="status" className="desk-help">
         {heard === 'swipe'
           ? 'Swipe received: you can turn this on.'
           : heard === 'nothing'
             ? 'Nothing arrived. Your system or a gesture tool uses two-finger swipes: leave this off, and use the Workspaces button or a pinch.'
             : 'Swipe left or right here with two fingers.'}
       </p>
-      <Button size="small" onClick={onClose}>
+      <Button ref={done} size="small" onClick={onClose}>
         Done
       </Button>
     </div>

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -200,9 +200,9 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     beforeEach(() => vi.useFakeTimers())
     afterEach(() => vi.useRealTimers())
 
-    it('asks for a swipe, with focus in the area, and says when a two-finger sideways swipe arrives', () => {
+    it('asks for a swipe, with focus on Done in the area, and says when a two-finger sideways swipe arrives', () => {
       const area = open()
-      expect(document.activeElement).toBe(area)
+      expect(document.activeElement).toBe(within(area).getByRole('button', { name: 'Done' }))
       expect(screen.getByRole('status').textContent).toBe('Swipe left or right here with two fingers.')
       for (let i = 0; i < 4; i++) wheel(area, { deltaX: 12 })
       expect(screen.getByRole('status').textContent).toBe('Swipe received: you can turn this on.')
