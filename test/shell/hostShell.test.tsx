@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys } from '../../src/shell/index.js'
 import { closeOverview } from '../../src/shell/HostOverview.js'
+import { createPinchFeed } from '../../src/shell/pinch.js'
 import type { HostShellHandle, HostShellProps, OverviewRequest, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
 
 afterEach(cleanup)
@@ -725,6 +726,23 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       await user.click(control())
       expect(onOverview).not.toHaveBeenCalled()
       expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+    })
+
+    it('asks the host to open while a pinch is under way, so the person overrules a pinch that never ends (#214)', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      const feed = createPinchFeed()
+      feed.push({ type: 'pinch', phase: 'begin', scale: 1 })
+      feed.push({ type: 'pinch', phase: 'move', scale: 0.85 })
+      render(
+        <>
+          <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={onOverview} />
+          <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'pinch', feed }} onArrive={vi.fn()} reducedMotion={false} />
+        </>,
+      )
+      expect(control().getAttribute('aria-expanded')).toBe('true')
+      await user.click(control())
+      expect(onOverview).toHaveBeenCalledTimes(1)
     })
 
     it('opens it again once an open overview has gone from the page', async () => {

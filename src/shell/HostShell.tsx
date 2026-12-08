@@ -12,7 +12,7 @@ import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
 import type { Menu, MenuBarClose, MenuBarHandle } from '../react/MenuBar.js'
-import { closeOverview, overviewShowing, watchOverview } from './HostOverview.js'
+import { closeOverview, overviewPinching, overviewShowing, watchOverview } from './HostOverview.js'
 import { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
@@ -255,8 +255,12 @@ function Shell(props: HostShellProps) {
       ? { label: `Workspaces: ${workspaces[index]?.title ?? 'none'} (${index + 1} of ${workspaces.length})`, icon: <WorkspaceDots count={workspaces.length} current={index} /> }
       : null
   const root = useRef<HTMLDivElement>(null)
-  // A toggle: open, the overview goes back to where the person was, as Esc does; one still moving takes no click.
-  const openFrom = (element: Element | null | undefined) => (overviewShowing() ? void closeOverview() : onOverview?.(rectOf(element)))
+  // A toggle: open, the overview goes back to where the person was, as Esc does; one still settling takes no click.
+  // A pinch under way is the person's to overrule: the click opens, as with none showing (#214).
+  const openFrom = (element: Element | null | undefined) => {
+    if (overviewShowing() && (closeOverview() || !overviewPinching())) return
+    onOverview?.(rectOf(element))
+  }
 
   const entries = useMemo(() => {
     // Stacks by app (not by place, which the next app takes as the front one closes; joined so "a:b" + "c" never meets "a" + "b:c"),
