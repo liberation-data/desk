@@ -45,6 +45,15 @@ const tell = (by: number) => {
   watchers.forEach(watcher => watcher())
 }
 
+/** The open overviews' way back, as Esc's: HostShell's Workspaces control is a toggle with it. */
+const closers = new Set<() => void>()
+/** Goes back from every open overview on this page to where the person was, as Esc does; false if none was open. */
+export const closeOverview = (): boolean => {
+  const open = [...closers]
+  open.forEach(close => close())
+  return open.length > 0
+}
+
 /**
  * What the host asks for: the overview opened, a switch through it, or a pinch the host's gestures
  * drive through `feed` (`createGestureGate` makes one per pinch). Opened from a button, `from` is where the
@@ -486,6 +495,16 @@ export function HostOverview(props: HostOverviewProps) {
     // Cleared or replaced on the way (the move stopped): the host has moved on, so no arrival.
     void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && latest.current.onArrive(id))
   }
+
+  // Back to where the person was, as Esc and a click beside the tiles go: also from HostShell's control (closeOverview).
+  const back = useRef(() => {})
+  back.current = () => choose(indexOf(current))
+  useEffect(() => {
+    if (!open) return
+    const close = () => back.current()
+    closers.add(close)
+    return () => void closers.delete(close)
+  }, [open])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!open) return
