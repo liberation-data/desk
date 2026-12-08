@@ -60,9 +60,9 @@ export function checkSplash(value: unknown): SplashMarker | null {
 /** Shared by the host's page and `<Splash>`: change one and both change. */
 export const SPLASH_CSS = `
 .desk-splash{position:fixed;inset:0;display:grid;place-items:center;color-scheme:light dark;background:var(--desk-splash-ground,Canvas);background-size:cover;background-position:center;font:15px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:CanvasText;overflow:hidden}
-.desk-splash-card{display:grid;justify-items:center;gap:14px;min-width:220px;padding:28px 36px 24px;border-radius:22px;background:color-mix(in srgb,Canvas 74%,transparent);border:1px solid color-mix(in srgb,CanvasText 14%,transparent);backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 18px 48px rgb(0 0 0/.22)}
+.desk-splash-card{display:grid;justify-items:center;gap:14px;box-sizing:border-box;min-width:min(220px,100%);max-width:calc(100vw - 32px);padding:28px 36px 24px;border-radius:22px;background:color-mix(in srgb,Canvas 74%,transparent);border:1px solid color-mix(in srgb,CanvasText 14%,transparent);backdrop-filter:blur(24px) saturate(1.4);box-shadow:0 18px 48px rgb(0 0 0/.22)}
 .desk-splash-icon{width:64px;height:64px;object-fit:contain}
-.desk-splash-title{margin:0;font-size:17px;font-weight:600}
+.desk-splash-title{margin:0;font-size:17px;font-weight:600;text-align:center;overflow-wrap:anywhere}
 .desk-splash-bar{position:relative;width:160px;height:4px;border-radius:2px;overflow:hidden;background:color-mix(in srgb,CanvasText 12%,transparent)}
 .desk-splash-bar::after{content:"";position:absolute;inset:0;width:40%;border-radius:2px;background:color-mix(in srgb,CanvasText 55%,transparent);animation:desk-splash-sweep 1.4s ease-in-out infinite}
 @keyframes desk-splash-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
@@ -84,6 +84,6 @@ export const escapeHtml = (text: string): string =>
 export function splashMarkup(spec: SplashSpec): string {
   const icon = spec.icon !== undefined ? `<img class="desk-splash-icon" src="${escapeHtml(spec.icon)}" alt=""/>` : ''
   return `<div class="desk-splash" role="status" aria-label="${escapeHtml(`${spec.title} is starting`)}" style="${escapeHtml(`--desk-splash-ground:${splashGround(spec)}`)}">`
-    + `<div class="desk-splash-card">${icon}<p class="desk-splash-title">${escapeHtml(spec.title)}</p>`
+    + `<div class="desk-splash-card">${icon}<p class="desk-splash-title" dir="auto">${escapeHtml(spec.title)}</p>`
     + '<div class="desk-splash-bar"></div></div></div>'
 }

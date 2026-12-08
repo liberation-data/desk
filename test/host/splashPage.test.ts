@@ -53,6 +53,13 @@ describe('hostSplashPage', () => {
     expect(page).toContain('--desk-splash-ground:Canvas')
   })
 
+  it('keeps a long or right-to-left title on the card: it wraps inside the window and takes its own direction', () => {
+    const page = hostSplashPage({ title: 'مرحبا'.repeat(12) })
+    expect(page).toMatch(/\.desk-splash-card\{[^}]*max-width:calc\(100vw - 32px\)/)
+    expect(page).toMatch(/\.desk-splash-title\{[^}]*text-align:center;overflow-wrap:anywhere/)
+    expect(page).toContain('<p class="desk-splash-title" dir="auto">')
+  })
+
   it('keeps the bar still under reduced motion', () => {
     expect(hostSplashPage({ title: 'A' })).toMatch(/prefers-reduced-motion:reduce\)\{\.desk-splash-bar::after\{animation:none/)
   })

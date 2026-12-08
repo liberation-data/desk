@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
-import { splashMarkup } from '../../src/core/index.js'
+import { SPLASH_CSS, splashMarkup } from '../../src/core/index.js'
 import { Splash } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -29,5 +30,16 @@ describe('Splash', () => {
   it('says the app is starting, to a screen reader', () => {
     const { getByRole } = render(<Splash title="My App" />)
     expect(getByRole('status').getAttribute('aria-label')).toBe('My App is starting')
+  })
+
+  it('renders on the server with its style sheet intact, once however many splashes there are', () => {
+    const html = renderToString(<><Splash title="A" /><Splash title="B" /></>)
+    expect(html.split(SPLASH_CSS)).toHaveLength(2)
+  })
+
+  it('adds its style sheet to the page once, however many times it renders', () => {
+    const { rerender } = render(<><Splash title="A" /><Splash title="B" /></>)
+    rerender(<><Splash title="A" /><Splash title="C" /></>)
+    expect([...document.querySelectorAll('style')].filter((s) => s.textContent === SPLASH_CSS)).toHaveLength(1)
   })
 })

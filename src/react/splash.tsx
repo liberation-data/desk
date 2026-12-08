@@ -14,11 +14,12 @@ export function Splash({ title, background, image, icon }: SplashProps) {
   const spec = { title, ...(background !== undefined ? { background } : {}), ...(image !== undefined ? { image } : {}) }
   return (
     <>
-      <style>{SPLASH_CSS}</style>
+      {/* One sheet in the head however many render, server and client alike (React 19 hoists and dedupes it by href). */}
+      <style href="desk-splash" precedence="default">{SPLASH_CSS}</style>
       <div className="desk-splash" role="status" aria-label={`${title} is starting`} style={{ ['--desk-splash-ground' as string]: splashGround(spec) }}>
         <div className="desk-splash-card">
           {icon !== undefined && <img className="desk-splash-icon" src={icon} alt="" />}
-          <p className="desk-splash-title">{title}</p>
+          <p className="desk-splash-title" dir="auto">{title}</p>
           <div className="desk-splash-bar" />
         </div>
       </div>
