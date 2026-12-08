@@ -1007,12 +1007,13 @@ size or weight.
 
 | Token | Default | |
 |---|---|---|
-| `--desk-stage-ink` | `var(--desk-ink)` | the text's colour |
+| `--desk-stage-ink` | unset: `--desk-ink` where the panel is | the text's colour |
 | `--desk-stage-panel-opacity` | light `38%`, dark `42%` | how much of `--desk-surface` the panel is |
 
 The opacity is the least that keeps the ink at 4.5:1 on the worst place measured: the green end of the gradient
 `#1e3a8a` → `#10b981`, where Desk's dark muted falls to 1.03:1 with no panel. A host whose wallpaper is harsher,
-a bright photograph say, sets a higher opacity with it. Under forced colours the panel is the system's.
+a bright photograph say, sets a higher opacity with it. Where the person asks for less transparency the panel is
+the opaque `--desk-surface`; under forced colours it is `Canvas`.
 
 Where the person asks for less transparency (`prefers-reduced-transparency`), the bar is the opaque
 `--desk-surface`, unblurred, in every look; under forced colours it is `Canvas`. A browser without relative

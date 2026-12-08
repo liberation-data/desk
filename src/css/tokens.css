@@ -94,8 +94,8 @@
   --desk-dock-glass: rgb(255 255 255 / 72%);
   /* Text on the wallpaper (.desk-on-wallpaper): ink only, never muted, on a panel of the surface at this opacity.
      The least that holds ink at 4.5:1 on the worst place measured (#204): the green end of #1e3a8a → #10b981. A
-     host whose wallpaper is harsher sets its own. */
-  --desk-stage-ink: var(--desk-ink);
+     host whose wallpaper is harsher sets its own. Its ink, --desk-stage-ink, is left unset: declared here it would
+     be resolved on the root, and a theme set below it unseen; the panel falls back to --desk-ink where it is. */
   --desk-stage-panel-opacity: 38%;
   --desk-dock-icon: linear-gradient(160deg, #ffffff, #eceff5);
   /* The menu bar's frosted glass in the GNOME and Windows looks (looks.css), at its own opacity. Its colour is

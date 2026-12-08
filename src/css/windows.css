@@ -18,14 +18,23 @@
 /*
  * Text drawn on the wallpaper, as an empty stage's: ink on a panel of the surface, see-through as far as it can be
  * while the ink holds 4.5:1. Muted is ink here (on a picture it would need the panel all but opaque): set
- * secondary text apart by size or weight. In forced colours the panel is the system's.
+ * secondary text apart by size or weight. The ink is --desk-stage-ink, unset: --desk-ink where the panel is, so a
+ * theme set below the root reaches it. Less transparency asked for: the opaque surface; a forced palette: Canvas.
  */
 .desk-on-wallpaper {
-  --desk-muted: var(--desk-stage-ink);
+  --desk-muted: var(--desk-stage-ink, var(--desk-ink));
   padding: var(--desk-space-3) var(--desk-space-4);
   border-radius: var(--desk-radius);
   background: color-mix(in srgb, var(--desk-surface) var(--desk-stage-panel-opacity), transparent);
-  color: var(--desk-stage-ink);
+  color: var(--desk-stage-ink, var(--desk-ink));
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .desk-on-wallpaper { background: var(--desk-surface); }
+}
+
+@media (forced-colors: active) {
+  .desk-on-wallpaper { background: Canvas; }
 }
 
 .desk-window {
