@@ -5,6 +5,7 @@ import { createRef, StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys } from '../../src/shell/index.js'
+import { closeOverview } from '../../src/shell/HostOverview.js'
 import type { HostShellHandle, HostShellProps, OverviewRequest, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
 
 afterEach(cleanup)
@@ -745,6 +746,8 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       await isOpen()
       await user.click(screen.getByRole('button', { name: 'Unmount' }))
       expect(control().getAttribute('aria-expanded')).toBe('false')
+      // Nothing left to go back from: the way back went with it.
+      expect(closeOverview()).toBe(false)
       await user.click(control())
       expect(onOverview).toHaveBeenCalledTimes(1)
     })
