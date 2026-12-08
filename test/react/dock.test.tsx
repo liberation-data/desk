@@ -7,6 +7,7 @@ import { createDesk, focusedId } from '../../src/core/index.js'
 import { Desktop, Dock, DeskProvider, dockAbout, dockItem, dockSeparator, dockSettings, dockStack, Sheet } from '../../src/react/index.js'
 import type { DockEntry, DockSide } from '../../src/react/index.js'
 import { hostDockModel, selectDockItem } from '../../src/react/hostDock.js'
+import { inMedia, parse } from '../stylesheet.js'
 
 // A drag swallows the click that ends it, until a zero-delay timer drops the listener: let that timer run, so a
 // test that drags cannot eat the first click of the test after it.
@@ -400,6 +401,30 @@ describe('telling a host a stack shows', () => {
   })
 })
 
+// The dock on its own says when it is hovered, as it says when a stack shows; the host's shell covers the rest (#216).
+describe('telling a host the dock is hovered', () => {
+  it('says hovered for a pointer, not for a touch, and each change once under StrictMode to the latest callback', () => {
+    const first = vi.fn()
+    const latest = vi.fn()
+    const view = (told: (hovered: boolean) => void) => (
+      <StrictMode>
+        <DeskProvider desk={createDesk()}>
+          <Dock entries={ENTRIES} onHoverChange={told} />
+        </DeskProvider>
+      </StrictMode>
+    )
+    const { rerender } = render(view(first))
+    const dock = screen.getByRole('toolbar')
+    fireEvent.pointerEnter(dock, { pointerType: 'touch' })
+    expect(first).not.toHaveBeenCalled()
+    fireEvent.pointerEnter(dock, { pointerType: 'pen' })
+    rerender(view(latest))
+    fireEvent.pointerLeave(dock, { pointerType: 'pen' })
+    expect(first.mock.calls).toEqual([[true]])
+    expect(latest.mock.calls).toEqual([[false]])
+  })
+})
+
 // A picture is sized like a drawn glyph: a 64 px PNG from a hosted app must not spill out of the dock, out of a
 // stack's preview cell, or out of the picture carried while dragging.
 describe('a dock icon that is a picture', () => {
@@ -506,6 +531,40 @@ describe('a stack’s glyph', () => {
     )
     expect(screen.getByRole('button', { name: 'Grid' }).hasAttribute('data-preview')).toBe(true)
     expect(screen.getByRole('button', { name: 'Own' }).hasAttribute('data-preview')).toBe(false)
+  })
+
+  // A stack of one picture would read as an item: card edges behind its glyph make it a pile (#216). The 2×2 preview
+  // shows it is a stack already, so it has none.
+  it('has card edges behind a glyph of its own, over the tile and under the glyph, and none behind a preview', () => {
+    const rules = parse([{ part: 'dock', css: readFileSync('src/css/dock.css', 'utf8') }])
+    const CUE = '.desk-dock-item[data-stack]:not([data-preview]) .desk-dock-icon'
+    const of = (selector: string, forced = false) =>
+      rules.filter(rule => rule.selectors.includes(selector) && inMedia(rule, 'forced-colors: active') === forced).map(rule => rule.decls)
+    expect(of(CUE)[0]?.get('isolation')).toBe('isolate')
+    for (const card of [`${CUE}::before`, `${CUE}::after`]) {
+      const decls = new Map(of(card).flatMap(d => [...d]))
+      expect([decls.get('content'), decls.get('position'), decls.get('z-index'), decls.get('pointer-events')]).toEqual(['""', 'absolute', '-1', 'none'])
+      expect(decls.get('border')).toBe('1px solid var(--desk-rule)')
+      expect(decls.get('background')).toMatch(/var\(--desk-surface\)/)
+      expect(decls.get('transform')).toMatch(/^translate\(/)
+      // A forced palette keeps each card's edge in its ink, on its ground.
+      const forced = new Map(of(card, true).flatMap(d => [...d]))
+      expect([forced.get('border-color'), forced.get('background')]).toEqual(['CanvasText', 'Canvas'])
+    }
+    // No rule draws cards for a preview, which only the stack with its own glyph is without.
+    expect(rules.flatMap(rule => rule.selectors).filter(s => /\[data-stack\]\[data-preview\][^,]*::(before|after)/.test(s))).toEqual([])
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Dock
+          entries={[
+            dockStack({ id: 'grid', label: 'Grid', items: [{ id: 'a', label: 'A', icon: <svg /> }] }),
+            dockStack({ id: 'own', label: 'Own', icon: <svg />, items: [{ id: 'b', label: 'B', icon: <svg /> }] }),
+          ]}
+        />
+      </DeskProvider>,
+    )
+    const cued = (name: string) => screen.getByRole('button', { name }).querySelector('.desk-dock-icon')!.matches(CUE)
+    expect([cued('Own'), cued('Grid')]).toEqual([true, false])
   })
 })
 

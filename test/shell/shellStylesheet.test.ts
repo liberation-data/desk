@@ -96,19 +96,19 @@ describe('the menu bar’s room', () => {
   })
 })
 
-describe('the ground while a menu of the bar or a stack of the dock shows', () => {
+describe('the ground while a menu of the bar or a stack of the dock shows, or the dock is hovered', () => {
   it('stays only around the apps’ area, the insets HostShell sets, cut out of a layer under the chrome', () => {
     expect(find(['.desk-shell'])[0]?.decls.get('background')).toBe('var(--desk-ground)')
-    expect(find(['.desk-shell[data-menu-open]', '.desk-shell[data-stack-open]'])[0]?.decls.get('background')).toBe('transparent')
-    // One rule for both, so a stack's panel and a menu clear the same ground.
-    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before'])[0]!.decls
+    expect(find(['.desk-shell[data-menu-open]', '.desk-shell[data-stack-open]', '.desk-shell[data-dock-hover]'])[0]?.decls.get('background')).toBe('transparent')
+    // One rule for all three, so a stack's panel, a menu and a hovered dock's tips clear the same ground.
+    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before'])[0]!.decls
     expect(ground.get('background')).toBe('var(--desk-ground)')
     expect([ground.get('position'), ground.get('inset'), ground.get('z-index'), ground.get('pointer-events')]).toEqual(['absolute', '0', '-1', 'none'])
     // The page's edge, then the apps' area, as a hole by the even-odd rule.
     expect(ground.get('clip-path')).toMatch(/^polygon\(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var\(--l\) var\(--t\), var\(--l\) var\(--b\), var\(--r\) var\(--b\), var\(--r\) var\(--t\), var\(--l\) var\(--t\)\)$/)
     for (const edge of ['top', 'right', 'bottom', 'left']) expect([...ground.values()].join(' ')).toContain(`var(--desk-shell-inset-${edge}, 0px)`)
     // A forced palette sets no ground of its own that would cover the hole.
-    expect(RULES.filter(rule => FORCED(rule) && rule.selectors.some(s => /^\.desk-shell\[data-(menu|stack)-open\]/.test(s)))).toEqual([])
+    expect(RULES.filter(rule => FORCED(rule) && rule.selectors.some(s => /^\.desk-shell\[data-(menu-open|stack-open|dock-hover)\]/.test(s)))).toEqual([])
   })
 
   it('has the host’s backdrop over it and under the chrome and the bar’s strip, never taking a pointer', () => {
