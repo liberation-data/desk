@@ -1245,7 +1245,8 @@ so one build of an app runs in any host that speaks protocol 1.
 ```
 
 A host refuses an app whose `protocol` it does not speak, and says why rather than starting it. Every other field
-is optional, and the defaults are what a Next.js app's standalone build gives:
+is optional, and the defaults fit a Next.js app's standalone build with the app's own `desk-server.cjs` put in
+it:
 
 | Field | Default | What it is |
 |---|---|---|
@@ -1257,9 +1258,10 @@ is optional, and the defaults are what a Next.js app's standalone build gives:
 - A path is relative and stays inside the app's directory: a host refuses an absolute one, or one that leaves it,
   and may refuse one that is, or goes through, a symbolic link.
 - The host reads the icon itself: a backend started on first use isn't running yet to serve it.
-- `sessionCookie` matches `^[A-Za-z0-9_-]{1,64}$`. Every host accepts any such name, and refuses the app's
-  registration when the name doesn't match. An app whose backend sets a session cookie names it here: the
-  launch line doesn't carry it, so without it the backend couldn't know which name the host looks after.
+- `sessionCookie` matches `^[A-Za-z0-9_-]{1,64}$`. Every host accepts any such name, and refuses an app
+  whose name doesn't match, as for a `protocol` it does not speak. An app whose backend sets a session cookie
+  names it here: the launch line doesn't carry it, so without it the backend couldn't know which name the host
+  looks after.
 
 **The command.** The host runs `entry` with a Node.js of its own, in `cwd`, with no arguments and a minimal
 environment: `PATH`, a private `HOME`, and `NODE_ENV=production`, plus whatever the host chooses to pass on. Nothing
