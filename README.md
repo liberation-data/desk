@@ -1520,7 +1520,9 @@ gesture tool the person installed (GNOME's touchpad gestures, a mouse-gesture da
 act on the same two fingers, and a page can't learn which it has taken, so the person decides. The shell package
 keeps the setting, `swipeToSwitch()` (`get`, `set`, `subscribe`; kept in Desk's preference store under
 `desk.shell.swipe`, so every row and router on the page, and the host's other tabs, agree), and draws its row for a settings page,
-`<SwipeToSwitchSetting setting={…} />`, labelled "Switch workspaces with a two-finger swipe". The host hands it to
+`<SwipeToSwitchSetting setting={…} />`, labelled "Switch workspaces with a two-finger swipe". Its "Try a swipe" button
+opens an area that says whether a two-finger sideways swipe reaches the page, or, after `SWIPE_TRY_MS` (5 s) with
+none, that something else takes it; trying leaves the setting as it is, and Escape or Done closes it. The host hands it to
 the router, which asks it as each swipe begins and refuses a swipe while it is off (`'not granted'`, putting back
 its app's gesture under way, as any begin does; anything but `true` is no):
 `const setting = swipeToSwitch()`, then `createBroadcastRouter({ gesture, swipe: () => setting.get() })` on the page that

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { getPreference, setPreference, subscribePreferences } from '../core/preferences.js'
 import { deskStorageKey } from '../core/storageKey.js'
 import { watchSwipes } from '../core/swipe.js'
 import { Button, Toggle } from '../react/controls.js'
+import { useLayer } from '../react/layers.js'
 
 /*
  * SWIPE TO SWITCH: THE PERSON'S SETTING.
@@ -89,6 +90,8 @@ export function SwipeToSwitchSetting({ setting }: SwipeToSwitchSettingProps) {
 function SwipeTry({ onClose }: { readonly onClose: () => void }) {
   const area = useRef<HTMLDivElement>(null)
   const [heard, setHeard] = useState<'waiting' | 'swipe' | 'nothing'>('waiting')
+  // A layer, like a popover: Escape closes it before a sheet or dialog it sits in.
+  useLayer(useId(), true, onClose)
   useEffect(() => {
     const element = area.current
     if (!element) return
@@ -107,7 +110,6 @@ function SwipeTry({ onClose }: { readonly onClose: () => void }) {
       tabIndex={-1}
       role="group"
       aria-label="Try a swipe"
-      onKeyDown={event => event.key === 'Escape' && (event.stopPropagation(), onClose())}
     >
       <p role="status">
         {heard === 'swipe'

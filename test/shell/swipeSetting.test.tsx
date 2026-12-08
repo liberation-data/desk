@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL, setPreferenceStore } from '../../src/core/index.js'
 import type { PreferenceStore } from '../../src/core/index.js'
 import { createBroadcastRouter } from '../../src/host/index.js'
+import { Sheet } from '../../src/react/index.js'
 import { SWIPE_TRY_MS, swipeToSwitch, SwipeToSwitchSetting } from '../../src/shell/index.js'
 
 beforeEach(() => localStorage.clear())
@@ -249,6 +250,31 @@ describe('swipe to switch, the person’s setting (#192)', () => {
       expect(screen.queryByRole('status')).toBeNull()
       // Its wait for a swipe is gone with it: only what was pending before it opened is left.
       expect(settled()).toBeLessThanOrEqual(before)
+    })
+
+    it('keeps a sideways swipe in the area from going back or forward a page', () => {
+      const area = open()
+      const steps = Array.from({ length: 4 }, () => new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 12 }))
+      for (const step of steps) act(() => void area.dispatchEvent(step))
+      // The first step only starts deciding (under 6 px); every step after it is the area's, not the browser's.
+      expect(steps.slice(1).every(step => step.defaultPrevented)).toBe(true)
+    })
+
+    it('in a sheet, Escape closes the area and leaves the sheet open', () => {
+      const dismiss = vi.fn()
+      render(
+        <Sheet open onDismiss={dismiss} title="Settings">
+          <SwipeToSwitchSetting setting={swipeToSwitch()} />
+        </Sheet>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Try a swipe' }))
+      fireEvent.keyDown(screen.getByRole('group', { name: 'Try a swipe' }), { key: 'Escape' })
+      expect(screen.queryByRole('group', { name: 'Try a swipe' })).toBeNull()
+      expect(dismiss).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Try a swipe' }))
+      // Closed, the next Escape is the sheet's again.
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Try a swipe' }), { key: 'Escape' })
+      expect(dismiss).toHaveBeenCalledTimes(1)
     })
 
     it('leaves the setting as it is: trying is not choosing', () => {

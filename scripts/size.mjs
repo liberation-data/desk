@@ -41,6 +41,7 @@
  *   leaving the switcher out, and the overview fitting its row and keeping each title in view (15.2 measured).
  * `shell` went to 17.5 with the menu bar: the host's menus, the front app's and the status menus in one bar,
  *   status menus named for their app, and an app's menu named like one of the host's left out (17.1 measured).
+ * `shell` went to 19.5 with the swipe setting's try-it area (#208): its listener, messages and styles (18.1 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -66,7 +67,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 25, react: 82.5, css: 15.5, fx: 4, host: 9, shell: 17.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 25, react: 82.5, css: 15.5, fx: 4, host: 9, shell: 19.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
