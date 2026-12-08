@@ -176,7 +176,7 @@ export type Publisher = 'primary' | (string & {})
 export type CommandTarget = 'menu' | 'dock' | 'settings'
 
 /**
- * A two-finger horizontal swipe that started on the app's desktop background, passed to the host,
+ * An Alt + two-finger horizontal swipe that started on the app's desktop background, passed to the host,
  * which moves between apps with it. One that starts inside a window is the window's, and never sent.
  */
 export interface AppSwipe {
@@ -189,6 +189,11 @@ export interface AppSwipe {
   readonly delta: number
   /** At `end`: how fast they were going as they lifted, in pixels a second, signed as `delta`. */
   readonly velocity?: number
+  /**
+   * At `begin`: the swipe was begun with Alt (Option on a Mac) held, as every swipe `watchSwipes` passes on is. A
+   * host's router refuses a swipe begun without it, so a plain two-finger swipe never switches workspaces.
+   */
+  readonly alt?: true
 }
 
 /**
@@ -337,12 +342,14 @@ export function isAppToHost(value: unknown): value is AppToHost {
 const PHASES: readonly unknown[] = ['begin', 'move', 'end', 'cancel']
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
-/** Whether `value` is a gesture as an app sends one: a known phase, and finite numbers; a pinch's scale above 0. */
+/** Whether `value` is a gesture as an app sends one: a known phase, and finite numbers; a pinch's scale above 0; a swipe's `alt` true if there. */
 export const isAppGesture = (value: unknown): value is AppGesture =>
   isRecord(value) &&
   PHASES.includes(value.phase) &&
   (value.velocity === undefined || isFiniteNumber(value.velocity)) &&
-  (value.type === 'swipe' ? isFiniteNumber(value.delta) : value.type === 'pinch' && isFiniteNumber(value.scale) && value.scale > 0)
+  (value.type === 'swipe'
+    ? isFiniteNumber(value.delta) && (value.alt === undefined || value.alt === true)
+    : value.type === 'pinch' && isFiniteNumber(value.scale) && value.scale > 0)
 
 /** Whether a message from a host has the shape of one. */
 export function isHostToApp(value: unknown): value is HostToApp {

@@ -687,9 +687,12 @@ reach an empty desktop without knowing what to do next.
 
 ### Gestures the system may own
 
-- Swiping to switch workspaces is the person's setting, in the host's settings, and off until they turn it on.
-  The system, or a gesture tool the person installed, may already act on the same two fingers, and a page can't
-  learn which it has taken: one movement doing two things is worse than one that does nothing.
+- Switching workspaces takes Alt + a two-finger swipe (⌥ on a Mac). A plain two-finger swipe is the page's,
+  sideways scrolling and back and forward, and never switches.
+- It is the person's setting, in the host's settings, and off until they turn it on. The system, or a gesture
+  tool the person installed, may already act on the same movement, and a page can't learn which it has taken: one
+  movement doing two things is worse than one that does nothing. A host may offer a place beside the switch to try
+  a swipe, which shows the person whether one arrives, before they choose.
 - A pinch opens the overview whatever the swipe setting says.
 - The Workspaces control (on a screen with a pointer) and the keyboard move between workspaces, gestures or not.
 

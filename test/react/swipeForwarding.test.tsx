@@ -31,8 +31,9 @@ function fakeClock() {
   }
 }
 
+/** A wheel step, with Alt held unless `init` says otherwise: a swipe needs it (#192). */
 const wheel = (target: Element, init: WheelEventInit) => {
-  const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+  const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, altKey: true, ...init })
   target.dispatchEvent(event)
   return event
 }
@@ -53,6 +54,45 @@ function watched() {
 }
 
 describe('watchSwipes', () => {
+  it('leaves a plain two-finger swipe, without Alt, to the page: its scrolling and the browser\'s back and forward (#192)', () => {
+    const { background, sent, clock } = watched()
+    for (let i = 0; i < 5; i++) {
+      expect(wheel(background, { deltaX: 10, altKey: false }).defaultPrevented).toBe(false)
+      clock.advance(16)
+    }
+    clock.advance(200)
+    expect(sent).toEqual([])
+  })
+
+  it('leaves a run begun without Alt to the page until it pauses, Alt pressed mid-way or not (#192)', () => {
+    const { background, sent, clock, phases } = watched()
+    wheel(background, { deltaX: 10, altKey: false })
+    clock.advance(16)
+    for (let i = 0; i < 3; i++) {
+      expect(wheel(background, { deltaX: 10 }).defaultPrevented).toBe(false)
+      clock.advance(16)
+    }
+    clock.advance(200)
+    expect(sent).toEqual([])
+    // After the pause, a run begun with Alt is a swipe.
+    wheel(background, { deltaX: 10 })
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'end'])
+  })
+
+  it('marks each swipe\'s begin as begun with Alt, and keeps a swipe going when Alt is let go, as a Mac\'s momentum comes (#192)', () => {
+    const { background, sent, clock, phases } = watched()
+    wheel(background, { deltaX: 10 })
+    clock.advance(16)
+    expect(sent[0]).toEqual({ type: 'swipe', phase: 'begin', delta: 0, alt: true })
+    for (let i = 0; i < 3; i++) {
+      expect(wheel(background, { deltaX: 10, altKey: false }).defaultPrevented).toBe(true)
+      clock.advance(16)
+    }
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'move', 'move', 'move', 'end'])
+  })
+
   it('passes on a sideways run on the background as begin, moves and end, with the totals', () => {
     const { background, sent, clock, phases } = watched()
     for (let i = 0; i < 5; i++) {
@@ -468,7 +508,7 @@ describe('watchSwipes, driven at random', () => {
       stopped = true
     }
 
-    // The model: a run of unmodified wheels, or of ctrl wheels (a pinch), with no pause as long as END_MS,
+    // The model: a run of plain wheels (a swipe only if begun with Alt), or of ctrl wheels (a pinch), with no pause as long as END_MS,
     // broken by blur, a hidden page or stop. A wheel of the other kind mid-run is left alone.
     type Out = { type: AppGesture['type']; phase: AppGesture['phase']; delta: number }
     let run: { x: number; y: number; scale: number; begun: boolean; kind: 'deciding' | 'swiping' | 'scrolling' | 'pinching' | 'elsewhere'; last: number } | null = null
@@ -510,9 +550,11 @@ describe('watchSwipes, driven at random', () => {
         const dy = random() < 0.4 ? 0 : (random() - 0.5) * scale
         const shiftKey = random() < 0.08
         const ctrlKey = random() < 0.2
+        // Mostly with Alt, as a swipe needs: a run begun without it is the page's, Alt let go or pressed later or not (#192).
+        const altKey = random() < 0.8
         stopInSend = random() < 0.02
-        log.push(`wheel ${dx},${dy} mode ${mode} on ${target.el === root ? 'root' : target.el.className || target.el.tagName}${shiftKey ? ' shift' : ''}${ctrlKey ? ' ctrl' : ''}`)
-        const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: dx, deltaY: dy, deltaMode: mode, shiftKey, ctrlKey })
+        log.push(`wheel ${dx},${dy} mode ${mode} on ${target.el === root ? 'root' : target.el.className || target.el.tagName}${shiftKey ? ' shift' : ''}${ctrlKey ? ' ctrl' : ''}${altKey ? ' alt' : ''}`)
+        const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: dx, deltaY: dy, deltaMode: mode, shiftKey, ctrlKey, altKey })
         target.el.dispatchEvent(event)
         const wasStopInSend = !stopInSend
         stopInSend = false
@@ -532,7 +574,7 @@ describe('watchSwipes, driven at random', () => {
           }
         }
         if (!shiftKey && !ctrlKey && !isPinchRun()) {
-          run ??= { x: 0, y: 0, scale: 1, begun: false, kind: target.bg ? 'deciding' : 'scrolling', last: now }
+          run ??= { x: 0, y: 0, scale: 1, begun: false, kind: target.bg && altKey ? 'deciding' : 'scrolling', last: now }
           run.last = now
           if (run.kind !== 'scrolling') {
             run.x += dx * page(mode, true)

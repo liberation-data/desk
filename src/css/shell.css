@@ -521,3 +521,29 @@
   .desk-overview-tile:not(:disabled):hover,
   .desk-overview-tile:not(:disabled):not(:focus-visible):hover { outline-color: Highlight; }
 }
+
+/* The swipe setting's try-it area: room for two fingers, and what it heard. */
+.desk-swipe-setting {
+  display: grid;
+  gap: var(--desk-space-2);
+  justify-items: start;
+}
+
+.desk-swipe-try {
+  display: grid;
+  gap: var(--desk-space-2);
+  justify-items: start;
+  align-content: start;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96px;
+  padding: var(--desk-space-3);
+  /* Muted, not the rule's faint line: the edge shows where to swipe. */
+  border: 1px dashed var(--desk-muted);
+  border-radius: var(--desk-control-radius);
+  overscroll-behavior: contain;
+}
+
+.desk-swipe-try p {
+  margin: 0;
+}

@@ -1554,22 +1554,33 @@ and does what the overlay says:
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still.
 
-Swiping to switch workspaces is the person's setting, and it is off until they turn it on. The system, or a
-gesture tool the person installed (GNOME's touchpad gestures, a mouse-gesture daemon, a remapped trackpad), may
-act on the same two fingers, and a page can't learn which it has taken, so the person decides. The shell package
+Switching workspaces takes **Alt + a two-finger swipe** (Option, ⌥, on a Mac). A plain two-finger swipe is
+never taken: it stays the page's, its sideways scrolling and the browser's back and forward. Ctrl would be a pinch
+(Chromium sends a pinch as a ctrl wheel), and Shift and Super are the system's. GNOME moves a window with Super and
+a drag by default, so Alt + scroll reaches the app there; a person who has set GNOME's window modifier to Alt
+(`org.gnome.desktop.wm.preferences mouse-button-modifier`) won't have Alt + swipe.
+
+It is the person's setting, and it is off until they turn it on. The system, or a gesture tool the person
+installed (GNOME's touchpad gestures, a mouse-gesture daemon, a remapped trackpad), may act on the same movement,
+and a page can't learn which it has taken, so the person decides. The shell package
 keeps the setting, `swipeToSwitch()` (`get`, `set`, `subscribe`; kept in Desk's preference store under
 `desk.shell.swipe`, so every row and router on the page, and the host's other tabs, agree), and draws its row for a settings page,
-`<SwipeToSwitchSetting setting={…} />`, labelled "Switch workspaces with a two-finger swipe". The host hands it to
-the router, which asks it as each swipe begins and refuses a swipe while it is off (`'not granted'`, putting back
-its app's gesture under way, as any begin does; anything but `true` is no):
+`<SwipeToSwitchSetting setting={…} />`, labelled "Switch workspaces with Alt + two-finger swipe" (⌥ on a Mac). With
+`tryIt`, off by default, it adds a "Try a swipe" button, which opens an area that says whether an Alt + two-finger
+sideways swipe reaches the page, or, after `SWIPE_TRY_MS` (5 s) with none, that something else takes it; trying
+leaves the setting as it is, and Escape or Done closes it. The host hands it to the router, which asks it as each
+swipe begins and refuses a swipe while it is off, and any swipe not begun with Alt (`alt: true` on its begin, which
+`watchSwipes` sends), with `'not granted'`, putting back its app's gesture under way, as any begin does; anything
+but `true` is no:
 `const setting = swipeToSwitch()`, then `createBroadcastRouter({ gesture, swipe: () => setting.get() })` on the page that
 shows the row. A router in another process (an Electron main process) can't read the page's store: the page
 tells it the choice, `setting.get()` at start and on each `setting.subscribe` call. A pinch is not part of it: it always opens the overview. Without swipes, the
 Workspaces control (on a screen with a pointer) and the keys move between workspaces.
 **Upgrading:** before `swipe`, a router with a `gesture` callback took every swipe. Now it takes none unless
-`swipe` says yes, so a host that wants swipes passes the person's setting. Pinches pass as before.
+`swipe` says yes, so a host that wants swipes passes the person's setting. It also refuses a swipe begun without
+Alt, so an app on an older Desk, whose swipes carry no `alt`, switches nothing. Pinches pass as before.
 
-The swipe between workspaces comes from the apps. A hosted app passes on a two-finger sideways swipe that
+The swipe between workspaces comes from the apps. A hosted app passes on an Alt + two-finger sideways swipe that
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
 starts in a window stays the window's, and three and four fingers stay the system's. The router passes
 the gestures it takes from the app in front only (`createBroadcastRouter({ gesture, swipe, front })`), holding back moves over
@@ -1580,17 +1591,19 @@ it follows the fingers 1:1, goes on past half way or on a flick and springs back
 slide still settling, a key's included (`slideTo`). A host closing calls `stop()`: no more frames, and no `arrive`.
 
 - **The host decides what is a trackpad swipe.** A page's wheel events carry no device and no phase, so a
-  mouse's sideways scroll on the background looks like a swipe: a tilt wheel, or a high-resolution wheel
+  mouse's sideways scroll on the background with Alt held looks like a swipe: a tilt wheel, or a high-resolution wheel
   or scroll daemon sending sideways steps (Shift with a wheel is left alone, as it says it is a mouse). A
   hosted app passes on every background swipe, and a host drops those that didn't come from a trackpad, as
   its native input events can tell. A host that can't tell says so in its own docs.
 - **Known limit, in a browser:** a host that is itself a page has no native input events either, so it
   can't tell a trackpad from a wheel, and its swipes are best-effort: a mouse's sideways scroll on the
-  background may swipe. So are a page's own swipes from `watchSwipes` with no host (a `Desktop` with no
+  background with Alt held may swipe. So are a page's own swipes from `watchSwipes` with no host (a `Desktop` with no
   host passes on none).
 - **Known limit, macOS:** the trackpad's momentum after the fingers lift arrives as more wheel events, and a
   page is given nothing to tell them apart from the swipe itself, so they count as part of it and the swipe
   ends when they stop.
+- **Known limits, outside Chromium:** Firefox may take Alt + wheel as its history (back and forward), and in
+  an Electron host or app with an auto-hidden menu bar, pressing and releasing Alt on its own shows that bar.
 
 A pinch on the desktop background opens the overview, by the same path: `watchSwipes` passes it on as a
 `pinch` gesture with its total `scale` (below 1 is pinching in), a pinch in a window stays the window's,

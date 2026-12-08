@@ -36,7 +36,8 @@ const amount = (g: AppGesture) => (g.type === 'swipe' ? g.delta : g.scale)
 const swipe = (phase: AppGesture['phase'], delta: number, velocity?: number) => ({
   desk: DESK_PROTOCOL,
   kind: 'gesture',
-  gesture: { type: 'swipe', phase, delta, ...(velocity === undefined ? {} : { velocity }) },
+  // A begin carries the Alt it was begun with, as watchSwipes sends every one (#192).
+  gesture: { type: 'swipe', phase, delta, ...(phase === 'begin' ? { alt: true } : {}), ...(velocity === undefined ? {} : { velocity }) },
 })
 
 const pinchMessage = (phase: AppGesture['phase'], scale: number, velocity?: number) => ({
@@ -92,6 +93,23 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     expect(router.receive('notes', pinchMessage('begin', 1))).toBeNull()
     expect(router.receive('notes', pinchMessage('end', 0.5))).toBeNull()
     expect(heard).toEqual(['notes pinch begin', 'notes pinch end'])
+  })
+
+  it('refuses a swipe begun without Alt, the setting on: a plain two-finger swipe never switches (#192)', () => {
+    const { router, heard } = make(() => true)
+    const plain = { desk: DESK_PROTOCOL, kind: 'gesture', gesture: { type: 'swipe', phase: 'begin', delta: 0 } }
+    expect(router.receive('notes', plain)).toBe('not granted')
+    expect(router.receive('notes', { ...plain, gesture: { ...plain.gesture, alt: 'yes' } })).toBe('malformed')
+    // Nor do the moves and end after it go anywhere.
+    router.receive('notes', swipe('move', 300))
+    router.receive('notes', swipe('end', 300))
+    expect(heard).toEqual([])
+    // Refused, it puts back the swipe under way, as a begin refused while the setting is off does.
+    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
+    router.receive('notes', swipe('move', 40))
+    expect(router.receive('notes', plain)).toBe('not granted')
+    router.receive('notes', swipe('move', 300))
+    expect(heard).toEqual(['notes swipe begin', 'notes swipe move', 'notes swipe cancel'])
   })
 
   it('takes swipes while the setting is on, and asks it as each begins: one under way finishes when it is turned off', () => {
@@ -220,7 +238,7 @@ describe('routing gestures', () => {
     const { router, heard } = setup('notes')
     expect(router.receive('notes', swipe('begin', 0))).toBeNull()
     expect(router.receive('garage', swipe('begin', 0))).toBe('not in front')
-    expect(heard).toEqual([{ appId: 'notes', gesture: { type: 'swipe', phase: 'begin', delta: 0 } }])
+    expect(heard).toEqual([{ appId: 'notes', gesture: { type: 'swipe', phase: 'begin', delta: 0, alt: true } }])
   })
 
   it('cancels a swipe whose app leaves the front or goes mid-way, from where it had got to', () => {
@@ -374,6 +392,13 @@ describe('routing gestures', () => {
     const { router, heard } = setup()
     expect(router.receive('notes', swipe('move', Number.NaN))).toBe('malformed')
     expect(heard).toEqual([])
+    // `alt` is true or absent, as its type says: a host's gesture callback never sees anything else (#192).
+    for (const alt of ['yes', 1, false]) {
+      expect(router.receive('notes', { ...swipe('begin', 0), gesture: { type: 'swipe', phase: 'begin', delta: 0, alt } })).toBe('malformed')
+    }
+    router.receive('notes', swipe('begin', 0))
+    expect(router.receive('notes', { ...swipe('move', 10), gesture: { type: 'swipe', phase: 'move', delta: 10, alt: 'yes' } })).toBe('malformed')
+    expect(heard.map(h => h.gesture.phase)).toEqual(['begin'])
   })
 
   it('holds moves over the rate, keeping the latest, and never holds a begin or an end', () => {
