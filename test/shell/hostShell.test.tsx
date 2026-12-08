@@ -648,6 +648,57 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       await user.keyboard('{Escape}')
       await arrived('Mail')
     })
+
+    it('is a toggle (#199): a click while it is open goes back to where you were, as Escape does, and says so in aria-expanded', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      expect(control().getAttribute('aria-expanded')).toBe('false')
+      await user.click(control())
+      await isOpen()
+      expect(control().getAttribute('aria-expanded')).toBe('true')
+      // Focus on a workspace that isn't the current one: going back still switches nowhere.
+      await user.keyboard('{ArrowRight}')
+      await user.click(control())
+      await arrived('Notes')
+      expect(control().getAttribute('aria-expanded')).toBe('false')
+      // And it opens again.
+      await user.click(control())
+      await isOpen()
+    })
+
+    it('goes back by Enter or Space on the control while it is open', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      for (const key of ['{Enter}', ' ']) {
+        control().focus()
+        await user.keyboard(key)
+        await isOpen()
+        control().focus()
+        await user.keyboard(key)
+        await arrived('Notes')
+        expect(control().getAttribute('aria-expanded')).toBe('false')
+      }
+    })
+
+    it('asks the host for no new overview while one shows', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      function Spied() {
+        const [request, setRequest] = useState<OverviewRequest | null>(null)
+        return (
+          <>
+            <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={from => (onOverview(), setRequest({ kind: 'open', ...(from ? { from } : {}) }))} />
+            <HostOverview workspaces={WORKSPACES} current="notes" request={request} reducedMotion onArrive={() => setRequest(null)} />
+          </>
+        )
+      }
+      render(<Spied />)
+      await user.click(control())
+      await isOpen()
+      await user.click(control())
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Overview' })).toBeNull(), { timeout: 2000 })
+      expect(onOverview).toHaveBeenCalledTimes(1)
+    })
   })
 })
 
