@@ -112,7 +112,7 @@ describe('a forced palette', () => {
     '.desk-shell-dots > span[data-current]',
     '.desk-shell-dot',
     '.desk-shell-pip::before',
-    '.desk-shell-pip[aria-current="true"]::before',
+    '.desk-shell-pip[data-current]::before',
     '.desk-dock-item[data-running]::after',
     '.desk-dock-item[data-focused]::after',
     '.desk-split-edge',
@@ -124,7 +124,7 @@ describe('a forced palette', () => {
 
   it('gives the text on a fill in the highlight the highlight’s text, not the palette’s ink', () => {
     /** Dots: no text on them. */
-    const DOTS = ['.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]', '.desk-shell-pip[aria-current="true"]::before']
+    const DOTS = ['.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]', '.desk-shell-pip[data-current]::before', '.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip[data-current]::before']
     const highlit = forced.filter(rule => rule.decls.get('background') === 'Highlight')
       .flatMap(rule => rule.selectors.filter(selector => !DOTS.includes(selector)).map(selector => [selector, rule.decls.get('color')]))
     expect(highlit.length).toBeGreaterThan(5)
@@ -424,7 +424,7 @@ describe('a forced palette', () => {
     'a ground, a scrim or a surface: what is on it is drawn': [
       '.desk-stage', '.desk-app-frame-page', '.desk-sheet-scrim', '.desk-alert-scrim', '.desk-inputbar-scrim', '.desk-search-scrim',
       '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
-      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow', '.desk-overview-note',
+      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow', '.desk-overview-note',
     ],
     'text or a glyph on it, which the palette draws': [
       '.desk-button[data-intent="default"]', '.desk-tab-badge', '.desk-sidebar-badge', '.desk-icon-badge', '.desk-thread-jump', '.desk-wizard-error',

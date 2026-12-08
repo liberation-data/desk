@@ -125,6 +125,16 @@ export const DeskCommands = {
   minimizeWindow: 'desk.window.minimize',
   /** Answered by a mounted Desktop, which knows the space windows are laid out in. */
   arrange: 'desk.window.arrange',
+  /**
+   * Moves or resizes the key window from the keyboard, answered by a mounted Desktop: the arrow keys step it (with
+   * Shift, further), Return keeps it and Escape puts it back. For someone who can't drag.
+   */
+  moveWindow: 'desk.window.move',
+  /** As `moveWindow`, the arrow keys pulling its bottom-right corner. Desk binds no keys to these four: the app's menu does. */
+  resizeWindow: 'desk.window.resize',
+  /** Gives the key window the left or the right half of the desk, as dragging it to that edge does. */
+  snapWindowLeft: 'desk.window.snap.left',
+  snapWindowRight: 'desk.window.snap.right',
   nextWindow: 'desk.window.next',
   previousWindow: 'desk.window.previous',
 } as const

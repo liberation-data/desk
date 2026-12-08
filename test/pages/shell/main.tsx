@@ -34,8 +34,9 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  * menus (the primary's bell with a count and its muted microphone; the garage's microphone, drawn as its label);
  * `?search=1` puts a plain search field in it; `?crowd=1` gives the notes fifty menus with very long titles,
  * and `?crowd=status` gives the garage fifty status menus with very long titles (`&current=garage` to see them). A host
- * lifts its page over the apps' views while a menu is open, so the menu shows: here, the page's own layer, told
- * by `onMenuBarOpenChange`. The shell clears its ground over the apps' area meanwhile, so they still show.
+ * lifts its page over the apps' views while a menu or a dock stack is open, so it shows: here, the page's own layer,
+ * told by `onMenuBarOpenChange` and `onDockStackOpenChange`. The shell clears its ground over the apps' area
+ * meanwhile, so they still show.
  */
 
 const params = new URLSearchParams(location.search)
@@ -220,7 +221,9 @@ function Host() {
     : [{ id: current, x: 0, opacity: 1 }]
 
   // The page over the apps' views while a menu of the bar is open, so the menu shows; the shell clears its ground over them.
-  const [lifted, setLifted] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [stackOpen, setStackOpen] = useState(false)
+  const lifted = menuOpen || stackOpen
 
   return (
     <>
@@ -239,11 +242,11 @@ function Host() {
           hostMenus={HOST_MENUS}
           onHostMenu={id => console.log('host menu', id)}
           onMenuBarClose={reason => console.log('menu bar closed', reason)}
-          onMenuBarOpenChange={setLifted}
+          onMenuBarOpenChange={setMenuOpen}
+          onDockStackOpenChange={setStackOpen}
           menuBarSearch={params.get('search') === '1' ? <input type="search" placeholder="Search" aria-label="Search" className="shell-page-search" /> : undefined}
           workspacesButton={workspacesButton}
           dockSide={params.get('dock') === 'bottom' ? 'bottom' : 'left'}
-          snapshots={snapshots}
         />
       </div>
       {/* Where a host bounds the apps' views: inside the insets. */}

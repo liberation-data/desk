@@ -96,18 +96,19 @@ describe('the menu bar’s room', () => {
   })
 })
 
-describe('the ground while a menu of the bar shows', () => {
+describe('the ground while a menu of the bar or a stack of the dock shows', () => {
   it('stays only around the apps’ area, the insets HostShell sets, cut out of a layer under the chrome', () => {
     expect(find(['.desk-shell'])[0]?.decls.get('background')).toBe('var(--desk-ground)')
-    expect(find(['.desk-shell[data-menu-open]'])[0]?.decls.get('background')).toBe('transparent')
-    const ground = find(['.desk-shell[data-menu-open]::before'])[0]!.decls
+    expect(find(['.desk-shell[data-menu-open]', '.desk-shell[data-stack-open]'])[0]?.decls.get('background')).toBe('transparent')
+    // One rule for both, so a stack's panel and a menu clear the same ground.
+    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before'])[0]!.decls
     expect(ground.get('background')).toBe('var(--desk-ground)')
     expect([ground.get('position'), ground.get('inset'), ground.get('z-index'), ground.get('pointer-events')]).toEqual(['absolute', '0', '-1', 'none'])
     // The page's edge, then the apps' area, as a hole by the even-odd rule.
     expect(ground.get('clip-path')).toMatch(/^polygon\(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var\(--l\) var\(--t\), var\(--l\) var\(--b\), var\(--r\) var\(--b\), var\(--r\) var\(--t\), var\(--l\) var\(--t\)\)$/)
     for (const edge of ['top', 'right', 'bottom', 'left']) expect([...ground.values()].join(' ')).toContain(`var(--desk-shell-inset-${edge}, 0px)`)
     // A forced palette sets no ground of its own that would cover the hole.
-    expect(RULES.filter(rule => FORCED(rule) && rule.selectors.some(s => s.startsWith('.desk-shell[data-menu-open]')))).toEqual([])
+    expect(RULES.filter(rule => FORCED(rule) && rule.selectors.some(s => /^\.desk-shell\[data-(menu|stack)-open\]/.test(s)))).toEqual([])
   })
 })
 
@@ -115,20 +116,20 @@ describe('the Workspaces dots', () => {
   it('draw the current workspace as a wider pill, its width moving, and the move stopped under reduced motion, after it', () => {
     const pip = find(['.desk-shell-pip'])[0]!
     expect(pip.decls.get('transition')).toMatch(/^width /)
-    expect(find(['.desk-shell-pip[aria-current="true"]'])[0]!.decls.get('width')).not.toBe(pip.decls.get('width'))
+    expect(find(['.desk-shell-pip[data-current]'])[0]!.decls.get('width')).not.toBe(pip.decls.get('width'))
     const stop = find(['.desk-shell-pip'], REDUCED)[0]
     expect(stop?.decls.get('transition')).toBe('none')
     expect(stop!.order).toBeGreaterThan(pip.order)
   })
 
   it('stay drawn in a forced palette: ButtonText dots and a Highlight pill, after the fills they replace', () => {
-    // A dot pointed at too: its full-ink hover would be forced to the backing's colour.
-    const dot = find(['.desk-shell-pip::before', '.desk-shell-pip:hover::before'], FORCED)[0]
-    const pill = find(['.desk-shell-pip[aria-current="true"]::before'], FORCED)[0]
+    // Under the pointer too: its brighter fill would otherwise be forced to the backing's colour.
+    const dot = find(['.desk-shell-pip::before', '.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip::before'], FORCED)[0]
+    const pill = find(['.desk-shell-pip[data-current]::before', '.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip[data-current]::before'], FORCED)[0]
     expect(dot?.decls.get('background')).toBe('ButtonText')
     expect(pill?.decls.get('background')).toBe('Highlight')
     expect(dot!.order).toBeGreaterThan(find(['.desk-shell-pip::before'])[0]!.order)
-    expect(pill!.order).toBeGreaterThan(find(['.desk-shell-pip[aria-current="true"]::before'])[0]!.order)
+    expect(pill!.order).toBeGreaterThan(find(['.desk-shell-pip[data-current]::before'])[0]!.order)
   })
 
   it('take their backing and ink from the page’s root, where a theme or the host’s own CSS sets them', () => {
@@ -154,7 +155,7 @@ describe('the Workspaces dots', () => {
     expect(dots.getPropertyValue('--desk-shell-dots-backing').trim()).toBe('red')
     expect(dots.getPropertyValue('--desk-shell-dots-ink').trim()).toBe('blue')
     expect(find(['.desk-shell-workspaces[data-style="dots"]'])[0]?.decls.get('background')).toBe('var(--desk-shell-dots-backing, rgb(0 0 0 / 72%))')
-    expect(find(['.desk-shell-pip:hover::before', '.desk-shell-pip[aria-current="true"]::before'])[0]?.decls.get('background')).toBe('var(--desk-shell-dots-ink, #fff)')
+    expect(find(['.desk-shell-pip[data-current]::before', '.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip[data-current]::before'])[0]?.decls.get('background')).toBe('var(--desk-shell-dots-ink, #fff)')
   })
 
   it('leave a bottom dock room as wide as their row, border and padding included, for 2, 3 and 6 workspaces', () => {
@@ -171,7 +172,7 @@ describe('the Workspaces dots', () => {
     const border = px(row.decls.get('border') ?? button.decls.get('border'))
     const padding = px(row.decls.get('padding')?.split(' ')[1])
     const dot = px(find(['.desk-shell-pip'])[0]!.decls.get('width'))
-    const pill = px(find(['.desk-shell-pip[aria-current="true"]'])[0]!.decls.get('width'))
+    const pill = px(find(['.desk-shell-pip[data-current]'])[0]!.decls.get('width'))
     const room = find(['.desk-shell[data-dock-side="bottom"]:has(> .desk-shell-workspaces[data-style="dots"])'])[0]!.decls.get('--desk-shell-workspaces-room')!
     for (const count of [2, 3, 6]) {
       // The room, less the dock's offset it adds: a calc of px and the count alone, worked out here.
@@ -192,46 +193,22 @@ describe('the Workspaces dots', () => {
     expect(room('right')).toBe(room('left'))
   })
 
-  it('show which dot has the focus, on the dot drawn', () => {
-    expect(find(['.desk-shell-pip:focus-visible::before'])[0]?.decls.get('outline')).toMatch(/var\(--desk-accent\)/)
+  it('show the focus on the whole control, as the button does: no dot takes it', () => {
+    expect(find(['.desk-shell-workspaces:focus-visible'])[0]?.decls.get('outline')).toMatch(/var\(--desk-accent\)/)
+    expect(RULES.some(rule => rule.selectors.some(sel => /desk-shell-pip.*:focus/.test(sel)))).toBe(false)
+  })
+
+  it('brighten together under the pointer, the pill still brightest, in a forced palette left to it', () => {
+    const hover = find(['.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip::before'])[0]
+    expect(hover?.decls.get('background')).toMatch(/75%/)
+    const pill = find(['.desk-shell-pip[data-current]::before', '.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip[data-current]::before'])[0]!
+    expect(pill.order).toBeGreaterThan(hover!.order)
   })
 })
 
-describe('a dot’s preview', () => {
-  it('takes the pointer, so a click on it goes to its workspace rather than to what lies under it', () => {
-    const card = find(['.desk-shell-peek'])[0]!
-    expect(card.decls.get('pointer-events') ?? 'auto').toBe('auto')
-    expect(find(['.desk-shell-peek'], REDUCED)[0]?.decls.has('pointer-events') ?? false).toBe(false)
-    expect(find(['.desk-shell-peek'], FORCED)[0]?.decls.has('pointer-events') ?? false).toBe(false)
-  })
-
-  it('comes in on a short fade and rise, which stops under reduced motion, after it', () => {
-    const card = find(['.desk-shell-peek'])[0]!
-    expect(card.decls.get('animation')).toMatch(/^desk-shell-peek 0\.12s /)
-    const stop = find(['.desk-shell-peek'], REDUCED)[0]
-    expect(stop?.decls.get('animation')).toBe('none')
-    expect(stop!.order).toBeGreaterThan(card.order)
-  })
-
-  it('casts no shadow below itself, where it would grey the dots under it', () => {
-    const shadows = RULES.filter(rule => rule.selectors.includes('.desk-shell-peek') && rule.decls.has('box-shadow')).map(rule => rule.decls.get('box-shadow')!)
-    expect(shadows.length).toBeGreaterThan(0)
-    for (const shadow of shadows) {
-      // Written out, not a token whose reach can't be read here.
-      expect(shadow).not.toMatch(/var\(/)
-      for (const layer of splitTop(shadow)) {
-        // x, y, blur and spread, the colour's own numbers left out: how far below the card the blur reaches.
-        const [, y = 0, blur = 0, spread = 0] = layer.replace(/\w+\([^)]*\)/g, '').match(/-?[\d.]+(?=px)|\b0\b/g)!.map(Number)
-        expect(layer).not.toMatch(/inset/)
-        expect(y + spread + blur, layer).toBeLessThanOrEqual(0)
-      }
-    }
-  })
-
-  it('keeps an edge in a forced palette, after the one it replaces', () => {
-    const forced = find(['.desk-shell-peek'], FORCED)[0]
-    expect(forced?.decls.get('border-color')).toBe('CanvasText')
-    expect(forced!.order).toBeGreaterThan(find(['.desk-shell-peek'])[0]!.order)
+describe('a dot’s preview (gone with #193)', () => {
+  it('has no rules left', () => {
+    expect(RULES.some(rule => rule.selectors.some(sel => sel.includes('desk-shell-peek')))).toBe(false)
   })
 })
 

@@ -109,6 +109,12 @@ export interface DockProps {
   readonly side?: DockSide
   readonly className?: string
   readonly pins?: DockPins
+  /**
+   * A stack opens (`true`), as its panel is put on the page and before it is painted, or the last one closes
+   * (`false`), including when the dock goes with one open; not as the person moves from one stack to another.
+   * A host whose page sits under its apps' views lifts it while a stack is open, as the panel rises over them.
+   */
+  readonly onStackOpenChange?: (open: boolean) => void
 }
 
 
@@ -158,7 +164,7 @@ export function Dock(props: DockProps) {
   return useHosted() ? <HostedDock entries={props.entries} /> : <DrawnDock {...props} />
 }
 
-function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side = 'left', className, pins }: DockProps) {
+function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side = 'left', className, pins, onStackOpenChange }: DockProps) {
   const vertical = side !== 'bottom'
   const desk = useDesk()
   const app = useDeskApp()
@@ -172,6 +178,14 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const [openStack, setOpenStack] = useState<string | null>(null)
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
+  const stackOpen = openStack !== null
+  const tell = useRef(onStackOpenChange)
+  tell.current = onStackOpenChange
+  useLayoutEffect(() => {
+    if (!stackOpen) return
+    tell.current?.(true)
+    return () => tell.current?.(false)
+  }, [stackOpen])
   const firstFocusable = entries.find(e => e.type !== 'separator')?.id
   const toolbar = useRef<HTMLDivElement>(null)
   // Roving moves the tab stop by hand, out of React's sight: after each render, make sure there still is one.
@@ -357,8 +371,14 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
       const target = event.target as Node
       if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpenStack(null)
     }
+    // Switching away closes it, as a menu: left open, a host's lifted page would stay over the app it comes back to.
+    const onAway = () => setOpenStack(null)
     document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
+    addEventListener('blur', onAway)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      removeEventListener('blur', onAway)
+    }
   }, [open, setOpenStack])
 
   // Anchored to its slot, a stack from a low item would open past the bottom of the screen.

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import { Desktop, Dock, DeskProvider, dockAbout, dockItem, dockSeparator, dockSettings, dockStack, Sheet } from '../../src/react/index.js'
@@ -336,6 +337,66 @@ describe('Dock', () => {
     fireEvent.keyDown(rides, { key: 'ArrowRight' })
     rerender(view(ENTRIES.filter(e => e.id !== 'service')))
     expect(within(dock()).getAllByRole('button').filter(b => b.tabIndex === 0)).toHaveLength(1)
+  })
+})
+
+// A host whose page sits under its apps' views lifts it while a stack's panel shows: the dock says when, on its own too.
+describe('telling a host a stack shows', () => {
+  const TWO: readonly DockEntry[] = [
+    ...ENTRIES,
+    dockStack({ id: 'shed', label: 'Shed', items: [{ id: 'mower', label: 'Mower', icon }] }),
+  ]
+  const view = (entries: readonly DockEntry[], onStackOpenChange: (open: boolean) => void, strict = false) => {
+    const dock = (
+      <DeskProvider desk={createDesk()}>
+        <Dock entries={entries} onStackOpenChange={onStackOpenChange} />
+      </DeskProvider>
+    )
+    return strict ? <StrictMode>{dock}</StrictMode> : dock
+  }
+
+  it('says open with the panel already on the page, and nothing moving from one stack to another', () => {
+    const panels: boolean[] = []
+    const told = vi.fn((open: boolean) => panels.push(screen.queryByRole('dialog') !== null))
+    render(view(TWO, told))
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    expect(told.mock.calls).toEqual([[true]])
+    expect(panels).toEqual([true])
+    fireEvent.click(screen.getByRole('button', { name: 'Shed' }))
+    expect(screen.getByRole('dialog', { name: 'Shed' })).toBeTruthy()
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('says closed when the open stack leaves the dock', () => {
+    const told = vi.fn()
+    const { rerender } = render(view(TWO, told))
+    fireEvent.click(screen.getByRole('button', { name: 'Shed' }))
+    rerender(view(TWO.filter(e => e.id !== 'shed'), told))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
+  // As a menu: left open while the window is away, a lifted page would stay over the app the person comes back to.
+  it('closes and says so as the window loses focus', () => {
+    const told = vi.fn()
+    render(view(TWO, told))
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    fireEvent.blur(window)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('says each change once under StrictMode, to the latest callback', () => {
+    const first = vi.fn()
+    const latest = vi.fn()
+    const { rerender } = render(view(TWO, first, true))
+    fireEvent.click(screen.getByRole('button', { name: 'Garage' }))
+    rerender(view(TWO, latest, true))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(first.mock.calls).toEqual([[true]])
+    expect(latest.mock.calls).toEqual([[false]])
   })
 })
 

@@ -26,6 +26,12 @@ Drag a window by its title bar to free it where it sits. Drop it against the lef
 that half. Resize from any edge or corner. Double-click the title bar, or press the green
 control, to fill the desk and back.
 
+Without a pointer, the same goes from the keyboard. `DeskCommands.moveWindow` and `resizeWindow` let the arrow
+keys move or resize the key window, 10 px a step or 50 with Shift, held to the desk as a drag is. Return keeps
+it, and Escape, or the page losing the focus, puts it back. `snapWindowLeft` and `snapWindowRight` give it a half. Each is announced to a
+screen reader. A mounted `Desktop` answers them; put them in the Window menu with keys, as the garage does
+(⌥⌘M, ⌥⌘R, ⌥⌘[ and ⌥⌘]).
+
 **Minimize** (⌘M, or the amber control) takes a window off the desk without closing it. It stays open and
 stays loaded — the half-written message, the paused video, the request still running — and comes back to the
 mode and the place it had. Its dock item still says it is open, with a hollow dot; the Window menu lists it
@@ -277,7 +283,9 @@ dock takes height from every window — which is what a laptop has least of — 
 of the real one.
 
 The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side), Enter opens,
-Escape folds a stack away and returns focus to it. With `placement="overlay"` (the default) it floats over
+Escape folds a stack away and returns focus to it. `onStackOpenChange(open)` says `true` as a stack opens (its
+panel on the page, not yet painted) and `false` as the last one closes or the dock goes, nothing between stacks,
+for a host whose page sits under its apps' views to lift it meanwhile. With `placement="overlay"` (the default) it floats over
 its positioned parent and makes its own room: a `<Desktop>` beside it starts where the dock ends, so no
 window opens underneath it. That needs the dock and the desktop to be siblings; composed any other way,
 set `--desk-inset-bottom` (or pad the stage) yourself.
@@ -1335,6 +1343,7 @@ const shell = useRef<HostShellHandle>(null)
   menuBarSearch={<SearchField />}           // optional: at the trailing end, before the status menus
   onMenuBarClose={reason => reason !== 'away' && focusAppView()}
   onMenuBarOpenChange={open => liftPage(open)}  // the page over the apps' views while a menu shows
+  onDockStackOpenChange={open => liftPage(open)} // and while a dock stack's panel shows (with the menus: lift while either is open)
   ref={shell}                               // shell.current.focusMenuBar() on F10 or a lone Alt in an app's view
 />
 ```
@@ -1396,6 +1405,10 @@ const shell = useRef<HostShellHandle>(null)
   closes, before `onMenuBarClose`; moving between titles says nothing. Desk clears the page's ground over the
   apps' area by itself while a menu is open (the shell carries `data-menu-open`, and its ground stays only in
   the bar's and the dock's room), so the apps still show and a host only raises its page.
+  A dock stack's panel opens over the apps' views too, menu bar or not: `onDockStackOpenChange(true)` comes as a
+  stack opens and `false` as it closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
+  moving from one stack to another says nothing. The shell carries `data-stack-open` meanwhile and clears its
+  ground as it does for a menu. A host lifts its page while either a menu or a stack is open.
   The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the
   insets' `top` and `--desk-shell-top`, the same in every look at a given text size, so a change of look or
   theme never moves the apps' views; only the person's text size does. It wears the host's look and theme,
@@ -1413,22 +1426,13 @@ const shell = useRef<HostShellHandle>(null)
 - **Dots** are the same control drawn as a workspace indicator, as GNOME's, and opt-in:
   `workspacesButton={{ place: 'bottom-left', style: 'dots' }}` (`place` defaults to `'bottom-left'`; the
   string form and `style: 'button'` draw the button). A dark rounded backing holds a dot for each workspace,
-  the current one a wide pill whose width moves on a switch (at once under reduced motion). A click on a
-  dot goes to its workspace, as the switcher's `clickSwitch` says; a click on the backing, or on the
-  current pill, opens the overview from it. It is a toolbar named as the button is, one Tab stop moved
-  through with the arrow keys, Home and End, each dot named for its workspace and the current one
-  `aria-current`; Enter or Space presses the dot. Under forced colours the dots are `ButtonText` and the
-  pill `Highlight`. The dots are buttons, which a dock item can't hold, so they stand in a corner only (a
-  `place: 'dock'` gets the button). `--desk-shell-dots-backing` and `--desk-shell-dots-ink` restyle them.
-  A dot pointed at or focused shows its workspace's picture from `snapshots`, with its title, just above
-  the row and as wide as it: the same picture as the overview's tile, as a plain `<img>`, hidden from
-  assistive tech (the dot's name says it). A click on the card switches to the workspace it shows, as
-  its dot does; moving the pointer off the dot closes it. A workspace with no picture shows none, and its
-  dot has its name as a tooltip instead.
-  The page is under the apps' views, so the card keeps to the corner's column, the room the insets leave
-  for it; beside a bottom dock the corner is in the dock's row, with no room above it, and shows none,
-  nor does it where it would cover a side dock, as in a short window. It
-  fades in over 120 ms (at once under reduced motion) and keeps a `CanvasText` edge under forced colours.
+  the current one a wide pill whose width moves on a switch (at once under reduced motion). It is still one
+  control: the same button, named as it is, one Tab stop, and a click anywhere on it (or Enter, Space, or
+  the overview key) opens the overview, where a workspace is chosen with the arrow keys and Enter or a
+  click, and Escape goes back. The dots only show where you are; they are not targets of their own, as
+  tiny dots are fiddly to hit. Under forced colours the dots are `ButtonText` and the pill `Highlight`. It
+  stands in a corner only (a `place: 'dock'` gets the button). `--desk-shell-dots-backing` and
+  `--desk-shell-dots-ink` restyle it. HostShell's `snapshots` is unused now: the overview shows the pictures.
 - The switching keys step around each OS's own: Ctrl+Option+←/→ on a Mac, Super+Alt+←/→ on Linux,
   Ctrl+Alt+←/→ on Windows (`switchKeys(platform)`; pass `keys` for others, or null for none). A key goes
   to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
@@ -2114,7 +2118,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 25 KiB, react 81, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

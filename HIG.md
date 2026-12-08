@@ -261,6 +261,9 @@ Nobody has to arrange windows, and nobody is stopped from arranging them.
 7. Double-clicking a title bar, or pressing the green control, **zooms**: a free window fills the desk, a
    filled one goes back to where it last was.
 8. Arrange uses the order windows were opened in. Focusing a window never reshuffles anything.
+9. Moving, resizing and snapping go from the keyboard too. Window → Move and Resize (⌥⌘M, ⌥⌘R) let the arrow
+   keys step the key window, further with Shift, held to the desk as a drag is; Return keeps it and Escape puts
+   it back. Left half and Right half (⌥⌘[, ⌥⌘]) snap it. Each is announced.
 
 **A window that is freed again goes back where it last was**, not to the next step of the cascade, unless
 that place no longer lands on this screen.

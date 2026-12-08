@@ -635,7 +635,8 @@ button.desk-widget:hover {
   outline-offset: 2px;
 }
 
-.desk-widget-unseen {
+.desk-widget-unseen,
+.desk-stage-announce {
   position: absolute;
   width: 1px;
   height: 1px;
