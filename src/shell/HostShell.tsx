@@ -48,6 +48,14 @@ export interface ShellWorkspace {
 export type ShellRect = Frame
 
 /**
+ * A picture of what lies under the shell's page where the apps are, and where it goes on the page, in CSS pixels: an
+ * image URL (`data:` or `blob:`) and the rect it fills (`x`, `y`, `width`, `height`).
+ */
+export interface ShellBackdrop extends Frame {
+  readonly src: string
+}
+
+/**
  * Where the Workspaces button stands: at the end of the dock, as part of it (it moves and hides with the
  * dock), or in a bottom corner of the window, clear of the dock.
  */
@@ -147,6 +155,13 @@ export interface HostShellProps {
    * meanwhile, so they still show.
    */
   readonly onDockStackOpenChange?: (open: boolean) => void
+  /**
+   * What the apps beneath show, for the moments a menu or a dock stack is open. A host whose apps are views of their
+   * own (another process, which this page's `backdrop-filter` cannot see) captures the front one as either opens and
+   * passes the picture here; the shell draws it in its place under the chrome while one is open, so their glass frosts
+   * the apps as it would in one window. Null or absent: nothing is drawn, and the apps show through as before.
+   */
+  readonly backdrop?: ShellBackdrop | null
   /** `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. */
   readonly ref?: Ref<HostShellHandle>
 }
@@ -330,6 +345,15 @@ function Shell(props: HostShellProps) {
       // How many dots there are, for their room beside a bottom dock.
       style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
     >
+      {props.backdrop && ((menus && menuOpen) || stackOpen) && (
+        <img
+          className="desk-shell-backdrop"
+          src={props.backdrop.src}
+          alt=""
+          draggable={false}
+          style={{ left: props.backdrop.x, top: props.backdrop.y, width: props.backdrop.width, height: props.backdrop.height }}
+        />
+      )}
       {menus ? (
         <DrawnMenuBar
           menus={menus.host}

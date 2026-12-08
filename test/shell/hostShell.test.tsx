@@ -1120,6 +1120,40 @@ describe('the menu bar', () => {
     }
   })
 
+  describe('the backdrop', () => {
+    const BACKDROP = { src: 'data:image/png;base64,AA', x: 40, y: 32, width: 600, height: 400 }
+    const drawn = () => document.querySelector<HTMLImageElement>('.desk-shell-backdrop')
+
+    it('draws the host’s picture in its rect, under the chrome, only while a menu or a stack is open', () => {
+      const { rerender } = bar({ backdrop: BACKDROP })
+      expect(drawn()).toBeNull()
+      fireEvent.click(title('Edit'))
+      const img = drawn()!
+      expect([img.getAttribute('src'), img.getAttribute('alt'), img.style.left, img.style.top, img.style.width, img.style.height]).toEqual(['data:image/png;base64,AA', '', '40px', '32px', '600px', '400px'])
+      // Drawn before the bar, so the chrome stays over it.
+      expect(img.compareDocumentPosition(menubar()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // A new picture while open replaces the old one.
+      act(() => rerender({ backdrop: { ...BACKDROP, src: 'data:image/png;base64,BB' } }))
+      expect(drawn()?.getAttribute('src')).toBe('data:image/png;base64,BB')
+      key('Escape')
+      expect(drawn()).toBeNull()
+      // A dock stack's panel frosts over it as a menu does, with or without the menu bar.
+      act(() => rerender({ backdrop: BACKDROP, current: 'garage', menuBar: false, chrome: CHROME }))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      expect(drawn()?.getAttribute('src')).toBe('data:image/png;base64,AA')
+      key('Escape')
+      expect(drawn()).toBeNull()
+    })
+
+    it('draws nothing without one, or with null, as before', () => {
+      const { rerender } = bar()
+      fireEvent.click(title('Edit'))
+      expect(drawn()).toBeNull()
+      act(() => rerender({ backdrop: null }))
+      expect(drawn()).toBeNull()
+    })
+  })
+
   describe('telling the host a menu shows', () => {
     // Each call, and whether a menu was drawn as it came.
     function told(overrides: Partial<HostShellProps> = {}) {

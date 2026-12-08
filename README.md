@@ -1344,6 +1344,7 @@ const shell = useRef<HostShellHandle>(null)
   onMenuBarClose={reason => reason !== 'away' && focusAppView()}
   onMenuBarOpenChange={open => liftPage(open)}  // the page over the apps' views while a menu shows
   onDockStackOpenChange={open => liftPage(open)} // and while a dock stack's panel shows (with the menus: lift while either is open)
+  backdrop={picture}                        // optional: the front app's view, captured as one opens, for their glass to frost
   ref={shell}                               // shell.current.focusMenuBar() on F10 or a lone Alt in an app's view
 />
 ```
@@ -1409,6 +1410,11 @@ const shell = useRef<HostShellHandle>(null)
   stack opens and `false` as it closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
   moving from one stack to another says nothing. The shell carries `data-stack-open` meanwhile and clears its
   ground as it does for a menu. A host lifts its page while either a menu or a stack is open.
+  Lifted, the page's glass cannot frost the apps beneath, which are other views: `backdrop-filter` sees only the
+  page. A host that wants it to passes `backdrop={{ src, x, y, width, height }}`, a picture of the front app's view
+  (`webContents.capturePage()` in Electron, as a `data:` or `blob:` URL) and the rect it fills on the page, taken as
+  a menu or stack opens. The shell draws it there, under its chrome, while one is open, so the open menu's or panel's
+  glass frosts it as in one window; it draws nothing once they close, and nothing without a backdrop.
   The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the
   insets' `top` and `--desk-shell-top`, the same in every look at a given text size, so a change of look or
   theme never moves the apps' views; only the person's text size does. It wears the host's look and theme,

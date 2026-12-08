@@ -77,6 +77,14 @@
   clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--l) var(--t), var(--l) var(--b), var(--r) var(--b), var(--r) var(--t), var(--l) var(--t));
 }
 
+/* The host's picture of the apps beneath (HostShell's backdrop), over the ground and under the chrome, for the glass of
+   an open menu or stack to frost. */
+.desk-shell-backdrop {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
 /*
  * The wallpaper under the menu bar's strip, as an app's desk has it under its own bar, so the bar's glass frosts
  * over it rather than over the bare ground. Sized to the page, as a desk's is to its stage; above the ground, and

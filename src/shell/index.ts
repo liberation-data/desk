@@ -13,6 +13,7 @@ export type { HostOverviewProps, OverviewRequest } from './HostOverview.js'
 export type {
   HostShellHandle,
   HostShellProps,
+  ShellBackdrop,
   ShellInsets,
   ShellRect,
   ShellWorkspace,
