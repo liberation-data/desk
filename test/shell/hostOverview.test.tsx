@@ -37,11 +37,21 @@ describe('the overview overlay', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('shows each workspace’s picture, or a note for one with none', () => {
-    mount({ kind: 'open' })
-    const [notes, garage] = tilesOf()
-    expect(within(notes!).getByText('Live')).toBeTruthy()
+  it('shows each workspace’s picture, or for one with none its icon and name', () => {
+    const icon = 'data:image/png;base64,AAAA'
+    mount({ kind: 'open' }, { workspaces: WORKSPACES.map(w => (w.id === 'notes' ? { ...w, icon } : w)), snapshots: { garage: SNAPSHOTS.garage } })
+    const [notes, garage, mail] = tilesOf()
+    expect(notes!.querySelector('.desk-overview-note strong')!.textContent).toBe('Notes')
+    expect(notes!.querySelector('.desk-overview-note-icon')!.getAttribute('src')).toBe(icon)
     expect(garage!.querySelector('img')!.getAttribute('src')).toBe(SNAPSHOTS.garage)
+    expect(garage!.querySelector('.desk-overview-note')).toBeNull()
+    // No icon: the name alone.
+    expect(mail!.querySelector('.desk-overview-note strong')!.textContent).toBe('Mail')
+    expect(mail!.querySelector('img')).toBeNull()
+    // Still named by its title alone, and nothing inside it takes focus.
+    expect(notes!.getAttribute('aria-label')).toBe('Notes')
+    expect(notes!.querySelector('.desk-overview-note')!.getAttribute('aria-hidden')).toBe('true')
+    expect(notes!.querySelectorAll('a, button, input, [tabindex]').length).toBe(0)
   })
 })
 

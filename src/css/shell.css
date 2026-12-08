@@ -404,21 +404,38 @@
   pointer-events: none;
 }
 
+/* A workspace with no picture yet: its icon and name on the wallpaper, the name on a chip of the surface so it reads. */
 .desk-overview-note {
   position: absolute;
   inset: 0;
   display: grid;
   place-content: center;
-  gap: var(--desk-space-2);
+  justify-items: center;
+  gap: var(--desk-space-3);
   text-align: center;
   border-radius: inherit;
-  background: var(--desk-surface);
-  color: var(--desk-muted);
+  background: var(--desk-wallpaper, var(--desk-ground)) center / cover no-repeat;
   font-size: var(--desk-text-hero);
 }
 
+/* Not the tile's picture, which fills it (.desk-overview-tile img). */
+.desk-overview-tile .desk-overview-note-icon {
+  position: static;
+  width: clamp(96px, 18vmin, 256px);
+  height: clamp(96px, 18vmin, 256px);
+  object-fit: contain;
+  border-radius: 22%;
+}
+
 .desk-overview-note strong {
+  padding: var(--desk-space-1) var(--desk-space-3);
+  border-radius: 999px;
+  background: var(--desk-surface);
   color: var(--desk-ink);
+}
+
+@media (forced-colors: active) {
+  .desk-overview-note { background: Canvas; }
 }
 
 /*
