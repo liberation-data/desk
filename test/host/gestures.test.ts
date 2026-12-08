@@ -161,6 +161,17 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     expect(heard).toEqual(['pinch begin'])
   })
 
+  it('passes the same app’s pinch after a swipe it refused, its moves and end with it: the overview still opens', () => {
+    const { router, heard } = make(() => false)
+    expect(router.receive('notes', swipe('begin', 0))).toBe('not granted')
+    router.receive('notes', swipe('move', 20))
+    router.receive('notes', swipe('end', 30))
+    expect(router.receive('notes', pinchMessage('begin', 1))).toBeNull()
+    expect(router.receive('notes', pinchMessage('move', 0.6))).toBeNull()
+    expect(router.receive('notes', pinchMessage('end', 0.5))).toBeNull()
+    expect(heard).toEqual(['notes pinch begin', 'notes pinch move', 'notes pinch end'])
+  })
+
   it('refuses a setting that is not a function, as the router is made', () => {
     for (const odd of [true, 'on', {}, 1]) expect(() => createBroadcastRouter({ deliver: () => {}, swipe: odd as unknown as () => boolean })).toThrow(TypeError)
   })
