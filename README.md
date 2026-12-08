@@ -990,31 +990,6 @@ text. Every case is at least 4.5:1 at 0.7, and some fall under it at 0.6. A lowe
 glass, is the theme's to measure. The frost shows what is drawn behind the bar, so put the bar over the desk's
 wallpaper, or over whatever the app wants seen through it; laid out above the stage, it frosts the page's ground.
 
-### Text on the wallpaper
-
-Text an app draws straight on the wallpaper, such as an empty stage's "Nothing open yet", goes in
-`.desk-on-wallpaper`: a panel of the look's surface, with its corners, see-through as far as it can be while its
-text holds 4.5:1. Its text is the stage ink, never muted: a wallpaper can be any colour, and muted, picked for an
-opaque surface, would need the panel all but opaque. Inside it muted is ink too, so set secondary text apart by
-size or weight.
-
-```tsx
-<div className="desk-on-wallpaper">
-  <h2>Nothing open yet</h2>
-  <p>Open a file to start.</p>
-</div>
-```
-
-| Token | Default | |
-|---|---|---|
-| `--desk-stage-ink` | unset: `--desk-ink` where the panel is | the text's colour |
-| `--desk-stage-panel-opacity` | light `38%`, dark `42%` | how much of `--desk-surface` the panel is |
-
-The opacity is the least that keeps the ink at 4.5:1 on the worst place measured: the green end of the gradient
-`#1e3a8a` → `#10b981`, where Desk's dark muted falls to 1.03:1 with no panel. A host whose wallpaper is harsher,
-a bright photograph say, sets a higher opacity with it. Where the person asks for less transparency the panel is
-the opaque `--desk-surface`; under forced colours it is `Canvas`.
-
 Where the person asks for less transparency (`prefers-reduced-transparency`), the bar is the opaque
 `--desk-surface`, unblurred, in every look; under forced colours it is `Canvas`. A browser without relative
 colour (`oklch(from …)`) keeps the earlier bar: GNOME's near-black, Windows' flat `--desk-surface`. A menu opened
@@ -1055,6 +1030,31 @@ const host: MenuHost = {
 }
 <MenuBar menus={menus} status={status} host={window.inShell ? host : undefined} />
 ```
+
+### Text on the wallpaper
+
+Text an app draws straight on the wallpaper, such as an empty stage's "Nothing open yet", goes in
+`.desk-on-wallpaper`: a panel of the look's surface, with its corners, see-through as far as it can be while its
+text holds 4.5:1. Its text is the stage ink, never muted: a wallpaper can be any colour, and muted, picked for an
+opaque surface, would need the panel all but opaque. Inside it muted is ink too, so set secondary text apart by
+size or weight.
+
+```tsx
+<div className="desk-on-wallpaper">
+  <h2>Nothing open yet</h2>
+  <p>Open a file to start.</p>
+</div>
+```
+
+| Token | Default | |
+|---|---|---|
+| `--desk-stage-ink` | unset: `--desk-ink` where the panel is | the text's colour |
+| `--desk-stage-panel-opacity` | light `38%`, dark `42%` | how much of `--desk-surface` the panel is |
+
+The opacity is the least that keeps the ink at 4.5:1 on the worst place measured: the green end of the gradient
+`#1e3a8a` → `#10b981`, where Desk's dark muted falls to 1.03:1 with no panel. A host whose wallpaper is harsher,
+a bright photograph say, sets a higher opacity with it. Where the person asks for less transparency the panel is
+the opaque `--desk-surface`; under forced colours it is `Canvas`.
 
 ### Hosted mode
 
