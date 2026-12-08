@@ -83,6 +83,17 @@ describe('planZoom', () => {
     }
   })
 
+  it('slides a row that fits one way only, never back first, to the tile chosen far from the current one', () => {
+    for (const [count, from, to] of [[3, 0, 2], [3, 2, 0], [2, 0, 1], [3, 1, 0]] as const) {
+      const plan = planZoom(overview(from), { ...desktop(to), fog: 1 }, false, count)
+      const way = Math.sign(overviewTiles(count, poseAt(plan, ZOOM_SLIDE_MS), 1000)[0]!.x - overviewTiles(count, poseAt(plan, 0), 1000)[0]!.x)
+      for (let ms = 0; ms < ZOOM_SLIDE_MS; ms += 5) {
+        const step = overviewTiles(count, poseAt(plan, ms + 5), 1000)[0]!.x - overviewTiles(count, poseAt(plan, ms), 1000)[0]!.x
+        expect(step * way).toBeGreaterThanOrEqual(0)
+      }
+    }
+  })
+
   it('goes in from where a pinch leaves it, part way out: no slide jumps', () => {
     const partWay: OverviewPose = { zoom: 0.4, centre: 0, fog: 0.4, opacity: 1 }
     const plan = planZoom(partWay, { ...desktop(0), fog: 0 }, false, 3)

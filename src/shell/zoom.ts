@@ -103,7 +103,9 @@ export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = f
   if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, { zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1, ...(fits ? { slide: at.slide ?? 0 } : {}) })
   if (fits) {
     // Before zooming in, the chosen workspace in the middle; in the overview, the row on its own middle.
-    // Part way out, as a pinch leaves it, it goes in from where it stands.
+    // Part way out, as a pinch leaves it, it goes in from where it stands. Out on its own middle, the row's
+    // centre doesn't show: it takes the chosen one's, so the slide alone moves the row, one way, not back first.
+    if (at.zoom === 1 && !at.slide) at = { ...at, centre: to.centre }
     const goal = { ...at, centre: to.centre, slide: to.zoom < 1 ? 1 : (to.slide ?? 0) }
     if (at.zoom === 1 && middleOut(count, at) !== middleOut(count, goal)) go('across', ZOOM_SLIDE_MS, easeInOut, goal)
     else if (at.zoom === 1) at = goal
