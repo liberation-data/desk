@@ -674,6 +674,8 @@ reach an empty desktop without knowing what to do next.
 - Use Pointer Events so mouse, pen and touch share one code path.
 - Anything draggable shows a grab cursor on hover and a grabbing cursor while dragged.
 - Tooltips appear after a short delay and never contain the only copy of information.
+- Small marks (dots, pips, badges and other indicators) are pictures, not targets: the control that holds them
+  is the target. The workspace control is the example.
 
 ### Touch
 
