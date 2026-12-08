@@ -102,7 +102,9 @@ export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = f
   // workspace is in the middle (at zoom 0 that shows nothing); part way out, as a pinch leaves it, as it stands.
   // The middle one is there already: it rests as the overview does, at 0, so a pose taken from it moves nothing.
   if (fits && at.zoom === 0) at = { ...at, slide: at.centre === (count - 1) / 2 ? 0 : 1 }
-  if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, { zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1, ...(fits ? { slide: at.slide ?? 0 } : {}) })
+  // On the middle, part way in to it, a slide shows nothing: out, it is put at 0 too, so it rests at 0.
+  const outSlide = fits && at.centre !== (count - 1) / 2 ? (at.slide ?? 0) : 0
+  if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, { zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1, ...(fits ? { slide: outSlide } : {}) })
   if (fits) {
     // Before zooming in, the chosen workspace in the middle; in the overview, the row on its own middle.
     // Part way out, as a pinch leaves it, it goes in from where it stands. Out, the row's centre shows only

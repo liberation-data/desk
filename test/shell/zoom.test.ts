@@ -157,6 +157,87 @@ describe('planZoom', () => {
     expect(overviewTiles(3, rest, 1000)).toEqual(overviewTiles(3, overview(1), 1000))
   })
 
+  it('through any run of opens, switches, clicks, arrows and workspaces coming or going, as HostOverview keeps its pose: no frame jumps, and the overview rests unslid', () => {
+    // Seeded, so a failure comes back the same. The pose is kept as HostOverview keeps pose.current.
+    let seed = 4201
+    const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+    const pick = (n: number) => Math.floor(random() * n)
+    const W = 1000
+    const drawn = (count: number, pose: OverviewPose) => overviewTiles(count, pose, W).map(p => [p.x, p.scale] as const)
+    for (let run = 0; run < 60; run++) {
+      let count = 1 + pick(5)
+      let current = pick(count)
+      let pose: OverviewPose = desktop(current)
+      let covered = false
+      let open = false
+      // Cut short, a move is still going: only a new request comes next (a workspace coming or going relays out the move's own frames).
+      let moving = false
+      const log: string[] = []
+      for (let step = 0; step < 25; step++) {
+        const choices = moving ? ['open', 'switch'] : open ? ['open', 'switch', 'choose', 'arrow', 'add', 'remove'] : ['open', 'switch', 'add', 'remove']
+        const what = choices[pick(choices.length)]!
+        log.push(`${what} (${count}, ${JSON.stringify(pose)})`)
+        const label = log.join(' > ')
+        if (what === 'add' || what === 'remove') {
+          if (what === 'remove' && count === 1) continue
+          // HostOverview's relayout: the centred one kept in the middle, or the nearest if it went.
+          const at = Math.round(pose.centre)
+          const gone = what === 'remove' ? pick(count) : -1
+          const added = what === 'add' ? pick(count + 1) : -1
+          count += what === 'add' ? 1 : -1
+          if (current === gone) current = Math.min(current, count - 1)
+          else if (gone >= 0 && gone < current) current--
+          else if (added >= 0 && added <= current) current++
+          if (covered) {
+            const now = at === gone ? -1 : gone >= 0 ? (gone < at ? at - 1 : at) : added <= at ? at + 1 : at
+            pose = { ...pose, centre: now < 0 ? Math.min(pose.centre, count - 1) : pose.centre + now - at }
+          }
+        } else {
+          let to: OverviewPose
+          if (what === 'choose') to = { zoom: 0, centre: pick(count), fog: 1, opacity: 1 }
+          else if (what === 'arrow') to = { ...pose, zoom: 1, centre: pick(count) }
+          else {
+            // A request asked with nothing covered starts on the desktop, hazed, its picture in.
+            if (!covered) pose = { zoom: 0, centre: current, fog: random() * 0.6, opacity: 1 }
+            covered = true
+            to = what === 'open' ? { zoom: 1, centre: current, fog: 1, opacity: 1 } : { zoom: 0, centre: pick(count), fog: 1, opacity: 1 }
+          }
+          open = false
+          const plan = planZoom(pose, to, false, count)
+          const frames = (ms: number) => drawn(count, plan.phases.length ? poseAt(plan, ms) : to)
+          let before = drawn(count, pose)
+          frames(0).forEach(([x, s], i) => (expect(x, label).toBeCloseTo(before[i]![0], 6), expect(s, label).toBeCloseTo(before[i]![1], 9)))
+          // Cut short now and then by the next request.
+          const cut = random() < 0.3 ? random() * plan.durationMs : plan.durationMs
+          for (let ms = 1; ms <= cut; ms++) {
+            const frame = frames(ms)
+            frame.forEach(([x], i) => expect(Math.abs(x - before[i]![0]), label).toBeLessThan(0.05 * W))
+            before = frame
+          }
+          pose = plan.phases.length ? poseAt(plan, cut) : to
+          moving = cut < plan.durationMs
+          if (moving) continue
+          if (to.zoom === 1) open = true
+          else {
+            current = to.centre
+            // The host clears the request on arrival, or asks the next one at once.
+            if (random() < 0.5) (pose = desktop(current)), (covered = false)
+          }
+        }
+        // At rest in the overview, a row that fits is on its own middle, so nothing later slides it.
+        if (open && count <= 3) expect(pose.slide ?? 0, label).toBe(0)
+      }
+    }
+  })
+
+  it('rests unslid when sent back out of the middle workspace part way in, so an arrow then moves nothing', () => {
+    const into = planZoom(overview(1), { ...desktop(1), fog: 1 }, false, 3)
+    const back = planZoom(poseAt(into, into.durationMs / 2), overview(1), false, 3)
+    const rest = poseAt(back, back.durationMs)
+    expect(rest.slide ?? 0).toBe(0)
+    expect(planZoom(rest, { ...rest, centre: 2 }, false, 3).phases).toEqual([])
+  })
+
   it('goes in from where a pinch leaves it, part way out: no slide jumps', () => {
     const partWay: OverviewPose = { zoom: 0.4, centre: 0, fog: 0.4, opacity: 1 }
     const plan = planZoom(partWay, { ...desktop(0), fog: 0 }, false, 3)
