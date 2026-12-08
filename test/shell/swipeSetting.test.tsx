@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL, setPreferenceStore } from '../../src/core/index.js'
 import type { PreferenceStore } from '../../src/core/index.js'
 import { createBroadcastRouter } from '../../src/host/index.js'
-import { swipeToSwitch, SwipeToSwitchSetting } from '../../src/shell/index.js'
+import { SWIPE_TRY_MS, swipeToSwitch, SwipeToSwitchSetting } from '../../src/shell/index.js'
 
 beforeEach(() => localStorage.clear())
 afterEach(() => (cleanup(), setPreferenceStore()))
@@ -187,5 +187,78 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     send('swipe', 'begin')
     send('swipe', 'end')
     expect(heard).toEqual(['pinch begin', 'pinch end', 'swipe begin', 'swipe end'])
+  })
+
+  describe('trying a swipe first (#208)', () => {
+    const wheel = (target: Element, init: WheelEventInit) => act(() => void target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })))
+    const open = () => {
+      render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Try a swipe' }))
+      return screen.getByRole('group', { name: 'Try a swipe' })
+    }
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('asks for a swipe, with focus in the area, and says when a two-finger sideways swipe arrives', () => {
+      const area = open()
+      expect(document.activeElement).toBe(area)
+      expect(screen.getByRole('status').textContent).toBe('Swipe left or right here with two fingers.')
+      for (let i = 0; i < 4; i++) wheel(area, { deltaX: 12 })
+      expect(screen.getByRole('status').textContent).toBe('Swipe received: you can turn this on.')
+      // Heard, it stays heard: the timeout no longer says otherwise.
+      act(() => vi.advanceTimersByTime(SWIPE_TRY_MS))
+      expect(screen.getByRole('status').textContent).toBe('Swipe received: you can turn this on.')
+    })
+
+    it('says what it means when nothing arrives in a few seconds, and still hears a late swipe', () => {
+      const area = open()
+      act(() => vi.advanceTimersByTime(SWIPE_TRY_MS - 1))
+      expect(screen.getByRole('status').textContent).toBe('Swipe left or right here with two fingers.')
+      act(() => vi.advanceTimersByTime(1))
+      expect(screen.getByRole('status').textContent).toMatch(/^Nothing arrived\. Your system or a gesture tool uses two-finger swipes/)
+      for (let i = 0; i < 4; i++) wheel(area, { deltaX: -12 })
+      expect(screen.getByRole('status').textContent).toBe('Swipe received: you can turn this on.')
+    })
+
+    it('takes neither scrolling up and down nor a pinch for a swipe', () => {
+      const area = open()
+      for (let i = 0; i < 4; i++) wheel(area, { deltaY: 12 })
+      act(() => vi.advanceTimersByTime(200))
+      for (let i = 0; i < 4; i++) wheel(area, { deltaY: 12, ctrlKey: true })
+      act(() => vi.advanceTimersByTime(200))
+      for (let i = 0; i < 4; i++) wheel(area, { deltaX: 12, ctrlKey: true })
+      expect(screen.getByRole('status').textContent).toBe('Swipe left or right here with two fingers.')
+    })
+
+    it('closes with Escape or Done, focus back on the button, and stops listening', () => {
+      render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
+      // React's own scheduling uses timers too: let them run before counting.
+      const settled = () => (act(() => vi.advanceTimersByTime(1)), vi.getTimerCount())
+      const before = settled()
+      fireEvent.click(screen.getByRole('button', { name: 'Try a swipe' }))
+      const area = screen.getByRole('group', { name: 'Try a swipe' })
+      expect(vi.getTimerCount()).toBeGreaterThan(before)
+      fireEvent.keyDown(area, { key: 'Escape' })
+      expect(screen.queryByRole('group', { name: 'Try a swipe' })).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Try a swipe' }))
+      act(() => vi.advanceTimersByTime(SWIPE_TRY_MS))
+      fireEvent.click(screen.getByRole('button', { name: 'Try a swipe' }))
+      // Opened again, it starts again: waiting, not what it heard or timed out on before.
+      expect(screen.getByRole('status').textContent).toBe('Swipe left or right here with two fingers.')
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+      expect(screen.queryByRole('status')).toBeNull()
+      // Its wait for a swipe is gone with it: only what was pending before it opened is left.
+      expect(settled()).toBeLessThanOrEqual(before)
+    })
+
+    it('leaves the setting as it is: trying is not choosing', () => {
+      const setting = swipeToSwitch()
+      render(<SwipeToSwitchSetting setting={setting} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Try a swipe' }))
+      const area = screen.getByRole('group', { name: 'Try a swipe' })
+      for (let i = 0; i < 4; i++) wheel(area, { deltaX: 12 })
+      expect(setting.get()).toBe(false)
+      expect(screen.getByRole('switch').getAttribute('aria-checked') ?? (screen.getByRole('switch') as HTMLInputElement).checked.toString()).toBe('false')
+    })
   })
 })

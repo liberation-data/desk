@@ -1,7 +1,8 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { getPreference, setPreference, subscribePreferences } from '../core/preferences.js'
 import { deskStorageKey } from '../core/storageKey.js'
-import { Toggle } from '../react/controls.js'
+import { watchSwipes } from '../core/swipe.js'
+import { Button, Toggle } from '../react/controls.js'
 
 /*
  * SWIPE TO SWITCH: THE PERSON'S SETTING.
@@ -43,16 +44,81 @@ export interface SwipeToSwitchSettingProps {
   readonly setting: SwipeToSwitch
 }
 
-/** The row for a host's settings page: a switch that applies at once. */
+/** How long the try-it area waits for a swipe before saying none arrived, in ms. */
+export const SWIPE_TRY_MS = 5000
+
+/** The row for a host's settings page: a switch that applies at once, and a place to try a swipe first. */
 export function SwipeToSwitchSetting({ setting }: SwipeToSwitchSettingProps) {
   // Off on a server, which can't read the person's choice, and while hydrating, so the page matches its HTML.
   const on = useSyncExternalStore(setting.subscribe, setting.get, () => false)
+  const [trying, setTrying] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  const closed = useRef(false)
+  const close = () => {
+    closed.current = true
+    setTrying(false)
+  }
+  // Closed, focus goes back to the button that opened it, once it is drawn again.
+  useEffect(() => {
+    if (trying || !closed.current) return
+    closed.current = false
+    opener.current?.focus()
+  }, [trying])
   return (
-    <Toggle
-      checked={on}
-      onChange={setting.set}
-      label="Switch workspaces with a two-finger swipe"
-      description="Leave this off if your system or a gesture tool already uses two-finger swipes. A pinch still opens the overview."
-    />
+    <div className="desk-swipe-setting">
+      <Toggle
+        checked={on}
+        onChange={setting.set}
+        label="Switch workspaces with a two-finger swipe"
+        description="Leave this off if your system or a gesture tool already uses two-finger swipes. A pinch still opens the overview."
+      />
+      {trying ? <SwipeTry onClose={close} /> : (
+        <Button ref={opener} size="small" onClick={() => setTrying(true)}>
+          Try a swipe
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/*
+ * Whether two-finger swipes reach this page can't be asked of the system, only seen: a swipe in the area
+ * arrives as wheel events, or the desktop or a gesture tool took it first and nothing comes. So the area
+ * listens, says so when one arrives, and after a few seconds of nothing says what that means.
+ */
+function SwipeTry({ onClose }: { readonly onClose: () => void }) {
+  const area = useRef<HTMLDivElement>(null)
+  const [heard, setHeard] = useState<'waiting' | 'swipe' | 'nothing'>('waiting')
+  useEffect(() => {
+    const element = area.current
+    if (!element) return
+    element.focus()
+    const timer = setTimeout(() => setHeard(now => (now === 'waiting' ? 'nothing' : now)), SWIPE_TRY_MS)
+    const stop = watchSwipes(element, gesture => gesture.type === 'swipe' && setHeard('swipe'), { isBackground: () => true })
+    return () => {
+      clearTimeout(timer)
+      stop()
+    }
+  }, [])
+  return (
+    <div
+      ref={area}
+      className="desk-swipe-try"
+      tabIndex={-1}
+      role="group"
+      aria-label="Try a swipe"
+      onKeyDown={event => event.key === 'Escape' && (event.stopPropagation(), onClose())}
+    >
+      <p role="status">
+        {heard === 'swipe'
+          ? 'Swipe received: you can turn this on.'
+          : heard === 'nothing'
+            ? 'Nothing arrived. Your system or a gesture tool uses two-finger swipes: leave this off, and use the Workspaces button or a pinch.'
+            : 'Swipe left or right here with two fingers.'}
+      </p>
+      <Button size="small" onClick={onClose}>
+        Done
+      </Button>
+    </div>
   )
 }

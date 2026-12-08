@@ -22,7 +22,7 @@ export type {
   WorkspacesButtonPlace,
 } from './HostShell.js'
 export { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
-export { swipeToSwitch, SwipeToSwitchSetting } from './swipeSetting.js'
+export { SWIPE_TRY_MS, swipeToSwitch, SwipeToSwitchSetting } from './swipeSetting.js'
 export type { SwipeToSwitch, SwipeToSwitchSettingProps } from './swipeSetting.js'
 export type { KeyInput, ShellPlatform, SwitchKey, SwitchKeys } from './keys.js'
 export { animate, FADE_MS, linear, pageClock, SLIDE_MS, slideOffsets, slidePlan, spring, timerClock } from './motion.js'
