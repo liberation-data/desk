@@ -182,8 +182,6 @@ The desk wears the chrome of a platform: **Mac**, **GNOME** or **Windows** (`loo
 - Every interactive element has a visible focus ring (`--desk-accent`, 2 px, offset 2 px).
 - Every control has an accessible name. An icon-only button carries `aria-label`.
 - Touch targets are at least **44 × 44 px**, even when the visible control is smaller.
-- Pointer targets are at least **44 px one way and 22 px the other**: a 44 × 22 button, a full-width 24 px menu row.
-  Anything smaller is a picture, not a control (§9 Pointer).
 - Nothing depends on hover alone.
 - Respect the person's settings: colour scheme, reduced motion, text size.
 
@@ -671,10 +669,9 @@ reach an empty desktop without knowing what to do next.
 - Use Pointer Events so mouse, pen and touch share one code path.
 - Anything draggable shows a grab cursor on hover and a grabbing cursor while dragged.
 - Tooltips appear after a short delay and never contain the only copy of information.
-- A target is at least 44 px one way and 22 px the other. Anything smaller is a picture, not a control: it takes
-  no click and no hover, and what it stands for is reached through a control that can be hit. The workspace
-  dots are the example: each is 8 px at most, so the row of them is one control that opens the overview, where a
-  workspace is chosen.
+- Small marks (dots, pips, badges and other indicators) are pictures, not targets: the control that holds them
+  is the target. The workspace control is the example. Its dots are too small to hit, so the whole oval is one
+  button that opens the overview, where a workspace is chosen.
 
 ### Touch
 
