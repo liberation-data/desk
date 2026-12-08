@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cubicBezier, easeIn, easeOut, OVERVIEW_SCALE, overviewTiles, planZoom, poseAt } from '../../src/shell/index.js'
+import { cubicBezier, easeIn, easeOut, OVERVIEW_SCALE, overviewTiles, planZoom, poseAt, ZOOM_IN_MS, ZOOM_SLIDE_MS } from '../../src/shell/index.js'
 import type { OverviewPose, TilePlace } from '../../src/shell/index.js'
 import { OVERVIEW_PERSPECTIVE } from '../../src/shell/zoom.js'
 
@@ -33,17 +33,66 @@ describe('planZoom', () => {
     expect(planZoom(overview(0), { ...desktop(1), fog: 1 }).phases.map(p => p.name)).toEqual(['across', 'in'])
   })
 
-  it('has no across for a row that fits, where the centre shows only as the row zooms: out and in, or in alone', () => {
+  it('slides a row that fits, then zooms about the chosen workspace (#201): nothing goes on a diagonal', () => {
     for (const count of [2, 3]) {
-      expect(planZoom(desktop(0), { ...desktop(2), fog: 1 }, false, count).phases.map(p => p.name)).toEqual(['out', 'in'])
-      expect(planZoom(overview(0), { ...desktop(1), fog: 1 }, false, count).phases.map(p => p.name)).toEqual(['in'])
+      const names = (from: OverviewPose, to: OverviewPose) => planZoom(from, to, false, count).phases.map(p => p.name)
+      // Into a workspace: along at the overview's scale until it is in the middle, then in.
+      expect(names(overview(0), { ...desktop(1), fog: 1 })).toEqual(count === 3 ? ['in'] : ['across', 'in'])
+      expect(names(overview(0), { ...desktop(0), fog: 1 })).toEqual(['across', 'in'])
+      // Out of one: out about its own centre, then back along to the row's middle; the mirror.
+      expect(names(desktop(0), overview(0))).toEqual(['out', 'across'])
+      expect(names(desktop(1), overview(1))).toEqual(count === 3 ? ['out'] : ['out', 'across'])
+      // From one workspace to another: out, along, in.
+      expect(names(desktop(0), { ...desktop(count - 1), fog: 1 })).toEqual(['out', 'across', 'in'])
+      // In the overview, the row stays on its middle whatever is centred.
       expect(planZoom(overview(0), overview(1), false, count).phases).toEqual([])
-      // Out ends and in starts on the same row, though the centre between them is another.
-      const [out, inward] = planZoom(desktop(0), { ...desktop(1), fog: 1 }, false, count).phases
-      expect(overviewTiles(count, inward!.from, 1000)).toEqual(overviewTiles(count, out!.to, 1000).map((place, i) => ({ ...place, layer: overviewTiles(count, inward!.from, 1000)[i]!.layer })))
     }
-    // A longer row moves across.
+    // A longer row moves across, as before.
     expect(planZoom(overview(0), { ...desktop(1), fog: 1 }, false, 4).phases.map(p => p.name)).toEqual(['across', 'in'])
+  })
+
+  it('moves the tiles one way at a time: along at one scale, then in and out with the chosen tile held in the middle', () => {
+    const W = 1000
+    for (const count of [2, 3]) {
+      const target = 0
+      const plan = planZoom(overview(count - 1), { ...desktop(target), fog: 1 }, false, count)
+      const [across, inward] = plan.phases
+      expect(across!.name).toBe('across')
+      const at = (ms: number) => overviewTiles(count, poseAt(plan, ms), W)
+      // Along: every tile the same size the whole way, only x moving.
+      const start = at(0)
+      for (const ms of [30, 60, 90, across!.durationMs - 1]) at(ms).forEach((tile, i) => expect(tile.scale).toBeCloseTo(start[i]!.scale, 9))
+      // At the boundary the chosen tile is in the middle, still at the overview's scale.
+      const boundary = at(across!.durationMs)
+      expect(boundary[target]!.x).toBe(0)
+      expect(boundary[target]!.scale).toBeCloseTo(start[target]!.scale, 9)
+      // In: it stays in the middle as it grows to fill the area.
+      for (let ms = across!.durationMs; ms <= plan.durationMs; ms += 20) expect(at(ms)[target]!.x).toBe(0)
+      expect(at(plan.durationMs)[target]!.scale).toBe(1)
+      expect(inward!.name).toBe('in')
+      // The mirror: out with the current tile held in the middle, then along at one scale.
+      const back = planZoom(desktop(target), overview(target), false, count)
+      const [out, along] = back.phases
+      const atBack = (ms: number) => overviewTiles(count, poseAt(back, ms), W)
+      for (let ms = 0; ms <= out!.durationMs; ms += 20) expect(atBack(ms)[target]!.x).toBe(0)
+      const outScale = atBack(out!.durationMs)[target]!.scale
+      for (const ms of [out!.durationMs + 30, out!.durationMs + 90]) expect(atBack(ms)[target]!.scale).toBeCloseTo(outScale, 9)
+      expect(along!.name).toBe('across')
+      // Home: the row on its own middle, as the overview rests.
+      expect(atBack(back.durationMs)).toEqual(overviewTiles(count, overview(target), W))
+    }
+  })
+
+  it('goes in from where a pinch leaves it, part way out: no slide jumps', () => {
+    const partWay: OverviewPose = { zoom: 0.4, centre: 0, fog: 0.4, opacity: 1 }
+    const plan = planZoom(partWay, { ...desktop(0), fog: 0 }, false, 3)
+    expect(plan.phases.map(p => p.name)).toEqual(['in'])
+    expect(overviewTiles(3, poseAt(plan, 0), 1000)).toEqual(overviewTiles(3, partWay, 1000))
+  })
+
+  it('keeps the whole about as long: 120 ms of slide at most beside the zoom', () => {
+    const plan = planZoom(overview(0), { ...desktop(0), fog: 1 }, false, 3)
+    expect(plan.durationMs).toBe(ZOOM_SLIDE_MS + ZOOM_IN_MS)
   })
 
   it('is one 120 ms fade at the goal under reduced motion', () => {

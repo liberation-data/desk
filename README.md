@@ -1470,8 +1470,12 @@ and does what the overlay says:
   carries on from where the tiles are, with no new capture, and a move cut short by a cleared request or
   an unmount arrives nowhere. The pictures stay the host's: revoke an object URL once its replacement is
   passed in.
-- A click on another workspace is out, across and in, about 650 ms (`ZOOM_OUT_MS`, `ZOOM_ACROSS_MS`,
-  `ZOOM_IN_MS`), with no across in a row that fits, which stands still as its centre changes; under reduced motion (`reducedMotion`, else the system's) a 120 ms fade in place
+- One thing moves at a time, so nothing travels on a diagonal: a desktop zooms out about its own centre,
+  the row moves along at one scale, and the chosen workspace zooms in about its own centre. A click on
+  another workspace is out, across and in, about 650 ms (`ZOOM_OUT_MS`, `ZOOM_ACROSS_MS`, `ZOOM_IN_MS`). A row
+  that fits stands still in the overview as its centre changes; choosing a workspace in it slides the row
+  along until that one is in the middle, then zooms in (120 ms, `ZOOM_SLIDE_MS`, then 200), and opening the
+  overview mirrors it, none where it is already in the middle; under reduced motion (`reducedMotion`, else the system's) a 120 ms fade in place
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
@@ -1487,7 +1491,7 @@ and does what the overlay says:
   (`overviewTiles(…)[i].title`). A workspace that comes or goes while it shows lays the row out again, at once, the centred one kept in the middle. The focus goes back where it was when the
   overlay clears. Opened `from` a button, the fog grows out of it; under reduced motion it fades in place.
 - The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion, count)` gives the
-  phases between two poses (`{ zoom, centre, fog, opacity }`), `poseAt(plan, ms)` where they stand, and
+  phases between two poses (`{ zoom, centre, fog, opacity, slide? }`, `slide` how far a row that fits has slid its centred workspace to the middle), `poseAt(plan, ms)` where they stand, and
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still.
 
