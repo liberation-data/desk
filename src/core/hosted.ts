@@ -341,9 +341,9 @@ const isTopic = (value: unknown): value is string => isString(value) && value.le
 /** What plain text may not hold: a control character but a tab or line break, or one that overrides the text's direction. */
 // eslint-disable-next-line no-control-regex
 export const NOT_PLAIN = /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/
-/** Text of at most `max` characters with something in it, plain (`NOT_PLAIN`), and one line unless `lines`. */
+/** Text of at most `max` characters with something in it, plain (`NOT_PLAIN`), and one line (no U+2028/9 either) unless `lines`. */
 const isText = (value: unknown, max: number, lines = false): value is string =>
-  isString(value) && value.trim() !== '' && value.length <= max && !NOT_PLAIN.test(value) && (lines || !value.includes('\n'))
+  isString(value) && value.trim() !== '' && value.length <= max && !NOT_PLAIN.test(value) && (lines || !/[\n\u2028\u2029]/.test(value))
 const isWebLink = (value: unknown): value is string => {
   if (!isString(value) || value.length > 2048) return false
   try {

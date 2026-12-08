@@ -91,6 +91,8 @@ describe('isHostWelcome', () => {
     [{ body: ' ' }, false],
     [{ body: 'x'.repeat(MAX_WELCOME_BODY + 1) }, false],
     [{ body: 'Hello', title: 'Two\nlines' }, false],
+    [{ body: 'Hello', title: 'Two\u2028lines' }, false],
+    [{ body: 'Hello', action: { label: 'Two\u2029lines', command: 'x' } }, false],
     [{ body: 'bell \u0007' }, false],
     [{ body: 'Hello', action: { label: 'Go', href: 'javascript:alert(1)' } }, false],
     [{ body: 'Hello', action: { label: 'Go', href: 'file:///etc/passwd' } }, false],
