@@ -1495,12 +1495,13 @@ const shell = useRef<HostShellHandle>(null)
   drawsWallpaper: true })`): the shell draws the theme's wallpaper (`--desk-wallpaper`, else the ground) across the
   whole page, under the dock, the bar and the apps' room, sized to the page (`center / cover`), and the apps'
   views leave their ground transparent over it, so the dock, the bar and the apps sit on one picture, and apps
-  slide over a still wallpaper as the workspace changes. While a menu or a stack is open the part over the apps'
+  slide over a still wallpaper as the workspace changes. While a menu or a stack is open, or the dock is hovered, the part over the apps'
   room is cut out, as the ground's is, so the live apps show; what shows beneath their transparent ground then is
   whatever lies under the apps' views, which is the host's to draw. The shell leaves the page's root unpainted, since
   an app host lifts the whole page over its views and a painted root would hide them. So a page that frames its
   apps paints the wallpaper under its frames itself (`html { background: var(--desk-wallpaper, var(--desk-ground))
-  center / cover no-repeat fixed }`), and an app host whose views sit over the page's own view keeps one beneath
+  center / cover no-repeat fixed }`; only such a page: a host whose apps are views must not paint its page's root,
+  which would hide every app while a menu, a stack or the dock's hover lifts the page), and an app host whose views sit over the page's own view keeps one beneath
   them (a view under the apps that draws it); otherwise the apps' ground shows the window's background while a
   menu is open. A `backdrop` is drawn over the wallpaper, sized to the page, so the frosted picture's ground is
   the wallpaper too. Under forced colours the wallpaper is Canvas, an opaque ground the apps' text reads on.

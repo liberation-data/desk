@@ -127,9 +127,9 @@
 
 /*
  * The host draws the wallpaper (drawsWallpaper), whole: under the dock, the bar and the apps' room, sized to the page,
- * as the apps' views leave their ground transparent over it. Lifted (a menu or stack open), the part over the apps'
- * room is cut out by the even-odd rule, as the ground's is, so the live apps show. Not on the page's root: an app host
- * lifts this whole page over its apps' views, and a painted root would fill the cut and hide them. What lies under
+ * as the apps' views leave their ground transparent over it. Lifted (a menu or stack open, or the dock hovered), the
+ * part over the apps' room is cut out by the even-odd rule, as the ground's is, so the live apps show. Not on the page's
+ * root: an app host lifts this whole page over its apps' views, and a painted root would fill the cut and hide them. What lies under
  * the apps' views while lifted is the host's: a page that frames its apps paints the wallpaper under its frames itself.
  * Under forced colours it is the palette's Canvas: an opaque ground the apps' text reads on.
  */
@@ -144,7 +144,8 @@
 }
 
 .desk-shell[data-draws-wallpaper][data-menu-open]::after,
-.desk-shell[data-draws-wallpaper][data-stack-open]::after {
+.desk-shell[data-draws-wallpaper][data-stack-open]::after,
+.desk-shell[data-draws-wallpaper][data-dock-hover]::after {
   --l: var(--desk-shell-inset-left, 0px);
   --t: var(--desk-shell-inset-top, 0px);
   --r: calc(100% - var(--desk-shell-inset-right, 0px));

@@ -43,10 +43,9 @@
  *   status menus named for their app, and an app's menu named like one of the host's left out (17.1 measured).
  * `shell` went to 19 on 2026-12-08 with the dock's hover (#216): the shell marking a hovered dock and clearing its
  *   ground meanwhile, and telling the host, so a host can lift its page and draw the tips whole (17.55 measured, after
- *   sharing one helper among the shell's three mark-and-tell callbacks, which took 0.01 back).
- * `shell` went to 19 with the host drawing the wallpaper (#217, 2026-12-08): the wallpaper across the whole page and its
- *   cut while lifted, under the backdrop, and under each overview tile's picture (17.8 measured; the cut's polygon,
- *   the largest piece, is 0.02 of it, so no trim gets it back under 17.5).
+ *   sharing one helper among the shell's three mark-and-tell callbacks, which took 0.01 back). The host drawing the
+ *   wallpaper (#217) fits in the same 19: the wallpaper across the whole page and its cut while lifted, under the
+ *   backdrop, and under each overview tile's picture (18.7 measured with both).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).

@@ -150,8 +150,9 @@ describe('the wallpaper the host draws whole (drawsWallpaper)', () => {
   })
 
   it('is cut out over the apps’ room while lifted, by the even-odd rule the ground uses, so the live apps show', () => {
-    const lifted = find(['.desk-shell[data-draws-wallpaper][data-menu-open]::after', '.desk-shell[data-draws-wallpaper][data-stack-open]::after'])[0]!.decls
-    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before'])[0]!.decls
+    // Lifted for an open menu or stack and for the dock's hover alike: the three marks the ground's cut takes.
+    const lifted = find(['.desk-shell[data-draws-wallpaper][data-menu-open]::after', '.desk-shell[data-draws-wallpaper][data-stack-open]::after', '.desk-shell[data-draws-wallpaper][data-dock-hover]::after'])[0]!.decls
+    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before'])[0]!.decls
     for (const name of ['--l', '--t', '--r', '--b', 'clip-path']) expect(lifted.get(name)).toBe(ground.get(name))
   })
 
@@ -159,7 +160,7 @@ describe('the wallpaper the host draws whole (drawsWallpaper)', () => {
     // An app host lifts this whole page over its apps' views: a painted root would fill the cut and hide them.
     // jsdom cascades no pseudo-element, so the cut above is checked as written; the root it cascades.
     document.head.innerHTML = `<style>${CSS}</style>`
-    for (const lifted of ['', 'data-menu-open', 'data-stack-open']) {
+    for (const lifted of ['', 'data-menu-open', 'data-stack-open', 'data-dock-hover']) {
       document.body.innerHTML = `<div class="desk-shell" data-draws-wallpaper ${lifted}></div>`
       const root = getComputedStyle(document.documentElement)
       expect(root.getPropertyValue('background')).not.toMatch(/--desk-wallpaper|--desk-ground|Canvas/)
