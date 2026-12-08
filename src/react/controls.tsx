@@ -126,10 +126,20 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
     style.height = `${at.offsetHeight}px`
   }
 
+  /*
+   * Only a track whose options don't fit scrolls (data-overflow): a scroller clips what is drawn outside
+   * it, the thumb's shadow and the focus ring, so one that fits is drawn as it always was.
+   */
+  const fit = () => {
+    const track = group.current
+    if (track) track.toggleAttribute('data-overflow', track.scrollWidth > track.clientWidth)
+  }
+
   useLayoutEffect(() => {
     const changed = shown.current !== value
     if (thumb.current && changed) thumb.current.style.transition = shown.current === null ? 'none' : ''
     shown.current = value
+    fit()
     place()
     if (changed) reveal()
   })
@@ -148,7 +158,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   // The track changing size moves every option in it: a row that fills its window, a font arriving.
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !group.current) return
-    const observer = new ResizeObserver(() => { place(); reveal() })
+    const observer = new ResizeObserver(() => { fit(); place(); reveal() })
     observer.observe(group.current)
     return () => observer.disconnect()
   }, [])

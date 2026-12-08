@@ -127,11 +127,7 @@
 .desk-segmented {
   position: relative;
   display: inline-flex;
-  /* More options than fit scroll sideways, the track's own scroll: never squeezed, never wrapped. */
   max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
   box-sizing: border-box;
   gap: 2px;
   padding: 2px;
@@ -212,14 +208,23 @@
   .desk-segment-thumb { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
-/* The track scrolls, which clips what is drawn outside it: the ring goes inside the option, as on a tab. */
-.desk-segment:focus-visible {
+/*
+ * More options than fit scroll sideways, the track's own scroll: never squeezed, never wrapped. Only then
+ * (SegmentedControl sets data-overflow), as a scroller clips what is drawn outside it: the ring goes inside
+ * the option, as on a tab, and in forced colours just within the thumb's ring, which is in that same place.
+ */
+.desk-segmented[data-overflow] {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.desk-segmented[data-overflow] .desk-segment:focus-visible {
   outline-offset: -2px;
 }
 
-/* There the thumb's ring is in that same place, and would hide it: the focus ring goes just within it. */
 @media (forced-colors: active) {
-  .desk-segment:focus-visible { outline-color: CanvasText; outline-offset: -4px; }
+  .desk-segmented[data-overflow] .desk-segment:focus-visible { outline-color: CanvasText; outline-offset: -4px; }
 }
 
 .desk-segment:hover:not(:disabled):not([aria-checked="true"]) {

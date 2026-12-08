@@ -211,19 +211,46 @@ describe('SegmentedControl', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('draws a focused option\'s ring inside it, where the scrolling track does not clip it (#202)', () => {
+  it('scrolls only a track whose options don\'t fit, so one that fits is drawn as before (#202)', () => {
     const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
-    const offset = rules.filter(rule => rule.selectors.includes('.desk-segment:focus-visible') && rule.decls.has('outline-offset')).at(-1)?.decls.get('outline-offset')
-    expect(parseFloat(offset ?? '0')).toBeLessThan(0)
+    // A scroller clips the thumb's shadow and an outside ring: no overflow rule on the plain track.
+    expect(rules.filter(rule => rule.selectors.includes('.desk-segmented')).some(rule => rule.decls.has('overflow-x') || rule.decls.has('overflow'))).toBe(false)
+    expect(rules.find(rule => rule.selectors.includes('.desk-segmented[data-overflow]'))?.decls.get('overflow-x')).toBe('auto')
+    // The ring goes inside only where the track scrolls; elsewhere it keeps the shared outside offset.
+    expect(rules.filter(rule => rule.selectors.includes('.desk-segment:focus-visible')).every(rule => parseFloat(rule.decls.get('outline-offset') ?? '0') >= 0)).toBe(true)
+    const inside = rules.filter(rule => rule.selectors.includes('.desk-segmented[data-overflow] .desk-segment:focus-visible') && rule.decls.has('outline-offset'))
+    expect(parseFloat(inside[0]!.decls.get('outline-offset')!)).toBeLessThan(0)
   })
 
-  it('keeps a focused option\'s ring apart from the thumb\'s in forced colours, where both are drawn inside the option (#202)', () => {
+  it('keeps a focused option\'s ring apart from the thumb\'s in forced colours, in a track that scrolls (#202)', () => {
     const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
     const offset = (selector: string) => rules.filter(rule => rule.selectors.includes(selector) && inMedia(rule, 'forced-colors') && rule.decls.has('outline-offset')).at(-1)?.decls.get('outline-offset')
     // The thumb's 2px ring fills the option's outer 2px: the focus ring goes within it, or it covers it exactly.
-    expect(parseFloat(offset('.desk-segment:focus-visible') ?? '0')).toBeLessThanOrEqual(parseFloat(offset('.desk-segment-thumb') ?? '0') - 2)
-    const ring = rules.filter(rule => rule.selectors.includes('.desk-segment:focus-visible') && rule.decls.has('outline-offset'))
-    expect(inMedia(ring.at(-1)!, 'forced-colors')).toBe(true)
+    expect(parseFloat(offset('.desk-segmented[data-overflow] .desk-segment:focus-visible') ?? '0')).toBeLessThanOrEqual(parseFloat(offset('.desk-segment-thumb') ?? '0') - 2)
+  })
+
+  it('marks the track data-overflow only while its options don\'t fit, as it is resized (#202)', () => {
+    let resized = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback }
+      observe() {}
+      disconnect() {}
+    })
+    try {
+      render(<Harness />)
+      const track = screen.getByRole('radiogroup')
+      // jsdom lays nothing out: 0 fits in 0.
+      expect(track.hasAttribute('data-overflow')).toBe(false)
+      Object.defineProperty(track, 'clientWidth', { value: 200, configurable: true })
+      Object.defineProperty(track, 'scrollWidth', { value: 320, configurable: true })
+      resized()
+      expect(track.hasAttribute('data-overflow')).toBe(true)
+      Object.defineProperty(track, 'clientWidth', { value: 400, configurable: true })
+      resized()
+      expect(track.hasAttribute('data-overflow')).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('fits a track that scrolls, its inset included, within the width it is given (#202)', () => {
