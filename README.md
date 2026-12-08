@@ -1378,7 +1378,7 @@ const shell = useRef<HostShellHandle>(null)
   onDockStackOpenChange={open => liftPage(open)} // and while a dock stack's panel shows (with the menus: lift while either is open)
   onDockHoverChange={hovered => liftPage(hovered)} // and while the dock is hovered, so its tips and magnified item draw whole
   backdrop={picture}                        // optional: the front app's view, captured as one opens, for their glass to frost
-  ref={shell}                               // shell.current.focusMenuBar() on F10 or a lone Alt in an app's view
+  ref={shell}                               // shell.current.focusMenuBar() on F10 or a lone Alt in an app's view (not an Alt held through a wheel)
 />
 ```
 
@@ -1430,7 +1430,9 @@ const shell = useRef<HostShellHandle>(null)
   It is the drawn bar itself, so the keyboard is the same: one Tab stop, the arrow keys, Home and End, a
   letter to jump, Escape back to the title and then out, and a menu opening under the pointer once one is
   open. F10 and a lone Alt pressed in an app's view never reach this page, so the host catches them and calls
-  `focusMenuBar()` on the shell's `ref`, which puts the focus on the first title. `onMenuBarClose(reason)`
+  `focusMenuBar()` on the shell's `ref`, which puts the focus on the first title. An Alt held while a wheel
+  event came is not a lone Alt: it was an Alt + two-finger swipe, which switches workspaces, and letting it go
+  should not open the menus. `onMenuBarClose(reason)`
   says when the bar is done with: `'choice'` after the item's `onCommand` or `onHostMenu`, `'escape'` when a
   menu was dismissed (Escape, or its open title clicked) or Escape left a title, and `'away'` when the person
   clicked, tabbed or switched elsewhere. Put the focus back into the app's view on the first two, never on
