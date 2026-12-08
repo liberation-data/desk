@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { createRef, StrictMode, useState } from 'react'
@@ -64,6 +65,21 @@ describe('the shell’s dock', () => {
     const plain = within(dock).getByRole('button', { name: 'Plain' })
     expect(plain.hasAttribute('data-preview')).toBe(false)
     expect(plain.querySelector('.desk-dock-icon img')?.getAttribute('src')).toBe(PNG)
+  })
+
+  // A stack mixing members with pictures and without: the others' initials sit in ~10px cells, sized to the tile
+  // at the smallest text, one line high, rather than the lead size (16px), which would spill over the cells beside them.
+  it('draws a member without a picture in a stack\'s preview as its initial, sized to the cell', () => {
+    const PNG = 'data:image/png;base64,iVBORw0KGgo='
+    const member = (id: string, image?: string) => ({ type: 'item' as const, id, label: id.toUpperCase(), running: false, focused: false, minimized: false, ...(image ? { image } : {}) })
+    mount({ current: 'garage', chrome: { garage: chrome([{ type: 'stack', id: 'mixed', label: 'Mixed', items: [member('a', PNG), member('b')] }]) } })
+    const mixed = within(screen.getByRole('toolbar', { name: 'Garage dock' })).getByRole('button', { name: 'Mixed' })
+    expect(mixed.hasAttribute('data-preview')).toBe(true)
+    expect(mixed.querySelector('.desk-dock-preview > span > .desk-shell-initial')?.textContent).toBe('B')
+    const css = readFileSync('src/css/shell.css', 'utf8')
+    const at = css.indexOf('.desk-dock-preview .desk-shell-initial {')
+    expect(at).toBeGreaterThan(css.indexOf('.desk-shell-initial {'))
+    expect(css.slice(at, css.indexOf('}', at))).toMatch(/font-size: var\(--desk-text-caption\);[\s\S]*line-height: 1;/)
   })
 
   it('draws the current app’s dock, with the status and badge the app reported', () => {
