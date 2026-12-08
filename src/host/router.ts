@@ -118,6 +118,13 @@ export interface BroadcastRouterOptions {
   readonly assets?: HostAssets
   /** The most bytes one asset may have. Default 16 MiB; a larger one is handed over as none. */
   readonly maxAsset?: number
+  /**
+   * The host draws the wallpaper under the apps' views, as one picture across its whole page (HostShell's
+   * `drawsWallpaper`): each app is told so with its role (`drawsWallpaper: true`), and a Desk app then leaves its
+   * desktop's ground and page background transparent, so the host's picture shows through and there is no seam
+   * at the edge of an app's view. Off by default: the role says nothing of it, and each app draws its own.
+   */
+  readonly drawsWallpaper?: boolean
   /** The time, for tests: `now` in milliseconds, and `later` to run something after a delay, returning a canceller. */
   readonly clock?: { readonly now: () => number; readonly later: (run: () => void, ms: number) => () => void }
 }
@@ -568,7 +575,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
    */
   const greeted = new Map<string, number>()
   let hellos = 0
-  const tellRole = (app: HostedApp) => options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary) })
+  const tellRole = (app: HostedApp) =>
+    options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary), ...(options.drawsWallpaper ? { drawsWallpaper: true } : {}) })
   /** The app whose swipe or pinch is under way, and where it had got to, to cancel it should the app leave the front or go. */
   let open: { appId: string; last: AppGesture } | null = null
   const endGesture = (appId: string) => {
@@ -834,7 +842,7 @@ export interface MemoryHost {
  * A host in memory. Messages are copied with `structuredClone` each way, as a real boundary would,
  * so an app that sends something that cannot cross fails here too.
  */
-export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'recheckOnRegister' | 'maxPayload' | 'gesture' | 'swipe' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset'> = {}): MemoryHost {
+export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'recheckOnRegister' | 'maxPayload' | 'gesture' | 'swipe' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset' | 'drawsWallpaper'> = {}): MemoryHost {
   const listeners = new Map<string, Set<(message: HostToApp) => void>>()
   const chromes = new Map<string, DeskChrome>()
   const log: { appId: string; message: unknown; refusal: Refusal }[] = []

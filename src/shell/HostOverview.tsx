@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { CSSProperties, KeyboardEvent } from 'react'
 import type { AppPinch } from '../core/hosted.js'
 import { watchSwipes } from '../core/swipe.js'
 import { applyTheme } from '../core/theme.js'
@@ -81,6 +81,12 @@ export interface HostOverviewProps {
   readonly theme?: DeskTheme | null
   /** Where the desktop area is, when the overlay shares the page with the chrome. */
   readonly insets?: ShellInsets
+  /**
+   * The host draws the wallpaper (HostShell's `drawsWallpaper`), so an app's picture is transparent where its
+   * ground was: each tile draws the wallpaper under its picture, sized to the page and placed as it sits around
+   * the desktop area (`insets`), so the picture shows as it does in the window.
+   */
+  readonly drawsWallpaper?: boolean
   /** False when the window can't be seen (covered, minimised, another desktop): moves jump. */
   readonly visible?: boolean
   /** Less motion: every move a short fade in place. Read from the system when left out. */
@@ -548,7 +554,15 @@ export function HostOverview(props: HostOverviewProps) {
     <div
       ref={layer}
       className="desk-overview"
-      style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}
+      style={{
+        top: insets.top,
+        right: insets.right,
+        bottom: insets.bottom,
+        left: insets.left,
+        // Where the page's edges are from the desktop area's, for the wallpaper under each tile's picture.
+        ...(props.drawsWallpaper ? ({ '--desk-overview-page-top': `${insets.top}px`, '--desk-overview-page-right': `${insets.right}px`, '--desk-overview-page-bottom': `${insets.bottom}px`, '--desk-overview-page-left': `${insets.left}px` } as CSSProperties) : {}),
+      }}
+      data-draws-wallpaper={props.drawsWallpaper || undefined}
       role="dialog"
       aria-label="Overview"
       aria-modal={open || undefined}
@@ -572,6 +586,7 @@ export function HostOverview(props: HostOverviewProps) {
             onClick={() => choose(i)}
           >
             <span className="desk-overview-shadow" aria-hidden="true" />
+            {props.drawsWallpaper && <span className="desk-overview-wall" aria-hidden="true" />}
             {picture ? (
               <img src={picture} alt="" draggable={false} />
             ) : (

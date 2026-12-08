@@ -1350,6 +1350,19 @@ describe('the menu bar', () => {
     const drawn = () => document.querySelector<HTMLImageElement>('.desk-shell-backdrop')
     const frosted = () => document.querySelector('.desk-shell')?.hasAttribute('data-frost') ?? false
 
+    it('is drawn inside the shell that draws the wallpaper whole, so the wallpaper is under it (shell.css)', () => {
+      const { rerender } = bar({ backdrop: BACKDROP })
+      const shell = document.querySelector('.desk-shell')!
+      expect(shell.hasAttribute('data-draws-wallpaper')).toBe(false)
+      act(() => rerender({ backdrop: BACKDROP, drawsWallpaper: true }))
+      expect(shell.hasAttribute('data-draws-wallpaper')).toBe(true)
+      fireEvent.click(title('Edit'))
+      expect(drawn()?.closest('.desk-shell[data-draws-wallpaper][data-menu-open]')).toBe(shell)
+      key('Escape')
+      act(() => rerender({ backdrop: BACKDROP, drawsWallpaper: false }))
+      expect(shell.hasAttribute('data-draws-wallpaper')).toBe(false)
+    })
+
     it('draws the host’s picture in its rect, under the chrome, only while a menu or a stack is open', () => {
       const { rerender } = bar({ backdrop: BACKDROP })
       expect(drawn()).toBeNull()
