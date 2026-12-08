@@ -192,7 +192,6 @@
 
 .desk-segmented[data-width="fill"] .desk-segment {
   flex: 1 1 0;
-  min-width: 0;
   justify-content: center;
 }
 
@@ -210,6 +209,11 @@
 /* A forced palette takes the fill and the shadow, which is all the thumb is; it keeps an outline. */
 @media (forced-colors: active) {
   .desk-segment-thumb { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+/* The track scrolls, which clips what is drawn outside it: the ring goes inside the option, as on a tab. */
+.desk-segment:focus-visible {
+  outline-offset: -2px;
 }
 
 .desk-segment:hover:not(:disabled):not([aria-checked="true"]) {

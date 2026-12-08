@@ -68,7 +68,8 @@ export interface SegmentedOption<T extends string> {
   readonly label: string
   /**
    * What a screen reader says for it, when the visible label is shorthand: "Chat (6)" shown, "Chat, 6
-   * matches" said. The label itself when left out.
+   * matches" said. Begin it with the label's words, so a person who says them to choose it (voice control)
+   * still reaches it. The label itself when left out.
    */
   readonly accessibleLabel?: string
   readonly icon?: ReactNode
@@ -134,18 +135,20 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   })
 
   // A row that scrolls keeps the selection in view, by scrolling only the row: never the page around it.
+  // With the track's inset, so the thumb is not cut at its edge. Left to right only: Desk has no RTL yet.
   const reveal = () => {
     const track = group.current
     const at = track?.querySelector<HTMLElement>('[aria-checked="true"]')
     if (!track || !at || track.scrollWidth <= track.clientWidth) return
-    if (at.offsetLeft < track.scrollLeft) track.scrollLeft = at.offsetLeft
-    else if (at.offsetLeft + at.offsetWidth > track.scrollLeft + track.clientWidth) track.scrollLeft = at.offsetLeft + at.offsetWidth - track.clientWidth
+    const inset = parseFloat(getComputedStyle(track).paddingLeft) || 0
+    if (at.offsetLeft - inset < track.scrollLeft) track.scrollLeft = at.offsetLeft - inset
+    else if (at.offsetLeft + at.offsetWidth + inset > track.scrollLeft + track.clientWidth) track.scrollLeft = at.offsetLeft + at.offsetWidth + inset - track.clientWidth
   }
 
   // The track changing size moves every option in it: a row that fills its window, a font arriving.
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !group.current) return
-    const observer = new ResizeObserver(place)
+    const observer = new ResizeObserver(() => { place(); reveal() })
     observer.observe(group.current)
     return () => observer.disconnect()
   }, [])
