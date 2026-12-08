@@ -277,7 +277,8 @@ import { Dock, dockItem, dockSeparator, dockStack } from '@liberation-data/desk/
 An item opens the window with its id (or `window`), and shows a dot while that window is open. A stack fans
 its items out toward the desk and previews the first four icons, drawn larger than one glyph; given an `icon` of
 its own, it is drawn the size of an item's. A host's dock previews an app's stack from its members' `image`s, 2×2,
-even when the stack has an `image` of its own; that one (else the stack's initial) when none of the first four has one. `onSelect` replaces opening a window.
+even when the stack has an `image` of its own; that one (else the stack's initial) when none of the first four has
+one. `onSelect` replaces opening a window.
 
 `side` puts the dock on the `left` (the default), `right` or `bottom` of the desk. Left, because a bottom
 dock takes height from every window — which is what a laptop has least of — and on a Mac it sits on top
@@ -1544,8 +1545,9 @@ const shell = useRef<HostShellHandle>(null)
   of its items, and `false` once neither holds, or the dock goes while hovered; moving along the dock says
   nothing, and a touch is not a hover. The shell carries `data-dock-hover` meanwhile and clears its ground as for a
   stack, with no frost, as nothing of glass opens over the apps. A host lifts its page while the dock is hovered
-  too, so every tip and the magnified item are drawn whole. A stack an app sends as one picture is drawn with card
-  edges behind it, so it reads as a stack beside the apps' items.
+  too, so every tip and the magnified item are drawn whole. An app's stack is drawn from its members' pictures, 2×2,
+  as a stack without an icon is, even when it has a picture of its own; that picture (else its initial) when none of
+  its first four members has one.
   Lifted, the page's glass cannot frost the apps beneath, which are other views: `backdrop-filter` sees only the
   page. A host that wants it to passes `backdrop={{ src, x, y, width, height }}`, a picture of the front app's view
   (`webContents.capturePage()` in Electron, as a `data:` or `blob:` URL) and the rect it fills on the page, taken as
