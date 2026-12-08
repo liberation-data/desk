@@ -170,7 +170,10 @@ export interface HostShellProps {
    * the apps as it would in one window. Null or absent: nothing is drawn, and the apps show through as before.
    */
   readonly backdrop?: ShellBackdrop | null
-  /** `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. */
+  /**
+   * `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. An Alt held through a wheel
+   * (an Alt + two-finger swipe, which switches workspaces) is not a lone Alt.
+   */
   readonly ref?: Ref<HostShellHandle>
 }
 
