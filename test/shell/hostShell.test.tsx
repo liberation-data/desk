@@ -699,6 +699,76 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Overview' })).toBeNull(), { timeout: 2000 })
       expect(onOverview).toHaveBeenCalledTimes(1)
     })
+
+    it('leaves the focus on the control once back', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      await user.click(control())
+      await isOpen()
+      await user.click(control())
+      await arrived('Notes')
+      expect(document.activeElement).toBe(control())
+    })
+
+    it('takes no click while one is still moving, as Escape takes none, and asks for no new one', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      // A pose held by hand: showing, never open.
+      render(
+        <>
+          <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={onOverview} />
+          <HostOverview workspaces={WORKSPACES} current="notes" request={null} pose={{ zoom: 0.5, centre: 0, fog: 0.5, opacity: 1 }} onArrive={vi.fn()} />
+        </>,
+      )
+      expect(control().getAttribute('aria-expanded')).toBe('true')
+      await user.click(control())
+      expect(onOverview).not.toHaveBeenCalled()
+      expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+    })
+
+    it('opens it again once an open overview has gone from the page', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      function Gone() {
+        const [there, setThere] = useState(true)
+        return (
+          <>
+            <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={onOverview} />
+            {there && <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'open' }} reducedMotion onArrive={vi.fn()} />}
+            <button type="button" onClick={() => setThere(false)}>
+              Unmount
+            </button>
+          </>
+        )
+      }
+      render(<Gone />)
+      await isOpen()
+      await user.click(screen.getByRole('button', { name: 'Unmount' }))
+      expect(control().getAttribute('aria-expanded')).toBe('false')
+      await user.click(control())
+      expect(onOverview).toHaveBeenCalledTimes(1)
+    })
+
+    it('in the dock, is a toggle too', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      function Docked() {
+        const [request, setRequest] = useState<OverviewRequest | null>(null)
+        return (
+          <>
+            <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton="dock" onOverview={() => (onOverview(), setRequest({ kind: 'open' }))} />
+            <HostOverview workspaces={WORKSPACES} current="notes" request={request} reducedMotion onArrive={() => setRequest(null)} />
+          </>
+        )
+      }
+      render(<Docked />)
+      const item = () => within(screen.getByRole('toolbar', { name: 'Notes dock' })).getByRole('button', { name: /^Workspaces: / })
+      await user.click(item())
+      await isOpen()
+      await user.click(item())
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Overview' })).toBeNull(), { timeout: 2000 })
+      expect(onOverview).toHaveBeenCalledTimes(1)
+    })
   })
 })
 
