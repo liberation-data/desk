@@ -276,7 +276,8 @@ import { Dock, dockItem, dockSeparator, dockStack } from '@liberation-data/desk/
 
 An item opens the window with its id (or `window`), and shows a dot while that window is open. A stack fans
 its items out toward the desk and previews the first four icons, drawn larger than one glyph; given an `icon` of
-its own, it is drawn the size of an item's. `onSelect` replaces opening a window.
+its own, it is drawn the size of an item's, with card edges behind the glyph so it still reads as a pile (kept in
+forced colours, in the palette's ink). `onSelect` replaces opening a window.
 
 `side` puts the dock on the `left` (the default), `right` or `bottom` of the desk. Left, because a bottom
 dock takes height from every window — which is what a laptop has least of — and on a Mac it sits on top
@@ -285,7 +286,10 @@ of the real one.
 The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side), Enter opens,
 Escape folds a stack away and returns focus to it. `onStackOpenChange(open)` says `true` as a stack opens (its
 panel on the page, not yet painted) and `false` as the last one closes or the dock goes, nothing between stacks,
-for a host whose page sits under its apps' views to lift it meanwhile. With `placement="overlay"` (the default) it floats over
+for a host whose page sits under its apps' views to lift it meanwhile. `onHoverChange(hovered)` says `true` as the
+pointer comes over the dock or keyboard focus (focus-visible) lands on one of its items, and `false` once neither
+holds or the dock goes; moving along the dock says nothing, and a touch is not a hover. Such a host lifts its page
+meanwhile too, so an item's tip and the magnified item, which reach toward the desk, are drawn whole. With `placement="overlay"` (the default) it floats over
 its positioned parent and makes its own room: a `<Desktop>` beside it starts where the dock ends, so no
 window opens underneath it. That needs the dock and the desktop to be siblings; composed any other way,
 set `--desk-inset-bottom` (or pad the stage) yourself.
@@ -1347,6 +1351,7 @@ const shell = useRef<HostShellHandle>(null)
   onMenuBarClose={reason => reason !== 'away' && focusAppView()}
   onMenuBarOpenChange={open => liftPage(open)}  // the page over the apps' views while a menu shows
   onDockStackOpenChange={open => liftPage(open)} // and while a dock stack's panel shows (with the menus: lift while either is open)
+  onDockHoverChange={hovered => liftPage(hovered)} // and while the dock is hovered, so its tips and magnified item draw whole
   backdrop={picture}                        // optional: the front app's view, captured as one opens, for their glass to frost
   ref={shell}                               // shell.current.focusMenuBar() on F10 or a lone Alt in an app's view
 />
@@ -1413,6 +1418,14 @@ const shell = useRef<HostShellHandle>(null)
   stack opens and `false` as it closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
   moving from one stack to another says nothing. The shell carries `data-stack-open` meanwhile and clears its
   ground as it does for a menu. A host lifts its page while either a menu or a stack is open.
+  Hovering the dock reaches past its room as well: an item's tip shows beside it, toward the apps, and the item
+  itself grows and moves that way, so under the apps' views only a sliver of either would show.
+  `onDockHoverChange(true)` comes as the pointer comes over the dock, or keyboard focus (focus-visible) lands on one
+  of its items, and `false` once neither holds, or the dock goes while hovered; moving along the dock says
+  nothing, and a touch is not a hover. The shell carries `data-dock-hover` meanwhile and clears its ground as for a
+  stack, with no frost, as nothing of glass opens over the apps. A host lifts its page while the dock is hovered
+  too, so every tip and the magnified item are drawn whole. A stack an app sends as one picture is drawn with card
+  edges behind it, so it reads as a stack beside the apps' items.
   Lifted, the page's glass cannot frost the apps beneath, which are other views: `backdrop-filter` sees only the
   page. A host that wants it to passes `backdrop={{ src, x, y, width, height }}`, a picture of the front app's view
   (`webContents.capturePage()` in Electron, as a `data:` or `blob:` URL) and the rect it fills on the page, taken as
@@ -2143,7 +2156,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 17.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 18.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

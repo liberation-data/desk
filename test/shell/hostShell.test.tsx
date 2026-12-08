@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { createRef, StrictMode, useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys } from '../../src/shell/index.js'
 import { closeOverview, overviewPinching } from '../../src/shell/HostOverview.js'
@@ -189,6 +189,121 @@ describe('the shell’s dock', () => {
       act(() => rerender({ workspaces: WORKSPACES.filter(w => w.id !== 'garage'), current: 'mail' }))
       expect(screen.queryByText('Quill')).toBeNull()
       expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
+    })
+  })
+
+  // A dock item's tip and the magnified item reach past the dock's room, under a host's apps' views: hover says so (#216).
+  describe('telling the host the dock is hovered', () => {
+    const dock = () => screen.getByRole('toolbar', { name: 'Notes dock' })
+    const shell = () => dock().closest('.desk-shell')!
+    /*
+     * jsdom matches no :focus-visible, so the browser's choice is played here: focus that arrives by the keyboard
+     * is visible, and focus a pointer gives is not.
+     */
+    let keyboard = false
+    const matches = Element.prototype.matches
+    beforeEach(() => {
+      keyboard = false
+      vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+        return selector === ':focus-visible' ? keyboard && this === document.activeElement : matches.call(this, selector)
+      })
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    /*
+     * The pointer moving from one element to another, as a browser says it: out of the one and over the other, each
+     * naming the other. React draws enter and leave from these, so a move along the dock leaves nothing.
+     */
+    const move = (from: Element, to: Element) => {
+      fireEvent.pointerOut(from, { relatedTarget: to, pointerType: 'mouse' })
+      fireEvent.pointerOver(to, { relatedTarget: from, pointerType: 'mouse' })
+    }
+
+    it('says hovered as the pointer comes over the dock and not as it leaves, once, however it moves along it', () => {
+      const onDockHoverChange = vi.fn()
+      mount({ onDockHoverChange })
+      const notebook = screen.getByRole('button', { name: 'Notebook' })
+      const search = screen.getByRole('button', { name: 'Search' })
+      move(document.body, notebook)
+      expect(onDockHoverChange.mock.calls).toEqual([[true]])
+      expect(shell().hasAttribute('data-dock-hover')).toBe(true)
+      // Item to item, over the separator and the dock's own gaps between them: still the dock.
+      move(notebook, dock())
+      move(dock(), dock().querySelector('.desk-dock-separator')!)
+      move(dock().querySelector('.desk-dock-separator')!, search)
+      move(search, search.querySelector('.desk-dock-badge')!)
+      expect(onDockHoverChange.mock.calls).toEqual([[true]])
+      move(search.querySelector('.desk-dock-badge')!, shell())
+      expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
+      expect(shell().hasAttribute('data-dock-hover')).toBe(false)
+      move(shell(), search)
+      expect(onDockHoverChange.mock.calls).toEqual([[true], [false], [true]])
+    })
+
+    it('marks the shell without onDockHoverChange too, and takes no touch for a hover', () => {
+      mount()
+      fireEvent.pointerEnter(dock(), { pointerType: 'touch' })
+      expect(shell().hasAttribute('data-dock-hover')).toBe(false)
+      fireEvent.pointerEnter(dock(), { pointerType: 'mouse' })
+      expect(shell().hasAttribute('data-dock-hover')).toBe(true)
+      fireEvent.pointerLeave(dock(), { pointerType: 'mouse' })
+      expect(shell().hasAttribute('data-dock-hover')).toBe(false)
+    })
+
+    it('says hovered while keyboard focus is on one of its items, once along the arrow keys, and not once it leaves', async () => {
+      const user = userEvent.setup()
+      const onDockHoverChange = vi.fn()
+      mount({ onDockHoverChange, switcher: false })
+      keyboard = true
+      await user.tab()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notebook' }))
+      expect(onDockHoverChange.mock.calls).toEqual([[true]])
+      expect(shell().hasAttribute('data-dock-hover')).toBe(true)
+      await user.keyboard('{ArrowDown}')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search' }))
+      expect(onDockHoverChange.mock.calls).toEqual([[true]])
+      await user.tab()
+      expect(dock().contains(document.activeElement)).toBe(false)
+      expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
+      expect(shell().hasAttribute('data-dock-hover')).toBe(false)
+    })
+
+    it('says nothing for focus that is not focus-visible, as a click gives', () => {
+      const onDockHoverChange = vi.fn()
+      mount({ onDockHoverChange })
+      act(() => screen.getByRole('button', { name: 'Notebook' }).focus())
+      expect(onDockHoverChange).not.toHaveBeenCalled()
+      expect(shell().hasAttribute('data-dock-hover')).toBe(false)
+    })
+
+    it('stays hovered while either holds, and says not hovered only when neither does', async () => {
+      const user = userEvent.setup()
+      const onDockHoverChange = vi.fn()
+      mount({ onDockHoverChange, switcher: false })
+      keyboard = true
+      await user.tab()
+      move(document.body, screen.getByRole('button', { name: 'Search' }))
+      move(screen.getByRole('button', { name: 'Search' }), document.body)
+      expect(onDockHoverChange.mock.calls).toEqual([[true]])
+      act(() => (document.activeElement as HTMLElement).blur())
+      expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
+    })
+
+    // Nothing of glass opens over the apps for a tip, so the host's picture of them is not drawn.
+    it('draws no backdrop and no frost for a hover', () => {
+      mount({ backdrop: { src: 'data:image/png;base64,AA', x: 0, y: 0, width: 10, height: 10 } })
+      fireEvent.pointerEnter(dock(), { pointerType: 'mouse' })
+      expect(shell().hasAttribute('data-dock-hover')).toBe(true)
+      expect(shell().hasAttribute('data-frost')).toBe(false)
+      expect(shell().querySelector('.desk-shell-backdrop')).toBeNull()
+    })
+
+    it('says not hovered when the shell goes while the dock is hovered', () => {
+      const onDockHoverChange = vi.fn()
+      mount({ onDockHoverChange })
+      move(document.body, screen.getByRole('button', { name: 'Notebook' }))
+      cleanup()
+      expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
     })
   })
 })

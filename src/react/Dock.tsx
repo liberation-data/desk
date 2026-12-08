@@ -115,6 +115,24 @@ export interface DockProps {
    * A host whose page sits under its apps' views lifts it while a stack is open, as the panel rises over them.
    */
   readonly onStackOpenChange?: (open: boolean) => void
+  /**
+   * The pointer comes over the dock, or keyboard focus (focus-visible) onto one of its items (`true`), or neither
+   * holds any more (`false`), including when the dock goes while hovered; not as the pointer or the focus moves
+   * from one item to another. A touch is not a hover. A host whose page sits under its apps' views lifts it
+   * meanwhile, so a tip and the magnified item, which reach past the dock toward the desk, are drawn whole.
+   */
+  readonly onHoverChange?: (hovered: boolean) => void
+}
+
+/** Says `true` to `tell` as `on` becomes true and `false` as it stops or the component goes; nothing on a repeat. */
+function useTellWhile(on: boolean, tell: ((on: boolean) => void) | undefined) {
+  const told = useRef(tell)
+  told.current = tell
+  useLayoutEffect(() => {
+    if (!on) return
+    told.current?.(true)
+    return () => told.current?.(false)
+  }, [on])
 }
 
 
@@ -164,7 +182,7 @@ export function Dock(props: DockProps) {
   return useHosted() ? <HostedDock entries={props.entries} /> : <DrawnDock {...props} />
 }
 
-function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side = 'left', className, pins, onStackOpenChange }: DockProps) {
+function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side = 'left', className, pins, onStackOpenChange, onHoverChange }: DockProps) {
   const vertical = side !== 'bottom'
   const desk = useDesk()
   const app = useDeskApp()
@@ -178,14 +196,11 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const [openStack, setOpenStack] = useState<string | null>(null)
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
-  const stackOpen = openStack !== null
-  const tell = useRef(onStackOpenChange)
-  tell.current = onStackOpenChange
-  useLayoutEffect(() => {
-    if (!stackOpen) return
-    tell.current?.(true)
-    return () => tell.current?.(false)
-  }, [stackOpen])
+  useTellWhile(openStack !== null, onStackOpenChange)
+  // Hover is the dock's, not an item's, so moving along it says nothing.
+  const [pointerIn, setPointerIn] = useState(false)
+  const [keyIn, setKeyIn] = useState(false)
+  useTellWhile(pointerIn || keyIn, onHoverChange)
   const firstFocusable = entries.find(e => e.type !== 'separator')?.id
   const toolbar = useRef<HTMLDivElement>(null)
   // Roving moves the tab stop by hand, out of React's sight: after each render, make sure there still is one.
@@ -206,6 +221,10 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
       data-placement={placement}
       data-side={side}
       {...dropProps}
+      onPointerEnter={event => setPointerIn(event.pointerType !== 'touch')}
+      onPointerLeave={() => setPointerIn(false)}
+      onFocus={event => setKeyIn(event.target.matches(':focus-visible'))}
+      onBlur={event => event.currentTarget.contains(event.relatedTarget) || setKeyIn(false)}
       onKeyDown={event => {
         if ((event.target as HTMLElement).closest('.desk-stack')) return
         roveFocus(event, vertical ? { next: ['ArrowDown'], previous: ['ArrowUp'] } : { next: ['ArrowRight'], previous: ['ArrowLeft'] })
