@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button, ChoiceGroup, RadioGroup, SegmentedControl, TextField, Toggle } from '../../src/react/index.js'
-import { parse } from '../stylesheet.js'
+import { inMedia, parse } from '../stylesheet.js'
 
 afterEach(cleanup)
 
@@ -199,6 +199,21 @@ describe('SegmentedControl', () => {
     const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
     const offset = rules.filter(rule => rule.selectors.includes('.desk-segment:focus-visible') && rule.decls.has('outline-offset')).at(-1)?.decls.get('outline-offset')
     expect(parseFloat(offset ?? '0')).toBeLessThan(0)
+  })
+
+  it('keeps a focused option\'s ring apart from the thumb\'s in forced colours, where both are drawn inside the option (#202)', () => {
+    const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+    const offset = (selector: string) => rules.filter(rule => rule.selectors.includes(selector) && inMedia(rule, 'forced-colors') && rule.decls.has('outline-offset')).at(-1)?.decls.get('outline-offset')
+    // The thumb's 2px ring fills the option's outer 2px: the focus ring goes within it, or it covers it exactly.
+    expect(parseFloat(offset('.desk-segment:focus-visible') ?? '0')).toBeLessThanOrEqual(parseFloat(offset('.desk-segment-thumb') ?? '0') - 2)
+    const ring = rules.filter(rule => rule.selectors.includes('.desk-segment:focus-visible') && rule.decls.has('outline-offset'))
+    expect(inMedia(ring.at(-1)!, 'forced-colors')).toBe(true)
+  })
+
+  it('fits a track that scrolls, its inset included, within the width it is given (#202)', () => {
+    const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+    // max-width: 100% (and fill's width: 100%) on a content box would put the 2px inset outside it.
+    expect(rules.filter(rule => rule.selectors.includes('.desk-segmented')).map(rule => rule.decls.get('box-sizing'))).toContain('border-box')
   })
 
   it('lets options that fill the row scroll, not squeeze their labels into each other (#202)', () => {
