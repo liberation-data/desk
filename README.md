@@ -2238,7 +2238,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 19, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 20.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
