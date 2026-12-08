@@ -66,12 +66,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 export interface SegmentedOption<T extends string> {
   readonly value: T
   readonly label: string
+  /**
+   * What a screen reader says for it, when the visible label is shorthand: "Chat (6)" shown, "Chat, 6
+   * matches" said. The label itself when left out.
+   */
+  readonly accessibleLabel?: string
   readonly icon?: ReactNode
   readonly disabled?: boolean
 }
 
 export interface SegmentedControlProps<T extends string> {
-  /** Two to five options, all worth seeing at once. More than that wants a pop-up menu. */
+  /**
+   * Two to five options, all worth seeing at once, is best. A filter row may have more: options that don't
+   * fit scroll sideways, the selected one kept in view. A choice of many values wants a pop-up menu.
+   */
   readonly options: readonly SegmentedOption<T>[]
   readonly value: T
   readonly onChange: (value: T) => void
@@ -118,10 +126,21 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   }
 
   useLayoutEffect(() => {
-    if (thumb.current && shown.current !== value) thumb.current.style.transition = shown.current === null ? 'none' : ''
+    const changed = shown.current !== value
+    if (thumb.current && changed) thumb.current.style.transition = shown.current === null ? 'none' : ''
     shown.current = value
     place()
+    if (changed) reveal()
   })
+
+  // A row that scrolls keeps the selection in view, by scrolling only the row: never the page around it.
+  const reveal = () => {
+    const track = group.current
+    const at = track?.querySelector<HTMLElement>('[aria-checked="true"]')
+    if (!track || !at || track.scrollWidth <= track.clientWidth) return
+    if (at.offsetLeft < track.scrollLeft) track.scrollLeft = at.offsetLeft
+    else if (at.offsetLeft + at.offsetWidth > track.scrollLeft + track.clientWidth) track.scrollLeft = at.offsetLeft + at.offsetWidth - track.clientWidth
+  }
 
   // The track changing size moves every option in it: a row that fills its window, a font arriving.
   useEffect(() => {
@@ -138,11 +157,13 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
     const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as const
     const delta = keys[event.key as keyof typeof keys]
     const usable = options.filter(o => !o.disabled)
-    if (!delta || !usable.length) return
+    // Home and End go to the first and last option that can be chosen, as in any radio group.
+    const end = event.key === 'Home' ? usable[0] : event.key === 'End' ? usable.at(-1) : undefined
+    if ((!delta && !end) || !usable.length) return
     event.preventDefault()
     // From the tab stop, which is where focus is: with nothing usable chosen, the first option that can be.
     const at = usable.findIndex(o => o.value === stop)
-    const next = usable[(at + delta + usable.length) % usable.length]
+    const next = end ?? usable[(at + delta! + usable.length) % usable.length]
     if (!next) return
     onChange(next.value)
     // Selection follows focus here, as it does in a segmented control on any platform.
@@ -161,6 +182,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             role="radio"
             aria-checked={selected}
             data-value={option.value}
+            aria-label={option.accessibleLabel}
             className="desk-segment"
             tabIndex={option.value === stop ? 0 : -1}
             disabled={disabled || option.disabled}

@@ -515,7 +515,9 @@ at all.
 
 ### Selection
 
-- Two to five mutually exclusive options that are all worth seeing: a **segmented control**.
+- Two to five mutually exclusive options that are all worth seeing: a **segmented control**. A filter row may
+  have more; those that don't fit scroll sideways, the selection kept in view. A choice of many values is a
+  pop-up menu. A count in a label is said in words too ("Chat, 6 matches"), not read out as "Chat (6)".
   The selected option is a raised thumb on a recessed track: lighter than the track on either ground, with
   a shadow, and as tall as a button. It slides to the option chosen, so a change reads as one thing moving.
   On a dark ground the thumb is the surface made lighter with a share of the accent, so it sits in the

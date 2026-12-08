@@ -127,6 +127,11 @@
 .desk-segmented {
   position: relative;
   display: inline-flex;
+  /* More options than fit scroll sideways, the track's own scroll: never squeezed, never wrapped. */
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
   gap: 2px;
   padding: 2px;
   border-radius: calc(var(--desk-control-radius) + 2px);
@@ -160,6 +165,7 @@
 .desk-segment {
   position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--desk-space-1);
   min-height: var(--desk-control-height);

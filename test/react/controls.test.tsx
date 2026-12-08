@@ -79,6 +79,64 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('false')
   })
 
+  it('goes to the first and last option that can be chosen on Home and End (#202)', () => {
+    const disabledEnds = [{ value: 'x', label: 'X', disabled: true }, ...OPTIONS, { value: 'z', label: 'Z', disabled: true }] as const
+    function Ends() {
+      const [value, setValue] = useState<(typeof disabledEnds)[number]['value']>('road')
+      return <SegmentedControl label="Filter by bike" options={disabledEnds} value={value} onChange={setValue} />
+    }
+    render(<Ends />)
+    const road = screen.getByRole('radio', { name: 'Road' })
+    road.focus()
+    fireEvent.keyDown(road, { key: 'End' })
+    expect(screen.getByRole('radio', { name: 'MTB' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'MTB' }))
+    const home = fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
+    expect(screen.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'All' }))
+    // Taken from the page: Home and End scroll nothing else.
+    expect(home).toBe(false)
+  })
+
+  it('says an accessible label for an option whose visible label is shorthand (#202)', () => {
+    render(
+      <SegmentedControl label="Filter models" value="chat" onChange={() => {}}
+        options={[{ value: 'all', label: 'All (9)', accessibleLabel: 'All, 9 matches' }, { value: 'chat', label: 'Chat (6)', accessibleLabel: 'Chat, 6 matches' }, { value: 'embed', label: 'Embed' }]} />,
+    )
+    const chat = screen.getByRole('radio', { name: 'Chat, 6 matches' })
+    expect(chat.textContent).toBe('Chat (6)')
+    expect(chat.getAttribute('aria-checked')).toBe('true')
+    // Without one, the label is the name.
+    expect(screen.getByRole('radio', { name: 'Embed' }).hasAttribute('aria-label')).toBe(false)
+  })
+
+  it('takes more than five options, and scrolls only its own row to keep the selection in view (#202)', () => {
+    const many = ['all', 'chat', 'embed', 'rerank', 'vision', 'audio', 'code', 'tools'].map(value => ({ value, label: value }))
+    function Many() {
+      const [value, setValue] = useState('all')
+      return <SegmentedControl label="Filter models" options={many} value={value} onChange={setValue} />
+    }
+    render(<Many />)
+    expect(screen.getAllByRole('radio')).toHaveLength(8)
+    const track = screen.getByRole('radiogroup')
+    // jsdom lays nothing out: give the track a width and each option a place, as a browser would.
+    Object.defineProperty(track, 'clientWidth', { value: 200, configurable: true })
+    Object.defineProperty(track, 'scrollWidth', { value: 800, configurable: true })
+    screen.getAllByRole('radio').forEach((radio, i) => {
+      Object.defineProperty(radio, 'offsetLeft', { value: i * 100, configurable: true })
+      Object.defineProperty(radio, 'offsetWidth', { value: 100, configurable: true })
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'tools' }))
+    expect(track.scrollLeft).toBe(600)
+    fireEvent.click(screen.getByRole('radio', { name: 'chat' }))
+    expect(track.scrollLeft).toBe(100)
+    // Already in view: left where it is.
+    fireEvent.click(screen.getByRole('radio', { name: 'embed' }))
+    expect(track.scrollLeft).toBe(100)
+    // Only the row's own scroll moved: the page's stayed put.
+    expect(document.scrollingElement?.scrollLeft ?? 0).toBe(0)
+  })
+
   it('is one tab stop, and arrow keys move the selection past disabled options', () => {
     render(<Harness />)
     const radios = screen.getAllByRole('radio')
