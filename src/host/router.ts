@@ -95,11 +95,12 @@ export interface BroadcastRouterOptions {
    */
   readonly gesture?: (appId: string, gesture: AppGesture) => void
   /**
-   * Whether a two-finger swipe switches workspaces now: the person's setting (`swipeToSwitch` in the shell
+   * Whether an Alt + two-finger swipe switches workspaces now: the person's setting (`swipeToSwitch` in the shell
    * package), asked as each swipe begins. A system's own gestures (GNOME's, a gesture tool's, a remapped
    * trackpad's) can't be read from a page, and a swipe the system also acts on does two things at once, so the
-   * person decides. Without it, or while it says no, a swipe's begin is refused (`'not granted'`), still putting
-   * back its app's gesture under way; a pinch, which opens the overview, always passes.
+   * person decides. Without it, while it says no, or for a swipe not begun with Alt (`alt: true`), a swipe's begin
+   * is refused (`'not granted'`), still putting back its app's gesture under way: a plain two-finger swipe never
+   * switches. A pinch, which opens the overview, always passes.
    */
   readonly swipe?: () => boolean
   /** The app in front, whose swipes and pinches count. Without it, a gesture from any app does. */
@@ -593,7 +594,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     // A swipe already under way goes on: the setting is asked as one begins. Refused, a begin still puts back
     // its app's gesture under way, as one over the rate does, so the moves after it go to none. Only true is
     // a yes: a host's setting from JS may answer a stored string, and 'off' is truthy.
-    if (g.type === 'swipe' && g.phase === 'begin' && options.swipe?.() !== true) return dropGesture(app.id), 'not granted'
+    // A swipe switches only while the person has it on, and only one begun with Alt: never a plain two-finger swipe.
+    if (g.type === 'swipe' && g.phase === 'begin' && (options.swipe?.() !== true || g.alt !== true)) return dropGesture(app.id), 'not granted'
     const front = options.front?.()
     if (options.front && front !== app.id) return dropGesture(app.id), 'not in front'
     // A move, end or cancel of a gesture the host never heard begin, or already put back, or of another

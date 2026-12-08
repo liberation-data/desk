@@ -36,7 +36,8 @@ const amount = (g: AppGesture) => (g.type === 'swipe' ? g.delta : g.scale)
 const swipe = (phase: AppGesture['phase'], delta: number, velocity?: number) => ({
   desk: DESK_PROTOCOL,
   kind: 'gesture',
-  gesture: { type: 'swipe', phase, delta, ...(velocity === undefined ? {} : { velocity }) },
+  // A begin carries the Alt it was begun with, as watchSwipes sends every one (#192).
+  gesture: { type: 'swipe', phase, delta, ...(phase === 'begin' ? { alt: true } : {}), ...(velocity === undefined ? {} : { velocity }) },
 })
 
 const pinchMessage = (phase: AppGesture['phase'], scale: number, velocity?: number) => ({
@@ -92,6 +93,15 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     expect(router.receive('notes', pinchMessage('begin', 1))).toBeNull()
     expect(router.receive('notes', pinchMessage('end', 0.5))).toBeNull()
     expect(heard).toEqual(['notes pinch begin', 'notes pinch end'])
+  })
+
+  it('refuses a swipe begun without Alt, the setting on: a plain two-finger swipe never switches (#192)', () => {
+    const { router, heard } = make(() => true)
+    const plain = { desk: DESK_PROTOCOL, kind: 'gesture', gesture: { type: 'swipe', phase: 'begin', delta: 0 } }
+    expect(router.receive('notes', plain)).toBe('not granted')
+    expect(router.receive('notes', { ...plain, gesture: { ...plain.gesture, alt: 'yes' } })).toBe('not granted')
+    expect(heard).toEqual([])
+    expect(router.receive('notes', swipe('begin', 0))).toBeNull()
   })
 
   it('takes swipes while the setting is on, and asks it as each begins: one under way finishes when it is turned off', () => {
@@ -220,7 +230,7 @@ describe('routing gestures', () => {
     const { router, heard } = setup('notes')
     expect(router.receive('notes', swipe('begin', 0))).toBeNull()
     expect(router.receive('garage', swipe('begin', 0))).toBe('not in front')
-    expect(heard).toEqual([{ appId: 'notes', gesture: { type: 'swipe', phase: 'begin', delta: 0 } }])
+    expect(heard).toEqual([{ appId: 'notes', gesture: { type: 'swipe', phase: 'begin', delta: 0, alt: true } }])
   })
 
   it('cancels a swipe whose app leaves the front or goes mid-way, from where it had got to', () => {

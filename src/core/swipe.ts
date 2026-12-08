@@ -2,7 +2,11 @@ import { WINDOW_ATTRIBUTE } from './commands.js'
 import type { AppGesture } from './hosted.js'
 
 /*
- * A TWO-FINGER SWIPE ON THE DESKTOP BACKGROUND.
+ * A TWO-FINGER SWIPE ON THE DESKTOP BACKGROUND, WITH ALT HELD.
+ *
+ * Only a swipe begun with Alt (Option on a Mac) held is a gesture: a plain two-finger swipe is the
+ * page's, sideways scrolling and the browser's back and forward, and is never taken. Ctrl would be a
+ * pinch (below), and Shift and Super are the system's.
  *
  * Chromium hands a page a trackpad's two-finger movement as wheel events, with no begin or end: a
  * swipe is a run of them, mostly sideways, ended by a pause. So a run that starts on the background
@@ -126,7 +130,8 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     // Mid-pinch, a swipe waits for the pause; on the background, it is still not the browser's back and forward.
     if (pinch !== 'idle') return void (isBackground(event.target) && event.preventDefault())
     later()
-    if (state === 'idle') state = isBackground(event.target) ? 'deciding' : 'scrolling'
+    // Decided as it starts: once begun with Alt, letting go mid-swipe (or a Mac's momentum after it) still moves.
+    if (state === 'idle') state = isBackground(event.target) && event.altKey ? 'deciding' : 'scrolling'
     if (state === 'scrolling') return
     x += pixels(event.deltaX, event.deltaMode, element.clientWidth || innerWidth)
     y += pixels(event.deltaY, event.deltaMode, element.clientHeight || innerHeight)
@@ -134,7 +139,7 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
       if (Math.abs(x) + Math.abs(y) < DECIDE_PX) return
       if (Math.abs(x) <= SIDEWAYS * Math.abs(y)) return void (state = 'scrolling')
       state = 'swiping'
-      send({ type: 'swipe', phase: 'begin', delta: 0 })
+      send({ type: 'swipe', phase: 'begin', delta: 0, alt: true })
       // Stopped as the begin was heard: it was cancelled, so no move comes after.
       if (state !== 'swiping') return
     }

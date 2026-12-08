@@ -1554,24 +1554,33 @@ and does what the overlay says:
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still.
 
-Swiping to switch workspaces is the person's setting, and it is off until they turn it on. The system, or a
-gesture tool the person installed (GNOME's touchpad gestures, a mouse-gesture daemon, a remapped trackpad), may
-act on the same two fingers, and a page can't learn which it has taken, so the person decides. The shell package
+Switching workspaces takes **Alt + a two-finger swipe** (Option, ⌥, on a Mac). A plain two-finger swipe is
+never taken: it stays the page's, its sideways scrolling and the browser's back and forward. Ctrl would be a pinch
+(Chromium sends a pinch as a ctrl wheel), and Shift and Super are the system's. GNOME moves a window with Super and
+a drag by default, so Alt + scroll reaches the app there; a person who has set GNOME's window modifier to Alt
+(`org.gnome.desktop.wm.preferences mouse-button-modifier`) won't have Alt + swipe.
+
+It is the person's setting, and it is off until they turn it on. The system, or a gesture tool the person
+installed (GNOME's touchpad gestures, a mouse-gesture daemon, a remapped trackpad), may act on the same movement,
+and a page can't learn which it has taken, so the person decides. The shell package
 keeps the setting, `swipeToSwitch()` (`get`, `set`, `subscribe`; kept in Desk's preference store under
 `desk.shell.swipe`, so every row and router on the page, and the host's other tabs, agree), and draws its row for a settings page,
-`<SwipeToSwitchSetting setting={…} />`, labelled "Switch workspaces with a two-finger swipe". Its "Try a swipe" button
-opens an area that says whether a two-finger sideways swipe reaches the page, or, after `SWIPE_TRY_MS` (5 s) with
-none, that something else takes it; trying leaves the setting as it is, and Escape or Done closes it. The host hands it to
-the router, which asks it as each swipe begins and refuses a swipe while it is off (`'not granted'`, putting back
-its app's gesture under way, as any begin does; anything but `true` is no):
+`<SwipeToSwitchSetting setting={…} />`, labelled "Switch workspaces with Alt + two-finger swipe" (⌥ on a Mac). With
+`tryIt`, off by default, it adds a "Try a swipe" button, which opens an area that says whether an Alt + two-finger
+sideways swipe reaches the page, or, after `SWIPE_TRY_MS` (5 s) with none, that something else takes it; trying
+leaves the setting as it is, and Escape or Done closes it. The host hands it to the router, which asks it as each
+swipe begins and refuses a swipe while it is off, and any swipe not begun with Alt (`alt: true` on its begin, which
+`watchSwipes` sends), with `'not granted'`, putting back its app's gesture under way, as any begin does; anything
+but `true` is no:
 `const setting = swipeToSwitch()`, then `createBroadcastRouter({ gesture, swipe: () => setting.get() })` on the page that
 shows the row. A router in another process (an Electron main process) can't read the page's store: the page
 tells it the choice, `setting.get()` at start and on each `setting.subscribe` call. A pinch is not part of it: it always opens the overview. Without swipes, the
 Workspaces control (on a screen with a pointer) and the keys move between workspaces.
 **Upgrading:** before `swipe`, a router with a `gesture` callback took every swipe. Now it takes none unless
-`swipe` says yes, so a host that wants swipes passes the person's setting. Pinches pass as before.
+`swipe` says yes, so a host that wants swipes passes the person's setting. It also refuses a swipe begun without
+Alt, so an app on an older Desk, whose swipes carry no `alt`, switches nothing. Pinches pass as before.
 
-The swipe between workspaces comes from the apps. A hosted app passes on a two-finger sideways swipe that
+The swipe between workspaces comes from the apps. A hosted app passes on an Alt + two-finger sideways swipe that
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
 starts in a window stays the window's, and three and four fingers stay the system's. The router passes
 the gestures it takes from the app in front only (`createBroadcastRouter({ gesture, swipe, front })`), holding back moves over

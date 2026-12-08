@@ -89,7 +89,7 @@ describe('swipe to switch, the person’s setting (#192)', () => {
   it('is the row a settings page shows: a switch, named, that applies at once', () => {
     const setting = swipeToSwitch()
     render(<SwipeToSwitchSetting setting={setting} />)
-    const toggle = screen.getByRole('switch', { name: 'Switch workspaces with a two-finger swipe' })
+    const toggle = screen.getByRole('switch', { name: 'Switch workspaces with Alt + two-finger swipe' })
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(toggle)
     expect(setting.get()).toBe(true)
@@ -102,7 +102,7 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
     const toggle = screen.getByRole('switch')
     const description = document.getElementById(toggle.getAttribute('aria-describedby')!)!.textContent
-    expect(description).toMatch(/^Leave this off if your system or a gesture tool already uses two-finger swipes\./)
+    expect(description).toMatch(/^A plain two-finger swipe still scrolls\. Leave this off if your system or a gesture tool already uses Alt with a two-finger swipe\./)
   })
 
   it('tells its listeners nothing of another preference changing', () => {
@@ -180,7 +180,7 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     const router = createBroadcastRouter({ deliver: () => {}, gesture: (_, g) => heard.push(`${g.type} ${g.phase}`), swipe: () => setting.get() })
     router.register({ id: 'notes', origin: 'http://127.0.0.1:1', primary: true })
     const send = (type: 'swipe' | 'pinch', phase: 'begin' | 'end') =>
-      router.receive('notes', { desk: DESK_PROTOCOL, kind: 'gesture', gesture: type === 'swipe' ? { type, phase, delta: 0 } : { type, phase, scale: 1 } })
+      router.receive('notes', { desk: DESK_PROTOCOL, kind: 'gesture', gesture: type === 'swipe' ? { type, phase, delta: 0, alt: true } : { type, phase, scale: 1 } })
     expect(send('swipe', 'begin')).toBe('not granted')
     send('pinch', 'begin')
     send('pinch', 'end')
@@ -190,10 +190,38 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     expect(heard).toEqual(['pinch begin', 'pinch end', 'swipe begin', 'swipe end'])
   })
 
+  it('offers no try-it button unless the host asks for one (#208)', () => {
+    render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
+    expect(screen.queryByRole('button', { name: 'Try a swipe' })).toBeNull()
+  })
+
+  it('names Alt as a Mac does, ⌥, after hydrating a page rendered with Alt, without a mismatch (#192)', async () => {
+    const page = document.createElement('div')
+    page.innerHTML = renderToString(<SwipeToSwitchSetting setting={swipeToSwitch()} tryIt />)
+    document.body.append(page)
+    expect(page.querySelector('[role=switch]')!.getAttribute('aria-label') ?? page.textContent).toMatch(/Alt \+ two-finger swipe/)
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mismatched = vi.fn()
+    try {
+      const root = await act(async () => hydrateRoot(page, <SwipeToSwitchSetting setting={swipeToSwitch()} tryIt />, { onRecoverableError: mismatched }))
+      expect(errors).not.toHaveBeenCalled()
+      expect(mismatched).not.toHaveBeenCalled()
+      expect(page.textContent).toContain('Switch workspaces with ⌥ + two-finger swipe')
+      expect(page.textContent).toContain('already uses ⌥ with a two-finger swipe')
+      act(() => root.unmount())
+    } finally {
+      platform.mockRestore()
+      errors.mockRestore()
+      page.remove()
+    }
+  })
+
   describe('trying a swipe first (#208)', () => {
-    const wheel = (target: Element, init: WheelEventInit) => act(() => void target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })))
+    // With Alt held, as the swipe the area tests needs, unless a test says otherwise.
+    const wheel = (target: Element, init: WheelEventInit) => act(() => void target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, altKey: true, ...init })))
     const open = () => {
-      render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
+      render(<SwipeToSwitchSetting setting={swipeToSwitch()} tryIt />)
       fireEvent.click(screen.getByRole('button', { name: 'Try a swipe' }))
       return screen.getByRole('group', { name: 'Try a swipe' })
     }
@@ -203,7 +231,7 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     it('asks for a swipe, with focus on Done in the area, and says when a two-finger sideways swipe arrives', () => {
       const area = open()
       expect(document.activeElement).toBe(within(area).getByRole('button', { name: 'Done' }))
-      expect(screen.getByRole('status').textContent).toBe('Swipe left or right here with two fingers.')
+      expect(screen.getByRole('status').textContent).toBe('Hold Alt and swipe left or right here with two fingers.')
       for (let i = 0; i < 4; i++) wheel(area, { deltaX: 12 })
       expect(screen.getByRole('status').textContent).toBe('Swipe received: you can turn this on.')
       // Heard, it stays heard: the timeout no longer says otherwise.
@@ -214,25 +242,27 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     it('says what it means when nothing arrives in a few seconds, and still hears a late swipe', () => {
       const area = open()
       act(() => vi.advanceTimersByTime(SWIPE_TRY_MS - 1))
-      expect(screen.getByRole('status').textContent).toBe('Swipe left or right here with two fingers.')
+      expect(screen.getByRole('status').textContent).toBe('Hold Alt and swipe left or right here with two fingers.')
       act(() => vi.advanceTimersByTime(1))
-      expect(screen.getByRole('status').textContent).toMatch(/^Nothing arrived\. Your system or a gesture tool uses two-finger swipes/)
+      expect(screen.getByRole('status').textContent).toMatch(/^Nothing arrived\. Your system or a gesture tool uses Alt with two-finger swipes/)
       for (let i = 0; i < 4; i++) wheel(area, { deltaX: -12 })
       expect(screen.getByRole('status').textContent).toBe('Swipe received: you can turn this on.')
     })
 
-    it('takes neither scrolling up and down nor a pinch for a swipe', () => {
+    it('takes neither a plain swipe, without Alt, nor scrolling up and down, nor a pinch for a swipe', () => {
       const area = open()
+      for (let i = 0; i < 4; i++) wheel(area, { deltaX: 12, altKey: false })
+      act(() => vi.advanceTimersByTime(200))
       for (let i = 0; i < 4; i++) wheel(area, { deltaY: 12 })
       act(() => vi.advanceTimersByTime(200))
       for (let i = 0; i < 4; i++) wheel(area, { deltaY: 12, ctrlKey: true })
       act(() => vi.advanceTimersByTime(200))
       for (let i = 0; i < 4; i++) wheel(area, { deltaX: 12, ctrlKey: true })
-      expect(screen.getByRole('status').textContent).toBe('Swipe left or right here with two fingers.')
+      expect(screen.getByRole('status').textContent).toBe('Hold Alt and swipe left or right here with two fingers.')
     })
 
     it('closes with Escape or Done, focus back on the button, and stops listening', () => {
-      render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
+      render(<SwipeToSwitchSetting setting={swipeToSwitch()} tryIt />)
       // React's own scheduling uses timers too: let them run before counting.
       const settled = () => (act(() => vi.advanceTimersByTime(1)), vi.getTimerCount())
       const before = settled()
@@ -245,7 +275,7 @@ describe('swipe to switch, the person’s setting (#192)', () => {
       act(() => vi.advanceTimersByTime(SWIPE_TRY_MS))
       fireEvent.click(screen.getByRole('button', { name: 'Try a swipe' }))
       // Opened again, it starts again: waiting, not what it heard or timed out on before.
-      expect(screen.getByRole('status').textContent).toBe('Swipe left or right here with two fingers.')
+      expect(screen.getByRole('status').textContent).toBe('Hold Alt and swipe left or right here with two fingers.')
       fireEvent.click(screen.getByRole('button', { name: 'Done' }))
       expect(screen.queryByRole('status')).toBeNull()
       // Its wait for a swipe is gone with it: only what was pending before it opened is left.
@@ -263,7 +293,7 @@ describe('swipe to switch, the person’s setting (#192)', () => {
 
     it('keeps a sideways swipe in the area from going back or forward a page', () => {
       const area = open()
-      const steps = Array.from({ length: 4 }, () => new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 12 }))
+      const steps = Array.from({ length: 4 }, () => new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 12, altKey: true }))
       for (const step of steps) act(() => void area.dispatchEvent(step))
       // The first step only starts deciding (under 6 px); every step after it is the area's, not the browser's.
       expect(steps.slice(1).every(step => step.defaultPrevented)).toBe(true)
@@ -273,7 +303,7 @@ describe('swipe to switch, the person’s setting (#192)', () => {
       const dismiss = vi.fn()
       render(
         <Sheet open onDismiss={dismiss} title="Settings">
-          <SwipeToSwitchSetting setting={swipeToSwitch()} />
+          <SwipeToSwitchSetting setting={swipeToSwitch()} tryIt />
         </Sheet>,
       )
       fireEvent.click(screen.getByRole('button', { name: 'Try a swipe' }))
@@ -288,7 +318,7 @@ describe('swipe to switch, the person’s setting (#192)', () => {
 
     it('leaves the setting as it is: trying is not choosing', () => {
       const setting = swipeToSwitch()
-      render(<SwipeToSwitchSetting setting={setting} />)
+      render(<SwipeToSwitchSetting setting={setting} tryIt />)
       fireEvent.click(screen.getByRole('button', { name: 'Try a swipe' }))
       const area = screen.getByRole('group', { name: 'Try a swipe' })
       for (let i = 0; i < 4; i++) wheel(area, { deltaX: 12 })

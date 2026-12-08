@@ -31,8 +31,9 @@ function fakeClock() {
   }
 }
 
+/** A wheel step, with Alt held unless `init` says otherwise: a swipe needs it (#192). */
 const wheel = (target: Element, init: WheelEventInit) => {
-  const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+  const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, altKey: true, ...init })
   target.dispatchEvent(event)
   return event
 }
@@ -53,6 +54,29 @@ function watched() {
 }
 
 describe('watchSwipes', () => {
+  it('leaves a plain two-finger swipe, without Alt, to the page: its scrolling and the browser\'s back and forward (#192)', () => {
+    const { background, sent, clock } = watched()
+    for (let i = 0; i < 5; i++) {
+      expect(wheel(background, { deltaX: 10, altKey: false }).defaultPrevented).toBe(false)
+      clock.advance(16)
+    }
+    clock.advance(200)
+    expect(sent).toEqual([])
+  })
+
+  it('marks each swipe\'s begin as begun with Alt, and keeps a swipe going when Alt is let go, as a Mac\'s momentum comes (#192)', () => {
+    const { background, sent, clock, phases } = watched()
+    wheel(background, { deltaX: 10 })
+    clock.advance(16)
+    expect(sent[0]).toEqual({ type: 'swipe', phase: 'begin', delta: 0, alt: true })
+    for (let i = 0; i < 3; i++) {
+      expect(wheel(background, { deltaX: 10, altKey: false }).defaultPrevented).toBe(true)
+      clock.advance(16)
+    }
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'move', 'move', 'move', 'end'])
+  })
+
   it('passes on a sideways run on the background as begin, moves and end, with the totals', () => {
     const { background, sent, clock, phases } = watched()
     for (let i = 0; i < 5; i++) {
@@ -512,7 +536,7 @@ describe('watchSwipes, driven at random', () => {
         const ctrlKey = random() < 0.2
         stopInSend = random() < 0.02
         log.push(`wheel ${dx},${dy} mode ${mode} on ${target.el === root ? 'root' : target.el.className || target.el.tagName}${shiftKey ? ' shift' : ''}${ctrlKey ? ' ctrl' : ''}`)
-        const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: dx, deltaY: dy, deltaMode: mode, shiftKey, ctrlKey })
+        const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: dx, deltaY: dy, deltaMode: mode, shiftKey, ctrlKey, altKey: true })
         target.el.dispatchEvent(event)
         const wasStopInSend = !stopInSend
         stopInSend = false

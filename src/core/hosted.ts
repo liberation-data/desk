@@ -189,6 +189,11 @@ export interface AppSwipe {
   readonly delta: number
   /** At `end`: how fast they were going as they lifted, in pixels a second, signed as `delta`. */
   readonly velocity?: number
+  /**
+   * At `begin`: the swipe was begun with Alt (Option on a Mac) held, as every swipe `watchSwipes` passes on is. A
+   * host's router refuses a swipe begun without it, so a plain two-finger swipe never switches workspaces.
+   */
+  readonly alt?: true
 }
 
 /**
