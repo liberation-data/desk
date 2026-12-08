@@ -48,6 +48,14 @@ export interface ShellWorkspace {
 export type ShellRect = Frame
 
 /**
+ * A picture of what lies under the shell's page where the apps are, and where it goes on the page, in CSS pixels: an
+ * image URL (`data:` or `blob:`) and the rect it fills (`x`, `y`, `width`, `height`).
+ */
+export interface ShellBackdrop extends Frame {
+  readonly src: string
+}
+
+/**
  * Where the Workspaces button stands: at the end of the dock, as part of it (it moves and hides with the
  * dock), or in a bottom corner of the window, clear of the dock.
  */
@@ -147,6 +155,13 @@ export interface HostShellProps {
    * meanwhile, so they still show.
    */
   readonly onDockStackOpenChange?: (open: boolean) => void
+  /**
+   * What the apps beneath show, for the moments a menu or a dock stack is open. A host whose apps are views of their
+   * own (another process, which this page's `backdrop-filter` cannot see) captures the front one as either opens and
+   * passes the picture here; the shell draws it in its place under the chrome while one is open, so their glass frosts
+   * the apps as it would in one window. Null or absent: nothing is drawn, and the apps show through as before.
+   */
+  readonly backdrop?: ShellBackdrop | null
   /** `focusMenuBar()`: for F10 or a lone Alt in an app's view, which this page never sees. */
   readonly ref?: Ref<HostShellHandle>
 }
@@ -320,6 +335,11 @@ function Shell(props: HostShellProps) {
     }
   }, [menuBar, hostMenus, onHostMenu, chrome, current, workspaces, onCommand])
 
+  // The host's picture of the apps under an open menu or stack, which their glass frosts (#196).
+  // Not under the overview, which shows its own pictures, and does not close a stack.
+  const frost = Boolean(props.backdrop) && !overview && ((menus && menuOpen) || stackOpen)
+  const backdrop = useRef<HTMLImageElement>(null)
+  useGlassClip(backdrop, frost)
   return (
     <div
       ref={root}
@@ -327,9 +347,20 @@ function Shell(props: HostShellProps) {
       data-dock-side={dockSide}
       data-menu-open={(menus && menuOpen) || undefined}
       data-stack-open={stackOpen || undefined}
+      data-frost={frost || undefined}
       // How many dots there are, for their room beside a bottom dock.
       style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
     >
+      {frost && props.backdrop && (
+        <img
+          ref={backdrop}
+          className="desk-shell-backdrop"
+          src={props.backdrop.src}
+          alt=""
+          draggable={false}
+          style={{ left: props.backdrop.x, top: props.backdrop.y, width: props.backdrop.width, height: props.backdrop.height }}
+        />
+      )}
       {menus ? (
         <DrawnMenuBar
           menus={menus.host}
@@ -480,4 +511,31 @@ function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onIns
     el.querySelectorAll('.desk-shell-bar, .desk-shell-menubar, .desk-dock, .desk-shell-workspaces').forEach(node => observer.observe(node))
     return () => observer.disconnect()
   })
+}
+
+/**
+ * Clips the host's picture of the apps to the glass over it: the open menus and stack panels, followed each frame while
+ * they are open, as they move and submenus open. Elsewhere the apps themselves show, sharp: the picture is small, and
+ * the blur over it is what hides that.
+ */
+function useGlassClip(picture: RefObject<HTMLImageElement | null>, on: boolean): void {
+  useEffect(() => {
+    if (!on) return
+    let frame = 0
+    let last = ''
+    const follow = () => {
+      const img = picture.current
+      if (img) {
+        const at = img.getBoundingClientRect()
+        const glass = [...(img.parentElement?.querySelectorAll('.desk-menu, .desk-stack') ?? [])].map(e => e.getBoundingClientRect())
+        const clip = glass.length
+          ? `path('${glass.map(r => `M${r.left - at.left} ${r.top - at.top}h${r.width}v${r.height}h${-r.width}Z`).join('')}')`
+          : 'inset(50%)'
+        if (clip !== last) img.style.clipPath = last = clip
+      }
+      frame = requestAnimationFrame(follow)
+    }
+    follow()
+    return () => cancelAnimationFrame(frame)
+  }, [picture, on])
 }

@@ -329,7 +329,8 @@
  * ── The menu bar's glass, in GNOME and Windows: the theme's glass at --desk-menubar-alpha, frosted, so the bar reads
  * as part of the desk under it. The glass is --desk-menubar-glass, else the theme's --desk-dock-glass where the bar
  * is (tokens.css); GNOME's no lighter than --desk-menubar-lightness-max, under its white text. 0.7 keeps the text
- * at 4.5:1 over any wallpaper. A browser with no relative colour keeps the bar above. The open menus stay opaque (menus.css).
+ * at 4.5:1 over any wallpaper. A browser with no relative colour keeps the bar above. The open menus stay opaque (menus.css),
+ * except as glass over a host's picture of its apps (shell.css, data-frost).
  */
 @supports (background-color: oklch(from red min(l, 0.3) c h / 0.5)) {
   [data-look="gnome"] .desk-menubar,
