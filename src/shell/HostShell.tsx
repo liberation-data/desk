@@ -210,7 +210,13 @@ export function dockFromHost(entries: readonly HostDockEntry[], choose: (itemId:
   return entries.map((entry): DockEntry => {
     if (entry.type === 'separator') return { type: 'separator', id: entry.id }
     if (entry.type === 'item') return { type: 'item', ...item(entry) }
-    return { type: 'stack', id: entry.id, label: entry.label, icon: imageIcon(entry.label, entry.image), items: entry.items.map(item) }
+    // As the app's own dock draws it: its members' pictures in a 2×2 preview, and its own picture only when no member
+    // has one (an app's stack of initials says less than the stack's own mark).
+    const previewed = entry.items.some(member => member.image !== undefined)
+    return {
+      type: 'stack', id: entry.id, label: entry.label, items: entry.items.map(item),
+      ...(previewed ? {} : { icon: imageIcon(entry.label, entry.image) }),
+    }
   })
 }
 

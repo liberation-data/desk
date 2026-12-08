@@ -44,6 +44,28 @@ function mount(overrides: Partial<HostShellProps> = {}) {
 }
 
 describe('the shell’s dock', () => {
+  // As an app's own dock draws a stack (#227): its members' pictures, 2×2, in a tile the size of an item's.
+  it('draws a stack whose members have pictures as their 2×2 preview, and its own picture only when none has one', () => {
+    const PNG = 'data:image/png;base64,iVBORw0KGgo='
+    const member = (id: string, image?: string) => ({ type: 'item' as const, id, label: id.toUpperCase(), running: false, focused: false, minimized: false, ...(image ? { image } : {}) })
+    mount({
+      current: 'garage',
+      chrome: {
+        garage: chrome([
+          { type: 'stack', id: 'tools', label: 'Tools', image: PNG, items: ['a', 'b', 'c', 'd', 'e'].map(id => member(id, PNG)) },
+          { type: 'stack', id: 'plain', label: 'Plain', image: PNG, items: [member('f'), member('g')] },
+        ]),
+      },
+    })
+    const dock = screen.getByRole('toolbar', { name: 'Garage dock' })
+    const tools = within(dock).getByRole('button', { name: 'Tools' })
+    expect(tools.hasAttribute('data-preview')).toBe(true)
+    expect(tools.querySelectorAll('.desk-dock-preview img')).toHaveLength(4)
+    const plain = within(dock).getByRole('button', { name: 'Plain' })
+    expect(plain.hasAttribute('data-preview')).toBe(false)
+    expect(plain.querySelector('.desk-dock-icon img')?.getAttribute('src')).toBe(PNG)
+  })
+
   it('draws the current app’s dock, with the status and badge the app reported', () => {
     mount()
     const dock = screen.getByRole('toolbar', { name: 'Notes dock' })

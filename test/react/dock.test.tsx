@@ -533,38 +533,18 @@ describe('a stack’s glyph', () => {
     expect(screen.getByRole('button', { name: 'Own' }).hasAttribute('data-preview')).toBe(false)
   })
 
-  // A stack of one picture would read as an item: card edges behind its glyph make it a pile (#216). The 2×2 preview
-  // shows it is a stack already, so it has none.
-  it('has card edges behind a glyph of its own, over the tile and under the glyph, and none behind a preview', () => {
-    const rules = parse([{ part: 'dock', css: readFileSync('src/css/dock.css', 'utf8') }])
-    const CUE = '.desk-dock-item[data-stack]:not([data-preview]) .desk-dock-icon'
-    const of = (selector: string, forced = false) =>
-      rules.filter(rule => rule.selectors.includes(selector) && inMedia(rule, 'forced-colors: active') === forced).map(rule => rule.decls)
-    expect(of(CUE)[0]?.get('isolation')).toBe('isolate')
-    for (const card of [`${CUE}::before`, `${CUE}::after`]) {
-      const decls = new Map(of(card).flatMap(d => [...d]))
-      expect([decls.get('content'), decls.get('position'), decls.get('z-index'), decls.get('pointer-events')]).toEqual(['""', 'absolute', '-1', 'none'])
-      expect(decls.get('border')).toBe('1px solid var(--desk-rule)')
-      expect(decls.get('background')).toMatch(/var\(--desk-surface\)/)
-      expect(decls.get('transform')).toMatch(/^translate\(/)
-      // A forced palette keeps each card's edge in its ink, on its ground.
-      const forced = new Map(of(card, true).flatMap(d => [...d]))
-      expect([forced.get('border-color'), forced.get('background')]).toEqual(['CanvasText', 'Canvas'])
-    }
-    // No rule draws cards for a preview, which only the stack with its own glyph is without.
-    expect(rules.flatMap(rule => rule.selectors).filter(s => /\[data-stack\]\[data-preview\][^,]*::(before|after)/.test(s))).toEqual([])
-    render(
-      <DeskProvider desk={createDesk()}>
-        <Dock
-          entries={[
-            dockStack({ id: 'grid', label: 'Grid', items: [{ id: 'a', label: 'A', icon: <svg /> }] }),
-            dockStack({ id: 'own', label: 'Own', icon: <svg />, items: [{ id: 'b', label: 'B', icon: <svg /> }] }),
-          ]}
-        />
-      </DeskProvider>,
-    )
-    const cued = (name: string) => screen.getByRole('button', { name }).querySelector('.desk-dock-icon')!.matches(CUE)
-    expect([cued('Own'), cued('Grid')]).toEqual([true, false])
+  // The card edges behind a stack's own glyph (#216) read as a rendering glitch and went (#227): a stack's own
+  // picture is drawn as an item's, and its badge, where it has one, sits on its corner as on any item.
+  it('keeps a preview\'s cells square for a stack of one or two: two rows always, as two columns', () => {
+    const css = readFileSync('src/css/dock.css', 'utf8')
+    const rule = css.slice(css.indexOf('.desk-dock-preview {'), css.indexOf('}', css.indexOf('.desk-dock-preview {')))
+    expect(rule).toMatch(/grid-template-columns: 1fr 1fr;/)
+    expect(rule).toMatch(/grid-template-rows: 1fr 1fr;/)
+  })
+
+  it('draws no card edges behind a stack, with its own glyph or with a preview, forced colours included', () => {
+    const css = readFileSync('src/css/dock.css', 'utf8')
+    expect(css).not.toMatch(/\[data-stack\][^{]*::(before|after)/)
   })
 })
 
