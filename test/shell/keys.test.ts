@@ -13,8 +13,8 @@ describe('the switching keys', () => {
     // GNOME, Xfce and a desktop not known: Super+Ctrl (GNOME takes Super+Alt and Ctrl+Alt arrows, Xfce Ctrl+Alt).
     for (const desktop of ['gnome', 'xfce', 'other'] as const) expect(switchKeys('linux', desktop).next).toEqual({ key: 'ArrowRight', ctrl: true, meta: true })
     expect(switchKeys('linux')).toEqual(switchKeys('linux', 'gnome'))
-    // KDE and COSMIC take Super+Ctrl arrows for their own desktops: Ctrl+Alt there.
-    for (const desktop of ['kde', 'cosmic'] as const) expect(switchKeys('linux', desktop).previous).toEqual({ key: 'ArrowLeft', ctrl: true, alt: true })
+    // KDE, COSMIC and Pop!_OS take Super+Ctrl arrows for their own desktops: Ctrl+Alt there.
+    for (const desktop of ['kde', 'cosmic', 'pop'] as const) expect(switchKeys('linux', desktop).previous).toEqual({ key: 'ArrowLeft', ctrl: true, alt: true })
     // Windows: Ctrl+Alt (Ctrl+Win is its virtual desktops).
     expect(switchKeys('windows').overview).toEqual({ key: 'ArrowUp', ctrl: true, alt: true })
     expect(switchKeys('windows', 'kde')).toEqual(switchKeys('windows'))
@@ -32,6 +32,13 @@ describe('the switching keys', () => {
     // A part, not a substring: "gnome-flashback" names no GNOME Shell keys.
     expect(linuxDesktopOf('GNOME-Flashback:GNOME')).toBe('gnome')
     expect(linuxDesktopOf('Budgie:GNOME')).toBe('gnome')
+    // Pop!_OS's shell takes Super+Ctrl+↑/↓ for its workspaces: its own group, ahead of the GNOME it names.
+    expect(linuxDesktopOf('pop:GNOME')).toBe('pop')
+    expect(linuxDesktopOf('kde')).toBe('kde')
+    // KDE or COSMIC listed with GNOME: their keys, as they take Super+Ctrl arrows.
+    expect(linuxDesktopOf('GNOME:KDE')).toBe('kde')
+    expect(linuxDesktopOf('GNOME:COSMIC')).toBe('cosmic')
+    for (const other of ['Unity', 'Pantheon', 'MATE', 'LXQt']) expect(linuxDesktopOf(other)).toBe('other')
   })
 
   it('show the keys as a person reads them, for a tooltip or Settings (#221)', () => {
@@ -41,6 +48,8 @@ describe('the switching keys', () => {
     expect(formatSwitchKey(switchKeys('windows').next, 'windows')).toBe('Ctrl+Alt+→')
     expect(formatSwitchKey({ key: 'PageDown', meta: true, shift: true }, 'windows')).toBe('Win+Shift+PageDown')
     expect(formatSwitchKey({ key: 'k', ctrl: true, alt: true, shift: true, meta: true }, 'mac')).toBe('⌃⌥⇧⌘K')
+    expect(formatSwitchKey({ key: 'PageUp', ctrl: true, meta: true }, 'linux')).toBe('Super+Ctrl+PageUp')
+    expect(formatSwitchKey({ key: ' ', ctrl: true }, 'mac')).toBe('⌃Space')
   })
 
   it('know the platform from a browser or from Node', () => {

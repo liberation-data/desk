@@ -1495,8 +1495,8 @@ const shell = useRef<HostShellHandle>(null)
   stands in a corner only (a `place: 'dock'` gets the button). `--desk-shell-dots-backing` and
   `--desk-shell-dots-ink` restyle it. HostShell's `snapshots` is unused now: the overview shows the pictures.
 - The switching keys (←, → and ↑ for the overview) step around each desktop's own: Ctrl+⌘ on a Mac (Ctrl+Option
-  is VoiceOver's), Ctrl+Alt on Windows, and on Linux Super+Ctrl on GNOME and Xfce but Ctrl+Alt on KDE and
-  COSMIC, which take Super+Ctrl for their own desktops (`switchKeys(platform, linuxDesktopOf(process.env.XDG_CURRENT_DESKTOP))`;
+  is VoiceOver's), Ctrl+Alt on Windows, and on Linux Super+Ctrl on GNOME and Xfce but Ctrl+Alt on KDE,
+  COSMIC and Pop!_OS, which take Super+Ctrl for their own desktops (`switchKeys(platform, linuxDesktopOf(process.env.XDG_CURRENT_DESKTOP))`;
   a page can't tell the desktop, so HostShell's own default is GNOME's; pass `keys` for others, or null for
   none). keys.ts records the survey of each desktop's stock keys behind these. `formatSwitchKey(key, platform)`
   names a key as a person reads it (`⌃⌘←`, `Super+Ctrl+←`), for the host's tooltip or Settings. A key goes
