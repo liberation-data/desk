@@ -52,7 +52,7 @@ export function SwipeToSwitchSetting({ setting }: SwipeToSwitchSettingProps) {
       checked={on}
       onChange={setting.set}
       label="Switch workspaces with a two-finger swipe"
-      description="Turn this off if your system or a gesture tool already uses two-finger swipes. A pinch still opens the overview."
+      description="Leave this off if your system or a gesture tool already uses two-finger swipes. A pinch still opens the overview."
     />
   )
 }

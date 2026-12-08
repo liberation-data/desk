@@ -97,6 +97,25 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false')
   })
 
+  it('says when to leave it off, as it starts off: a system or gesture tool that already takes two-finger swipes', () => {
+    render(<SwipeToSwitchSetting setting={swipeToSwitch()} />)
+    const toggle = screen.getByRole('switch')
+    const description = document.getElementById(toggle.getAttribute('aria-describedby')!)!.textContent
+    expect(description).toMatch(/^Leave this off if your system or a gesture tool already uses two-finger swipes\./)
+  })
+
+  it('tells its listeners nothing of another preference changing', () => {
+    const store = memory()
+    setPreferenceStore(store)
+    const heard = vi.fn()
+    const stop = swipeToSwitch().subscribe(heard)
+    store.changed('desk.look', 'gnome')
+    expect(heard).not.toHaveBeenCalled()
+    store.changed('desk.shell.swipe', 'on')
+    expect(heard).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
   it('keeps every row and setting on the page as one: set by another, in another tab, or in the host’s store', () => {
     const forRouter = swipeToSwitch()
     render(

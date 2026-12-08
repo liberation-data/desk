@@ -1404,7 +1404,7 @@ const shell = useRef<HostShellHandle>(null)
   wallpaper as an app's bar over its desk. While a `HostOverview` on the page shows, open or moving,
   the bar stays in sight and is inert: nothing opens and Tab passes it by.
 - The **Workspaces button** is the dependable way in for a mouse, whose own swipes belong to the system's
-  spaces. It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
+  spaces, and for a person with swipes off (`swipeToSwitch`, off by default). It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
   It is host chrome, always there, with no setting to hide it; it hides only with one workspace, on a
   touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,
