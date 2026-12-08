@@ -1279,8 +1279,10 @@ secret is in the arguments, the environment or the backend's log.
 }
 ```
 
-- `origin` is exactly `http://127.0.0.1:<listen.port>`. The host picks the port and keeps it across launches, so
-  the page's origin, and with it its local storage, stays the same.
+- `origin` is exactly `http://127.0.0.1:<listen.port>`. The host picks the port and keeps it across launches while
+  it stays free, so the page's origin, and with it its local storage, stays the same. If another program takes the
+  port, the host refuses that start and picks a new port for the next launch, where the page's origin and local
+  storage start anew: an app keeps nothing in local storage it can't lose.
 - A host may add fields of an app's own, such as how to reach a service the host runs. They never replace the
   fields above.
 - The backend reads one line of at most 64 KiB, checks it, and exits with code 2 when it can't, such as a `schema`
@@ -1296,8 +1298,10 @@ secret is in the arguments, the environment or the backend's log.
 3. Is ready when it answers a challenge. There is no ready file or message: the host sends `GET /` with a fresh
    challenge until the answer checks out, and gives the backend at least 30 seconds. So a backend listens only once
    it can serve.
-4. Exits within 4 seconds of its standard input ending or a SIGTERM. A host closes standard input first, then sends
-   the process group SIGTERM, then SIGKILL, so a backend keeps its own child processes in its group.
+4. Exits within 4 seconds of its standard input ending. A host closes standard input first and waits 4 seconds.
+   Then, on macOS and Linux, it sends the process group SIGTERM, and SIGKILL to what is left, so a backend keeps its
+   own child processes in its group and exits on SIGTERM too. Windows has no SIGTERM: there the host ends the
+   backend's process tree, so a backend there exits on standard input's end and waits for no signal.
 
 ### A hosted app's backend
 
