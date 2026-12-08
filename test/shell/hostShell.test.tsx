@@ -55,6 +55,8 @@ describe('the shell’s dock', () => {
         garage: chrome([
           { type: 'stack', id: 'tools', label: 'Tools', image: PNG, items: ['a', 'b', 'c', 'd', 'e'].map(id => member(id, PNG)) },
           { type: 'stack', id: 'plain', label: 'Plain', image: PNG, items: [member('f'), member('g')] },
+          // A picture only past the four the preview shows: the preview would be initials, so the stack's own picture.
+          { type: 'stack', id: 'late', label: 'Late', image: PNG, items: [member('h'), member('i'), member('j'), member('k'), member('l', PNG)] },
         ]),
       },
     })
@@ -65,6 +67,19 @@ describe('the shell’s dock', () => {
     const plain = within(dock).getByRole('button', { name: 'Plain' })
     expect(plain.hasAttribute('data-preview')).toBe(false)
     expect(plain.querySelector('.desk-dock-icon img')?.getAttribute('src')).toBe(PNG)
+    const late = within(dock).getByRole('button', { name: 'Late' })
+    expect(late.hasAttribute('data-preview')).toBe(false)
+    expect(late.querySelector('.desk-dock-icon img')?.getAttribute('src')).toBe(PNG)
+  })
+
+  // A member's '' is no picture (it draws its initial), so it does not take the stack's own picture away.
+  it('keeps a stack\'s own picture when its members\' images are empty', () => {
+    const PNG = 'data:image/png;base64,iVBORw0KGgo='
+    const member = (id: string) => ({ type: 'item' as const, id, label: id.toUpperCase(), image: '', running: false, focused: false, minimized: false })
+    mount({ current: 'garage', chrome: { garage: chrome([{ type: 'stack', id: 'blank', label: 'Blank', image: PNG, items: [member('a'), member('b')] }]) } })
+    const blank = within(screen.getByRole('toolbar', { name: 'Garage dock' })).getByRole('button', { name: 'Blank' })
+    expect(blank.hasAttribute('data-preview')).toBe(false)
+    expect(blank.querySelector('.desk-dock-icon img')?.getAttribute('src')).toBe(PNG)
   })
 
   // A stack mixing members with pictures and without: the others' initials sit in ~10px cells, sized to the tile
