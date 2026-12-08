@@ -1254,10 +1254,12 @@ it:
 | `entry` | `desk-server.cjs` | the backend's entry, a CommonJS file, relative to `cwd` |
 | `icon` | `build/icon.png` | the dock's icon, a PNG of at most 256 KiB (a host draws none for a larger or missing one), relative to the app's directory |
 | `sessionCookie` | none | the name of the backend's session cookie (below) |
+| `splash` | none | what the host draws while the backend starts: `background` (a hex colour), `image` (a PNG or WebP picture over it, under `icon`'s rules) and `title` (default: `productName`, then `name`), with `icon` as the card's mark (below) |
 
 - A path is relative and stays inside the app's directory: a host refuses an absolute one, or one that leaves it,
   and may refuse one that is, or goes through, a symbolic link.
 - The host reads the icon itself: a backend started on first use isn't running yet to serve it.
+- The splash is the app's first screen, drawn before the app can draw. A host checks the marker's `splash` with `checkSplash` (desk), reads its `image` and the `icon` itself, as `data:` URLs, and shows `hostSplashPage(...)` (desk/host) until the app's page is ready: no script, nothing fetched, a still bar under reduced motion. The app shows `<Splash>` (desk/react) with the same values as its own first screen until its desk is ready: both draw the same markup with the same style sheet, so the handover doesn't show.
 - `sessionCookie` matches `^[A-Za-z0-9_-]{1,64}$`. Every host accepts any such name, and refuses an app
   whose name doesn't match, as for a `protocol` it does not speak. An app whose backend sets a session cookie
   names it here: the launch line doesn't carry it, so without it the backend couldn't know which name the host
