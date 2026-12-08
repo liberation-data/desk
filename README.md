@@ -276,8 +276,8 @@ import { Dock, dockItem, dockSeparator, dockStack } from '@liberation-data/desk/
 
 An item opens the window with its id (or `window`), and shows a dot while that window is open. A stack fans
 its items out toward the desk and previews the first four icons, drawn larger than one glyph; given an `icon` of
-its own, it is drawn the size of an item's. A host's dock draws an app's stack the same way: its members' pictures
-2×2, and the stack's own picture when none of the first four has one. `onSelect` replaces opening a window.
+its own, it is drawn the size of an item's. A host's dock previews an app's stack from its members' `image`s, 2×2,
+even when the stack has an `image` of its own; that one (else the stack's initial) when none of the first four has one. `onSelect` replaces opening a window.
 
 `side` puts the dock on the `left` (the default), `right` or `bottom` of the desk. Left, because a bottom
 dock takes height from every window — which is what a laptop has least of — and on a Mac it sits on top
