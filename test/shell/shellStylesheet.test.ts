@@ -121,6 +121,20 @@ describe('the ground while a menu of the bar or a stack of the dock shows', () =
     // No forced-palette or reduced-transparency rule hides or recolours it: it is the apps' own picture.
     expect(RULES.filter(rule => !plain(rule) && rule.selectors.some(s => s.includes('desk-shell-backdrop')))).toEqual([])
   })
+
+  it('turns the open menus and stack panels to glass over it, and the bar and dock clear, only with no forced palette and full transparency', () => {
+    const frost = RULES.filter(rule => rule.selectors.some(s => s.startsWith('.desk-shell[data-frost]')))
+    expect(frost.map(rule => rule.selectors)).toEqual([['.desk-shell[data-frost] :is(.desk-menubar, .desk-dock)'], ['.desk-shell[data-frost] :is(.desk-menu, .desk-stack)']])
+    for (const rule of frost) {
+      expect(inMedia(rule, 'forced-colors: none')).toBe(true)
+      expect(inMedia(rule, 'prefers-reduced-transparency: no-preference')).toBe(true)
+    }
+    const [clear, glass] = frost.map(rule => rule.decls)
+    expect([clear!.get('backdrop-filter'), clear!.get('-webkit-backdrop-filter')]).toEqual(['none', 'none'])
+    expect(glass!.get('backdrop-filter')).toBe('blur(var(--desk-frost-blur, 48px)) saturate(120%)')
+    expect(glass!.get('-webkit-backdrop-filter')).toBe(glass!.get('backdrop-filter'))
+    expect(glass!.get('background')).toBe('color-mix(in srgb, var(--desk-surface) var(--desk-frost-tint, 80%), transparent)')
+  })
 })
 
 describe('the Workspaces dots', () => {

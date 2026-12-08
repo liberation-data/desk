@@ -1167,6 +1167,29 @@ describe('the menu bar', () => {
       }
     })
 
+    it('clips to a dock stack’s panel too, and stops following once it closes', async () => {
+      const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, x: left, y: top, right: left + width, bottom: top + height, toJSON: () => ({}) }) as DOMRect
+      const at = new Map<string, DOMRect>([['desk-shell-backdrop', rect(40, 32, 600, 400)], ['desk-stack', rect(200, 250, 300, 160)]])
+      const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return [...at].find(([name]) => this.classList.contains(name))?.[1] ?? rect(0, 0, 0, 0)
+      })
+      const frames = vi.spyOn(window, 'requestAnimationFrame')
+      try {
+        bar({ backdrop: BACKDROP, current: 'garage', menuBar: false, chrome: CHROME })
+        fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+        await waitFor(() => expect(drawn()?.style.clipPath).toBe("path('M160 218h300v160h-300Z')"))
+        key('Escape')
+        expect(drawn()).toBeNull()
+        // No frame is asked for after it closes: the loop ends with the glass.
+        const asked = frames.mock.calls.length
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(frames.mock.calls.length).toBe(asked)
+      } finally {
+        frames.mockRestore()
+        spy.mockRestore()
+      }
+    })
+
     it('draws nothing without one, or with null, as before', () => {
       const { rerender } = bar()
       fireEvent.click(title('Edit'))
