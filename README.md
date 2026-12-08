@@ -1232,6 +1232,69 @@ rules above, so every transport keeps them alike:
 
 `createMemoryHost` is a whole host in one page, for tests.
 
+### Launching a hosted app
+
+How a host finds an installed Desk app, starts its backend and tells it its session (launch protocol 1). The
+host decides which apps it hosts and where it looks for them; everything after that is the same for every host,
+so one build of an app runs in any host that speaks protocol 1.
+
+**The marker.** An app says it can be hosted in its `package.json`:
+
+```json
+"deskHost": { "protocol": 1 }
+```
+
+A host refuses an app whose `protocol` it does not speak, and says why rather than starting it. Every other field
+is optional, and the defaults are what a Next.js app's standalone build gives:
+
+| Field | Default | What it is |
+|---|---|---|
+| `cwd` | `.next/standalone` | the directory the backend runs in, relative to the app's directory |
+| `entry` | `desk-server.cjs` | the backend's entry, a CommonJS file, relative to `cwd` |
+| `icon` | `build/icon.png` | the dock's icon, a PNG of at most 256 KiB, relative to the app's directory |
+| `sessionCookie` | the host's own name | the name of the backend's session cookie (below) |
+
+- A path is relative and stays inside the app's directory: a host refuses an absolute one, or one that leaves it.
+- The host reads the icon itself: a backend started on first use isn't running yet to serve it.
+- `sessionCookie` matches `^[A-Za-z0-9_-]{1,64}$`. Every host accepts any such name, and refuses the app's
+  registration when the name doesn't match.
+
+**The command.** The host runs `entry` with a Node.js of its own, in `cwd`, with no arguments and a minimal
+environment: `PATH`, a private `HOME`, and `NODE_ENV=production`, plus whatever the host chooses to pass on. Nothing
+secret is in the arguments, the environment or the backend's log.
+
+**The launch line.** Right after it starts the backend, the host writes one JSON object to its standard input (fd
+0), as UTF-8, ended by `\n`:
+
+```json
+{
+  "schema": 1,
+  "deskSession": { "secret": "<32 bytes, unpadded base64url>", "workspace": "<the workspace id>", "origin": "http://127.0.0.1:47213" },
+  "listen": { "host": "127.0.0.1", "port": 47213 },
+  "dataDir": "<a private directory for the app's data>"
+}
+```
+
+- `origin` is exactly `http://127.0.0.1:<listen.port>`. The host picks the port and keeps it across launches, so
+  the page's origin, and with it its local storage, stays the same.
+- A host may add fields of an app's own, such as how to reach a service the host runs. They never replace the
+  fields above.
+- The backend reads one line of at most 64 KiB, checks it, and exits with code 2 when it can't, such as a `schema`
+  it does not read or an `origin` that isn't where it is told to listen.
+- **Standard input then stays open as the lease.** Its end means the host has gone, however it went: the backend
+  exits.
+
+**The backend:**
+
+1. Binds `127.0.0.1:<listen.port>` and nothing else: not `localhost`, not every interface.
+2. Attests every response and signs its page in, as "A hosted app's backend" says, with `deskSession`'s secret,
+   workspace and origin.
+3. Is ready when it answers a challenge. There is no ready file or message: the host sends `GET /` with a fresh
+   challenge until the answer checks out, and gives the backend at least 30 seconds. So a backend listens only once
+   it can serve.
+4. Exits within 4 seconds of its standard input ending or a SIGTERM. A host closes standard input first, then sends
+   the process group SIGTERM, then SIGKILL, so a backend keeps its own child processes in its group.
+
 ### A hosted app's backend
 
 A host that starts an app's backend on loopback and shows its page must know that each response came from
@@ -1240,8 +1303,8 @@ of another site rebound to loopback. Every hosted backend proves it, on every re
 can make (attestation v1). There is no mode that trusts a backend without it.
 
 **The secret.** The host makes one per backend per launch: 32 random bytes, as unpadded base64url (43
-characters). It hands the secret over when it starts the backend, on a channel no other process can read,
-such as a pipe it opened for the launch: never an environment variable, the command line, a file others can
+characters). It hands the secret over when it starts the backend, on a channel no other process can read:
+the launch line ("Launching a hosted app"), never an environment variable, the command line, a file others can
 read, or a log. The backend keeps it in memory only. A new launch means a new secret.
 
 **On every request.** The host sends one header on every request to the backend's origin: pages, frames,
@@ -1299,9 +1362,12 @@ mac     = base64url(HMAC-SHA256(secret, "v1." + payload))
 - Refuse a token over 1024 characters, one whose `w` or `o` is not this backend's, one carried by a request
   whose `Origin` is not this backend's, one whose `e` has passed or is more than 60 seconds ahead (tokens
   live 60 seconds), and one whose `n` was used before.
-- The cookie is host-only, `Path=/`, `HttpOnly`, `SameSite=Strict`, and a session cookie (no `Max-Age`).
-  The host removes any other cookie of that name before the first load. Accept a request if any copy of
-  the cookie is valid.
+- The cookie is named as the marker's `sessionCookie` says, and it is host-only, `Path=/`, `HttpOnly`,
+  `SameSite=Strict`, not `Secure`, and a session cookie (no `Max-Age` or `Expires`): exactly what `sessionCookie()`
+  writes. The host may remove any cookie of that name in any other shape from the app's cookie store, before the
+  first load and when it closes, and clear the store's HTTP cache, Cache Storage and service workers with it; it
+  leaves other cookies and local storage, which are the page's own. The name is for that alone: a host doesn't read
+  the cookie's value or use the name for anything else. Accept a request if any copy of the cookie is valid.
 - **The host keeps each app's cookies from every other app's backend.** A browser sends a cookie for
   `127.0.0.1` to every port there, and `SameSite` doesn't help (all its ports are one site),
   so without this one app's backend would receive another's session cookie and could replay it. Give each
