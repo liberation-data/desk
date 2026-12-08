@@ -1437,7 +1437,8 @@ const shell = useRef<HostShellHandle>(null)
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
   It is a toggle: while an overview on this page is open, a click on it (or Enter or Space) goes back to
   where you were, as Escape does, and asks for no new overview; in a corner, `aria-expanded` says which. One still
-  moving takes no click, as it takes no Escape. An overview
+  moving takes no click, as it takes no Escape; but during a pinch toward it the click calls `onOverview` as
+  usual, so the person can overrule a pinch that never ends. An overview
   the host draws on another page doesn't reach it, so there the host decides what a second `onOverview` does.
   It is host chrome, always there, with no setting to hide it; it hides only with one workspace, on a
   touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,

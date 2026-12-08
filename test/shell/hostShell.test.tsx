@@ -5,7 +5,8 @@ import { createRef, StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys } from '../../src/shell/index.js'
-import { closeOverview } from '../../src/shell/HostOverview.js'
+import { closeOverview, overviewPinching } from '../../src/shell/HostOverview.js'
+import { createPinchFeed } from '../../src/shell/pinch.js'
 import type { HostShellHandle, HostShellProps, OverviewRequest, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
 
 afterEach(cleanup)
@@ -725,6 +726,87 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       await user.click(control())
       expect(onOverview).not.toHaveBeenCalled()
       expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+    })
+
+    it('asks the host to open while a pinch is under way, so the person overrules a pinch that never ends (#214)', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      const feed = createPinchFeed()
+      feed.push({ type: 'pinch', phase: 'begin', scale: 1 })
+      feed.push({ type: 'pinch', phase: 'move', scale: 0.85 })
+      render(
+        <>
+          <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={onOverview} />
+          <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'pinch', feed }} onArrive={vi.fn()} reducedMotion={false} />
+        </>,
+      )
+      expect(control().getAttribute('aria-expanded')).toBe('true')
+      await user.click(control())
+      expect(onOverview).toHaveBeenCalledTimes(1)
+    })
+
+    it('goes back, not open again, once a pinch has settled open, and takes no click on the way back (#214)', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      const onArrive = vi.fn()
+      const feed = createPinchFeed()
+      feed.push({ type: 'pinch', phase: 'begin', scale: 1 })
+      feed.push({ type: 'pinch', phase: 'move', scale: 0.7 })
+      feed.push({ type: 'pinch', phase: 'end', scale: 0.7, velocity: 0 })
+      render(
+        <>
+          <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={onOverview} />
+          <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'pinch', feed }} onArrive={onArrive} reducedMotion={false} />
+        </>,
+      )
+      await isOpen()
+      await user.click(control())
+      await user.click(control())
+      await waitFor(() => expect(onArrive).toHaveBeenCalledWith('notes'), { timeout: 2000 })
+      expect(onOverview).not.toHaveBeenCalled()
+    })
+
+    it('counts a pinch only while its request stands: cleared, replaced or unmounted, it is none', () => {
+      const feed = createPinchFeed()
+      const overlay = (request: OverviewRequest | null) => <HostOverview workspaces={WORKSPACES} current="notes" request={request} onArrive={vi.fn()} reducedMotion={false} />
+      const view = render(overlay({ kind: 'pinch', feed }))
+      expect(overviewPinching()).toBe(true)
+      view.rerender(overlay({ kind: 'pinch', feed: createPinchFeed() }))
+      expect(overviewPinching()).toBe(true)
+      view.rerender(overlay(null))
+      expect(overviewPinching()).toBe(false)
+      view.rerender(overlay({ kind: 'pinch', feed }))
+      view.rerender(overlay({ kind: 'open' }))
+      expect(overviewPinching()).toBe(false)
+      view.rerender(overlay({ kind: 'pinch', feed }))
+      view.unmount()
+      expect(overviewPinching()).toBe(false)
+    })
+
+    it('asks the host to open from the dock item during a pinch too (#214)', async () => {
+      const user = userEvent.setup()
+      const onOverview = vi.fn()
+      const feed = createPinchFeed()
+      feed.push({ type: 'pinch', phase: 'begin', scale: 1 })
+      feed.push({ type: 'pinch', phase: 'move', scale: 0.85 })
+      render(
+        <>
+          <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton="dock" onOverview={onOverview} />
+          <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'pinch', feed }} onArrive={vi.fn()} reducedMotion={false} />
+        </>,
+      )
+      await user.click(within(screen.getByRole('toolbar', { name: 'Notes dock' })).getByRole('button', { name: /^Workspaces: / }))
+      expect(onOverview).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops counting a pinch that settles open under reduced motion (#214)', async () => {
+      const feed = createPinchFeed()
+      feed.push({ type: 'pinch', phase: 'begin', scale: 1 })
+      feed.push({ type: 'pinch', phase: 'move', scale: 0.7 })
+      feed.push({ type: 'pinch', phase: 'end', scale: 0.7, velocity: 0 })
+      render(<HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'pinch', feed }} onArrive={vi.fn()} reducedMotion />)
+      await isOpen()
+      expect(overviewPinching()).toBe(false)
     })
 
     it('opens it again once an open overview has gone from the page', async () => {
