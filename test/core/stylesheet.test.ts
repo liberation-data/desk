@@ -430,6 +430,9 @@ describe('a forced palette', () => {
       '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
       '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow',
     ],
+    'glass only outside a forced palette, which keeps the opaque surface (its rule sits in (forced-colors: none))': [
+      '.desk-shell[data-frost] :is(.desk-menu, .desk-stack)',
+    ],
     'text or a glyph on it, which the palette draws': [
       '.desk-overview-note strong',
       '.desk-button[data-intent="default"]', '.desk-tab-badge', '.desk-sidebar-badge', '.desk-icon-badge', '.desk-thread-jump', '.desk-wizard-error',

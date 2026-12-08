@@ -1414,7 +1414,13 @@ const shell = useRef<HostShellHandle>(null)
   page. A host that wants it to passes `backdrop={{ src, x, y, width, height }}`, a picture of the front app's view
   (`webContents.capturePage()` in Electron, as a `data:` or `blob:` URL) and the rect it fills on the page, taken as
   a menu or stack opens. The shell draws it there, under its chrome, while one is open, so the open menu's or panel's
-  glass frosts it as in one window; it draws nothing once they close, and nothing without a backdrop.
+  glass frosts it as in one window; it draws nothing once they close, and nothing without a backdrop. With one, the
+  shell carries `data-frost` and the open menus and stack panels turn to glass over it: a heavy blur
+  (`--desk-frost-blur`, 48px) and a strong tint of the look's surface (`--desk-frost-tint`, 80%), so no text or edge
+  of an app reads through. The picture is clipped to that glass, frame by frame, so the apps themselves show sharp
+  everywhere else: it can be small (Worlds sends 640px wide). The bar and the dock put their own blur down meanwhile,
+  as a `backdrop-filter` sees only up to the nearest element with one of its own. Forced colours and less
+  transparency keep the menus and panels opaque.
   The bar takes the switcher's place: a host passing both gets the bar, and no switcher. Its height is the
   insets' `top` and `--desk-shell-top`, the same in every look at a given text size, so a change of look or
   theme never moves the apps' views; only the person's text size does. It wears the host's look and theme,

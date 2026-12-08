@@ -335,6 +335,10 @@ function Shell(props: HostShellProps) {
     }
   }, [menuBar, hostMenus, onHostMenu, chrome, current, workspaces, onCommand])
 
+  // The host's picture of the apps under an open menu or stack, which their glass frosts (#196).
+  const frost = Boolean(props.backdrop) && ((menus && menuOpen) || stackOpen)
+  const backdrop = useRef<HTMLImageElement>(null)
+  useGlassClip(backdrop, frost)
   return (
     <div
       ref={root}
@@ -342,11 +346,13 @@ function Shell(props: HostShellProps) {
       data-dock-side={dockSide}
       data-menu-open={(menus && menuOpen) || undefined}
       data-stack-open={stackOpen || undefined}
+      data-frost={frost || undefined}
       // How many dots there are, for their room beside a bottom dock.
       style={{ '--desk-shell-workspaces-count': workspaces.length } as CSSProperties}
     >
-      {props.backdrop && ((menus && menuOpen) || stackOpen) && (
+      {frost && props.backdrop && (
         <img
+          ref={backdrop}
           className="desk-shell-backdrop"
           src={props.backdrop.src}
           alt=""
@@ -504,4 +510,31 @@ function useInsets(root: RefObject<HTMLDivElement | null>, side: DockSide, onIns
     el.querySelectorAll('.desk-shell-bar, .desk-shell-menubar, .desk-dock, .desk-shell-workspaces').forEach(node => observer.observe(node))
     return () => observer.disconnect()
   })
+}
+
+/**
+ * Clips the host's picture of the apps to the glass over it: the open menus and stack panels, followed each frame while
+ * they are open, as they move and submenus open. Elsewhere the apps themselves show, sharp: the picture is small, and
+ * the blur over it is what hides that.
+ */
+function useGlassClip(picture: RefObject<HTMLImageElement | null>, on: boolean): void {
+  useEffect(() => {
+    if (!on) return
+    let frame = 0
+    let last = ''
+    const follow = () => {
+      const img = picture.current
+      if (img) {
+        const at = img.getBoundingClientRect()
+        const glass = [...(img.parentElement?.querySelectorAll('.desk-menu, .desk-stack') ?? [])].map(e => e.getBoundingClientRect())
+        const clip = glass.length
+          ? `path('${glass.map(r => `M${r.left - at.left} ${r.top - at.top}h${r.width}v${r.height}h${-r.width}Z`).join('')}')`
+          : 'inset(50%)'
+        if (clip !== last) img.style.clipPath = last = clip
+      }
+      frame = requestAnimationFrame(follow)
+    }
+    follow()
+    return () => cancelAnimationFrame(frame)
+  }, [picture, on])
 }

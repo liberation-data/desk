@@ -1123,6 +1123,7 @@ describe('the menu bar', () => {
   describe('the backdrop', () => {
     const BACKDROP = { src: 'data:image/png;base64,AA', x: 40, y: 32, width: 600, height: 400 }
     const drawn = () => document.querySelector<HTMLImageElement>('.desk-shell-backdrop')
+    const frosted = () => document.querySelector('.desk-shell')?.hasAttribute('data-frost') ?? false
 
     it('draws the host’s picture in its rect, under the chrome, only while a menu or a stack is open', () => {
       const { rerender } = bar({ backdrop: BACKDROP })
@@ -1130,19 +1131,40 @@ describe('the menu bar', () => {
       fireEvent.click(title('Edit'))
       const img = drawn()!
       expect([img.getAttribute('src'), img.getAttribute('alt'), img.style.left, img.style.top, img.style.width, img.style.height]).toEqual(['data:image/png;base64,AA', '', '40px', '32px', '600px', '400px'])
-      // Drawn before the bar, so the chrome stays over it.
+      // Drawn before the bar, so the chrome stays over it; the shell says so, for the menus' glass.
       expect(img.compareDocumentPosition(menubar()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(frosted()).toBe(true)
       // A new picture while open replaces the old one.
       act(() => rerender({ backdrop: { ...BACKDROP, src: 'data:image/png;base64,BB' } }))
       expect(drawn()?.getAttribute('src')).toBe('data:image/png;base64,BB')
       key('Escape')
       expect(drawn()).toBeNull()
+      expect(frosted()).toBe(false)
       // A dock stack's panel frosts over it as a menu does, with or without the menu bar.
       act(() => rerender({ backdrop: BACKDROP, current: 'garage', menuBar: false, chrome: CHROME }))
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
       expect(drawn()?.getAttribute('src')).toBe('data:image/png;base64,AA')
+      expect(frosted()).toBe(true)
       key('Escape')
       expect(drawn()).toBeNull()
+    })
+
+    it('clips the picture to the open menu’s glass, following it, so the apps show sharp everywhere else', async () => {
+      const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, x: left, y: top, right: left + width, bottom: top + height, toJSON: () => ({}) }) as DOMRect
+      const at = new Map<string, DOMRect>([['desk-shell-backdrop', rect(40, 32, 600, 400)], ['desk-menu', rect(100, 40, 200, 120)]])
+      const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return [...at].find(([name]) => this.classList.contains(name))?.[1] ?? rect(0, 0, 0, 0)
+      })
+      try {
+        bar({ backdrop: BACKDROP })
+        fireEvent.click(title('Edit'))
+        await waitFor(() => expect(drawn()?.style.clipPath).toBe("path('M60 8h200v120h-200Z')"))
+        // The menu moves (another title's): the clip follows it.
+        at.set('desk-menu', rect(160, 40, 180, 90))
+        await waitFor(() => expect(drawn()?.style.clipPath).toBe("path('M120 8h180v90h-180Z')"))
+      } finally {
+        spy.mockRestore()
+      }
     })
 
     it('draws nothing without one, or with null, as before', () => {
@@ -1151,6 +1173,8 @@ describe('the menu bar', () => {
       expect(drawn()).toBeNull()
       act(() => rerender({ backdrop: null }))
       expect(drawn()).toBeNull()
+      // No glass without a picture under it: the menus keep today's opaque surface.
+      expect(frosted()).toBe(false)
     })
   })
 
