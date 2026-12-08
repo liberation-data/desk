@@ -1528,8 +1528,12 @@ const shell = useRef<HostShellHandle>(null)
   tiny dots are fiddly to hit. Under forced colours the dots are `ButtonText` and the pill `Highlight`. It
   stands in a corner only (a `place: 'dock'` gets the button). `--desk-shell-dots-backing` and
   `--desk-shell-dots-ink` restyle it. HostShell's `snapshots` is unused now: the overview shows the pictures.
-- The switching keys step around each OS's own: Ctrl+Option+←/→ on a Mac, Super+Alt+←/→ on Linux,
-  Ctrl+Alt+←/→ on Windows (`switchKeys(platform)`; pass `keys` for others, or null for none). A key goes
+- The switching keys (←, → and ↑ for the overview) step around each desktop's own: Ctrl+⌘ on a Mac (Ctrl+Option
+  is VoiceOver's), Ctrl+Alt on Windows, and on Linux Super+Ctrl on GNOME and Xfce but Ctrl+Alt on KDE,
+  COSMIC and Pop!_OS, which take Super+Ctrl for their own desktops (`switchKeys(platform, linuxDesktopOf(process.env.XDG_CURRENT_DESKTOP))`;
+  a page can't tell the desktop, so HostShell's own default is GNOME's; pass `keys` for others, or null for
+  none). keys.ts records the survey of each desktop's stock keys behind these. `formatSwitchKey(key, platform)`
+  names a key as a person reads it (`⌃⌘←`, `Super+Ctrl+←`), for the host's tooltip or Settings. A key goes
   to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
   `switchKeyAction(input, keys)`, which reads a page's key event and Electron's input alike and ignores
   the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end.
@@ -2234,7 +2238,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 19, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 20.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome

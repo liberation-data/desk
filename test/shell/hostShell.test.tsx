@@ -407,9 +407,9 @@ describe('switcher={false}', () => {
       expect(document.querySelector('.desk-shell-bar')).toBeNull()
       expect(screen.queryByRole('toolbar', { name: 'Workspaces' })).toBeNull()
       expect(onInsets).toHaveBeenLastCalledWith({ top: 0, left: 76, right: 0, bottom: 0 })
-      fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true })
+      fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, ctrlKey: true })
       expect(onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
-      fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true })
+      fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, ctrlKey: true })
       expect(onOverview).toHaveBeenCalledTimes(1)
       fireEvent.click(screen.getByRole('button', { name: /^Workspaces:/ }))
       expect(onOverview).toHaveBeenCalledTimes(2)
@@ -426,12 +426,12 @@ describe('switcher={false}', () => {
 describe('the switching keys on the shell’s page', () => {
   it('step to the next and previous workspace, and stop at the ends', () => {
     const { onSwitch, rerender } = mount({ keys: switchKeys('linux') })
-    fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, ctrlKey: true })
     expect(onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
-    fireEvent.keyDown(window, { key: 'ArrowLeft', metaKey: true, altKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowLeft', metaKey: true, ctrlKey: true })
     expect(onSwitch).toHaveBeenCalledTimes(1)
     rerender({ current: 'mail' })
-    fireEvent.keyDown(window, { key: 'ArrowLeft', metaKey: true, altKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowLeft', metaKey: true, ctrlKey: true })
     expect(onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
   })
 
@@ -440,7 +440,7 @@ describe('the switching keys on the shell’s page', () => {
     const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')
     buttons[2]!.focus()
     // At the end there is no next workspace, so focus must not wrap round to the first.
-    fireEvent.keyDown(buttons[2]!, { key: 'ArrowRight', metaKey: true, altKey: true })
+    fireEvent.keyDown(buttons[2]!, { key: 'ArrowRight', metaKey: true, ctrlKey: true })
     expect(onSwitch).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(buttons[2])
   })
@@ -448,15 +448,36 @@ describe('the switching keys on the shell’s page', () => {
   it('open the overview with the overview key', () => {
     const onOverview = vi.fn()
     const { onSwitch } = mount({ keys: switchKeys('mac'), onOverview })
-    fireEvent.keyDown(window, { key: 'ArrowUp', ctrlKey: true, altKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowUp', ctrlKey: true, metaKey: true })
     expect(onOverview).toHaveBeenCalledTimes(1)
     expect(onSwitch).not.toHaveBeenCalled()
+  })
+
+  it('take the platform’s defaults with keys left out: Ctrl+⌘ on a Mac, GNOME’s Super+Ctrl on Linux (#221)', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    try {
+      const mac = mount()
+      fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, altKey: true })
+      expect(mac.onSwitch).not.toHaveBeenCalled()
+      fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+      expect(mac.onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
+      cleanup()
+      platform.mockReturnValue('Linux x86_64')
+      const linux = mount()
+      fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true })
+      expect(linux.onSwitch).not.toHaveBeenCalled()
+      fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+      expect(linux.onSwitch).toHaveBeenLastCalledWith('garage', 'slide')
+    } finally {
+      platform.mockRestore()
+    }
   })
 
   it('take none with keys: null', () => {
     const { onSwitch } = mount({ keys: null })
     fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, altKey: true })
     fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
     expect(onSwitch).not.toHaveBeenCalled()
   })
 })
@@ -1440,7 +1461,7 @@ describe('the menu bar', () => {
       render(<Host />)
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
       expect(frosted()).toBe(true)
-      fireEvent.keyDown(window, { key: 'ArrowUp', ctrlKey: true, altKey: true })
+      fireEvent.keyDown(window, { key: 'ArrowUp', ctrlKey: true, metaKey: true })
       await waitFor(() => expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy())
       expect(frosted()).toBe(false)
       expect(drawn()).toBeNull()

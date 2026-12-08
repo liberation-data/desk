@@ -98,7 +98,8 @@ export function matchesShortcut(event: KeyLike, shortcut: Shortcut, apple = isAp
   )
 }
 
-const GLYPHS: Readonly<Record<string, string>> = {
+/** A key's name as a menu shows it, by its lower-case `key`; the shell's `formatSwitchKey` shares it. */
+export const GLYPHS: Readonly<Record<string, string>> = {
   escape: 'Esc', enter: '↩', ',': ',', ' ': 'Space', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', backspace: '⌫', '`': '`',
 }
 

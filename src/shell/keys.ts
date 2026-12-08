@@ -1,10 +1,35 @@
+import { GLYPHS } from '../core/shortcuts.js'
+
 /*
  * THE KEYS THAT SWITCH WORKSPACES, PER PLATFORM.
  *
- * Every OS has keys of its own for its own workspaces, and a host's must never fight them: macOS takes
- * Ctrl+←/→ for Spaces and Ctrl+↑ for Mission Control; GNOME takes Ctrl+Alt+←/→ (and Super+PageUp/Down),
- * KDE Meta+Ctrl+←/→; Windows takes Ctrl+Win+←/→ for its virtual desktops. So the defaults step around
- * each, and a host can offer its own in Settings.
+ * Every OS has keys of its own for its own workspaces, and a host's must never fight them: a key the
+ * desktop binds never reaches the app. So the defaults step around each desktop's stock bindings, and a
+ * host can offer its own in Settings (`keys`), showing the ones in force with `formatSwitchKey`.
+ *
+ * The survey behind the defaults (#221, December 2026; stock bindings, not a person's own):
+ * - GNOME 51 (gsettings defaults): Super+Alt+←/→ and Ctrl+Alt+←/→/↑/↓ switch workspaces
+ *   (org.gnome.desktop.wm.keybindings switch-to-workspace-*), Super+Alt+↑/↓ move the overview
+ *   (org.gnome.shell.keybindings shift-overview-up/down), Super+arrows tile and maximize
+ *   (org.gnome.mutter.keybindings toggle-tiled-*, wm maximize), Super+Shift+arrows move to a monitor. Super+Ctrl
+ *   binds only digits (open-new-window-application-N): Super+Ctrl+arrows are free.
+ * - KDE Plasma 6 (kwin): Meta+Ctrl+arrows switch desktops (src/virtualdesktops.cpp:775-778), Meta+Alt+arrows
+ *   move focus between windows (src/useractions.cpp:907-915), Meta+arrows quick-tile (src/useractions.cpp:891-897).
+ *   Nothing binds Ctrl+Alt+arrows: they are free.
+ * - COSMIC (cosmic-comp data/keybindings.ron:49-60, 66-81): Super+Ctrl+arrows switch workspaces and Super+Alt+arrows
+ *   switch outputs; no Ctrl+Alt chord at all.
+ * - Pop!_OS on GNOME (`pop:GNOME`; pop-os/shell scripts/configure.sh:72-76): Super+Ctrl+↑/↓ switch workspaces,
+ *   and it clears GNOME's Ctrl+Alt arrows (:49-52), so Ctrl+Alt arrows are free there.
+ * - Xfce (libxfce4ui xfce4-keyboard-shortcuts.xml:46-75): Ctrl+Alt+arrows switch workspaces; Super+Ctrl is free.
+ * - macOS: Ctrl+←/→ move between Spaces, Ctrl+↑ is Mission Control, and Ctrl+Option is VoiceOver's own modifier
+ *   (VoiceOver navigation commands), so a VoiceOver user's arrows would switch workspaces. Ctrl+⌘+arrows bind
+ *   nothing system-wide (Ctrl+⌘+↑ is Finder's, inside Finder). Rectangle's Spectacle layout takes Ctrl+⌘+←/→.
+ * - Windows 11: Ctrl+Win+←/→ switch virtual desktops, Win+Alt+↑/↓ snap; Ctrl+Alt+arrows are free, though
+ *   an old Intel graphics hotkey service may take them to rotate the screen.
+ *
+ * So: Super+Ctrl on GNOME, Xfce and any Linux desktop not known; Ctrl+Alt on KDE, COSMIC and Pop!_OS; Ctrl+⌘ on a Mac;
+ * Ctrl+Alt on Windows. A remapper that turns ⌘ into Ctrl and Ctrl into Super for Mac habits (Toshy) changes
+ * what a person presses for these, not whether the desktop takes them.
  *
  * A key reaches whichever view has focus, usually an app's. So a host catches these before the app
  * does (in Electron, `before-input-event`) and asks `switchKeyAction` what the key means; the shell's
@@ -30,6 +55,23 @@ export interface SwitchKeys {
 
 export type ShellPlatform = 'mac' | 'linux' | 'windows'
 
+/** A Linux desktop whose stock keys decide the defaults; `other` takes GNOME's. */
+export type LinuxDesktop = 'gnome' | 'kde' | 'cosmic' | 'pop' | 'xfce' | 'other'
+
+/**
+ * The Linux desktop, from `XDG_CURRENT_DESKTOP` (a colon-separated list, such as `ubuntu:GNOME`), which a host's
+ * own process reads: a page can't. Unknown or absent: `other`.
+ */
+export function linuxDesktopOf(xdgCurrentDesktop: string | undefined): LinuxDesktop {
+  const names = (xdgCurrentDesktop ?? '').toLowerCase().split(':')
+  if (names.includes('kde')) return 'kde'
+  if (names.includes('cosmic')) return 'cosmic'
+  if (names.includes('pop')) return 'pop'
+  if (names.includes('xfce')) return 'xfce'
+  if (names.includes('gnome')) return 'gnome'
+  return 'other'
+}
+
 /**
  * The platform, from a browser's `navigator.platform` or user agent, or a Node `process.platform`
  * ('darwin', 'linux', 'win32').
@@ -46,16 +88,31 @@ const arrows = (mods: Omit<SwitchKey, 'key'>): SwitchKeys => ({
   overview: { key: 'ArrowUp', ...mods },
 })
 
-/** The default keys on a platform: Ctrl+Option on a Mac, Super+Alt on Linux, Ctrl+Alt on Windows. */
-export function switchKeys(platform: ShellPlatform): SwitchKeys {
+/**
+ * The default keys on a platform, with ←, → and ↑: Ctrl+⌘ on a Mac; on Linux, Ctrl+Alt on KDE, COSMIC and Pop!_OS
+ * and Super+Ctrl elsewhere (GNOME's, for a desktop not known: a page can't tell, so pass `linuxDesktopOf(…)`); Ctrl+Alt
+ * on Windows. The survey above says why.
+ */
+export function switchKeys(platform: ShellPlatform, desktop: LinuxDesktop = 'other'): SwitchKeys {
   switch (platform) {
     case 'mac':
-      return arrows({ ctrl: true, alt: true })
+      return arrows({ ctrl: true, meta: true })
     case 'linux':
-      return arrows({ meta: true, alt: true })
+      return desktop === 'kde' || desktop === 'cosmic' || desktop === 'pop' ? arrows({ ctrl: true, alt: true }) : arrows({ ctrl: true, meta: true })
     case 'windows':
       return arrows({ ctrl: true, alt: true })
   }
+}
+
+/**
+ * A switching key as a person reads it, for a tooltip or Settings: `⌃⌘←` on a Mac, `Super+Ctrl+←` on Linux,
+ * `Ctrl+Alt+←` on Windows (where Super is the Win key).
+ */
+export function formatSwitchKey(key: SwitchKey, platform: ShellPlatform): string {
+  const name = GLYPHS[key.key.toLowerCase()] ?? (key.key.length === 1 ? key.key.toUpperCase() : key.key)
+  if (platform === 'mac') return `${key.ctrl ? '⌃' : ''}${key.alt ? '⌥' : ''}${key.shift ? '⇧' : ''}${key.meta ? '⌘' : ''}${name}`
+  const meta = platform === 'windows' ? 'Win' : 'Super'
+  return [key.meta ? meta : '', key.ctrl ? 'Ctrl' : '', key.alt ? 'Alt' : '', key.shift ? 'Shift' : '', name].filter(Boolean).join('+')
 }
 
 /** A key event from a page (`ctrlKey`…) or from Electron's `before-input-event` (`control`…). */

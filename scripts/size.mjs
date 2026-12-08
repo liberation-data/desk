@@ -46,6 +46,8 @@
  *   sharing one helper among the shell's three mark-and-tell callbacks, which took 0.01 back). The host drawing the
  *   wallpaper (#217) fits in the same 19: the wallpaper across the whole page and its cut while lifted, under the
  *   backdrop, and under each overview tile's picture (18.7 measured with both).
+ * `shell` went to 20.5 on 2026-12-08 with the switching keys per desktop (#221): telling the Linux desktop from
+ *   XDG_CURRENT_DESKTOP, its keys, and naming a key for a host's tooltip or Settings (19.1 measured with the wallpaper).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -71,7 +73,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 25, react: 82.5, css: 15.5, fx: 4, host: 9, shell: 19, backend: 3, themes: 7 }
+const BUDGETS = { core: 25, react: 82.5, css: 15.5, fx: 4, host: 9, shell: 20.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
