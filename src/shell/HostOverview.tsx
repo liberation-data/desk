@@ -68,7 +68,7 @@ export interface HostOverviewProps {
   /** In the switcher's order. */
   readonly workspaces: readonly ShellWorkspace[]
   readonly current: string
-  /** A picture of each workspace, by id: URLs or `data:` URIs. A live one without one shows a note. */
+  /** A picture of each workspace, by id: URLs or `data:` URIs. One with none yet shows its icon and name on the wallpaper (#200). */
   readonly snapshots?: Readonly<Record<string, string>>
   /** What to do; a new object starts a new move, null clears the overlay. */
   readonly request: OverviewRequest | null
@@ -560,9 +560,10 @@ export function HostOverview(props: HostOverviewProps) {
             {picture ? (
               <img src={picture} alt="" draggable={false} />
             ) : (
+              // No picture yet (a host that starts an app on its first visit has none): its icon and name on the wallpaper.
               <span className="desk-overview-note" aria-hidden="true">
+                {w.icon ? <img className="desk-overview-note-icon" src={w.icon} alt="" draggable={false} /> : null}
                 <strong>{w.title}</strong>
-                {w.state === 'live' ? 'Live' : null}
               </span>
             )}
             <span className="desk-overview-title" aria-hidden="true">

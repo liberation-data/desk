@@ -1457,7 +1457,7 @@ and does what the overlay says:
 ```tsx
 <HostOverview
   workspaces={workspaces}  current="notes"  theme={primaryTheme}  insets={insets}
-  snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its title ("Live" if awake)
+  snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its icon and name on the wallpaper
   request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open', from? }, or { kind: 'pinch', feed }; a new object starts a new move, null clears
   onWantCapture={id => …}                     // capture this workspace's view now, pass it in `snapshots`, and return a promise of its URL
   onCover={() => …}                           // the overlay covers the desktop: the live views may hide
