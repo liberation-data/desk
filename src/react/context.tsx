@@ -100,9 +100,15 @@ function useHostConnection(bridge: DeskHostBridge | null, wears: boolean, onThem
       applyThemeBasics(payload)
       setTheme(payload)
     })
+    // The host draws the wallpaper under this view: the desk's ground and the page's background go transparent
+    // (desk.css, keyed on the root), so its one picture shows through. Off again once the connection closes.
+    const root = document.documentElement
+    const stopWallpaper = connected.onDrawsWallpaper(draws => root.toggleAttribute('data-host-draws-wallpaper', draws))
     setClient(connected)
     return () => {
       stop()
+      stopWallpaper()
+      root.removeAttribute('data-host-draws-wallpaper')
       connected.close()
       setClient(null)
       setTheme(null)

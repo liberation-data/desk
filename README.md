@@ -1102,6 +1102,19 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   grant). It keeps the last broadcast of each publisher on each topic, so an app that starts late hears it
   at once. The primary's theme outlives it: an app that starts while the primary is down still wears its last
   look, until another app is registered as the primary.
+- **A host may draw the wallpaper itself**, one picture under its dock, its bar and every app's view, so there is
+  no seam where an app's own wallpaper, sized to its own view, would meet the host's. It says so with the role
+  (`drawsWallpaper: true`), and `drawsWallpaper()` and `onDrawsWallpaper(listener)` on the connection read it:
+  false until the host says, and always under a host built before it, which sees no change. While connected to
+  such a host, `DeskProvider` marks the page's root `data-host-draws-wallpaper`, and desk.css leaves the page's
+  background (`html`, `body`) and the desktop's ground (`.desk-stage`) transparent, so the host's picture shows
+  through. Windows, chrome and content draw as ever. Forced colours and less transparency keep it so: no glass
+  comes through, only the host's ground, which is opaque (Canvas under forced colours). A page without React
+  sets the attribute itself, from `onDrawsWallpaper`. An app that paints `var(--desk-wallpaper)` on an element
+  of its own, rather than leaving the desktop to Desk's stage, clears that too under
+  `:root[data-host-draws-wallpaper]`. The view must be transparent as well: an app host gives the app's view a
+  transparent background, and a frame's page keeps the frame element's `color-scheme`, or the browser paints an
+  opaque backdrop behind it.
 
 A page without React connects with `connectHost(bridge)`, from the core entry, and passes its background's
 swipes and pinches on with `watchSwipes(element, gesture => client.gesture(gesture))`.
@@ -1129,7 +1142,12 @@ rules above, so every transport keeps them alike:
   own, so grant each app what it listens to. The router answers an app's `hello` with its `role`, and tells
   it again when the host registers it with a different `primary`; register an app before it connects, since a
   `hello` from an app the router doesn't know is refused, unanswered. A host built without the router does
-  the same: it sends `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. When the
+  the same: it sends `{ desk: 1, kind: 'role', primary }` in answer to `hello` and on every change. A host that
+  draws the wallpaper under the apps' views passes `drawsWallpaper: true` to the router, which adds
+  `drawsWallpaper: true` to every role it sends (a host without the router adds it itself), and draws it with
+  HostShell's `drawsWallpaper`. An app built with a Desk from before it ignores the flag and draws its own
+  wallpaper over the host's, sized to its view, so its edge shows a seam: turn it on once the apps are on a Desk
+  that has it. When the
   host unregisters an app, `chrome` is called with null for it, and the host stops drawing its menus and dock.
 - A theme is checked before it is passed on (`checkTheme`): tokens must be plain values (colours,
   lengths, font names, gradients) with nothing that loads, such as `url(…)`, and fonts and image
@@ -1378,6 +1396,7 @@ const shell = useRef<HostShellHandle>(null)
   onDockStackOpenChange={open => liftPage(open)} // and while a dock stack's panel shows (with the menus: lift while either is open)
   onDockHoverChange={hovered => liftPage(hovered)} // and while the dock is hovered, so its tips and magnified item draw whole
   backdrop={picture}                        // optional: the front app's view, captured as one opens, for their glass to frost
+  drawsWallpaper                            // optional: one wallpaper across the whole page, the apps' ground transparent over it
   ref={shell}                               // shell.current.focusMenuBar() on F10 or a lone Alt in an app's view (not an Alt held through a wheel)
 />
 ```
@@ -1470,8 +1489,23 @@ const shell = useRef<HostShellHandle>(null)
   theme never moves the apps' views; only the person's text size does. It wears the host's look and theme,
   frosted glass in GNOME and Windows as in an app's bar (see [Menu bar](#menu-bar)), and the shell draws the
   theme's wallpaper (`--desk-wallpaper`, else the ground) in the bar's strip behind it, so it frosts over the
-  wallpaper as an app's bar over its desk. While a `HostOverview` on the page shows, open or moving,
+  wallpaper as an app's bar over its desk. With `drawsWallpaper` it draws the wallpaper across the whole page instead (below). While a `HostOverview` on the page shows, open or moving,
   the bar stays in sight and is inert: nothing opens and Tab passes it by.
+- **One wallpaper** (`drawsWallpaper`), for a host whose router tells the apps it draws it (`createBroadcastRouter({
+  drawsWallpaper: true })`): the shell draws the theme's wallpaper (`--desk-wallpaper`, else the ground) across the
+  whole page, under the dock, the bar and the apps' room, sized to the page (`center / cover`), and the apps'
+  views leave their ground transparent over it, so the dock, the bar and the apps sit on one picture, and apps
+  slide over a still wallpaper as the workspace changes. While a menu or a stack is open, or the dock is hovered, the part over the apps'
+  room is cut out, as the ground's is, so the live apps show; what shows beneath their transparent ground then is
+  whatever lies under the apps' views, which is the host's to draw. The shell leaves the page's root unpainted, since
+  an app host lifts the whole page over its views and a painted root would hide them. So a page that frames its
+  apps paints the wallpaper under its frames itself (`html { background: var(--desk-wallpaper, var(--desk-ground))
+  center / cover no-repeat fixed }`; only such a page: a host whose apps are views must not paint its page's root,
+  which would hide every app while a menu, a stack or the dock's hover lifts the page), and an app host whose views sit over the page's own view keeps one beneath
+  them (a view under the apps that draws it); otherwise the apps' ground shows the window's background while a
+  menu is open. A `backdrop` is drawn over the wallpaper, sized to the page, so the frosted picture's ground is
+  the wallpaper too. Under forced colours the wallpaper is Canvas, an opaque ground the apps' text reads on.
+  Without it nothing changes.
 - The **Workspaces button** is the dependable way in for a mouse, whose own swipes belong to the system's
   spaces, and for a person with swipes off (`swipeToSwitch`, off by default). It shows a dot for each workspace with the current one filled, is named "Workspaces: Notes (1 of
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
@@ -1515,6 +1549,7 @@ and does what the overlay says:
 <HostOverview
   workspaces={workspaces}  current="notes"  theme={primaryTheme}  insets={insets}
   snapshots={pictureById}                     // URLs or data: URIs; a tile with none shows its icon and name on the wallpaper
+  drawsWallpaper                              // optional: the host draws the wallpaper, so each tile draws it under its picture
   request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open', from? }, or { kind: 'pinch', feed }; a new object starts a new move, null clears
   onWantCapture={id => …}                     // capture this workspace's view now, pass it in `snapshots`, and return a promise of its URL
   onCover={() => …}                           // the overlay covers the desktop: the live views may hide
@@ -1523,6 +1558,9 @@ and does what the overlay says:
 />
 ```
 
+- With `drawsWallpaper`, an app's picture is transparent where its ground was, so each tile draws the wallpaper
+  under it as the page has it: sized to the page and placed around the desktop area by `insets`, clipped to the
+  tile. The picture then sits on the wallpaper as it does in the window (Canvas under forced colours).
 - Only the current workspace is captured, and waited for at most `CAPTURE_WAIT_MS` (100 ms): with no
   picture by then it goes on with the one it holds, and a late one restarts nothing. A promise returned by
   `onWantCapture` says when the picture is ready, so an unchanged workspace, which captures the same

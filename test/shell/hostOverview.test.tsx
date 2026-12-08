@@ -55,6 +55,30 @@ describe('the overview overlay', () => {
   })
 })
 
+describe('the overview when the host draws the wallpaper', () => {
+  it('draws the wallpaper under each tile’s picture, placed by the page’s edges around the desktop area', () => {
+    mount({ kind: 'open' }, { drawsWallpaper: true, insets: { top: 32, right: 0, bottom: 0, left: 72 } })
+    const layer = screen.getByRole('dialog', { name: 'Overview' })
+    expect(layer.hasAttribute('data-draws-wallpaper')).toBe(true)
+    expect(['top', 'right', 'bottom', 'left'].map(edge => layer.style.getPropertyValue(`--desk-overview-page-${edge}`))).toEqual(['32px', '0px', '0px', '72px'])
+    for (const tile of tilesOf()) {
+      const wall = tile.querySelector('.desk-overview-wall')!
+      expect(wall.getAttribute('aria-hidden')).toBe('true')
+      // Under the picture, or the icon and name of a tile with none.
+      const over = tile.querySelector(':scope > img, :scope > .desk-overview-note')!
+      expect(wall.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+  })
+
+  it('draws none, and sets no page edges, when the host leaves the wallpaper to its apps', () => {
+    mount({ kind: 'open' }, { insets: { top: 32, right: 0, bottom: 0, left: 72 } })
+    const layer = screen.getByRole('dialog', { name: 'Overview' })
+    expect(layer.hasAttribute('data-draws-wallpaper')).toBe(false)
+    expect(layer.style.getPropertyValue('--desk-overview-page-left')).toBe('')
+    expect(document.querySelector('.desk-overview-wall')).toBeNull()
+  })
+})
+
 describe('switching through the overview', () => {
   it('asks for the current workspace’s capture at once, covers once it lands, and arrives at the target', async () => {
     const { onWantCapture, onCover, onArrive, rerender } = mount({ kind: 'switch', to: 'garage' })
