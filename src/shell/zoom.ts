@@ -98,13 +98,13 @@ export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = f
   }
   const moves = from.centre !== to.centre
   const fits = count !== undefined && rowFits(count)
+  // On the middle workspace a slide shows nothing: there it rests at 0, as the overview does, so a pose
+  // kept from it, with another centred, moves nothing.
+  const rest = (pose: OverviewPose) => (fits && pose.centre === (count - 1) / 2 ? { ...pose, slide: 0 } : pose)
   // Out about its own centre: a row that fits, from a full-size desktop, is slid along so the current
   // workspace is in the middle (at zoom 0 that shows nothing); part way out, as a pinch leaves it, as it stands.
-  // The middle one is there already: it rests as the overview does, at 0, so a pose taken from it moves nothing.
-  if (fits && at.zoom === 0) at = { ...at, slide: at.centre === (count - 1) / 2 ? 0 : 1 }
-  // On the middle, part way in to it, a slide shows nothing: out, it is put at 0 too, so it rests at 0.
-  const outSlide = fits && at.centre !== (count - 1) / 2 ? (at.slide ?? 0) : 0
-  if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, { zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1, ...(fits ? { slide: outSlide } : {}) })
+  if (fits && at.zoom === 0) at = rest({ ...at, slide: 1 })
+  if (at.zoom < 1 && (moves || to.zoom === 1)) go('out', ZOOM_OUT_MS, easeOut, rest({ zoom: 1, centre: at.centre, fog: Math.max(at.fog, to.fog), opacity: 1, ...(fits ? { slide: at.slide ?? 0 } : {}) }))
   if (fits) {
     // Before zooming in, the chosen workspace in the middle; in the overview, the row on its own middle.
     // Part way out, as a pinch leaves it, it goes in from where it stands. Out, the row's centre shows only
@@ -115,7 +115,7 @@ export function planZoom(from: OverviewPose, to: OverviewPose, reducedMotion = f
       const now = middleOut(count, at)
       at = to.centre === mid ? { ...at, centre: now, slide: 1 } : { ...at, centre: to.centre, slide: (now - mid) / (to.centre - mid) }
     }
-    const goal = { ...at, centre: to.centre, slide: to.zoom < 1 ? 1 : (to.slide ?? 0) }
+    const goal = { ...at, centre: to.centre, slide: to.zoom < 1 ? 1 : 0 }
     if (at.zoom === 1 && middleOut(count, at) !== middleOut(count, goal)) go('across', ZOOM_SLIDE_MS, easeInOut, goal)
     else if (at.zoom === 1) at = goal
   } else if (moves) go('across', ZOOM_ACROSS_MS, easeInOut, { ...at, centre: to.centre })

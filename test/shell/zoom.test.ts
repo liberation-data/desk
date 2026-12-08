@@ -238,6 +238,11 @@ describe('planZoom', () => {
     expect(planZoom(rest, { ...rest, centre: 2 }, false, 3).phases).toEqual([])
   })
 
+  it('rests the overview on its own middle, whatever slide the pose asked for carries', () => {
+    const plan = planZoom(desktop(0), { ...overview(0), slide: 0.5 }, false, 3)
+    expect(poseAt(plan, plan.durationMs).slide ?? 0).toBe(0)
+  })
+
   it('goes in from where a pinch leaves it, part way out: no slide jumps', () => {
     const partWay: OverviewPose = { zoom: 0.4, centre: 0, fog: 0.4, opacity: 1 }
     const plan = planZoom(partWay, { ...desktop(0), fog: 0 }, false, 3)
