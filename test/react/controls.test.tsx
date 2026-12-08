@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button, ChoiceGroup, RadioGroup, SegmentedControl, TextField, Toggle } from '../../src/react/index.js'
+import { inMedia, parse } from '../stylesheet.js'
 
 afterEach(cleanup)
 
@@ -77,6 +79,208 @@ describe('SegmentedControl', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Road' }))
     expect(screen.getByRole('radio', { name: 'Road' }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('goes to the first and last option that can be chosen on Home and End (#202)', () => {
+    const disabledEnds = [{ value: 'x', label: 'X', disabled: true }, ...OPTIONS, { value: 'z', label: 'Z', disabled: true }] as const
+    function Ends() {
+      const [value, setValue] = useState<(typeof disabledEnds)[number]['value']>('road')
+      return <SegmentedControl label="Filter by bike" options={disabledEnds} value={value} onChange={setValue} />
+    }
+    render(<Ends />)
+    const road = screen.getByRole('radio', { name: 'Road' })
+    road.focus()
+    fireEvent.keyDown(road, { key: 'End' })
+    expect(screen.getByRole('radio', { name: 'MTB' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'MTB' }))
+    const home = fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
+    expect(screen.getByRole('radio', { name: 'All' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'All' }))
+    // Taken from the page: Home and End scroll nothing else.
+    expect(home).toBe(false)
+  })
+
+  it('says an accessible label for an option whose visible label is shorthand (#202)', () => {
+    render(
+      <SegmentedControl label="Filter models" value="chat" onChange={() => {}}
+        options={[{ value: 'all', label: 'All (9)', accessibleLabel: 'All, 9 matches' }, { value: 'chat', label: 'Chat (6)', accessibleLabel: 'Chat, 6 matches' }, { value: 'embed', label: 'Embed' }]} />,
+    )
+    const chat = screen.getByRole('radio', { name: 'Chat, 6 matches' })
+    expect(chat.textContent).toBe('Chat (6)')
+    expect(chat.getAttribute('aria-checked')).toBe('true')
+    // Without one, the label is the name.
+    expect(screen.getByRole('radio', { name: 'Embed' }).hasAttribute('aria-label')).toBe(false)
+  })
+
+  it('takes more than five options, and scrolls only its own row to keep the selection in view (#202)', () => {
+    const many = ['all', 'chat', 'embed', 'rerank', 'vision', 'audio', 'code', 'tools'].map(value => ({ value, label: value }))
+    function Many() {
+      const [value, setValue] = useState('all')
+      return <SegmentedControl label="Filter models" options={many} value={value} onChange={setValue} />
+    }
+    render(<Many />)
+    expect(screen.getAllByRole('radio')).toHaveLength(8)
+    const track = screen.getByRole('radiogroup')
+    // jsdom lays nothing out: give the track a width and each option a place, as a browser would.
+    Object.defineProperty(track, 'clientWidth', { value: 200, configurable: true })
+    Object.defineProperty(track, 'scrollWidth', { value: 800, configurable: true })
+    screen.getAllByRole('radio').forEach((radio, i) => {
+      Object.defineProperty(radio, 'offsetLeft', { value: i * 100, configurable: true })
+      Object.defineProperty(radio, 'offsetWidth', { value: 100, configurable: true })
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'tools' }))
+    expect(track.scrollLeft).toBe(600)
+    fireEvent.click(screen.getByRole('radio', { name: 'chat' }))
+    expect(track.scrollLeft).toBe(100)
+    // Already in view: left where it is.
+    fireEvent.click(screen.getByRole('radio', { name: 'embed' }))
+    expect(track.scrollLeft).toBe(100)
+    // Only the row's own scroll moved: the page's stayed put.
+    expect(document.scrollingElement?.scrollLeft ?? 0).toBe(0)
+  })
+
+  it('scrolls the track\'s inset into view with an end option, so its thumb is not cut at the edge (#202)', () => {
+    const many = ['all', 'chat', 'embed', 'rerank', 'vision', 'audio', 'code', 'tools'].map(value => ({ value, label: value }))
+    function Many() {
+      const [value, setValue] = useState('all')
+      return <SegmentedControl label="Filter models" options={many} value={value} onChange={setValue} />
+    }
+    render(<Many />)
+    const track = screen.getByRole('radiogroup')
+    // The stylesheet's 2px inset, and options laid out inside it, as a browser would.
+    track.style.padding = '2px'
+    Object.defineProperty(track, 'clientWidth', { value: 200, configurable: true })
+    Object.defineProperty(track, 'scrollWidth', { value: 804, configurable: true })
+    screen.getAllByRole('radio').forEach((radio, i) => {
+      Object.defineProperty(radio, 'offsetLeft', { value: 2 + i * 100, configurable: true })
+      Object.defineProperty(radio, 'offsetWidth', { value: 100, configurable: true })
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'tools' }))
+    expect(track.scrollLeft).toBe(604)
+    fireEvent.click(screen.getByRole('radio', { name: 'all' }))
+    expect(track.scrollLeft).toBe(0)
+  })
+
+  it('leaves a row the person scrolled where it is when it renders again with the same selection (#202)', () => {
+    const many = ['all', 'chat', 'embed', 'rerank', 'vision', 'audio', 'code', 'tools'].map(value => ({ value, label: value }))
+    const { rerender } = render(<SegmentedControl label="Filter models" options={many} value="all" onChange={() => {}} />)
+    const track = screen.getByRole('radiogroup')
+    Object.defineProperty(track, 'clientWidth', { value: 200, configurable: true })
+    Object.defineProperty(track, 'scrollWidth', { value: 800, configurable: true })
+    screen.getAllByRole('radio').forEach((radio, i) => {
+      Object.defineProperty(radio, 'offsetLeft', { value: i * 100, configurable: true })
+      Object.defineProperty(radio, 'offsetWidth', { value: 100, configurable: true })
+    })
+    track.scrollLeft = 500
+    // A count in a label changing, say: the same selection, so the row is not pulled back to it.
+    rerender(<SegmentedControl label="Filter models" options={many.map(o => ({ ...o, label: `${o.label} (1)` }))} value="all" onChange={() => {}} />)
+    expect(track.scrollLeft).toBe(500)
+  })
+
+  it('keeps the selection in view when the track narrows (#202)', () => {
+    let resized = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback }
+      observe() {}
+      disconnect() {}
+    })
+    try {
+      const many = ['all', 'chat', 'embed', 'rerank', 'vision', 'audio', 'code', 'tools'].map(value => ({ value, label: value }))
+      render(<SegmentedControl label="Filter models" options={many} value="tools" onChange={() => {}} />)
+      const track = screen.getByRole('radiogroup')
+      Object.defineProperty(track, 'clientWidth', { value: 200, configurable: true })
+      Object.defineProperty(track, 'scrollWidth', { value: 800, configurable: true })
+      screen.getAllByRole('radio').forEach((radio, i) => {
+        Object.defineProperty(radio, 'offsetLeft', { value: i * 100, configurable: true })
+        Object.defineProperty(radio, 'offsetWidth', { value: 100, configurable: true })
+      })
+      resized()
+      expect(track.scrollLeft).toBe(600)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('does nothing on Home and End with no option that can be chosen, leaving the keys to the page (#202)', () => {
+    const onChange = vi.fn()
+    render(<SegmentedControl label="Filter by bike" value="all" onChange={onChange}
+      options={[{ value: 'all', label: 'All', disabled: true }, { value: 'road', label: 'Road', disabled: true }]} />)
+    const all = screen.getByRole('radio', { name: 'All' })
+    expect(fireEvent.keyDown(all, { key: 'Home' })).toBe(true)
+    expect(fireEvent.keyDown(all, { key: 'End' })).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('scrolls only a track whose options don\'t fit, so one that fits is drawn as before (#202)', () => {
+    const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+    // A scroller clips the thumb's shadow and an outside ring: no overflow rule on the plain track.
+    expect(rules.filter(rule => rule.selectors.includes('.desk-segmented')).some(rule => rule.decls.has('overflow-x') || rule.decls.has('overflow'))).toBe(false)
+    expect(rules.find(rule => rule.selectors.includes('.desk-segmented[data-overflow]'))?.decls.get('overflow-x')).toBe('auto')
+    // The ring goes inside only where the track scrolls; elsewhere it keeps the shared outside offset.
+    expect(rules.filter(rule => rule.selectors.includes('.desk-segment:focus-visible')).every(rule => parseFloat(rule.decls.get('outline-offset') ?? '0') >= 0)).toBe(true)
+    const inside = rules.filter(rule => rule.selectors.includes('.desk-segmented[data-overflow] .desk-segment:focus-visible') && rule.decls.has('outline-offset'))
+    expect(parseFloat(inside[0]!.decls.get('outline-offset')!)).toBeLessThan(0)
+  })
+
+  it('keeps a focused option\'s ring apart from the thumb\'s in forced colours, in a track that scrolls (#202)', () => {
+    const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+    const offset = (selector: string) => rules.filter(rule => rule.selectors.includes(selector) && inMedia(rule, 'forced-colors') && rule.decls.has('outline-offset')).at(-1)?.decls.get('outline-offset')
+    // The thumb's 2px ring fills the option's outer 2px: the focus ring goes within it, or it covers it exactly.
+    expect(parseFloat(offset('.desk-segmented[data-overflow] .desk-segment:focus-visible') ?? '0')).toBeLessThanOrEqual(parseFloat(offset('.desk-segment-thumb') ?? '0') - 2)
+  })
+
+  it('marks the track data-overflow on the render that adds options it can\'t fit, without a resize (#202)', () => {
+    const many = ['all', 'chat', 'embed', 'rerank', 'vision', 'audio', 'code', 'tools'].map(value => ({ value, label: value }))
+    const widths = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'radiogroup' ? this.querySelectorAll('[role="radio"]').length * 100 : 0
+    })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400)
+    try {
+      const { rerender } = render(<SegmentedControl label="Filter models" options={many.slice(0, 3)} value="all" onChange={() => {}} />)
+      const track = screen.getByRole('radiogroup')
+      expect(track.hasAttribute('data-overflow')).toBe(false)
+      rerender(<SegmentedControl label="Filter models" options={many} value="all" onChange={() => {}} />)
+      expect(track.hasAttribute('data-overflow')).toBe(true)
+    } finally {
+      widths.mockRestore()
+      client.mockRestore()
+    }
+  })
+
+  it('marks the track data-overflow only while its options don\'t fit, as it is resized (#202)', () => {
+    let resized = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback }
+      observe() {}
+      disconnect() {}
+    })
+    try {
+      render(<Harness />)
+      const track = screen.getByRole('radiogroup')
+      // jsdom lays nothing out: 0 fits in 0.
+      expect(track.hasAttribute('data-overflow')).toBe(false)
+      Object.defineProperty(track, 'clientWidth', { value: 200, configurable: true })
+      Object.defineProperty(track, 'scrollWidth', { value: 320, configurable: true })
+      resized()
+      expect(track.hasAttribute('data-overflow')).toBe(true)
+      Object.defineProperty(track, 'clientWidth', { value: 400, configurable: true })
+      resized()
+      expect(track.hasAttribute('data-overflow')).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('fits a track that scrolls, its inset included, within the width it is given (#202)', () => {
+    const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+    // max-width: 100% (and fill's width: 100%) on a content box would put the 2px inset outside it.
+    expect(rules.filter(rule => rule.selectors.includes('.desk-segmented')).map(rule => rule.decls.get('box-sizing'))).toContain('border-box')
+  })
+
+  it('lets options that fill the row scroll, not squeeze their labels into each other (#202)', () => {
+    const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+    const fill = rules.filter(rule => rule.selectors.includes('.desk-segmented[data-width="fill"] .desk-segment'))
+    expect(fill.map(rule => rule.decls.get('min-width')).filter(Boolean)).not.toContain('0')
   })
 
   it('is one tab stop, and arrow keys move the selection past disabled options', () => {

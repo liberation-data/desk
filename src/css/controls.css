@@ -127,6 +127,8 @@
 .desk-segmented {
   position: relative;
   display: inline-flex;
+  max-width: 100%;
+  box-sizing: border-box;
   gap: 2px;
   padding: 2px;
   border-radius: calc(var(--desk-control-radius) + 2px);
@@ -160,6 +162,7 @@
 .desk-segment {
   position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--desk-space-1);
   min-height: var(--desk-control-height);
@@ -186,7 +189,6 @@
 
 .desk-segmented[data-width="fill"] .desk-segment {
   flex: 1 1 0;
-  min-width: 0;
   justify-content: center;
 }
 
@@ -204,6 +206,25 @@
 /* A forced palette takes the fill and the shadow, which is all the thumb is; it keeps an outline. */
 @media (forced-colors: active) {
   .desk-segment-thumb { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+/*
+ * More options than fit scroll sideways, the track's own scroll: never squeezed, never wrapped. Only then
+ * (SegmentedControl sets data-overflow), as a scroller clips what is drawn outside it: the ring goes inside
+ * the option, as on a tab, and in forced colours just within the thumb's ring, which is in that same place.
+ */
+.desk-segmented[data-overflow] {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.desk-segmented[data-overflow] .desk-segment:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .desk-segmented[data-overflow] .desk-segment:focus-visible { outline-color: CanvasText; outline-offset: -4px; }
 }
 
 .desk-segment:hover:not(:disabled):not([aria-checked="true"]) {
