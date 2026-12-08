@@ -1031,6 +1031,31 @@ const host: MenuHost = {
 <MenuBar menus={menus} status={status} host={window.inShell ? host : undefined} />
 ```
 
+### Text on the wallpaper
+
+Text an app draws straight on the wallpaper, such as an empty stage's "Nothing open yet", goes in
+`.desk-on-wallpaper`: a panel of the look's surface, with its corners, see-through as far as it can be while its
+text holds 4.5:1. Its text is the stage ink, never muted: a wallpaper can be any colour, and muted, picked for an
+opaque surface, would need the panel all but opaque. Inside it muted is ink too, so set secondary text apart by
+size or weight.
+
+```tsx
+<div className="desk-on-wallpaper">
+  <h2>Nothing open yet</h2>
+  <p>Open a file to start.</p>
+</div>
+```
+
+| Token | Default | |
+|---|---|---|
+| `--desk-stage-ink` | unset: `--desk-ink` where the panel is | the text's colour |
+| `--desk-stage-panel-opacity` | light `38%`, dark `42%` | how much of `--desk-surface` the panel is |
+
+The opacity is the least that keeps the ink at 4.5:1 on the worst place measured: the green end of the gradient
+`#1e3a8a` → `#10b981`, where Desk's dark muted falls to 1.03:1 with no panel. A host whose wallpaper is harsher,
+a bright photograph say, sets a higher opacity with it. Where the person asks for less transparency the panel is
+the opaque `--desk-surface`; under forced colours it is `Canvas`.
+
 ### Hosted mode
 
 A host — a native shell, or a web page that frames several apps — can run more than one Desk app side by
