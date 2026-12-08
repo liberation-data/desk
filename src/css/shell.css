@@ -530,15 +530,18 @@
   display: grid;
   gap: var(--desk-space-2);
   justify-items: start;
+  align-content: start;
   box-sizing: border-box;
   width: 100%;
   min-height: 96px;
   padding: var(--desk-space-3);
-  border: 1px dashed var(--desk-rule);
+  /* Muted, not the rule's faint line: the edge shows where to swipe. */
+  border: 1px dashed var(--desk-muted);
   border-radius: var(--desk-control-radius);
   overscroll-behavior: contain;
 }
 
 .desk-swipe-try p {
   margin: 0;
+  font-size: var(--desk-text-body);
 }
