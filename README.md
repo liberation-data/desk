@@ -1494,8 +1494,10 @@ keeps the setting, `swipeToSwitch()` (`get`, `set`, `subscribe`; kept in Desk's 
 `desk.shell.swipe`, so every row and router on the page, and the host's other tabs, agree), and draws its row for a settings page,
 `<SwipeToSwitchSetting setting={…} />`, labelled "Switch workspaces with a two-finger swipe". The host hands it to
 the router, which asks it as each swipe begins and refuses a swipe while it is off (`'not granted'`, putting back
-its app's gesture under way, as any begin does):
-`createBroadcastRouter({ gesture, swipe: () => setting.get() })`. A pinch is not part of it: it always opens the overview. Without swipes, the
+its app's gesture under way, as any begin does; anything but `true` is no):
+`const setting = swipeToSwitch()`, then `createBroadcastRouter({ gesture, swipe: () => setting.get() })` on the page that
+shows the row. A router in another process (an Electron main process) can't read the page's store: the page
+tells it the choice, `setting.get()` at start and on each `setting.subscribe` call. A pinch is not part of it: it always opens the overview. Without swipes, the
 Workspaces control (on a screen with a pointer) and the keys move between workspaces.
 **Upgrading:** before `swipe`, a router with a `gesture` callback took every swipe. Now it takes none unless
 `swipe` says yes, so a host that wants swipes passes the person's setting. Pinches pass as before.

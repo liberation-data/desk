@@ -165,6 +165,14 @@ describe('swipe to switch, the person’s setting (#192)', () => {
     for (const odd of [true, 'on', {}, 1]) expect(() => createBroadcastRouter({ deliver: () => {}, swipe: odd as unknown as () => boolean })).toThrow(TypeError)
   })
 
+  it('takes a swipe only for true: a setting from JS answering a stored string, as \'off\', is no yes', () => {
+    for (const odd of ['off', 'on', 1, {}, 'true']) {
+      const { router, heard } = make(() => odd as unknown as boolean)
+      expect(router.receive('notes', swipe('begin', 0))).toBe('not granted')
+      expect(heard).toEqual([])
+    }
+  })
+
   it('hears no swipe it refused by any path: a held pinch move sent later, and the cancels it makes itself', () => {
     let front: string | null = 'notes'
     const clock = fakeClock()

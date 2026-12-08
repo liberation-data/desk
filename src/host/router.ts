@@ -591,8 +591,9 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
    */
   const gesture = (app: HostedApp, g: AppGesture): Refusal => {
     // A swipe already under way goes on: the setting is asked as one begins. Refused, a begin still puts back
-    // its app's gesture under way, as one over the rate does, so the moves after it go to none.
-    if (g.type === 'swipe' && g.phase === 'begin' && !options.swipe?.()) return dropGesture(app.id), 'not granted'
+    // its app's gesture under way, as one over the rate does, so the moves after it go to none. Only true is
+    // a yes: a host's setting from JS may answer a stored string, and 'off' is truthy.
+    if (g.type === 'swipe' && g.phase === 'begin' && options.swipe?.() !== true) return dropGesture(app.id), 'not granted'
     const front = options.front?.()
     if (options.front && front !== app.id) return dropGesture(app.id), 'not in front'
     // A move, end or cancel of a gesture the host never heard begin, or already put back, or of another
