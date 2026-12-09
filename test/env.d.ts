@@ -40,6 +40,17 @@ declare module 'node:crypto' {
   }
   export function createHmac(algorithm: 'sha256', key: Uint8Array): Hmac
   export function randomBytes(size: number): { toString(encoding: 'base64url'): string }
+
+  /* And a key pair, for the release's bump script to sign its app's token with and its test to check it by. */
+  interface KeyObject {
+    export(options: { type: 'pkcs1'; format: 'pem' }): { toString(): string }
+  }
+  export function generateKeyPairSync(type: 'rsa', options: { modulusLength: number }): { privateKey: KeyObject; publicKey: KeyObject }
+  interface Verify {
+    update(text: string): Verify
+    verify(key: KeyObject, signature: string, encoding: 'base64url'): boolean
+  }
+  export function createVerify(algorithm: 'RSA-SHA256'): Verify
 }
 
 declare class Buffer extends Uint8Array {
