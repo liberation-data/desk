@@ -158,6 +158,15 @@ describe('the lock', () => {
     // A root copy past the version: another package pins a later one.
     const at = (version: string) => ({ 'node_modules/@liberation-data/desk': { version, resolved: 'x', integrity: 'sha512-old', dev: true } })
     expect(() => bumped(lock('0.63.0', at('0.65.0')))).toThrow(/Desk is 0.65.0, past 0.64.0: bump it by hand$/)
+    // An installed package that takes the root's copy: its range chose 0.63.0. Named by nothing, as it may be private.
+    for (const s of ['dependencies', 'peerDependencies']) {
+      const kit = { 'node_modules/@private/kit': { version: '1.0.0', resolved: 'x', integrity: 'y', dev: true, [s]: { '@liberation-data/desk': '^0.63.0' } } }
+      expect(() => bumped(lock('0.63.0', kit))).toThrow(/^an installed package needs Desk too: bump it by hand$/)
+    }
+    // One with a copy nearer it takes that, so the root's is Desk's own.
+    const nested = { 'node_modules/a/node_modules/kit': { version: '1.0.0', resolved: 'x', integrity: 'y', dev: true, dependencies: { '@liberation-data/desk': '^0.62.0' } },
+      'node_modules/a/node_modules/@liberation-data/desk': { version: '0.62.0', resolved: 'x', integrity: 'y', dev: true } }
+    expect(bumped(lock('0.63.0', nested)).packages['node_modules/@liberation-data/desk'].version).toBe('0.64.0')
   })
 
   it('moves the pins alone when the root copy is the version already: another package of the lock moved it this run', () => {
@@ -198,6 +207,7 @@ interface Run {
   denied: string[]
   heads: Record<string, string>
   asked: number
+  tagsAsked: number
 }
 
 const FIXTURE = decodeURIComponent(new URL('./bump-downstream-fixture.mjs', import.meta.url).pathname)
@@ -288,9 +298,10 @@ describe('a run', () => {
     expect(summary).toMatch(/- FAILED: installation 1: GET \/installation\/repositories\S*: 404/)
   })
 
-  it('waits for the registry, through a missing version, a dropped request and a cut-off answer', () => {
-    const { code, summary, asked } = run('late')
+  it("waits for the registry, through a missing version, a dropped request, a cut-off answer and a latest that isn't it yet", () => {
+    const { code, summary, asked, tagsAsked } = run('late')
     expect(asked).toBe(4)
+    expect(tagsAsked).toBe(2)
     expect(code).toBe(0)
     expect(summary).toContain('- repository 1: opened its pull request')
   })
@@ -305,5 +316,12 @@ describe('a run', () => {
     expect(lock.packages['packages/my ui'].devDependencies['@liberation-data/desk']).toBe('0.64.0')
     expect(lock.packages['node_modules/@liberation-data/desk'].version).toBe('0.64.0')
     expect(lock.packages['']).toEqual({ name: 'mono', workspaces: ['packages/*'], devDependencies: { '@liberation-data/desk': '0.64.0' } })
+  })
+
+  it("fails a workspace member under a lockfileVersion 1 root, which can't say whether it records the member", () => {
+    const { code, writes, summary } = run('oldroot')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain('- FAILED: repository 1: the lock is lockfileVersion 1, not 3: bump it by hand')
   })
 })

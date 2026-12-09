@@ -30,7 +30,7 @@ by hand.
    package.json that pins Desk below the version in `dependencies` or `devDependencies` gets the version, with the
    operator it had (`0.63.0` becomes `0.64.0`, `^0.63.0` becomes `^0.64.0`), and the package-lock.json that records it
    (beside it, or a workspaces root's) gets the version's entry from npm, with no install. That needs a lockfileVersion
-   3 lock with Desk hoisted to its root, and a release that adds no dependency or required peer; any other repository
+   3 lock with Desk hoisted to its root and no installed package needing that copy, and a release that adds no dependency or required peer; any other repository
    fails, to be bumped by hand. A repository already on the version, or with the branch `desk-bump/X.Y.Z` and a pull
    request from it already, is left alone. The branch with no pull request, from a run that stopped between the two,
    is bumped again on the default branch as it is and moved there, unless it has a commit the run didn't make: that

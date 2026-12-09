@@ -55,9 +55,16 @@ const SCENARIOS = {
     'tools/alone/package.json': pkg('0.63.0'),
     'test/broken/package.json': '{ "name": oops',
   } } } },
+  // A member of a root whose lock is lockfileVersion 1, which has no packages to say it records the member.
+  oldroot: { installations: { 1: { 'private-org/mono': {
+    'package.json': `{\n  "name": "mono",\n  "workspaces": ["packages/*"]\n}\n`,
+    'package-lock.json': JSON.stringify({ name: 'mono', lockfileVersion: 1, requires: true, dependencies: { [DESK]: { version: '0.63.0' } } }, null, 2) + '\n',
+    'packages/ui/package.json': pkg('0.63.0'),
+  } } } },
   // A newer release is out: this one's job, run again, bumps nothing.
   stale: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, latest: '0.65.0' },
-  // The registry doesn't have the version at first, then drops a request, then cuts its answer off, then has it.
+  // The registry doesn't have the version at first, then drops a request, then cuts its answer off, then has it; and its
+  // latest is the release before until it is asked again.
   late: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, late: true },
 }
 
@@ -71,6 +78,7 @@ async function main(name) {
   const tokens = new Map() // token -> { installation, repos }
   const repos = []
   let asked = 0
+  let tagsAsked = 0
   try {
     const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
     for (const [installation, byName] of Object.entries(scenario.installations)) {
@@ -102,7 +110,11 @@ async function main(name) {
         const body = raw ? JSON.parse(raw) : undefined
         const auth = (req.headers.authorization ?? '').replace(/^Bearer /, '')
         // The registry: Desk's manifest of 0.64.0.
-        if (path === `/registry/-/package/${DESK.replace('/', '%2F')}/dist-tags`) return json(res, 200, { latest: scenario.latest ?? '0.64.0' })
+        if (path === `/registry/-/package/${DESK.replace('/', '%2F')}/dist-tags`) {
+          tagsAsked++
+          if (scenario.late && tagsAsked === 1) return json(res, 200, { latest: '0.63.0' })
+          return json(res, 200, { latest: scenario.latest ?? '0.64.0' })
+        }
         if (path === `/registry/${DESK.replace('/', '%2F')}/0.64.0`) {
           asked++
           if (scenario.late && asked === 1) return json(res, 404, { error: 'Not found' })
@@ -198,7 +210,7 @@ async function main(name) {
     let summary = ''
     try { summary = (await import('node:fs')).readFileSync(join(root, 'summary.md'), 'utf8') } catch {}
     const heads = Object.fromEntries(repos.map(r => [r.full_name, r.head]))
-    process.stdout.write(JSON.stringify({ ...run, summary, writes, denied, heads, asked }))
+    process.stdout.write(JSON.stringify({ ...run, summary, writes, denied, heads, asked, tagsAsked }))
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

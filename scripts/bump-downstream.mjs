@@ -14,8 +14,8 @@
 // it had (`0.63.0` becomes `0.64.0`, `^0.63.0` becomes `^0.64.0`). The package-lock.json that records it, beside it or a
 // workspaces root's above it, gets Desk's entry from npm's manifest, with no install, so a repository's private
 // dependencies need no credentials here. That is all a release of Desk changes in a lock when the lock is
-// lockfileVersion 3, Desk is hoisted to its root, and the release adds no dependency or required peer: any other lock
-// fails that repository.
+// lockfileVersion 3, Desk is hoisted to its root with no installed package needing that copy, and the release adds no
+// dependency or required peer: any other lock fails that repository.
 //
 // The change is committed through GitHub's API, so the commit is the app's and verified, on a branch desk-bump/<version>.
 // A repository already on the version, or with that branch and a pull request from it (a rerun), is left alone. The
@@ -82,8 +82,8 @@ export function bumpManifest(text, version) {
 /**
  * [text], a package-lock.json, with Desk at [published]'s version: the pins of [dir]'s package (the lock's key for it,
  * '' for the lock's own) as [manifest], its package.json now, and Desk's copy at the lock's root as npm's manifest of the
- * version. Only the plain shape, which is all this proves right: lockfileVersion 3, Desk hoisted to the lock's root, and
- * a release that changes nothing in the lock but its own entry. Anything else throws, for the bump to be made by hand,
+ * version. Only the plain shape, which is all this proves right: lockfileVersion 3, Desk hoisted to the lock's root, no
+ * installed package that needs that copy, and a release that changes nothing in the lock but its own entry. Anything else throws, for the bump to be made by hand,
  * with npm. A copy installed under another package is left: that package's range chose it.
  */
 export function bumpLock(text, dir, manifest, published) {
@@ -97,6 +97,20 @@ export function bumpLock(text, dir, manifest, published) {
   if (dir !== '' && lock.packages[posix.join(dir, 'node_modules', DESK)]) throw new Error(`'${dir}' installs a Desk of its own: bump it by hand`)
   const old = lock.packages[`node_modules/${DESK}`]
   if (!old) throw new Error("the lock has no Desk at its root: bump it by hand")
+  // An installed package that needs Desk and has no copy nearer it takes the root's, which its own range chose: npm would
+  // refuse the version there or nest the old one, so the lock is more than Desk's entry. Its name may be private: unsaid.
+  for (const [key, entry] of Object.entries(lock.packages)) {
+    if (!key.includes('node_modules/') || key.endsWith(`node_modules/${DESK}`)) continue
+    if (!['dependencies', 'optionalDependencies', 'peerDependencies'].some(s => entry[s]?.[DESK] !== undefined)) continue
+    let at = key, nearer = false
+    while (!nearer) {
+      nearer = Boolean(lock.packages[`${at}/node_modules/${DESK}`])
+      const up = at.lastIndexOf('/node_modules/')
+      if (up < 0) break
+      at = at.slice(0, up)
+    }
+    if (!nearer) throw new Error('an installed package needs Desk too: bump it by hand')
+  }
   for (const section of SECTIONS) if (own[section]?.[DESK] !== undefined && manifest[section]?.[DESK] !== undefined) own[section][DESK] = manifest[section][DESK]
   // Already moved: by this run, for another package that shares the lock.
   if (old.version === published.version) return write(lock, text)
@@ -201,12 +215,19 @@ async function publishedManifest(version, waitMs = 10 * 60_000) {
   }
 }
 
-/** npm's `latest` for Desk. */
-async function latestVersion() {
-  const response = await fetch(`${REGISTRY}/-/package/${DESK.replace('/', '%2F')}/dist-tags`, { signal: AbortSignal.timeout(30_000) })
-  const tags = response.ok ? await response.json().catch(() => null) : null
-  if (!VERSION.test(tags?.latest ?? '')) throw new Error(`npm's dist-tags for ${DESK} have no release as latest`)
-  return tags.latest
+/**
+ * npm's `latest` for Desk, once it is [version] or past it. One below it is the registry not showing the publish yet
+ * (its answers are cached apart), so it is asked again, up to [waitMs]: taken as it is, it would skip this release.
+ */
+async function latestVersion(version, waitMs = 10 * 60_000) {
+  const until = Date.now() + waitMs
+  for (;;) {
+    const response = await fetch(`${REGISTRY}/-/package/${DESK.replace('/', '%2F')}/dist-tags`, { signal: AbortSignal.timeout(30_000) }).catch(() => null)
+    const tags = response?.ok ? await response.json().catch(() => null) : null
+    if (VERSION.test(tags?.latest ?? '') && compare(parse(tags.latest), parse(version)) >= 0) return tags.latest
+    if (Date.now() > until) throw new Error(`npm's latest for ${DESK} isn't ${version} or past it after ${waitMs / 60_000} minutes`)
+    await new Promise(resolve => setTimeout(resolve, REGISTRY_RETRY_MS))
+  }
 }
 
 /** Runs git with [token] as the credential of its requests, never on its command line or in a remote's URL. */
@@ -267,7 +288,9 @@ async function bumpRepository(repo, token, published) {
           const known = files.find(f => f.path === lockPath)
           const lockText = known?.content ?? show(lockPath)
           const key = posix.relative(at, posix.dirname(path))
-          if (key === '' || parseJson(lockText, 'a package-lock.json').packages?.[key]) {
+          // A lock with no packages (lockfileVersion 1) can't say whether it records this one: bumpLock refuses it.
+          const packages = parseJson(lockText, 'a package-lock.json').packages
+          if (key === '' || !packages || packages[key]) {
             const content = bumpLock(lockText, key, JSON.parse(next), published)
             if (known) known.content = content
             else files.push({ path: lockPath, content })
@@ -308,7 +331,7 @@ async function main([version]) {
   const key = process.env.DESK_BUMP_PRIVATE_KEY
   if (!appId || !key) throw new Error('DESK_BUMP_APP_ID and DESK_BUMP_PRIVATE_KEY must be set')
   const published = await publishedManifest(version)
-  const latest = await latestVersion()
+  const latest = await latestVersion(version)
   if (latest !== version) {
     const said = `npm's latest is ${latest}, not ${version}: nothing to bump. ${latest}'s own run bumps to it.`
     console.log(`::notice::${said}`)
