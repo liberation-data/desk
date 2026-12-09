@@ -233,6 +233,15 @@ describe('a run', () => {
     expect(summary).toContain('repository 1: left alone: desk-bump/0.64.0 is there already')
   })
 
+  it('finishes a bump a run left with its branch and no pull request: bumps again, moves the branch, opens it', () => {
+    const { code, writes, summary, heads } = run('orphan')
+    expect(code).toBe(0)
+    expect(writes.map(w => w.what)).toEqual(['/git/trees', '/git/commits', 'PATCH /git/refs/heads/desk-bump/0.64.0', '/pulls'])
+    expect(writes[1]!.body.parents).toEqual([heads['private-org/behind']])
+    expect(writes[2]!.body).toEqual({ sha: 'commit1', force: true })
+    expect(summary).toContain('- repository 1: opened its pull request')
+  })
+
   it('bumps the rest when one fails, then fails, saying which by its number', () => {
     const { code, writes, out, summary } = run('fails')
     expect(code).toBe(1)

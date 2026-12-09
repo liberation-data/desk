@@ -13,8 +13,9 @@
 // for that repository, to be bumped by hand.
 //
 // The change is committed through GitHub's API, so the commit is the app's and verified, on a branch desk-bump/<version>.
-// A repository already on the version or past it, or with that branch already (a rerun), is left alone. Each repository
-// gets a token for itself alone. One that fails doesn't stop the others; the run fails at the end.
+// A repository already on the version or past it, or with that branch and a pull request from it already (a rerun), is
+// left alone; the branch with no pull request (a run that stopped between them) is bumped again and moved. Each
+// repository gets a token for itself alone. One that fails doesn't stop the others; the run fails at the end.
 //
 // This repository is public, and so are its runs' logs and summaries, while a repository the app is installed on may
 // not be: the run names none. Each is "repository N", in the order the app lists them, and its name, its pull
@@ -209,7 +210,13 @@ async function bumpRepository(repo, token, published) {
   const branch = `desk-bump/${version}`
   const { call } = github(token)
   const about = await call('GET', `/repos/${repo}`)
-  if (await call('GET', `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, undefined, true)) return `left alone: ${branch} is there already`
+  // The branch with a pull request from it (open, merged or closed) is a bump done. With none, a run stopped between the
+  // two: this one bumps again, on the default branch as it is now, and moves the branch there.
+  const leftover = Boolean(await call('GET', `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, undefined, true))
+  if (leftover) {
+    const pulls = await call('GET', `/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
+    if (pulls.length) return `left alone: ${branch} is there already`
+  }
   const base = about.default_branch
   const dir = mkdtempSync(join(tmpdir(), 'desk-bump-'))
   try {
@@ -253,7 +260,8 @@ async function bumpRepository(repo, token, published) {
     })
     const message = `Bump Desk to ${version}\n\n${files.map(f => `- ${f.path}`).join('\n')}`
     const commit = await call('POST', `/repos/${repo}/git/commits`, { message, tree: tree.sha, parents: [head] })
-    await call('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: commit.sha })
+    if (leftover) await call('PATCH', `/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, { sha: commit.sha, force: true })
+    else await call('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: commit.sha })
     const pull = await call('POST', `/repos/${repo}/pulls`, {
       title: `Bump Desk to ${version}`,
       head: branch,

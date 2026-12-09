@@ -30,7 +30,9 @@ const SCENARIOS = {
   // One behind, at the root and in a folder; one already on the version.
   opens: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0'), 'web/package.json': pkg('^0.63.0'), 'web/package-lock.json': lock('0.63.0') } }, 2: { 'other-org/current': { 'package.json': pkg('0.64.0'), 'package-lock.json': lock('0.64.0') } } } },
   // The branch is there already: a rerun.
-  rerun: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, branches: ['private-org/behind'] },
+  rerun: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, branches: ['private-org/behind'], pulls: ['private-org/behind'] },
+  // The branch is there but its pull request isn't: an earlier run stopped between them.
+  orphan: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, branches: ['private-org/behind'] },
   // The first repository's commit fails; the second is bumped all the same.
   fails: { installations: { 1: { 'private-org/broken': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') }, 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, failTrees: ['private-org/broken'] },
   // GitHub refuses the pull request with an error that names the owner alone.
@@ -138,6 +140,14 @@ async function main(name) {
         if (req.method === 'GET' && rest === '') return json(res, 200, { full_name: full, default_branch: 'main' })
         if (req.method === 'GET' && rest.startsWith('/git/ref/heads/')) {
           return (scenario.branches ?? []).includes(full) ? json(res, 200, { ref: 'x' }) : json(res, 404, { message: 'Not Found' })
+        }
+        if (req.method === 'GET' && rest === '/pulls') {
+          const asked = url.searchParams.get('head') === `${full.split('/')[0]}:desk-bump/0.64.0` && url.searchParams.get('state') === 'all'
+          return json(res, 200, asked && (scenario.pulls ?? []).includes(full) ? [{ number: 7 }] : [])
+        }
+        if (req.method === 'PATCH' && rest.startsWith('/git/refs/heads/')) {
+          writes.push({ repo: full, what: `PATCH ${decodeURIComponent(rest)}`, body, permissions: holder.permissions })
+          return json(res, 200, { ref: rest })
         }
         if (req.method === 'POST') {
           writes.push({ repo: full, what: rest, body, permissions: holder.permissions })
