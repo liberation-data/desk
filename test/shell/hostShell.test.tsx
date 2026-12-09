@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event'
 import { createRef, StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
-import { HostOverview, HostShell, shownMenus, switchKeys } from '../../src/shell/index.js'
+import { HostOverview, HostShell, shownMenus, switchKeys, workspaceMenuItems } from '../../src/shell/index.js'
 import { closeOverview, overviewPinching } from '../../src/shell/HostOverview.js'
 import { createPinchFeed } from '../../src/shell/pinch.js'
 import type { HostShellHandle, HostShellProps, OverviewRequest, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
@@ -526,6 +526,47 @@ describe('the switching keys on the shell’s page', () => {
     }
   })
 
+  it('tell the host each one pressed here, for it to stop hinting them (#225)', () => {
+    const onSwitchKey = vi.fn()
+    const onOverview = vi.fn()
+    mount({ keys: switchKeys('linux'), onSwitchKey, onOverview })
+    fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowUp', ctrlKey: true, metaKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true })
+    expect(onSwitchKey.mock.calls).toEqual([['next'], ['overview']])
+  })
+
+  it('go from where the person is now, to the host’s latest handlers, after the shell is drawn again (#225)', () => {
+    const { onSwitch, rerender } = mount({ keys: switchKeys('linux') })
+    const later = vi.fn()
+    const onOverview = vi.fn()
+    rerender({ keys: switchKeys('linux'), current: 'garage', onSwitch: later, onOverview })
+    fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowUp', ctrlKey: true, metaKey: true })
+    expect(onSwitch).not.toHaveBeenCalled()
+    expect(later).toHaveBeenCalledExactlyOnceWith('mail', 'slide')
+    expect(onOverview).toHaveBeenCalledTimes(1)
+  })
+
+  it('keep one window listener when the host passes a new onSwitchKey each render, and call the latest (#225)', () => {
+    const add = vi.spyOn(window, 'addEventListener')
+    try {
+      const first = vi.fn()
+      const { rerender } = mount({ keys: switchKeys('linux'), onSwitchKey: first })
+      const keydowns = () => add.mock.calls.filter(([type]) => type === 'keydown').length
+      const before = keydowns()
+      const latest = vi.fn()
+      rerender({ onSwitchKey: vi.fn() })
+      rerender({ onSwitchKey: latest })
+      expect(keydowns()).toBe(before)
+      fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+      expect(latest).toHaveBeenCalledExactlyOnceWith('next')
+      expect(first).not.toHaveBeenCalled()
+    } finally {
+      add.mockRestore()
+    }
+  })
+
   it('take none with keys: null', () => {
     const { onSwitch } = mount({ keys: null })
     fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, altKey: true })
@@ -603,6 +644,20 @@ describe('the insets', () => {
 
 describe('the Workspaces button', () => {
   const name = /^Workspaces: Notes \(1 of 3\)$/
+
+  it('says the switching keys in its tooltip, under its name, and nothing of them with keys: null (#225)', () => {
+    const onOverview = vi.fn()
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64')
+    try {
+      const { rerender } = mount({ onOverview, keys: switchKeys('linux', 'kde') })
+      const button = screen.getByRole('button', { name })
+      expect(button.title).toBe('Workspaces: Notes (1 of 3)\nCtrl+Alt+↑ to see all · Ctrl+Alt+← → to switch')
+      rerender({ keys: null })
+      expect(button.title).toBe('Workspaces: Notes (1 of 3)')
+    } finally {
+      platform.mockRestore()
+    }
+  })
 
   it('stands in the bottom-left corner by default, named for where you are, and opens the overview from itself', () => {
     const onOverview = vi.fn()
@@ -730,7 +785,8 @@ describe('the Workspaces control as dots (#193: one control)', () => {
     expect(button.tagName).toBe('BUTTON')
     expect(button.getAttribute('type')).toBe('button')
     expect(button.getAttribute('aria-label')).toBe('Workspaces: Notes (1 of 3)')
-    expect(button.title).toBe('Workspaces: Notes (1 of 3)')
+    // Its name, then the switching keys (#225).
+    expect(button.title.split('\n')[0]).toBe('Workspaces: Notes (1 of 3)')
     expect(button.dataset.corner).toBe('bottom-right')
     expect(button.dataset.style).toBe('dots')
     expect(pips().map(p => p.hasAttribute('data-current'))).toEqual([true, false, false])
@@ -1228,6 +1284,30 @@ describe('the menu bar', () => {
     // Down again (null): back to the host's and the primary's.
     act(() => rerender({ current: 'mail', chrome: { ...BAR_CHROME, mail: null } }))
     expect(titles()).toEqual(['Host', 'Notes: Sync, 3 waiting'])
+  })
+
+  it('runs Desk’s workspace items in a host menu itself, with their keys beside them, and never asks the host (#225)', () => {
+    const onOverview = vi.fn()
+    const onSwitchKey = vi.fn()
+    const view: HostMenu = { id: 'view', label: 'View', items: workspaceMenuItems(switchKeys('linux'), 'linux') }
+    const onSwitch = vi.fn()
+    const { onHostMenu, onCommand } = bar({ hostMenus: [...HOST_MENUS, view], onOverview, onSwitchKey, onSwitch, keys: switchKeys('linux') })
+    fireEvent.click(title('View'))
+    expect(row('Next Workspace').textContent).toContain('Super+Ctrl+→')
+    fireEvent.click(row('Next Workspace'))
+    expect(onSwitch).toHaveBeenCalledExactlyOnceWith('garage', 'slide')
+    fireEvent.click(title('View'))
+    fireEvent.click(row('Show All Workspaces'))
+    // From no button: the item showed its key already, so the overview hints none.
+    expect(onOverview).toHaveBeenCalledExactlyOnceWith()
+    // At the first workspace there is no previous one: nothing happens.
+    fireEvent.click(title('View'))
+    fireEvent.click(row('Previous Workspace'))
+    expect(onSwitch).toHaveBeenCalledTimes(1)
+    expect(onHostMenu).not.toHaveBeenCalled()
+    expect(onCommand).not.toHaveBeenCalled()
+    // A menu item is not a key: the host's hint stays.
+    expect(onSwitchKey).not.toHaveBeenCalled()
   })
 
   it('asks the host for a host menu’s item, and nothing of the apps', () => {

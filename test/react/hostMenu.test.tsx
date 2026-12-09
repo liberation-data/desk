@@ -375,4 +375,9 @@ describe('hostMenuModel', () => {
     expect(hasModKey('Mod+Alt+A')).toBe(true)
     expect(hasModKey('alt+]')).toBe(false)
   })
+
+  it('knows a super shortcut, which a native bar gives its Super key (⌘ on a Mac)', () => {
+    expect(hasModKey('super+ctrl+arrowleft')).toBe(true)
+    expect(hasModKey('ctrl+alt+arrowleft')).toBe(false)
+  })
 })

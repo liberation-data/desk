@@ -21,7 +21,7 @@ export type {
   WorkspacesButton,
   WorkspacesButtonPlace,
 } from './HostShell.js'
-export { formatSwitchKey, linuxDesktopOf, neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
+export { formatSwitchKey, linuxDesktopOf, neighbour, platformOf, switchKeyAction, switchKeys, switchKeyShortcut, switchKeysHint, workspaceMenuAction, workspaceMenuItems } from './keys.js'
 export { SWIPE_TRY_MS, swipeToSwitch, SwipeToSwitchSetting } from './swipeSetting.js'
 export type { SwipeToSwitch, SwipeToSwitchSettingProps } from './swipeSetting.js'
 export type { KeyInput, LinuxDesktop, ShellPlatform, SwitchKey, SwitchKeys } from './keys.js'

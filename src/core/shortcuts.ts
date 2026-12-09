@@ -4,7 +4,8 @@ import type { Desk } from './desk.js'
 
 /*
  * Shortcuts are written once, platform-neutrally — `mod+shift+z` — and mean ⌘ on
- * Apple devices and Ctrl elsewhere. A shortcut performs a command through the
+ * Apple devices and Ctrl elsewhere. `super` is the Super (Windows) key off a Mac and ⌘ on one, for the few
+ * keys that need it, such as Linux's Super+Ctrl workspace keys. A shortcut performs a command through the
  * responder chain; if nothing handles it, the browser's default is left alone,
  * so ⌘C still copies when no window has claimed Copy.
  */
@@ -27,11 +28,16 @@ export interface Shortcut {
   readonly shift: boolean
   readonly alt: boolean
   readonly ctrl: boolean
+  /** The Super (Windows) key off a Mac, ⌘ on one; present only when written. */
+  readonly super?: boolean
 }
 
 const NAMES: Readonly<Record<string, string>> = { esc: 'escape', return: 'enter', comma: ',', space: ' ', backquote: '`' }
 
-/** A shortcut as written, `mod+shift+z`, read into its key and modifiers. Names such as `esc` and `comma` become the key they name. */
+/**
+ * A shortcut as written, `mod+shift+z`, read into its key and modifiers. Names such as `esc` and `comma` become the key they name;
+ * `super` is the Super key (⌘ on a Mac).
+ */
 export function parseShortcut(text: string): Shortcut {
   const parts = text.toLowerCase().split('+')
   const key = parts.pop() ?? ''
@@ -41,6 +47,7 @@ export function parseShortcut(text: string): Shortcut {
     shift: parts.includes('shift'),
     alt: parts.includes('alt') || parts.includes('option'),
     ctrl: parts.includes('ctrl'),
+    ...(parts.includes('super') ? { super: true } : {}),
   }
 }
 
@@ -87,7 +94,7 @@ const keyFromCode = ({ key, code }: KeyLike) =>
  * on a Mac, where ⌥ changes the character typed.
  */
 export function matchesShortcut(event: KeyLike, shortcut: Shortcut, apple = isApplePlatform()): boolean {
-  const wantMeta = apple && shortcut.mod
+  const wantMeta = Boolean(shortcut.super) || (apple && shortcut.mod)
   const wantCtrl = shortcut.ctrl || (!apple && shortcut.mod)
   return (
     (event.key.toLowerCase() === shortcut.key || keyFromCode(event) === shortcut.key) &&
@@ -103,12 +110,12 @@ export const GLYPHS: Readonly<Record<string, string>> = {
   escape: 'Esc', enter: '↩', ',': ',', ' ': 'Space', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', backspace: '⌫', '`': '`',
 }
 
-/** How a menu shows a shortcut: `⇧⌘Z` on Apple devices, `Ctrl+Shift+Z` elsewhere. */
-export function formatShortcut(text: string, apple = isApplePlatform()): string {
+/** How a menu shows a shortcut: `⇧⌘Z` on Apple devices, `Ctrl+Shift+Z` elsewhere, with `Super+` (`Win+` on Windows) first for `super`. */
+export function formatShortcut(text: string, apple = isApplePlatform(), windows = isWindowsPlatform()): string {
   const s = parseShortcut(text)
   const key = GLYPHS[s.key] ?? s.key.toUpperCase()
-  if (apple) return `${s.ctrl ? '⌃' : ''}${s.alt ? '⌥' : ''}${s.shift ? '⇧' : ''}${s.mod ? '⌘' : ''}${key}`
-  return [s.ctrl || s.mod ? 'Ctrl' : '', s.alt ? 'Alt' : '', s.shift ? 'Shift' : '', key].filter(Boolean).join('+')
+  if (apple) return `${s.ctrl ? '⌃' : ''}${s.alt ? '⌥' : ''}${s.shift ? '⇧' : ''}${s.mod || s.super ? '⌘' : ''}${key}`
+  return [s.super ? (windows ? 'Win' : 'Super') : '', s.ctrl || s.mod ? 'Ctrl' : '', s.alt ? 'Alt' : '', s.shift ? 'Shift' : '', key].filter(Boolean).join('+')
 }
 
 /* Any editable text: `contenteditable` is `true`, empty, `plaintext-only`, in any case; only `false` is not. */
@@ -139,7 +146,7 @@ export function bindShortcuts(desk: Desk | null, keymap: Keymap | (() => Keymap)
     const binding = bindings.find(b => matchesShortcut(key, b.shortcut, options.apple))
     if (!binding) return
     // A bare key belongs to whatever is being typed into; a modified one can still be a command.
-    const plain = !binding.shortcut.mod && !binding.shortcut.ctrl && !binding.shortcut.alt
+    const plain = !binding.shortcut.mod && !binding.shortcut.ctrl && !binding.shortcut.alt && !binding.shortcut.super
     if (plain && isEditable(key.target)) return
     if (perform(desk, binding.command, binding.args)) key.preventDefault()
   }

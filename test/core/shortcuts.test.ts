@@ -22,6 +22,20 @@ describe('parseShortcut', () => {
   })
 })
 
+describe('the super modifier (#225)', () => {
+  it('is the Super key off a Mac and ⌘ on one, read only when written', () => {
+    expect(parseShortcut('super+ctrl+arrowleft')).toEqual({ key: 'arrowleft', mod: false, shift: false, alt: false, ctrl: true, super: true })
+    expect('super' in parseShortcut('mod+z')).toBe(false)
+    const linux = parseShortcut('super+mod+arrowright')
+    expect(matchesShortcut(key('ArrowRight', { metaKey: true, ctrlKey: true }), linux, false)).toBe(true)
+    expect(matchesShortcut(key('ArrowRight', { ctrlKey: true }), linux, false)).toBe(false)
+    expect(matchesShortcut(key('ArrowRight', { metaKey: true }), parseShortcut('super+arrowright'), true)).toBe(true)
+    expect(formatShortcut('super+mod+arrowright', false, false)).toBe('Super+Ctrl+→')
+    expect(formatShortcut('super+mod+arrowright', false, true)).toBe('Win+Ctrl+→')
+    expect(formatShortcut('super+ctrl+arrowright', true)).toBe('⌃⌘→')
+  })
+})
+
 describe('matchesShortcut', () => {
   it('treats mod as ⌘ on Apple devices', () => {
     const undo = parseShortcut('mod+z')
@@ -136,6 +150,15 @@ describe('bindShortcuts', () => {
     document.body.innerHTML = '<input id="field">'
     press(document.getElementById('field') as HTMLElement, { key: 'k', metaKey: true })
     expect(search).toHaveBeenCalledOnce()
+  })
+
+  it('still performs a shortcut held with Super from a text field: Super is a modifier (#225)', () => {
+    const next = vi.fn()
+    removers.push(addCommandHandler(document, 'next', next))
+    removers.push(bindShortcuts(createDesk(), { 'super+arrowright': 'next' }, { target: document, apple: false }))
+    document.body.innerHTML = '<input id="field">'
+    press(document.getElementById('field') as HTMLElement, { key: 'ArrowRight', metaKey: true })
+    expect(next).toHaveBeenCalledOnce()
   })
 
   it('leaves a key alone while text is being composed, or once something else has taken it', () => {

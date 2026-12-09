@@ -1021,7 +1021,7 @@ nothing: it publishes its menus and status menus to the host as plain data (`Hos
 id), again whenever they change or focus moves, runs the item whose id the host sends back, and publishes an
 empty list when it unmounts. A status menu crosses with its `label`, since a native bar draws text, and
 `leading` and `trailing` do not cross at all, so anything the host should show is a menu. The host gives a
-shortcut with `mod` in it a key of its own and the page binds the rest, unless the host says otherwise with
+shortcut with `mod` (or `super`) in it a key of its own and the page binds the rest, unless the host says otherwise with
 `ownsShortcut`; `shortcuts={false}` stops only the page's binding, as the host still gets every shortcut to show.
 An action item's shortcut crosses marked `showOnly`: as in the drawn bar, it is a label for a key the app binds
 itself, so the host shows it and gives it no key of its own.
@@ -1071,7 +1071,7 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
 
 - `MenuBar` and `Dock` draw nothing, and send their contents to the host as data (`DeskChrome`). The host
   sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
-  bar: the host gives those with `mod` a key, as a native menu's key equivalents work whichever app has
+  bar: the host gives those with `mod` or `super` a key, as a native menu's key equivalents work whichever app has
   focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the host to
   draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
 - The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
@@ -1626,6 +1626,16 @@ const shell = useRef<HostShellHandle>(null)
   to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
   `switchKeyAction(input, keys)`, which reads a page's key event and Electron's input alike and ignores
   the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end.
+- A person finds the keys three ways (#225). `workspaceMenuItems(keys, platform)` gives Next Workspace, Previous
+  Workspace and Show All Workspaces for the host's View menu, each with its key beside it (shown only: the host
+  catches the keys already). Put them in a menu of `hostMenus` with their ids as given and HostShell runs them itself (a host that gives them ids of its own gets those ids in `onHostMenu` instead; `workspaceMenuAction` knows only Desk's ids, so it is passed the item's original id); a native menu runs a
+  chosen one with `workspaceMenuAction(itemId)`, as it runs a key with `switchKeyAction`. A Workspaces button
+  in a corner says the keys under its name in its tooltip (in the dock, its tip is its name alone). And
+  HostOverview's `keysHint` puts a quiet line of them (`switchKeysHint`: `⌃⌘↑ to see all · ⌃⌘← → to switch`) at the foot of an overview opened from the button, so a
+  person who clicks their way in learns them. Pass `keysHint` until the person has used the keys, then null:
+  whether they have is the host's to remember, from HostShell's `onSwitchKey` (keys pressed on its page) and its
+  own `switchKeyAction` (the rest). A Linux Super key is `super` in Desk's shortcut format (`super+mod+arrowleft`):
+  a host that turns shortcuts into native accelerators maps it to its Super.
 - The host moves the views itself, on the shell's curve: `slidePlan(reducedMotion)` is a 350 ms slide or,
   under reduced motion, a 120 ms fade; `spring(duration, from, velocity)` arrives without overshooting and
   can start mid-flight; `slideOffsets(progress, direction, width)` places both views in whole pixels with
@@ -1790,7 +1800,7 @@ whether Desk draws the bar or a host does:
   frame's window is in front, so its shortcut works through the bar like any other (while focus is in the
   page around the frame: keys pressed inside the frame stay in the frame, which handles its own), its ids never meet
   the page's or another frame's, and a choice goes back to that frame alone. An embedded app's shortcut
-  must hold ⌘/Ctrl (`mod` or `ctrl`) or ⌥ (`alt`), or be a function key (F1–F24): a bare letter, Enter,
+  must hold ⌘/Ctrl (`mod` or `ctrl`), Super (`super`) or ⌥ (`alt`), or be a function key (F1–F24): a bare letter, Enter,
   Escape or an arrow belongs to whatever has focus, so such an item keeps its label and loses the key, said
   once on the console. A window's own menus, from the app's code, are not held to this.
 - Nothing added this way takes a shortcut from the app. An item that asks for a key the app's own menus
@@ -2106,7 +2116,8 @@ shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and
 
 The chain is the DOM: commands travel as events that bubble from the focused element, so there is no second
 tree to keep in step. The first responder that implements a command decides — if it is disabled, the
-command stops there. `mod` means ⌘ on Apple devices and Ctrl elsewhere; a shortcut nothing handles leaves
+command stops there. `mod` means ⌘ on Apple devices and Ctrl elsewhere, and `super` the Super (Windows) key
+off a Mac and ⌘ on one; a shortcut nothing handles leaves
 the browser's default alone. The desk answers `DeskCommands` (close, minimize, zoom, arrange, next and previous
 window) at the stage, and any window can override them.
 

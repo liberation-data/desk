@@ -22,7 +22,7 @@ export interface MenuHost {
   onSelect(listener: (id: string) => void): () => void
   /**
    * Whether the host gives this shortcut a key of its own, so the page must not bind it too, or it
-   * would fire twice. Without it, the host owns every shortcut with `mod` in it, the ones a native
+   * would fire twice. Without it, the host owns every shortcut with `mod` (or `super`) in it, the ones a native
    * menu bar's key equivalents carry; the page keeps binding the rest, like `alt+]`.
    */
   ownsShortcut?(shortcut: string): boolean
@@ -34,8 +34,14 @@ export interface HostMenuModel {
   readonly run: ReadonlyMap<string, MenuItem>
 }
 
-/** True when a native menu bar would give this shortcut a key: it has `mod` in it. */
-export const hasModKey = (shortcut: string): boolean => parseShortcut(shortcut).mod
+/**
+ * True when a native menu bar would give this shortcut a key: it has `mod` in it, or `super`, which a native bar
+ * maps to its Super key (⌘ on a Mac, as `mod`), so the page must not bind it too.
+ */
+export const hasModKey = (shortcut: string): boolean => {
+  const s = parseShortcut(shortcut)
+  return s.mod || Boolean(s.super)
+}
 
 const read = (flag: boolean | (() => boolean) | undefined) => (typeof flag === 'function' ? flag() : flag)
 

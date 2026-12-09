@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, ZOOM_ACROSS_MS, ZOOM_IN_MS, ZOOM_OUT_MS, ZOOM_SLIDE_MS } from '../../src/shell/index.js'
+import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, switchKeys, ZOOM_ACROSS_MS, ZOOM_IN_MS, ZOOM_OUT_MS, ZOOM_SLIDE_MS } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(() => {
@@ -462,5 +462,47 @@ describe('opened from a button', () => {
     const { onArrive } = mount({ kind: 'open', from: FROM })
     fireEvent.click(document.querySelector('.desk-overview-fog')!)
     expect(onArrive).not.toHaveBeenCalled()
+  })
+
+  describe('hints the switching keys (#225)', () => {
+    const hint = () => document.querySelector('.desk-overview-hint')?.textContent ?? null
+
+    it('at its foot once open, in the page’s platform’s keys, so a person who clicked in learns them', async () => {
+      const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+      try {
+        mount({ kind: 'open', from: FROM }, { keysHint: switchKeys('mac') })
+        expect(hint()).toBeNull()
+        await isOpen()
+        expect(hint()).toBe('⌃⌘↑ to see all · ⌃⌘← → to switch')
+      } finally {
+        platform.mockRestore()
+      }
+    })
+
+    it('not opened by the key, which the person knows, nor once the host stops passing them', async () => {
+      mount({ kind: 'open' }, { keysHint: switchKeys('linux') })
+      await isOpen()
+      expect(hint()).toBeNull()
+      cleanup()
+      const clicked = mount({ kind: 'open', from: FROM }, { keysHint: switchKeys('linux') })
+      await isOpen()
+      expect(hint()).toBe('Super+Ctrl+↑ to see all · Super+Ctrl+← → to switch')
+      clicked.rerender({ keysHint: null })
+      expect(hint()).toBeNull()
+    })
+
+    it('gone once a move is asked for while it is open', async () => {
+      const { rerender } = mount({ kind: 'open', from: FROM }, { keysHint: switchKeys('linux') })
+      await isOpen()
+      expect(hint()).not.toBeNull()
+      act(() => rerender({ request: { kind: 'switch', to: 'garage' } }))
+      expect(hint()).toBeNull()
+    })
+
+    it('not without keysHint', async () => {
+      mount({ kind: 'open', from: FROM })
+      await isOpen()
+      expect(hint()).toBeNull()
+    })
   })
 })

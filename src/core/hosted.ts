@@ -36,7 +36,10 @@ export interface HostMenuItem {
   /** Present on 'item' and 'header'. */
   readonly label?: string
   readonly detail?: string
-  /** In desk's format: 'mod+k', 'mod+alt+a', 'alt+]'. */
+  /**
+   * In desk's format: 'mod+k', 'mod+alt+a', 'alt+]', 'super+mod+arrowleft' (`super`: the Super key, ⌘ on a Mac,
+   * which a host maps to its own as it maps `mod`).
+   */
   readonly shortcut?: string
   /**
    * The page handles this item's shortcut itself, so a host draws it beside the item and gives it

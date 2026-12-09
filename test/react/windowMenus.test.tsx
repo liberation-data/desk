@@ -265,12 +265,13 @@ describe('a hostile frame', () => {
     act(() => desk.open('card'))
     const [card] = frames() as [HTMLIFrameElement]
     // meta+ is not a modifier Desk reads: bound, it would be a bare k.
-    const shortcuts = ['k', 'enter', 'escape', 'arrowdown', 'shift+k', 'meta+k', 'mod+k', 'ctrl+shift+k', 'alt+k', 'f5', 'f24', 'f25']
+    // super+ is one (#225): the Super key, ⌘ on a Mac.
+    const shortcuts = ['k', 'enter', 'escape', 'arrowdown', 'shift+k', 'meta+k', 'mod+k', 'ctrl+shift+k', 'alt+k', 'f5', 'f24', 'f25', 'super+k']
     const menus = [{ id: 'keys', label: 'Keys', items: shortcuts.map((shortcut, n) => ({ type: 'item', id: `k${n}`, label: `Key ${n}`, shortcut })) }]
     sendMenus(card, menus)
     const items = published.at(-1)?.find(m => m.label === 'Keys')?.items
     expect(items?.map(i => i.label)).toEqual(shortcuts.map((_, n) => `Key ${n}`))
-    expect(items?.map(i => i.shortcut)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, 'mod+k', 'ctrl+shift+k', 'alt+k', 'f5', 'f24', undefined])
+    expect(items?.map(i => i.shortcut)).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, 'mod+k', 'ctrl+shift+k', 'alt+k', 'f5', 'f24', undefined, 'super+k'])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('"Key 0" in the Keys menu asks for k'))
     sendMenus(card, menus)
     expect(warn.mock.calls.filter(([m]) => String(m).includes('"Key 0" in the Keys menu')).length).toBe(1)
@@ -407,6 +408,18 @@ describe('joining the menus', () => {
     expect(typeof items).toBe('function')
     expect((items as () => MenuItem[])().map(i => ('shortcut' in i ? i.shortcut : undefined))).toEqual([undefined, 'mod+o'])
     expect(joinFrontMenus(own, [])).toBe(own)
+  })
+
+  it('tells a key with Super from the same without it off a Mac, and takes super as ⌘ on one (#225)', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const own: Menu[] = [{ id: 'app', label: 'App', items: [menuCommand('Back', 'back', { shortcut: 'mod+arrowleft' })] }]
+    const front: Menu[] = [{ id: 'w/x', label: 'X', items: [menuCommand('Mine', 'mine', { shortcut: 'super+mod+arrowleft' }), menuCommand('Other', 'other', { shortcut: 'super+arrowleft' })] }]
+    const shortcuts = () => (joinFrontMenus(own, front)[1]?.items as MenuItem[]).map(i => ('shortcut' in i ? i.shortcut : undefined))
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64')
+    expect(shortcuts()).toEqual(['super+mod+arrowleft', 'super+arrowleft'])
+    // On a Mac super and mod are both ⌘: each is the app's ⌘←.
+    platform.mockReturnValue('MacIntel')
+    expect(shortcuts()).toEqual([undefined, undefined])
   })
 
   it("leaves a window's own bare keys alone: only an embedded app's need a modifier", () => {

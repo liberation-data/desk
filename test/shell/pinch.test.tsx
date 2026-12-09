@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL } from '../../src/core/index.js'
 import type { AppGesture, AppPinch } from '../../src/core/index.js'
 import { createBroadcastRouter } from '../../src/host/index.js'
-import { createGestureGate, createPinchFeed, HostOverview, OPEN_SCALE, overviewTiles, pinchOpens, pinchSpeed, pinchZoom } from '../../src/shell/index.js'
+import { createGestureGate, createPinchFeed, HostOverview, OPEN_SCALE, overviewTiles, pinchOpens, pinchSpeed, pinchZoom, switchKeys } from '../../src/shell/index.js'
 import type { HostOverviewProps, OverviewRequest, PinchFeed, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(cleanup)
@@ -203,6 +203,16 @@ describe('a pinch on the overview', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Overview, 2 workspaces'), { timeout: 2000 })
     expect((document.querySelector('.desk-overview-fog') as HTMLElement).style.opacity).toBe('1')
     expect(onArrive).not.toHaveBeenCalled()
+  })
+
+  it('shows no hint of the switching keys once open: only an overview opened from a button does (#225)', async () => {
+    const { push, capture } = mount({ keysHint: switchKeys('linux') })
+    await capture()
+    await push(p('begin', 1))
+    await push(p('move', 0.7))
+    await push(p('end', 0.7, 0))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Overview, 2 workspaces'), { timeout: 2000 })
+    expect(document.querySelector('.desk-overview-hint')).toBeNull()
   })
 
   it('settles closed short of half way, back into the current workspace', async () => {

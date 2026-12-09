@@ -1,3 +1,4 @@
+import type { HostMenuItem } from '../core/hosted.js'
 import { GLYPHS } from '../core/shortcuts.js'
 
 /*
@@ -104,15 +105,68 @@ export function switchKeys(platform: ShellPlatform, desktop: LinuxDesktop = 'oth
   }
 }
 
+/** A key's own name as a person reads it, without its modifiers: `←`, `K`, `PageUp`. */
+const keyName = (key: SwitchKey) => GLYPHS[key.key.toLowerCase()] ?? (key.key.length === 1 ? key.key.toUpperCase() : key.key)
+
+/** This page's platform, from its navigator (Linux with none, as on a server). */
+export const pagePlatform = (): ShellPlatform => platformOf(typeof navigator === 'undefined' ? '' : navigator.platform || navigator.userAgent)
+
 /**
  * A switching key as a person reads it, for a tooltip or Settings: `⌃⌘←` on a Mac, `Super+Ctrl+←` on Linux,
  * `Ctrl+Alt+←` on Windows (where Super is the Win key).
  */
 export function formatSwitchKey(key: SwitchKey, platform: ShellPlatform): string {
-  const name = GLYPHS[key.key.toLowerCase()] ?? (key.key.length === 1 ? key.key.toUpperCase() : key.key)
+  const name = keyName(key)
   if (platform === 'mac') return `${key.ctrl ? '⌃' : ''}${key.alt ? '⌥' : ''}${key.shift ? '⇧' : ''}${key.meta ? '⌘' : ''}${name}`
   const meta = platform === 'windows' ? 'Win' : 'Super'
   return [key.meta ? meta : '', key.ctrl ? 'Ctrl' : '', key.alt ? 'Alt' : '', key.shift ? 'Shift' : '', name].filter(Boolean).join('+')
+}
+
+/**
+ * A switching key in Desk's shortcut format (`ctrl+mod+arrowleft`), for a menu item's `shortcut`: a Mac's ⌘ is `mod`
+ * and its Control `ctrl`; elsewhere Control is `mod` and Super `super`.
+ */
+export function switchKeyShortcut(key: SwitchKey, platform: ShellPlatform): string {
+  const mac = platform === 'mac'
+  const mods = mac
+    ? [key.ctrl ? 'ctrl' : '', key.alt ? 'alt' : '', key.shift ? 'shift' : '', key.meta ? 'mod' : '']
+    : [key.meta ? 'super' : '', key.ctrl ? 'mod' : '', key.alt ? 'alt' : '', key.shift ? 'shift' : '']
+  return [...mods.filter(Boolean), key.key.toLowerCase()].join('+')
+}
+
+/** The ids of the workspace items `workspaceMenuItems` gives, which `workspaceMenuAction` reads back. */
+const MENU_IDS = { next: 'desk-workspaces:next', previous: 'desk-workspaces:previous', overview: 'desk-workspaces:overview' } as const
+
+/**
+ * The workspace items for a host's View menu, each with its switching key beside it, so a person can find the keys:
+ * Next Workspace, Previous Workspace and Show All Workspaces. Put them in a menu of `hostMenus` and HostShell's bar
+ * runs them itself, never calling `onHostMenu` with their ids; a host's own native menu runs them with
+ * `workspaceMenuAction`, as it runs the keys with `switchKeyAction`. Each key is shown only (`showOnly`), as the host
+ * catches it already. With no keys (null), the items come without them.
+ */
+export function workspaceMenuItems(keys: SwitchKeys | null, platform: ShellPlatform): HostMenuItem[] {
+  const item = (action: keyof typeof MENU_IDS, label: string): HostMenuItem => ({
+    type: 'item',
+    id: MENU_IDS[action],
+    label,
+    ...(keys ? { shortcut: switchKeyShortcut(keys[action], platform), showOnly: true } : {}),
+  })
+  return [item('next', 'Next Workspace'), item('previous', 'Previous Workspace'), item('overview', 'Show All Workspaces')]
+}
+
+/** What a chosen item of `workspaceMenuItems` does, by its id; null for any other item. */
+export function workspaceMenuAction(itemId: string): 'previous' | 'next' | 'overview' | null {
+  return itemId === MENU_IDS.next ? 'next' : itemId === MENU_IDS.previous ? 'previous' : itemId === MENU_IDS.overview ? 'overview' : null
+}
+
+/**
+ * The switching keys in a line, for a tooltip or a hint: `⌃⌘↑ to see all · ⌃⌘← → to switch`. The two switching keys
+ * share their modifiers in the line when they have the same ones, as the defaults do.
+ */
+export function switchKeysHint(keys: SwitchKeys, platform: ShellPlatform): string {
+  const same = (['ctrl', 'alt', 'meta', 'shift'] as const).every(m => Boolean(keys.previous[m]) === Boolean(keys.next[m]))
+  const both = same ? `${formatSwitchKey(keys.previous, platform)} ${keyName(keys.next)}` : `${formatSwitchKey(keys.previous, platform)} ${formatSwitchKey(keys.next, platform)}`
+  return `${formatSwitchKey(keys.overview, platform)} to see all · ${both} to switch`
 }
 
 /** A key event from a page (`ctrlKey`…) or from Electron's `before-input-event` (`control`…). */
