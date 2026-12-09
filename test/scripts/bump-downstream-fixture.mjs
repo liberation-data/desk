@@ -37,6 +37,18 @@ const SCENARIOS = {
   named: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, pullError: 'A pull request already exists for secret-owner:desk-bump/0.64.0.' },
   // The installation's repositories can't be listed: a 404, which is no empty list.
   unlisted: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, unlisted: true },
+  // Workspaces: a member (in a folder with a space) recorded by the root's lock, and a project of its own with no lock.
+  workspaces: { installations: { 1: { 'private-org/mono': {
+    'package.json': '{\n  "name": "mono",\n  "workspaces": ["packages/*"]\n}\n',
+    'package-lock.json': JSON.stringify({ name: 'mono', lockfileVersion: 3, requires: true, packages: {
+      '': { name: 'mono', workspaces: ['packages/*'] },
+      'packages/my ui': { name: 'ui', devDependencies: { [DESK]: '0.63.0' } },
+      'node_modules/ui': { resolved: 'packages/my ui', link: true },
+      [`node_modules/${DESK}`]: { version: '0.63.0', resolved: 'x', integrity: 'y', dev: true, license: 'Apache-2.0' },
+    } }, null, 2) + '\n',
+    'packages/my ui/package.json': pkg('0.63.0'),
+    'tools/alone/package.json': pkg('0.63.0'),
+  } } } },
   // The registry doesn't have the version at first, then drops a request, then has it.
   late: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, late: true },
 }

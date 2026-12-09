@@ -7,8 +7,8 @@
 // No repository is named here: the app's installations say which take part, so one opts in or out by installing or
 // removing the app. In each, every tracked package.json that pins @liberation-data/desk in dependencies or
 // devDependencies gets the new version, with the range operator it had (`0.63.0` becomes `0.64.0`, `^0.63.0` becomes
-// `^0.64.0`), and the package-lock.json beside it gets the new version's entry from npm's manifest. Desk has no
-// dependencies of its own, so that entry is the whole change to the lock, and no install runs: a repository's private
+// `^0.64.0`), and the package-lock.json that records it (beside it, or a workspaces root's above it) gets the new
+// version's entry from npm's manifest. Desk has no dependencies of its own, so that entry is the whole change to the lock, and no install runs: a repository's private
 // dependencies need no credentials here. A release that adds a dependency, or a peer the lock doesn't have, is refused
 // for that repository, to be bumped by hand.
 //
@@ -194,7 +194,9 @@ async function bumpRepository(repo, token, published) {
     // The default branch's newest commit, its files fetched only as read.
     git(['clone', '--quiet', '--depth', '1', '--filter=blob:none', '--no-checkout', '--branch', base, `${GIT}/${repo}.git`, dir], { token })
     const head = git(['rev-parse', 'HEAD'], { cwd: dir, token }).trim()
-    const tracked = git(['ls-tree', '-r', '--name-only', 'HEAD'], { cwd: dir, token }).split('\n')
+    // NUL-separated, so a path git would quote (one with a space or a non-ASCII letter) comes back as it is.
+    const tracked = git(['ls-tree', '-r', '-z', '--name-only', 'HEAD'], { cwd: dir, token }).split('\0').filter(Boolean)
+    const has = new Set(tracked)
     const show = path => git(['show', `HEAD:${path}`], { cwd: dir, token })
     const files = []
     for (const path of tracked.filter(p => posix.basename(p) === 'package.json' && !p.split('/').includes('node_modules'))) {
@@ -202,9 +204,23 @@ async function bumpRepository(repo, token, published) {
       const next = bumpManifest(text, version)
       if (next === null) continue
       files.push({ path, content: next })
-      // The lock beside it: a workspace's lock at the repository's root is not followed.
-      const lockPath = posix.join(posix.dirname(path), 'package-lock.json')
-      if (tracked.includes(lockPath)) files.push({ path: lockPath, content: bumpLock(show(lockPath), '', JSON.parse(next), published) })
+      // The lock that records it: the one beside it, else the nearest above it that has it as a package (a workspaces
+      // root's). A package.json no lock records changes alone.
+      for (let at = posix.dirname(path); ; at = posix.dirname(at)) {
+        const lockPath = posix.join(at, 'package-lock.json')
+        if (has.has(lockPath)) {
+          const known = files.find(f => f.path === lockPath)
+          const lockText = known?.content ?? show(lockPath)
+          const key = posix.relative(at, posix.dirname(path))
+          if (key === '' || JSON.parse(lockText).packages?.[key]) {
+            const content = bumpLock(lockText, key, JSON.parse(next), published)
+            if (known) known.content = content
+            else files.push({ path: lockPath, content })
+            break
+          }
+        }
+        if (at === '.') break
+      }
     }
     if (!files.length) return `left alone: nothing pins ${DESK} below ${version}`
     const tree = await call('POST', `/repos/${repo}/git/trees`, {
@@ -221,7 +237,7 @@ async function bumpRepository(repo, token, published) {
       body: [
         `${DESK} ${version} is on npm: https://github.com/liberation-data/desk/releases/tag/v${version}`,
         '',
-        `This sets it in ${files.filter(f => posix.basename(f.path) === 'package.json').map(f => `\`${f.path}\``).join(', ')}, and the lock beside each. Opened by Desk's release.`,
+        `This sets it in ${files.filter(f => posix.basename(f.path) === 'package.json').map(f => `\`${f.path}\``).join(', ')}, and the lock that records each. Opened by Desk's release.`,
       ].join('\n'),
     })
     return `opened ${pull.html_url}`

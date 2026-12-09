@@ -234,4 +234,14 @@ describe('a run', () => {
     expect(code).toBe(0)
     expect(summary).toContain('- repository 1: opened its pull request')
   })
+  it("bumps a workspace member in the root's lock, and a project no lock records alone", () => {
+    const { code, writes } = run('workspaces')
+    expect(code).toBe(0)
+    const tree = writes.find(w => w.what === '/git/trees')!.body.tree!
+    expect(new Set(tree.map(f => f.path))).toEqual(new Set(['packages/my ui/package.json', 'package-lock.json', 'tools/alone/package.json']))
+    const lock = JSON.parse(tree.find(f => f.path === 'package-lock.json')!.content)
+    expect(lock.packages['packages/my ui'].devDependencies['@liberation-data/desk']).toBe('0.64.0')
+    expect(lock.packages['node_modules/@liberation-data/desk'].version).toBe('0.64.0')
+    expect(lock.packages['']).toEqual({ name: 'mono', workspaces: ['packages/*'] })
+  })
 })
