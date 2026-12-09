@@ -1,0 +1,205 @@
+import { execFileSync } from 'node:child_process'
+import { createVerify, generateKeyPairSync } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { appJwt, bumpLock, bumpManifest } from '../../scripts/bump-downstream.mjs'
+
+/*
+ * A release opens a pull request bumping Desk in each repository that installs the bump app. These check the edit it
+ * makes: the pins alone, written as they were, and the lock's Desk entry from npm's manifest, with no install.
+ */
+
+const manifest = (sections: Record<string, Record<string, string>>, extra = '') =>
+  `{\n  "name": "app",\n  "version": "1.0.0",${extra}\n${Object.entries(sections).map(([s, deps]) =>
+    `  "${s}": {\n${Object.entries(deps).map(([k, v]) => `    "${k}": "${v}"`).join(',\n')}\n  }`).join(',\n')}\n}\n`
+
+const published = (version: string, more: Record<string, unknown> = {}) => ({
+  name: '@liberation-data/desk',
+  version,
+  license: 'Apache-2.0',
+  description: 'not in a lock',
+  peerDependencies: { react: '^19.0.0' },
+  peerDependenciesMeta: { react: { optional: true } },
+  dist: { tarball: `https://registry.npmjs.org/@liberation-data/desk/-/desk-${version}.tgz`, integrity: `sha512-${version}` },
+  ...more,
+})
+
+const lock = (pin: string, installed: Record<string, unknown> = {}) => JSON.stringify({
+  name: 'app',
+  version: '1.0.0',
+  lockfileVersion: 3,
+  requires: true,
+  packages: {
+    '': { name: 'app', version: '1.0.0', devDependencies: { '@liberation-data/desk': pin, vite: '^7.0.0' } },
+    'node_modules/@liberation-data/desk': {
+      version: '0.63.0',
+      resolved: 'https://registry.npmjs.org/@liberation-data/desk/-/desk-0.63.0.tgz',
+      integrity: 'sha512-old',
+      dev: true,
+      license: 'Apache-2.0',
+      peerDependencies: { react: '^19.0.0' },
+      peerDependenciesMeta: { react: { optional: true } },
+    },
+    'node_modules/vite': { version: '7.0.0', dev: true },
+    ...installed,
+  },
+}, null, 2) + '\n'
+
+describe('the pins', () => {
+  it('moves an exact pin, and keeps ^ and ~, in dependencies and devDependencies', () => {
+    const text = manifest({ dependencies: { '@liberation-data/desk': '^0.63.0', react: '^19.0.0' }, devDependencies: { '@liberation-data/desk': '0.63.0' } })
+    const out = bumpManifest(text, '0.64.0')!
+    expect(JSON.parse(out).dependencies['@liberation-data/desk']).toBe('^0.64.0')
+    expect(JSON.parse(out).devDependencies['@liberation-data/desk']).toBe('0.64.0')
+    expect(bumpManifest(manifest({ devDependencies: { '@liberation-data/desk': '~0.63.1' } }), '0.64.0')).toContain('"~0.64.0"')
+  })
+
+  it('changes only the pin lines, so the diff is theirs alone', () => {
+    const text = manifest({ devDependencies: { '@liberation-data/desk': '0.63.0' } }, '\n  "overrides": { "@liberation-data/desk": "0.63.0" },')
+    const out = bumpManifest(text, '0.64.0')!
+    expect(out).toBe(text.replace('"@liberation-data/desk": "0.63.0"\n', '"@liberation-data/desk": "0.64.0"\n'))
+    expect(JSON.parse(out).overrides['@liberation-data/desk']).toBe('0.63.0')
+  })
+
+  it('leaves a package with no pin, one already at the version, a peer range, and a pin that is no version', () => {
+    expect(bumpManifest(manifest({ dependencies: { react: '^19.0.0' } }), '0.64.0')).toBeNull()
+    expect(bumpManifest(manifest({ devDependencies: { '@liberation-data/desk': '0.64.0' } }), '0.64.0')).toBeNull()
+    expect(bumpManifest(manifest({ peerDependencies: { '@liberation-data/desk': '^0.63.0' } }), '0.64.0')).toBeNull()
+    expect(bumpManifest(manifest({ devDependencies: { '@liberation-data/desk': 'latest' } }), '0.64.0')).toBeNull()
+    expect(bumpManifest(manifest({ devDependencies: { '@liberation-data/desk': 'github:liberation-data/desk#main' } }), '0.64.0')).toBeNull()
+  })
+})
+
+describe('the lock', () => {
+  const bumped = (text: string, more: Record<string, unknown> = {}) =>
+    JSON.parse(bumpLock(text, '', { devDependencies: { '@liberation-data/desk': '0.64.0' } }, published('0.64.0', more)))
+
+  it("pins the package as its package.json now does, and takes Desk's entry from npm's manifest, keeping its flags", () => {
+    const out = bumped(lock('0.63.0'))
+    expect(out.packages[''].devDependencies).toEqual({ '@liberation-data/desk': '0.64.0', vite: '^7.0.0' })
+    const entry = out.packages['node_modules/@liberation-data/desk']
+    expect(entry).toEqual({
+      version: '0.64.0',
+      resolved: 'https://registry.npmjs.org/@liberation-data/desk/-/desk-0.64.0.tgz',
+      integrity: 'sha512-0.64.0',
+      dev: true,
+      license: 'Apache-2.0',
+      peerDependencies: { react: '^19.0.0' },
+      peerDependenciesMeta: { react: { optional: true } },
+    })
+    // npm's order, so only the version's lines change.
+    expect(Object.keys(entry)).toEqual(['version', 'resolved', 'integrity', 'dev', 'license', 'peerDependencies', 'peerDependenciesMeta'])
+    expect(out.packages['node_modules/vite']).toEqual({ version: '7.0.0', dev: true })
+  })
+
+  it('writes the lock as npm does: its indent, a newline at the end, and nothing else changed', () => {
+    const text = lock('0.63.0')
+    const out = bumpLock(text, '', { devDependencies: { '@liberation-data/desk': '0.64.0' } }, published('0.64.0'))
+    const changed = out.split('\n').filter((line, i) => line !== text.split('\n')[i])
+    expect(changed).toEqual([
+      '        "@liberation-data/desk": "0.64.0",',
+      '      "version": "0.64.0",',
+      '      "resolved": "https://registry.npmjs.org/@liberation-data/desk/-/desk-0.64.0.tgz",',
+      '      "integrity": "sha512-0.64.0",',
+    ])
+  })
+
+  it('moves a copy installed under another package too', () => {
+    const nested = { 'node_modules/kit/node_modules/@liberation-data/desk': { version: '0.60.0', resolved: 'x', integrity: 'y', dev: true } }
+    expect(bumped(lock('0.63.0', nested)).packages['node_modules/kit/node_modules/@liberation-data/desk'].version).toBe('0.64.0')
+  })
+
+  it('refuses a release that needs more than its own entry: a dependency, or a peer the lock lacks', () => {
+    expect(() => bumped(lock('0.63.0'), { dependencies: { tslib: '^2.0.0' } })).toThrow(/has dependencies/)
+    expect(() => bumped(lock('0.63.0'), { peerDependencies: { react: '^19.0.0', 'react-dom': '^19.0.0' } })).toThrow(/adds the peer react-dom/)
+    // An optional peer installs nothing, so it needs nothing.
+    expect(bumped(lock('0.63.0'), {
+      peerDependencies: { react: '^19.0.0', three: '*' },
+      peerDependenciesMeta: { react: { optional: true }, three: { optional: true } },
+    }).packages['node_modules/@liberation-data/desk'].peerDependencies).toEqual({ react: '^19.0.0', three: '*' })
+  })
+
+  it('refuses a lock from before lockfileVersion 2, or with no Desk installed', () => {
+    const old = JSON.stringify({ lockfileVersion: 1, dependencies: {} })
+    expect(() => bumped(old)).toThrow(/lockfileVersion 2/)
+    const none = JSON.parse(lock('0.63.0'))
+    delete none.packages['node_modules/@liberation-data/desk']
+    expect(() => bumped(JSON.stringify(none))).toThrow(/no installed Desk/)
+  })
+})
+
+describe("the app's token", () => {
+  it('is a JWT the app signed: RS256, issued by the app, good for under ten minutes', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const jwt = appJwt(12345, privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), 1_000_000)
+    const [header = '', payload = '', signature = ''] = jwt.split('.')
+    const read = (part: string) => JSON.parse(Buffer.from(part, 'base64url').toString())
+    expect(read(header)).toEqual({ alg: 'RS256', typ: 'JWT' })
+    expect(read(payload)).toEqual({ iat: 999_940, exp: 1_000_540, iss: '12345' })
+    const verified = createVerify('RSA-SHA256').update(`${header}.${payload}`).verify(publicKey, signature, 'base64url')
+    expect(verified).toBe(true)
+  })
+})
+
+/*
+ * The whole run, against stand-ins for GitHub's API, npm's registry and the repositories' git
+ * (bump-downstream-fixture.mjs): which repositories it asks for, with what token, what it commits, and what it says.
+ */
+interface Run {
+  code: number
+  out: string
+  err: string
+  summary: string
+  writes: { repo: string; what: string; body: { tree?: { path: string; content: string }[]; parents?: string[]; ref?: string; head?: string; base?: string; title?: string }; permissions: unknown }[]
+  denied: string[]
+  heads: Record<string, string>
+}
+
+const FIXTURE = decodeURIComponent(new URL('./bump-downstream-fixture.mjs', import.meta.url).pathname)
+const run = (scenario: string): Run =>
+  JSON.parse(execFileSync('node', [FIXTURE, scenario], { cwd: '.', env: { PATH: process.env.PATH }, encoding: 'utf8' }))
+
+describe('a run', () => {
+  it("opens a pull request where Desk is behind, on the default branch's head, and leaves one already on the version", () => {
+    const { code, writes, denied, heads } = run('opens')
+    expect(code).toBe(0)
+    expect(denied).toEqual([])
+    expect(writes.every(w => w.repo === 'private-org/behind')).toBe(true)
+    expect(writes.map(w => w.what)).toEqual(['/git/trees', '/git/commits', '/git/refs', '/pulls'])
+    const [tree, commit, ref, pull] = writes as [Run['writes'][number], Run['writes'][number], Run['writes'][number], Run['writes'][number]]
+    expect(tree.body.tree!.map(f => f.path)).toEqual(['package.json', 'package-lock.json', 'web/package.json', 'web/package-lock.json'])
+    expect(JSON.parse(tree.body.tree![2]!.content).devDependencies['@liberation-data/desk']).toBe('^0.64.0')
+    expect(JSON.parse(tree.body.tree![3]!.content).packages['node_modules/@liberation-data/desk'].integrity).toBe('sha512-new')
+    expect(commit.body.parents).toEqual([heads['private-org/behind']])
+    expect(ref.body.ref).toBe('refs/heads/desk-bump/0.64.0')
+    expect(pull.body).toMatchObject({ title: 'Bump Desk to 0.64.0', head: 'desk-bump/0.64.0', base: 'main' })
+    // Its token was for it alone, allowed to write only what a bump writes.
+    expect(tree.permissions).toEqual({ contents: 'write', pull_requests: 'write', metadata: 'read' })
+  })
+
+  it('names no repository in the public log or summary: each is masked, and called by its number', () => {
+    const { out, summary } = run('opens')
+    expect(out).toContain('::add-mask::private-org/behind')
+    expect(out).toContain('::add-mask::other-org/current')
+    const unmasked = out.split('\n').filter(line => !line.startsWith('::add-mask::')).join('\n') + summary
+    expect(unmasked).not.toMatch(/private-org|other-org|secret-owner|ghs_|github\.com\/private/)
+    expect(summary).toContain('- repository 1: opened its pull request')
+    expect(summary).toContain('- repository 2: left alone')
+  })
+
+  it('leaves a repository whose bump branch is there already, so a rerun opens nothing twice', () => {
+    const { code, writes, summary } = run('rerun')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain('repository 1: left alone: desk-bump/0.64.0 is there already')
+  })
+
+  it('bumps the rest when one fails, then fails, saying which by its number', () => {
+    const { code, writes, out, summary } = run('fails')
+    expect(code).toBe(1)
+    expect(writes.filter(w => w.what === '/pulls').map(w => w.repo)).toEqual(['private-org/behind'])
+    expect(summary).toMatch(/- FAILED: repository 1: POST \/repos\/repository 1\/git\/trees: 500/)
+    expect(summary).toContain('- repository 2: opened its pull request')
+    expect(out).toContain('::error::repository 1:')
+    expect(summary).not.toContain('private-org')
+  })
+})

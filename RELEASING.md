@@ -24,6 +24,13 @@ by hand.
    package, installs it alone and loads it, and publishes it with provenance. Then it commits the version to `main`
    ("Release vX.Y.Z", changing only `package.json` and `package-lock.json`), tags that commit `vX.Y.Z`, and creates
    the GitHub release with notes since the last one.
+4. **Bump pull requests.** Once the version is on npm, the `bump` job opens a "Bump Desk to X.Y.Z" pull request in
+   each repository the desk-bump GitHub App is installed on (`scripts/bump-downstream.mjs`). In each, every package.json
+   that pins Desk in `dependencies` or `devDependencies` gets the new version, with the operator it had (`0.63.0`
+   becomes `0.64.0`, `^0.63.0` becomes `^0.64.0`), and the package-lock.json beside it gets the version's entry from npm,
+   with no install. A repository already on the version, or with the branch `desk-bump/X.Y.Z` already, is left alone.
+   This repository is public and its runs' logs are too, so the run names none of them: the summary says what
+   happened to "repository 1", "repository 2", and the pull requests are found on their side.
 
 ## The version
 
@@ -58,6 +65,11 @@ npm trusted publishing (OIDC): npm trusts this repository's `publish.yml` from t
 no token to keep, and every version carries provenance. Keep the file's name, or update the package's trusted
 publisher on npmjs.com to match. An `NPM_TOKEN` secret, if set, is used as a fallback.
 
+The bump pull requests are opened as the desk-bump GitHub App: its ID and private key are the repository secrets
+`DESK_BUMP_APP_ID` and `DESK_BUMP_PRIVATE_KEY`. The job signs the app's token, lists the repositories it is installed
+on, and takes a token for one at a time, allowed to write its contents and pull requests. Install the app on a
+repository to have it bumped; remove it to stop.
+
 The `release` environment has a required reviewer, and only `main` (and `v*` tags) may deploy to it. That approval is
 the human checkpoint before anything goes out, and it is why a pull request can't publish: its runs aren't on `main`.
 
@@ -70,6 +82,9 @@ the human checkpoint before anything goes out, and it is why a pull request can'
 
 ## When something fails
 
+- A bump pull request that couldn't be opened fails the `bump` job, after the others are tried; the release itself is
+  done. Fix what it says (a release that adds a dependency or a required peer is bumped by hand, with npm), then rerun
+  the failed job: a repository already bumped is left alone.
 - Before publishing, nothing has gone out: fix what the run says, then run Release from `main` again.
 - After publishing, the job stops once it can't record the release. If it published and tagged but couldn't merge the
   release commit into `main`, merge the tag by hand with the message the workflow uses, so the next release skips the
@@ -84,6 +99,8 @@ the human checkpoint before anything goes out, and it is why a pull request can'
   `v*` tags.
 - **The npm trusted publisher** (npmjs.com, the package's Settings): GitHub Actions, `liberation-data/desk`, workflow
   `publish.yml`, environment `release`, allowed to `npm publish`.
+- **The desk-bump GitHub App**, owned by the organization, with Contents and Pull requests read and write, installed on
+  each repository to be bumped; its ID and private key in the repository secrets named under Credentials.
 - **The labels** `release: major`, `release: minor`, `release: patch` and `release: none`, for the pull requests whose
   release isn't what their files say.
 - **The `pr-assets` branch** holds pull requests' screenshots only, under `pr-assets/<PR number>/`, linked from the PRs. It
