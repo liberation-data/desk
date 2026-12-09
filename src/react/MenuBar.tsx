@@ -279,7 +279,7 @@ const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean 
       ),
   )
 
-/** Whether a host gives this shortcut a key of its own: those it says, or else every one with `mod` in it. */
+/** Whether a host gives this shortcut a key of its own: those it says, or else every one with `mod` or `super` in it. */
 const ownedBy = (host: MenuHost) => (shortcut: string) => (host.ownsShortcut ? host.ownsShortcut(shortcut) : hasModKey(shortcut))
 
 /**

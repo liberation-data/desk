@@ -413,7 +413,7 @@ interface HostMenu { id; label; primary?; status?; icon?: DeskIcon; badge?: stri
 // An action's shortcut crosses showOnly: the host shows it, the app binds it, as with the drawn bar. shortcuts={false} stops the page binding, not the host.
 // Republished on render and focus move only; a choice is re-checked before it runs.
 hostMenuModel(menus, status, canPerform): { model: HostMenu[]; run: Map<id, MenuItem> }  // the same data, for a host built by hand
-hasModKey(shortcut): boolean  // the default ownsShortcut: has `mod` in it
+hasModKey(shortcut): boolean  // the default ownsShortcut: has `mod` or `super` in it
 useWindowMenus(menus: Menu[])  // inside a window: its menus join the bar while it is in front, after the app's own, before menus with ids 'window'/'help'; drawn bar and host alike
 // A window's item never takes the app's shortcut (or Desk's mod+comma): it keeps its label, loses the key, and the clash is warned once.
 // Hosted mode: a host draws one menu bar and dock for several Desk apps. Hosted when globalThis.deskHost is a DeskHostBridge, or <DeskProvider|DeskShell host={bridge}>.

@@ -1021,7 +1021,7 @@ nothing: it publishes its menus and status menus to the host as plain data (`Hos
 id), again whenever they change or focus moves, runs the item whose id the host sends back, and publishes an
 empty list when it unmounts. A status menu crosses with its `label`, since a native bar draws text, and
 `leading` and `trailing` do not cross at all, so anything the host should show is a menu. The host gives a
-shortcut with `mod` in it a key of its own and the page binds the rest, unless the host says otherwise with
+shortcut with `mod` (or `super`) in it a key of its own and the page binds the rest, unless the host says otherwise with
 `ownsShortcut`; `shortcuts={false}` stops only the page's binding, as the host still gets every shortcut to show.
 An action item's shortcut crosses marked `showOnly`: as in the drawn bar, it is a label for a key the app binds
 itself, so the host shows it and gives it no key of its own.
@@ -1071,7 +1071,7 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
 
 - `MenuBar` and `Dock` draw nothing, and send their contents to the host as data (`DeskChrome`). The host
   sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
-  bar: the host gives those with `mod` a key, as a native menu's key equivalents work whichever app has
+  bar: the host gives those with `mod` or `super` a key, as a native menu's key equivalents work whichever app has
   focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the host to
   draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
 - The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no

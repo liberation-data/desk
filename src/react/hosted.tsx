@@ -29,7 +29,7 @@ export const useHost = (): HostClient | null => useContext(HostContext)?.client 
 
 /**
  * The host's menu bar as a `MenuHost`, for a `MenuBar` in hosted mode; null until connected. Shortcuts
- * are shared as with any host's menu bar: the host gives those with `mod` a key and sends the item
+ * are shared as with any host's menu bar: the host gives those with `mod` or `super` a key and sends the item
  * back, as a native menu's key equivalents do whichever app has focus, and the app binds the rest.
  */
 export function useHostMenu(): MenuHost | null {
