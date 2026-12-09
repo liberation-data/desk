@@ -2116,7 +2116,8 @@ shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and
 
 The chain is the DOM: commands travel as events that bubble from the focused element, so there is no second
 tree to keep in step. The first responder that implements a command decides — if it is disabled, the
-command stops there. `mod` means ⌘ on Apple devices and Ctrl elsewhere; a shortcut nothing handles leaves
+command stops there. `mod` means ⌘ on Apple devices and Ctrl elsewhere, and `super` the Super (Windows) key
+off a Mac and ⌘ on one; a shortcut nothing handles leaves
 the browser's default alone. The desk answers `DeskCommands` (close, minimize, zoom, arrange, next and previous
 window) at the stage, and any window can override them.
 

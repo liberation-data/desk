@@ -209,7 +209,7 @@ titleCase('ride card'): string                    // 'Ride Card' — app and win
 isTitleCase(name): boolean                         // for a test over the names an app defines
 ```
 
-`mod` is ⌘ on Apple, Ctrl elsewhere. Matching also falls back to the physical key, so ⌥] works on a Mac,
+`mod` is ⌘ on Apple, Ctrl elsewhere; `super` the Super (Windows) key off Apple, ⌘ on it. Matching also falls back to the physical key, so ⌥] works on a Mac,
 but a letter typed stands (AZERTY's ⌘Z is not ⌘W). A shortcut nothing handles leaves the browser's default
 alone. Bare keys are ignored while typing in a field.
 

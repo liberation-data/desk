@@ -1279,7 +1279,8 @@ describe('the menu bar', () => {
     expect(onSwitch).toHaveBeenCalledExactlyOnceWith('garage', 'slide')
     fireEvent.click(title('View'))
     fireEvent.click(row('Show All Workspaces'))
-    expect(onOverview).toHaveBeenCalledTimes(1)
+    // From no button: the item showed its key already, so the overview hints none.
+    expect(onOverview).toHaveBeenCalledExactlyOnceWith()
     // At the first workspace there is no previous one: nothing happens.
     fireEvent.click(title('View'))
     fireEvent.click(row('Previous Workspace'))
