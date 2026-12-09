@@ -242,6 +242,13 @@ describe('a run', () => {
     expect(summary).toContain('- repository 1: opened its pull request')
   })
 
+  it("leaves a branch with no pull request that has a person's commit on it: moving it would drop their work", () => {
+    const { code, writes, summary } = run('taken')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- FAILED: repository 1: desk-bump/0.64.0 has commits this didn't make and no pull request: bump it by hand")
+  })
+
   it('bumps the rest when one fails, then fails, saying which by its number', () => {
     const { code, writes, out, summary } = run('fails')
     expect(code).toBe(1)

@@ -33,6 +33,8 @@ const SCENARIOS = {
   rerun: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, branches: ['private-org/behind'], pulls: ['private-org/behind'] },
   // The branch is there but its pull request isn't: an earlier run stopped between them.
   orphan: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, branches: ['private-org/behind'] },
+  // The branch is there with no pull request, and a person's commit on it.
+  taken: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, branches: ['private-org/behind'], branchTip: { message: 'Fix the tests for 0.64.0', verification: { verified: false } } },
   // The first repository's commit fails; the second is bumped all the same.
   fails: { installations: { 1: { 'private-org/broken': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') }, 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, failTrees: ['private-org/broken'] },
   // GitHub refuses the pull request with an error that names the owner alone.
@@ -139,7 +141,11 @@ async function main(name) {
         const repo = repos.find(x => x.full_name === full)
         if (req.method === 'GET' && rest === '') return json(res, 200, { full_name: full, default_branch: 'main' })
         if (req.method === 'GET' && rest.startsWith('/git/ref/heads/')) {
-          return (scenario.branches ?? []).includes(full) ? json(res, 200, { ref: 'x' }) : json(res, 404, { message: 'Not Found' })
+          return (scenario.branches ?? []).includes(full) ? json(res, 200, { ref: 'x', object: { sha: 'tip1' } }) : json(res, 404, { message: 'Not Found' })
+        }
+        // The branch's tip: an earlier run's commit, unless the scenario says whose else.
+        if (req.method === 'GET' && rest === '/git/commits/tip1') {
+          return json(res, 200, { message: 'Bump Desk to 0.64.0\n\n- package.json', parents: [{ sha: repo.head }], verification: { verified: true }, ...scenario.branchTip })
         }
         if (req.method === 'GET' && rest === '/pulls') {
           const asked = url.searchParams.get('head') === `${full.split('/')[0]}:desk-bump/0.64.0` && url.searchParams.get('state') === 'all'

@@ -14,8 +14,8 @@
 //
 // The change is committed through GitHub's API, so the commit is the app's and verified, on a branch desk-bump/<version>.
 // A repository already on the version or past it, or with that branch and a pull request from it already (a rerun), is
-// left alone; the branch with no pull request (a run that stopped between them) is bumped again and moved. Each
-// repository gets a token for itself alone. One that fails doesn't stop the others; the run fails at the end.
+// left alone; the branch with no pull request (a run that stopped between them) is bumped again and moved, unless a
+// person's commit is on it. Each repository gets a token for itself alone. One that fails doesn't stop the others; the run fails at the end.
 //
 // This repository is public, and so are its runs' logs and summaries, while a repository the app is installed on may
 // not be: the run names none. Each is "repository N", in the order the app lists them, and its name, its pull
@@ -212,10 +212,17 @@ async function bumpRepository(repo, token, published) {
   const about = await call('GET', `/repos/${repo}`)
   // The branch with a pull request from it (open, merged or closed) is a bump done. With none, a run stopped between the
   // two: this one bumps again, on the default branch as it is now, and moves the branch there.
-  const leftover = Boolean(await call('GET', `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, undefined, true))
+  const ref = await call('GET', `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, undefined, true)
+  const leftover = Boolean(ref)
   if (leftover) {
     const pulls = await call('GET', `/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
     if (pulls.length) return `left alone: ${branch} is there already`
+    // Moving it drops what it has, so it moves only when it holds this script's commit alone: one made through the API
+    // (verified), with its message, on one parent. A person's commit on it, or a branch they made, stays theirs.
+    const tip = await call('GET', `/repos/${repo}/git/commits/${ref.object.sha}`)
+    if (!tip.verification?.verified || tip.parents.length !== 1 || !tip.message.startsWith(`Bump Desk to ${version}\n\n`)) {
+      throw new Error(`${branch} has commits this didn't make and no pull request: bump it by hand`)
+    }
   }
   const base = about.default_branch
   const dir = mkdtempSync(join(tmpdir(), 'desk-bump-'))

@@ -30,7 +30,8 @@ by hand.
    becomes `0.64.0`, `^0.63.0` becomes `^0.64.0`), and the package-lock.json that records it (beside it, or a
    workspaces root's) gets the version's entry from npm, with no install. A repository already on the version or past
    it, or with the branch `desk-bump/X.Y.Z` and a pull request from it already, is left alone. The branch with no pull
-   request, from a run that stopped between the two, is bumped again on the default branch as it is and moved there.
+   request, from a run that stopped between the two, is bumped again on the default branch as it is and moved there,
+   unless it has a commit the run didn't make: that repository fails, to be bumped by hand, so no one's work is lost.
    This repository is public and its runs' logs are too, so the run names none of them: the summary says what
    happened to "repository 1", "repository 2", and the pull requests are found on their side.
 
