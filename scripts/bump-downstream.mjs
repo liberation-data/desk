@@ -76,8 +76,9 @@ export function bumpManifest(text, version) {
 /**
  * [text], a package-lock.json (lockfileVersion 2 or 3), with Desk at [version]: the pins of [dir]'s package (the lock's
  * key for it, '' for the lock's own) as [manifest], its package.json now, and the copy of Desk it installs as
- * [published], npm's manifest of the version. A copy installed under another package is left: it is there because that
- * package's range didn't take the pinned one. Throws when the version needs more than its own entry changed.
+ * [published], npm's manifest of the version, unless that copy is at the version or past it. A copy installed under
+ * another package is left: it is there because that package's range didn't take the pinned one. Throws when the
+ * version needs more than its own entry changed.
  */
 export function bumpLock(text, dir, manifest, published) {
   const lock = parseJson(text, 'a package-lock.json')
@@ -92,6 +93,9 @@ export function bumpLock(text, dir, manifest, published) {
   const key = [posix.join(dir, 'node_modules', DESK), `node_modules/${DESK}`].find(k => lock.packages[k])
   if (!key) throw new Error('the lock has no installed Desk')
   const old = lock.packages[key]
+  // A copy at the version or past it (an older release's bump run again, a package beside pinning a later one) stays:
+  // the new pin's range takes it, as the old one did, and moving it back would break the pin that chose it.
+  if (PIN.test(old.version ?? '') && compare(parse(old.version), parse(published.version)) >= 0) return write(lock, text)
   const required = name => !published.peerDependenciesMeta?.[name]?.optional
   const missing = Object.keys(published.peerDependencies ?? {}).filter(name => required(name) && !old.peerDependencies?.[name])
   if (missing.length) throw new Error(`Desk ${published.version} adds the peer ${missing.join(', ')}: bump it with npm`)
@@ -105,6 +109,11 @@ export function bumpLock(text, dir, manifest, published) {
     if (key !== `node_modules/${DESK}`) throw new Error(`the lockfileVersion 2 lock has Desk under '${dir}': bump it with npm`)
     Object.assign(lock.dependencies[DESK], { version: entry.version, resolved: entry.resolved, integrity: entry.integrity })
   }
+  return write(lock, text)
+}
+
+/** [lock] written as [text], the lock it was read from, is. */
+function write(lock, text) {
   const out = JSON.stringify(lock, null, indentOf(text)) + (text.endsWith('\n') ? '\n' : '')
   // npm keeps a lock's line endings, so a CRLF lock stays CRLF and its diff is the version's lines alone.
   return text.includes('\r\n') ? out.replaceAll('\n', '\r\n') : out
@@ -291,19 +300,20 @@ async function main([version]) {
   const key = process.env.DESK_BUMP_PRIVATE_KEY
   if (!appId || !key) throw new Error('DESK_BUMP_APP_ID and DESK_BUMP_PRIVATE_KEY must be set')
   const published = await publishedManifest(version)
-  const app = github(appJwt(appId, key))
+  // Signed afresh for each request: one JWT lasts nine minutes, and a run through many repositories can take longer.
+  const app = () => github(appJwt(appId, key))
   const results = []
   /** A line of the report: [label] for the repository, [text] with its [names] (its own, its owner's) put as the label. */
   const report = (label, names, ok, text) =>
     results.push({ ok, line: `${label}: ${names.filter(Boolean).reduce((said, name) => said.replaceAll(name, label), text)}` })
-  for (const installation of await app.all('/app/installations')) {
+  for (const installation of await app().all('/app/installations')) {
     const owner = `installation ${installation.id}`
     // The owner alone shows in some of GitHub's errors ("a pull request already exists for <owner>:<branch>").
     const login = installation.account?.login
     if (login) console.log(`::add-mask::${login}`)
     let repos
     try {
-      const listing = await app.call('POST', `/app/installations/${installation.id}/access_tokens`, { permissions: { metadata: 'read' } })
+      const listing = await app().call('POST', `/app/installations/${installation.id}/access_tokens`, { permissions: { metadata: 'read' } })
       console.log(`::add-mask::${listing.token}`)
       repos = await github(listing.token).all('/installation/repositories', page => page.repositories ?? [])
     } catch (error) {
@@ -314,7 +324,7 @@ async function main([version]) {
       const label = `repository ${results.length + 1}`
       console.log(`::add-mask::${repo.full_name}`)
       try {
-        const scoped = await app.call('POST', `/app/installations/${installation.id}/access_tokens`, {
+        const scoped = await app().call('POST', `/app/installations/${installation.id}/access_tokens`, {
           repository_ids: [repo.id],
           permissions: { contents: 'write', pull_requests: 'write', metadata: 'read' },
         })

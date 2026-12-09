@@ -153,6 +153,20 @@ describe('the lock', () => {
     expect(out.dependencies.vite).toEqual({ version: '7.0.0', dev: true })
   })
 
+  it("leaves a shared copy past the version: an older release's bump, run again, moves no other package's Desk back", () => {
+    // The root pins 0.65.0 and a workspace member ^0.64.0-rc.1, both served by the one hoisted 0.65.0.
+    const text = JSON.stringify({
+      name: 'mono', lockfileVersion: 3, requires: true, packages: {
+        '': { name: 'mono', devDependencies: { '@liberation-data/desk': '0.65.0' } },
+        'packages/ui': { name: 'ui', devDependencies: { '@liberation-data/desk': '^0.64.0-rc.1' } },
+        'node_modules/@liberation-data/desk': { version: '0.65.0', resolved: 'x', integrity: 'y', dev: true },
+      },
+    }, null, 2) + '\n'
+    const out = JSON.parse(bumpLock(text, 'packages/ui', { devDependencies: { '@liberation-data/desk': '^0.64.0' } }, published('0.64.0')))
+    expect(out.packages['packages/ui'].devDependencies['@liberation-data/desk']).toBe('^0.64.0')
+    expect(out.packages['node_modules/@liberation-data/desk']).toEqual({ version: '0.65.0', resolved: 'x', integrity: 'y', dev: true })
+  })
+
   it("names no part of a lock that isn't JSON", () => {
     expect(() => bumped('<<<<<<< HEAD private-thing')).toThrow(/^a package-lock.json isn't valid JSON$/)
   })
