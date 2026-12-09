@@ -137,7 +137,7 @@ export interface HostShellProps {
    * first when none is. `shownMenus` gives the same lists the bar draws, for a host's menu of its own.
    */
   readonly hostMenus?: readonly HostMenu[]
-  /** An item of `hostMenus` was chosen: its id. Never one of `workspaceMenuItems`, which the shell runs itself. */
+  /** An item of `hostMenus` was chosen: its id. Never an id `workspaceMenuItems` gives, which the shell runs itself. */
   readonly onHostMenu?: (itemId: string) => void
   /** The host's search control, at the bar's trailing end, before the status menus. */
   readonly menuBarSearch?: ReactNode
