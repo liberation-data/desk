@@ -5,17 +5,23 @@
 //   node scripts/bump-downstream.mjs <version>      DESK_BUMP_APP_ID and DESK_BUMP_PRIVATE_KEY in the environment
 //
 // No repository is named here: the app's installations say which take part, so one opts in or out by installing or
-// removing the app. In each, every tracked package.json that pins @liberation-data/desk in dependencies or
-// devDependencies gets the new version, with the range operator it had (`0.63.0` becomes `0.64.0`, `^0.63.0` becomes
-// `^0.64.0`), and the package-lock.json that records it (beside it, or a workspaces root's above it) gets the new
-// version's entry from npm's manifest. Desk has no dependencies of its own, so that entry is the whole change to the lock, and no install runs: a repository's private
-// dependencies need no credentials here. A release that adds a dependency, or a peer the lock doesn't have, is refused
-// for that repository, to be bumped by hand.
+// removing the app. It bumps only to npm's `latest`: run for any other version (an older release's job run again after
+// a newer release), it does nothing and says so.
+//
+// It makes only the plain change, the one it can prove right, and leaves anything else to be bumped by hand, failing
+// that repository so the run shows red (the release itself is done by then). Every tracked package.json that pins
+// @liberation-data/desk below the version, in dependencies or devDependencies, gets the version with the range operator
+// it had (`0.63.0` becomes `0.64.0`, `^0.63.0` becomes `^0.64.0`). The package-lock.json that records it, beside it or a
+// workspaces root's above it, gets Desk's entry from npm's manifest, with no install, so a repository's private
+// dependencies need no credentials here. That is all a release of Desk changes in a lock when the lock is
+// lockfileVersion 3, Desk is hoisted to its root, and the release adds no dependency or required peer: any other lock
+// fails that repository.
 //
 // The change is committed through GitHub's API, so the commit is the app's and verified, on a branch desk-bump/<version>.
-// A repository already on the version or past it, or with that branch and a pull request from it already (a rerun), is
-// left alone; the branch with no pull request (a run that stopped between them) is bumped again and moved, unless a
-// person's commit is on it. Each repository gets a token for itself alone. One that fails doesn't stop the others; the run fails at the end.
+// A repository already on the version, or with that branch and a pull request from it (a rerun), is left alone. The
+// branch with no pull request (a run that stopped between the two) is bumped again and moved, if its tip is this
+// script's own commit; with a person's commit on it, that repository fails. Each repository gets a token for itself
+// alone. One that fails doesn't stop the others; the run fails at the end.
 //
 // This repository is public, and so are its runs' logs and summaries, while a repository the app is installed on may
 // not be: the run names none. Each is "repository N", in the order the app lists them, and its name, its pull
@@ -74,45 +80,39 @@ export function bumpManifest(text, version) {
 }
 
 /**
- * [text], a package-lock.json (lockfileVersion 2 or 3), with Desk at [version]: the pins of [dir]'s package (the lock's
- * key for it, '' for the lock's own) as [manifest], its package.json now, and the copy of Desk it installs as
- * [published], npm's manifest of the version, unless that copy is at the version or past it. A copy installed under
- * another package is left: it is there because that package's range didn't take the pinned one. Throws when the
- * version needs more than its own entry changed.
+ * [text], a package-lock.json, with Desk at [published]'s version: the pins of [dir]'s package (the lock's key for it,
+ * '' for the lock's own) as [manifest], its package.json now, and Desk's copy at the lock's root as npm's manifest of the
+ * version. Only the plain shape, which is all this proves right: lockfileVersion 3, Desk hoisted to the lock's root, and
+ * a release that changes nothing in the lock but its own entry. Anything else throws, for the bump to be made by hand,
+ * with npm. A copy installed under another package is left: that package's range chose it.
  */
 export function bumpLock(text, dir, manifest, published) {
   const lock = parseJson(text, 'a package-lock.json')
-  if (!(lock.lockfileVersion >= 2) || !lock.packages) throw new Error('the lock predates lockfileVersion 2: bump it with npm')
+  if (lock.lockfileVersion !== 3 || !lock.packages) throw new Error(`the lock is lockfileVersion ${lock.lockfileVersion}, not 3: bump it by hand`)
   for (const field of ['dependencies', 'optionalDependencies']) {
-    if (Object.keys(published[field] ?? {}).length) throw new Error(`Desk ${published.version} has ${field}: bump it with npm`)
+    if (Object.keys(published[field] ?? {}).length) throw new Error(`Desk ${published.version} has ${field}: bump it by hand`)
   }
   const own = lock.packages[dir]
-  if (!own) throw new Error(`the lock has no package at '${dir}'`)
+  if (!own) throw new Error(`the lock has no package at '${dir}': bump it by hand`)
+  if (dir !== '' && lock.packages[posix.join(dir, 'node_modules', DESK)]) throw new Error(`'${dir}' installs a Desk of its own: bump it by hand`)
+  const old = lock.packages[`node_modules/${DESK}`]
+  if (!old) throw new Error("the lock has no Desk at its root: bump it by hand")
   for (const section of SECTIONS) if (own[section]?.[DESK] !== undefined && manifest[section]?.[DESK] !== undefined) own[section][DESK] = manifest[section][DESK]
-  // The package's own copy, or the one hoisted to the lock's root that it shares.
-  const key = [posix.join(dir, 'node_modules', DESK), `node_modules/${DESK}`].find(k => lock.packages[k])
-  if (!key) throw new Error('the lock has no installed Desk')
-  const old = lock.packages[key]
-  // A copy at the version or past it (an older release's bump run again, a package beside pinning a later one) stays:
-  // the new pin's range takes it, as the old one did, and moving it back would break the pin that chose it.
-  if (PIN.test(old.version ?? '') && compare(parse(old.version), parse(published.version)) >= 0) return write(lock, text)
+  // Already moved: by this run, for another package that shares the lock.
+  if (old.version === published.version) return write(lock, text)
+  if (!PIN.test(old.version ?? '') || compare(parse(old.version), parse(published.version)) > 0) {
+    throw new Error(`the lock's Desk is ${old.version}, past ${published.version}: bump it by hand`)
+  }
   const required = name => !published.peerDependenciesMeta?.[name]?.optional
   const missing = Object.keys(published.peerDependencies ?? {}).filter(name => required(name) && !old.peerDependencies?.[name])
-  if (missing.length) throw new Error(`Desk ${published.version} adds the peer ${missing.join(', ')}: bump it with npm`)
+  if (missing.length) throw new Error(`Desk ${published.version} adds the peer ${missing.join(', ')}: bump it by hand`)
   const entry = { version: published.version, resolved: published.dist.tarball, integrity: published.dist.integrity }
   for (const flag of FLAGS) if (old[flag] !== undefined) entry[flag] = old[flag]
   for (const field of FROM_MANIFEST) if (published[field] !== undefined) entry[field] = published[field]
-  lock.packages[key] = entry
-  // A lockfileVersion 2 lock keeps npm 6's tree too, with the root's copy at the top: it moves with the entry, or the
-  // next install rewrites it. A copy of a workspace's own is nested there in a way this doesn't follow.
-  if (lock.dependencies?.[DESK]) {
-    if (key !== `node_modules/${DESK}`) throw new Error(`the lockfileVersion 2 lock has Desk under '${dir}': bump it with npm`)
-    Object.assign(lock.dependencies[DESK], { version: entry.version, resolved: entry.resolved, integrity: entry.integrity })
-  }
+  lock.packages[`node_modules/${DESK}`] = entry
   return write(lock, text)
 }
 
-/** [lock] written as [text], the lock it was read from, is. */
 function write(lock, text) {
   const out = JSON.stringify(lock, null, indentOf(text)) + (text.endsWith('\n') ? '\n' : '')
   // npm keeps a lock's line endings, so a CRLF lock stays CRLF and its diff is the version's lines alone.
@@ -199,6 +199,14 @@ async function publishedManifest(version, waitMs = 10 * 60_000) {
     if (Date.now() > until) throw new Error(`npm doesn't have ${DESK}@${version} after ${waitMs / 60_000} minutes`)
     await new Promise(resolve => setTimeout(resolve, REGISTRY_RETRY_MS))
   }
+}
+
+/** npm's `latest` for Desk. */
+async function latestVersion() {
+  const response = await fetch(`${REGISTRY}/-/package/${DESK.replace('/', '%2F')}/dist-tags`, { signal: AbortSignal.timeout(30_000) })
+  const tags = response.ok ? await response.json().catch(() => null) : null
+  if (!VERSION.test(tags?.latest ?? '')) throw new Error(`npm's dist-tags for ${DESK} have no release as latest`)
+  return tags.latest
 }
 
 /** Runs git with [token] as the credential of its requests, never on its command line or in a remote's URL. */
@@ -300,6 +308,13 @@ async function main([version]) {
   const key = process.env.DESK_BUMP_PRIVATE_KEY
   if (!appId || !key) throw new Error('DESK_BUMP_APP_ID and DESK_BUMP_PRIVATE_KEY must be set')
   const published = await publishedManifest(version)
+  const latest = await latestVersion()
+  if (latest !== version) {
+    const said = `npm's latest is ${latest}, not ${version}: nothing to bump. ${latest}'s own run bumps to it.`
+    console.log(`::notice::${said}`)
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Bump Desk to ${version} downstream\n\n${said}\n`)
+    return 0
+  }
   // Signed afresh for each request: one JWT lasts nine minutes, and a run through many repositories can take longer.
   const app = () => github(appJwt(appId, key))
   const results = []

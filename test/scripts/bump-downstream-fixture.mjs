@@ -55,6 +55,8 @@ const SCENARIOS = {
     'tools/alone/package.json': pkg('0.63.0'),
     'test/broken/package.json': '{ "name": oops',
   } } } },
+  // A newer release is out: this one's job, run again, bumps nothing.
+  stale: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, latest: '0.65.0' },
   // The registry doesn't have the version at first, then drops a request, then cuts its answer off, then has it.
   late: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, late: true },
 }
@@ -100,6 +102,7 @@ async function main(name) {
         const body = raw ? JSON.parse(raw) : undefined
         const auth = (req.headers.authorization ?? '').replace(/^Bearer /, '')
         // The registry: Desk's manifest of 0.64.0.
+        if (path === `/registry/-/package/${DESK.replace('/', '%2F')}/dist-tags`) return json(res, 200, { latest: scenario.latest ?? '0.64.0' })
         if (path === `/registry/${DESK.replace('/', '%2F')}/0.64.0`) {
           asked++
           if (scenario.late && asked === 1) return json(res, 404, { error: 'Not found' })

@@ -139,45 +139,37 @@ describe('the lock', () => {
     }).packages['node_modules/@liberation-data/desk'].peerDependencies).toEqual({ react: '^19.0.0', three: '*' })
   })
 
-  it("moves the root copy in a lockfileVersion 2 lock's npm 6 tree too", () => {
+  it('makes only the plain change, and leaves any other lock to be bumped by hand', () => {
+    // Not lockfileVersion 3.
     const v2 = JSON.parse(lock('0.63.0'))
     v2.lockfileVersion = 2
-    v2.dependencies = {
-      '@liberation-data/desk': { version: '0.63.0', resolved: 'https://registry.npmjs.org/@liberation-data/desk/-/desk-0.63.0.tgz', integrity: 'sha512-old', dev: true },
-      vite: { version: '7.0.0', dev: true },
-    }
-    const out = bumped(JSON.stringify(v2, null, 2) + '\n')
-    expect(out.dependencies['@liberation-data/desk']).toEqual({
-      version: '0.64.0', resolved: 'https://registry.npmjs.org/@liberation-data/desk/-/desk-0.64.0.tgz', integrity: 'sha512-0.64.0', dev: true,
-    })
-    expect(out.dependencies.vite).toEqual({ version: '7.0.0', dev: true })
+    expect(() => bumped(JSON.stringify(v2))).toThrow(/lockfileVersion 2, not 3: bump it by hand$/)
+    expect(() => bumped(JSON.stringify({ lockfileVersion: 1, dependencies: {} }))).toThrow(/bump it by hand$/)
+    // No Desk at the root.
+    const none = JSON.parse(lock('0.63.0'))
+    delete none.packages['node_modules/@liberation-data/desk']
+    expect(() => bumped(JSON.stringify(none))).toThrow(/no Desk at its root: bump it by hand$/)
+    // A workspace member with a Desk of its own.
+    const own = JSON.parse(lock('0.63.0'))
+    own.packages['packages/ui'] = { name: 'ui', devDependencies: { '@liberation-data/desk': '0.63.0' } }
+    own.packages['packages/ui/node_modules/@liberation-data/desk'] = { version: '0.62.0', resolved: 'x', integrity: 'y', dev: true }
+    expect(() => bumpLock(JSON.stringify(own), 'packages/ui', { devDependencies: { '@liberation-data/desk': '0.64.0' } }, published('0.64.0')))
+      .toThrow(/'packages\/ui' installs a Desk of its own: bump it by hand$/)
+    // A root copy past the version: another package pins a later one.
+    const at = (version: string) => ({ 'node_modules/@liberation-data/desk': { version, resolved: 'x', integrity: 'sha512-old', dev: true } })
+    expect(() => bumped(lock('0.63.0', at('0.65.0')))).toThrow(/Desk is 0.65.0, past 0.64.0: bump it by hand$/)
   })
 
-  it("leaves a shared copy past the version: an older release's bump, run again, moves no other package's Desk back", () => {
-    // The root pins 0.65.0 and a workspace member ^0.64.0-rc.1, both served by the one hoisted 0.65.0.
-    const text = JSON.stringify({
-      name: 'mono', lockfileVersion: 3, requires: true, packages: {
-        '': { name: 'mono', devDependencies: { '@liberation-data/desk': '0.65.0' } },
-        'packages/ui': { name: 'ui', devDependencies: { '@liberation-data/desk': '^0.64.0-rc.1' } },
-        'node_modules/@liberation-data/desk': { version: '0.65.0', resolved: 'x', integrity: 'y', dev: true },
-      },
-    }, null, 2) + '\n'
-    const out = JSON.parse(bumpLock(text, 'packages/ui', { devDependencies: { '@liberation-data/desk': '^0.64.0' } }, published('0.64.0')))
-    expect(out.packages['packages/ui'].devDependencies['@liberation-data/desk']).toBe('^0.64.0')
-    expect(out.packages['node_modules/@liberation-data/desk']).toEqual({ version: '0.65.0', resolved: 'x', integrity: 'y', dev: true })
+  it('moves the pins alone when the root copy is the version already: another package of the lock moved it this run', () => {
+    const out = bumped(lock('0.63.0', { 'node_modules/@liberation-data/desk': { version: '0.64.0', resolved: 'x', integrity: 'sha512-old', dev: true } }))
+    expect(out.packages[''].devDependencies['@liberation-data/desk']).toBe('0.64.0')
+    expect(out.packages['node_modules/@liberation-data/desk'].integrity).toBe('sha512-old')
   })
 
   it("names no part of a lock that isn't JSON", () => {
     expect(() => bumped('<<<<<<< HEAD private-thing')).toThrow(/^a package-lock.json isn't valid JSON$/)
   })
 
-  it('refuses a lock from before lockfileVersion 2, or with no Desk installed', () => {
-    const old = JSON.stringify({ lockfileVersion: 1, dependencies: {} })
-    expect(() => bumped(old)).toThrow(/lockfileVersion 2/)
-    const none = JSON.parse(lock('0.63.0'))
-    delete none.packages['node_modules/@liberation-data/desk']
-    expect(() => bumped(JSON.stringify(none))).toThrow(/no installed Desk/)
-  })
 })
 
 describe("the app's token", () => {
@@ -261,6 +253,14 @@ describe('a run', () => {
     expect(code).toBe(1)
     expect(writes).toEqual([])
     expect(summary).toContain("- FAILED: repository 1: desk-bump/0.64.0 has commits this didn't make and no pull request: bump it by hand")
+  })
+
+  it("bumps nothing when npm's latest is a newer release: an older release's job run again", () => {
+    const { code, writes, out, summary } = run('stale')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(out).toContain("::notice::npm's latest is 0.65.0, not 0.64.0: nothing to bump.")
+    expect(summary).toContain('nothing to bump')
   })
 
   it('bumps the rest when one fails, then fails, saying which by its number', () => {
