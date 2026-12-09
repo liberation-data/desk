@@ -1102,6 +1102,17 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   grant). It keeps the last broadcast of each publisher on each topic, so an app that starts late hears it
   at once. The primary's theme outlives it: an app that starts while the primary is down still wears its last
   look, until another app is registered as the primary.
+- **A host may say an app's welcome**, in place of the app's own: the host knows how the app is used inside it
+  (which of its own controls reach the app's work), which the app, built for any host, can't. The host registers
+  the app with a `welcome` (`{ title?, body, action? }`: plain text, with no control or direction-overriding
+  characters, a body of at most 500 characters with line breaks, a one-line title of at most 80, and at most one
+  action, a label with an `http(s)` `href` (no user or password in it) or a `command`), and the router says it
+  with the role, again whenever it changes. `useHostWelcome()` (desk/react) gives `{ welcome, run }` or null, and
+  the app shows it where it would show its default welcome, as text, never as HTML. A link opens as any link;
+  `run()` sends a command back, which the router hands to its `welcomeAction(appId, command)` only when that app's
+  welcome has that action (any other is refused, `'not granted'`), and at most about once a second (`'rate
+  limited'` past that). Register throws for a welcome `isHostWelcome` refuses. Under a host that says none, one
+  built before it, or one whose welcome the app refuses (a newer host's, say), an app shows its own.
 - **A host may draw the wallpaper itself**, one picture under its dock, its bar and every app's view, so there is
   no seam where an app's own wallpaper, sized to its own view, would meet the host's. It says so with the role
   (`drawsWallpaper: true`), and `drawsWallpaper()` and `onDrawsWallpaper(listener)` on the connection read it:

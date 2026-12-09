@@ -1,6 +1,6 @@
 import { topicMatches } from '../core/events.js'
-import { cancelOf, DESK_PROTOCOL, forgetLatest, isAppToHost, isHostAsset, jsonSize, keepLatest, MAX_TOPIC, THEME_TOPIC } from '../core/hosted.js'
-import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, Latest, Publisher } from '../core/hosted.js'
+import { cancelOf, DESK_PROTOCOL, forgetLatest, isAppToHost, isHostAsset, isHostWelcome, jsonSize, keepLatest, MAX_TOPIC, THEME_TOPIC } from '../core/hosted.js'
+import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, HostWelcome, Latest, Publisher } from '../core/hosted.js'
 import { checkChrome } from './checkChrome.js'
 import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
@@ -33,6 +33,11 @@ export interface HostedApp {
    * Each subscribe replays what it covers at once, within the app's `limits.replayBudget` and `THEME_REPLAYS`: see there.
    */
   readonly subscribes?: readonly SubscribeGrant[]
+  /**
+   * The host's welcome for this app, in place of the app's own: plain text, and at most one action, a web link or a
+   * command the host carries out (`welcomeAction`). Sent with its role. Register throws for one `isHostWelcome` refuses.
+   */
+  readonly welcome?: HostWelcome
 }
 
 /** One `subscribes` grant: what an app may hear from one publisher. */
@@ -103,6 +108,12 @@ export interface BroadcastRouterOptions {
    * switches. A pinch, which opens the overview, always passes.
    */
   readonly swipe?: () => boolean
+  /**
+   * Carries out an app's welcome action, a command, when the person chooses it in the app. Only an app whose
+   * welcome has a command action gets here; any other's `welcome-action` is refused (`'not granted'`), and one past
+   * a person's pace, about one a second, too (`'rate limited'`, counted in `limited`).
+   */
+  readonly welcomeAction?: (appId: string, command: string) => void
   /** The app in front, whose swipes and pinches count. Without it, a gesture from any app does. */
   readonly front?: () => string | null
   /** The most a payload may take as JSON. Default 64 KiB; larger ones are dropped (`'too large'`), and so is one that is not plain JSON data, a buffer or a map (`'malformed'`). */
@@ -229,8 +240,8 @@ export interface BroadcastRouter {
    * It also drops the app's subscriptions its new `subscribes` no longer cover, and what it kept on topics
    * its new `publishes` no longer cover; its kept theme too, once it is not the primary or the theme fails
    * the check on its new `origin`, and a down primary's once another app is the primary. With
-   * `recheckOnRegister`, what the host's own `check` now refuses goes too. One that changes `primary` tells
-   * the app its new `role`, if it has said `hello`.
+   * `recheckOnRegister`, what the host's own `check` now refuses goes too. One that changes `primary` or `welcome`
+   * tells the app its new `role`, if it has said `hello`. Throws too for a `welcome` that `isHostWelcome` refuses.
    */
   register(app: HostedApp): void
   /** Forgets an app: its chrome (`chrome` is called with null), its subscriptions, and what it published, except its last theme. */
@@ -241,7 +252,7 @@ export interface BroadcastRouter {
   primary(): string | null
   /** The last broadcast `publisher` made on `topic` that went out, if it is kept: see `keptTopics` and `keptBytes`. */
   kept(publisher: string, topic: string): unknown
-  /** How many of an app's broadcasts and chromes were held and replaced by a newer one, or refused for its rate; and its asset requests refused for theirs. */
+  /** How many of an app's broadcasts and chromes were held and replaced by a newer one, or refused for its rate; and its asset requests and welcome actions refused for theirs. */
   limited(appId: string): number
 }
 
@@ -254,6 +265,8 @@ const RATE: Rate = { burst: 20, perSecond: 10 }
 const THEME_RATE: Rate = { burst: 2, perSecond: 1 }
 const GESTURE_RATE: Rate = { burst: 30, perSecond: 120 }
 const CHROME_RATE: Rate = { burst: 30, perSecond: 20 }
+/** A welcome action is a person's click: a double click goes, a page sending more does not. */
+const WELCOME_RATE: Rate = { burst: 2, perSecond: 1 }
 /** The key of an app's gesture bucket among its topics': no topic can be empty. */
 const GESTURES = ''
 
@@ -318,13 +331,19 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const assetBuckets = new Map<string, Bucket>()
   /** Per app, a bucket for its chrome: apart from its topics, so neither counts against the other. */
   const chromeBuckets = new Map<string, Bucket>()
+  /** Per app, a bucket for its welcome actions: a page sending them as fast as it likes would have the host run its command as often. */
+  const welcomeBuckets = new Map<string, Bucket>()
+  /** Takes one from the app's bucket in `map`, at `rate`; false, counted, when it has none left. */
+  const take = (map: Map<string, Bucket>, app: HostedApp, rate: Rate): boolean => {
+    const bucket = map.get(app.id) ?? { tokens: rate.burst, at: clock.now(), rate }
+    map.set(app.id, bucket)
+    refill(bucket)
+    if (bucket.tokens < 1) return count(app.id), false
+    return bucket.tokens--, true
+  }
   /** Hands an app one of the host's assets, or none, under the same id it asked with. */
   const asset = (app: HostedApp, id: number, name: string): Refusal => {
-    const bucket = assetBuckets.get(app.id) ?? { tokens: ASSET_RATE.burst, at: clock.now(), rate: ASSET_RATE }
-    assetBuckets.set(app.id, bucket)
-    refill(bucket)
-    if (bucket.tokens < 1) return count(app.id), 'rate limited'
-    bucket.tokens -= 1
+    if (!take(assetBuckets, app, ASSET_RATE)) return 'rate limited'
     const hello = greeted.get(app.id)
     const answer = (found: HostAsset | null) => {
       // Gone, registered afresh on another origin, or connected afresh, while it was read: the answer is not for
@@ -576,7 +595,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
   const greeted = new Map<string, number>()
   let hellos = 0
   const tellRole = (app: HostedApp) =>
-    options.deliver(app.id, { desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary), ...(options.drawsWallpaper ? { drawsWallpaper: true } : {}) })
+    options.deliver(app.id, {
+      desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary),
+      ...(options.drawsWallpaper ? { drawsWallpaper: true } : {}), ...(app.welcome ? { welcome: app.welcome } : {}),
+    })
   /** The app whose swipe or pinch is under way, and where it had got to, to cancel it should the app leave the front or go. */
   let open: { appId: string; last: AppGesture } | null = null
   const endGesture = (appId: string) => {
@@ -706,6 +728,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     register(app) {
       if (app.primary && primaryId() !== null && primaryId() !== app.id) throw new Error(`${primaryId()} is already the primary`)
       if (app.id.length > MAX_TOPIC) throw new RangeError(`app id longer than ${MAX_TOPIC} characters`)
+      if (app.welcome !== undefined && !isHostWelcome(app.welcome)) throw new TypeError('welcome: plain text within the limits')
       // A chrome held on the same origin is still the app's last, checked as it would be now: it still goes out.
       dropHeld(app.id, apps.get(app.id)?.origin === app.origin)
       const was = apps.get(app.id)
@@ -749,7 +772,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         }
       }
       // Told last, once all of the above holds: a transport that throws for a window gone leaves nothing undone.
-      if (was && Boolean(was.primary) !== Boolean(app.primary) && greeted.has(app.id)) tellRole(app)
+      const changed = was && (Boolean(was.primary) !== Boolean(app.primary) || JSON.stringify(was.welcome) !== JSON.stringify(app.welcome))
+      if (changed && greeted.has(app.id)) tellRole(app)
     },
 
     unregister(appId) {
@@ -759,6 +783,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       dropHeld(appId)
       buckets.delete(appId)
       assetBuckets.delete(appId)
+      welcomeBuckets.delete(appId)
       chromeBuckets.delete(appId)
       replays.get(appId)?.cancel?.()
       replays.delete(appId)
@@ -812,6 +837,13 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           return gesture(app, message.gesture)
         case 'asset':
           return asset(app, message.id, message.name)
+        case 'welcome-action': {
+          const action = app.welcome?.action
+          if (!action || !('command' in action)) return 'not granted'
+          if (!take(welcomeBuckets, app, WELCOME_RATE)) return 'rate limited'
+          options.welcomeAction?.(app.id, action.command)
+          return null
+        }
       }
     },
 
@@ -842,7 +874,7 @@ export interface MemoryHost {
  * A host in memory. Messages are copied with `structuredClone` each way, as a real boundary would,
  * so an app that sends something that cannot cross fails here too.
  */
-export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'recheckOnRegister' | 'maxPayload' | 'gesture' | 'swipe' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset' | 'drawsWallpaper'> = {}): MemoryHost {
+export function createMemoryHost(options: Pick<BroadcastRouterOptions, 'check' | 'recheckOnRegister' | 'maxPayload' | 'gesture' | 'swipe' | 'front' | 'limits' | 'clock' | 'assets' | 'maxAsset' | 'drawsWallpaper' | 'welcomeAction'> = {}): MemoryHost {
   const listeners = new Map<string, Set<(message: HostToApp) => void>>()
   const chromes = new Map<string, DeskChrome>()
   const log: { appId: string; message: unknown; refusal: Refusal }[] = []
