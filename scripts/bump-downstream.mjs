@@ -14,8 +14,9 @@
 // it had (`0.63.0` becomes `0.64.0`, `^0.63.0` becomes `^0.64.0`). The package-lock.json that records it, beside it or a
 // workspaces root's above it, gets Desk's entry from npm's manifest, with no install, so a repository's private
 // dependencies need no credentials here. That is all a release of Desk changes in a lock when the lock is
-// lockfileVersion 3, Desk is hoisted to its root with no installed package needing that copy, and the release adds no
-// dependency or required peer: any other lock fails that repository.
+// lockfileVersion 3, Desk is hoisted to its root with no installed package needing that copy, no other package of the
+// lock's own pins it otherwise, no override names it, and the release adds no dependency or required peer: any other
+// lock fails that repository.
 //
 // The change is committed through GitHub's API, so the commit is the app's and verified, on a branch desk-bump/<version>.
 // A repository already on the version, or with that branch and a pull request from it (a rerun), is left alone. The
@@ -83,7 +84,7 @@ export function bumpManifest(text, version) {
  * [text], a package-lock.json, with Desk at [published]'s version: the pins of [dir]'s package (the lock's key for it,
  * '' for the lock's own) as [manifest], its package.json now, and Desk's copy at the lock's root as npm's manifest of the
  * version. Only the plain shape, which is all this proves right: lockfileVersion 3, Desk hoisted to the lock's root, no
- * installed package that needs that copy, and a release that changes nothing in the lock but its own entry. Anything else throws, for the bump to be made by hand,
+ * installed package that needs that copy, the lock's other own packages pinning it as this run leaves it, and a release that changes nothing in the lock but its own entry. Anything else throws, for the bump to be made by hand,
  * with npm. A copy installed under another package is left: that package's range chose it.
  */
 export function bumpLock(text, dir, manifest, published) {
@@ -110,6 +111,17 @@ export function bumpLock(text, dir, manifest, published) {
       at = at.slice(0, up)
     }
     if (!nearer) throw new Error('an installed package needs Desk too: bump it by hand')
+  }
+  // The lock's other own packages (its root, workspace members) that take the root's copy must pin it as this run leaves
+  // it: at the version, or below it in a section a package.json's bump moves. Any other range may refuse the version.
+  for (const [key, entry] of Object.entries(lock.packages)) {
+    if (key.includes('node_modules/') || key === dir || (key !== '' && lock.packages[posix.join(key, 'node_modules', DESK)])) continue
+    for (const section of [...SECTIONS, 'optionalDependencies']) {
+      const pin = entry[section]?.[DESK]
+      if (pin === undefined) continue
+      const order = PIN.test(pin) ? compare(parse(pin.replace(PIN, '$2')), parse(published.version)) : 1
+      if (order > 0 || (order < 0 && !SECTIONS.includes(section))) throw new Error("another package in the lock pins Desk as this can't move: bump it by hand")
+    }
   }
   for (const section of SECTIONS) if (own[section]?.[DESK] !== undefined && manifest[section]?.[DESK] !== undefined) own[section][DESK] = manifest[section][DESK]
   // Already moved: by this run, for another package that shares the lock.
@@ -160,6 +172,7 @@ function parseJson(text, what) {
   }
 }
 
+const overridesDesk = json => JSON.stringify(json.overrides ?? {}).includes(`"${DESK}`)
 const escape = s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 const indentOf = text => /\n([ \t]+)"/.exec(text)?.[1] ?? 2
 
@@ -279,6 +292,9 @@ async function bumpRepository(repo, token, published) {
       if (!text.includes(DESK)) continue
       const next = bumpManifest(text, version)
       if (next === null) continue
+      // npm holds Desk to an override of it (one that differs from a direct pin is refused, EOVERRIDE), so a pin moved
+      // past one installs nothing new. It counts in the package itself, and in a workspaces root for its members.
+      if (overridesDesk(JSON.parse(next))) throw new Error('an override names Desk: bump it by hand')
       files.push({ path, content: next })
       // The lock that records it: the one beside it, else the nearest above it that has it as a package (a workspaces
       // root's). A package.json no lock records changes alone.
@@ -291,6 +307,10 @@ async function bumpRepository(repo, token, published) {
           // A lock with no packages (lockfileVersion 1) can't say whether it records this one: bumpLock refuses it.
           const packages = parseJson(lockText, 'a package-lock.json').packages
           if (key === '' || !packages || packages[key]) {
+            const rootPath = posix.join(at, 'package.json')
+            if (key !== '' && has.has(rootPath) && overridesDesk(parseJson(show(rootPath), 'a package.json'))) {
+              throw new Error('an override names Desk: bump it by hand')
+            }
             const content = bumpLock(lockText, key, JSON.parse(next), published)
             if (known) known.content = content
             else files.push({ path: lockPath, content })

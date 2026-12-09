@@ -61,6 +61,20 @@ const SCENARIOS = {
     'package-lock.json': JSON.stringify({ name: 'mono', lockfileVersion: 1, requires: true, dependencies: { [DESK]: { version: '0.63.0' } } }, null, 2) + '\n',
     'packages/ui/package.json': pkg('0.63.0'),
   } } } },
+  // An override names Desk: in the package itself, and in a workspaces root for its member.
+  overridden: { installations: { 1: {
+    'private-org/own': { 'package.json': pkg('0.63.0').replace('{\n', `{\n  "overrides": { "${DESK}": "0.63.0" },\n`), 'package-lock.json': lock('0.63.0') },
+    'private-org/mono': {
+      'package.json': `{\n  "name": "mono",\n  "workspaces": ["packages/*"],\n  "overrides": { "${DESK}": "0.63.0" }\n}\n`,
+      'package-lock.json': JSON.stringify({ name: 'mono', lockfileVersion: 3, requires: true, packages: {
+        '': { name: 'mono', workspaces: ['packages/*'] },
+        'packages/ui': { name: 'ui', devDependencies: { [DESK]: '0.63.0' } },
+        'node_modules/ui': { resolved: 'packages/ui', link: true },
+        [`node_modules/${DESK}`]: { version: '0.63.0', resolved: 'x', integrity: 'y', dev: true, license: 'Apache-2.0' },
+      } }, null, 2) + '\n',
+      'packages/ui/package.json': pkg('0.63.0'),
+    },
+  } } },
   // A newer release is out: this one's job, run again, bumps nothing.
   stale: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, latest: '0.65.0' },
   // The registry doesn't have the version at first, then drops a request, then cuts its answer off, then has it; and its

@@ -167,6 +167,15 @@ describe('the lock', () => {
     const nested = { 'node_modules/a/node_modules/kit': { version: '1.0.0', resolved: 'x', integrity: 'y', dev: true, dependencies: { '@liberation-data/desk': '^0.62.0' } },
       'node_modules/a/node_modules/@liberation-data/desk': { version: '0.62.0', resolved: 'x', integrity: 'y', dev: true } }
     expect(bumped(lock('0.63.0', nested)).packages['node_modules/@liberation-data/desk'].version).toBe('0.64.0')
+    // Another package of the lock's own on the root's copy with a range this doesn't move: one it can't read, one past the
+    // version, or one below it in a section no bump moves. Below it in dependencies, its own package.json's bump moves it.
+    const member = (pins: Record<string, Record<string, string>>) => ({ 'packages/ui': { name: 'ui', ...pins } })
+    for (const pins of [{ devDependencies: { '@liberation-data/desk': '0.63.x' } }, { dependencies: { '@liberation-data/desk': '^0.65.0' } },
+      { optionalDependencies: { '@liberation-data/desk': '^0.63.0' } }]) {
+      expect(() => bumped(lock('0.63.0', member(pins)))).toThrow(/^another package in the lock pins Desk as this can't move: bump it by hand$/)
+    }
+    expect(bumped(lock('0.63.0', member({ dependencies: { '@liberation-data/desk': '^0.63.0' } }))).packages['packages/ui'].dependencies)
+      .toEqual({ '@liberation-data/desk': '^0.63.0' })
   })
 
   it('moves the pins alone when the root copy is the version already: another package of the lock moved it this run', () => {
@@ -316,6 +325,14 @@ describe('a run', () => {
     expect(lock.packages['packages/my ui'].devDependencies['@liberation-data/desk']).toBe('0.64.0')
     expect(lock.packages['node_modules/@liberation-data/desk'].version).toBe('0.64.0')
     expect(lock.packages['']).toEqual({ name: 'mono', workspaces: ['packages/*'], devDependencies: { '@liberation-data/desk': '0.64.0' } })
+  })
+
+  it('fails a package an override holds to Desk, its own or its workspaces root', () => {
+    const { code, writes, summary } = run('overridden')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain('- FAILED: repository 1: an override names Desk: bump it by hand')
+    expect(summary).toContain('- FAILED: repository 2: an override names Desk: bump it by hand')
   })
 
   it("fails a workspace member under a lockfileVersion 1 root, which can't say whether it records the member", () => {
