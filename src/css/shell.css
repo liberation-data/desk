@@ -228,6 +228,13 @@
   font-size: var(--desk-text-lead);
 }
 
+/* A member without a picture, in an app's stack previewed 2×2: its initial at the smallest text, one line high, so
+ * its capital (~9px) fits the ~10px cell rather than the lead size spilling over the cells beside it. */
+.desk-dock-preview .desk-shell-initial {
+  font-size: var(--desk-text-caption);
+  line-height: 1;
+}
+
 .desk-shell-dot {
   display: inline-block;
   width: 8px;

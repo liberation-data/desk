@@ -210,7 +210,13 @@ export function dockFromHost(entries: readonly HostDockEntry[], choose: (itemId:
   return entries.map((entry): DockEntry => {
     if (entry.type === 'separator') return { type: 'separator', id: entry.id }
     if (entry.type === 'item') return { type: 'item', ...item(entry) }
-    return { type: 'stack', id: entry.id, label: entry.label, icon: imageIcon(entry.label, entry.image), items: entry.items.map(item) }
+    // Its first four members' pictures in a 2×2 preview, as a stack without an icon is drawn, even when it has a picture
+    // of its own; that picture (else its initial) when none of those four has one (initials say less than its own mark).
+    const previewed = entry.items.slice(0, 4).some(member => Boolean(member.image))
+    return {
+      type: 'stack', id: entry.id, label: entry.label, items: entry.items.map(item),
+      ...(previewed ? {} : { icon: imageIcon(entry.label, entry.image) }),
+    }
   })
 }
 

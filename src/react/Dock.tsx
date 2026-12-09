@@ -67,7 +67,10 @@ export interface DockStack {
   readonly items: readonly DockItem[]
   /** Defaults to the first four item icons, the way a folder previews its contents. */
   readonly icon?: ReactNode
-  /** The icon as an image, for a host that draws the dock. See `DockItem.image`. */
+  /**
+   * The icon as an image, for a host that draws the dock. See `DockItem.image`. A host draws it only when none of
+   * the first four items has an `image`; otherwise it previews theirs, 2×2, as a stack without an `icon` is drawn.
+   */
   readonly image?: string
   /** What a right-click (or the Menu key) offers for the stack itself: Remove from Dock. */
   readonly contextMenu?: () => readonly MenuItem[]
