@@ -82,6 +82,8 @@ export { useWindowBack, useWindowInfo, useWindowNote } from './windowDescription
 export type { WindowDescription } from './windowDescription.js'
 export type { LoadingProps, SpinnerProps, SpinnerSize } from './progress.js'
 export { Led } from './led.js'
+export { Splash } from './splash.js'
+export type { SplashProps } from './splash.js'
 export { PageDots, pageWindow } from './pageDots.js'
 export type { PageDot, PageDotsProps } from './pageDots.js'
 export type { LedColor, LedProps } from './led.js'
