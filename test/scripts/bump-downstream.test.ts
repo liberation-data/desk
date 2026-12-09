@@ -67,6 +67,18 @@ describe('the pins', () => {
     expect(bumpManifest(manifest({ devDependencies: { '@liberation-data/desk': 'latest' } }), '0.64.0')).toBeNull()
     expect(bumpManifest(manifest({ devDependencies: { '@liberation-data/desk': 'github:liberation-data/desk#main' } }), '0.64.0')).toBeNull()
   })
+
+  it("leaves a pin past the version: an older release's bump, run again, moves nothing back", () => {
+    expect(bumpManifest(manifest({ devDependencies: { '@liberation-data/desk': '^0.65.0' } }), '0.64.0')).toBeNull()
+    expect(bumpManifest(manifest({ devDependencies: { '@liberation-data/desk': '0.65.0-rc.1' } }), '0.64.0')).toBeNull()
+    // A prerelease of the version comes before it.
+    expect(bumpManifest(manifest({ devDependencies: { '@liberation-data/desk': '0.64.0-rc.1' } }), '0.64.0')).toContain('"0.64.0"')
+  })
+
+  it("names no part of a package.json that isn't JSON: it is a private repository's, and the log is public", () => {
+    expect(() => bumpManifest('{ "name": "private-thing", oops }', '0.64.0')).toThrow(/^a package.json isn't valid JSON$/)
+    expect(() => bumpManifest('<<<<<<< private-thing', '0.64.0')).toThrow(/^a package.json isn't valid JSON$/)
+  })
 })
 
 describe('the lock', () => {
@@ -125,6 +137,24 @@ describe('the lock', () => {
       peerDependencies: { react: '^19.0.0', three: '*' },
       peerDependenciesMeta: { react: { optional: true }, three: { optional: true } },
     }).packages['node_modules/@liberation-data/desk'].peerDependencies).toEqual({ react: '^19.0.0', three: '*' })
+  })
+
+  it("moves the root copy in a lockfileVersion 2 lock's npm 6 tree too", () => {
+    const v2 = JSON.parse(lock('0.63.0'))
+    v2.lockfileVersion = 2
+    v2.dependencies = {
+      '@liberation-data/desk': { version: '0.63.0', resolved: 'https://registry.npmjs.org/@liberation-data/desk/-/desk-0.63.0.tgz', integrity: 'sha512-old', dev: true },
+      vite: { version: '7.0.0', dev: true },
+    }
+    const out = bumped(JSON.stringify(v2, null, 2) + '\n')
+    expect(out.dependencies['@liberation-data/desk']).toEqual({
+      version: '0.64.0', resolved: 'https://registry.npmjs.org/@liberation-data/desk/-/desk-0.64.0.tgz', integrity: 'sha512-0.64.0', dev: true,
+    })
+    expect(out.dependencies.vite).toEqual({ version: '7.0.0', dev: true })
+  })
+
+  it("names no part of a lock that isn't JSON", () => {
+    expect(() => bumped('<<<<<<< HEAD private-thing')).toThrow(/^a package-lock.json isn't valid JSON$/)
   })
 
   it('refuses a lock from before lockfileVersion 2, or with no Desk installed', () => {
@@ -228,20 +258,22 @@ describe('a run', () => {
     expect(summary).toMatch(/- FAILED: installation 1: GET \/installation\/repositories\S*: 404/)
   })
 
-  it('waits for the registry, through a missing version and a dropped request', () => {
+  it('waits for the registry, through a missing version, a dropped request and a cut-off answer', () => {
     const { code, summary, asked } = run('late')
-    expect(asked).toBe(3)
+    expect(asked).toBe(4)
     expect(code).toBe(0)
     expect(summary).toContain('- repository 1: opened its pull request')
   })
+
   it("bumps a workspace member in the root's lock, and a project no lock records alone", () => {
     const { code, writes } = run('workspaces')
     expect(code).toBe(0)
     const tree = writes.find(w => w.what === '/git/trees')!.body.tree!
-    expect(new Set(tree.map(f => f.path))).toEqual(new Set(['packages/my ui/package.json', 'package-lock.json', 'tools/alone/package.json']))
+    // The root's lock once, with the root's pin and the member's; a broken package.json that doesn't name Desk is passed by.
+    expect(tree.map(f => f.path).sort()).toEqual(['package-lock.json', 'package.json', 'packages/my ui/package.json', 'tools/alone/package.json'])
     const lock = JSON.parse(tree.find(f => f.path === 'package-lock.json')!.content)
     expect(lock.packages['packages/my ui'].devDependencies['@liberation-data/desk']).toBe('0.64.0')
     expect(lock.packages['node_modules/@liberation-data/desk'].version).toBe('0.64.0')
-    expect(lock.packages['']).toEqual({ name: 'mono', workspaces: ['packages/*'] })
+    expect(lock.packages['']).toEqual({ name: 'mono', workspaces: ['packages/*'], devDependencies: { '@liberation-data/desk': '0.64.0' } })
   })
 })

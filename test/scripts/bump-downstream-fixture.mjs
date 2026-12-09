@@ -37,19 +37,21 @@ const SCENARIOS = {
   named: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, pullError: 'A pull request already exists for secret-owner:desk-bump/0.64.0.' },
   // The installation's repositories can't be listed: a 404, which is no empty list.
   unlisted: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, unlisted: true },
-  // Workspaces: a member (in a folder with a space) recorded by the root's lock, and a project of its own with no lock.
+  // Workspaces: the root and a member (in a folder with a space) recorded by the root's lock, a project of its own with
+  // no lock, and a test's broken package.json that names no Desk.
   workspaces: { installations: { 1: { 'private-org/mono': {
-    'package.json': '{\n  "name": "mono",\n  "workspaces": ["packages/*"]\n}\n',
+    'package.json': `{\n  "name": "mono",\n  "workspaces": ["packages/*"],\n  "devDependencies": {\n    "${DESK}": "0.63.0"\n  }\n}\n`,
     'package-lock.json': JSON.stringify({ name: 'mono', lockfileVersion: 3, requires: true, packages: {
-      '': { name: 'mono', workspaces: ['packages/*'] },
+      '': { name: 'mono', workspaces: ['packages/*'], devDependencies: { [DESK]: '0.63.0' } },
       'packages/my ui': { name: 'ui', devDependencies: { [DESK]: '0.63.0' } },
       'node_modules/ui': { resolved: 'packages/my ui', link: true },
       [`node_modules/${DESK}`]: { version: '0.63.0', resolved: 'x', integrity: 'y', dev: true, license: 'Apache-2.0' },
     } }, null, 2) + '\n',
     'packages/my ui/package.json': pkg('0.63.0'),
     'tools/alone/package.json': pkg('0.63.0'),
+    'test/broken/package.json': '{ "name": oops',
   } } } },
-  // The registry doesn't have the version at first, then drops a request, then has it.
+  // The registry doesn't have the version at first, then drops a request, then cuts its answer off, then has it.
   late: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, late: true },
 }
 
@@ -98,6 +100,7 @@ async function main(name) {
           asked++
           if (scenario.late && asked === 1) return json(res, 404, { error: 'Not found' })
           if (scenario.late && asked === 2) return req.socket.destroy()
+          if (scenario.late && asked === 3) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"name": "@liberation-') }
           return json(res, 200, { name: DESK, version: '0.64.0', license: 'Apache-2.0', dist: { tarball: `https://registry.npmjs.org/${DESK}/-/desk-0.64.0.tgz`, integrity: 'sha512-new' } })
         }
         // The app's own endpoints take its JWT, checked against its public key.

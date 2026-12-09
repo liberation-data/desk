@@ -28,7 +28,7 @@ by hand.
    each repository the desk-bump GitHub App is installed on (`scripts/bump-downstream.mjs`). In each, every package.json
    that pins Desk in `dependencies` or `devDependencies` gets the new version, with the operator it had (`0.63.0`
    becomes `0.64.0`, `^0.63.0` becomes `^0.64.0`), and the package-lock.json that records it (beside it, or a
-   workspaces root's) gets the version's entry from npm, with no install. A repository already on the version, or with the branch `desk-bump/X.Y.Z` already, is left alone.
+   workspaces root's) gets the version's entry from npm, with no install. A repository already on the version or past it, or with the branch `desk-bump/X.Y.Z` already, is left alone.
    This repository is public and its runs' logs are too, so the run names none of them: the summary says what
    happened to "repository 1", "repository 2", and the pull requests are found on their side.
 

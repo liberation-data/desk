@@ -13,8 +13,8 @@
 // for that repository, to be bumped by hand.
 //
 // The change is committed through GitHub's API, so the commit is the app's and verified, on a branch desk-bump/<version>.
-// A repository already on the version, or with that branch already (a rerun), is left alone. Each repository gets a
-// token for itself alone. One that fails doesn't stop the others; the run fails at the end.
+// A repository already on the version or past it, or with that branch already (a rerun), is left alone. Each repository
+// gets a token for itself alone. One that fails doesn't stop the others; the run fails at the end.
 //
 // This repository is public, and so are its runs' logs and summaries, while a repository the app is installed on may
 // not be: the run names none. Each is "repository N", in the order the app lists them, and its name, its pull
@@ -25,6 +25,7 @@ import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { compare, parse } from './release-version.mjs'
 
 export const DESK = '@liberation-data/desk'
 /*
@@ -47,12 +48,14 @@ const FROM_MANIFEST = ['license', 'peerDependencies', 'peerDependenciesMeta', 'b
 
 /**
  * [text], a package.json, with Desk pinned at [version] in each section that pins it, written as it was otherwise.
- * Null when no section pins Desk with a version, or every pin is [version] already.
+ * Null when no section pins Desk with a version below [version]. A pin at it or past it (a prerelease of the next, or a
+ * later release when an older one's bump is run again) stays.
  */
 export function bumpManifest(text, version) {
-  const json = JSON.parse(text)
-  const pins = SECTIONS.filter(s => typeof json[s]?.[DESK] === 'string' && PIN.test(json[s][DESK]))
-  if (!pins.some(s => json[s][DESK].replace(PIN, '$2') !== version)) return null
+  const json = parseJson(text, 'a package.json')
+  const pins = SECTIONS.filter(s => typeof json[s]?.[DESK] === 'string' && PIN.test(json[s][DESK])
+    && compare(parse(json[s][DESK].replace(PIN, '$2')), parse(version)) < 0)
+  if (!pins.length) return null
   let out = text
   for (const section of pins) {
     const old = json[section][DESK]
@@ -65,7 +68,7 @@ export function bumpManifest(text, version) {
     out = out.slice(0, at.start) + body.replace(line, `$1"${next}"`) + out.slice(at.end)
     json[section][DESK] = next
   }
-  if (JSON.stringify(JSON.parse(out)) !== JSON.stringify(json)) throw new Error('the edit changed more than the pins')
+  if (JSON.stringify(parseJson(out, 'the bumped package.json')) !== JSON.stringify(json)) throw new Error('the edit changed more than the pins')
   return out
 }
 
@@ -76,7 +79,7 @@ export function bumpManifest(text, version) {
  * package's range didn't take the pinned one. Throws when the version needs more than its own entry changed.
  */
 export function bumpLock(text, dir, manifest, published) {
-  const lock = JSON.parse(text)
+  const lock = parseJson(text, 'a package-lock.json')
   if (!(lock.lockfileVersion >= 2) || !lock.packages) throw new Error('the lock predates lockfileVersion 2: bump it with npm')
   for (const field of ['dependencies', 'optionalDependencies']) {
     if (Object.keys(published[field] ?? {}).length) throw new Error(`Desk ${published.version} has ${field}: bump it with npm`)
@@ -95,6 +98,12 @@ export function bumpLock(text, dir, manifest, published) {
   for (const flag of FLAGS) if (old[flag] !== undefined) entry[flag] = old[flag]
   for (const field of FROM_MANIFEST) if (published[field] !== undefined) entry[field] = published[field]
   lock.packages[key] = entry
+  // A lockfileVersion 2 lock keeps npm 6's tree too, with the root's copy at the top: it moves with the entry, or the
+  // next install rewrites it. A copy of a workspace's own is nested there in a way this doesn't follow.
+  if (lock.dependencies?.[DESK]) {
+    if (key !== `node_modules/${DESK}`) throw new Error(`the lockfileVersion 2 lock has Desk under '${dir}': bump it with npm`)
+    Object.assign(lock.dependencies[DESK], { version: entry.version, resolved: entry.resolved, integrity: entry.integrity })
+  }
   const out = JSON.stringify(lock, null, indentOf(text)) + (text.endsWith('\n') ? '\n' : '')
   // npm keeps a lock's line endings, so a CRLF lock stays CRLF and its diff is the version's lines alone.
   return text.includes('\r\n') ? out.replaceAll('\n', '\r\n') : out
@@ -113,6 +122,18 @@ function sectionAt(text, section) {
     else if (c === '}' && --depth === 0) return { start: key.index, end: i + 1 }
   }
   throw new Error(`${section} doesn't close`)
+}
+
+/**
+ * [text] parsed, or an error naming [what] alone: JSON.parse's own quotes the text, which here is a private
+ * repository's, into the public log.
+ */
+function parseJson(text, what) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(`${what} isn't valid JSON`)
+  }
 }
 
 const escape = s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
@@ -161,8 +182,9 @@ async function publishedManifest(version, waitMs = 10 * 60_000) {
     // A request that fails outright (the network, a timeout) is asked again too, like a registry without the version.
     const response = await fetch(`${REGISTRY}/${DESK.replace('/', '%2F')}/${version}`, { signal: AbortSignal.timeout(30_000) }).catch(() => null)
     if (response?.ok) {
-      const manifest = await response.json()
-      if (manifest.version === version && manifest.dist?.tarball && manifest.dist?.integrity) return manifest
+      // A body cut off midway is asked again too.
+      const manifest = await response.json().catch(() => null)
+      if (manifest?.version === version && manifest.dist?.tarball && manifest.dist?.integrity) return manifest
     }
     if (Date.now() > until) throw new Error(`npm doesn't have ${DESK}@${version} after ${waitMs / 60_000} minutes`)
     await new Promise(resolve => setTimeout(resolve, REGISTRY_RETRY_MS))
@@ -201,6 +223,8 @@ async function bumpRepository(repo, token, published) {
     const files = []
     for (const path of tracked.filter(p => posix.basename(p) === 'package.json' && !p.split('/').includes('node_modules'))) {
       const text = show(path)
+      // One that doesn't name Desk is no concern of this, even when it isn't JSON (a test's broken fixture).
+      if (!text.includes(DESK)) continue
       const next = bumpManifest(text, version)
       if (next === null) continue
       files.push({ path, content: next })
@@ -212,7 +236,7 @@ async function bumpRepository(repo, token, published) {
           const known = files.find(f => f.path === lockPath)
           const lockText = known?.content ?? show(lockPath)
           const key = posix.relative(at, posix.dirname(path))
-          if (key === '' || JSON.parse(lockText).packages?.[key]) {
+          if (key === '' || parseJson(lockText, 'a package-lock.json').packages?.[key]) {
             const content = bumpLock(lockText, key, JSON.parse(next), published)
             if (known) known.content = content
             else files.push({ path: lockPath, content })
