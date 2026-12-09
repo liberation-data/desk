@@ -33,13 +33,13 @@ export interface FrameItem {
 }
 
 /**
- * Whether an embedded app may bind this shortcut: only with ⌘/Ctrl or ⌥ held, or a function key. A bare
+ * Whether an embedded app may bind this shortcut: only with ⌘/Ctrl, Super or ⌥ held, or a function key. A bare
  * letter, Enter, Escape or an arrow belongs to whatever has focus, and a page in a frame must not take it
  * from the rest of the desk. Read as `matchesShortcut` reads it, so a modifier it ignores (`meta+k`) does not count.
  */
 const framesMayBind = (shortcut: string) => {
   const s = parseShortcut(shortcut)
-  return s.mod || s.ctrl || s.alt || /^f([1-9]|1\d|2[0-4])$/.test(s.key)
+  return s.mod || s.ctrl || s.super || s.alt || /^f([1-9]|1\d|2[0-4])$/.test(s.key)
 }
 
 const converted = (row: HostMenuItem, command: CommandId, menu: string): MenuItem[] => {

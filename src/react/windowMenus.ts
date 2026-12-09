@@ -71,11 +71,14 @@ export function useFrontMenus(desk: Desk): readonly Menu[] {
   return useMemo(() => [...registry.sources].filter(s => s.window === front).flatMap(s => s.menus), [registry, front, version])
 }
 
-/** The keys a shortcut stands for, as `matchesShortcut` reads it here: `MOD+E`, and `ctrl+e` off a Mac, are `mod+e`. */
+/**
+ * The keys a shortcut stands for, as `matchesShortcut` reads it here: `MOD+E`, and `ctrl+e` off a Mac, are `mod+e`;
+ * `super+e` is `mod+e` on a Mac, and a key of its own elsewhere.
+ */
 const keysOf = (shortcut: string) => {
   const s = parseShortcut(shortcut)
   const apple = isApplePlatform()
-  return [s.key, s.shift, s.alt, apple && s.mod, s.ctrl || (!apple && s.mod)].join('|')
+  return [s.key, s.shift, s.alt, Boolean(s.super) || (apple && s.mod), s.ctrl || (!apple && s.mod)].join('|')
 }
 
 const shortcutsOf = (menus: readonly Menu[]) =>

@@ -479,7 +479,7 @@ describe('opened from a button', () => {
       }
     })
 
-    it('not opened by the key, which the person knows, nor by a pinch, nor once the host stops passing them', async () => {
+    it('not opened by the key, which the person knows, nor once the host stops passing them', async () => {
       mount({ kind: 'open' }, { keysHint: switchKeys('linux') })
       await isOpen()
       expect(hint()).toBeNull()
@@ -488,6 +488,14 @@ describe('opened from a button', () => {
       await isOpen()
       expect(hint()).toBe('Super+Ctrl+↑ to see all · Super+Ctrl+← → to switch')
       clicked.rerender({ keysHint: null })
+      expect(hint()).toBeNull()
+    })
+
+    it('gone once a move is asked for while it is open', async () => {
+      const { rerender } = mount({ kind: 'open', from: FROM }, { keysHint: switchKeys('linux') })
+      await isOpen()
+      expect(hint()).not.toBeNull()
+      act(() => rerender({ request: { kind: 'switch', to: 'garage' } }))
       expect(hint()).toBeNull()
     })
 

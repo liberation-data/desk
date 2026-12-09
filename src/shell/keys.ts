@@ -105,12 +105,18 @@ export function switchKeys(platform: ShellPlatform, desktop: LinuxDesktop = 'oth
   }
 }
 
+/** A key's own name as a person reads it, without its modifiers: `←`, `K`, `PageUp`. */
+const keyName = (key: SwitchKey) => GLYPHS[key.key.toLowerCase()] ?? (key.key.length === 1 ? key.key.toUpperCase() : key.key)
+
+/** This page's platform, from its navigator (Linux with none, as on a server). */
+export const pagePlatform = (): ShellPlatform => platformOf(typeof navigator === 'undefined' ? '' : navigator.platform || navigator.userAgent)
+
 /**
  * A switching key as a person reads it, for a tooltip or Settings: `⌃⌘←` on a Mac, `Super+Ctrl+←` on Linux,
  * `Ctrl+Alt+←` on Windows (where Super is the Win key).
  */
 export function formatSwitchKey(key: SwitchKey, platform: ShellPlatform): string {
-  const name = GLYPHS[key.key.toLowerCase()] ?? (key.key.length === 1 ? key.key.toUpperCase() : key.key)
+  const name = keyName(key)
   if (platform === 'mac') return `${key.ctrl ? '⌃' : ''}${key.alt ? '⌥' : ''}${key.shift ? '⇧' : ''}${key.meta ? '⌘' : ''}${name}`
   const meta = platform === 'windows' ? 'Win' : 'Super'
   return [key.meta ? meta : '', key.ctrl ? 'Ctrl' : '', key.alt ? 'Alt' : '', key.shift ? 'Shift' : '', name].filter(Boolean).join('+')
@@ -158,9 +164,8 @@ export function workspaceMenuAction(itemId: string): 'previous' | 'next' | 'over
  * share their modifiers in the line when they have the same ones, as the defaults do.
  */
 export function switchKeysHint(keys: SwitchKeys, platform: ShellPlatform): string {
-  const glyph = (key: SwitchKey) => GLYPHS[key.key.toLowerCase()] ?? (key.key.length === 1 ? key.key.toUpperCase() : key.key)
   const same = (['ctrl', 'alt', 'meta', 'shift'] as const).every(m => Boolean(keys.previous[m]) === Boolean(keys.next[m]))
-  const both = same ? `${formatSwitchKey(keys.previous, platform)} ${glyph(keys.next)}` : `${formatSwitchKey(keys.previous, platform)} ${formatSwitchKey(keys.next, platform)}`
+  const both = same ? `${formatSwitchKey(keys.previous, platform)} ${keyName(keys.next)}` : `${formatSwitchKey(keys.previous, platform)} ${formatSwitchKey(keys.next, platform)}`
   return `${formatSwitchKey(keys.overview, platform)} to see all · ${both} to switch`
 }
 

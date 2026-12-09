@@ -152,6 +152,15 @@ describe('bindShortcuts', () => {
     expect(search).toHaveBeenCalledOnce()
   })
 
+  it('still performs a shortcut held with Super from a text field: Super is a modifier (#225)', () => {
+    const next = vi.fn()
+    removers.push(addCommandHandler(document, 'next', next))
+    removers.push(bindShortcuts(createDesk(), { 'super+arrowright': 'next' }, { target: document, apple: false }))
+    document.body.innerHTML = '<input id="field">'
+    press(document.getElementById('field') as HTMLElement, { key: 'ArrowRight', metaKey: true })
+    expect(next).toHaveBeenCalledOnce()
+  })
+
   it('leaves a key alone while text is being composed, or once something else has taken it', () => {
     const next = vi.fn()
     removers.push(addCommandHandler(document, 'next', next))

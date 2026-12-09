@@ -536,6 +536,18 @@ describe('the switching keys on the shell’s page', () => {
     expect(onSwitchKey.mock.calls).toEqual([['next'], ['overview']])
   })
 
+  it('go from where the person is now, to the host’s latest handlers, after the shell is drawn again (#225)', () => {
+    const { onSwitch, rerender } = mount({ keys: switchKeys('linux') })
+    const later = vi.fn()
+    const onOverview = vi.fn()
+    rerender({ keys: switchKeys('linux'), current: 'garage', onSwitch: later, onOverview })
+    fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+    fireEvent.keyDown(window, { key: 'ArrowUp', ctrlKey: true, metaKey: true })
+    expect(onSwitch).not.toHaveBeenCalled()
+    expect(later).toHaveBeenCalledExactlyOnceWith('mail', 'slide')
+    expect(onOverview).toHaveBeenCalledTimes(1)
+  })
+
   it('take none with keys: null', () => {
     const { onSwitch } = mount({ keys: null })
     fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, altKey: true })

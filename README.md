@@ -1629,9 +1629,9 @@ const shell = useRef<HostShellHandle>(null)
 - A person finds the keys three ways (#225). `workspaceMenuItems(keys, platform)` gives Next Workspace, Previous
   Workspace and Show All Workspaces for the host's View menu, each with its key beside it (shown only: the host
   catches the keys already). Put them in a menu of `hostMenus` and HostShell runs them itself; a native menu runs a
-  chosen one with `workspaceMenuAction(itemId)`, as it runs a key with `switchKeyAction`. The Workspaces button's
-  tooltip says the keys under its name. And HostOverview's `keysHint` puts a quiet line of them
-  (`switchKeysHint`: `⌃⌘↑ to see all · ⌃⌘← → to switch`) at the foot of an overview opened from the button, so a
+  chosen one with `workspaceMenuAction(itemId)`, as it runs a key with `switchKeyAction`. A Workspaces button
+  in a corner says the keys under its name in its tooltip (in the dock, its tip is its name alone). And
+  HostOverview's `keysHint` puts a quiet line of them (`switchKeysHint`: `⌃⌘↑ to see all · ⌃⌘← → to switch`) at the foot of an overview opened from the button, so a
   person who clicks their way in learns them. Pass `keysHint` until the person has used the keys, then null:
   whether they have is the host's to remember, from HostShell's `onSwitchKey` (keys pressed on its page) and its
   own `switchKeyAction` (the rest). A Linux Super key is `super` in Desk's shortcut format (`super+mod+arrowleft`):
@@ -1800,7 +1800,7 @@ whether Desk draws the bar or a host does:
   frame's window is in front, so its shortcut works through the bar like any other (while focus is in the
   page around the frame: keys pressed inside the frame stay in the frame, which handles its own), its ids never meet
   the page's or another frame's, and a choice goes back to that frame alone. An embedded app's shortcut
-  must hold ⌘/Ctrl (`mod` or `ctrl`) or ⌥ (`alt`), or be a function key (F1–F24): a bare letter, Enter,
+  must hold ⌘/Ctrl (`mod` or `ctrl`), Super (`super`) or ⌥ (`alt`), or be a function key (F1–F24): a bare letter, Enter,
   Escape or an arrow belongs to whatever has focus, so such an item keeps its label and loses the key, said
   once on the console. A window's own menus, from the app's code, are not held to this.
 - Nothing added this way takes a shortcut from the app. An item that asks for a key the app's own menus

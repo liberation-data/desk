@@ -13,7 +13,7 @@ import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
 import type { Menu, MenuBarClose, MenuBarHandle } from '../react/MenuBar.js'
 import { closeOverview, overviewPinching, overviewShowing, watchOverview } from './HostOverview.js'
-import { neighbour, platformOf, switchKeyAction, switchKeys, switchKeysHint, workspaceMenuAction } from './keys.js'
+import { neighbour, pagePlatform, switchKeyAction, switchKeys, switchKeysHint, workspaceMenuAction } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
 /*
@@ -248,7 +248,6 @@ export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string
   }
 }
 
-const pagePlatform = () => platformOf(typeof navigator === 'undefined' ? '' : navigator.platform || navigator.userAgent)
 const defaultKeys = (): SwitchKeys => switchKeys(pagePlatform())
 
 export function HostShell(props: HostShellProps) {

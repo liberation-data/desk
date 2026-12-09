@@ -9,7 +9,7 @@ import { animate, linear, pageClock, settleSpan } from './motion.js'
 import type { Animation } from './motion.js'
 import { pinchOpens, pinchSpeed, pinchZoom } from './pinch.js'
 import type { PinchFeed } from './pinch.js'
-import { platformOf, switchKeysHint } from './keys.js'
+import { pagePlatform, switchKeysHint } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 import { CAPTURE_WAIT_MS, overviewTiles, planZoom, poseAt, ZOOM_FADE_MS, ZOOM_OUT_MS } from './zoom.js'
 import type { OverviewPose } from './zoom.js'
@@ -612,7 +612,7 @@ export function HostOverview(props: HostOverviewProps) {
         )
       })}
       {open && props.keysHint && request?.kind === 'open' && request.from && (
-        <p className="desk-overview-hint">{switchKeysHint(props.keysHint, platformOf(navigator.platform || navigator.userAgent))}</p>
+        <p className="desk-overview-hint">{switchKeysHint(props.keysHint, pagePlatform())}</p>
       )}
       <div className="desk-shell-announce" role="status" aria-live="polite">
         {said}
