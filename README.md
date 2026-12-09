@@ -1628,7 +1628,7 @@ const shell = useRef<HostShellHandle>(null)
   the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end.
 - A person finds the keys three ways (#225). `workspaceMenuItems(keys, platform)` gives Next Workspace, Previous
   Workspace and Show All Workspaces for the host's View menu, each with its key beside it (shown only: the host
-  catches the keys already). Put them in a menu of `hostMenus` and HostShell runs them itself; a native menu runs a
+  catches the keys already). Put them in a menu of `hostMenus` with their ids as given and HostShell runs them itself (a host that gives them ids of its own gets them in `onHostMenu`, and runs them with `workspaceMenuAction` on Desk's id); a native menu runs a
   chosen one with `workspaceMenuAction(itemId)`, as it runs a key with `switchKeyAction`. A Workspaces button
   in a corner says the keys under its name in its tooltip (in the dock, its tip is its name alone). And
   HostOverview's `keysHint` puts a quiet line of them (`switchKeysHint`: `⌃⌘↑ to see all · ⌃⌘← → to switch`) at the foot of an overview opened from the button, so a

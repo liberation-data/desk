@@ -548,6 +548,25 @@ describe('the switching keys on the shell’s page', () => {
     expect(onOverview).toHaveBeenCalledTimes(1)
   })
 
+  it('keep one window listener when the host passes a new onSwitchKey each render, and call the latest (#225)', () => {
+    const add = vi.spyOn(window, 'addEventListener')
+    try {
+      const first = vi.fn()
+      const { rerender } = mount({ keys: switchKeys('linux'), onSwitchKey: first })
+      const keydowns = () => add.mock.calls.filter(([type]) => type === 'keydown').length
+      const before = keydowns()
+      const latest = vi.fn()
+      rerender({ onSwitchKey: vi.fn() })
+      rerender({ onSwitchKey: latest })
+      expect(keydowns()).toBe(before)
+      fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+      expect(latest).toHaveBeenCalledExactlyOnceWith('next')
+      expect(first).not.toHaveBeenCalled()
+    } finally {
+      add.mockRestore()
+    }
+  })
+
   it('take none with keys: null', () => {
     const { onSwitch } = mount({ keys: null })
     fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, altKey: true })

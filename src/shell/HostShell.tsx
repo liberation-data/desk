@@ -333,19 +333,21 @@ function Shell(props: HostShellProps) {
   }
   const latestStep = useRef(step)
   latestStep.current = step
-  const { onSwitchKey } = props
+  // The host's latest, read at each key: an inline function from the host doesn't add the listener again each render.
+  const onSwitchKey = useRef(props.onSwitchKey)
+  onSwitchKey.current = props.onSwitchKey
   useEffect(() => {
     if (!bound) return
     const onKey = (event: globalThis.KeyboardEvent) => {
       const action = switchKeyAction(event, bound)
       if (!action) return
       event.preventDefault()
-      onSwitchKey?.(action)
+      onSwitchKey.current?.(action)
       latestStep.current(action)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [bound, onSwitchKey])
+  }, [bound])
 
   useInsets(root, dockSide, onInsets, props.menuBar === true)
 
