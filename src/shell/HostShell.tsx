@@ -13,7 +13,7 @@ import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
 import type { Menu, MenuBarClose, MenuBarHandle } from '../react/MenuBar.js'
 import { closeOverview, overviewPinching, overviewShowing, watchOverview } from './HostOverview.js'
-import { neighbour, platformOf, switchKeyAction, switchKeys } from './keys.js'
+import { neighbour, platformOf, switchKeyAction, switchKeys, switchKeysHint, workspaceMenuAction } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
 /*
@@ -109,6 +109,11 @@ export interface HostShellProps {
    * has focus), or the Workspaces button, which passes where it is so the overview grows out of it.
    */
   readonly onOverview?: (from?: ShellRect) => void
+  /**
+   * The person pressed a switching key on this page (a host sees the rest, when an app has focus): a host that hints the
+   * keys (HostOverview's `keysHint`) remembers that they have been used, and stops hinting them.
+   */
+  readonly onSwitchKey?: (action: 'previous' | 'next' | 'overview') => void
   readonly dockSide?: DockSide
   /** Where the Workspaces button stands, and how it is drawn: a button in the bottom-left corner by default. */
   readonly workspacesButton?: WorkspacesButton
@@ -132,7 +137,7 @@ export interface HostShellProps {
    * first when none is. `shownMenus` gives the same lists the bar draws, for a host's menu of its own.
    */
   readonly hostMenus?: readonly HostMenu[]
-  /** An item of `hostMenus` was chosen: its id. */
+  /** An item of `hostMenus` was chosen: its id. Never one of `workspaceMenuItems`, which the shell runs itself. */
   readonly onHostMenu?: (itemId: string) => void
   /** The host's search control, at the bar's trailing end, before the status menus. */
   readonly menuBarSearch?: ReactNode
@@ -243,7 +248,8 @@ export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string
   }
 }
 
-const defaultKeys = (): SwitchKeys => switchKeys(platformOf(typeof navigator === 'undefined' ? '' : navigator.platform || navigator.userAgent))
+const pagePlatform = () => platformOf(typeof navigator === 'undefined' ? '' : navigator.platform || navigator.userAgent)
+const defaultKeys = (): SwitchKeys => switchKeys(pagePlatform())
 
 export function HostShell(props: HostShellProps) {
   // Its own desk, never hosted: this page is the host's, drawing for the apps.
@@ -320,19 +326,27 @@ function Shell(props: HostShellProps) {
 
   // The switching keys, when this page has focus; a host catches them first when an app has it.
   const bound = useMemo(() => (keys === null ? null : keys ?? defaultKeys()), [keys])
+  // What a key or a workspace item of the menu bar asks for: the same either way.
+  const step = (action: 'previous' | 'next' | 'overview') => {
+    if (action === 'overview') return onOverview?.()
+    const to = neighbour(workspaces, current, action)
+    if (to) onSwitch(to.id, 'slide')
+  }
+  const latestStep = useRef(step)
+  latestStep.current = step
+  const { onSwitchKey } = props
   useEffect(() => {
     if (!bound) return
     const onKey = (event: globalThis.KeyboardEvent) => {
       const action = switchKeyAction(event, bound)
       if (!action) return
       event.preventDefault()
-      if (action === 'overview') return onOverview?.()
-      const to = neighbour(workspaces, current, action)
-      if (to) onSwitch(to.id, 'slide')
+      onSwitchKey?.(action)
+      latestStep.current(action)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [bound, workspaces, current, onSwitch, onOverview])
+  }, [bound, onSwitchKey])
 
   useInsets(root, dockSide, onInsets, props.menuBar === true)
 
@@ -359,7 +373,12 @@ function Shell(props: HostShellProps) {
     const draw = (list: readonly ShownMenu[]) =>
       list.map(({ id, workspace, name, menu }) => {
         names.set(id, name)
-        return menuFromHost(menu, id, itemId => (workspace === null ? onHostMenu?.(itemId) : onCommand(workspace, 'menu', itemId)))
+        return menuFromHost(menu, id, itemId => {
+          if (workspace !== null) return onCommand(workspace, 'menu', itemId)
+          // Desk's own workspace items, which a host put in its View menu: the shell runs them, as it runs the keys.
+          const action = workspaceMenuAction(itemId)
+          return action ? latestStep.current(action) : onHostMenu?.(itemId)
+        })
       })
     return {
       host: draw(shown.host),
@@ -426,7 +445,17 @@ function Shell(props: HostShellProps) {
         onHoverChange={telling(setDockHover, props.onDockHoverChange)}
       />
       {button && place !== 'dock' && (
-        <button type="button" className="desk-shell-workspaces" data-corner={place} data-style={dots ? 'dots' : undefined} aria-label={button.label} aria-expanded={overview} title={button.label} onClick={event => openFrom(event.currentTarget)}>
+        <button
+          type="button"
+          className="desk-shell-workspaces"
+          data-corner={place}
+          data-style={dots ? 'dots' : undefined}
+          aria-label={button.label}
+          aria-expanded={overview}
+          // The keys under the name, so a person who clicks learns them.
+          title={bound ? `${button.label}\n${switchKeysHint(bound, pagePlatform())}` : button.label}
+          onClick={event => openFrom(event.currentTarget)}
+        >
           {dots ? (
             // One control: the dots show where you are, and the overview is where you choose.
             <span className="desk-shell-pips" aria-hidden="true">

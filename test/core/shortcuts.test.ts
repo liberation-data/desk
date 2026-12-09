@@ -22,6 +22,20 @@ describe('parseShortcut', () => {
   })
 })
 
+describe('the super modifier (#225)', () => {
+  it('is the Super key off a Mac and ⌘ on one, read only when written', () => {
+    expect(parseShortcut('super+ctrl+arrowleft')).toEqual({ key: 'arrowleft', mod: false, shift: false, alt: false, ctrl: true, super: true })
+    expect('super' in parseShortcut('mod+z')).toBe(false)
+    const linux = parseShortcut('super+mod+arrowright')
+    expect(matchesShortcut(key('ArrowRight', { metaKey: true, ctrlKey: true }), linux, false)).toBe(true)
+    expect(matchesShortcut(key('ArrowRight', { ctrlKey: true }), linux, false)).toBe(false)
+    expect(matchesShortcut(key('ArrowRight', { metaKey: true }), parseShortcut('super+arrowright'), true)).toBe(true)
+    expect(formatShortcut('super+mod+arrowright', false, false)).toBe('Super+Ctrl+→')
+    expect(formatShortcut('super+mod+arrowright', false, true)).toBe('Win+Ctrl+→')
+    expect(formatShortcut('super+ctrl+arrowright', true)).toBe('⌃⌘→')
+  })
+})
+
 describe('matchesShortcut', () => {
   it('treats mod as ⌘ on Apple devices', () => {
     const undo = parseShortcut('mod+z')

@@ -561,6 +561,18 @@
   opacity: var(--desk-overview-depth, 0);
 }
 
+/* The switching keys, quietly at the foot of an overview opened by a click: ink on the fog, which a click passes through. */
+.desk-overview-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--desk-space-5);
+  margin: 0;
+  text-align: center;
+  font-size: var(--desk-text-small);
+  pointer-events: none;
+}
+
 /*
  * The tile under the pointer, or with the focus: a ring, and a lift. The lift is `translate`, as the
  * tile's place is its own `transform`. Never while the tiles are disabled, closed or zooming.

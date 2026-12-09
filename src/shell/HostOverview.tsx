@@ -9,6 +9,8 @@ import { animate, linear, pageClock, settleSpan } from './motion.js'
 import type { Animation } from './motion.js'
 import { pinchOpens, pinchSpeed, pinchZoom } from './pinch.js'
 import type { PinchFeed } from './pinch.js'
+import { platformOf, switchKeysHint } from './keys.js'
+import type { SwitchKeys } from './keys.js'
 import { CAPTURE_WAIT_MS, overviewTiles, planZoom, poseAt, ZOOM_FADE_MS, ZOOM_OUT_MS } from './zoom.js'
 import type { OverviewPose } from './zoom.js'
 
@@ -113,6 +115,13 @@ export interface HostOverviewProps {
    * had covered the views, with none before it if not.
    */
   readonly onDismiss?: () => void
+  /**
+   * The switching keys, to hint at the foot of an overview opened from a button (a request with `from`), so a person who
+   * clicks their way in learns the keys: `⌃⌘↑ to see all · ⌃⌘← → to switch`. Pass them until the person has used the
+   * keys (HostShell's `onSwitchKey`, or the host's own `switchKeyAction`), then null: the host remembers that, not Desk.
+   * No hint when left out.
+   */
+  readonly keysHint?: SwitchKeys | null
 }
 
 const CLOSED: OverviewPose = { zoom: 0, centre: 0, fog: 0, opacity: 1 }
@@ -602,6 +611,9 @@ export function HostOverview(props: HostOverviewProps) {
           </button>
         )
       })}
+      {open && props.keysHint && request?.kind === 'open' && request.from && (
+        <p className="desk-overview-hint">{switchKeysHint(props.keysHint, platformOf(navigator.platform || navigator.userAgent))}</p>
+      )}
       <div className="desk-shell-announce" role="status" aria-live="polite">
         {said}
       </div>

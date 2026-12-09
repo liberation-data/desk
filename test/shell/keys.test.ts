@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { formatSwitchKey, linuxDesktopOf, neighbour, platformOf, switchKeyAction, switchKeys } from '../../src/shell/index.js'
+import { formatSwitchKey, linuxDesktopOf, neighbour, platformOf, switchKeyAction, switchKeys, switchKeyShortcut, switchKeysHint, workspaceMenuAction, workspaceMenuItems } from '../../src/shell/index.js'
+import { formatShortcut, matchesShortcut, parseShortcut } from '../../src/core/index.js'
 
 describe('the switching keys', () => {
   it('step around each OS’s own workspace keys, per Linux desktop (#221)', () => {
@@ -108,5 +109,53 @@ describe('the shell entry', () => {
       expect(shell.test(line)).toBe(true)
     expect(shell.test(`<CodeBlock language="shell" />`)).toBe(false)
     expect(sources.filter(f => shell.test(readFileSync(f, 'utf8')))).toEqual([])
+  })
+})
+
+describe('disclosing the switching keys (#225)', () => {
+  it('write each platform’s keys in Desk’s shortcut format, which reads back as the same keys', () => {
+    expect(switchKeyShortcut(switchKeys('mac').next, 'mac')).toBe('ctrl+mod+arrowright')
+    expect(switchKeyShortcut(switchKeys('linux').next, 'linux')).toBe('super+mod+arrowright')
+    expect(switchKeyShortcut(switchKeys('linux', 'kde').overview, 'linux')).toBe('mod+alt+arrowup')
+    expect(switchKeyShortcut(switchKeys('windows').previous, 'windows')).toBe('mod+alt+arrowleft')
+    expect(switchKeyShortcut({ key: 'k', shift: true, alt: true }, 'mac')).toBe('alt+shift+k')
+    // Round trip: the shortcut a menu shows is the key the shell takes.
+    const cases = [
+      ['mac', switchKeys('mac'), true, '⌃⌘→'],
+      ['linux', switchKeys('linux'), false, 'Super+Ctrl+→'],
+      ['linux', switchKeys('linux', 'cosmic'), false, 'Ctrl+Alt+→'],
+      ['windows', switchKeys('windows'), false, 'Ctrl+Alt+→'],
+    ] as const
+    for (const [platform, keys, apple, shown] of cases) {
+      const text = switchKeyShortcut(keys.next, platform)
+      expect(formatShortcut(text, apple, platform === 'windows')).toBe(shown)
+      expect(formatShortcut(text, apple, platform === 'windows')).toBe(formatSwitchKey(keys.next, platform))
+      const k = keys.next
+      expect(matchesShortcut({ key: k.key, metaKey: Boolean(k.meta), ctrlKey: Boolean(k.ctrl), altKey: Boolean(k.alt), shiftKey: Boolean(k.shift) }, parseShortcut(text), apple)).toBe(true)
+    }
+  })
+
+  it('give the View menu’s workspace items, their keys shown only, and read a chosen one back', () => {
+    const items = workspaceMenuItems(switchKeys('mac'), 'mac')
+    expect(items.map(i => i.label)).toEqual(['Next Workspace', 'Previous Workspace', 'Show All Workspaces'])
+    expect(items.map(i => i.shortcut)).toEqual(['ctrl+mod+arrowright', 'ctrl+mod+arrowleft', 'ctrl+mod+arrowup'])
+    expect(items.every(i => i.type === 'item' && i.showOnly === true)).toBe(true)
+    expect(items.map(i => workspaceMenuAction(i.id!))).toEqual(['next', 'previous', 'overview'])
+    expect(workspaceMenuAction('about')).toBeNull()
+    // Keys off: still there to choose, with no key beside them.
+    const bare = workspaceMenuItems(null, 'linux')
+    expect(bare.map(i => [i.label, i.shortcut, i.showOnly])).toEqual([
+      ['Next Workspace', undefined, undefined],
+      ['Previous Workspace', undefined, undefined],
+      ['Show All Workspaces', undefined, undefined],
+    ])
+  })
+
+  it('say the keys in a line, sharing the modifiers of the switching pair when they are the same', () => {
+    expect(switchKeysHint(switchKeys('mac'), 'mac')).toBe('⌃⌘↑ to see all · ⌃⌘← → to switch')
+    expect(switchKeysHint(switchKeys('linux'), 'linux')).toBe('Super+Ctrl+↑ to see all · Super+Ctrl+← → to switch')
+    expect(switchKeysHint(switchKeys('windows'), 'windows')).toBe('Ctrl+Alt+↑ to see all · Ctrl+Alt+← → to switch')
+    const own = { previous: { key: '[', ctrl: true }, next: { key: ']', alt: true }, overview: { key: 'o', ctrl: true, shift: true } }
+    expect(switchKeysHint(own, 'linux')).toBe('Ctrl+Shift+O to see all · Ctrl+[ Alt+] to switch')
   })
 })

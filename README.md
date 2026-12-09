@@ -1626,6 +1626,16 @@ const shell = useRef<HostShellHandle>(null)
   to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
   `switchKeyAction(input, keys)`, which reads a page's key event and Electron's input alike and ignores
   the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end.
+- A person finds the keys three ways (#225). `workspaceMenuItems(keys, platform)` gives Next Workspace, Previous
+  Workspace and Show All Workspaces for the host's View menu, each with its key beside it (shown only: the host
+  catches the keys already). Put them in a menu of `hostMenus` and HostShell runs them itself; a native menu runs a
+  chosen one with `workspaceMenuAction(itemId)`, as it runs a key with `switchKeyAction`. The Workspaces button's
+  tooltip says the keys under its name. And HostOverview's `keysHint` puts a quiet line of them
+  (`switchKeysHint`: `⌃⌘↑ to see all · ⌃⌘← → to switch`) at the foot of an overview opened from the button, so a
+  person who clicks their way in learns them. Pass `keysHint` until the person has used the keys, then null:
+  whether they have is the host's to remember, from HostShell's `onSwitchKey` (keys pressed on its page) and its
+  own `switchKeyAction` (the rest). A Linux Super key is `super` in Desk's shortcut format (`super+mod+arrowleft`):
+  a host that turns shortcuts into native accelerators maps it to its Super.
 - The host moves the views itself, on the shell's curve: `slidePlan(reducedMotion)` is a 350 ms slide or,
   under reduced motion, a 120 ms fade; `spring(duration, from, velocity)` arrives without overshooting and
   can start mid-flight; `slideOffsets(progress, direction, width)` places both views in whole pixels with
