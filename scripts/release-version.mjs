@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 /**
  * The version comparison the release workflows do, on versions written as the tags have them: semantic versions,
@@ -14,7 +15,7 @@ import { readFileSync } from 'node:fs'
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z.-]+))?$/;
 const TAG = /^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
 
-function parse(text) {
+export function parse(text) {
     const match = SEMVER.exec(text);
     const prerelease = match?.[4] === undefined ? [] : match[4].split('.');
     if (!match || prerelease.includes('')) {
@@ -26,7 +27,7 @@ function parse(text) {
 // Below zero when a comes first, above when b does. A release sorts after all of its prereleases. Within a
 // prerelease, a numeric identifier sorts before an alphanumeric one, numbers by value and words by ASCII, and a
 // shorter list before a longer one it begins.
-function compare(a, b) {
+export function compare(a, b) {
     for (let n = 0; n < 3; n++) {
         if (a.release[n] !== b.release[n]) return a.release[n] < b.release[n] ? -1 : 1;
     }
@@ -91,4 +92,8 @@ function main(args) {
     }
 }
 
-process.exitCode = main(process.argv.slice(2));
+// Run, not imported (scripts/bump-downstream.mjs compares versions with it). The real path, so a run through a symlink
+// still runs: a run that did nothing would exit 0, which `greater` means as yes.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    process.exitCode = main(process.argv.slice(2));
+}

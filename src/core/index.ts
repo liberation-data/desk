@@ -13,6 +13,8 @@ export {
   windowType,
   EMPTY,
 } from './desk.js'
+export { checkSplash, MAX_SPLASH_TITLE, SPLASH_CSS, splashMarkup } from './splash.js'
+export type { SplashMarker, SplashSpec } from './splash.js'
 export type { Desk, FitResult } from './desk.js'
 export {
   addCommandHandler,
