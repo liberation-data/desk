@@ -89,7 +89,9 @@ the human checkpoint before anything goes out, and it is why a pull request can'
 - After publishing, the job stops once it can't record the release. If it published and tagged but couldn't merge the
   release commit into `main`, merge the tag by hand with the message the workflow uses, so the next release skips the
   merge (`git merge -m 'Release vX.Y.Z' vX.Y.Z`), then create the GitHub release
-  (`gh release create vX.Y.Z --verify-tag --generate-notes --notes-start-tag <the tag before>`). If npm has a version
+  (`gh release create vX.Y.Z --verify-tag --generate-notes --notes-start-tag <the tag before>`). The `bump` job runs
+  only after a release job that succeeded, so open the bump pull requests too: `node scripts/bump-downstream.mjs X.Y.Z`
+  with the app's `DESK_BUMP_APP_ID` and `DESK_BUMP_PRIVATE_KEY` in the environment, or by hand. If npm has a version
   with no tag, the next release stops and says so: tag the commit that version was built from, merge the tag into
   `main`, and run Release again.
 

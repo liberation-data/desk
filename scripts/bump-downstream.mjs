@@ -71,8 +71,9 @@ export function bumpManifest(text, version) {
 
 /**
  * [text], a package-lock.json (lockfileVersion 2 or 3), with Desk at [version]: the pins of [dir]'s package (the lock's
- * key for it, '' for the lock's own) as [manifest], its package.json now, and every installed copy of Desk as
- * [published], npm's manifest of the version. Throws when the version needs more than its own entry changed.
+ * key for it, '' for the lock's own) as [manifest], its package.json now, and the copy of Desk it installs as
+ * [published], npm's manifest of the version. A copy installed under another package is left: it is there because that
+ * package's range didn't take the pinned one. Throws when the version needs more than its own entry changed.
  */
 export function bumpLock(text, dir, manifest, published) {
   const lock = JSON.parse(text)
@@ -83,19 +84,20 @@ export function bumpLock(text, dir, manifest, published) {
   const own = lock.packages[dir]
   if (!own) throw new Error(`the lock has no package at '${dir}'`)
   for (const section of SECTIONS) if (own[section]?.[DESK] !== undefined && manifest[section]?.[DESK] !== undefined) own[section][DESK] = manifest[section][DESK]
-  const installed = Object.keys(lock.packages).filter(key => key === `node_modules/${DESK}` || key.endsWith(`/node_modules/${DESK}`))
-  if (!installed.length) throw new Error('the lock has no installed Desk')
-  for (const key of installed) {
-    const old = lock.packages[key]
-    const required = name => !published.peerDependenciesMeta?.[name]?.optional
-    const missing = Object.keys(published.peerDependencies ?? {}).filter(name => required(name) && !old.peerDependencies?.[name])
-    if (missing.length) throw new Error(`Desk ${published.version} adds the peer ${missing.join(', ')}: bump it with npm`)
-    const entry = { version: published.version, resolved: published.dist.tarball, integrity: published.dist.integrity }
-    for (const flag of FLAGS) if (old[flag] !== undefined) entry[flag] = old[flag]
-    for (const field of FROM_MANIFEST) if (published[field] !== undefined) entry[field] = published[field]
-    lock.packages[key] = entry
-  }
-  return JSON.stringify(lock, null, indentOf(text)) + (text.endsWith('\n') ? '\n' : '')
+  // The package's own copy, or the one hoisted to the lock's root that it shares.
+  const key = [posix.join(dir, 'node_modules', DESK), `node_modules/${DESK}`].find(k => lock.packages[k])
+  if (!key) throw new Error('the lock has no installed Desk')
+  const old = lock.packages[key]
+  const required = name => !published.peerDependenciesMeta?.[name]?.optional
+  const missing = Object.keys(published.peerDependencies ?? {}).filter(name => required(name) && !old.peerDependencies?.[name])
+  if (missing.length) throw new Error(`Desk ${published.version} adds the peer ${missing.join(', ')}: bump it with npm`)
+  const entry = { version: published.version, resolved: published.dist.tarball, integrity: published.dist.integrity }
+  for (const flag of FLAGS) if (old[flag] !== undefined) entry[flag] = old[flag]
+  for (const field of FROM_MANIFEST) if (published[field] !== undefined) entry[field] = published[field]
+  lock.packages[key] = entry
+  const out = JSON.stringify(lock, null, indentOf(text)) + (text.endsWith('\n') ? '\n' : '')
+  // npm keeps a lock's line endings, so a CRLF lock stays CRLF and its diff is the version's lines alone.
+  return text.includes('\r\n') ? out.replaceAll('\n', '\r\n') : out
 }
 
 /** Where [section]'s object is in [text]: from its key to just past its closing brace. */
@@ -123,16 +125,19 @@ export function appJwt(appId, privateKey, now = Math.floor(Date.now() / 1000)) {
   return `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(privateKey, 'base64url')}`
 }
 
-/** GitHub's API as [token] (a JWT or an installation token): the answer's JSON, or an Error naming its status. */
+/**
+ * GitHub's API as [token] (a JWT or an installation token): the answer's JSON, or an Error naming its status. A 404 is
+ * an error too, unless [orNull] says it means "there is none".
+ */
 function github(token) {
-  const call = async (method, path, body) => {
+  const call = async (method, path, body, orNull = false) => {
     const response = await fetch(path.startsWith('https:') ? path : API + path, {
       method,
       headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'x-github-api-version': '2022-11-28' },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     })
-    if (response.status === 404 && method === 'GET') return null
+    if (response.status === 404 && orNull) return null
     if (!response.ok) throw new Error(`${method} ${path.replace(API, '')}: ${response.status} ${(await response.text()).slice(0, 300)}`)
     return response.status === 204 ? null : response.json()
   }
@@ -141,7 +146,7 @@ function github(token) {
     const items = []
     for (let page = 1; ; page++) {
       const answer = await call('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`)
-      const got = pick(answer ?? [])
+      const got = pick(answer)
       items.push(...got)
       if (got.length < 100) return items
     }
@@ -153,8 +158,9 @@ function github(token) {
 async function publishedManifest(version, waitMs = 10 * 60_000) {
   const until = Date.now() + waitMs
   for (;;) {
-    const response = await fetch(`${REGISTRY}/${DESK.replace('/', '%2F')}/${version}`, { signal: AbortSignal.timeout(30_000) })
-    if (response.ok) {
+    // A request that fails outright (the network, a timeout) is asked again too, like a registry without the version.
+    const response = await fetch(`${REGISTRY}/${DESK.replace('/', '%2F')}/${version}`, { signal: AbortSignal.timeout(30_000) }).catch(() => null)
+    if (response?.ok) {
       const manifest = await response.json()
       if (manifest.version === version && manifest.dist?.tarball && manifest.dist?.integrity) return manifest
     }
@@ -181,7 +187,7 @@ async function bumpRepository(repo, token, published) {
   const branch = `desk-bump/${version}`
   const { call } = github(token)
   const about = await call('GET', `/repos/${repo}`)
-  if (await call('GET', `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`)) return `left alone: ${branch} is there already`
+  if (await call('GET', `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, undefined, true)) return `left alone: ${branch} is there already`
   const base = about.default_branch
   const dir = mkdtempSync(join(tmpdir(), 'desk-bump-'))
   try {
@@ -232,17 +238,21 @@ async function main([version]) {
   const published = await publishedManifest(version)
   const app = github(appJwt(appId, key))
   const results = []
-  /** A line of the report: [label] for the repository, [text] with its name put as the label. */
-  const report = (label, name, ok, text) => results.push({ ok, line: `${label}: ${name ? text.replaceAll(name, label) : text}` })
+  /** A line of the report: [label] for the repository, [text] with its [names] (its own, its owner's) put as the label. */
+  const report = (label, names, ok, text) =>
+    results.push({ ok, line: `${label}: ${names.filter(Boolean).reduce((said, name) => said.replaceAll(name, label), text)}` })
   for (const installation of await app.all('/app/installations')) {
     const owner = `installation ${installation.id}`
+    // The owner alone shows in some of GitHub's errors ("a pull request already exists for <owner>:<branch>").
+    const login = installation.account?.login
+    if (login) console.log(`::add-mask::${login}`)
     let repos
     try {
       const listing = await app.call('POST', `/app/installations/${installation.id}/access_tokens`, { permissions: { metadata: 'read' } })
       console.log(`::add-mask::${listing.token}`)
       repos = await github(listing.token).all('/installation/repositories', page => page.repositories ?? [])
     } catch (error) {
-      report(owner, installation.account?.login, false, String(error.message ?? error))
+      report(owner, [login], false, String(error.message ?? error))
       continue
     }
     for (const repo of repos) {
@@ -255,9 +265,9 @@ async function main([version]) {
         })
         console.log(`::add-mask::${scoped.token}`)
         const what = await bumpRepository(repo.full_name, scoped.token, published)
-        report(label, repo.full_name, true, what.replace(/^opened https:\/\/\S+/, 'opened its pull request'))
+        report(label, [repo.full_name, login], true, what.replace(/^opened https:\/\/\S+/, 'opened its pull request'))
       } catch (error) {
-        report(label, repo.full_name, false, String(error.message ?? error))
+        report(label, [repo.full_name, login], false, String(error.message ?? error))
       }
     }
   }

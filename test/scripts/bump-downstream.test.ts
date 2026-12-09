@@ -103,9 +103,18 @@ describe('the lock', () => {
     ])
   })
 
-  it('moves a copy installed under another package too', () => {
+  it("leaves a copy installed under another package: that package's range chose it", () => {
     const nested = { 'node_modules/kit/node_modules/@liberation-data/desk': { version: '0.60.0', resolved: 'x', integrity: 'y', dev: true } }
-    expect(bumped(lock('0.63.0', nested)).packages['node_modules/kit/node_modules/@liberation-data/desk'].version).toBe('0.64.0')
+    const out = bumped(lock('0.63.0', nested))
+    expect(out.packages['node_modules/@liberation-data/desk'].version).toBe('0.64.0')
+    expect(out.packages['node_modules/kit/node_modules/@liberation-data/desk']).toEqual(nested['node_modules/kit/node_modules/@liberation-data/desk'])
+  })
+
+  it('keeps a CRLF lock CRLF', () => {
+    const text = lock('0.63.0').replaceAll('\n', '\r\n')
+    const out = bumpLock(text, '', { devDependencies: { '@liberation-data/desk': '0.64.0' } }, published('0.64.0'))
+    expect(out.split('\r\n').filter((line, i) => line !== text.split('\r\n')[i])).toHaveLength(4)
+    expect(out.replaceAll('\r\n', '')).not.toContain('\n')
   })
 
   it('refuses a release that needs more than its own entry: a dependency, or a peer the lock lacks', () => {
@@ -152,6 +161,7 @@ interface Run {
   writes: { repo: string; what: string; body: { tree?: { path: string; content: string }[]; parents?: string[]; ref?: string; head?: string; base?: string; title?: string }; permissions: unknown }[]
   denied: string[]
   heads: Record<string, string>
+  asked: number
 }
 
 const FIXTURE = decodeURIComponent(new URL('./bump-downstream-fixture.mjs', import.meta.url).pathname)
@@ -201,5 +211,27 @@ describe('a run', () => {
     expect(summary).toContain('- repository 2: opened its pull request')
     expect(out).toContain('::error::repository 1:')
     expect(summary).not.toContain('private-org')
+  })
+
+  it("names no owner when GitHub's error says it alone", () => {
+    const { code, out, summary } = run('named')
+    expect(code).toBe(1)
+    expect(out).toContain('::add-mask::secret-owner')
+    expect(summary).toContain('- FAILED: repository 1: POST /repos/repository 1/pulls: 422')
+    const unmasked = out.split('\n').filter(line => !line.startsWith('::add-mask::')).join('\n') + summary
+    expect(unmasked).not.toMatch(/private-org|secret-owner/)
+  })
+
+  it("fails when an installation's repositories can't be listed, rather than finding none", () => {
+    const { code, summary } = run('unlisted')
+    expect(code).toBe(1)
+    expect(summary).toMatch(/- FAILED: installation 1: GET \/installation\/repositories\S*: 404/)
+  })
+
+  it('waits for the registry, through a missing version and a dropped request', () => {
+    const { code, summary, asked } = run('late')
+    expect(asked).toBe(3)
+    expect(code).toBe(0)
+    expect(summary).toContain('- repository 1: opened its pull request')
   })
 })

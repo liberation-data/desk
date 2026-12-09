@@ -33,6 +33,12 @@ const SCENARIOS = {
   rerun: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, branches: ['private-org/behind'] },
   // The first repository's commit fails; the second is bumped all the same.
   fails: { installations: { 1: { 'private-org/broken': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') }, 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, failTrees: ['private-org/broken'] },
+  // GitHub refuses the pull request with an error that names the owner alone.
+  named: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, pullError: 'A pull request already exists for secret-owner:desk-bump/0.64.0.' },
+  // The installation's repositories can't be listed: a 404, which is no empty list.
+  unlisted: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, unlisted: true },
+  // The registry doesn't have the version at first, then drops a request, then has it.
+  late: { installations: { 1: { 'private-org/behind': { 'package.json': pkg('0.63.0'), 'package-lock.json': lock('0.63.0') } } }, late: true },
 }
 
 async function main(name) {
@@ -44,6 +50,7 @@ async function main(name) {
   const denied = []
   const tokens = new Map() // token -> { installation, repos }
   const repos = []
+  let asked = 0
   try {
     const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
     for (const [installation, byName] of Object.entries(scenario.installations)) {
@@ -76,6 +83,9 @@ async function main(name) {
         const auth = (req.headers.authorization ?? '').replace(/^Bearer /, '')
         // The registry: Desk's manifest of 0.64.0.
         if (path === `/registry/${DESK.replace('/', '%2F')}/0.64.0`) {
+          asked++
+          if (scenario.late && asked === 1) return json(res, 404, { error: 'Not found' })
+          if (scenario.late && asked === 2) return req.socket.destroy()
           return json(res, 200, { name: DESK, version: '0.64.0', license: 'Apache-2.0', dist: { tarball: `https://registry.npmjs.org/${DESK}/-/desk-0.64.0.tgz`, integrity: 'sha512-new' } })
         }
         // The app's own endpoints take its JWT, checked against its public key.
@@ -100,6 +110,7 @@ async function main(name) {
         const holder = tokens.get(auth)
         if (!holder) { denied.push(path); return json(res, 401, { message: 'no token' }) }
         if (path === '/installation/repositories') {
+          if (scenario.unlisted) return json(res, 404, { message: 'Not Found' })
           const page = Number(url.searchParams.get('page') ?? 1)
           return json(res, 200, { repositories: page === 1 ? repos.filter(r => r.installation === holder.installation).map(({ id, full_name }) => ({ id, full_name })) : [] })
         }
@@ -121,6 +132,7 @@ async function main(name) {
           }
           if (rest === '/git/commits') return json(res, 201, { sha: 'commit1', parents: body.parents, head: repo.head })
           if (rest === '/git/refs') return json(res, 201, { ref: body.ref })
+          if (rest === '/pulls' && scenario.pullError) return json(res, 422, { message: 'Validation Failed', errors: [{ message: scenario.pullError }] })
           if (rest === '/pulls') return json(res, 201, { html_url: `https://github.com/${full}/pull/7` })
         }
         return json(res, 404, { message: 'not found' })
@@ -152,7 +164,7 @@ async function main(name) {
     let summary = ''
     try { summary = (await import('node:fs')).readFileSync(join(root, 'summary.md'), 'utf8') } catch {}
     const heads = Object.fromEntries(repos.map(r => [r.full_name, r.head]))
-    process.stdout.write(JSON.stringify({ ...run, summary, writes, denied, heads }))
+    process.stdout.write(JSON.stringify({ ...run, summary, writes, denied, heads, asked }))
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
