@@ -44,6 +44,7 @@ on:
       - scripts/release-plan.sh
       - scripts/release-summary.sh
       - scripts/release-pack.sh
+      - scripts/bump-downstream.mjs
 
 permissions:
   contents: read
@@ -143,6 +144,9 @@ jobs:
     concurrency:
       group: release
       cancel-in-progress: false
+    outputs:
+      # The version this run published, empty when it found nothing new to release.
+      version: ${{ steps.plan.outputs.version }}
     permissions:
       contents: write
       pull-requests: read
@@ -236,3 +240,29 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
           LAST: ${{ steps.plan.outputs.last }}
         run: gh release create "v$VERSION" --verify-tag --generate-notes ${LAST:+--notes-start-tag "$LAST"}
+
+  # A "Bump Desk to <version>" pull request in each repository the desk-bump GitHub App is installed on, once the
+  # version is on npm (scripts/bump-downstream.mjs, RELEASING.md). Only after a release that published: a dry run, or an
+  # approved run that found nothing new, never gets here. It acts as the app, with a token for one repository at a time,
+  # and this run's own token reads only this repository. A failure here leaves the release as it is: published, tagged
+  # and recorded; run the script again by hand, or open the pull requests by hand.
+  bump:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Only the script is needed: no token is left in the checkout's git config for the script's own git to find.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Open the bump pull requests
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          DESK_BUMP_APP_ID: ${{ secrets.DESK_BUMP_APP_ID }}
+          DESK_BUMP_PRIVATE_KEY: ${{ secrets.DESK_BUMP_PRIVATE_KEY }}
+        run: node scripts/bump-downstream.mjs "$VERSION"
