@@ -23,7 +23,7 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background .12s var(--desk-ease), border-color .12s var(--desk-ease);
+  transition: background .12s var(--desk-ease), border-color .12s var(--desk-ease), color .12s var(--desk-ease);
 }
 
 .desk-button[data-size="small"] {
@@ -65,7 +65,19 @@
 }
 
 .desk-button[data-intent="destructive"]:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--desk-bad) 70%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface))));
   background: color-mix(in srgb, var(--desk-bad) 12%, transparent);
+}
+
+/* An intent's own pressed state (#247): the plain one, above, would put the surface under its colour. */
+.desk-button[data-intent="destructive"]:active:not(:disabled) {
+  background: color-mix(in srgb, var(--desk-bad) 20%, transparent);
+}
+
+/* On its tinted ground the label moves toward the ink, darker in light and lighter in dark, to keep 4.5:1. */
+.desk-button[data-intent="destructive"]:hover:not(:disabled),
+.desk-button[data-intent="destructive"]:active:not(:disabled) {
+  color: color-mix(in srgb, var(--desk-bad) 70%, var(--desk-ink));
 }
 
 /* After the destructive intent and before the others, so a disabled default button keeps its accent edge and a quiet
@@ -84,14 +96,29 @@
 
 /* Hover moves the accent away from its text (#243): toward black under white text, toward white under dark text, so
    the label's contrast rises on hover rather than falling. A browser without round() in relative colour would drop
-   the whole background (it holds a var()), so it darkens instead, right for Desk's white on-accent. */
+   the whole background (it holds a var()), so it darkens instead, right for Desk's white on-accent. Pressed, it moves
+   further the same way, and its edge stays the fill's (#247): the plain hover's edge would ring it, and the plain
+   pressed state would put the surface under its label. */
+.desk-button[data-intent="default"]:hover:not(:disabled),
+.desk-button[data-intent="default"]:active:not(:disabled) {
+  border-color: transparent;
+}
+
 .desk-button[data-intent="default"]:hover:not(:disabled) {
   background: color-mix(in srgb, #000 12%, var(--desk-accent));
+}
+
+.desk-button[data-intent="default"]:active:not(:disabled) {
+  background: color-mix(in srgb, #000 20%, var(--desk-accent));
 }
 
 @supports (color: oklch(from white round(1 - l) 0 h)) {
   .desk-button[data-intent="default"]:hover:not(:disabled) {
     background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent));
+  }
+
+  .desk-button[data-intent="default"]:active:not(:disabled) {
+    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 20%, var(--desk-accent));
   }
 }
 
