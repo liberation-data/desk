@@ -198,6 +198,37 @@
   object-fit: contain;
 }
 
+/* A workspace in a host's dock (HIG §4) is a place, not a window: its app's own picture, full size, with no plate.
+ * In a folder of workspaces, the same, at the panel's size. */
+.desk-dock-item[data-app] {
+  border-color: transparent;
+  background: none;
+}
+
+.desk-dock-item[data-app] .desk-dock-icon {
+  width: 100%;
+  height: 100%;
+}
+
+/* Every cell in a folder of workspaces at the app icons' size, so Overview's name lines up with theirs. */
+.desk-stack[data-folder] .desk-stack-item .desk-dock-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.desk-stack-item[data-app] .desk-dock-icon {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+:is(.desk-dock-item, .desk-stack-item)[data-app] .desk-dock-icon > img {
+  border-radius: 22%;
+  object-fit: cover;
+}
+
 /* Carried while pinning or reordering: the tile's glyph at a fixed size, as .desk-icon-drag, since the
  * drag picture has no size of its own for the glyph's share to be taken of. */
 .desk-drag-preview > .desk-dock-icon {
@@ -336,7 +367,8 @@
   opacity: 1;
 }
 
-.desk-dock-item[aria-expanded="true"] .desk-dock-tip {
+/* A stack open, or the item's menu: the name is in the panel or the menu, and the tip would show under it. */
+.desk-dock-item:is([aria-expanded="true"], [data-menu-open]) .desk-dock-tip {
   opacity: 0;
 }
 

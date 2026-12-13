@@ -224,6 +224,8 @@
 
 .desk-context-menu {
   position: fixed;
+  /* Drawn into the body, which a host's page leaves in the browser's own font: the shell sets Desk's on itself. */
+  font-family: var(--desk-font);
   /* Above a popover (1350) or an alert (1400) it is opened in; beneath search (1450) and toasts (1500). */
   z-index: 1420;
   outline: none;

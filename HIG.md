@@ -361,6 +361,15 @@ the stage.
 - Minimize only where windows are layered. Showing one window at a time already puts the others offstage, so
   a second way of doing it is a control that appears to do nothing.
 
+### Workspaces
+
+- A host that runs several Desk apps gives each one a **workspace**: a desk of its own, beside the others.
+  Its windows stay there; nothing moves a window to another workspace.
+- A workspace in the dock, the keyboard and, where it is turned on, the swipe all switch with the same
+  slide; under reduced motion, a cross-fade. The Workspaces control opens Overview, where you choose one.
+- A host has **one Settings**. Each app's settings are a page in it, and it opens at the page of the app in
+  front, however it is opened.
+
 ---
 
 ## 4. Dock
@@ -374,6 +383,19 @@ the stage.
   toward the desk too. The running dot sits on the side nearest the edge of the screen.
 - The dock holds **what people return to**: the few windows used most, stacks for the rest, then pins.
   Order: core windows, a separator, stacks, a separator, pins.
+- **A host's dock**, in a host that gives each of its apps a workspace, is one dock, the same in every
+  workspace. In order: the host's own items; a separator; one item per **workspace**; a separator; then the
+  front workspace's own items, as its own dock would show them. Only that last part changes when you
+  switch.
+- A **workspace** is drawn with its app's own icon, full size. Its dot says it is running; the accent dot,
+  that it is in front; a hollow dot, that it is suspended. Clicking it switches to it, with the same slide as
+  every other switch, and starts it first if it isn't running. Its context menu lists its open windows, the
+  key one checked, and its Settings, which opens the host's Settings at the app's page.
+- **A workspace is not a stack.** A stack groups windows in this place and opens toward the desk; a
+  workspace takes you to another place. Never draw one like the other.
+- With more workspaces than fit, keep the most used and put the rest in one **Workspaces** folder at the
+  end of them: a grid of their app icons with their names, opened toward the desk, ending with Overview. It
+  holds workspaces, never windows, and its mark is its own, never a preview.
 - A **dot** beside an item means its window is open (on the Windows look, a short pill that widens for the
   key window). The accent dot means it is the key window. A hollow dot
   means it is open and minimized — off the desk, and one press away.
@@ -457,7 +479,8 @@ open.
   responsible for what each one shows.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
-  and give focus back to the item when they close.
+  and give focus back to the item when they close. A workspace's dock menu is the example: its windows are
+  also in the app's Window menu, its Settings also behind ⌘, and the app menu.
 
 ### Standard shortcuts
 

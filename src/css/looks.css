@@ -296,6 +296,11 @@
   --desk-dock-dot-glyph: calc(14% - 8px);
 }
 
+/* A workspace's app icon fills its item (HIG §4): its edge is the item's, so the dot stands off that, not on the picture. */
+[data-look="gnome"] .desk-dock .desk-dock-item[data-app] {
+  --desk-dock-dot-glyph: -8px;
+}
+
 [data-look="gnome"] .desk-dock[data-side="bottom"] .desk-dock-item[data-running]::after {
   bottom: var(--desk-dock-dot-glyph);
 }
