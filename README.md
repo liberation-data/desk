@@ -1434,6 +1434,56 @@ if (refusal === null) res.setHeader('Set-Cookie', sessionCookie('studio-session'
 `checkToken` says why it refused (`'bad mac'`, `'expired'`, `'replayed'` and so on), for the backend's log,
 never for the page.
 
+### The host's logs
+
+A hosted app may show the logs of what its host runs: the host itself, a server it starts for the app, another
+service. The host shares them, when it chooses, as `deskHost.logs` on its bridge (`DeskHostLogs`), each log a source
+with an id and a name. It's optional: a host that shares no log leaves it off, and the app says there is none where it
+would show one. Read it with `hostLogs()`, from the core entry. It returns the host's logs, or null when there are none.
+
+```ts
+import { hostLogs } from '@liberation-data/desk'
+
+const logs = hostLogs()
+if (logs) {
+  const [server] = await logs.sources()                  // [{ id, name }], in the host's order
+  if (server) {
+    const off = logs.onLines(server.id, ({ lines, dropped }) => show(lines, dropped))
+    const first = await logs.start(server.id)            // { lines, older } or null
+    const earlier = first?.older != null ? await logs.older(server.id, first.older) : null
+    // on close: off(); logs.stop(server.id)
+  }
+}
+```
+
+- **Only for trusted apps.** A log holds what the logged program wrote, which can include prompts and keys. So a host
+  offers `deskHost.logs` only to the apps it trusts, over its bridge, and never on a network route. It redacts the
+  secrets it can recognise before a line crosses the bridge.
+- **`sources()`** answers the logs the host shares, `{ id, name }` each, in the order it would list them. An app
+  showing one log picks it by id; a Logs view may list them all.
+- **A line** is `{ n, time, level, source, text }`.
+  - `n` is the host's number for it: unique and rising within its log, so lines sort by it.
+  - `time` is ISO 8601, or null when the line has none.
+  - `level` is `info`, `warn` or `error`.
+  - `source` is a word or two the host chooses ("Server").
+- **`start(source)`** answers the lines the host holds now of that log, and `older`: where earlier lines end, or null
+  when there are none. From then on the host sends what is added, in batches, to that log's `onLines`. A batch's
+  `dropped` counts lines left out because too many came at once.
+- **`older(source, before)`** answers the lines before that point, each numbered below every line given so far, and
+  the next `older` to page on. `start` and `older` may answer null: the log is gone, or the host threw or rejected.
+- **`stop(source)`** ends that log's live batches. Call it when the app's view of the log closes. Each `hostLogs()`
+  reads the host's one copy of each log, so `stop` ends the batches to every listener of it, not only its own.
+  `sources` answers `[]` when the host fails, and `stop`, `onLines` and its unsubscribe never throw into the app,
+  even when the host's do.
+- **The bounds:** a page holds at most 5000 lines (`MAX_LOG_PAGE`), a batch 1000 (`MAX_LOG_BATCH`), a line's text 8192
+  characters (`MAX_LOG_TEXT`), its source and a source's name 40 (`MAX_LOG_SOURCE`); a host shares at most 16 logs
+  (`MAX_LOG_SOURCES`), with ids of up to 64 characters (`MAX_LOG_SOURCE_ID`). A host keeps within them. `hostLogs`
+  also holds the host to them:
+  - It leaves out anything that isn't a line or a source, a repeated source id and one too long, and cuts long text,
+    sources and names.
+  - A page or batch past its bound keeps its newest lines, and a batch counts the rest in `dropped`. A list of
+    sources past its bound keeps the first.
+
 ### The host's shell
 
 `@liberation-data/desk/shell` draws the chrome a host shares among its apps: one dock (the current app's,
