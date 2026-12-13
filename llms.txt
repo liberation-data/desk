@@ -793,7 +793,7 @@ For a waiting step: `working: !tasks.failed, complete: tasks.done, onEnter: task
 
 Every value reads a `--desk-*` token; redefine tokens, never override selectors. Colour roles: `--desk-ground`,
 `--desk-surface`, `--desk-titlebar`, `--desk-ink`, `--desk-muted`, `--desk-rule`, `--desk-accent`,
-`--desk-ok|warn|bad`, `--desk-on-accent`. Spacing `--desk-space-1..7` = 4, 8, 12, 16, 24, 32, 48 px. Also
+`--desk-ok|warn|bad`, `--desk-on-accent`, `--desk-bad-fill` and `--desk-on-bad-fill` (a destructive button's fill and words). Spacing `--desk-space-1..7` = 4, 8, 12, 16, 24, 32, 48 px. Also
 `--desk-radius`, `--desk-control-height`, `--desk-control-radius`, `--desk-font`, `--desk-font-mono`,
 `--desk-ease`, `--desk-dock-size`, `--desk-dock-glass`, `--desk-dock-offset`, `--desk-dock-room`,
 `--desk-widget-width`, `--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`, `--desk-measure` (68ch, running

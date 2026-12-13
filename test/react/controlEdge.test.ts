@@ -78,9 +78,8 @@ describe('the control edge (#238)', () => {
     }
   })
 
-  it('stays stronger on hover, and under the destructive intent, than the rule', () => {
+  it('stays stronger on hover than the rule', () => {
     expect(decl('.desk-button:hover:not(:disabled)', 'border-color')).toContain(EDGE)
-    expect(decl('.desk-button[data-intent="destructive"]', 'border-color')).toContain(EDGE)
     expect(decl('.desk-choice:hover:not([data-disabled])', 'border-color')).toContain(EDGE)
   })
 
@@ -95,16 +94,15 @@ describe('the control edge (#238)', () => {
     }
   })
 
-  it('leaves a disabled default button its accent edge, a quiet one none, and a disabled switch that is on, or a chosen choice, the accent', () => {
+  it('leaves a disabled default or destructive button its fill\'s edge, a quiet one none, and a disabled switch that is on, or a chosen choice, the accent', () => {
     // Each pair is the same weight, so the later wins: the rule put on a disabled part must come before these.
     const at = (selector: string, name: string) => parts.find(rule => rule.selectors.includes(selector) && rule.decls.has(name))!.order
     const ruled = (selector: string) => parts.find(rule => rule.selectors.includes(selector) && rule.decls.get('border-color') === 'var(--desk-rule)')!.order
     expect(ruled('.desk-button:disabled')).toBeLessThan(at('.desk-button[data-intent="default"]', 'border-color'))
+    expect(ruled('.desk-button:disabled')).toBeLessThan(at('.desk-button[data-intent="destructive"]', 'border-color'))
     expect(ruled('.desk-button:disabled')).toBeLessThan(at('.desk-button[data-intent="quiet"]', 'border-color'))
     expect(ruled('.desk-toggle:disabled')).toBeLessThan(at('.desk-toggle[aria-checked="true"]', 'border-color'))
     expect(ruled('.desk-choice[data-disabled]')).toBeLessThan(at('.desk-choice[data-chosen]', 'border-color'))
     expect(ruled('.desk-choice[data-disabled] .desk-choice-mark')).toBeLessThan(at('.desk-choice[data-chosen] .desk-choice-mark', 'border-color'))
-    // And after the destructive intent, so a disabled destructive button is on the rule like the rest.
-    expect(ruled('.desk-button:disabled')).toBeGreaterThan(at('.desk-button[data-intent="destructive"]', 'border-color'))
   })
 })

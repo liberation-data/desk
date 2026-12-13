@@ -59,29 +59,8 @@
   background: color-mix(in srgb, var(--desk-ink) 8%, var(--desk-surface));
 }
 
-.desk-button[data-intent="destructive"] {
-  border-color: color-mix(in srgb, var(--desk-bad) 50%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface))));
-  color: var(--desk-bad);
-}
-
-.desk-button[data-intent="destructive"]:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--desk-bad) 70%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface))));
-  background: color-mix(in srgb, var(--desk-bad) 12%, transparent);
-}
-
-/* An intent's own pressed state (#247): the plain one, above, would put the surface under its colour. */
-.desk-button[data-intent="destructive"]:active:not(:disabled) {
-  background: color-mix(in srgb, var(--desk-bad) 20%, transparent);
-}
-
-/* On its tinted ground the label moves toward the ink, darker in light and lighter in dark, to keep 4.5:1. */
-.desk-button[data-intent="destructive"]:hover:not(:disabled),
-.desk-button[data-intent="destructive"]:active:not(:disabled) {
-  color: color-mix(in srgb, var(--desk-bad) 70%, var(--desk-ink));
-}
-
-/* After the destructive intent and before the others, so a disabled default button keeps its accent edge and a quiet
-   one none. */
+/* After the plain states and before the intents, so a disabled default or destructive button keeps its fill's edge and a
+   quiet one none. */
 .desk-button:disabled,
 .desk-toggle:disabled {
   border-color: var(--desk-rule);
@@ -94,13 +73,23 @@
   font-weight: 600;
 }
 
-/* Hover moves the accent away from its text (#243): toward black under white text, toward white under dark text, so
-   the label's contrast rises on hover rather than falling. A browser without round() in relative colour would drop
-   the whole background (it holds a var()), so it darkens instead, right for Desk's white on-accent. Pressed, it moves
-   further the same way, and its edge stays the fill's (#247): the plain hover's edge would ring it, and the plain
-   pressed state would put the surface under its label. */
+/* A destructive button is filled in the deep bad colour, with white words (#250): --desk-bad is for text and edges, and
+   in dark it's too light to carry white. It is never the default, so it keeps the plain weight. */
+.desk-button[data-intent="destructive"] {
+  border-color: var(--desk-bad-fill);
+  background: var(--desk-bad-fill);
+  color: var(--desk-on-bad-fill);
+}
+
+/* Hover moves a filled button's colour away from its words (#243): toward black under white words, toward white under
+   dark ones, so the words' contrast rises on hover rather than falling. A browser without round() in relative colour
+   would drop the whole background (it holds a var()), so it darkens instead, right for Desk's white words. Pressed, it
+   moves further the same way, and its edge stays the fill's (#247): the plain hover's edge would ring it, and the plain
+   pressed state would put the surface under its words. */
 .desk-button[data-intent="default"]:hover:not(:disabled),
-.desk-button[data-intent="default"]:active:not(:disabled) {
+.desk-button[data-intent="default"]:active:not(:disabled),
+.desk-button[data-intent="destructive"]:hover:not(:disabled),
+.desk-button[data-intent="destructive"]:active:not(:disabled) {
   border-color: transparent;
 }
 
@@ -112,6 +101,14 @@
   background: color-mix(in srgb, #000 20%, var(--desk-accent));
 }
 
+.desk-button[data-intent="destructive"]:hover:not(:disabled) {
+  background: color-mix(in srgb, #000 12%, var(--desk-bad-fill));
+}
+
+.desk-button[data-intent="destructive"]:active:not(:disabled) {
+  background: color-mix(in srgb, #000 20%, var(--desk-bad-fill));
+}
+
 @supports (color: oklch(from white round(1 - l) 0 h)) {
   .desk-button[data-intent="default"]:hover:not(:disabled) {
     background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent));
@@ -120,15 +117,38 @@
   .desk-button[data-intent="default"]:active:not(:disabled) {
     background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 20%, var(--desk-accent));
   }
+
+  .desk-button[data-intent="destructive"]:hover:not(:disabled) {
+    background: color-mix(in srgb, oklch(from var(--desk-on-bad-fill) round(1 - l) 0 h) 12%, var(--desk-bad-fill));
+  }
+
+  .desk-button[data-intent="destructive"]:active:not(:disabled) {
+    background: color-mix(in srgb, oklch(from var(--desk-on-bad-fill) round(1 - l) 0 h) 20%, var(--desk-bad-fill));
+  }
 }
 
+/* A quiet button has no edge in any state (#251): a light tint shows hover, a deeper one pressed. */
 .desk-button[data-intent="quiet"] {
   border-color: transparent;
   background: none;
 }
 
 .desk-button[data-intent="quiet"]:hover:not(:disabled) {
+  border-color: transparent;
   background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
+}
+
+.desk-button[data-intent="quiet"]:active:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--desk-ink) 14%, transparent);
+}
+
+/* Forced colours drop the tint, so there a hovered or pressed quiet button shows its edge in the highlight colour. */
+@media (forced-colors: active) {
+  .desk-button[data-intent="quiet"]:hover:not(:disabled),
+  .desk-button[data-intent="quiet"]:active:not(:disabled) {
+    border-color: Highlight;
+  }
 }
 
 .desk-button:disabled,
