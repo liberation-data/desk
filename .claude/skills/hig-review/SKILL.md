@@ -59,11 +59,11 @@ Walk the change against each, citing the rule when something fails:
    Uppercase only for short labels.
 3. **§2 Colour and Looks:** tokens only, with no raw colours. Contrast is 4.5:1 for text and 3:1 for large
    text, controls' edges, focus rings and meaningful icons, in light and dark and on hover. Measure it,
-   don't eyeball it. A hosted app takes the host's accent. A look is chrome, never brand: it never
+   don't eyeball it. One accent per app. A look is chrome, never brand: it never
    changes accent, ground or content. Window-control names (Zoom or Maximize) follow the look.
 4. **§2 Materials, Motion and Icons:**
    - No body text directly on glass without a surface under it.
-   - Durations: 120 ms for feedback, 180–240 ms for appearing, 300 ms for larger moves. Under reduced
+   - Durations: 120 ms for feedback, 180–240 ms for appearing, 300 ms at most for a window. Under reduced
      motion, only fades of 120 ms or less remain.
    - One stroke icon set at 1.7 px. Don't invent an icon for an abstract idea; use a word. Toolbar and
      dock icons need a label.
@@ -80,11 +80,9 @@ Walk the change against each, citing the rule when something fails:
      issue to settle it either way.
    - Choices that need explaining are cards (`ChoiceGroup`).
    - Lists, tables, disclosure and paging as the HIG says.
-6. **§2 Writing:** plain words, sentence case, labels that say what happens. No jargon.
-   - A tab or heading never repeats its parent's name; a "Voice" tab under a "Voice" section is the
-     example to avoid.
+6. **§2 Writing:** plain words, sentence case (app and window names are title case), labels that say what happens. No jargon.
 7. **§3 Windows, §4 Dock and Widgets, §5 Menus:** if the change touches them, read those sections in full.
-   Settings live in Settings; a menu item is only a shortcut.
+   A host has one Settings, and each app's settings are a page in it.
 8. **§7 Feedback:** progress, errors and confirmations. A refusal says what to do.
 9. **§8 First run:** if the change touches setup or onboarding, read §8 in full. Ask only what can't wait,
    one question at a time, show the work (`Checklist`), then hand over.
