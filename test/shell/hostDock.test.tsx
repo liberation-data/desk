@@ -279,4 +279,15 @@ describe('one dock for every workspace (#252)', () => {
     const own = screen.getByRole('toolbar', { name: 'Fornax4j Studio dock' })
     expect([...own.querySelectorAll('.desk-dock-item')].map(b => b.getAttribute('aria-label'))).toEqual(['Models', 'Logs', 'Help', 'Runs'])
   })
+
+  // Its name is in the menu: the tip would show under it.
+  it('marks a workspace whose menu is open, so its tip hides', () => {
+    mount()
+    const studio = within(dock()).getByRole('button', { name: 'Fornax4j Studio' })
+    expect(studio.hasAttribute('data-menu-open')).toBe(false)
+    fireEvent.contextMenu(studio)
+    expect(studio.hasAttribute('data-menu-open')).toBe(true)
+    act(() => { fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }) })
+    expect(studio.hasAttribute('data-menu-open')).toBe(false)
+  })
 })

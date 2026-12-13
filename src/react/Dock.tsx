@@ -329,6 +329,7 @@ function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
       data-focused={focused || undefined}
       data-minimized={minimized || undefined}
       data-app={item.appIcon || undefined}
+      data-menu-open={context.open || undefined}
       // An item with a menu stays reachable while it cannot open, so it can still be removed.
       disabled={item.disabled && !item.contextMenu}
       aria-disabled={(item.disabled && item.contextMenu && true) || undefined}

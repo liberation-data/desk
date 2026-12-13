@@ -210,6 +210,12 @@
   height: 100%;
 }
 
+/* Every cell in a folder of workspaces at the app icons' size, so Overview's name lines up with theirs. */
+.desk-stack[data-folder] .desk-stack-item .desk-dock-icon {
+  width: 48px;
+  height: 48px;
+}
+
 .desk-stack-item[data-app] .desk-dock-icon {
   width: 48px;
   height: 48px;
@@ -361,7 +367,8 @@
   opacity: 1;
 }
 
-.desk-dock-item[aria-expanded="true"] .desk-dock-tip {
+/* A stack open, or the item's menu: the name is in the panel or the menu, and the tip would show under it. */
+.desk-dock-item:is([aria-expanded="true"], [data-menu-open]) .desk-dock-tip {
   opacity: 0;
 }
 
