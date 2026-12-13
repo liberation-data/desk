@@ -58,6 +58,22 @@
   background: color-mix(in srgb, var(--desk-ink) 8%, var(--desk-surface));
 }
 
+.desk-button[data-intent="destructive"] {
+  border-color: color-mix(in srgb, var(--desk-bad) 50%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface))));
+  color: var(--desk-bad);
+}
+
+.desk-button[data-intent="destructive"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--desk-bad) 12%, transparent);
+}
+
+/* After the destructive intent and before the others, so a disabled default button keeps its accent edge and a quiet
+   one none. */
+.desk-button:disabled,
+.desk-toggle:disabled {
+  border-color: var(--desk-rule);
+}
+
 .desk-button[data-intent="default"] {
   border-color: var(--desk-accent);
   background: var(--desk-accent);
@@ -78,19 +94,9 @@
   background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
 }
 
-.desk-button[data-intent="destructive"] {
-  border-color: color-mix(in srgb, var(--desk-bad) 50%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface))));
-  color: var(--desk-bad);
-}
-
-.desk-button[data-intent="destructive"]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--desk-bad) 12%, transparent);
-}
-
 .desk-button:disabled,
 .desk-segment:disabled,
 .desk-toggle:disabled {
-  border-color: var(--desk-rule);
   opacity: .45;
   cursor: not-allowed;
 }
@@ -440,14 +446,15 @@
   border-color: color-mix(in srgb, var(--desk-accent) 50%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface))));
 }
 
-.desk-choice[data-chosen] {
-  border-color: var(--desk-accent);
-  box-shadow: 0 0 0 1px var(--desk-accent);
-}
-
+/* Before the chosen one, which keeps the accent. */
 .desk-choice[data-disabled],
 .desk-choice[data-disabled] .desk-choice-mark {
   border-color: var(--desk-rule);
+}
+
+.desk-choice[data-chosen] {
+  border-color: var(--desk-accent);
+  box-shadow: 0 0 0 1px var(--desk-accent);
 }
 
 .desk-choice[data-disabled] {
