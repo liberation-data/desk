@@ -43,6 +43,10 @@ describe('the control edge (#238)', () => {
     })
   }
 
+  it('is never set in the tokens, so the default is computed on the control and a scope below the root reaches it', () => {
+    expect(tokens.filter(rule => rule.decls.has('--desk-control-edge'))).toEqual([])
+  })
+
   it('edges every enabled control that is not the accent, computed where the control is', () => {
     for (const selector of ['.desk-button', '.desk-toggle', '.desk-input', '.desk-choice', '.desk-choice-mark', '.desk-popup-button', '.desk-composer-field']) {
       expect(decl(selector, 'border'), selector).toContain(EDGE)
