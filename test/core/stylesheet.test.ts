@@ -437,7 +437,7 @@ describe('a forced palette', () => {
     ],
     'text or a glyph on it, which the palette draws': [
       '.desk-overview-note strong',
-      '.desk-button[data-intent="default"]', '.desk-tab-badge', '.desk-sidebar-badge', '.desk-icon-badge', '.desk-thread-jump', '.desk-wizard-error',
+      '.desk-button[data-intent="default"]', '.desk-button[data-intent="destructive"]', '.desk-tab-badge', '.desk-sidebar-badge', '.desk-icon-badge', '.desk-thread-jump', '.desk-wizard-error',
       '.desk-task[data-state="done"] .desk-task-mark', '.desk-task[data-state="failed"] .desk-task-mark',
     ],
     'a window control: its mark is drawn (a forced rule on .desk-control-glyph)': [

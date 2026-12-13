@@ -5,7 +5,8 @@ import { parse } from '../stylesheet.js'
 /*
  * A button's states by intent (#247). The plain hover and pressed rules (`.desk-button:hover:not(:disabled)`,
  * `.desk-button:active:not(:disabled)`) outrank an intent's own rule, so each intent states its own: a pressed default
- * button keeps its fill, and a hovered default or destructive button keeps its own edge.
+ * button keeps its fill, and a hovered default or destructive button keeps its own edge. A destructive button is filled
+ * (#250), as the default is; a quiet one has no edge in any state (#251).
  */
 
 const controls = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
@@ -15,6 +16,7 @@ const plain = (selector: string, name: string) => rules(selector, name).find(rul
 
 const DEFAULT = '.desk-button[data-intent="default"]'
 const DESTRUCTIVE = '.desk-button[data-intent="destructive"]'
+const QUIET = '.desk-button[data-intent="quiet"]'
 
 describe("a button's states, by intent (#247)", () => {
   it('fills a pressed default button with the accent, further from its label than on hover, everywhere the hover is', () => {
@@ -33,29 +35,43 @@ describe("a button's states, by intent (#247)", () => {
     expect(plain(`${DEFAULT}:active:not(:disabled)`, 'border-color')?.decls.get('border-color')).toBe('transparent')
   })
 
-  it('keeps a hovered destructive button its bad edge, and gives a pressed one its own ground', () => {
-    expect(plain(`${DESTRUCTIVE}:hover:not(:disabled)`, 'border-color')?.decls.get('border-color')).toContain('var(--desk-bad)')
-    const active = plain(`${DESTRUCTIVE}:active:not(:disabled)`, 'background')!
-    expect(active.decls.get('background')).toContain('var(--desk-bad)')
-    expect(active.order).toBeGreaterThan(plain(`${DESTRUCTIVE}:hover:not(:disabled)`, 'background')!.order)
+  it('fills a destructive button in the deep bad colour with white words, and moves it from its words on hover and further pressed (#250)', () => {
+    const rest = plain(DESTRUCTIVE, 'background')!.decls
+    expect(rest.get('background')).toBe('var(--desk-bad-fill)')
+    expect(rest.get('border-color')).toBe('var(--desk-bad-fill)')
+    expect(rest.get('color')).toBe('var(--desk-on-bad-fill)')
+    for (const at of [[], ['@supports (color: oklch(from white round(1 - l) 0 h))']]) {
+      const find = (state: string) => rules(`${DESTRUCTIVE}:${state}:not(:disabled)`, 'background').find(rule => JSON.stringify(rule.at) === JSON.stringify(at))!
+      expect(find('hover').decls.get('background')).toContain('12%, var(--desk-bad-fill)')
+      expect(find('active').decls.get('background')).toContain('20%, var(--desk-bad-fill)')
+      expect(find('active').order).toBeGreaterThan(find('hover').order)
+    }
+    for (const state of ['hover', 'active']) {
+      expect(plain(`${DESTRUCTIVE}:${state}:not(:disabled)`, 'border-color')?.decls.get('border-color')).toBe('transparent')
+      expect(plain(`${DESTRUCTIVE}:${state}:not(:disabled)`, 'color')).toBeUndefined()
+    }
+  })
+
+  it('tints a quiet button on hover and more pressed, with no edge, and shows the edge in forced colours instead (#251)', () => {
+    expect(plain(`${QUIET}:hover:not(:disabled)`, 'background')?.decls.get('background')).toBe('color-mix(in srgb, var(--desk-ink) 8%, transparent)')
+    expect(plain(`${QUIET}:active:not(:disabled)`, 'background')?.decls.get('background')).toBe('color-mix(in srgb, var(--desk-ink) 14%, transparent)')
+    for (const state of ['hover', 'active']) {
+      expect(plain(`${QUIET}:${state}:not(:disabled)`, 'border-color')?.decls.get('border-color')).toBe('transparent')
+      const forced = rules(`${QUIET}:${state}:not(:disabled)`, 'border-color').find(rule => rule.at.some(a => a.includes('forced-colors: active')))
+      expect(forced?.decls.get('border-color')).toBe('Highlight')
+    }
   })
 
   it('outranks the plain hover and pressed rules: an intent and a state over a state alone', () => {
     const weight = (selector: string) => (selector.match(/[.:[]/g) ?? []).length - (selector.match(/:not\(/g) ?? []).length
     expect(weight(`${DEFAULT}:active:not(:disabled)`)).toBeGreaterThan(weight('.desk-button:active:not(:disabled)'))
     expect(weight(`${DESTRUCTIVE}:hover:not(:disabled)`)).toBeGreaterThan(weight('.desk-button:hover:not(:disabled)'))
+    expect(weight(`${QUIET}:hover:not(:disabled)`)).toBeGreaterThan(weight('.desk-button:hover:not(:disabled)'))
+    expect(weight(`${QUIET}:active:not(:disabled)`)).toBeGreaterThan(weight('.desk-button:active:not(:disabled)'))
   })
 })
 
-describe("a destructive button's label on its tinted ground (#247)", () => {
-  it('moves toward the ink when hovered or pressed, so it keeps 4.5:1 on the tint', () => {
-    for (const state of ['hover', 'active']) {
-      const color = plain(`${DESTRUCTIVE}:${state}:not(:disabled)`, 'color')?.decls.get('color')
-      expect(color).toContain('var(--desk-bad)')
-      expect(color).toContain('var(--desk-ink)')
-    }
-  })
-
+describe("a filled button's words, and its motion", () => {
   it('transitions the label colour with the ground and edge, so the change on hover is not a jump', () => {
     const parts = plain('.desk-button', 'transition')!.decls.get('transition')!.split(', ').map(part => part.split(' '))
     expect(parts.map(([property]) => property)).toEqual(expect.arrayContaining(['background', 'border-color', 'color']))
@@ -82,15 +98,13 @@ describe("a destructive button's label on its tinted ground (#247)", () => {
   const mix = (a: Rgb, b: Rgb, share: number) => a.map((c, i) => c * share + b[i]! * (1 - share)) as unknown as Rgb
 
   for (const dark of [false, true]) {
-    it(`keeps 4.5:1 hovered and pressed, and a pressed default button's label too, in ${dark ? 'dark' : 'light'}`, () => {
+    it(`keeps 4.5:1 on a default or destructive button at rest, hovered and pressed, in ${dark ? 'dark' : 'light'}`, () => {
       const value = (name: string) => hex(token(name, dark) ?? token(name, false) ?? '')
-      const [bad, ink, surface] = [value('--desk-bad'), value('--desk-ink'), value('--desk-surface')]
-      const label = mix(bad, ink, 0.7)
-      expect(contrast(label, mix(bad, surface, 0.12))).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(label, mix(bad, surface, 0.2))).toBeGreaterThanOrEqual(4.5)
-      const onAccent = value('--desk-on-accent')
-      const opposite: Rgb = luminance(onAccent) > 0.5 ? [0, 0, 0] : [255, 255, 255]
-      expect(contrast(onAccent, mix(opposite, value('--desk-accent'), 0.2))).toBeGreaterThanOrEqual(4.5)
+      for (const [fill, words] of [['--desk-accent', '--desk-on-accent'], ['--desk-bad-fill', '--desk-on-bad-fill']] as const) {
+        const on = value(words)
+        const opposite: Rgb = luminance(on) > 0.5 ? [0, 0, 0] : [255, 255, 255]
+        for (const share of [0, 0.12, 0.2]) expect(contrast(on, mix(opposite, value(fill), share)), `${fill} ${share}`).toBeGreaterThanOrEqual(4.5)
+      }
     })
   }
 })

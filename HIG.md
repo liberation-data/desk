@@ -490,7 +490,10 @@ at all.
 - One **default** button per view, in the accent. It is the action people most likely want, and Return
   performs it.
 - **Cancel** sits before the default button; Escape performs it.
-- **Destructive** buttons use the bad colour and are never the default.
+- **Destructive** buttons are filled in the bad colour (`--desk-bad-fill`), with white words, and are never the
+  default. Filled, they stand out as much as the default button does, so the rules below matter more, not less.
+- **Quiet** buttons (`intent="quiet"`), for actions beside the content such as More or Share, have no edge: a
+  light tint shows hover, a deeper one pressed. In forced colours, where tints are dropped, the edge shows instead.
 - **Return never does what can't be taken back.** An action that overrides, deletes or grants access is never
   `intent="default"`: mark it destructive, or make the safe choice the default. A destructive `Alert` starts
   with the focus on Cancel, so Return cancels. A `Sheet` never starts on a destructive button: where one
