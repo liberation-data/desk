@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { parse } from '../stylesheet.js'
 
 /*
- * The edge of an enabled control (#238): an app's --desk-control-edge, or half ink and half surface, which WCAG's
- * 1.4.11 wants at 3:1 against what is around the control. --desk-rule, a separator's colour, is about 1.3:1. Checked
- * here from the tokens themselves, by WCAG's arithmetic, and from the controls' own rules.
+ * The edge of an enabled control (#238): an app's --desk-control-edge, or 55% ink in the surface, which WCAG's
+ * 1.4.11 wants at 3:1 against what is around the control: the surface, and the darker or lighter backgrounds Desk also
+ * puts controls on (#240): the titlebar (wizard foot, shell bar), the page with its accent tint, and the ground.
+ * --desk-rule, a separator's colour, is about 1.3:1. Checked here from the tokens themselves, by WCAG's arithmetic, and from the controls' own rules.
  */
 
 const tokens = parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }])
@@ -30,7 +31,7 @@ const contrast = (a: Rgb, b: Rgb) => {
 /** color-mix(in srgb, a share%, b): a straight mix of the sRGB channels. */
 const mix = (a: Rgb, b: Rgb, share: number) => a.map((c, i) => c * share + b[i]! * (1 - share)) as unknown as Rgb
 
-const EDGE = 'var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface)))'
+const EDGE = 'var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)))'
 const decl = (selector: string, name: string) => parts.filter(rule => rule.selectors.includes(selector)).map(rule => rule.decls.get(name)).find(Boolean)
 
 describe('the control edge (#238)', () => {
@@ -38,10 +39,34 @@ describe('the control edge (#238)', () => {
     it(`is 3:1 or more against the surface in ${dark ? 'dark' : 'light'}, where the rule is not`, () => {
       const ink = hex(token('--desk-ink', dark) ?? '')
       const surface = hex(token('--desk-surface', dark) ?? '')
-      expect(contrast(mix(ink, surface, 0.5), surface)).toBeGreaterThanOrEqual(3)
+      expect(contrast(mix(ink, surface, 0.55), surface)).toBeGreaterThanOrEqual(3)
       expect(contrast(hex(token('--desk-rule', dark) ?? ''), surface)).toBeLessThan(3)
     })
+
+    it(`is 3:1 or more against the titlebar, the tinted page and the ground in ${dark ? 'dark' : 'light'} (#240)`, () => {
+      const value = (name: string) => token(name, dark) ?? token(name, false) ?? ''
+      const edge = mix(hex(value('--desk-ink')), hex(value('--desk-surface')), 0.55)
+      const page = mix(hex(value('--desk-accent')), hex(value('--desk-page')), parseFloat(value('--desk-page-tint')) / 100)
+      for (const [name, background] of [['titlebar', hex(value('--desk-titlebar'))], ['page', page], ['ground', hex(value('--desk-ground'))]] as const) {
+        expect(contrast(edge, background), name).toBeGreaterThanOrEqual(3)
+      }
+    })
   }
+
+  it('is 3:1 or more in the GNOME look, whose bar, dash and widgets in front set their own dark ink and surface (#240)', () => {
+    const looks = parse([{ part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') }])
+    const at = (selector: string, name: string) => looks.find(rule => rule.selectors.includes(selector) && rule.decls.has(name))!.decls.get(name)!
+    // rgb(r g b / a%) over white and over black: a translucent fill is somewhere between, whatever is under it.
+    const over = (value: string) => {
+      const [r, g, b, a] = value.match(/[\d.]+/g)!.map(Number) as [number, number, number, number]
+      return [mix([r, g, b], [255, 255, 255], a / 100), mix([r, g, b], [0, 0, 0], a / 100)]
+    }
+    const surface = hex(at('[data-look="gnome"] .desk-dock', '--desk-surface'))
+    const edge = mix(hex(at('[data-look="gnome"] .desk-dock', '--desk-ink')), surface, 0.55)
+    const bar = over(at('[data-look="gnome"] .desk-menubar', 'background'))
+    const glass = over(at('[data-look="gnome"] .desk-widget[data-front]', '--desk-dock-glass'))
+    for (const background of [surface, ...bar, ...glass]) expect(contrast(edge, background)).toBeGreaterThanOrEqual(3)
+  })
 
   it('is never set in the tokens, so the default is computed on the control and a scope below the root reaches it', () => {
     expect(tokens.filter(rule => rule.decls.has('--desk-control-edge'))).toEqual([])
