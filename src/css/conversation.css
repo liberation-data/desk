@@ -189,7 +189,7 @@
   min-height: var(--desk-control-height);
   max-height: 40vh;
   padding: var(--desk-space-2) var(--desk-space-3);
-  border: 1px solid var(--desk-rule);
+  border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface)));
   border-radius: var(--desk-control-radius);
   background: var(--desk-field-bg);
   color: var(--desk-ink);
@@ -197,6 +197,12 @@
   font-size: var(--desk-text-body);
   line-height: calc(20px * var(--desk-text-scale));
   resize: none;
+}
+
+.desk-composer-field:disabled {
+  border-color: var(--desk-rule);
+  opacity: .45;
+  cursor: not-allowed;
 }
 
 .desk-composer-field:focus-visible {

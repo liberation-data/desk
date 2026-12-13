@@ -798,6 +798,7 @@ Every value reads a `--desk-*` token; redefine tokens, never override selectors.
 `--desk-widget-width`, `--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`, `--desk-measure` (68ch, running
 text), `--desk-content-max` (60rem, a page of forms; `.desk-content`). Code colours (`CodeBlock`, on `--desk-page`):
 `--desk-code-comment|string|keyword|number|key`, 4.5:1 in light and dark.
+The edge of an enabled control that isn't the accent (button, switch, field, popup button, choice and its mark, composer field): `--desk-control-edge` (unset: color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface)), computed where the control is, so a theme set below the root reaches it; 3:1 or more on Desk's light and dark themes, WCAG's minimum for a control's boundary). Disabled controls keep `--desk-rule`, which is for separators and panel borders.
 An overview background for a workspace switcher: `--desk-overview-fog` (centre; default ground 82% + accent 18%,
 nudged toward mid grey), `--desk-overview-fog-far` (edge; the fog 8% darker light, 10% dark) and `--desk-overview-shadow`
 (tile shadow colour; `rgb(0 0 0 / 0.28)` light, `0.55` dark). Derived in CSS; a theme's own values win; checkTheme takes them.
