@@ -313,7 +313,7 @@ export interface DeskHostBridge {
   send(message: AppToHost): void
   /** Calls the listener with each message from the host; returns an unsubscribe. */
   onMessage(listener: (message: HostToApp) => void): () => void
-  /** The log of something the host runs for the app, when it shares one: read it with `hostLogs` (hostLogs.ts). */
+  /** The logs of what the host runs, when it shares them with this (trusted) app: read them with `hostLogs` (hostLogs.ts). */
   readonly logs?: DeskHostLogs
 }
 
