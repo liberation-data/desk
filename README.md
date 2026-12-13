@@ -1434,6 +1434,46 @@ if (refusal === null) res.setHeader('Set-Cookie', sessionCookie('studio-session'
 `checkToken` says why it refused (`'bad mac'`, `'expired'`, `'replayed'` and so on), for the backend's log,
 never for the page.
 
+### The host's log
+
+A hosted app may show the log of something its host runs for it, such as a server the app talks to. The host
+shares it, when it chooses, as `deskHost.logs` on its bridge (`DeskHostLogs`). It's optional: a host that shares no
+log leaves it off, and the app says there is none where it would show one. Read it with `hostLogs()`, from the core
+entry. It returns the host's log, or null when there is none.
+
+```ts
+import { hostLogs } from '@liberation-data/desk'
+
+const logs = hostLogs()
+if (logs) {
+  const stop = logs.onLines(({ lines, dropped }) => show(lines, dropped))
+  const first = await logs.start()                       // { lines, older } or null
+  const earlier = first?.older != null ? await logs.older(first.older) : null
+  // on close: stop(); logs.stop()
+}
+```
+
+- **A line** is `{ n, time, level, source, text }`.
+  - `n` is the host's number for it: unique and rising, so lines sort by it.
+  - `time` is ISO 8601, or null when the line has none.
+  - `level` is `info`, `warn` or `error`.
+  - `source` is a word or two the host chooses ("Server").
+- **`start()`** answers the lines the host holds now, and `older`: where earlier lines end, or null when there are
+  none. From then on the host sends what is added, in batches, to `onLines`. A batch's `dropped` counts lines left out
+  because too many came at once.
+- **`older(before)`** answers the lines before that point, each numbered below every line given so far, and the next
+  `older` to page on. `start()` and `older()` may answer null: the log is gone, or the host threw or rejected.
+- **`stop()`** ends the live batches. Call it when the app's log view closes. Each `hostLogs()` reads the one host log,
+  so `stop()` ends the batches to every listener, not only its own. `stop()`, `onLines` and its unsubscribe never throw
+  into the app, even when the host's do.
+- **The bounds:** a page holds at most 5000 lines (`MAX_LOG_PAGE`), a batch 1000 (`MAX_LOG_BATCH`), a line's text 8192
+  characters (`MAX_LOG_TEXT`) and its source 40 (`MAX_LOG_SOURCE`). A host keeps within them. `hostLogs` also holds
+  the host to them:
+  - It leaves out anything that isn't a line, and cuts long text and sources.
+  - A page or batch past its bound keeps its newest lines, and a batch counts the rest in `dropped`.
+- **The host redacts.** A line never carries a secret (a key, a token, a password, a session cookie), because the
+  app shows it, and a person may copy it into an issue. Redact before the line crosses the bridge, not in the app.
+
 ### The host's shell
 
 `@liberation-data/desk/shell` draws the chrome a host shares among its apps: one dock (the current app's,

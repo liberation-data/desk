@@ -27,6 +27,7 @@
  * react 81 → 82.5: moving, resizing and snapping a window from the keyboard, announced (#158); measured 81.5 with 0.58.0 and the long press.
  * core 25 → 26.5, react 82.5 → 83.5, host 9 → 10.5: the hosted splash (#226), its style sheet and markup in core,
  *   shared by hostSplashPage and <Splash>; measured 25.3, 82.5 and 9.4.
+ * core 26.5 → 28: the host's log (#245): hostLogs, holding a host's lines to their bounds; measured 26.8.
  * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
  *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.3.
  *
@@ -75,7 +76,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 26.5, react: 83.5, css: 15.5, fx: 4, host: 10.5, shell: 20.5, backend: 3, themes: 7 }
+const BUDGETS = { core: 28, react: 83.5, css: 15.5, fx: 4, host: 10.5, shell: 20.5, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

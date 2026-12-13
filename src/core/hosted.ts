@@ -1,4 +1,5 @@
 import { tellEach, topicMatches } from './events.js'
+import type { DeskHostLogs } from './hostLogs.js'
 
 /*
  * HOSTED MODE: SEVERAL DESK APPS UNDER ONE MENU BAR AND DOCK.
@@ -312,9 +313,11 @@ export interface DeskHostBridge {
   send(message: AppToHost): void
   /** Calls the listener with each message from the host; returns an unsubscribe. */
   onMessage(listener: (message: HostToApp) => void): () => void
+  /** The log of something the host runs for the app, when it shares one: read it with `hostLogs` (hostLogs.ts). */
+  readonly logs?: DeskHostLogs
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 /** Whether `value` has a bridge's shape: `globalThis.deskHost` is set by code this page does not own. */
 export function isDeskHostBridge(value: unknown): value is DeskHostBridge {
