@@ -98,7 +98,7 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 | Ink | `--desk-ink` | primary text and icons |
 | Muted | `--desk-muted` | secondary text, inactive titles |
 | Rule | `--desk-rule` | separators, panel borders (a control's edge is below) |
-| Control edge | `--desk-control-edge` | the edge of an enabled button, switch, field, popup button or choice; unset, half ink and half surface, 3:1 or more |
+| Control edge | `--desk-control-edge` | the edge of an enabled button, switch, field, popup button or choice; unset, 55% ink in the surface, 3:1 or more on the surface, titlebar, page and ground |
 | Accent | `--desk-accent` | the one colour that means "you can act here" or "this is selected" |
 | Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken |
 
