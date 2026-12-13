@@ -42,6 +42,11 @@ export interface DockItem {
    * dock, drawing an item for an app it runs, shows what the app reported.
    */
   readonly status?: DockStatus
+  /**
+   * Draw the icon as an app's own picture, full size, with no plate under it: a workspace in a host's dock (HIG §4),
+   * which takes you to another place, never a window here.
+   */
+  readonly appIcon?: boolean
 }
 
 /** The drag type of an item carried along the dock; its payload is the item's id. */
@@ -76,6 +81,11 @@ export interface DockStack {
   readonly contextMenu?: () => readonly MenuItem[]
   /** A kept stack: it takes drops and can be carried along the dock, as a `movable` item can. */
   readonly movable?: boolean
+  /**
+   * A folder of workspaces in a host's dock, not a stack of windows (HIG §4): it is drawn with its own `icon`, and its
+   * panel is a grid of the workspaces' app icons, drawn as `appIcon` items are.
+   */
+  readonly folder?: boolean
 }
 
 /** What a dock is given, in order: items, stacks, separators, and where Settings and About go. */
@@ -113,9 +123,9 @@ export interface DockProps {
   readonly className?: string
   readonly pins?: DockPins
   /**
-   * A stack opens (`true`), as its panel is put on the page and before it is painted, or the last one closes
-   * (`false`), including when the dock goes with one open; not as the person moves from one stack to another.
-   * A host whose page sits under its apps' views lifts it while a stack is open, as the panel rises over them.
+   * A stack or an item's menu opens (`true`), as its panel is put on the page and before it is painted, or the last
+   * one closes (`false`), including when the dock goes with one open; not as the person moves from one to another.
+   * A host whose page sits under its apps' views lifts it while one is open, as the panel or menu rises over them.
    */
   readonly onStackOpenChange?: (open: boolean) => void
   /**
@@ -199,7 +209,9 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const [openStack, setOpenStack] = useState<string | null>(null)
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
-  useTellWhile(openStack !== null, onStackOpenChange)
+  // An item's menu rises over the apps as a stack's panel does: counted, as several can be mid-change at once.
+  const [menus, setMenus] = useState(0)
+  useTellWhile(openStack !== null || menus > 0, onStackOpenChange)
   // Hover is the dock's, not an item's, so moving along it says nothing.
   const [pointerIn, setPointerIn] = useState(false)
   const [keyIn, setKeyIn] = useState(false)
@@ -240,7 +252,7 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
       {entries.map(entry => {
         if (entry.type === 'separator') return <span key={entry.id} className="desk-dock-separator" role="separator" />
         if (entry.type === 'item')
-          return <DockButton key={entry.id} item={entry} tabIndex={entry.id === firstFocusable ? 0 : -1} pins={pins} />
+          return <DockButton key={entry.id} item={entry} tabIndex={entry.id === firstFocusable ? 0 : -1} pins={pins} setMenus={setMenus} />
         return (
           <StackButton
             key={entry.id}
@@ -284,14 +296,21 @@ interface DockButtonProps {
   readonly item: DockItem
   readonly tabIndex: number
   readonly pins: DockPins | undefined
+  /** Counts the items' menus open in this dock, so the dock can say one is. */
+  readonly setMenus?: (change: (open: number) => number) => void
 }
 
-function DockButton({ item, tabIndex, pins }: DockButtonProps) {
+function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
   const desk = useDesk()
   const { running, focused, minimized } = statusOf(useDeskState(), [item])
   const badgeId = useId()
   const badged = hasBadge(item.badge)
   const context = useContextMenu({ label: item.label, items: item.contextMenu ?? (() => []), disabled: !item.contextMenu })
+  useLayoutEffect(() => {
+    if (!context.open || !setMenus) return
+    setMenus(open => open + 1)
+    return () => setMenus(open => open - 1)
+  }, [context.open, setMenus])
   // Only kept items take drops, so something carried lands among them and never splits the fixed ones.
   const droppable = Boolean(pins && item.movable)
   const { dropProps } = useDropTarget({ accepts: pinAccepts(pins), onDrop: drag => deliver(pins, drag, item.id), disabled: !droppable })
@@ -309,6 +328,7 @@ function DockButton({ item, tabIndex, pins }: DockButtonProps) {
       data-running={running || undefined}
       data-focused={focused || undefined}
       data-minimized={minimized || undefined}
+      data-app={item.appIcon || undefined}
       // An item with a menu stays reachable while it cannot open, so it can still be removed.
       disabled={item.disabled && !item.contextMenu}
       aria-disabled={(item.disabled && item.contextMenu && true) || undefined}
@@ -458,6 +478,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         tabIndex={tabIndex}
         className="desk-dock-item"
         data-stack
+        data-folder={stack.folder || undefined}
         // A stack with no icon of its own previews its items in a 2×2 grid, drawn larger than one glyph.
         data-preview={stack.icon == null || undefined}
         aria-label={stack.label}
@@ -495,6 +516,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
           role="dialog"
           aria-label={stack.label}
           className="desk-stack"
+          data-folder={stack.folder || undefined}
           onKeyDown={event => roveFocus(event, { next: ['ArrowRight', 'ArrowDown'], previous: ['ArrowLeft', 'ArrowUp'] })}
         >
           <p className="desk-stack-title">{stack.label}</p>
@@ -510,6 +532,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
                   className="desk-stack-item"
                   data-running={status.running || undefined}
                   data-minimized={status.minimized || undefined}
+                  data-app={item.appIcon || undefined}
                   disabled={item.disabled}
                   aria-describedby={hasBadge(item.badge) ? badgeId : undefined}
                   onClick={() => select(item)}

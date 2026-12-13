@@ -1513,6 +1513,8 @@ import '@liberation-data/desk/css/shell.css'
   workspacesButton="dock"         // optional: at the end of the dock; 'bottom-left' (the default) or 'bottom-right';
                                   //   or { place, style: 'dots' } for dots in a corner
   switcher={false}                // optional: no switcher, and its room goes to the apps
+  dockWorkspaces                  // optional: one dock for every workspace (below); or { place?, inDock? }
+  onAppSettings={id => …}         // optional: "<App> Settings…" in a workspace's dock menu: open your Settings at its page
   onCommand={(appId, target, itemId) => …}
   onInsets={insets => …}          // bound the apps' views inside these
 />
@@ -1598,8 +1600,8 @@ const shell = useRef<HostShellHandle>(null)
   closes, before `onMenuBarClose`; moving between titles says nothing. Desk clears the page's ground over the
   apps' area by itself while a menu is open (the shell carries `data-menu-open`, and its ground stays only in
   the bar's and the dock's room), so the apps still show and a host only raises its page.
-  A dock stack's panel opens over the apps' views too, menu bar or not: `onDockStackOpenChange(true)` comes as a
-  stack opens and `false` as it closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
+  A dock stack's panel, the Workspaces folder's and a dock item's menu open over the apps' views too, menu bar or
+  not: `onDockStackOpenChange(true)` comes as the first opens and `false` as the last closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
   moving from one stack to another says nothing. The shell carries `data-stack-open` meanwhile and clears its
   ground as it does for a menu. A host lifts its page while either a menu or a stack is open.
   Hovering the dock reaches past its room as well: an item's tip shows beside it, toward the apps, and the item
@@ -1657,6 +1659,27 @@ const shell = useRef<HostShellHandle>(null)
   touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,
   after a rule, as a dash's Show Apps button, so it moves and hides with the dock. In a corner, a dock on
   that edge leaves it room, and the insets take it in.
+- **One dock for every workspace** (`dockWorkspaces`), as a Mac's Dock is the same in every Space (HIG §4). Off by
+  default, when the dock is the front app's own. On, it draws, in order:
+  - the host's own items: `hostDock` (with `onHostDock`), else the primary's own dock, chosen through `onCommand`;
+  - a rule, then one item per workspace but the primary, drawn with its `icon` full size (its title's initial on a
+    plate without one). Its dot is its `state`: running when `live`, the accent dot when it is `current`, a hollow dot
+    when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a discarded app is the
+    host's, as on any visit;
+  - a rule, then the front workspace's own items, as without `dockWorkspaces`. They're left out while the primary is
+    in front, whose items are already first, or with `{ place: false }`.
+
+  A workspace's menu (right-click, a long press, the Menu key or Shift+F10) lists its open windows (the items its dock
+  reports running, its stacks opened out), the key one checked; choosing one switches there first, then asks
+  `onCommand(id, 'dock', itemId)`. Last comes "<title> Settings…", for an app whose chrome lists settings, which calls
+  `onAppSettings(id)`: open the host's one Settings at that app's page. With nothing to list, a workspace has no menu.
+  The menu rises over the apps' views as a stack's panel does, and says so through `onDockStackOpenChange`.
+
+  `{ inDock: n }` keeps the first `n` workspaces (in the switcher's order) in the dock and puts the rest in one
+  **Workspaces** folder after them: its mark is nine squares, never a preview of windows, and its panel a grid of the
+  workspaces' icons with their names, ending with Overview (`onOverview`). The folder takes the place of a
+  `workspacesButton="dock"`; with every workspace in the dock there is no folder, and the button stays at the foot.
+  Hosted apps send nothing new for any of this: protocol 1 as before.
 - **Dots** are the same control drawn as a workspace indicator, as GNOME's, and opt-in:
   `workspacesButton={{ place: 'bottom-left', style: 'dots' }}` (`place` defaults to `'bottom-left'`; the
   string form and `style: 'button'` draw the button). A dark rounded backing holds a dot for each workspace,
