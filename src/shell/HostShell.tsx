@@ -321,14 +321,16 @@ function Shell(props: HostShellProps) {
     onOverview?.(rectOf(element))
   }
 
-  const together = props.dockWorkspaces ?? false
-  const { place: placeShown = true, inDock = Infinity } = typeof together === 'object' ? together : {}
+  // A boolean, not the object given: one written inline is new each render, and would rebuild the dock each time.
+  const together = Boolean(props.dockWorkspaces)
+  const { place: placeShown = true, inDock = Infinity } = typeof props.dockWorkspaces === 'object' ? props.dockWorkspaces : {}
   const entries = useMemo(() => {
     // An app's entries under ids of its own, so two apps' (or the host's and an app's) never meet in one dock; stacks
     // by app (not by place, which the next app takes as the front one closes; joined so "a:b" + "c" never meets "a" +
     // "b:c"), so a stack open as the front app changes closes, whatever its id.
-    // With one dock for all, its items too: the host's and an app's could share an id.
-    const keyed = (owner: string, list: DockEntry[]) => list.map(e => (together || e.type === 'stack' ? { ...e, id: JSON.stringify([owner, e.id]) } : e))
+    // With one dock for all, its items too: the host's and an app's could share an id. The host's are under null and a
+    // workspace's own item under its id alone, so no app's id, whatever it is, makes either.
+    const keyed = (owner: string | null, list: DockEntry[]) => list.map(e => (together || e.type === 'stack' ? { ...e, id: JSON.stringify([owner, e.id]) } : e))
     const ownOf = (id: string) => keyed(id, dockFromHost(chrome[id]?.dock ?? [], itemId => onCommand(id, 'dock', itemId)))
     const own = ownOf(current)
     // At the foot of the dock, as a dash's Show Apps button: one of its items, so it moves and hides with it.
@@ -342,7 +344,7 @@ function Shell(props: HostShellProps) {
     // One dock for every workspace (HIG §4): the host's items, the workspaces, then the front one's own.
     const primary = workspaces.find(w => w.primary)
     const host = props.hostDock
-      ? keyed(HOST_ITEMS, dockFromHost(props.hostDock, itemId => props.onHostDock?.(itemId)))
+      ? keyed(null, dockFromHost(props.hostDock, itemId => props.onHostDock?.(itemId)))
       : primary ? ownOf(primary.id) : []
     const others = workspaces.filter(w => !w.primary)
     const kept = Number.isFinite(inDock) ? Math.max(0, Math.floor(inDock)) : others.length
@@ -352,7 +354,7 @@ function Shell(props: HostShellProps) {
         onCommand(w.id, 'dock', itemId)
       })
       return {
-        id: JSON.stringify([WORKSPACE_ITEMS, w.id]),
+        id: JSON.stringify([w.id]),
         label: w.title,
         icon: imageIcon(w.title, w.icon),
         appIcon: true,
@@ -362,7 +364,7 @@ function Shell(props: HostShellProps) {
       }
     }
     const folded = others.slice(kept)
-    const cell = overview(() => root.current?.querySelector('[data-folder]'))
+    const cell = overview(() => root.current?.querySelector('.desk-dock-item[data-folder]'))
     const folder: DockEntry[] = folded.length > 0
       ? [{ type: 'stack', id: WORKSPACES_FOLDER, label: 'Workspaces', folder: true, icon: <FolderMark />,
            items: [...folded.map(workspaceItem), ...(cell ? [{ ...cell, label: 'Overview' }] : [])] }]
@@ -546,8 +548,7 @@ function Shell(props: HostShellProps) {
 }
 
 const WORKSPACES_ITEM = 'desk-workspaces'
-/** The ids a dock that `dockWorkspaces` draws keeps the host's items, the workspaces and the folder under. */
-const HOST_ITEMS = 'desk-host'
+/** The ids of a dock that `dockWorkspaces` draws: its rules', and the Workspaces folder's. */
 const WORKSPACE_ITEMS = 'desk-workspace'
 const WORKSPACES_FOLDER = 'desk-workspaces-folder'
 

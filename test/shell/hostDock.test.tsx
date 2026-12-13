@@ -169,6 +169,52 @@ describe('one dock for every workspace (#252)', () => {
     expect(labels().at(-1)).toMatch(/^Workspaces: /)
   })
 
+  it('keeps every workspace in the dock for an inDock that is not a number, and none for 0 or less', () => {
+    mount({ dockWorkspaces: { inDock: Number.NaN } })
+    expect(within(dock()).queryByRole('button', { name: 'Workspaces' })).toBeNull()
+    expect(labels().slice(2, 5)).toEqual(['Fornax4j Studio', 'Drivine Studio', 'Later'])
+    for (const inDock of [0, -2]) {
+      cleanup()
+      mount({ dockWorkspaces: { inDock } })
+      expect(labels()).toEqual(['Chat', '|', 'Workspaces', '|', 'Models', 'Logs', 'Help', 'Runs'])
+    }
+  })
+
+  it('gives the folder the accent dot while the workspace in front is in it', () => {
+    const { rerender } = mount({ dockWorkspaces: { inDock: 1 }, current: 'drivine' })
+    expect(within(dock()).getByRole('button', { name: 'Workspaces' }).hasAttribute('data-focused')).toBe(true)
+    rerender({ current: 'studio' })
+    expect(within(dock()).getByRole('button', { name: 'Workspaces' }).hasAttribute('data-focused')).toBe(false)
+  })
+
+  it("never gives the host's items, a workspace and the front workspace's own items one id, whatever the ids", () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      // A workspace named as the host's items or another workspace could be keyed, with items named as the others.
+      const workspaces: ShellWorkspace[] = [
+        { id: 'worlds', title: 'Worlds', primary: true, state: 'live' },
+        { id: 'studio', title: 'Studio', state: 'live' },
+        { id: 'desk-host', title: 'Odd', state: 'live' },
+        { id: 'desk-workspace', title: 'Odder', state: 'live' },
+      ]
+      const odd = chrome([item('home', 'Odd home'), item('studio', 'Odd studio')])
+      const { rerender } = mount({ workspaces, current: 'desk-host', chrome: { ...CHROME, 'desk-host': odd }, hostDock: [item('home', 'Home')] })
+      rerender({ workspaces, current: 'desk-workspace', chrome: { ...CHROME, 'desk-workspace': odd }, hostDock: [item('home', 'Home')] })
+      expect(labels()).toEqual(['Home', '|', 'Studio', 'Odd', 'Odder', '|', 'Odd home', 'Odd studio'])
+      expect(error.mock.calls.filter(c => /same key/.test(String(c[0])))).toEqual([])
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('tells the host the dock is no longer over the apps when a workspace goes with its menu open', () => {
+    const { onDockStackOpenChange, rerender } = mount()
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
+    expect(onDockStackOpenChange).toHaveBeenLastCalledWith(true)
+    rerender({ workspaces: WORKSPACES.filter(w => w.id !== 'studio'), current: 'drivine' })
+    expect(onDockStackOpenChange).toHaveBeenLastCalledWith(false)
+  })
+
   it('draws the dock of the front app alone, as before, without dockWorkspaces', () => {
     mount({ dockWorkspaces: undefined })
     const own = screen.getByRole('toolbar', { name: 'Fornax4j Studio dock' })
