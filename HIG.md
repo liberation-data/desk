@@ -365,8 +365,8 @@ the stage.
 
 - A host that runs several Desk apps gives each one a **workspace**: a desk of its own, beside the others.
   Its windows stay there; nothing moves a window to another workspace.
-- The dock's workspaces, the Workspaces control, the keyboard and, where it is turned on, the swipe all
-  switch workspaces, with the same slide. Under reduced motion, it is a cross-fade.
+- A workspace in the dock, the keyboard and, where it is turned on, the swipe all switch with the same
+  slide; under reduced motion, a cross-fade. The Workspaces control opens Overview, where you choose one.
 - A host has **one Settings**. Each app's settings are a page in it, and it opens at the page of the app in
   front, however it is opened.
 

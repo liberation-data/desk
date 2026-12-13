@@ -97,7 +97,16 @@ const glyph = (text: string, fill: string) =>
 const item = (id: string, label: string, fill: string, more: object = {}) =>
   ({ type: 'item', id, label, image: glyph(label[0]!, fill), running: false, focused: false, minimized: false, ...more }) as const
 
-const chrome = (dock: DeskChrome['dock'], menus: DeskChrome['menus'] = []): DeskChrome => ({ menus, dock, settings: [], about: null })
+const chrome = (dock: DeskChrome['dock'], menus: DeskChrome['menus'] = []): DeskChrome => ({ menus, dock, settings: [{ id: 'general', title: 'General' }], about: null })
+
+// `?together=1` draws one dock for every workspace (#252), each workspace with its app's own icon (all but Photos, which
+// shows its initial); `&indock=2` keeps two in the dock and the rest in the Workspaces folder; `&place=0` leaves the
+// front workspace's own items out.
+const together = params.get('together') === '1'
+if (together) for (const w of WORKSPACES) if (w.id !== 'photos') Object.assign(w, { icon: glyph(w.title[0]!, w.accent!) })
+const dockWorkspaces = together
+  ? { ...(params.has('indock') ? { inDock: Number(params.get('indock')) } : {}), ...(params.get('place') === '0' ? { place: false } : {}) }
+  : undefined
 
 const HOST_MENUS: readonly HostMenu[] = [
   {
@@ -268,6 +277,7 @@ function Host() {
           workspacesButton={workspacesButton}
           dockSide={params.get('dock') === 'bottom' ? 'bottom' : 'left'}
           drawsWallpaper={draws}
+          {...(dockWorkspaces ? { dockWorkspaces, onAppSettings: (id: string) => console.log('settings', id) } : {})}
         />
       </div>
       {/* Where a host bounds the apps' views: inside the insets. */}

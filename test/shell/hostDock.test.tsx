@@ -129,6 +129,22 @@ describe('one dock for every workspace (#252)', () => {
     expect(onSwitch.mock.invocationCallOrder[0]!).toBeLessThan(onCommand.mock.invocationCallOrder[0]!)
   })
 
+  it('asks for the window alone, with no switch, when one of the workspace in front is chosen from its menu', () => {
+    const { onSwitch, onCommand } = mount()
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
+    fireEvent.click(within(screen.getByRole('menu')).getByText('Run: Qwen3-VL 4B'))
+    expect(onSwitch).not.toHaveBeenCalled()
+    expect(onCommand).toHaveBeenCalledWith('studio', 'dock', 'run1')
+  })
+
+  it("checks the key window in a workspace's menu when it is in a stack", () => {
+    const studio = chrome([item('models', 'Models'), { type: 'stack', id: 'runs', label: 'Runs', items: [item('run1', 'Run: Qwen3-VL 4B', true, true)] }])
+    mount({ chrome: { ...CHROME, studio } })
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
+    const rows = [...screen.getByRole('menu').querySelectorAll('[role^="menuitem"]')].map(r => [r.textContent, r.getAttribute('aria-checked')])
+    expect(rows).toEqual([['Models', 'false'], ['✓Run: Qwen3-VL 4B', 'true']])
+  })
+
   it('leaves Settings out of the menu for an app with none, or a host that gives no onAppSettings, and has no menu with nothing to list', () => {
     mount({ onAppSettings: undefined })
     fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
