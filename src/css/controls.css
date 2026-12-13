@@ -1,5 +1,10 @@
 /* ── Controls ── */
 
+/* The edge of an enabled control that isn't the accent: an app's --desk-control-edge, or by default half ink, half
+   surface. That keeps WCAG's 3:1 for a control's boundary on Desk's light and dark themes, where --desk-rule, a
+   separator's colour, is about 1.3:1. Written out at each use rather than set on :root, so it is computed on the
+   control itself and follows a scope that sets its own ink and surface (a dark bar). Disabled controls keep the rule. */
+
 .desk-button {
   position: relative;
   display: inline-flex;
@@ -8,7 +13,7 @@
   gap: var(--desk-space-2);
   min-height: var(--desk-control-height);
   padding: 0 var(--desk-space-3);
-  border: 1px solid var(--desk-rule);
+  border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface)));
   border-radius: var(--desk-control-radius);
   background: var(--desk-surface);
   color: var(--desk-ink);
@@ -46,11 +51,27 @@
 }
 
 .desk-button:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--desk-ink) 28%, var(--desk-rule));
+  border-color: color-mix(in srgb, var(--desk-ink) 30%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface))));
 }
 
 .desk-button:active:not(:disabled) {
   background: color-mix(in srgb, var(--desk-ink) 8%, var(--desk-surface));
+}
+
+.desk-button[data-intent="destructive"] {
+  border-color: color-mix(in srgb, var(--desk-bad) 50%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface))));
+  color: var(--desk-bad);
+}
+
+.desk-button[data-intent="destructive"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--desk-bad) 12%, transparent);
+}
+
+/* After the destructive intent and before the others, so a disabled default button keeps its accent edge and a quiet
+   one none. */
+.desk-button:disabled,
+.desk-toggle:disabled {
+  border-color: var(--desk-rule);
 }
 
 .desk-button[data-intent="default"] {
@@ -71,15 +92,6 @@
 
 .desk-button[data-intent="quiet"]:hover:not(:disabled) {
   background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
-}
-
-.desk-button[data-intent="destructive"] {
-  border-color: color-mix(in srgb, var(--desk-bad) 50%, var(--desk-rule));
-  color: var(--desk-bad);
-}
-
-.desk-button[data-intent="destructive"]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--desk-bad) 12%, transparent);
 }
 
 .desk-button:disabled,
@@ -237,7 +249,7 @@
   width: 40px;
   height: 24px;
   padding: 0;
-  border: 1px solid var(--desk-rule);
+  border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface)));
   border-radius: 12px;
   background: color-mix(in srgb, var(--desk-ink) 12%, transparent);
   cursor: pointer;
@@ -330,12 +342,18 @@
   width: 100%;
   min-height: var(--desk-control-height);
   padding: 0 var(--desk-space-3);
-  border: 1px solid var(--desk-rule);
+  border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface)));
   border-radius: var(--desk-control-radius);
   background: var(--desk-field-bg);
   color: var(--desk-ink);
   font-family: var(--desk-font);
   font-size: var(--desk-text-body);
+}
+
+.desk-input:disabled {
+  border-color: var(--desk-rule);
+  opacity: .45;
+  cursor: not-allowed;
 }
 
 .desk-input::placeholder {
@@ -418,14 +436,20 @@
   align-items: flex-start;
   gap: var(--desk-space-3);
   padding: var(--desk-space-3);
-  border: 1px solid var(--desk-rule);
+  border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface)));
   border-radius: 12px;
   background: var(--desk-surface);
   cursor: pointer;
 }
 
 .desk-choice:hover:not([data-disabled]) {
-  border-color: color-mix(in srgb, var(--desk-accent) 50%, var(--desk-rule));
+  border-color: color-mix(in srgb, var(--desk-accent) 50%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface))));
+}
+
+/* Before the chosen one, which keeps the accent. */
+.desk-choice[data-disabled],
+.desk-choice[data-disabled] .desk-choice-mark {
+  border-color: var(--desk-rule);
 }
 
 .desk-choice[data-chosen] {
@@ -456,7 +480,7 @@
   width: 16px;
   height: 16px;
   margin-top: 2px;
-  border: 1.5px solid var(--desk-rule);
+  border: 1.5px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface)));
   border-radius: 50%;
 }
 
@@ -674,7 +698,7 @@
   width: 100%;
   min-height: var(--desk-control-height);
   padding: 0 var(--desk-space-2) 0 var(--desk-space-3);
-  border: 1px solid var(--desk-rule);
+  border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 50%, var(--desk-surface)));
   border-radius: var(--desk-control-radius);
   background: var(--desk-field-bg);
   color: var(--desk-ink);
@@ -695,6 +719,7 @@
 }
 
 .desk-popup-button:disabled {
+  border-color: var(--desk-rule);
   opacity: .45;
   cursor: not-allowed;
 }
