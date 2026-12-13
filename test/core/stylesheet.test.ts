@@ -849,3 +849,21 @@ describe('a large desk', () => {
     expect(column && own && PARTS.indexOf(column.part) > PARTS.indexOf(own.part)).toBe(true)
   })
 })
+
+describe('a workspace in a host’s dock (#252)', () => {
+  it('keeps its running dot off its app icon in the gnome look, which fills the item where a glyph is 46% of it', () => {
+    const style = document.head.appendChild(document.createElement('style'))
+    style.textContent = readFileSync('src/css/dock.css', 'utf8') + readFileSync('src/css/looks.css', 'utf8')
+    document.documentElement.dataset.look = 'gnome'
+    document.body.innerHTML = '<div class="desk-dock" data-side="left"><button class="desk-dock-item" data-running></button><button class="desk-dock-item" data-app data-running></button></div>'
+    try {
+      const [glyph, app] = [...document.querySelectorAll('.desk-dock-item')].map(e => getComputedStyle(e).getPropertyValue('--desk-dock-dot-glyph').trim())
+      expect(glyph).toBe('calc(27% - 8px)')
+      expect(app).toBe('-8px')
+    } finally {
+      style.remove()
+      delete document.documentElement.dataset.look
+      document.body.innerHTML = ''
+    }
+  })
+})

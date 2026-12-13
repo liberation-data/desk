@@ -1667,7 +1667,7 @@ const shell = useRef<HostShellHandle>(null)
     when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a discarded app is the
     host's, as on any visit;
   - a rule, then the front workspace's own items, as without `dockWorkspaces`. They're left out while the primary is
-    in front, whose items are already first, or with `{ place: false }`.
+    in front with no `hostDock`, as its items are already first, or with `{ place: false }`.
 
   A workspace's menu (right-click, a long press, the Menu key or Shift+F10) lists its open windows (the items its dock
   reports running, its stacks opened out), the key one checked; choosing one switches there first, then asks

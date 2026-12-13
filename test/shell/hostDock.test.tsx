@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome } from '../../src/core/index.js'
 import { HostShell } from '../../src/shell/index.js'
@@ -212,6 +213,48 @@ describe('one dock for every workspace (#252)', () => {
     fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
     expect(onDockStackOpenChange).toHaveBeenLastCalledWith(true)
     rerender({ workspaces: WORKSPACES.filter(w => w.id !== 'studio'), current: 'drivine' })
+    expect(onDockStackOpenChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it("draws the primary's own items last while it is in front, when the host gives items of its own", () => {
+    mount({ hostDock: [item('home', 'Home')], current: 'worlds' })
+    expect(labels()).toEqual(['Home', '|', 'Fornax4j Studio', 'Drivine Studio', 'Later', '|', 'Chat'])
+  })
+
+  it('draws no rule with nothing before it or between, with no host items or no other workspaces', () => {
+    mount({ workspaces: WORKSPACES.filter(w => !w.primary) })
+    expect(labels()).toEqual(['Fornax4j Studio', 'Drivine Studio', 'Later', '|', 'Models', 'Logs', 'Help', 'Runs'])
+    cleanup()
+    mount({ workspaces: WORKSPACES.filter(w => w.primary), current: 'worlds' })
+    expect(labels()).toEqual(['Chat'])
+  })
+
+  it("opens a workspace's menu from the keyboard, and gives focus back to it as the menu closes", () => {
+    const { onDockStackOpenChange } = mount()
+    const studio = within(dock()).getByRole('button', { name: 'Fornax4j Studio' })
+    for (const key of [{ key: 'F10', shiftKey: true }, { key: 'ContextMenu' }]) {
+      studio.focus()
+      fireEvent.keyDown(studio, key)
+      expect(screen.getByRole('menu')).toBeTruthy()
+      expect(onDockStackOpenChange).toHaveBeenLastCalledWith(true)
+      act(() => { fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }) })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(document.activeElement).toBe(studio)
+      expect(onDockStackOpenChange).toHaveBeenLastCalledWith(false)
+    }
+  })
+
+  it("counts a workspace's menu once under StrictMode's doubled effects", () => {
+    const onDockStackOpenChange = vi.fn()
+    render(
+      <StrictMode>
+        <HostShell workspaces={WORKSPACES} current="studio" chrome={CHROME} onSwitch={() => {}} onCommand={() => {}} onAppSettings={() => {}}
+          onDockStackOpenChange={onDockStackOpenChange} dockWorkspaces onOverview={() => {}} />
+      </StrictMode>,
+    )
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
+    expect(onDockStackOpenChange).toHaveBeenLastCalledWith(true)
+    act(() => { fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }) })
     expect(onDockStackOpenChange).toHaveBeenLastCalledWith(false)
   })
 

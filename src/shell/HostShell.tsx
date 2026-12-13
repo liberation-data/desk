@@ -188,7 +188,7 @@ export interface HostShellProps {
    * One dock for every workspace, as a Mac's Dock is the same in every Space (HIG §4). In order: the host's own items
    * (`hostDock`, else the primary's own dock); a rule; one item per workspace but the primary, drawn with its `icon`,
    * which switches to it with a slide; a rule; then the front workspace's own items, as now (left out while the primary
-   * is in front, whose items are already first, or with `place: false`). A workspace's dot says it is running, the
+   * is in front with no `hostDock`, as its items are already first, or with `place: false`). A workspace's dot says it is running, the
    * accent dot that it is in front, a hollow one that it is suspended. Its menu (right-click, long press, the Menu key)
    * lists its open windows and its Settings (`onAppSettings`).
    *
@@ -369,7 +369,8 @@ function Shell(props: HostShellProps) {
       ? [{ type: 'stack', id: WORKSPACES_FOLDER, label: 'Workspaces', folder: true, icon: <FolderMark />,
            items: [...folded.map(workspaceItem), ...(cell ? [{ ...cell, label: 'Overview' }] : [])] }]
       : []
-    const here = placeShown && current !== primary?.id ? own : []
+    // Left out while the primary is in front only where its items are the host's, already first.
+    const here = placeShown && (props.hostDock || current !== primary?.id) ? own : []
     return [
       ...host,
       { type: 'separator', id: `${WORKSPACE_ITEMS}-rule` },
