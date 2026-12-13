@@ -59,14 +59,20 @@ describe('the control edge (#238)', () => {
     for (const selector of ['.desk-button:disabled', '.desk-toggle:disabled', '.desk-input:disabled', '.desk-choice[data-disabled]', '.desk-choice[data-disabled] .desk-choice-mark', '.desk-popup-button:disabled', '.desk-composer-field:disabled']) {
       expect(decl(selector, 'border-color'), selector).toBe('var(--desk-rule)')
     }
+    // And dimmed, as the other disabled controls are: the fields were not before.
+    for (const selector of ['.desk-input:disabled', '.desk-composer-field:disabled']) {
+      expect(decl(selector, 'opacity'), selector).toBe('.45')
+      expect(decl(selector, 'cursor'), selector).toBe('not-allowed')
+    }
   })
 
-  it('leaves a disabled default button its accent edge, a quiet one none, and a disabled chosen choice the accent', () => {
+  it('leaves a disabled default button its accent edge, a quiet one none, and a disabled switch that is on, or a chosen choice, the accent', () => {
     // Each pair is the same weight, so the later wins: the rule put on a disabled part must come before these.
     const at = (selector: string, name: string) => parts.find(rule => rule.selectors.includes(selector) && rule.decls.has(name))!.order
     const ruled = (selector: string) => parts.find(rule => rule.selectors.includes(selector) && rule.decls.get('border-color') === 'var(--desk-rule)')!.order
     expect(ruled('.desk-button:disabled')).toBeLessThan(at('.desk-button[data-intent="default"]', 'border-color'))
     expect(ruled('.desk-button:disabled')).toBeLessThan(at('.desk-button[data-intent="quiet"]', 'border-color'))
+    expect(ruled('.desk-toggle:disabled')).toBeLessThan(at('.desk-toggle[aria-checked="true"]', 'border-color'))
     expect(ruled('.desk-choice[data-disabled]')).toBeLessThan(at('.desk-choice[data-chosen]', 'border-color'))
     expect(ruled('.desk-choice[data-disabled] .desk-choice-mark')).toBeLessThan(at('.desk-choice[data-chosen] .desk-choice-mark', 'border-color'))
     // And after the destructive intent, so a disabled destructive button is on the rule like the rest.
