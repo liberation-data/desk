@@ -82,8 +82,17 @@
   font-weight: 600;
 }
 
+/* Hover moves the accent away from its text (#243): toward black under white text, toward white under dark text, so
+   the label's contrast rises on hover rather than falling. A browser without round() in relative colour would drop
+   the whole background (it holds a var()), so it darkens instead, right for Desk's white on-accent. */
 .desk-button[data-intent="default"]:hover:not(:disabled) {
-  background: color-mix(in srgb, #fff 12%, var(--desk-accent));
+  background: color-mix(in srgb, #000 12%, var(--desk-accent));
+}
+
+@supports (color: oklch(from white round(1 - l) 0 h)) {
+  .desk-button[data-intent="default"]:hover:not(:disabled) {
+    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent));
+  }
 }
 
 .desk-button[data-intent="quiet"] {
