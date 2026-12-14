@@ -329,6 +329,8 @@ function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly
     const items = new Set(entries.filter(e => e.type === 'item').map(e => e.id))
     return (fold ?? []).filter(id => items.has(id))
   }, [entries, fold])
+  // As many as are folded now: fewer once folded windows close, and none once fewer than two are left to fold.
+  const folded = foldable.length < 2 ? 0 : Math.min(fit.folded, foldable.length)
   useEffect(() => {
     const el = toolbar.current
     const parent = el?.parentElement
@@ -367,14 +369,14 @@ function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly
         buttons: [...el.children].filter(c => !c.classList.contains('desk-dock-separator')).length,
         size: fit.size ?? largest,
         gap,
-        folded: fit.folded,
+        folded,
       },
       { largest, least, foldable: foldable.length },
     )
     // At its largest it sets nothing, so the host's own value holds as that changes.
     const size = next.size === largest ? null : next.size
     if (keyIn) {
-      if (size !== fit.size) setFit({ size, folded: fit.folded })
+      if (size !== fit.size) setFit({ size, folded })
       return
     }
     // Folding can tidy a rule away, which reads as room to unfold one, and unfolding brings the rule back: in the same
@@ -382,10 +384,10 @@ function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly
     const basis = `${roomNow} ${largest} ${least} ${gap} ${padding} ${JSON.stringify(entries.map(e => e.id))}`
     const again = basis === settled.current
     settled.current = basis
-    if (again && next.folded < fit.folded) return
-    if (size !== fit.size || next.folded !== fit.folded) setFit({ size, folded: next.folded })
-  }, [toolbar, entries, foldable, vertical, pointerIn, keyIn, room, fit])
-  return { fit, foldable }
+    if (again && next.folded < folded) return
+    if (size !== fit.size || next.folded !== folded) setFit({ size, folded: next.folded })
+  }, [toolbar, entries, foldable, vertical, pointerIn, keyIn, room, fit, folded])
+  return { fit: { size: fit.size, folded }, foldable }
 }
 
 /** Whether a badge is drawn: not for null, undefined or a boolean (`failed && '!'`), as a host's dock reads it. */

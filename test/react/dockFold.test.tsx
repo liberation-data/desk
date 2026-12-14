@@ -184,6 +184,22 @@ describe('a dock folding into More (desk#274)', () => {
     expect(shown()).toEqual(['Home', '|', ...WINDOWS, '|', 'Garage'])
   })
 
+  it('unfolds when the windows it folded close, in the same room', () => {
+    fakeDockLayout({ largest: 56, least: 48 }, 18 + 2 * 9 + 6 * 48 + 7 * 6)
+    const desk = createDesk()
+    const dock = (entries: readonly DockEntry[], fold: readonly string[]) => (
+      <DeskProvider desk={desk}>
+        <Dock entries={entries} fold={fold} />
+      </DeskProvider>
+    )
+    const { rerender } = render(dock(ENTRIES, FOLD))
+    expect(within(toolbar()).getByRole('button', { name: /^More/ })).toBeTruthy()
+    // All but three windows close: what is left fits.
+    const kept = ENTRIES.filter(e => !WINDOWS.slice(3).includes(e.id))
+    rerender(dock(kept, WINDOWS.slice(0, 3)))
+    expect(shown()).toEqual(['Home', '|', ...WINDOWS.slice(0, 3), '|', 'Garage'])
+  })
+
   it("shows a folded window's badge on More", () => {
     const entries = ENTRIES.map(e => (e.id === 'Eight' && e.type === 'item' ? { ...e, badge: 3 } : e))
     mount(18 + 2 * 9 + 6 * 48 + 7 * 6, { entries })
