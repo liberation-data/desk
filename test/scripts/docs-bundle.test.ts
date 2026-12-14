@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -111,6 +111,19 @@ describe('docs bundle', () => {
     expect(read(join(out, 'llms.txt'))).not.toContain('stray')
   })
 
+  it('refuses a tree git doesn’t track, as `git archive` makes, rather than leave out every page under docs/', () => {
+    rmSync(join(copy, '.git'), { recursive: true, force: true })
+    let r = bundle(V, join(dir, 'none'))
+    expect(r.status).toBe(1)
+    expect(r.out).toContain('run it in a checkout')
+    // Nor inside another repository, which tracks none of these pages.
+    ok('git', '-C', dir, 'init', '-q')
+    r = bundle(V, join(dir, 'none'))
+    expect(r.status).toBe(1)
+    expect(r.out).toContain('run it in a checkout')
+    expect(exists(join(dir, 'none'))).toBe(false)
+  })
+
   it('takes a page with a space in its name, and links it with the space encoded', () => {
     writeFileSync(join(copy, 'docs/two words.md'), '# Two words\n')
     track()
@@ -122,13 +135,14 @@ describe('docs bundle', () => {
   it('makes the same bytes with macOS’s tools: shasum rather than sha256sum, and a touch that takes only -t', () => {
     const a = made(join(dir, 'a'))
     const bin = join(dir, 'bin')
-    mkdirSync(bin)
+    mkdirSync(bin, { recursive: true })
     for (const tool of ['bash', 'cat', 'chmod', 'cp', 'dirname', 'git', 'grep', 'head', 'mkdir', 'mktemp', 'mv', 'rm', 'sed', 'zip'])
       ok('ln', '-s', ok('bash', '-c', 'command -v "$0"', tool).trim(), join(bin, tool))
     const touch = ok('bash', '-c', 'command -v touch').trim()
     const sha = ok('bash', '-c', 'command -v sha256sum').trim()
-    writeFileSync(join(bin, 'touch'), `#!/bin/sh\n[ "$1" = -t ] || { echo "touch: illegal option $1" >&2; exit 1; }\nexec ${touch} "$@"\n`, { mode: 0o755 })
-    writeFileSync(join(bin, 'shasum'), `#!/bin/sh\n[ "$1 $2" = "-a 256" ] || exit 1\nshift 2\nexec ${sha} "$@"\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'touch'), `#!/bin/sh\n[ "$1" = -t ] || { echo "touch: illegal option $1" >&2; exit 1; }\nexec ${touch} "$@"\n`)
+    writeFileSync(join(bin, 'shasum'), `#!/bin/sh\n[ "$1 $2" = "-a 256" ] || exit 1\nshift 2\nexec ${sha} "$@"\n`)
+    for (const tool of ['touch', 'shasum']) chmodSync(join(bin, tool), 0o755)
     const b = join(dir, 'b')
     const r = run('env', `PATH=${bin}`, 'bash', join(copy, 'scripts/docs-bundle.sh'), V, b)
     expect(r.out).toBe('')

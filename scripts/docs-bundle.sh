@@ -23,7 +23,10 @@ repo=https://github.com/liberation-data/desk
 raw=https://raw.githubusercontent.com/liberation-data/desk/v$version
 
 # The pages, in reading order: these first, then the rest of docs/ by path. Each starts with its title, as "# <title>".
-# Only the files git tracks, as a tag holds, so nothing local finds its way in.
+# Only the files git tracks, as a tag holds, so nothing local finds its way in. So it needs this repository's own
+# checkout: in a tree without one, or inside another repository, ls-files would find no page under docs/.
+git -C "$root" ls-files --error-unmatch -- README.md > /dev/null 2>&1 \
+    || { echo "$root isn't a checkout of the repository: run it in a checkout, such as at the release's tag" >&2; exit 1; }
 pages=(README.md docs/guide.md HIG.md AGENTS.md)
 while IFS= read -r -d '' p; do
     [ "$p" = docs/guide.md ] || pages+=("$p")
