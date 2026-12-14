@@ -58,7 +58,12 @@ beforeEach(() => {
   ok('cp', join(ROOT, 'scripts/docs-bundle.sh'), join(copy, 'scripts/docs-bundle.sh'))
   for (const p of PAGES) ok('cp', join(ROOT, p), join(copy, p))
   writeFileSync(join(copy, 'docs/screenshots/a.png'), 'not text')
+  ok('git', '-C', copy, 'init', '-q')
+  track()
 })
+
+// The pages are the repository's tracked files, as at a release's tag.
+const track = () => ok('git', '-C', copy, 'add', '-A')
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -92,14 +97,51 @@ describe('docs bundle', () => {
     writeFileSync(join(copy, 'docs/zeta.md'), '# Zeta\n')
     mkdirSync(join(copy, 'docs/more'), { recursive: true })
     writeFileSync(join(copy, 'docs/more/alpha.md'), '# Alpha\n')
+    track()
     const out = made(join(dir, 'out'))
     expect(ok('unzip', '-Z1', join(out, `desk-docs-${V}.zip`))).toBe(
       [...PAGES, 'docs/more/alpha.md', 'docs/zeta.md'].join('\n') + '\n',
     )
   })
 
-  it('every Markdown page in the repository’s docs/ is in the bundle', () => {
+  it('leaves out a page git doesn’t track, as a release’s tag has only tracked ones', () => {
+    writeFileSync(join(copy, 'docs/stray.md'), '# Stray\n')
     const out = made(join(dir, 'out'))
+    expect(ok('unzip', '-Z1', join(out, `desk-docs-${V}.zip`))).toBe(PAGES.join('\n') + '\n')
+    expect(read(join(out, 'llms.txt'))).not.toContain('stray')
+  })
+
+  it('takes a page with a space in its name, and links it with the space encoded', () => {
+    writeFileSync(join(copy, 'docs/two words.md'), '# Two words\n')
+    track()
+    const out = made(join(dir, 'out'))
+    expect(ok('unzip', '-Z1', join(out, `desk-docs-${V}.zip`))).toBe([...PAGES, 'docs/two words.md'].join('\n') + '\n')
+    expect(read(join(out, 'llms.txt'))).toContain(`- [Two words](https://raw.githubusercontent.com/liberation-data/desk/v${V}/docs/two%20words.md)\n`)
+  })
+
+  it('makes the same bytes with macOS’s tools: shasum rather than sha256sum, and a touch that takes only -t', () => {
+    const a = made(join(dir, 'a'))
+    const bin = join(dir, 'bin')
+    mkdirSync(bin)
+    for (const tool of ['bash', 'cat', 'chmod', 'cp', 'dirname', 'git', 'grep', 'head', 'mkdir', 'mktemp', 'mv', 'rm', 'sed', 'zip'])
+      ok('ln', '-s', ok('bash', '-c', 'command -v "$0"', tool).trim(), join(bin, tool))
+    const touch = ok('bash', '-c', 'command -v touch').trim()
+    const sha = ok('bash', '-c', 'command -v sha256sum').trim()
+    writeFileSync(join(bin, 'touch'), `#!/bin/sh\n[ "$1" = -t ] || { echo "touch: illegal option $1" >&2; exit 1; }\nexec ${touch} "$@"\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'shasum'), `#!/bin/sh\n[ "$1 $2" = "-a 256" ] || exit 1\nshift 2\nexec ${sha} "$@"\n`, { mode: 0o755 })
+    const b = join(dir, 'b')
+    const r = run('env', `PATH=${bin}`, 'bash', join(copy, 'scripts/docs-bundle.sh'), V, b)
+    expect(r.out).toBe('')
+    expect(r.status).toBe(0)
+    expect(ls(b)).toEqual(ls(a))
+    for (const f of ls(a)) ok('cmp', join(a, f), join(b, f))
+  })
+
+  it('bundles the repository’s own pages, every Markdown page in its docs/ among them', () => {
+    const out = join(dir, 'out')
+    const r = run('bash', join(ROOT, 'scripts/docs-bundle.sh'), V, out)
+    expect(r.out).toBe('')
+    expect(r.status).toBe(0)
     const entries = ok('unzip', '-Z1', join(out, `desk-docs-${V}.zip`))
     const docs = ok('git', '-C', ROOT, 'ls-files', 'docs/*.md', 'docs/**/*.md')
     for (const p of docs.split('\n').filter(Boolean)) expect(entries).toContain(`${p}\n`)

@@ -13,11 +13,6 @@ https://github.com/liberation-data/desk/releases/download/v0.70.0/desk-docs-0.70
 - [Building with desk](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/guide.md): building an app with Desk, step by step
 - [desk Human Interface Guidelines](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/HIG.md): how everything built on Desk looks, reads and behaves
 - [Agents working on Desk, or on anything built on it](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/AGENTS.md): for coding agents working on Desk or on an app built on it
-- [Mauna's hero image](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/brand/README.md)
-- [Compatibility](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/compatibility.md)
-- [Mauna in a Fornax4j server](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/fornax4j-plugin.md)
-- [The Fornax4j streaming API Mauna builds on](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/fornax4j-streaming-api.md)
-- [Moving a client from Deepgram to Mauna](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/switching-from-deepgram.md)
 
 ## Optional
 

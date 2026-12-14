@@ -23,22 +23,28 @@ repo=https://github.com/liberation-data/desk
 raw=https://raw.githubusercontent.com/liberation-data/desk/v$version
 
 # The pages, in reading order: these first, then the rest of docs/ by path. Each starts with its title, as "# <title>".
+# Only the files git tracks, as a tag holds, so nothing local finds its way in.
 pages=(README.md docs/guide.md HIG.md AGENTS.md)
-while IFS= read -r p; do
-    [[ " ${pages[*]} " == *" $p "* ]] || pages+=("$p")
-done < <(cd "$root" && find docs -type f -name '*.md' | LC_ALL=C sort)
+while IFS= read -r -d '' p; do
+    [ "$p" = docs/guide.md ] || pages+=("$p")
+done < <(git -C "$root" ls-files -z -- 'docs/*.md')
 for p in "${pages[@]}"; do
     [ -f "$root/$p" ] || { echo "$p is missing" >&2; exit 1; }
     head -n 1 "$root/$p" | grep -q '^# .' || { echo "$p doesn't start with its title (# <title>)" >&2; exit 1; }
 done
 # What each page is, for llms.txt; a page not named here is listed by its title alone.
-declare -A about=(
-    [README.md]='what Desk is and every part of it, with examples'
-    [docs/guide.md]='building an app with Desk, step by step'
-    [HIG.md]='how everything built on Desk looks, reads and behaves'
-    [AGENTS.md]='for coding agents working on Desk or on an app built on it'
-)
+# (A case, not an associative array: macOS's bash is 3.2.)
+about() {
+    case $1 in
+        README.md) echo ': what Desk is and every part of it, with examples' ;;
+        docs/guide.md) echo ': building an app with Desk, step by step' ;;
+        HIG.md) echo ': how everything built on Desk looks, reads and behaves' ;;
+        AGENTS.md) echo ': for coding agents working on Desk or on an app built on it' ;;
+    esac
+}
 title() { head -n 1 "$root/$1" | sed 's/^# //'; }
+# sha256sum's line; macOS has shasum, which writes the same.
+sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi; }
 
 mkdir -p "$out"
 zip=desk-docs-$version.zip
@@ -52,7 +58,7 @@ for p in "${pages[@]}"; do
     mkdir -p "$stage/pages/$(dirname "$p")"
     cp "$root/$p" "$stage/pages/$p"
     chmod 644 "$stage/pages/$p"
-    TZ=UTC touch -d '2000-01-01 00:00:00' "$stage/pages/$p"
+    TZ=UTC touch -t 200001010000.00 "$stage/pages/$p"
 done
 (cd "$stage/pages" && TZ=UTC zip -q -X -D "$stage/$zip" "${pages[@]}")
 mv -f "$stage/$zip" "$out/$zip"
@@ -73,7 +79,7 @@ mv -f "$stage/$zip" "$out/$zip"
     done
 } > "$out/$md"
 
-(cd "$out" && sha256sum "$zip" > "$zip.sha256" && sha256sum "$md" > "$md.sha256")
+(cd "$out" && sha256 "$zip" > "$zip.sha256" && sha256 "$md" > "$md.sha256")
 
 # llms.txt (llmstxt.org): what Desk is, then a link to each page as Markdown, at the tag
 {
@@ -89,7 +95,7 @@ mv -f "$stage/$zip" "$out/$zip"
     echo "## Docs"
     echo
     for p in "${pages[@]}"; do
-        echo "- [$(title "$p")]($raw/$p)${about[$p]:+: ${about[$p]}}"
+        echo "- [$(title "$p")]($raw/${p// /%20})$(about "$p")"
     done
     echo
     echo "## Optional"

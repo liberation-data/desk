@@ -44,9 +44,10 @@ by hand.
 ## The docs download
 
 Each release attaches Desk's docs as Markdown, for people who give a project's docs to an assistant:
-`desk-docs-<version>.zip` (the README, `docs/guide.md`, `HIG.md`, `AGENTS.md` and any other Markdown page under
-`docs/`, at their paths in the repository) and `desk-docs-<version>.md` (the same pages in one file), each with a
-`.sha256` that `sha256sum -c` checks. `scripts/docs-bundle.sh <version> <out dir>` makes them, the same bytes each time.
+`desk-docs-<version>.zip` (the README, `docs/guide.md`, `HIG.md`, `AGENTS.md` and any other Markdown page git tracks
+under `docs/`, at their paths in the repository) and `desk-docs-<version>.md` (the same pages in one file), each with a
+`.sha256` that `sha256sum -c` checks (`shasum -a 256 -c` on macOS). `scripts/docs-bundle.sh <version> <out dir>` makes
+them, the same bytes each time, on Linux or macOS.
 The `build` job runs it on its commit, so a dry run checks it too; once a release is recorded, the `docs` job runs it
 again at the release's tag and uploads the four files to the GitHub release. It runs beside the `bump` job, so neither
 waits on the other.
