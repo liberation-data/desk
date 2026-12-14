@@ -104,6 +104,59 @@ describe('a dock folding into More (desk#274)', () => {
     expect(shown()).toEqual(['X', 'More, 4 windows'])
   })
 
+  it('settles where folding tidies a rule away, rather than folding and unfolding a window in turn', () => {
+    const entries = [
+      dockItem({ id: 'x', label: 'X', icon }),
+      dockItem({ id: 'a', label: 'A', icon }),
+      dockItem({ id: 'b', label: 'B', icon }),
+      dockSeparator('kept'),
+      dockItem({ id: 'c', label: 'C', icon }),
+      dockItem({ id: 'd', label: 'D', icon }),
+    ]
+    // Three folded fits once the rule goes; two would fit only were the rule gone, and keep it.
+    mount(230, { entries, fold: ['a', 'b', 'c', 'd'] })
+    expect(shown()).toEqual(['X', 'A', 'More, 3 windows'])
+  })
+
+  it("measures its buttons, not an open stack's panel hanging past its end", () => {
+    // Every button fits at the least size, with no room to spare.
+    mount(18 + 2 * 9 + 10 * 48 + 11 * 6)
+    fireEvent.click(within(toolbar()).getByRole('button', { name: 'Garage' }))
+    expect(screen.getByRole('dialog', { name: 'Garage' })).toBeTruthy()
+    expect(shown()).toEqual(['Home', '|', ...WINDOWS, '|', 'Garage'])
+    expect(toolbar().style.getPropertyValue('--desk-dock-size')).toBe('48px')
+  })
+
+  it('keeps the focused item where the keyboard is, and folds once focus leaves the dock', () => {
+    // jsdom matches no :focus-visible; focus moved by the arrows would.
+    const matches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? this === document.activeElement : matches.call(this, selector)
+    })
+    const layout = mount(2000)
+    const eight = within(toolbar()).getByRole('button', { name: 'Eight' })
+    act(() => eight.focus())
+    act(() => layout.resize(18 + 2 * 9 + 6 * 48 + 7 * 6))
+    expect(document.activeElement).toBe(eight)
+    expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
+    act(() => eight.blur())
+    expect(within(toolbar()).getByRole('button', { name: /^More/ })).toBeTruthy()
+  })
+
+  it("shows a folded window's badge on More", () => {
+    const entries = ENTRIES.map(e => (e.id === 'Eight' && e.type === 'item' ? { ...e, badge: 3 } : e))
+    mount(18 + 2 * 9 + 6 * 48 + 7 * 6, { entries })
+    const more = within(toolbar()).getByRole('button', { name: /^More/ })
+    expect(document.getElementById(more.getAttribute('aria-describedby') ?? '')?.textContent).toBe('3')
+  })
+
+  it('leaves its fit alone while it is not drawn, as in a hidden workspace', () => {
+    const layout = mount(18 + 2 * 9 + 10 * 52 + 11 * 6)
+    act(() => layout.resize(0))
+    expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
+    expect(toolbar().style.getPropertyValue('--desk-dock-size')).toBe('52px')
+  })
+
   it('folds nothing without fold, and settles rather than measuring each render', () => {
     mount(100, { fold: [] })
     expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()

@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 
 /*
  * A dock's layout, which jsdom does not have (desk#274): the dock's computed tokens, its room along its edge, and its
- * length as a host draws it, 9 px padding at each end, a 9 px rule (1 px with 4 px either side) and a 6 px gap
+ * buttons laid along it as a host draws them, 9 px padding at each end, a 9 px rule (1 px with 4 px either side) and a 6 px gap
  * between neighbours, its buttons at the size set on it or else its largest. `resize` says what a ResizeObserver would.
  */
 export function fakeDockLayout(tokens: { readonly largest: number; readonly least: number }, initialRoom: number) {
@@ -21,15 +21,16 @@ export function fakeDockLayout(tokens: { readonly largest: number; readonly leas
       }
     },
   )
-  const real = window.getComputedStyle.bind(window)
+  const computed = window.getComputedStyle.bind(window)
   vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, pseudo?: string | null) => {
-    const style = real(el, pseudo)
+    const style = computed(el, pseudo)
     return new Proxy(style, {
       get(target, key) {
         if (key === 'getPropertyValue')
           return (name: string) =>
             name === '--desk-dock-size' ? `${tokens.largest}px` : name === '--desk-dock-size-min' ? `${tokens.least}px` : target.getPropertyValue(name)
         if (key === 'rowGap' || key === 'columnGap') return '6px'
+        if (typeof key === 'string' && key.startsWith('padding') && el.classList.contains('desk-dock')) return '9px'
         const value: unknown = Reflect.get(target, key, target)
         return typeof value === 'function' ? value.bind(target) : value
       },
@@ -49,8 +50,23 @@ export function fakeDockLayout(tokens: { readonly largest: number; readonly leas
     })
   define('clientHeight', () => room)
   define('clientWidth', () => room)
-  define('scrollHeight', lengthOf)
-  define('scrollWidth', lengthOf)
+  // What a browser's scroll length takes in besides the buttons: an open stack's panel, hanging past the dock's end.
+  const scrolled = (el: HTMLElement) => lengthOf(el) + (el.querySelector('.desk-stack') ? 300 : 0)
+  define('scrollHeight', scrolled)
+  define('scrollWidth', scrolled)
+  // A button or rule, laid along the dock from its 9 px padding: a rule is 1 px with 4 px either side.
+  const real = HTMLElement.prototype.getBoundingClientRect
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const dock = this.parentElement
+    if (!dock || !isDock(dock)) return real.call(this)
+    const size = Number.parseFloat(dock.style.getPropertyValue('--desk-dock-size')) || tokens.largest
+    const span = (c: Element) => (c.classList.contains('desk-dock-separator') ? 9 : size)
+    const before = [...dock.children].slice(0, [...dock.children].indexOf(this))
+    const rule = this.classList.contains('desk-dock-separator')
+    const start = before.reduce((at, c) => at + span(c) + 6, 9) + (rule ? 4 : 0)
+    const end = start + (rule ? 1 : size)
+    return { top: start, left: start, bottom: end, right: end, x: start, y: start, width: end - start, height: end - start, toJSON: () => ({}) } as DOMRect
+  })
   return {
     /** The room along the dock's edge is now [to]. */
     resize(to: number) {
