@@ -79,8 +79,8 @@ export function pageMarkdown({ pageUrl, image }: { pageUrl: string; image: (shot
         '',
         `The download is Desk ${DOCS}’s docs as Markdown, to give to an assistant: a zip of the pages, or`,
         `[all of them in one file](${DOCS_DOWNLOAD}.md), each with a [SHA-256](${DOCS_RELEASE}). For tools that look for`,
-        `them, the same pages as [llms.txt](${at('llms.txt')}), a list, [llms-full.txt](${at('llms-full.txt')}), one file,`,
-        `and [docs.zip](${at('docs.zip')}), the zip.`,
+        `them, the same pages as [llms.txt](${at('llms.txt')}) (a list), [llms-full.txt](${at('llms-full.txt')}) (one file)`,
+        `and [docs.zip](${at('docs.zip')}) (a zip).`,
         ''
     ].join('\n');
 }
