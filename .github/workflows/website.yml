@@ -5,9 +5,9 @@ name: Website
 on:
     push:
         branches: [main]
-        paths: ['website/**', 'docs/screenshots/**', '.github/workflows/website.yml']
+        paths: ['website/**', 'docs/screenshots/**', 'scripts/docs-site-check.sh', '.github/workflows/website.yml']
     pull_request:
-        paths: ['website/**', 'docs/screenshots/**', '.github/workflows/website.yml']
+        paths: ['website/**', 'docs/screenshots/**', 'scripts/docs-site-check.sh', '.github/workflows/website.yml']
     workflow_dispatch:
 
 permissions:
@@ -32,6 +32,9 @@ jobs:
               working-directory: website
             - run: npm run build
               working-directory: website
+            # website/README.md: the page's docs download, llms.txt and llms-full.txt are the same release's.
+            - name: The page's docs download is llms.txt's release
+              run: scripts/docs-site-check.sh website/dist
             - if: github.event_name != 'pull_request'
               uses: actions/upload-pages-artifact@v3
               with:
