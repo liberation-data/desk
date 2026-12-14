@@ -216,7 +216,7 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const toolbar = useRef<HTMLDivElement>(null)
   const [pointerIn, setPointerIn] = useState(false)
   const [keyIn, setKeyIn] = useState(false)
-  const { fit, foldable } = useDockFit(toolbar, placed, fold, vertical, pointerIn || keyIn)
+  const { fit, foldable } = useDockFit(toolbar, placed, fold, vertical, pointerIn, keyIn)
   // Folding a group's windows away leaves its rule with nothing to part.
   const entries = tidyRules(foldInto(placed, foldable, fit.folded))
   const [openStack, setOpenStack] = useState<string | null>(null)
@@ -317,10 +317,10 @@ export function foldInto<E extends DockEntry>(entries: readonly E[], foldable: r
 /**
  * Fits the dock in [toolbar] to its room (dockFit.ts): the size its buttons are drawn at (null while they are at
  * their largest and nothing was measured) and how many of [fold]'s entries go into More. Measured after each
- * render and as the room changes, but not while the pointer is on the dock, whose magnified items would read long, nor
- * while the keyboard is on it, whose focused item would fold out from under it.
+ * render and as the room changes, but not while the pointer is on the dock, whose magnified items would read long; while
+ * the keyboard is on it only the size changes, since folding would take the focused item out from under it.
  */
-function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly DockEntry[], fold: readonly string[] | undefined, vertical: boolean, hovered: boolean) {
+function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly DockEntry[], fold: readonly string[] | undefined, vertical: boolean, pointerIn: boolean, keyIn: boolean) {
   const [fit, setFit] = useState<{ size: number | null; folded: number }>({ size: null, folded: 0 })
   const [room, setRoom] = useState(0)
   const settled = useRef('')
@@ -340,7 +340,7 @@ function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly
   useLayoutEffect(() => {
     const el = toolbar.current
     const parent = el?.parentElement
-    if (!el || !parent || hovered) return
+    if (!el || !parent || pointerIn) return
     const tokens = getComputedStyle(parent)
     const largest = pxOf(tokens.getPropertyValue('--desk-dock-size'))
     if (largest === null) return
@@ -354,6 +354,7 @@ function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly
     // Not drawn (display: none, a hidden workspace): nothing to fit, and room comes back as a resize.
     if (roomNow <= 0) return
     const style = getComputedStyle(el)
+    const gap = Number.parseFloat(vertical ? style.rowGap : style.columnGap) || 0
     // From the first button to the last and the padding round them, not the scroll length, which takes in what hangs
     // off a button along the dock (an open stack's panel, a tip) and would fold for it.
     const first = el.firstElementChild?.getBoundingClientRect()
@@ -365,21 +366,25 @@ function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly
         length: first && last ? (vertical ? last.bottom - first.top : last.right - first.left) + padding : 0,
         buttons: [...el.children].filter(c => !c.classList.contains('desk-dock-separator')).length,
         size: fit.size ?? largest,
-        gap: Number.parseFloat(vertical ? style.rowGap : style.columnGap) || 0,
+        gap,
         folded: fit.folded,
       },
       { largest, least, foldable: foldable.length },
     )
+    // At its largest it sets nothing, so the host's own value holds as that changes.
+    const size = next.size === largest ? null : next.size
+    if (keyIn) {
+      if (size !== fit.size) setFit({ size, folded: fit.folded })
+      return
+    }
     // Folding can tidy a rule away, which reads as room to unfold one, and unfolding brings the rule back: in the same
-    // room with the same entries the dock only folds further, so it settles rather than taking turns.
-    const basis = `${room} ${JSON.stringify(entries.map(e => e.id))}`
+    // room, at the same sizes, with the same entries the dock only folds further, so it settles rather than taking turns.
+    const basis = `${roomNow} ${largest} ${least} ${gap} ${padding} ${JSON.stringify(entries.map(e => e.id))}`
     const again = basis === settled.current
     settled.current = basis
     if (again && next.folded < fit.folded) return
-    // At its largest it sets nothing, so the host's own value holds as that changes.
-    const size = next.size === largest ? null : next.size
     if (size !== fit.size || next.folded !== fit.folded) setFit({ size, folded: next.folded })
-  }, [toolbar, entries, foldable, vertical, hovered, room, fit])
+  }, [toolbar, entries, foldable, vertical, pointerIn, keyIn, room, fit])
   return { fit, foldable }
 }
 

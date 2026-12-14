@@ -143,6 +143,47 @@ describe('a dock folding into More (desk#274)', () => {
     expect(within(toolbar()).getByRole('button', { name: /^More/ })).toBeTruthy()
   })
 
+  it('grows smaller while the keyboard is on it', () => {
+    const matches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? this === document.activeElement : matches.call(this, selector)
+    })
+    const layout = mount(2000)
+    const eight = within(toolbar()).getByRole('button', { name: 'Eight' })
+    act(() => eight.focus())
+    // Every button fits at the least size: shrinking moves nothing out from under the keyboard.
+    act(() => layout.resize(18 + 2 * 9 + 10 * 48 + 11 * 6))
+    expect(toolbar().style.getPropertyValue('--desk-dock-size')).toBe('48px')
+    expect(document.activeElement).toBe(eight)
+  })
+
+  it('refits once the pointer leaves', () => {
+    const layout = mount(2000)
+    fireEvent.pointerEnter(toolbar())
+    act(() => layout.resize(18 + 2 * 9 + 6 * 48 + 7 * 6))
+    expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
+    fireEvent.pointerLeave(toolbar())
+    expect(within(toolbar()).getByRole('button', { name: /^More/ })).toBeTruthy()
+  })
+
+  it('unfolds when its sizes change in the same room, as a host changing its dock size would', () => {
+    const tokens = { largest: 56, least: 48 }
+    fakeDockLayout(tokens, 18 + 2 * 9 + 6 * 48 + 7 * 6)
+    const desk = createDesk()
+    const dock = () => (
+      <DeskProvider desk={desk}>
+        <Dock entries={ENTRIES} fold={FOLD} />
+      </DeskProvider>
+    )
+    const { rerender } = render(dock())
+    expect(within(toolbar()).getByRole('button', { name: /^More/ })).toBeTruthy()
+    // Every button fits at 24 px.
+    tokens.least = 24
+    rerender(dock())
+    expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
+    expect(shown()).toEqual(['Home', '|', ...WINDOWS, '|', 'Garage'])
+  })
+
   it("shows a folded window's badge on More", () => {
     const entries = ENTRIES.map(e => (e.id === 'Eight' && e.type === 'item' ? { ...e, badge: 3 } : e))
     mount(18 + 2 * 9 + 6 * 48 + 7 * 6, { entries })
