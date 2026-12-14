@@ -302,6 +302,13 @@ export interface RadioOption<T extends string> {
   readonly value: T
   readonly label: string
   readonly description?: string
+  /**
+   * A small square picture before the label: a thumbnail (an `<img>`, `<video>` or `<picture>`, drawn to fill the
+   * square) or an svg icon. For a choice between pictures, such as wallpapers. Decorative, since the label names the
+   * choice; clicking it chooses, as the label does. When any option has one, those without keep an empty square, so the
+   * labels stay in line.
+   */
+  readonly picture?: ReactNode
   readonly disabled?: boolean
 }
 
@@ -314,11 +321,12 @@ export interface RadioGroupProps<T extends string> {
   readonly disabled?: boolean
 }
 
-/** Mutually exclusive choices that each need a line of explanation. */
+/** Mutually exclusive choices that each need a line of explanation, and may each show a small picture (`picture`). */
 export function RadioGroup<T extends string>({ options, value, onChange, label, labelHidden, disabled }: RadioGroupProps<T>) {
   const name = useId()
+  const pictured = options.some(option => option.picture)
   return (
-    <fieldset className="desk-radiogroup" disabled={disabled}>
+    <fieldset className="desk-radiogroup" disabled={disabled} data-pictures={pictured || undefined}>
       <legend className="desk-label" data-hidden={labelHidden || undefined}>{label}</legend>
       {options.map((option, at) => {
         // By place, not value: a value may hold a space, which would split the id aria-describedby names.
@@ -336,6 +344,19 @@ export function RadioGroup<T extends string>({ options, value, onChange, label, 
               aria-describedby={option.description ? `${id}-description` : undefined}
               onChange={() => onChange(option.value)}
             />
+            {pictured && (
+              // Pointer only: the radio is the keyboard's way in, and the label is its name. As a click on the label
+              // does, it focuses the radio, so the arrow keys move on from there, without a focus ring a pointer didn't
+              // ask for. A click on a disabled radio does nothing, so a disabled option's picture doesn't choose it either.
+              <span className="desk-radio-picture" aria-hidden="true" data-empty={!option.picture || undefined}
+                onClick={event => {
+                  const radio = event.currentTarget.parentElement?.querySelector('input')
+                  radio?.focus({ focusVisible: false })
+                  radio?.click()
+                }}>
+                {option.picture || null}
+              </span>
+            )}
             <span className="desk-check-text">
               <label htmlFor={id} className="desk-check-label">{option.label}</label>
               {option.description && <span id={`${id}-description`} className="desk-help">{option.description}</span>}
