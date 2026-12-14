@@ -51,7 +51,8 @@ export function hostAbout(app: DeskApp, facts: readonly AboutSection[] | null): 
 }
 
 /**
- * An app's Settings sections as data, in order; none for an app without settings. An app whose Settings
+ * An app's Settings sections as data, in order; none for an app without settings to show, such as one that
+ * declares only Appearance when the host themes every row of it (its Settings opens nothing). An app whose Settings
  * is a window of its own, with no sections declared, is listed as one entry with the id `''`.
  */
 export function hostSettings(app: DeskApp | null): HostSettingsSection[] {

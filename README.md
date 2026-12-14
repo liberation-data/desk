@@ -1082,6 +1082,12 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   at a section when the host asks), and its name, version, links, note (when it is text) and facts,
   each fact's link and `copy: false` kept. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
   bound once.
+- The Settings it sends are the sections its Settings page shows, hosted: Appearance is one of them only
+  while it has a row the host doesn't theme, such as the app's sounds. An app whose Settings is a window of
+  its own, with no sections, sends one entry, `{ id: '', title: 'Settings' }`; the `settings` command with
+  the id `''` opens Settings at its top. An app with nothing to show sends `[]`, and its host lists no
+  Settings for it: one that declares only Appearance, whose every row the host themes, has nothing. To be
+  listed there, it declares a section of its own, such as one whose note says the host's theme applies.
 - One app, the primary, sets the look every app wears, and every other app wears it through
   `applyTheme`, so their Appearance offers no scheme, look or theme of its own. An app says `hello` when it
   connects, and the host answers with its `role` (`{ primary: true }` or `false`), and says it again when
