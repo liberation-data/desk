@@ -1,0 +1,19 @@
+# Desk
+
+> A desktop environment for React apps: windows, a dock, menus and commands, controls, tours and setup
+> assistants. The npm package is @liberation-data/desk.
+
+These are the docs of Desk 0.70.0. All of them in one file: llms-full.txt, beside this one, or
+https://github.com/liberation-data/desk/releases/download/v0.70.0/desk-docs-0.70.0.md; as a zip of Markdown files:
+https://github.com/liberation-data/desk/releases/download/v0.70.0/desk-docs-0.70.0.zip.
+
+## Docs
+
+- [desk](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/README.md): what Desk is and every part of it, with examples
+- [Building with desk](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/guide.md): building an app with Desk, step by step
+- [desk Human Interface Guidelines](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/HIG.md): how everything built on Desk looks, reads and behaves
+- [Agents working on Desk, or on anything built on it](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/AGENTS.md): for coding agents working on Desk or on an app built on it
+
+## Optional
+
+- [The package's llms.txt](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/llms.txt): the whole public API in one file, for a coding agent

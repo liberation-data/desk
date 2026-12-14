@@ -23,7 +23,8 @@ by hand.
    the new plan. Then it runs `npm run check`, packs and checks the
    package, installs it alone and loads it, and publishes it with provenance. Then it commits the version to `main`
    ("Release vX.Y.Z", changing only `package.json` and `package-lock.json`), tags that commit `vX.Y.Z`, and creates
-   the GitHub release with notes since the last one.
+   the GitHub release with notes since the last one. The `docs` job then attaches the docs to that release, as
+   Markdown ([below](#the-docs-download)).
 4. **Bump pull requests.** Once the version is on npm, the `bump` job opens a "Bump Desk to X.Y.Z" pull request in
    each repository the desk-bump GitHub App is installed on (`scripts/bump-downstream.mjs`), when the version is npm's
    `latest`; for any other (an older release's job run again) it does nothing. It makes only the plain change: every
@@ -39,6 +40,28 @@ by hand.
    repository fails, so no one's work is lost. This repository is public and its runs' logs are too, so the run names
    none of them: the summary says what happened to "repository 1", "repository 2", and the pull requests are found on
    their side.
+
+## The docs download
+
+Each release attaches Desk's docs as Markdown, for people who give a project's docs to an assistant:
+`desk-docs-<version>.zip` (the README, `docs/guide.md`, `HIG.md`, `AGENTS.md` and any other Markdown page git tracks
+under `docs/`, at their paths in the repository) and `desk-docs-<version>.md` (the same pages in one file), each with a
+`.sha256` that `sha256sum -c` checks (`shasum -a 256 -c` on macOS). `scripts/docs-bundle.sh <version> <out dir>` makes
+them, the same bytes each time, on Linux or macOS.
+The `build` job runs it on its commit, so a dry run checks it too; once a release is recorded, the `docs` job runs it
+again at the release's tag and uploads the four files to the GitHub release. It runs beside the `bump` job, so neither
+waits on the other.
+
+It also makes `llms.txt` and `llms-full.txt` for the website. They are not the package's own `llms.txt`, which stays as
+it is. **After each release, refresh the website:** copy the two from the `docs` job's `docs-at-tag` artifact into
+`website/public/`, and set `DOCS` in `website/src/pages/index.astro` to the version (`website/README.md`). Until then the
+site keeps serving the release before, which is correct for that release, and the Website workflow checks that the page,
+`llms.txt` and `llms-full.txt` all name the same release.
+
+If the `docs` job fails, the release is done and published: fix what it says and rerun the job. Or attach them by hand,
+from the run's `docs-at-tag` artifact (`gh run download <run id> -n docs-at-tag`), or from
+`scripts/docs-bundle.sh <version> <out dir>` run at the tag, which gives the same files. In that folder:
+`gh release upload v<version> --clobber desk-docs-<version>.*`.
 
 ## The version
 

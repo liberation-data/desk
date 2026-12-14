@@ -3,9 +3,10 @@
 # A release starts only when someone runs this workflow on main (Run workflow, on the Actions tab). It waits for
 # approval in the `release` environment, then releases everything merged since the last release, as one version: the
 # last release bumped by the biggest change merged (scripts/release-plan.sh). The job checks, packs and publishes its
-# commit with provenance, then commits the version to main, tags it, and creates the GitHub release. A merge to main, a
-# pull request that touches the release machinery, and a run on any other branch are dry runs: they plan, check and
-# pack, and say what the next version would be, but open no release.
+# commit with provenance, then commits the version to main, tags it, and creates the GitHub release, with the docs
+# attached as Markdown (scripts/docs-bundle.sh). A merge to main, a pull request that touches the release machinery,
+# and a run on any other branch are dry runs: they plan, check and pack, and say what the next version would be, but
+# open no release.
 #
 # It publishes with npm trusted publishing: npm is told, in the package's settings, that this repository's publish.yml
 # may publish it from the `release` environment, and GitHub proves that on each run. That is why the file keeps this
@@ -45,6 +46,7 @@ on:
       - scripts/release-summary.sh
       - scripts/release-pack.sh
       - scripts/bump-downstream.mjs
+      - scripts/docs-bundle.sh
 
 permissions:
   contents: read
@@ -130,6 +132,16 @@ jobs:
         with:
           name: npm-package
           path: package/
+          if-no-files-found: error
+      # The docs download the release attaches, made from this commit, so a dry run checks it too (RELEASING.md).
+      - name: The docs download
+        run: |
+          scripts/docs-bundle.sh "$VERSION" "$RUNNER_TEMP/docs"
+          unzip -l "$RUNNER_TEMP/docs/desk-docs-$VERSION.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs
+          path: ${{ runner.temp }}/docs
           if-no-files-found: error
 
   # The human checkpoint, and the release. Only a run someone started on main gets here, so the run waiting for approval
@@ -240,6 +252,45 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
           LAST: ${{ steps.plan.outputs.last }}
         run: gh release create "v$VERSION" --verify-tag --generate-notes ${LAST:+--notes-start-tag "$LAST"}
+
+  # The docs as Markdown, made at the release's tag and attached to its GitHub release (scripts/docs-bundle.sh,
+  # RELEASING.md): the zip, the one file and a .sha256 for each. A job of its own, beside the bump, so the bump pull
+  # requests don't wait on it. A failure here leaves the release as it is; rerun this job, or attach them by hand.
+  docs:
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ needs.release.outputs.version }}
+          persist-credentials: false
+      - name: Attach the docs to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          scripts/docs-bundle.sh "$VERSION" "$RUNNER_TEMP/docs"
+          cd "$RUNNER_TEMP/docs"
+          sha256sum -c "desk-docs-$VERSION.zip.sha256" "desk-docs-$VERSION.md.sha256"
+          gh release upload "v$VERSION" -R "$GITHUB_REPOSITORY" --clobber \
+            "desk-docs-$VERSION.zip" "desk-docs-$VERSION.zip.sha256" "desk-docs-$VERSION.md" "desk-docs-$VERSION.md.sha256"
+          {
+            echo '### The docs download'
+            echo '```'
+            cat "desk-docs-$VERSION.zip.sha256" "desk-docs-$VERSION.md.sha256"
+            echo '```'
+            echo "Next, the website: llms.txt and llms-full.txt from the docs-at-tag artifact into website/public/, and DOCS in"
+            echo "website/src/pages/index.astro set to $VERSION (website/README.md)."
+          } >> "$GITHUB_STEP_SUMMARY"
+      # The same files, with the website's llms.txt and llms-full.txt, for the website's refresh.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-at-tag
+          path: ${{ runner.temp }}/docs
+          if-no-files-found: error
 
   # A "Bump Desk to <version>" pull request in each repository the desk-bump GitHub App is installed on, once the
   # version is on npm (scripts/bump-downstream.mjs, RELEASING.md). Only after a release that published: a dry run, or an
