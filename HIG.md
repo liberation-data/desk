@@ -370,7 +370,7 @@ the stage.
 - A workspace in the dock, the keyboard and, where it is turned on, the swipe all switch with the same
   slide; under reduced motion, a cross-fade. The Workspaces control opens Overview, where you choose one.
 - A host has **one Settings**. Each app's settings are a page in it, and it opens at the page of the app in
-  front, however it is opened. A setting has one home, and for a simple choice that is here (§5, Menus).
+  front, however it is opened. A setting has one home, and for nearly every setting that is here (§5, Menus).
 
 ---
 
@@ -466,11 +466,11 @@ open.
   status menus and any control in the trailing area keep their width, since their menus open from the bar
   (in a host's bar, another app's status menus give way, below).
 - A checkmark shows a state that the item toggles.
-- **A setting has one home.** A simple choice lives on its app's page of Settings. An area complex enough to
-  need a window of its own (lists to manage, a structure, a picture to arrange) is an app of its own, as a Mac
-  has Audio MIDI Setup and Keychain Access. Settings still lists that area, with a line that sums it up and an
-  **Open** button, so it can always be found. A menu item or another window that changes a setting is only a
-  shortcut to its home, never a second copy of it.
+- **A setting has one home.** It lives on its app's page of Settings, lists and all. An area becomes an app of
+  its own only when it is more than a settings page: when it needs tabs of its own, say, or scrolls well past one
+  screen, as a Mac has Audio MIDI Setup and Keychain Access. Settings still lists that area, with a line that
+  sums it up and an **Open** button, so it can always be found. A menu item or another window that changes a
+  setting is only a shortcut to its home, never a second copy of it.
 - A host that runs several apps draws one menu bar for all of them on Linux and Windows, in its shell (`menuBar`):
   the host's menus, the app in front's, and the status menus, the same bar in every workspace. On a Mac the
   apps' menus go in the system's own bar instead. The host's menus come first, one in bold (the one it marks, or the first), and a rule
