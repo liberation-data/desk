@@ -537,6 +537,27 @@ describe('RadioGroup', () => {
       expect(onChange).toHaveBeenCalledWith('dunes')
     })
 
+    it('does not choose from a picture when the whole group is disabled', () => {
+      const onChange = vi.fn()
+      render(<RadioGroup label="Background" options={PICTURES} value="none" onChange={onChange} disabled />)
+      fireEvent.click(screen.getByRole('radio', { name: 'Dunes' }).closest('.desk-check-row')!.querySelector('.desk-radio-picture')!)
+      expect(onChange).not.toHaveBeenCalled()
+    })
+
+    it('treats a falsy picture as none, as ChoiceGroup and PopUpButton treat a falsy icon', () => {
+      const options = [{ value: 'zero', label: 'Zero', picture: 0 }, { value: 'blank', label: 'Blank', picture: '' }]
+      const { container } = render(<RadioGroup label="Background" options={options} value="zero" onChange={() => {}} />)
+      expect(container.querySelector('.desk-radio-picture')).toBeNull()
+      expect(container.textContent).not.toContain('0')
+      cleanup()
+      render(<RadioGroup label="Background" options={[...options, PICTURES[0]!]} value="zero" onChange={() => {}} />)
+      const square = (name: string) => screen.getByRole('radio', { name }).closest('.desk-check-row')!.querySelector<HTMLElement>('.desk-radio-picture')!
+      for (const name of ['Zero', 'Blank']) {
+        expect(square(name).dataset.empty, name).toBe('true')
+        expect(square(name).textContent, name).toBe('')
+      }
+    })
+
     it('draws no squares in a group without pictures', () => {
       const { container } = render(<RadioGroup label="Surface" options={OPTIONS} value="road" onChange={() => {}} />)
       expect(container.querySelector('.desk-radio-picture')).toBeNull()

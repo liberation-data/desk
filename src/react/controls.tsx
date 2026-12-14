@@ -323,7 +323,7 @@ export interface RadioGroupProps<T extends string> {
 /** Mutually exclusive choices that each need a line of explanation, and may each show a small picture (`picture`). */
 export function RadioGroup<T extends string>({ options, value, onChange, label, labelHidden, disabled }: RadioGroupProps<T>) {
   const name = useId()
-  const pictured = options.some(option => option.picture != null)
+  const pictured = options.some(option => option.picture)
   return (
     <fieldset className="desk-radiogroup" disabled={disabled} data-pictures={pictured || undefined}>
       <legend className="desk-label" data-hidden={labelHidden || undefined}>{label}</legend>
@@ -346,9 +346,9 @@ export function RadioGroup<T extends string>({ options, value, onChange, label, 
             {pictured && (
               // Pointer only: the radio is the keyboard's way in, and the label is its name. A click on a disabled
               // radio does nothing, so a disabled option's picture doesn't choose it either.
-              <span className="desk-radio-picture" aria-hidden="true" data-empty={option.picture == null || undefined}
+              <span className="desk-radio-picture" aria-hidden="true" data-empty={!option.picture || undefined}
                 onClick={event => event.currentTarget.parentElement?.querySelector('input')?.click()}>
-                {option.picture}
+                {option.picture || null}
               </span>
             )}
             <span className="desk-check-text">
