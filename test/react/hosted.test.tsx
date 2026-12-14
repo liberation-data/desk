@@ -479,7 +479,7 @@ describe('hostSettings', () => {
     expect(hostSettings({ name: 'Plain', settings: {} })).toEqual([])
   })
 
-  it("lists an app's own sections as they are, in order, with Appearance first when it has rows", () => {
+  it("lists an app's own sections in order, each with its group and its badge as text", () => {
     const app: DeskApp = {
       name: 'Garage',
       settings: {

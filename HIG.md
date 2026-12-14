@@ -372,9 +372,9 @@ the stage.
 - A host has **one Settings**. Each app's settings are a page in it, and it opens at the page of the app in
   front, however it is opened. A setting has one home, and for nearly every setting that is here (§5, Menus).
 - Every app with a Settings page has a way to open it there: its sections by name, or, for an app whose
-  Settings is one window with no sections, one **Open <App> Settings**. An app with nothing to show is not
-  listed, so there is no row that opens nothing. Hosted, an app's Appearance shows only the rows the host
-  doesn't theme; with none left, an app that wants a page says in a section of its own that the host's
+  Settings is one window with no sections, one **Settings** entry that opens it. An app with nothing to show
+  is not listed, so there is no row that opens nothing. Hosted, an app's Appearance shows only the rows the
+  host doesn't theme; with none left, an app that wants a page says in a section of its own that the host's
   theme applies.
 
 ---
