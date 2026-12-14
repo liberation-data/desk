@@ -257,6 +257,31 @@ describe('Dock', () => {
     }
   })
 
+  // A modified arrow may be a shell's switching key (Super+Ctrl+↑ opens the overview): never a step along too (#276).
+  it('leaves an arrow, Home or End with Ctrl, Alt, Meta or Shift alone, on every side and in a stack', () => {
+    const mods = [{ ctrlKey: true, metaKey: true }, { ctrlKey: true, altKey: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { shiftKey: true }]
+    for (const side of ['left', 'right', 'bottom'] as const) {
+      mount(ENTRIES, side)
+      const [rides] = within(dock()).getAllByRole('button') as [HTMLElement]
+      rides.focus()
+      for (const held of mods)
+        for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+          const event = fireEvent.keyDown(rides, { key, ...held })
+          expect(document.activeElement).toBe(rides)
+          // Not taken either: the key is still the page's.
+          expect(event).toBe(true)
+        }
+      expect(within(dock()).getAllByRole('button').filter(b => b.tabIndex === 0)).toEqual([rides])
+      cleanup()
+    }
+    mount(ENTRIES)
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Garage' }))
+    const bikes = within(screen.getByRole('dialog', { name: 'Garage' })).getByRole('button', { name: /Bikes/ })
+    expect(document.activeElement).toBe(bikes)
+    fireEvent.keyDown(bikes, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
+    expect(document.activeElement).toBe(bikes)
+  })
+
   it('lies along the bottom when asked, and reads left to right', () => {
     mount(ENTRIES, 'bottom')
     expect(dock().dataset.side).toBe('bottom')

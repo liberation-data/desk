@@ -12,7 +12,7 @@ import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
 import type { Menu, MenuBarClose, MenuBarHandle, MenuItem } from '../react/MenuBar.js'
-import { closeOverview, overviewPinching, overviewShowing, watchOverview } from './HostOverview.js'
+import { closeOverview, overviewKey, overviewPinching, overviewShowing, overviewTook, watchOverview } from './HostOverview.js'
 import { neighbour, pagePlatform, switchKeyAction, switchKeys, switchKeysHint, workspaceMenuAction } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
@@ -406,6 +406,28 @@ function Shell(props: HostShellProps) {
 
   const choose = (id: string) => id !== current && onSwitch(id, clickSwitch)
 
+  /*
+   * A switch while the focus is on one of the front workspace's own dock items (#276): the item goes with its
+   * workspace, and the focus would fall to the page's body. It lands on the new front workspace's icon instead, or
+   * the dock's first item where the dock has none. Noted as the switch is drawn, before the item goes.
+   */
+  const drawn = useRef(current)
+  const refocus = useRef(false)
+  if (drawn.current !== current && root.current?.querySelector('.desk-dock')?.contains(document.activeElement)) refocus.current = true
+  useLayoutEffect(() => {
+    drawn.current = current
+    if (!refocus.current) return
+    refocus.current = false
+    const dock = root.current?.querySelector('.desk-dock')
+    if (!dock || (document.activeElement && document.activeElement !== document.body)) return
+    const items = [...dock.querySelectorAll<HTMLButtonElement>('[data-rove]:not(:disabled)')].filter(b => !b.closest('.desk-stack'))
+    const to = items.find(b => b.hasAttribute('data-app') && b.hasAttribute('data-focused')) ?? items[0]
+    if (!to) return
+    // The dock's one Tab stop goes with it, as when roving.
+    items.forEach(b => (b.tabIndex = b === to ? 0 : -1))
+    to.focus()
+  }, [current])
+
   // The arrived workspace's title, said once, politely: only on a change, never on first showing.
   const [arrived, setArrived] = useState('')
   const shown = useRef(current)
@@ -435,6 +457,9 @@ function Shell(props: HostShellProps) {
       if (!action) return
       event.preventDefault()
       onSwitchKey.current?.(action)
+      // An open overview on this page takes the key (#276), and one still moving takes none, as it takes no click; but
+      // during a pinch toward it the key does what it always does, so the person can overrule a pinch that never ends (#214).
+      if (overviewTook(event) || overviewKey(action, bound[action]) || (overviewShowing() && !overviewPinching())) return
       latestStep.current(action)
     }
     window.addEventListener('keydown', onKey)
@@ -634,10 +659,8 @@ function WorkspaceRow({ workspaces, current, onChoose }: { readonly workspaces: 
       role="toolbar"
       aria-label="Workspaces"
       className="desk-shell-switcher"
-      onKeyDown={event => {
-        // A held modifier makes the arrow a switching key, which the page's listener handles: don't rove too.
-        if (!event.ctrlKey && !event.altKey && !event.metaKey) roveFocus(event, { next: ['ArrowRight'], previous: ['ArrowLeft'] })
-      }}
+      // A held modifier makes the arrow a switching key, which the page's listener handles: roveFocus leaves it.
+      onKeyDown={event => roveFocus(event, { next: ['ArrowRight'], previous: ['ArrowLeft'] })}
     >
       {workspaces.map(w => (
         <button

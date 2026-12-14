@@ -1719,7 +1719,10 @@ const shell = useRef<HostShellHandle>(null)
   names a key as a person reads it (`⌃⌘←`, `Super+Ctrl+←`), for the host's tooltip or Settings. A key goes
   to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
   `switchKeyAction(input, keys)`, which reads a page's key event and Electron's input alike and ignores
-  the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end.
+  the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end. The dock and
+  the switcher rove with plain arrows only, so a switching key with the focus in a dock at either side is never a
+  step along it too (#276). A switch that takes away the dock item that had the focus (the front workspace's own)
+  puts it on the new front workspace's icon, or the dock's first item where it has none, and never on the page's body.
 - A person finds the keys three ways (#225). `workspaceMenuItems(keys, platform)` gives Next Workspace, Previous
   Workspace and Show All Workspaces for the host's View menu, each with its key beside it (shown only: the host
   catches the keys already). Put them in a menu of `hostMenus` with their ids as given and HostShell runs them itself (a host that gives them ids of its own gets those ids in `onHostMenu` instead; `workspaceMenuAction` knows only Desk's ids, so it is passed the item's original id); a native menu runs a
@@ -1752,6 +1755,7 @@ and does what the overlay says:
   onCover={() => …}                           // the overlay covers the desktop: the live views may hide
   onArrive={id => …}                          // a full-size picture of it shows: swap its view in, clear `request`
   onDismiss={() => …}                         // a pinch went nowhere: show the views again if covered, clear `request`
+  keys={switchKeys(platform, desktop)}        // optional: HostShell's `keys`, which keep working while it is open
 />
 ```
 
@@ -1775,7 +1779,14 @@ and does what the overlay says:
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
-  click beside the tiles goes back to the current workspace. The tile under a pointer that hovers is
+  click beside the tiles goes back to the current workspace. The switching keys keep working while it is open (#276),
+  with their modifiers still held: ← and → move the focus as the plain arrows do, and letting go of the modifiers
+  goes to the one focused; ↑ again goes there too, a toggle, or back where it was opened if the person didn't move.
+  An arrow with Ctrl, Alt, ⌘ or Shift is never a plain one. They are `keys`, the platform's defaults when left
+  out (as HostShell's) and none with null; HostShell on the same page passes on the keys it hears to an open
+  overview, whatever its `keys` are, and asks for no switch or overview under it, nor while it is still moving. A
+  host that catches the keys before its pages (`before-input-event`) lets them through to an overlay of its own
+  while the overview is open. The tile under a pointer that hovers is
   raised as the focused one is, with a ring and a lift: the focus's ring in the full accent, the pointer's
   alone a softer one (the system highlight under forced colours, where each tile has an edge in the text
   colour; the lift at once under reduced motion),

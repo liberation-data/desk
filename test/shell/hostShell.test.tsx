@@ -343,6 +343,7 @@ describe('the shell’s dock', () => {
     })
 
     // A browser fires no blur for a focused element taken out of the page, so the dock checks after it changes.
+    // (The shell puts the focus on the new front app's dock (#276): here it has none to take it.)
     it('says not hovered when the focused item goes, as the front app changes, with focus on nothing', async () => {
       const user = userEvent.setup()
       const onDockHoverChange = vi.fn()
@@ -350,7 +351,7 @@ describe('the shell’s dock', () => {
       keyboard = true
       await user.tab()
       expect(onDockHoverChange.mock.calls).toEqual([[true]])
-      rerender({ onDockHoverChange, switcher: false, current: 'garage' })
+      rerender({ onDockHoverChange, switcher: false, current: 'garage', chrome: { notes: CHROME.notes } })
       const garage = screen.getByRole('toolbar', { name: 'Garage dock' })
       expect(garage.contains(document.activeElement)).toBe(false)
       expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
@@ -573,6 +574,167 @@ describe('the switching keys on the shell’s page', () => {
     fireEvent.keyDown(window, { key: 'ArrowRight', metaKey: true, altKey: true })
     fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true, metaKey: true })
     expect(onSwitch).not.toHaveBeenCalled()
+  })
+})
+
+/*
+ * The keys while the overview is open (#276): the shell passes them to it, rather than switching under it or asking
+ * for another; and a dock's roving leaves them be.
+ */
+describe('the switching keys with the overview open', () => {
+  const chord = { ctrlKey: true, metaKey: true }
+  function Host({ keys, onSwitch = vi.fn(), onOverview = vi.fn(), onSwitchKey, overviewKeys }: { keys?: HostShellProps['keys']; onSwitch?: HostShellProps['onSwitch']; onOverview?: () => void; onSwitchKey?: HostShellProps['onSwitchKey']; overviewKeys?: HostShellProps['keys'] }) {
+    const [current, setCurrent] = useState('notes')
+    const [request, setRequest] = useState<OverviewRequest | null>(null)
+    return (
+      <>
+        <HostShell workspaces={WORKSPACES} current={current} chrome={CHROME} onCommand={vi.fn()} {...(keys === undefined ? {} : { keys })} {...(onSwitchKey ? { onSwitchKey } : {})}
+          // A host that switches whenever asked: the shell must not ask while the overview is open.
+          onSwitch={(to, how) => (onSwitch(to, how), setCurrent(to))}
+          onOverview={() => (onOverview(), setRequest({ kind: 'open' }))} />
+        <HostOverview workspaces={WORKSPACES} current={current} request={request} reducedMotion {...(overviewKeys === undefined ? {} : { keys: overviewKeys })} onArrive={id => (setCurrent(id), setRequest(null))} />
+      </>
+    )
+  }
+  const overview = () => screen.queryByRole('dialog', { name: 'Overview' })
+  const focused = () => document.activeElement?.getAttribute('aria-label')
+  const isOpen = () => waitFor(() => expect(focused()).toBe('Notes'), { timeout: 2000 })
+  const closed = () => waitFor(() => expect(overview()).toBeNull(), { timeout: 2000 })
+  const press = (key: string, held: object = chord) => fireEvent.keyDown(document.activeElement ?? window, { key, ...held })
+
+  it('open it with ↑, move in it with ← and →, and close it with ↑ again, switching nothing under it', async () => {
+    const onSwitch = vi.fn()
+    const onOverview = vi.fn()
+    const onSwitchKey = vi.fn()
+    render(<Host keys={switchKeys('linux')} onSwitch={onSwitch} onOverview={onOverview} onSwitchKey={onSwitchKey} />)
+    fireEvent.keyDown(window, { key: 'ArrowUp', ...chord })
+    await isOpen()
+    press('ArrowRight')
+    expect(focused()).toBe('Garage')
+    press('ArrowRight')
+    press('ArrowLeft')
+    expect(focused()).toBe('Garage')
+    press('ArrowUp')
+    await closed()
+    expect(onSwitch).not.toHaveBeenCalled()
+    expect(onOverview).toHaveBeenCalledTimes(1)
+    // Arrived on the highlighted one, said as any arrival is.
+    expect(screen.getAllByRole('status').map(s => s.textContent)).toContain('Garage')
+    // Every key told, so the host stops hinting them.
+    expect(onSwitchKey.mock.calls).toEqual([['overview'], ['next'], ['next'], ['previous'], ['overview']])
+    // Closed, the keys switch again.
+    fireEvent.keyDown(window, { key: 'ArrowRight', ...chord })
+    expect(onSwitch).toHaveBeenCalledExactlyOnceWith('mail', 'slide')
+  })
+
+  it('go to the highlighted one when the modifiers are let go', async () => {
+    const onSwitch = vi.fn()
+    render(<Host keys={switchKeys('linux')} onSwitch={onSwitch} />)
+    fireEvent.keyDown(window, { key: 'ArrowUp', ...chord })
+    await isOpen()
+    press('ArrowRight')
+    press('ArrowRight')
+    fireEvent.keyUp(window, { key: 'Meta', ctrlKey: true })
+    await closed()
+    expect(screen.getAllByRole('status').map(s => s.textContent)).toContain('Mail')
+    expect(onSwitch).not.toHaveBeenCalled()
+  })
+
+  it('pass the person’s own keys on to an overview that was given others', async () => {
+    const onSwitch = vi.fn()
+    render(<Host keys={switchKeys('linux', 'kde')} overviewKeys={null} onSwitch={onSwitch} />)
+    const kde = { ctrlKey: true, altKey: true }
+    fireEvent.keyDown(window, { key: 'ArrowUp', ...kde })
+    await isOpen()
+    press('ArrowRight')
+    expect(focused()).toBe('Notes')
+    press('ArrowRight', kde)
+    expect(focused()).toBe('Garage')
+    press('ArrowRight', kde)
+    fireEvent.keyUp(window, { key: 'Alt', ctrlKey: true })
+    await closed()
+    expect(screen.getAllByRole('status').map(s => s.textContent)).toContain('Mail')
+    expect(onSwitch).not.toHaveBeenCalled()
+  })
+
+  it('switch nothing and ask for nothing while it is still moving', () => {
+    const onSwitch = vi.fn()
+    const onOverview = vi.fn()
+    render(
+      <>
+        <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} keys={switchKeys('linux')} onSwitch={onSwitch} onCommand={vi.fn()} onOverview={onOverview} />
+        <HostOverview workspaces={WORKSPACES} current="notes" request={null} pose={{ zoom: 0.5, centre: 0, fog: 0.5, opacity: 1 }} onArrive={vi.fn()} />
+      </>,
+    )
+    fireEvent.keyDown(window, { key: 'ArrowRight', ...chord })
+    fireEvent.keyDown(window, { key: 'ArrowUp', ...chord })
+    expect(onSwitch).not.toHaveBeenCalled()
+    expect(onOverview).not.toHaveBeenCalled()
+  })
+
+  it('still switch during a pinch toward it, so the person can overrule one that never ends (#214)', () => {
+    const onSwitch = vi.fn()
+    const feed = createPinchFeed()
+    feed.push({ type: 'pinch', phase: 'begin', scale: 1 })
+    feed.push({ type: 'pinch', phase: 'move', scale: 0.85 })
+    render(
+      <>
+        <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} keys={switchKeys('linux')} onSwitch={onSwitch} onCommand={vi.fn()} />
+        <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'pinch', feed }} reducedMotion={false} onArrive={vi.fn()} />
+      </>,
+    )
+    expect(overviewPinching()).toBe(true)
+    fireEvent.keyDown(window, { key: 'ArrowRight', ...chord })
+    expect(onSwitch).toHaveBeenCalledExactlyOnceWith('garage', 'slide')
+  })
+
+  describe('in the dock', () => {
+    const MANY = { ...CHROME, notes: chrome([1, 2, 3].map(i => ({ type: 'item' as const, id: `n${i}`, label: `Note ${i}`, running: true, focused: false, minimized: false }))) }
+    const dockButtons = () => within(screen.getByRole('toolbar', { name: 'Notes dock' })).getAllByRole('button')
+
+    it('leave the focus where it is on a dock at either side: Super+Ctrl+↑ opens the overview, Super+Ctrl+↓ is no step', () => {
+      for (const dockSide of ['left', 'right'] as const) {
+        const onOverview = vi.fn()
+        mount({ keys: switchKeys('linux'), chrome: MANY, dockSide, onOverview })
+        const [first] = dockButtons() as [HTMLElement]
+        first.focus()
+        fireEvent.keyDown(first, { key: 'ArrowDown', ...chord })
+        expect(document.activeElement).toBe(first)
+        fireEvent.keyDown(first, { key: 'ArrowUp', ...chord })
+        expect(document.activeElement).toBe(first)
+        expect(onOverview).toHaveBeenCalledTimes(1)
+        // A plain arrow still roves.
+        fireEvent.keyDown(first, { key: 'ArrowDown' })
+        expect(focused()).toBe('Note 2')
+        cleanup()
+      }
+    })
+
+    it('leave the focus where it is on a dock along the bottom, and switch', () => {
+      const onSwitch = vi.fn()
+      render(<HostShell workspaces={WORKSPACES} current="notes" chrome={MANY} keys={switchKeys('linux')} dockSide="bottom" onSwitch={onSwitch} onCommand={vi.fn()} />)
+      const [first] = dockButtons() as [HTMLElement]
+      first.focus()
+      fireEvent.keyDown(first, { key: 'ArrowLeft', ...chord })
+      expect(document.activeElement).toBe(first)
+      fireEvent.keyDown(first, { key: 'ArrowRight', ...chord })
+      expect(document.activeElement).toBe(first)
+      expect(onSwitch).toHaveBeenCalledExactlyOnceWith('garage', 'slide')
+      fireEvent.keyDown(first, { key: 'ArrowRight' })
+      expect(focused()).toBe('Note 2')
+    })
+
+    it('put the focus on the new front workspace’s dock when the item that had it went with the old one', () => {
+      const { rerender } = mount({ keys: switchKeys('linux'), chrome: MANY, dockSide: 'bottom' })
+      const [, second] = dockButtons() as [HTMLElement, HTMLElement]
+      second.focus()
+      fireEvent.keyDown(second, { key: 'ArrowRight', ...chord })
+      rerender({ keys: switchKeys('linux'), chrome: MANY, dockSide: 'bottom', current: 'garage' })
+      // The garage's dock has only its Tools stack: its first item, and the dock's one Tab stop.
+      const tools = within(screen.getByRole('toolbar', { name: 'Garage dock' })).getByRole('button', { name: 'Tools' })
+      expect(document.activeElement).toBe(tools)
+      expect(tools.tabIndex).toBe(0)
+    })
   })
 })
 

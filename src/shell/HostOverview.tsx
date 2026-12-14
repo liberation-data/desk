@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 import type { AppPinch } from '../core/hosted.js'
 import { watchSwipes } from '../core/swipe.js'
@@ -9,8 +9,8 @@ import { animate, linear, pageClock, settleSpan } from './motion.js'
 import type { Animation } from './motion.js'
 import { pinchOpens, pinchSpeed, pinchZoom } from './pinch.js'
 import type { PinchFeed } from './pinch.js'
-import { pagePlatform, switchKeysHint } from './keys.js'
-import type { SwitchKeys } from './keys.js'
+import { pagePlatform, switchKeyAction, switchKeys, switchKeysHint } from './keys.js'
+import type { SwitchKey, SwitchKeys } from './keys.js'
 import { CAPTURE_WAIT_MS, overviewTiles, planZoom, poseAt, ZOOM_FADE_MS, ZOOM_OUT_MS } from './zoom.js'
 import type { OverviewPose } from './zoom.js'
 
@@ -60,6 +60,26 @@ export const closeOverview = (): boolean => {
   open.forEach(close => close())
   return open.length > 0
 }
+
+/** The open overviews' switching keys: HostShell passes on the ones it hears, with the chord pressed. */
+const keyTakers = new Set<(action: 'previous' | 'next' | 'overview', key: SwitchKey) => void>()
+/** Keys an overview's own listener took, which HostShell's, hearing them after it, then passes on no more. */
+const taken = new WeakSet<Event>()
+/** Whether an overview on this page took this key itself. */
+export const overviewTook = (event: Event): boolean => taken.has(event)
+/**
+ * Gives a switching key to every open overview on this page (#276): ← and → move the highlight, ↑ closes it on the
+ * highlighted workspace, as its own keys do. False if none was open.
+ */
+export const overviewKey = (action: 'previous' | 'next' | 'overview', key: SwitchKey): boolean => {
+  const open = [...keyTakers]
+  open.forEach(take => take(action, key))
+  return open.length > 0
+}
+
+/** Whether a chord's modifiers are all still held, at a key event. */
+const holding = (event: globalThis.KeyboardEvent, key: SwitchKey) =>
+  (!key.ctrl || event.ctrlKey) && (!key.alt || event.altKey) && (!key.meta || event.metaKey) && (!key.shift || event.shiftKey)
 
 /**
  * What the host asks for: the overview opened, a switch through it, or a pinch the host's gestures
@@ -122,6 +142,13 @@ export interface HostOverviewProps {
    * No hint when left out.
    */
   readonly keysHint?: SwitchKeys | null
+  /**
+   * The switching keys (HostShell's `keys`), which keep working while it is open (#276): ← and → move the highlight
+   * from workspace to workspace, as plain arrows do, and letting go of the modifiers goes to the highlighted one; ↑
+   * again closes it, there (back where it was opened, if the person didn't move). The platform's defaults when left
+   * out, as HostShell's; none with null. HostShell passes on the keys it hears on the same page, whatever these are.
+   */
+  readonly keys?: SwitchKeys | null
 }
 
 const CLOSED: OverviewPose = { zoom: 0, centre: 0, fog: 0, opacity: 1 }
@@ -536,6 +563,63 @@ export function HostOverview(props: HostOverviewProps) {
     return () => void closers.delete(close)
   }, [open])
 
+  /** Moves the highlight, the focus, to a tile. */
+  const highlight = (next: number) => {
+    // The one Tab stop goes with the focus, as in the switcher.
+    tiles.current.forEach((tile, i) => tile && (tile.tabIndex = i === next ? 0 : -1))
+    tiles.current[next]?.focus()
+    // A row too long to show whole follows the focus to the centre, the chosen tile coming forward; one that fits stays.
+    void move({ ...pose.current, zoom: 1, centre: next }, false)
+  }
+  /** The highlighted tile: the focused one, or the current workspace's while the focus is elsewhere. */
+  const highlighted = () => {
+    const i = tiles.current.indexOf(document.activeElement as HTMLButtonElement)
+    return i >= 0 ? i : indexOf(latest.current.current)
+  }
+
+  /*
+   * The switching keys, while it is open (#276): ← and → move the highlight, and letting go of the chord they were
+   * pressed with goes there; ↑ goes to the highlighted one, a toggle. Its own, and HostShell's passed on.
+   */
+  const chord = useRef<SwitchKey | null>(null)
+  const takeKey = useRef((_action: 'previous' | 'next' | 'overview', _key: SwitchKey) => {})
+  takeKey.current = (action, key) => {
+    if (action === 'overview') {
+      chord.current = null
+      return choose(highlighted())
+    }
+    const at = highlighted()
+    chord.current = key
+    highlight(action === 'next' ? Math.min(at + 1, workspaces.length - 1) : Math.max(at - 1, 0))
+  }
+  // By value: keys written inline are new each render, and would add the listeners again each time.
+  const keys = useMemo(() => (props.keys === undefined ? switchKeys(pagePlatform()) : props.keys), [JSON.stringify(props.keys)])
+  // A chord held from before it opened, or into the next time, is not this one's.
+  useEffect(() => void (chord.current = null), [open])
+  useEffect(() => {
+    if (!open) return
+    const take = (action: 'previous' | 'next' | 'overview', key: SwitchKey) => takeKey.current(action, key)
+    keyTakers.add(take)
+    const down = (event: globalThis.KeyboardEvent) => {
+      const action = keys && switchKeyAction(event, keys)
+      if (!action) return
+      event.preventDefault()
+      taken.add(event)
+      take(action, keys[action])
+    }
+    const up = (event: globalThis.KeyboardEvent) => {
+      if (chord.current && !holding(event, chord.current)) takeKey.current('overview', chord.current)
+    }
+    // Capturing, so it hears a key before HostShell's listener on the same page does.
+    window.addEventListener('keydown', down, true)
+    window.addEventListener('keyup', up, true)
+    return () => {
+      keyTakers.delete(take)
+      window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keyup', up, true)
+    }
+  }, [open, keys])
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!open) return
     const index = tiles.current.indexOf(document.activeElement as HTMLButtonElement)
@@ -543,6 +627,8 @@ export function HostOverview(props: HostOverviewProps) {
       event.preventDefault()
       return choose(indexOf(current))
     }
+    // An arrow with a modifier is a switching key's, taken above or passed on by HostShell: not a step too.
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
     const next =
       event.key === 'ArrowRight' ? Math.min(index + 1, workspaces.length - 1)
       : event.key === 'ArrowLeft' ? Math.max(index - 1, 0)
@@ -551,11 +637,7 @@ export function HostOverview(props: HostOverviewProps) {
       : null
     if (next === null || index < 0) return
     event.preventDefault()
-    // The one Tab stop goes with the focus, as in the switcher.
-    tiles.current.forEach((tile, i) => tile && (tile.tabIndex = i === next ? 0 : -1))
-    tiles.current[next]?.focus()
-    // A row too long to show whole follows the focus to the centre, the chosen tile coming forward; one that fits stays.
-    void move({ ...pose.current, zoom: 1, centre: next }, false)
+    highlight(next)
   }
 
   if (!request && !props.pose) return null
