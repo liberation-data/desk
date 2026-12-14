@@ -146,6 +146,8 @@ describe('a dock folding into More (desk#274)', () => {
     expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
     act(() => eight.blur())
     expect(within(toolbar()).getByRole('button', { name: /^More/ })).toBeTruthy()
+    // Focus that left the dock is not brought back to More.
+    expect(document.activeElement).toBe(document.body)
   })
 
   it("holds the fold while the keyboard is in More's panel, and refits once it leaves the dock", () => {
@@ -497,6 +499,72 @@ describe("More and its fold's owner", () => {
     expect(more()).toBeNull()
     // A1 now stands where More last was; at More's first place stands W2.
     expect(document.activeElement).toBe(within(toolbar()).getByRole('button', { name: 'A1' }))
+  })
+
+  it('hands focus to the item at the place More was last drawn, when windows before it close and the rest fit at once', () => {
+    // A pointer focused More: the fold is not held, so More goes in the commits that follow one change. Where it stood in
+    // between was never painted.
+    fakeDockLayout({ largest: 56, least: 48 }, 18 + 2 * 9 + 9 * 48 + 10 * 6)
+    const trailing = (names: readonly string[]): DockEntry[] => [
+      ...group(names),
+      dockSeparator('b'),
+      dockItem({ id: 'w1', label: 'W1', icon }),
+      dockItem({ id: 'w2', label: 'W2', icon }),
+    ]
+    const desk = createDesk()
+    const ui = (names: readonly string[]) => (
+      <DeskProvider desk={desk}>
+        <Dock entries={trailing(names)} fold={names} foldKey="A" />
+      </DeskProvider>
+    )
+    const r = render(ui(A))
+    const button = more()
+    if (!button) throw new Error('no More')
+    act(() => button.focus())
+    expect(within(toolbar()).getAllByRole('button').indexOf(button)).toBe(6)
+    // A2 to A5, before More, close, and the rest fit.
+    act(() => r.rerender(ui(['A1', ...A.slice(5)])))
+    expect(more()).toBeNull()
+    expect(within(toolbar()).getAllByRole('button').indexOf(document.activeElement as HTMLButtonElement)).toBe(6)
+  })
+
+  it("moves focus to More when the window focused in its panel closes", () => {
+    focusVisible()
+    const show = shown(A)
+    const button = more()
+    if (!button) throw new Error('no More')
+    act(() => button.focus())
+    fireEvent.click(button)
+    const last = within(screen.getByRole('dialog')).getAllByRole('button').at(-1)
+    act(() => last?.focus())
+    expect(last?.textContent).toBe('A10')
+    show(A.slice(0, -1))
+    expect(more()).toBe(button)
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('forgets More once the arrows take focus to an item, as that item and More go', () => {
+    focusVisible()
+    const show = shown(A)
+    const button = more()
+    if (!button) throw new Error('no More')
+    act(() => button.focus())
+    fireEvent.keyDown(button, { key: 'ArrowUp' })
+    expect(document.activeElement).not.toBe(button)
+    // The item the arrows reached goes with its workspace: focus stays where it went, not at More's old place.
+    show(B)
+    expect(more()).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it("leaves focus on a workspace's item that stays, as the next workspace's items fold", () => {
+    focusVisible()
+    const show = shown(B, byLetter)
+    const home = within(toolbar()).getByRole('button', { name: 'Home' })
+    act(() => home.focus())
+    show(C)
+    expect(more()).not.toBeNull()
+    expect(document.activeElement).toBe(home)
   })
 
   it('moves focus to More when the item it is on folds into it, whatever put it there', () => {
