@@ -544,6 +544,14 @@ describe('RadioGroup', () => {
       expect(document.activeElement).toBe(dunes)
     })
 
+    it('focuses without a focus ring, since a pointer chose it, as a click on the label does', () => {
+      render(<RadioGroup label="Background" options={PICTURES} value="none" onChange={() => {}} />)
+      const dunes = screen.getByRole('radio', { name: 'Dunes' })
+      const focus = vi.spyOn(dunes, 'focus')
+      fireEvent.click(dunes.closest('.desk-check-row')!.querySelector('.desk-radio-picture')!)
+      expect(focus).toHaveBeenCalledWith({ focusVisible: false })
+    })
+
     it('does not choose from a picture when the whole group is disabled', () => {
       const onChange = vi.fn()
       render(<RadioGroup label="Background" options={PICTURES} value="none" onChange={onChange} disabled />)
