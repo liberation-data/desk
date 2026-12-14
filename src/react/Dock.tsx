@@ -340,7 +340,7 @@ function ruleLength(dock: HTMLElement, vertical: boolean): number {
  * Fits the dock in [toolbar] to its room (dockFit.ts): the size its buttons are drawn at (null at their largest, so the
  * host's own value holds) and how many of [fold]'s entries go into More. Worked out from the room and the stylesheet's
  * costs, never from how the dock was drawn last, after each render and as the room changes. Not while the pointer is on
- * the dock, whose magnified items would read long; while the keyboard is on it only the size changes, since folding
+ * the dock, so nothing moves out from under it; while the keyboard is on it only the size changes, since folding
  * would take the focused item out from under it.
  */
 function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly DockEntry[], fold: readonly string[] | undefined, vertical: boolean, pointerIn: boolean, keyIn: boolean) {

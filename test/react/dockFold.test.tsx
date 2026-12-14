@@ -75,6 +75,8 @@ describe('a dock folding into More (desk#274)', () => {
     const layout = mount(18 + 2 * 9 + 10 * 52 + 11 * 6)
     expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
     expect(toolbar().style.getPropertyValue('--desk-dock-size')).toBe('52px')
+    // The length forced on it to measure its room is gone again.
+    expect(toolbar().style.height).toBe('')
     act(() => layout.resize(2000))
     // Not held at 56 px on the dock itself: the host's own value holds again, as it changes.
     expect(toolbar().style.getPropertyValue('--desk-dock-size')).toBe('')
@@ -141,6 +143,23 @@ describe('a dock folding into More (desk#274)', () => {
     expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
     act(() => eight.blur())
     expect(within(toolbar()).getByRole('button', { name: /^More/ })).toBeTruthy()
+  })
+
+  it("holds the fold while the keyboard is in More's panel, and refits once it leaves the dock", () => {
+    const matches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? this === document.activeElement : matches.call(this, selector)
+    })
+    const layout = mount(18 + 2 * 9 + 6 * 48 + 7 * 6)
+    const more = within(toolbar()).getByRole('button', { name: /^More/ })
+    fireEvent.click(more)
+    const inPanel = within(screen.getByRole('dialog')).getAllByRole('button')[0]
+    act(() => inPanel?.focus())
+    act(() => layout.resize(2000))
+    expect(document.activeElement).toBe(inPanel)
+    expect(within(toolbar()).getByRole('button', { name: /^More/ })).toBe(more)
+    act(() => inPanel?.blur())
+    expect(shown()).toEqual(['Home', '|', ...WINDOWS, '|', 'Garage'])
   })
 
   it('grows smaller while the keyboard is on it', () => {

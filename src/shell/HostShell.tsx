@@ -193,8 +193,8 @@ export interface HostShellProps {
    * open windows, the host's items for the primary, and its Settings (`onAppSettings`); choosing a window there
    * switches to its workspace first, then opens or raises it.
    *
-   * `inDock` keeps that many workspaces in the dock and puts the rest, in the switcher's order, in one Workspaces
-   * folder after them: a grid of their icons, ending with Overview. The folder takes the place of a Workspaces button
+   * `inDock` keeps the primary and that many other workspaces in the dock, and the front one wherever it is, and puts
+   * the rest, in the switcher's order, in one Workspaces folder after them: a grid of their icons, ending with Overview. The folder takes the place of a Workspaces button
    * placed in the dock. Off by default: the dock is the front workspace's, as before.
    */
   readonly dockWorkspaces?: boolean | { readonly place?: boolean; readonly inDock?: number }
