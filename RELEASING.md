@@ -52,11 +52,15 @@ The `build` job runs it on its commit, so a dry run checks it too; once a releas
 again at the release's tag and uploads the four files to the GitHub release. It runs beside the `bump` job, so neither
 waits on the other.
 
-It also makes `llms.txt` and `llms-full.txt` for the website. They are not the package's own `llms.txt`, which stays as
-it is. **After each release, refresh the website:** copy the two from the `docs` job's `docs-at-tag` artifact into
-`website/public/`, and set `DOCS` in `website/src/pages/index.astro` to the version (`website/README.md`). Until then the
-site keeps serving the release before, which is correct for that release, and the Website workflow checks that the page,
-`llms.txt` and `llms-full.txt` all name the same release.
+The pages link their screenshots at `main`, so GitHub and npm show the latest; in the download those links are at the
+release's tag, so the docs show that release's screenshots.
+
+It also makes `llms.txt`, `llms-full.txt` and `docs.zip` (the release's zip again) for the website. They are not the
+package's own `llms.txt`, which stays as it is. **After each release, refresh the website:** copy the three from the
+`docs` job's `docs-at-tag` artifact into `website/public/`, and set `DOCS` in `website/src/content.ts` to the version
+(`website/README.md`). Until then the site keeps serving the release before, which is correct for that release, and the
+Website workflow checks that the page, its Markdown copy, `llms.txt`, `llms-full.txt` and `docs.zip` all name the same
+release.
 
 If the `docs` job fails, the release is done and published: fix what it says and rerun the job. Or attach them by hand,
 from the run's `docs-at-tag` artifact (`gh run download <run id> -n docs-at-tag`), or from

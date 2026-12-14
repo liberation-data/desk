@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 /*
  * The docs download (RELEASING.md): scripts/docs-bundle.sh makes the release's zip and one file and the website's
- * llms.txt and llms-full.txt, the same bytes each time; scripts/docs-site-check.sh fails when the website's page, its
- * llms.txt and its llms-full.txt name different releases. Both run on a copy of the repository's pages.
+ * llms.txt, llms-full.txt and docs.zip, the same bytes each time, with links to files at main moved to the release's
+ * tag; scripts/docs-site-check.sh fails when the website's page, its Markdown copy, its llms.txt, llms-full.txt and
+ * docs.zip name different releases, or the site lacks what liberation-data.com/docs-for-machines/ asks of it. Both run
+ * on a copy of the repository's pages.
  * Commands run through bash, with only the Node that test/env.d.ts declares.
  */
 
@@ -14,6 +16,9 @@ const ROOT = decodeURIComponent(new URL('../..', import.meta.url).pathname)
 const V = '1.2.3'
 const PAGES = ['README.md', 'docs/guide.md', 'HIG.md', 'AGENTS.md']
 const REPO = 'https://github.com/liberation-data/desk'
+const RAW = 'https://raw.githubusercontent.com/liberation-data/desk'
+// A page as the bundle has it: its links to files at main, the screenshots, at the release's tag.
+const atTag = (text: string, version = V) => text.replaceAll(`${RAW}/main/`, `${RAW}/v${version}/`)
 
 let dir: string
 let copy: string
@@ -68,21 +73,49 @@ const track = () => ok('git', '-C', copy, 'add', '-A')
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('docs bundle', () => {
-  it('makes the six files, and the zip holds each page byte for byte at its path', () => {
+  it('makes the seven files, and the zip holds each page at its path, as the tag has it', () => {
     const out = made(join(dir, 'out'))
     expect(ls(out)).toEqual(
-      [`desk-docs-${V}.md`, `desk-docs-${V}.md.sha256`, `desk-docs-${V}.zip`, `desk-docs-${V}.zip.sha256`, 'llms-full.txt', 'llms.txt'].sort(),
+      [`desk-docs-${V}.md`, `desk-docs-${V}.md.sha256`, `desk-docs-${V}.zip`, `desk-docs-${V}.zip.sha256`, 'docs.zip', 'llms-full.txt', 'llms.txt'].sort(),
     )
     ok('bash', '-c', 'cd "$0" && sha256sum -c --quiet "desk-docs-$1.zip.sha256" "desk-docs-$1.md.sha256"', out, V)
     expect(ok('unzip', '-Z1', join(out, `desk-docs-${V}.zip`))).toBe(PAGES.join('\n') + '\n')
     for (const p of PAGES) {
-      ok('bash', '-c', 'unzip -p "$0" "$1" | cmp - "$2"', join(out, `desk-docs-${V}.zip`), p, join(ROOT, p))
-      expect(read(join(out, `desk-docs-${V}.md`))).toContain(`\nPage: ${p}\n\n${read(join(ROOT, p))}`)
+      expect(ok('unzip', '-p', join(out, `desk-docs-${V}.zip`), p)).toBe(atTag(read(join(ROOT, p))))
+      expect(read(join(out, `desk-docs-${V}.md`))).toContain(`\nPage: ${p}\n\n${atTag(read(join(ROOT, p)))}`)
       expect(read(join(out, 'llms.txt'))).toContain(`(https://raw.githubusercontent.com/liberation-data/desk/v${V}/${p})`)
     }
     expect(read(join(out, 'llms-full.txt'))).toBe(read(join(out, `desk-docs-${V}.md`)))
     expect(read(join(out, 'llms-full.txt')).split('\n')[0]).toBe(`# Desk ${V}: the docs`)
     expect(read(join(out, 'llms.txt'))).toContain(`These are the docs of Desk ${V}. `)
+    ok('cmp', join(out, 'docs.zip'), join(out, `desk-docs-${V}.zip`))
+  })
+
+  it('links the screenshots, and any other file at main, at the release’s tag, in the zip and the one file alike', () => {
+    writeFileSync(
+      join(copy, 'docs/pictures.md'),
+      '# Pictures\n\n' +
+        `![A window](${RAW}/main/docs/screenshots/a.png)\n\n` +
+        `![Two](${RAW}/main/docs/screenshots/a.png) and ![three](${RAW}/main/docs/screenshots/a.png)\n\n` +
+        `[The page at main](${REPO}/blob/main/HIG.md), [another repository](https://raw.githubusercontent.com/liberation-data/other/main/a.png)\n` +
+        `and [a look-alike](https://rawXgithubusercontent.com/liberation-data/desk/main/a.png).\n`,
+    )
+    track()
+    const out = made(join(dir, 'out'))
+    const zipped = ok('unzip', '-p', join(out, 'docs.zip'), 'docs/pictures.md')
+    expect(zipped).toBe(
+      '# Pictures\n\n' +
+        `![A window](${RAW}/v${V}/docs/screenshots/a.png)\n\n` +
+        `![Two](${RAW}/v${V}/docs/screenshots/a.png) and ![three](${RAW}/v${V}/docs/screenshots/a.png)\n\n` +
+        `[The page at main](${REPO}/blob/main/HIG.md), [another repository](https://raw.githubusercontent.com/liberation-data/other/main/a.png)\n` +
+        `and [a look-alike](https://rawXgithubusercontent.com/liberation-data/desk/main/a.png).\n`,
+    )
+    expect(ok('unzip', '-p', join(out, `desk-docs-${V}.zip`), 'docs/pictures.md')).toBe(zipped)
+    expect(read(join(out, 'llms-full.txt'))).toContain(`\nPage: docs/pictures.md\n\n${zipped}`)
+    expect(read(join(out, `desk-docs-${V}.md`))).toBe(read(join(out, 'llms-full.txt')))
+    // The README's own screenshots, too: none left at main.
+    expect(read(join(out, 'llms-full.txt'))).toContain(`](${RAW}/v${V}/docs/screenshots/arrange.png)`)
+    expect(read(join(out, 'llms-full.txt'))).not.toContain(`${RAW}/main/`)
   })
 
   it('makes the same bytes again, later, elsewhere and with another umask', () => {
@@ -195,16 +228,27 @@ describe('docs bundle', () => {
 describe('docs site check', () => {
   let site: string
 
-  // A built site as the website's is: llms.txt and llms-full.txt from the bundle, and a page linking them.
+  // A built site as the website's is: llms.txt, llms-full.txt and docs.zip from the bundle, a page linking them and its
+  // Markdown copy, and a sitemap.
   beforeEach(() => {
     site = made(join(dir, 'site'))
     writeFileSync(
       join(site, 'index.html'),
-      `<a href="${REPO}/blob/main/llms.txt">The API in one file</a>` +
+      `<link rel="alternate" type="text/markdown" href="https://liberation-data.com/desk/index.md">` +
+        `<a href="${REPO}/blob/main/llms.txt">The API in one file</a>` +
         `<a href="${REPO}/releases/download/v${V}/desk-docs-${V}.zip">Download the docs</a>` +
         `<p>The download is Desk ${V}’s docs: <a href="${REPO}/releases/download/v${V}/desk-docs-${V}.md">one file</a>, ` +
         `<a href="${REPO}/releases/tag/v${V}">SHA-256</a>, <a href="/desk/llms.txt">llms.txt</a> and ` +
-        `<a href="/desk/llms-full.txt">llms-full.txt</a>. A desk 640px wide.</p>`,
+        `<a href="/desk/llms-full.txt">llms-full.txt</a>, <a href="/desk/docs.zip">docs.zip</a>. A desk 640px wide.</p>`,
+    )
+    writeFileSync(
+      join(site, 'index.md'),
+      `# Desk: a desktop environment for React apps\n\n- [Download the docs](${REPO}/releases/download/v${V}/desk-docs-${V}.zip)\n\n` +
+        `The download is Desk ${V}’s docs.\n`,
+    )
+    writeFileSync(
+      join(site, 'sitemap.xml'),
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>https://liberation-data.com/desk/</loc></url>\n</urlset>\n',
     )
   })
 
@@ -223,7 +267,7 @@ describe('docs site check', () => {
 
   it('passes when all three are the same release’s', () => {
     const r = siteCheck(site)
-    expect(r.out).toBe(`The page, llms.txt and llms-full.txt are all Desk ${V}'s.\n`)
+    expect(r.out).toBe(`The page, index.md, llms.txt, llms-full.txt and docs.zip are all Desk ${V}'s.\n`)
     expect(r.status).toBe(0)
   })
 
@@ -269,7 +313,72 @@ describe('docs site check', () => {
   })
 
   it('fails when a file is missing', () => {
-    rmSync(join(site, 'llms-full.txt'), { recursive: true, force: true })
-    fails('llms-full.txt is missing')
+    for (const f of ['llms-full.txt', 'docs.zip', 'index.md', 'sitemap.xml']) {
+      ok('mv', join(site, f), join(dir, f))
+      fails(`${f} is missing`)
+      ok('mv', join(dir, f), join(site, f))
+    }
+  })
+
+  it('fails when the page doesn’t link docs.zip, or its Markdown copy as its alternate', () => {
+    edit('index.html', 'href="/desk/docs.zip"', 'href="/desk/"')
+    edit('index.html', 'rel="alternate"', 'rel="canonical"')
+    fails("doesn't link /desk/docs.zip", "doesn't link https://liberation-data.com/desk/index.md as its alternate")
+  })
+
+  it('fails when index.md doesn’t start with a title, or names another release', () => {
+    edit('index.md', /^# /, 'Desk\n')
+    edit('index.md', `Desk ${V}’s`, 'Desk 1.2.2’s')
+    fails("index.md doesn't start with the page's title", 'index.md names a release other than 1.2.3', 'Desk 1.2.2')
+  })
+
+  it('fails when index.md links a file on the site, such as a screenshot, that the build doesn’t have', () => {
+    edit('index.md', '\n\nThe download', '\n\n![A window](https://liberation-data.com/desk/_astro/a.png)\n\nThe download')
+    fails("index.md links https://liberation-data.com/desk/_astro/a.png, which the build doesn't have")
+    mkdirSync(join(site, '_astro'), { recursive: true })
+    writeFileSync(join(site, '_astro/a.png'), 'a picture')
+    expect(siteCheck(site).status).toBe(0)
+  })
+
+  it('fails when the sitemap doesn’t list the page', () => {
+    edit('sitemap.xml', '<loc>https://liberation-data.com/desk/</loc>', '<loc>https://liberation-data.com/</loc>')
+    fails("sitemap.xml doesn't list https://liberation-data.com/desk/")
+  })
+
+  it('fails when docs.zip holds other pages than llms-full.txt', () => {
+    writeFileSync(join(copy, 'docs/extra.md'), '# Extra\n')
+    track()
+    const other = made(join(dir, 'other'))
+    ok('cp', join(other, 'docs.zip'), join(site, 'docs.zip'))
+    fails("docs.zip doesn't hold the pages llms-full.txt does", 'docs/extra.md')
+  })
+
+  it('fails when docs.zip is another release’s, even with the same pages, such as one left from before the refresh', () => {
+    writeFileSync(join(copy, 'HIG.md'), read(join(copy, 'HIG.md')) + '\nA line the release before had.\n')
+    track()
+    const other = made(join(dir, 'other'))
+    ok('cp', join(other, 'docs.zip'), join(site, 'docs.zip'))
+    fails("docs.zip's HIG.md isn't llms-full.txt's")
+  })
+
+  it('fails when docs.zip isn’t a zip', () => {
+    writeFileSync(join(site, 'docs.zip'), '<!doctype html>')
+    fails("docs.zip isn't a zip")
+  })
+
+  it('fails when llms-full.txt or docs.zip links a screenshot at main rather than at the tag', () => {
+    edit('llms-full.txt', `${RAW}/v${V}/docs/screenshots/arrange.png`, `${RAW}/main/docs/screenshots/arrange.png`)
+    fails(`llms-full.txt links a file at main, not at v${V}`)
+    edit('llms-full.txt', `${RAW}/main/docs/screenshots/arrange.png`, `${RAW}/v${V}/docs/screenshots/arrange.png`)
+    // A zip made by the bundle before it moved links to the tag: the pages as they are at main.
+    const stage = join(dir, 'stage')
+    mkdirSync(stage, { recursive: true })
+    for (const p of PAGES) {
+      mkdirSync(join(stage, p.split('/').slice(0, -1).join('/')), { recursive: true })
+      ok('cp', join(ROOT, p), join(stage, p))
+    }
+    rmSync(join(site, 'docs.zip'), { recursive: true, force: true })
+    ok('bash', '-c', 'cd "$0" && zip -q -X -D "$1" "${@:2}"', stage, join(site, 'docs.zip'), ...PAGES)
+    fails(`docs.zip links a file at main, not at v${V}`)
   })
 })

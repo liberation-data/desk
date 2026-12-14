@@ -5,10 +5,14 @@
 #                                each other still work
 #   desk-docs-<version>.md       the same pages in one file, each after a line naming its path
 #   <each>.sha256                sha256sum's line for each of the two, which `sha256sum -c` checks
-#   llms.txt, llms-full.txt      for the website: an index of the pages at the release's tag, and the one file
+#   llms.txt, llms-full.txt,     for the website: an index of the pages at the release's tag, the one file, and the zip
+#   docs.zip                     again, under the names liberation-data.com/docs-for-machines/ gives them
 #
 # The pages: the README, the guide, the HIG, AGENTS.md, then every other Markdown page under docs/. Not the package's own
 # llms.txt, which ships in the package and which the website's llms.txt links to; not the screenshots, which aren't text.
+# The pages link the screenshots at main, so GitHub and npm show the latest; here those links, and any other to a file
+# at main, are at the release's tag instead, so the docs show that release's screenshots. Otherwise the pages are as
+# the repository has them.
 #
 # Usage: scripts/docs-bundle.sh <version> <out dir>. Run it at the release's tag: the same tree and version give the
 # same files, byte for byte.
@@ -21,6 +25,8 @@ out=$2
 root=$(cd "$(dirname "$0")/.." && pwd)
 repo=https://github.com/liberation-data/desk
 raw=https://raw.githubusercontent.com/liberation-data/desk/v$version
+# A link to a file at main, as sed matches it: the dots are dots.
+raw_main='https://raw\.githubusercontent\.com/liberation-data/desk/main/'
 
 # The pages, in reading order: these first, then the rest of docs/ by path. Each starts with its title, as "# <title>".
 # Only the files git tracks, as a tag holds, so nothing local finds its way in. So it needs this repository's own
@@ -55,11 +61,11 @@ md=desk-docs-$version.md
 stage=$(mktemp -d)
 trap 'rm -rf "${stage:?}"' EXIT
 
-# The zip: each page's bytes, with a fixed time and mode and in a fixed order, and no extra fields or directory
-# entries, so it is reproducible.
+# The pages, their links to files at main moved to the tag. The zip: each page's bytes, with a fixed time and mode and
+# in a fixed order, and no extra fields or directory entries, so it is reproducible.
 for p in "${pages[@]}"; do
     mkdir -p "$stage/pages/$(dirname "$p")"
-    cp "$root/$p" "$stage/pages/$p"
+    sed "s#$raw_main#$raw/#g" "$root/$p" > "$stage/pages/$p"
     chmod 644 "$stage/pages/$p"
     TZ=UTC touch -t 200001010000.00 "$stage/pages/$p"
 done
@@ -78,9 +84,9 @@ mv -f "$stage/$zip" "$out/$zip"
         echo
         echo "Page: $p"
         echo
-        cat "$root/$p"
+        cat "$stage/pages/$p"
         # A page without a final newline would otherwise run its last line into the next "---", a heading.
-        [ -z "$(tail -c 1 "$root/$p")" ] || echo
+        [ -z "$(tail -c 1 "$stage/pages/$p")" ] || echo
     done
 } > "$out/$md"
 
@@ -108,3 +114,4 @@ mv -f "$stage/$zip" "$out/$zip"
     echo "- [The package's llms.txt]($raw/llms.txt): the whole public API in one file, for a coding agent"
 } > "$out/llms.txt"
 cp "$out/$md" "$out/llms-full.txt"
+cp "$out/$zip" "$out/docs.zip"
