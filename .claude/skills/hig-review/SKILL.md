@@ -83,8 +83,10 @@ Walk the change against each, citing the rule when something fails:
 6. **§2 Writing:** plain words, sentence case (app and window names are title case), labels that say what happens. No jargon.
    A tab or heading never repeats its parent's name: a Voice tab inside a Voice section says nothing.
 7. **§3 Windows, §4 Dock and Widgets, §5 Menus:** if the change touches them, read those sections in full.
-   A host has one Settings, and each app's settings are a page in it. Settings live in Settings: a menu
-   item that changes a setting is only a shortcut to it there, never its only home.
+   A host has one Settings, and each app's settings are a page in it. A setting has one home: a simple
+   choice in Settings; an area that needs a window of its own (lists, structure, a picture) in its own app,
+   which Settings lists with a summary and an Open button. Menus and other windows are only shortcuts to
+   the home, never a second copy.
 8. **§7 Feedback:** progress, errors and confirmations. A refusal says what to do.
 9. **§8 First run:** if the change touches setup or onboarding, read §8 in full. Ask only what can't wait,
    one question at a time, show the work (`Checklist`), then hand over.
