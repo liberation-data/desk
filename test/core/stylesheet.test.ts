@@ -867,3 +867,21 @@ describe('a workspace in a host’s dock (#252)', () => {
     }
   })
 })
+
+describe('a radio choice’s picture', () => {
+  afterEach(() => {
+    document.head.innerHTML = ''
+    document.body.innerHTML = ''
+  })
+
+  it('fills its square with an image, a video, or the image a <picture> holds', () => {
+    document.head.innerHTML = `<style>${readFileSync('src/css/controls.css', 'utf8')}</style>`
+    document.body.innerHTML =
+      '<span class="desk-radio-picture"><img class="a"></span><span class="desk-radio-picture"><video class="b"></video></span>' +
+      '<span class="desk-radio-picture"><picture class="c"><source srcset="c.avif"><img class="d"></picture></span>'
+    for (const part of ['.a', '.b', '.c', '.d']) {
+      const style = getComputedStyle(document.querySelector(part) as Element)
+      expect([style.width, style.height, style.objectFit], part).toEqual(['100%', '100%', 'cover'])
+    }
+  })
+})

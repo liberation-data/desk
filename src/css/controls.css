@@ -743,7 +743,8 @@
   cursor: pointer;
 }
 
-.desk-radio-picture > :is(img, picture, video) {
+.desk-radio-picture > :is(img, picture, video),
+.desk-radio-picture > picture > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
