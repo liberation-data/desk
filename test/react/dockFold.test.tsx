@@ -322,12 +322,12 @@ describe("More and its fold's owner", () => {
       return selector === ':focus-visible' ? this === document.activeElement : matches.call(this, selector)
     })
   }
-  function shown(first: readonly string[], key?: (names: readonly string[]) => string) {
+  function shown(first: readonly string[], key?: (names: readonly string[]) => string, onHoverChange?: (hovered: boolean) => void) {
     fakeDockLayout({ largest: 56, least: 48 }, ROOM)
     const desk = createDesk()
     const ui = (names: readonly string[]) => (
       <DeskProvider desk={desk}>
-        <Dock entries={group(names)} fold={names} {...(key ? { foldKey: key(names) } : {})} />
+        <Dock entries={group(names)} fold={names} {...(key ? { foldKey: key(names) } : {})} {...(onHoverChange ? { onHoverChange } : {})} />
       </DeskProvider>
     )
     const r = render(ui(first))
@@ -419,6 +419,17 @@ describe("More and its fold's owner", () => {
       show(C)
       expect(more()?.getAttribute('aria-label')).toMatch(/^More, \d+ items$/)
       expect(document.activeElement).toBe(more())
+    })
+
+    it.each([['C', C], ['B', B]] as const)('tells the host of no hover change as the keyboard on More switches to %s', (_, to) => {
+      focusVisible()
+      const calls: boolean[] = []
+      const show = shown(A, key, hovered => calls.push(hovered))
+      act(() => more()?.focus())
+      calls.length = 0
+      show(to)
+      expect(calls).toEqual([])
+      expect(toolbar().contains(document.activeElement)).toBe(true)
     })
 
     it("moves focus from More's panel to the other workspace's More", () => {
