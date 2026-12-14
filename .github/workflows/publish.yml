@@ -282,10 +282,10 @@ jobs:
             echo '```'
             cat "desk-docs-$VERSION.zip.sha256" "desk-docs-$VERSION.md.sha256"
             echo '```'
-            echo "Next, the website: llms.txt and llms-full.txt from the docs-at-tag artifact into website/public/, and DOCS in"
-            echo "website/src/pages/index.astro set to $VERSION (website/README.md)."
+            echo "Next, the website: llms.txt, llms-full.txt and docs.zip from the docs-at-tag artifact into website/public/, and"
+            echo "DOCS in website/src/content.ts set to $VERSION (website/README.md)."
           } >> "$GITHUB_STEP_SUMMARY"
-      # The same files, with the website's llms.txt and llms-full.txt, for the website's refresh.
+      # The same files, with the website's llms.txt, llms-full.txt and docs.zip, for the website's refresh.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-at-tag

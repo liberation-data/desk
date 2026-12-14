@@ -1,7 +1,8 @@
 ---
 // The Desk landing page: the whole site, styles included, in one file, as Fornax's and Drivine's landing pages are.
 // The hero is a still sky (src/assets/sky.png, generated for the site) with a bird circling in it, drawn and moved by
-// the script at the end. The screenshots are the README's own, from the repository's docs/screenshots.
+// the script at the end. The screenshots are the README's own, from the repository's docs/screenshots. What the page
+// says is in ../content.ts, which its Markdown copy, /desk/index.md (index.md.ts), is written from too.
 import { Code } from 'astro:components';
 import { Image, getImage } from 'astro:assets';
 import '@fontsource/ubuntu/latin-400.css';
@@ -16,60 +17,18 @@ import setup from '../../../docs/screenshots/setup.png';
 import chat from '../../../docs/screenshots/chat.png';
 import lookGnome from '../../../docs/screenshots/look-gnome.png';
 import light from '../../../docs/screenshots/light.png';
+import { DESCRIPTION, DOCS, DOCS_DOWNLOAD, DOCS_RELEASE, INSTALL, MORE, NPM, REPO, SAMPLE, SHOTS, SHOWCASE, TITLE } from '../content';
 
-const REPO = 'https://github.com/liberation-data/desk';
-const NPM = 'https://www.npmjs.com/package/@liberation-data/desk';
-// The release whose docs public/llms.txt and public/llms-full.txt hold, and the page's docs download links to. Refreshed
-// at each release with those two files (website/README.md); the website workflow checks the three name the same release.
-const DOCS = '0.70.0';
-const DOCS_RELEASE = `${REPO}/releases/tag/v${DOCS}`;
-const DOCS_DOWNLOAD = `${REPO}/releases/download/v${DOCS}/desk-docs-${DOCS}`;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const title = 'Desk: a desktop environment for React apps';
-const description = 'Build React apps with windows, a dock, a menu bar and keyboard shortcuts.';
+const title = TITLE;
+const description = DESCRIPTION;
+// The screenshots, by name, for SHOWCASE and SHOTS in ../content.ts.
+const IMAGES = { arrange, menus, search, setup, chat, 'look-gnome': lookGnome, light };
 
 const skyLarge = await getImage({ src: sky, width: 1536, format: 'webp', quality: 80 });
 const skySmall = await getImage({ src: sky, width: 768, format: 'webp', quality: 78 });
 const ogImage = await getImage({ src: sky, width: 1200, height: 630, fit: 'cover', format: 'jpg' });
 
-const SHOTS = [
-    { src: menus, alt: 'The Window menu open over a filled window, with the dock beside it', title: 'Dock and menu bar', text: 'A dock with badges and stacks, application menus and a Window menu for switching between open windows.' },
-    { src: search, alt: 'A search palette over the desk, showing matching windows', title: 'Search', text: 'Keyboard-driven search across results supplied by your application, which can include its open windows.' },
-    { src: setup, alt: 'A setup assistant on its welcome step', title: 'Setup assistant', text: 'A multi-step setup wizard with progress indicators.' },
-    { src: chat, alt: 'A chat window with a thread of messages and a composer', title: 'Conversation', text: 'A chat interface with a message history and composer. Connect it to a person or an AI backend.' },
-    { src: lookGnome, alt: 'Four arranged windows in the GNOME look', title: 'Platform styles', text: 'Choose from GNOME, Windows and macOS styles, or let Desk match the device it’s running on.' },
-    { src: light, alt: 'The same four arranged windows in the light theme', title: 'Light and dark', text: 'Customise the appearance through --desk-* CSS variables rather than overriding component styles.' }
-];
-
-const MORE = [
-    ['Tours', 'Build interactive tutorials that guide users through the application itself.'],
-    ['Commands', 'Route commands such as Copy, Close and Find to the appropriate component, using a pattern inspired by AppKit’s responder chain.'],
-    ['Generated apps', 'Display AI-generated interfaces in sandboxed windows alongside your application’s own content.'],
-    ['Dragging between windows', 'Drag and drop typed data between windows, such as a bike ride from a list onto a map.'],
-    ['Services', 'Run background tasks independently of the lifetime of a window.'],
-    ['Links and Back', 'Open windows through links. Sync the desk with the URL and users can share the windows they have open, or close one with the browser’s Back button.'],
-    ['Touch', 'On touchscreens, display one window at a time while preserving the state of the others.'],
-    ['No React in the core', 'The core window manager is framework-independent. createDesk() returns a plain object that can be controlled directly by your application, tests or tutorials.']
-];
-
-const SAMPLE = `import { createDesk } from '@liberation-data/desk'
-import { Desktop, DeskProvider } from '@liberation-data/desk/react'
-import '@liberation-data/desk/desk.css'
-
-const desk = createDesk()
-
-export function App() {
-  return (
-    <DeskProvider desk={desk}>
-      <button onClick={() => desk.open('notes')}>Notes</button>
-      <Desktop
-        title={id => TITLES[id]}
-        renderWindow={id => SURFACES[id]}
-        empty={<p>Nothing open</p>}
-      />
-    </DeskProvider>
-  )
-}`;
 ---
 
 <!doctype html>
@@ -81,6 +40,7 @@ export function App() {
         <meta name="description" content={description} />
         <link rel="canonical" href={new URL(base, Astro.site)} />
         <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+        <link rel="alternate" type="text/markdown" href={new URL(`${base}index.md`, Astro.site)} />
         <meta property="og:type" content="website" />
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
@@ -273,14 +233,14 @@ export function App() {
                     </p>
                     <div class="actions">
                         <a class="button primary" href="#start">Get started</a>
-                        <span class="install"><span id="install-cmd">npm install @liberation-data/desk</span><button type="button" data-copy="install-cmd">Copy</button></span>
+                        <span class="install"><span id="install-cmd">{INSTALL}</span><button type="button" data-copy="install-cmd">Copy</button></span>
                     </div>
                 </div>
             </div>
         </header>
 
         <div class="showcase">
-            <Image src={arrange} widths={[700, 1180, 1800]} sizes="(max-width: 1244px) calc(100vw - 64px), 1180px" alt="Four windows arranged on the desk, with a menu bar and a dock" loading="eager" />
+            <Image src={IMAGES[SHOWCASE.shot]} widths={[700, 1180, 1800]} sizes="(max-width: 1244px) calc(100vw - 64px), 1180px" alt={SHOWCASE.alt} loading="eager" />
             <p>The <code>examples/garage</code> sample after Window → Arrange. Run it with <code>npm run example</code>.</p>
         </div>
 
@@ -321,7 +281,7 @@ export function App() {
                     <div class="grid">
                         {SHOTS.map((s) => (
                             <figure>
-                                <Image src={s.src} widths={[400, 760]} sizes="(max-width: 640px) calc(100vw - 32px), (max-width: 960px) 50vw, 380px" alt={s.alt} />
+                                <Image src={IMAGES[s.shot]} widths={[400, 760]} sizes="(max-width: 640px) calc(100vw - 32px), (max-width: 960px) 50vw, 380px" alt={s.alt} />
                                 <figcaption><h3>{s.title}</h3><p>{s.text}</p></figcaption>
                             </figure>
                         ))}
@@ -329,7 +289,7 @@ export function App() {
                 </div>
             </section>
 
-            <section class="more">
+            <section class="more" id="features">
                 <div class="wrap">
                     <p class="eyebrow">FEATURES</p>
                     <h2>More built-in features</h2>
@@ -354,7 +314,7 @@ export function App() {
                             <a href={NPM}>npm</a>
                             <a href={`${DOCS_DOWNLOAD}.zip`}>Download the docs</a>
                         </div>
-                        <p class="docs">The download is Desk {DOCS}’s docs as Markdown, to give to an assistant: a zip of the pages, or <a href={`${DOCS_DOWNLOAD}.md`}>all of them in one file</a>, each with a <a href={DOCS_RELEASE}>SHA-256</a>. For tools that look for them, the same pages as <a class="file" href={`${base}llms.txt`}>llms.txt</a>, a list, and <a class="file" href={`${base}llms-full.txt`}>llms-full.txt</a>, one file.</p>
+                        <p class="docs">The download is Desk {DOCS}’s docs as Markdown, to give to an assistant: a zip of the pages, or <a href={`${DOCS_DOWNLOAD}.md`}>all of them in one file</a>, each with a <a href={DOCS_RELEASE}>SHA-256</a>. For tools that look for them, the same pages as <a class="file" href={`${base}llms.txt`}>llms.txt</a>, a list, <a class="file" href={`${base}llms-full.txt`}>llms-full.txt</a>, one file, and <a class="file" href={`${base}docs.zip`}>docs.zip</a>, the zip.</p>
                     </div>
                     <Code code={SAMPLE} lang="tsx" theme="github-dark" />
                 </div>
