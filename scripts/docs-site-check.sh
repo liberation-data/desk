@@ -7,10 +7,10 @@
 # Reads <dir>/index.html, its Markdown copy <dir>/index.md, <dir>/sitemap.xml, <dir>/llms.txt, <dir>/llms-full.txt and
 # <dir>/docs.zip. The release is the one llms.txt names. The page must link that release's zip, one file and release
 # page, and llms.txt, llms-full.txt and docs.zip, and link index.md as its alternate; the sitemap must list the page.
-# docs.zip must hold the pages llms-full.txt does, and neither may link a file at main rather than at the tag. Nothing in
-# the page, index.md or llms.txt may name another release: no other desk-docs-<version>, releases/download/v<version>,
-# releases/tag/v<version>, /v<version> (a link at a tag, such as llms.txt's to each page) or "Desk <version>". Versions
-# are compared as fixed strings, never as patterns.
+# docs.zip must hold the pages llms-full.txt does, as it has them, and neither may link a file at main rather than at
+# the tag. Nothing in the page, index.md or llms.txt may name another release: no other desk-docs-<version>,
+# releases/download/v<version>, releases/tag/v<version>, /v<version> (a link at a tag, such as llms.txt's to each page)
+# or "Desk <version>". Versions are compared as fixed strings, never as patterns.
 set -euo pipefail
 [ $# = 1 ] || { echo "usage: $0 <built site dir>" >&2; exit 2; }
 dir=$1
@@ -45,6 +45,12 @@ grep -qF "<loc>$site</loc>" "$dir/sitemap.xml" || { echo "sitemap.xml doesn't li
 zipped=$(unzip -Z1 "$dir/docs.zip") || { echo "docs.zip isn't a zip"; exit 1; }
 [ "$zipped" = "$(sed -n 's/^Page: //p' "$dir/llms-full.txt")" ] \
     || { echo "docs.zip doesn't hold the pages llms-full.txt does:"; printf '%s\n' "$zipped"; failed=1; }
+# And each as llms-full.txt has it, so a docs.zip left from the release before, with the same pages, fails too.
+full=$(cat "$dir/llms-full.txt")
+while IFS= read -r p; do
+    [[ $full == *"Page: $p"$'\n\n'"$(unzip -p "$dir/docs.zip" "$p")"* ]] \
+        || { echo "docs.zip's $p isn't llms-full.txt's"; failed=1; }
+done <<< "$zipped"
 main=raw.githubusercontent.com/liberation-data/desk/main/
 ! grep -qF "$main" "$dir/llms-full.txt" || { echo "llms-full.txt links a file at main, not at v$v"; failed=1; }
 # Counted rather than grep -q, which would stop reading early and fail unzip, and so the pipe, as a match does not.

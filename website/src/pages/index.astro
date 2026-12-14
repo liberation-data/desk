@@ -10,20 +10,12 @@ import '@fontsource/ubuntu/latin-500.css';
 import '@fontsource/ubuntu/latin-700.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import sky from '../assets/sky.png';
-import arrange from '../../../docs/screenshots/arrange.png';
-import menus from '../../../docs/screenshots/menus.png';
-import search from '../../../docs/screenshots/search.png';
-import setup from '../../../docs/screenshots/setup.png';
-import chat from '../../../docs/screenshots/chat.png';
-import lookGnome from '../../../docs/screenshots/look-gnome.png';
-import light from '../../../docs/screenshots/light.png';
+import { IMAGES } from '../lib/screenshots';
 import { DESCRIPTION, DOCS, DOCS_DOWNLOAD, DOCS_RELEASE, INSTALL, MORE, NPM, REPO, SAMPLE, SHOTS, SHOWCASE, TITLE } from '../content';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const title = TITLE;
 const description = DESCRIPTION;
-// The screenshots, by name, for SHOWCASE and SHOTS in ../content.ts.
-const IMAGES = { arrange, menus, search, setup, chat, 'look-gnome': lookGnome, light };
 
 const skyLarge = await getImage({ src: sky, width: 1536, format: 'webp', quality: 80 });
 const skySmall = await getImage({ src: sky, width: 768, format: 'webp', quality: 78 });

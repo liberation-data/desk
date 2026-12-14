@@ -17,8 +17,8 @@ Pages from `main` (the repository's Pages source must be set to GitHub Actions).
 A project's Pages site takes the custom domain of its organization's `liberation-data.github.io` repository, so
 the site is served under liberation-data.com with no domain of its own to set here.
 
-- **Screenshots** are the README's own, imported from `../docs/screenshots`. Retake them there
-  (`npm run screenshots` at the repository root) and the site follows on its next build.
+- **Screenshots** are the README's own, imported from `../docs/screenshots` by `src/lib/screenshots.ts`. Retake them
+  there (`npm run screenshots` at the repository root) and the site follows on its next build.
 - **The sky** (`src/assets/sky.png`) was generated for the site.
 - **The crumb** in the top bar, home to liberation-data.com, is the same on fornax4j.org and drivine.org. Keep the
   three in step, apart from the width its name needs.

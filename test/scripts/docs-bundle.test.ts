@@ -353,6 +353,14 @@ describe('docs site check', () => {
     fails("docs.zip doesn't hold the pages llms-full.txt does", 'docs/extra.md')
   })
 
+  it('fails when docs.zip is another release’s, even with the same pages, such as one left from before the refresh', () => {
+    writeFileSync(join(copy, 'HIG.md'), read(join(copy, 'HIG.md')) + '\nA line the release before had.\n')
+    track()
+    const other = made(join(dir, 'other'))
+    ok('cp', join(other, 'docs.zip'), join(site, 'docs.zip'))
+    fails("docs.zip's HIG.md isn't llms-full.txt's")
+  })
+
   it('fails when docs.zip isn’t a zip', () => {
     writeFileSync(join(site, 'docs.zip'), '<!doctype html>')
     fails("docs.zip isn't a zip")
