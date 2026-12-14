@@ -257,6 +257,11 @@
  * one of the dock's items; in a corner it stands on its own, and the dock on that edge leaves it room.
  */
 .desk-shell {
+  /* A host's one dock holds every workspace and the front app's windows, so it has the most to fit: it starts a
+     little larger and grows smaller as it fills, down to an app dock's size, before the app's windows fold into
+     More (HIG §4, desk#274). */
+  --desk-dock-size: 56px;
+  --desk-dock-size-min: 48px;
   /* As thick as the dock, so beside a bottom dock it lines up with it. */
   --desk-shell-workspaces-size: calc(var(--desk-dock-size) + 16px);
   --desk-shell-workspaces-room: calc(var(--desk-shell-workspaces-size) + var(--desk-dock-offset));

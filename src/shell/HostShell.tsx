@@ -324,7 +324,7 @@ function Shell(props: HostShellProps) {
   // A boolean, not the object given: one written inline is new each render, and would rebuild the dock each time.
   const together = Boolean(props.dockWorkspaces)
   const { place: placeShown = true, inDock = Infinity } = typeof props.dockWorkspaces === 'object' ? props.dockWorkspaces : {}
-  const entries = useMemo(() => {
+  const { entries, foldable } = useMemo((): { entries: DockEntry[]; foldable: string[] } => {
     // An app's entries under ids of its own, so two apps' (or the host's and an app's) never meet in one dock; stacks
     // by app (not by place, which the next app takes as the front one closes; joined so "a:b" + "c" never meets "a" +
     // "b:c"), so a stack open as the front app changes closes, whatever its id.
@@ -339,7 +339,10 @@ function Shell(props: HostShellProps) {
     const atFoot = place === 'dock' ? overview(() => root.current?.querySelector('.desk-shell-dots')?.closest('button')) : null
     // The rule parts it from the app's items; an app with none has nothing to part it from.
     const foot: DockEntry[] = atFoot ? [{ type: 'separator', id: `${WORKSPACES_ITEM}-rule` }, { type: 'item', ...atFoot }] : []
-    if (!together) return own.length > 0 ? [...own, ...foot] : foot.slice(1)
+    // What may fold into More when the dock is full (desk#274): the front app's own windows, never the host's items or
+    // a workspace, which are how a person gets anywhere else.
+    const windowsOf = (list: DockEntry[]) => list.filter(e => e.type === 'item').map(e => e.id)
+    if (!together) return { entries: own.length > 0 ? [...own, ...foot] : foot.slice(1), foldable: windowsOf(own) }
 
     // One dock for every workspace (HIG §4): the host's items, the workspaces, then the front one's own.
     const primary = workspaces.find(w => w.primary)
@@ -371,7 +374,7 @@ function Shell(props: HostShellProps) {
       : []
     // Left out while the primary is in front only where its items are the host's, already first.
     const here = placeShown && (props.hostDock || current !== primary?.id) ? own : []
-    return [
+    const entries: DockEntry[] = [
       ...host,
       { type: 'separator', id: `${WORKSPACE_ITEMS}-rule` },
       ...others.slice(0, kept).map((w): DockEntry => ({ type: 'item', ...workspaceItem(w) })),
@@ -380,7 +383,8 @@ function Shell(props: HostShellProps) {
       ...here,
       // The folder takes the button's place: Overview is its last cell.
       ...(folder.length > 0 ? [] : foot),
-    ] satisfies DockEntry[]
+    ]
+    return { entries, foldable: windowsOf(here) }
     // `button` is rebuilt each render; its label says all that changes about it.
   }, [chrome, current, onCommand, onSwitch, button?.label, place, onOverview, together, placeShown, inDock, workspaces, props.hostDock, props.onHostDock, props.onAppSettings])
 
@@ -512,6 +516,7 @@ function Shell(props: HostShellProps) {
       )}
       <Dock
         entries={entries}
+        fold={foldable}
         side={dockSide}
         label={together ? 'Dock' : `${workspaces.find(w => w.id === current)?.title ?? 'App'} dock`}
         onStackOpenChange={telling(setStackOpen, props.onDockStackOpenChange)}
