@@ -501,4 +501,46 @@ describe('RadioGroup', () => {
     render(<RadioGroup label="Surface" options={OPTIONS} value="road" onChange={() => {}} disabled />)
     expect(screen.getAllByRole('radio').every(radio => (radio as HTMLInputElement).matches(':disabled'))).toBe(true)
   })
+
+  describe('with pictures', () => {
+    const PICTURES = [
+      { value: 'dunes', label: 'Dunes', description: 'Warm sand at dusk.', picture: <img src="dunes.jpg" alt="" /> },
+      { value: 'reef', label: 'Reef', picture: <img src="reef.jpg" alt="" />, disabled: true },
+      { value: 'none', label: 'None' },
+    ]
+
+    it('puts each picture between its radio and its label, hidden from screen readers, so the names stay the labels', () => {
+      render(<RadioGroup label="Background" options={PICTURES} value="dunes" onChange={() => {}} />)
+      const dunes = screen.getByRole('radio', { name: 'Dunes', description: 'Warm sand at dusk.' })
+      const row = dunes.closest('.desk-check-row')!
+      expect([...row.children].map(child => child.className)).toEqual(['desk-radio', 'desk-radio-picture', 'desk-check-text'])
+      const picture = row.querySelector('.desk-radio-picture')!
+      expect(picture.getAttribute('aria-hidden')).toBe('true')
+      expect(picture.querySelector('img')?.getAttribute('src')).toBe('dunes.jpg')
+      expect(screen.getByRole('group', { name: 'Background' }).dataset.pictures).toBe('true')
+    })
+
+    it('keeps an empty square for an option without one, so the labels line up', () => {
+      render(<RadioGroup label="Background" options={PICTURES} value="dunes" onChange={() => {}} />)
+      const none = screen.getByRole('radio', { name: 'None' }).closest('.desk-check-row')!.querySelector<HTMLElement>('.desk-radio-picture')
+      expect(none?.dataset.empty).toBe('true')
+      expect(none?.childElementCount).toBe(0)
+    })
+
+    it('chooses when its picture is clicked, and not when the option is disabled', () => {
+      const onChange = vi.fn()
+      render(<RadioGroup label="Background" options={PICTURES} value="none" onChange={onChange} />)
+      const pictureOf = (name: string) => screen.getByRole('radio', { name }).closest('.desk-check-row')!.querySelector('.desk-radio-picture')!
+      fireEvent.click(pictureOf('Reef'))
+      expect(onChange).not.toHaveBeenCalled()
+      fireEvent.click(pictureOf('Dunes'))
+      expect(onChange).toHaveBeenCalledWith('dunes')
+    })
+
+    it('draws no squares in a group without pictures', () => {
+      const { container } = render(<RadioGroup label="Surface" options={OPTIONS} value="road" onChange={() => {}} />)
+      expect(container.querySelector('.desk-radio-picture')).toBeNull()
+      expect(screen.getByRole('group', { name: 'Surface' }).dataset.pictures).toBeUndefined()
+    })
+  })
 })

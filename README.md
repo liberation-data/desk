@@ -508,7 +508,9 @@ which a screen reader hears and a pointer sees on hover. A toggle is a `switch` 
 apply at once — a checkbox is for one that waits for Save. A text field always has a label (`labelHidden`
 keeps it for screen readers), and an `error` marks it invalid and replaces the help text. A choice group
 is the handful of cards a setup step turns on — an icon, a label, a line of why — with native radios
-underneath, so it is one tab stop and the arrow keys move the choice.
+underneath, so it is one tab stop and the arrow keys move the choice. A radio group stays the choice in
+Settings, even between pictures: an option's `picture`, a thumbnail or an icon, sits in a small square
+before its label, and clicking it chooses.
 
 ```tsx
 <Disclosure label="Filter" open={open} onOpenChange={setOpen}

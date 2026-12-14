@@ -718,6 +718,52 @@
   outline-offset: 2px;
 }
 
+/* A choice between pictures (§6 Selection): radio, a small square picture, then the label and its line. The row
+   centres on the picture, so a one-line label sits level with it. 8 px from the radio, 12 px to the label. */
+.desk-radiogroup[data-pictures] .desk-check-row {
+  align-items: center;
+}
+
+.desk-radiogroup[data-pictures] .desk-radio {
+  margin-top: 0;
+}
+
+.desk-radio-picture {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-inline-end: var(--desk-space-1);
+  overflow: hidden;
+  /* Stronger than a rule: a picture as dark or as pale as the ground still has an edge. */
+  border: 1px solid color-mix(in srgb, var(--desk-ink) 24%, transparent);
+  border-radius: var(--desk-control-radius);
+  color: var(--desk-muted);
+  cursor: pointer;
+}
+
+.desk-radio-picture > :is(img, picture, video) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.desk-radio-picture > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.desk-radio-picture[data-empty] {
+  cursor: default;
+}
+
+.desk-check-row:has(.desk-radio:disabled) .desk-radio-picture {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
 .desk-slider {
   display: flex;
   flex-direction: column;
