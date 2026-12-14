@@ -314,16 +314,38 @@ export function foldInto<E extends DockEntry>(entries: readonly E[], foldable: r
   return entries.flatMap((e, at): (E | StackEntry)[] => (at === first ? [more] : e.type === 'item' && folding.has(e.id) ? [] : [e]))
 }
 
+/** A length along the dock's axis of [el], its margins included. */
+function lengthAlong(el: Element, vertical: boolean): number {
+  const rect = el.getBoundingClientRect()
+  const style = getComputedStyle(el)
+  const margins = vertical
+    ? (Number.parseFloat(style.marginTop) || 0) + (Number.parseFloat(style.marginBottom) || 0)
+    : (Number.parseFloat(style.marginLeft) || 0) + (Number.parseFloat(style.marginRight) || 0)
+  return (vertical ? rect.height : rect.width) + margins
+}
+
+/** A rule's length along [dock], measured from one it draws, or from one put in for the measure if it draws none. */
+function ruleLength(dock: HTMLElement, vertical: boolean): number {
+  const drawn = dock.querySelector(':scope > .desk-dock-separator')
+  if (drawn) return lengthAlong(drawn, vertical)
+  const probe = document.createElement('span')
+  probe.className = 'desk-dock-separator'
+  dock.append(probe)
+  const length = lengthAlong(probe, vertical)
+  probe.remove()
+  return length
+}
+
 /**
- * Fits the dock in [toolbar] to its room (dockFit.ts): the size its buttons are drawn at (null while they are at
- * their largest and nothing was measured) and how many of [fold]'s entries go into More. Measured after each
- * render and as the room changes, but not while the pointer is on the dock, whose magnified items would read long; while
- * the keyboard is on it only the size changes, since folding would take the focused item out from under it.
+ * Fits the dock in [toolbar] to its room (dockFit.ts): the size its buttons are drawn at (null at their largest, so the
+ * host's own value holds) and how many of [fold]'s entries go into More. Worked out from the room and the stylesheet's
+ * costs, never from how the dock was drawn last, after each render and as the room changes. Not while the pointer is on
+ * the dock, whose magnified items would read long; while the keyboard is on it only the size changes, since folding
+ * would take the focused item out from under it.
  */
 function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly DockEntry[], fold: readonly string[] | undefined, vertical: boolean, pointerIn: boolean, keyIn: boolean) {
   const [fit, setFit] = useState<{ size: number | null; folded: number }>({ size: null, folded: 0 })
   const [room, setRoom] = useState(0)
-  const settled = useRef('')
   // Only items fold, and only those still in the dock.
   const foldable = useMemo(() => {
     const items = new Set(entries.filter(e => e.type === 'item').map(e => e.id))
@@ -356,37 +378,23 @@ function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly
     // Not drawn (display: none, a hidden workspace): nothing to fit, and room comes back as a resize.
     if (roomNow <= 0) return
     const style = getComputedStyle(el)
-    const gap = Number.parseFloat(vertical ? style.rowGap : style.columnGap) || 0
-    // From the first button to the last and the padding round them, not the scroll length, which takes in what hangs
-    // off a button along the dock (an open stack's panel, a tip) and would fold for it.
-    const first = el.firstElementChild?.getBoundingClientRect()
-    const last = el.lastElementChild?.getBoundingClientRect()
-    const padding = (Number.parseFloat(vertical ? style.paddingTop : style.paddingLeft) || 0) + (Number.parseFloat(vertical ? style.paddingBottom : style.paddingRight) || 0)
-    const next = dockFit(
-      {
-        room: roomNow,
-        length: first && last ? (vertical ? last.bottom - first.top : last.right - first.left) + padding : 0,
-        buttons: [...el.children].filter(c => !c.classList.contains('desk-dock-separator')).length,
-        size: fit.size ?? largest,
-        gap,
-        folded,
-      },
-      { largest, least, foldable: foldable.length },
-    )
-    // At its largest it sets nothing, so the host's own value holds as that changes.
-    const size = next.size === largest ? null : next.size
-    if (keyIn) {
-      if (size !== fit.size) setFit({ size, folded })
-      return
+    const costs = {
+      room: roomNow,
+      padding: vertical
+        ? (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
+        : (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0),
+      gap: Number.parseFloat(vertical ? style.rowGap : style.columnGap) || 0,
+      rule: ruleLength(el, vertical),
     }
-    // Folding can tidy a rule away, which reads as room to unfold one, and unfolding brings the rule back: in the same
-    // room, at the same sizes, with the same entries the dock only folds further, so it settles rather than taking turns.
-    const basis = `${roomNow} ${largest} ${least} ${gap} ${padding} ${JSON.stringify(entries.map(e => e.id))}`
-    const again = basis === settled.current
-    settled.current = basis
-    if (again && next.folded < folded) return
+    const shapeOf = (count: number) => {
+      const drawn = tidyRules(foldInto(entries, foldable, count))
+      const rules = drawn.filter(e => e.type === 'separator').length
+      return { buttons: drawn.length - rules, rules }
+    }
+    const next = dockFit(costs, { largest, least, foldable: foldable.length }, shapeOf, keyIn ? folded : undefined)
+    const size = next.size === largest ? null : next.size
     if (size !== fit.size || next.folded !== folded) setFit({ size, folded: next.folded })
-  }, [toolbar, entries, foldable, vertical, pointerIn, keyIn, room, fit, folded])
+  }, [toolbar, entries, foldable, vertical, pointerIn, keyIn, room, fit.size, folded])
   return { fit: { size: fit.size, folded }, foldable }
 }
 

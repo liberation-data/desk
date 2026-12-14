@@ -31,6 +31,7 @@ export function fakeDockLayout(tokens: { readonly largest: number; readonly leas
             name === '--desk-dock-size' ? `${tokens.largest}px` : name === '--desk-dock-size-min' ? `${tokens.least}px` : target.getPropertyValue(name)
         if (key === 'rowGap' || key === 'columnGap') return '6px'
         if (typeof key === 'string' && key.startsWith('padding') && el.classList.contains('desk-dock')) return '9px'
+        if (typeof key === 'string' && key.startsWith('margin') && el.classList.contains('desk-dock-separator')) return '4px'
         const value: unknown = Reflect.get(target, key, target)
         return typeof value === 'function' ? value.bind(target) : value
       },

@@ -1,64 +1,71 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { foldInto, MORE_STACK } from '../../src/react/Dock.js'
-import { dockFit } from '../../src/react/dockFit.js'
+import { dockFit, dockLength } from '../../src/react/dockFit.js'
 import { dockItem, dockSeparator } from '../../src/react/index.js'
 import type { DockEntry } from '../../src/react/index.js'
 
-// A column dock's length as the host draws it: 9 px padding at each end, two rules (1 px with 4 px either side), a 6 px gap.
-const lengthOf = (buttons: number, size: number, gap = 6, rules = 2) => 18 + rules * 9 + buttons * size + (buttons + rules - 1) * gap
+
+// A column dock as the host draws it: 9 px padding at each end, a 6 px gap, rules 9 px long with their margins.
+const costs = (room: number) => ({ room, padding: 18, gap: 6, rule: 9 })
+// A dock of [all] buttons in two groups parted by two rules; folding n of them leaves all - n + 1 (More) buttons.
+const shape = (all: number, rules = 2) => (folded: number) => ({ buttons: folded >= 2 ? all - folded + 1 : all, rules })
 
 describe('dockFit (desk#274)', () => {
   const limits = { largest: 56, least: 48, foldable: 12 }
 
   it('keeps the largest size while everything fits', () => {
-    const length = lengthOf(8, 56)
-    expect(dockFit({ room: length + 40, length, buttons: 8, size: 56, gap: 6, folded: 0 }, limits)).toEqual({ size: 56, folded: 0 })
+    const room = dockLength(costs(0), shape(8)(0), 56) + 40
+    expect(dockFit(costs(room), limits, shape(8))).toEqual({ size: 56, folded: 0 })
   })
 
   it('grows smaller as the dock fills, but never below the least size', () => {
-    // 12 buttons at 56 run 96 px past a room that holds them at 48.
-    const room = lengthOf(12, 48) + 30
-    const fit = dockFit({ room, length: lengthOf(12, 56), buttons: 12, size: 56, gap: 6, folded: 0 }, limits)
+    const room = dockLength(costs(0), shape(12)(0), 48) + 30
+    const fit = dockFit(costs(room), limits, shape(12))
     expect(fit.folded).toBe(0)
     expect(fit.size).toBeGreaterThanOrEqual(48)
     expect(fit.size).toBeLessThan(56)
-    expect(lengthOf(12, fit.size)).toBeLessThanOrEqual(room)
+    expect(dockLength(costs(0), shape(12)(0), fit.size)).toBeLessThanOrEqual(room)
   })
 
-  it('at the least size, folds just enough into More for the rest and More to fit', () => {
-    const room = lengthOf(10, 48)
-    const fit = dockFit({ room, length: lengthOf(16, 56), buttons: 16, size: 56, gap: 6, folded: 0 }, limits)
-    expect(fit.size).toBe(48)
+  it('then folds the fewest into More for the rest and More to fit', () => {
+    const room = dockLength(costs(0), { buttons: 10, rules: 2 }, 48)
+    const fit = dockFit(costs(room), limits, shape(16))
     // 16 buttons, room for 10: 7 fold, and 9 stay beside More.
-    expect(fit.folded).toBe(7)
-    expect(lengthOf(16 - fit.folded + 1, 48)).toBeLessThanOrEqual(room)
+    expect(fit).toEqual({ size: 48, folded: 7 })
   })
 
-  it('reads the same answer from a dock drawn folded or smaller already, so it settles rather than flips', () => {
-    const room = lengthOf(10, 48)
-    const first = dockFit({ room, length: lengthOf(16, 56), buttons: 16, size: 56, gap: 6, folded: 0 }, limits)
-    const drawn = 16 - first.folded + 1
-    expect(dockFit({ room, length: lengthOf(drawn, 48), buttons: drawn, size: 48, gap: 6, folded: first.folded }, limits)).toEqual(first)
+  it('answers from the room and the entries alone, so the same room gives the same answer however it was drawn', () => {
+    const room = dockLength(costs(0), { buttons: 10, rules: 2 }, 48)
+    expect(dockFit(costs(room), limits, shape(16))).toEqual(dockFit(costs(room), limits, shape(16)))
+    // The room back: everything unfolds at the largest size.
+    expect(dockFit(costs(dockLength(costs(0), shape(16)(0), 56) + 10), limits, shape(16))).toEqual({ size: 56, folded: 0 })
   })
 
-  it('grows back, and unfolds, when the room comes back', () => {
-    const drawn = 10
-    const fit = dockFit({ room: lengthOf(16, 56) + 10, length: lengthOf(drawn, 48), buttons: drawn, size: 48, gap: 6, folded: 7 }, limits)
-    expect(fit).toEqual({ size: 56, folded: 0 })
+  it('counts a rule that folding tidies away, so it settles on the fold that fits', () => {
+    // Folding 3 or more takes the whole trailing group, and its rule with it.
+    const tidied = (folded: number) => ({ buttons: folded >= 2 ? 6 - folded + 1 : 6, rules: folded >= 3 ? 1 : 2 })
+    const room = dockLength(costs(0), { buttons: 4, rules: 1 }, 48)
+    expect(dockFit(costs(room), limits, tidied)).toEqual({ size: 48, folded: 3 })
   })
 
   it('folds no fewer than two, and no more than may fold', () => {
-    const tight = lengthOf(12, 48) - 10
-    expect(dockFit({ room: tight, length: lengthOf(12, 56), buttons: 12, size: 56, gap: 6, folded: 0 }, limits).folded).toBe(2)
-    expect(dockFit({ room: lengthOf(4, 48), length: lengthOf(16, 56), buttons: 16, size: 56, gap: 6, folded: 0 }, { ...limits, foldable: 5 }).folded).toBe(5)
+    const tight = dockLength(costs(0), shape(12)(0), 48) - 10
+    expect(dockFit(costs(tight), limits, shape(12)).folded).toBe(2)
+    expect(dockFit(costs(dockLength(costs(0), { buttons: 4, rules: 2 }, 48)), { ...limits, foldable: 5 }, shape(16)).folded).toBe(5)
     // With one entry that may fold, folding it would save nothing: the dock keeps its least size.
-    expect(dockFit({ room: tight, length: lengthOf(12, 56), buttons: 12, size: 56, gap: 6, folded: 0 }, { ...limits, foldable: 1 })).toEqual({ size: 48, folded: 0 })
+    expect(dockFit(costs(tight), { ...limits, foldable: 1 }, shape(12))).toEqual({ size: 48, folded: 0 })
+  })
+
+  it('while the fold is held, fits the size alone', () => {
+    const room = dockLength(costs(0), { buttons: 10, rules: 2 }, 48)
+    expect(dockFit(costs(room), limits, shape(16), 0)).toEqual({ size: 48, folded: 0 })
+    expect(dockFit(costs(room + 200), limits, shape(16), 7)).toEqual({ size: 56, folded: 7 })
   })
 
   it('never grows past its largest, nor shrinks where the least is the largest (an app dock)', () => {
-    const length = lengthOf(20, 48)
-    expect(dockFit({ room: length - 100, length, buttons: 20, size: 48, gap: 6, folded: 0 }, { largest: 48, least: 48, foldable: 0 })).toEqual({ size: 48, folded: 0 })
+    const room = dockLength(costs(0), shape(20)(0), 48) - 100
+    expect(dockFit(costs(room), { largest: 48, least: 48, foldable: 0 }, shape(20))).toEqual({ size: 48, folded: 0 })
   })
 })
 
