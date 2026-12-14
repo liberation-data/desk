@@ -445,6 +445,19 @@ describe("More and its fold's owner", () => {
     })
   })
 
+  // An item that went with its workspace did not fold: focus stays where it went, whether the next workspace folds or not.
+  it.each([
+    ['without a foldKey', 'C', undefined, C],
+    ['with a foldKey', 'C', byLetter, C],
+    ['without a foldKey', 'B', undefined, B],
+  ])('leaves focus where it went when the item it was on goes with its workspace, %s, to %s', (_, __, key, next) => {
+    focusVisible()
+    const show = shown(A, key)
+    act(() => within(toolbar()).getByRole('button', { name: 'A3' }).focus())
+    show(next)
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it("moves focus to the other workspace's More when the pointer had put it on More", () => {
     const show = shown(A, byLetter)
     act(() => more()?.focus())

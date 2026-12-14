@@ -419,6 +419,8 @@ function useKeepFocusAsItemsFold(toolbar: RefObject<HTMLDivElement | null>, refi
     foldedBefore.current = folded
     const settled = !refitting.current
     refitting.current = false
+    // An item that went in a commit passed by did not fold (folds are drawn in a settled one): it went with its workspace.
+    if (!settled && was === ON_AN_ITEM && document.activeElement === document.body) focusedAt.current = null
     if (!bar || was === null || !settled) return
     const buttons = roveButtons(bar)
     const more = bar.querySelector<HTMLButtonElement>(':scope > .desk-dock-slot > [data-more]')
