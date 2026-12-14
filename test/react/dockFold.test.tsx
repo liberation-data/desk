@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react'
+import { renderToString } from 'react-dom/server'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
@@ -398,6 +400,154 @@ describe("More and its fold's owner", () => {
     show(A.slice(0, at))
     expect(more()).toBeNull()
     expect(document.activeElement).toBe(document.body)
+  })
+
+  // Another workspace's items that fold too (desk#274 round 3): More goes with focus on it and the new More comes a commit
+  // later, once the fit is the new owner's. Focus goes to that More, not to whatever stood at the old one's place.
+  const C = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12']
+  const byLetter = (names: readonly string[]) => names[0]?.slice(0, 1) ?? ''
+  describe.each([
+    ['without a foldKey', undefined],
+    ['with a foldKey', byLetter],
+  ])('switching workspace with focus on More, %s', (_, key) => {
+    it("moves focus to the other workspace's More when its items fold too", () => {
+      focusVisible()
+      const show = shown(A, key)
+      act(() => more()?.focus())
+      show(C)
+      expect(more()?.getAttribute('aria-label')).toMatch(/^More, \d+ items$/)
+      expect(document.activeElement).toBe(more())
+    })
+
+    it("moves focus from More's panel to the other workspace's More", () => {
+      focusVisible()
+      const show = shown(A, key)
+      const button = more()
+      if (!button) throw new Error('no More')
+      act(() => button.focus())
+      fireEvent.click(button)
+      act(() => within(screen.getByRole('dialog')).getAllByRole('button')[0]?.focus())
+      show(C)
+      expect(document.activeElement).toBe(more())
+    })
+
+    it("moves focus to the item at More's place when the other workspace's items fit", () => {
+      focusVisible()
+      const show = shown(A, key)
+      const button = more()
+      if (!button) throw new Error('no More')
+      act(() => button.focus())
+      const at = within(toolbar()).getAllByRole('button').indexOf(button)
+      show(B)
+      expect(more()).toBeNull()
+      const buttons = within(toolbar()).getAllByRole('button')
+      expect(document.activeElement).toBe(buttons[Math.min(at, buttons.length - 1)])
+    })
+  })
+
+  it("moves focus to the other workspace's More when the pointer had put it on More", () => {
+    const show = shown(A, byLetter)
+    act(() => more()?.focus())
+    show(C)
+    expect(document.activeElement).toBe(more())
+  })
+
+  it('follows More as the windows before it close, and hands focus to the item at its last place as it goes', () => {
+    focusVisible()
+    // Two workspaces after the front one's items, so a place More has left names another item.
+    const trailing = (names: readonly string[]): DockEntry[] => [
+      ...group(names),
+      dockSeparator('b'),
+      dockItem({ id: 'w1', label: 'W1', icon }),
+      dockItem({ id: 'w2', label: 'W2', icon }),
+    ]
+    fakeDockLayout({ largest: 56, least: 48 }, 18 + 2 * 9 + 9 * 48 + 10 * 6)
+    const desk = createDesk()
+    const ui = (names: readonly string[]) => (
+      <DeskProvider desk={desk}>
+        <Dock entries={trailing(names)} fold={names} foldKey="A" />
+      </DeskProvider>
+    )
+    const r = render(ui(A))
+    const button = more()
+    if (!button) throw new Error('no More')
+    act(() => button.focus())
+    const buttons = () => within(toolbar()).getAllByRole('button')
+    expect(buttons().indexOf(button)).toBe(6)
+    // Under the keyboard the fold is held: as windows close More takes the place of the first it holds, further left.
+    for (let n = A.length - 1; n >= 2; n--) {
+      act(() => r.rerender(ui(A.slice(0, n))))
+      expect(document.activeElement).toBe(more())
+    }
+    expect(buttons().indexOf(more() ?? button)).toBe(1)
+    act(() => r.rerender(ui(['A1'])))
+    expect(more()).toBeNull()
+    // A1 now stands where More last was; at More's first place stands W2.
+    expect(document.activeElement).toBe(within(toolbar()).getByRole('button', { name: 'A1' }))
+  })
+
+  it('moves focus to More when the item it is on folds into it, whatever put it there', () => {
+    // A pointer focused it: no focus ring, so the fold is not held for it.
+    const matches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? false : matches.call(this, selector)
+    })
+    const layout = fakeDockLayout({ largest: 56, least: 48 }, 2000)
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Dock entries={group(A)} fold={A} />
+      </DeskProvider>,
+    )
+    act(() => within(toolbar()).getByRole('button', { name: 'A10' }).focus())
+    expect(more()).toBeNull()
+    act(() => layout.resize(ROOM))
+    expect(more()?.getAttribute('aria-label')).toMatch(/^More, \d+ items$/)
+    expect(document.activeElement).toBe(more())
+  })
+
+  it('leaves focus where it went when an item it was on closed, as a later fold comes', () => {
+    const layout = fakeDockLayout({ largest: 56, least: 48 }, 2000)
+    const desk = createDesk()
+    const ui = (names: readonly string[]) => (
+      <DeskProvider desk={desk}>
+        <Dock entries={group(names)} fold={names} foldKey="A" />
+      </DeskProvider>
+    )
+    const r = render(ui(A))
+    act(() => within(toolbar()).getByRole('button', { name: 'A10' }).focus())
+    // A10's window closes: focus goes with it, to nowhere.
+    act(() => r.rerender(ui(A.slice(0, -1))))
+    expect(document.activeElement).toBe(document.body)
+    act(() => layout.resize(ROOM))
+    expect(more()).not.toBeNull()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('makes one probe across renders, in StrictMode too, and none when drawn on the server', () => {
+    fakeDockLayout({ largest: 56, least: 48 }, ROOM)
+    const made = vi.spyOn(document, 'createElement')
+    const probes = () => made.mock.results.filter(x => (x.value as HTMLElement).className === 'desk-dock-probe').length
+    const desk = createDesk()
+    const ui = (names: readonly string[]) => (
+      <StrictMode>
+        <DeskProvider desk={desk}>
+          <Dock entries={group(names)} fold={names} />
+        </DeskProvider>
+      </StrictMode>
+    )
+    const r = render(ui(A))
+    const first = probes()
+    for (let i = 0; i < 10; i++) r.rerender(ui(i % 2 ? A : A.slice(0, 9)))
+    expect(document.querySelectorAll('.desk-dock-probe')).toHaveLength(1)
+    expect(probes()).toBe(first)
+    r.unmount()
+    const html = renderToString(
+      <DeskProvider desk={createDesk()}>
+        <Dock entries={group(A)} fold={A} />
+      </DeskProvider>,
+    )
+    expect(html).toContain('desk-dock')
+    expect(html).not.toContain('desk-dock-probe')
   })
 
   it('draws its probe hidden from everyone, in the dock\'s parent, and takes it away with the dock', () => {

@@ -228,10 +228,10 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const toolbar = useRef<HTMLDivElement>(null)
   const [pointerIn, setPointerIn] = useState(false)
   const [keyIn, setKeyIn] = useState(false)
-  const { fit, foldable, owner } = useDockFit(toolbar, placed, fold, foldKey, vertical, pointerIn, keyIn)
+  const { fit, foldable, owner, refitting } = useDockFit(toolbar, placed, fold, foldKey, vertical, pointerIn, keyIn)
   // Folding a group's windows away leaves its rule with nothing to part.
   const entries = tidyRules(foldInto(placed, foldable, fit.folded, owner))
-  const focusedMore = useKeepFocusAsMoreGoes(toolbar)
+  const focusedAt = useKeepFocusAsItemsFold(toolbar, refitting, fit.folded)
   const [openStack, setOpenStack] = useState<string | null>(null)
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
@@ -268,13 +268,13 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
       onPointerLeave={event => event.pointerType !== 'touch' && setPointerIn(false)}
       onFocus={event => {
         const more = event.target.closest('.desk-dock-slot')?.querySelector<HTMLButtonElement>(':scope > [data-more]')
-        focusedMore.current = more ? roveButtons(event.currentTarget).indexOf(more) : null
+        focusedAt.current = more ? roveButtons(event.currentTarget).indexOf(more) : ON_AN_ITEM
         setKeyIn(event.target.matches(':focus-visible'))
       }}
       onBlur={event => {
         if (event.currentTarget.contains(event.relatedTarget)) return
         // Focus left the dock: More going later takes nothing with it. (React drops the blur of a button it removes.)
-        focusedMore.current = null
+        focusedAt.current = null
         setKeyIn(false)
       }}
       onKeyDown={event => {
@@ -399,26 +399,42 @@ function useFoldOwner(foldKey: string | undefined, foldable: readonly string[]):
   return foldKey ?? String(seen.current.generation)
 }
 
+/** Where focus is in the dock when it is not on More or in its panel. */
+const ON_AN_ITEM = -1
+
 /**
- * Keeps focus in the dock as More goes, when it folds no more with focus on it or in its panel: focus moves to the item
- * that takes its place. The ref it returns is where More was when focus last came into the dock on it, else null.
+ * Keeps focus in the dock as items fold, in a commit the fit asked no other after ([refitting], which it clears): a
+ * switch's first commit, before the new owner's fit, and a refit not yet drawn are passed by. Focus that went with an item
+ * as it folded ([folded] grew) moves to More. Focus that went with More, as it folded no more or remounted for another
+ * owner, moves to the More there is now, else to the item that takes More's place. The ref it returns is More's place
+ * while focus is on it or in its panel, kept as More moves; ON_AN_ITEM while focus is elsewhere in the dock; else null.
  */
-function useKeepFocusAsMoreGoes(toolbar: RefObject<HTMLDivElement | null>) {
-  const focusedMore = useRef<number | null>(null)
+function useKeepFocusAsItemsFold(toolbar: RefObject<HTMLDivElement | null>, refitting: RefObject<boolean>, folded: number) {
+  const focusedAt = useRef<number | null>(null)
+  const foldedBefore = useRef(folded)
   useLayoutEffect(() => {
     const bar = toolbar.current
-    const was = focusedMore.current
-    if (!bar || was === null || bar.querySelector(':scope > .desk-dock-slot > [data-more]')) return
-    // Focus went with More: nothing has it now.
-    if (document.activeElement !== null && document.activeElement !== document.body) return
-    focusedMore.current = null
+    const was = focusedAt.current
+    const grew = folded > foldedBefore.current
+    foldedBefore.current = folded
+    const settled = !refitting.current
+    refitting.current = false
+    if (!bar || was === null || !settled) return
     const buttons = roveButtons(bar)
-    const into = buttons[Math.min(was, buttons.length - 1)]
+    const more = bar.querySelector<HTMLButtonElement>(':scope > .desk-dock-slot > [data-more]')
+    const active = document.activeElement
+    // Still on More or in its panel: More moves as the windows before it close, so keep its place now.
+    if (more && active && more.parentElement?.contains(active)) focusedAt.current = buttons.indexOf(more)
+    // Focus went with what it was on: nothing has it now.
+    if (active !== null && active !== document.body) return
+    const into = was === ON_AN_ITEM ? (grew ? more : null) : (more ?? buttons[Math.min(was, buttons.length - 1)])
+    // Moved or not, focus is no longer in the dock: a later fold takes nothing from it.
+    focusedAt.current = null
     if (!into) return
     buttons.forEach(b => (b.tabIndex = b === into ? 0 : -1))
     into.focus()
   })
-  return focusedMore
+  return focusedAt
 }
 
 /**
@@ -451,6 +467,8 @@ function useDockFit(
   // another owner's items are fitted.
   const folded = foldable.length < 2 || !sameOwner ? 0 : Math.min(fit.folded, foldable.length)
   const probe = useRef<HTMLElement | null>(null)
+  // Whether this commit's fit asked for another, read and cleared by useKeepFocusAsItemsFold, whose effect runs after.
+  const refitting = useRef(false)
   // Before the fit below, which reads the probe: the room and the sizes, refitting as either changes.
   useLayoutEffect(() => {
     const parent = toolbar.current?.parentElement
@@ -499,9 +517,12 @@ function useDockFit(
     }
     const next = dockFit(costs, { largest, least, foldable: foldable.length }, shapeOf, keyIn && sameOwner ? folded : undefined)
     const size = next.size === largest ? null : next.size
-    if (size !== fit.size || next.folded !== folded || !sameOwner) setFit({ size, folded: next.folded, owner })
+    if (size !== fit.size || next.folded !== folded || !sameOwner) {
+      refitting.current = true
+      setFit({ size, folded: next.folded, owner })
+    }
   }, [toolbar, entries, foldable, owner, sameOwner, vertical, pointerIn, keyIn, room, fit.size, folded])
-  return { fit: { size: fit.size, folded }, foldable, owner }
+  return { fit: { size: fit.size, folded }, foldable, owner, refitting }
 }
 
 /** Whether a badge is drawn: not for null, undefined or a boolean (`failed && '!'`), as a host's dock reads it. */

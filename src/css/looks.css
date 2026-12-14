@@ -313,10 +313,12 @@
   right: var(--desk-dock-dot-glyph);
 }
 
-/* The plate a tile shows lit, in the looks whose tiles are transparent: on hover, and under More always. */
+/* The plate a tile shows lit, in the looks whose tiles are transparent: on hover, and under More always. More, lit
+ * already, deepens to the hover plate under the pointer. */
 [data-look="gnome"] .desk-dock,
 [data-look="windows"] .desk-dock {
   --desk-dock-plate: color-mix(in srgb, var(--desk-ink) 12%, transparent);
+  --desk-dock-plate-hover: color-mix(in srgb, var(--desk-ink) 20%, transparent);
 }
 
 /* No magnification: GNOME's dash lights an item up rather than growing it. */
@@ -334,9 +336,15 @@
   background: var(--desk-dock-plate);
 }
 
+[data-look="gnome"] .desk-dock .desk-dock-item:has(> .desk-dock-icon > .desk-dock-more):hover:not(:disabled),
+[data-look="windows"] .desk-dock .desk-dock-item:has(> .desk-dock-icon > .desk-dock-more):hover:not(:disabled) {
+  background: var(--desk-dock-plate-hover);
+}
+
 /* A forced palette takes the plate in every look: More as a button, with its edge, over the looks' plate and hover. */
 @media (forced-colors: active) {
-  :root .desk-dock .desk-dock-item:has(> .desk-dock-icon > .desk-dock-more) {
+  :root .desk-dock .desk-dock-item:has(> .desk-dock-icon > .desk-dock-more),
+  :root .desk-dock .desk-dock-item:has(> .desk-dock-icon > .desk-dock-more):hover:not(:disabled) {
     border: 1px solid ButtonText;
     background: ButtonFace;
     color: ButtonText;

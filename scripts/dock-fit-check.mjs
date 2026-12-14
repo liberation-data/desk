@@ -30,15 +30,26 @@ try {
         const page = await browser.newPage()
         page.on('pageerror', e => failures.push(`${name}: page error ${e.message}`))
         await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 })
-        // The text size as a host wears it, before the first fit.
+        // The text size as a person chooses it in Appearance, so the desk wears it as it mounts, before the first fit.
+        // A size put on the root by hand is taken off again as the desk mounts with none chosen.
         await page.evaluateOnNewDocument(s => {
-          const wear = () => document.documentElement?.style.setProperty('--desk-text-scale', String(s))
-          if (document.documentElement) wear()
-          else new MutationObserver((_, o) => document.documentElement && (wear(), o.disconnect())).observe(document, { childList: true })
+          if (s === 1) localStorage.removeItem('desk.textScale')
+          else localStorage.setItem('desk.textScale', String(s))
         }, scale)
         await page.goto(`${url}?together=1&count=4&current=${current}&dock=${side}&many=${crowd}`, { waitUntil: 'networkidle0' })
         await page.waitForSelector('.desk-dock')
         await new Promise(resolve => setTimeout(resolve, 300))
+        // The size the rows below were fitted at, from the page: a row that ran at another proves nothing.
+        const worn = await page.evaluate(() => {
+          const value = getComputedStyle(document.documentElement).getPropertyValue('--desk-text-scale').trim()
+          return value === '' ? 1 : Number(value)
+        })
+        if (worn !== scale) {
+          console.log(`FAIL ${name}: the page wore text at ${worn}, not ${scale}`)
+          failures.push(`${name}: the page wore text at ${worn}, not ${scale}`)
+          await page.close()
+          continue
+        }
         const found = await page.evaluate(() => {
           // Half a px either way: dockFit.ts lets a dock come out that much over its room, to forgive rounding.
           const slack = 1
@@ -64,7 +75,7 @@ try {
           return { wrong, buttons: buttons.length, more: more?.getAttribute('aria-label') ?? null }
         })
         if (!found.more) found.wrong.push('nothing folded into More')
-        console.log(`${found.wrong.length ? 'FAIL' : 'ok  '} ${name}: ${found.buttons} buttons, ${found.more ?? 'no More'}`)
+        console.log(`${found.wrong.length ? 'FAIL' : 'ok  '} ${name} (text scale ${worn}): ${found.buttons} buttons, ${found.more ?? 'no More'}`)
         failures.push(...found.wrong.map(w => `${name}: ${w}`))
         await page.close()
       }

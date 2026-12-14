@@ -593,8 +593,21 @@ describe("More's plate", () => {
     expect(token?.decls.get('--desk-dock-plate')).toBe('color-mix(in srgb, var(--desk-ink) 12%, transparent)')
   })
 
+  // Lit already, More would show no hover on the plate a hovered tile gets: it deepens to a plate of its own.
+  it.each(['gnome', 'windows'])('deepens to the hover plate under the pointer in the %s look', look => {
+    const hover = rules.find(r => !r.at.length && r.selectors.includes(`[data-look="${look}"] ${more}:hover:not(:disabled)`))
+    expect(hover?.decls.get('background')).toBe('var(--desk-dock-plate-hover)')
+    const plate = rules.find(r => !r.at.length && r.selectors.includes(`[data-look="${look}"] ${more}`))
+    expect(hover?.order).toBeGreaterThan(plate?.order ?? Infinity)
+    const token = rules.find(r => !r.at.length && r.selectors.includes(`[data-look="${look}"] .desk-dock`) && r.decls.has('--desk-dock-plate-hover'))
+    const share = (value: string | undefined) => Number(/var\(--desk-ink\) (\d+)%, transparent\)$/.exec(value ?? '')?.[1])
+    expect(share(token?.decls.get('--desk-dock-plate-hover'))).toBe(20)
+    expect(share(token?.decls.get('--desk-dock-plate-hover'))).toBeGreaterThan(share(token?.decls.get('--desk-dock-plate')))
+  })
+
   it('is ButtonFace under ButtonText, with an edge, in forced colours, after the plate and the hover', () => {
     const forced = rules.find(r => inMedia(r, 'forced-colors: active') && r.selectors.includes(`:root ${more}`))
+    expect(forced?.selectors).toContain(`:root ${more}:hover:not(:disabled)`)
     expect(forced?.decls.get('background')).toBe('ButtonFace')
     expect(forced?.decls.get('color')).toBe('ButtonText')
     expect(forced?.decls.get('border')).toBe('1px solid ButtonText')
