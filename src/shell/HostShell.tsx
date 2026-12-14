@@ -457,6 +457,8 @@ function Shell(props: HostShellProps) {
       if (!action) return
       event.preventDefault()
       onSwitchKey.current?.(action)
+      // ↑ held repeats: it opens or closes the overview on a press of its own, never back and forth.
+      if (action === 'overview' && event.repeat) return
       // An open overview on this page takes the key (#276), and one still moving takes none, as it takes no click; but
       // during a pinch toward it the key does what it always does, so the person can overrule a pinch that never ends (#214).
       if (overviewTook(event) || overviewKey(action, bound[action]) || (overviewShowing() && !overviewPinching())) return

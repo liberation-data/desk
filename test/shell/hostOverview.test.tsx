@@ -665,6 +665,26 @@ describe('the switching keys in the open overview', () => {
     }
   })
 
+  it('choose nothing on a release it never heard: the window left mid-chord, a later plain arrow only steps', async () => {
+    const { onArrive } = await opened()
+    press('ArrowRight')
+    // Alt-tab away with the chord held: the modifiers' release goes to another window.
+    fireEvent.blur(window)
+    press('ArrowRight', {})
+    fireEvent.keyUp(window, { key: 'ArrowRight' })
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+    expect(focused()).toBe('Mail')
+  })
+
+  it('leave ↑ held from opening it: its repeats are no toggle', async () => {
+    const { onArrive } = await opened()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp', ...chord, repeat: true })
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+  })
+
   it('take none while it is still opening', async () => {
     const { onArrive } = mount({ kind: 'open' })
     expect(press('ArrowRight')).toBe(true)

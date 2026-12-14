@@ -605,18 +605,23 @@ export function HostOverview(props: HostOverviewProps) {
       if (!action) return
       event.preventDefault()
       taken.add(event)
-      take(action, keys[action])
+      // ↑ held from opening it repeats: a toggle only on a press of its own.
+      if (!(action === 'overview' && event.repeat)) take(action, keys[action])
     }
     const up = (event: globalThis.KeyboardEvent) => {
       if (chord.current && !holding(event, chord.current)) takeKey.current('overview', chord.current)
     }
+    // The window left mid-chord (alt-tab): the release goes elsewhere, so no later key counts as it.
+    const blur = () => void (chord.current = null)
     // Capturing, so it hears a key before HostShell's listener on the same page does.
     window.addEventListener('keydown', down, true)
     window.addEventListener('keyup', up, true)
+    window.addEventListener('blur', blur)
     return () => {
       keyTakers.delete(take)
       window.removeEventListener('keydown', down, true)
       window.removeEventListener('keyup', up, true)
+      window.removeEventListener('blur', blur)
     }
   }, [open, keys])
 

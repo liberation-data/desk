@@ -657,6 +657,18 @@ describe('the switching keys with the overview open', () => {
     expect(onSwitch).not.toHaveBeenCalled()
   })
 
+  it('pass on no repeat of ↑ held from opening it: no toggle, and no opening again', async () => {
+    const onOverview = vi.fn()
+    render(<Host keys={switchKeys('linux', 'kde')} overviewKeys={null} onOverview={onOverview} />)
+    const kde = { ctrlKey: true, altKey: true }
+    fireEvent.keyDown(window, { key: 'ArrowUp', ...kde })
+    await isOpen()
+    press('ArrowUp', { ...kde, repeat: true })
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(overview()).not.toBeNull()
+    expect(onOverview).toHaveBeenCalledTimes(1)
+  })
+
   it('switch nothing and ask for nothing while it is still moving', () => {
     const onSwitch = vi.fn()
     const onOverview = vi.fn()

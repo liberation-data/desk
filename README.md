@@ -1781,7 +1781,8 @@ and does what the overlay says:
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
   click beside the tiles goes back to the current workspace. The switching keys keep working while it is open (#276),
   with their modifiers still held: ← and → move the focus as the plain arrows do, and letting go of the modifiers
-  goes to the one focused; ↑ again goes there too, a toggle, or back where it was opened if the person didn't move.
+  goes to the one focused (not if the window lost the focus first, as to alt-tab); ↑ again goes there too, a toggle, or back where
+  it was opened if the person didn't move (pressed again: ↑ held from opening it doesn't close it).
   An arrow with Ctrl, Alt, ⌘ or Shift is never a plain one. They are `keys`, the platform's defaults when left
   out (as HostShell's) and none with null; HostShell on the same page passes on the keys it hears to an open
   overview, whatever its `keys` are, and asks for no switch or overview under it, nor while it is still moving. A
