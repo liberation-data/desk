@@ -271,7 +271,12 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
         focusedMore.current = more ? roveButtons(event.currentTarget).indexOf(more) : null
         setKeyIn(event.target.matches(':focus-visible'))
       }}
-      onBlur={event => event.currentTarget.contains(event.relatedTarget) || setKeyIn(false)}
+      onBlur={event => {
+        if (event.currentTarget.contains(event.relatedTarget)) return
+        // Focus left the dock: More going later takes nothing with it. (React drops the blur of a button it removes.)
+        focusedMore.current = null
+        setKeyIn(false)
+      }}
       onKeyDown={event => {
         if ((event.target as HTMLElement).closest('.desk-stack')) return
         roveFocus(event, vertical ? { next: ['ArrowDown'], previous: ['ArrowUp'] } : { next: ['ArrowRight'], previous: ['ArrowLeft'] })

@@ -370,4 +370,33 @@ describe("More and its fold's owner", () => {
     expect(document.activeElement).toBe(into)
     expect(within(toolbar()).getAllByRole('button').filter(b => b.tabIndex === 0)).toEqual([into])
   })
+
+  it('leaves focus where it went once it has left the dock, as More goes', () => {
+    const show = shown(A)
+    const button = more()
+    if (!button) throw new Error('no More')
+    act(() => button.focus())
+    const at = within(toolbar()).getAllByRole('button').indexOf(button)
+    // The person clicks the desk: focus leaves the dock for nowhere.
+    act(() => button.blur())
+    show(A.slice(0, at))
+    expect(more()).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('draws its probe hidden from everyone, in the dock\'s parent, and takes it away with the dock', () => {
+    const { unmount } = render(
+      <div data-testid="room">
+        <DeskProvider desk={createDesk()}>
+          <Dock entries={group(A)} fold={A} />
+        </DeskProvider>
+      </div>,
+    )
+    const probe = screen.getByTestId('room').querySelector(':scope > .desk-dock-probe')
+    expect(probe?.getAttribute('aria-hidden')).toBe('true')
+    expect((probe as HTMLElement | null)?.style.position).toBe('absolute')
+    expect((probe as HTMLElement | null)?.style.visibility).toBe('hidden')
+    unmount()
+    expect(document.querySelector('.desk-dock-probe')).toBeNull()
+  })
 })
