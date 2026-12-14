@@ -44,6 +44,11 @@ describe('the landing page as Markdown', () => {
     expect(astro).toContain('<Image src={IMAGES[s.shot]}')
   })
 
+  it('is Markdown throughout, with no HTML the page’s markup needs and a reader of the Markdown doesn’t', () => {
+    expect(prose).not.toMatch(/<\/?[a-z][^>]*>/i)
+    expect(prose).toContain('**Window → Arrange** (`⌥⌘A`)')
+  })
+
   it('refuses a screenshot URL that isn’t absolute', () => {
     expect(() => pageMarkdown({ pageUrl: PAGE, image: (shot) => `/desk/_astro/${shot}.png` })).toThrow("isn't absolute")
   })

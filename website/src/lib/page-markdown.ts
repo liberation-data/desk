@@ -39,7 +39,7 @@ export function pageMarkdown({ pageUrl, image }: { pageUrl: string; image: (shot
         'If your app works well as a conventional web page, keep it that way.',
         '',
         '- Windows open at full size by default and adapt as the browser resizes.',
-        '- **Window → Arrange** (<kbd>⌥⌘A</kbd>) tiles the open windows: two side by side, three as one tall and two stacked,',
+        '- **Window → Arrange** (`⌥⌘A`) tiles the open windows: two side by side, three as one tall and two stacked,',
         '  four as a grid.',
         '- Drag windows freely or snap them to either side of the desktop.',
         '- Minimised windows remain mounted, preserving their state.',
