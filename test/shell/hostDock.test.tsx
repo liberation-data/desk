@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome } from '../../src/core/index.js'
-import { HostShell } from '../../src/shell/index.js'
+import { HostShell, switchKeys } from '../../src/shell/index.js'
 import { fakeDockLayout } from '../dockLayout.js'
 import type { HostShellProps, ShellWorkspace } from '../../src/shell/index.js'
 
@@ -350,6 +350,64 @@ describe('one dock for every workspace (#252)', () => {
     expect(studio.hasAttribute('data-menu-open')).toBe(true)
     act(() => { fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }) })
     expect(studio.hasAttribute('data-menu-open')).toBe(false)
+  })
+
+  /*
+   * A switch by the keys with the focus on one of the front workspace's own items (#276): the item goes with its
+   * workspace, so the focus lands on the new front workspace's icon, not the page's body.
+   */
+  describe('the focus after a switch', () => {
+    const chord = { key: 'ArrowRight', ctrlKey: true, metaKey: true }
+    const keys = switchKeys('linux')
+
+    it("lands on the new front workspace's icon, the dock's one Tab stop", () => {
+      for (const dockSide of ['left', 'bottom'] as const) {
+        const { onSwitch, rerender } = mount({ keys, dockSide })
+        const models = within(dock()).getByRole('button', { name: 'Models' })
+        models.focus()
+        fireEvent.keyDown(models, chord)
+        expect(onSwitch).toHaveBeenCalledExactlyOnceWith('drivine', 'slide')
+        rerender({ keys, dockSide, current: 'drivine' })
+        const drivine = within(dock()).getByRole('button', { name: 'Drivine Studio' })
+        expect(document.activeElement).toBe(drivine)
+        expect([...dock().querySelectorAll<HTMLElement>('[data-rove]')].filter(b => b.tabIndex === 0)).toEqual([drivine])
+        cleanup()
+      }
+    })
+
+    it("lands on the primary's own icon on a switch back to it, as on any workspace's (one icon per workspace, #274)", () => {
+      const { rerender } = mount({ keys })
+      const models = within(dock()).getByRole('button', { name: 'Models' })
+      models.focus()
+      fireEvent.keyDown(models, { ...chord, key: 'ArrowLeft' })
+      rerender({ keys, current: 'worlds' })
+      expect(document.activeElement).toBe(within(dock()).getByRole('button', { name: 'Worlds' }))
+    })
+
+    it('stays on an item that is still there', () => {
+      const { rerender } = mount({ keys })
+      const studio = within(dock()).getByRole('button', { name: 'Fornax4j Studio' })
+      studio.focus()
+      fireEvent.keyDown(studio, chord)
+      rerender({ keys, current: 'drivine' })
+      expect(document.activeElement).toBe(studio)
+    })
+
+    it('leaves a focus that was not in the dock alone', () => {
+      const outside = document.createElement('button')
+      document.body.append(outside)
+      try {
+        const { rerender } = mount({ keys })
+        outside.focus()
+        rerender({ keys, current: 'drivine' })
+        expect(document.activeElement).toBe(outside)
+        outside.blur()
+        rerender({ keys, current: 'studio' })
+        expect(document.activeElement).toBe(document.body)
+      } finally {
+        outside.remove()
+      }
+    })
   })
 })
 

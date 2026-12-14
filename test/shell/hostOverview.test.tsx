@@ -506,3 +506,191 @@ describe('opened from a button', () => {
     })
   })
 })
+
+/*
+ * The switching keys while it is open (#276): with the modifiers still held, ← and → move between workspaces, letting go
+ * goes to the highlighted one, and ↑ again closes it, a toggle. Plain arrows and Escape keep their own.
+ */
+describe('the switching keys in the open overview', () => {
+  // jsdom's page is Linux's: GNOME's Super+Ctrl.
+  const chord = { ctrlKey: true, metaKey: true }
+  const press = (key: string, held: object = chord) => fireEvent.keyDown(document.activeElement ?? window, { key, ...held })
+  async function opened(overrides: Partial<HostOverviewProps> = {}) {
+    const m = mount({ kind: 'open' }, overrides)
+    await isOpen()
+    return m
+  }
+  const focused = () => document.activeElement?.getAttribute('aria-label')
+
+  it('move the highlight with ← and →, to the ends and no further, going nowhere while the modifiers are held', async () => {
+    const { onArrive } = await opened()
+    expect(press('ArrowRight')).toBe(false)
+    expect(focused()).toBe('Garage')
+    expect(tilesOf().map(t => t.tabIndex)).toEqual([-1, 0, -1])
+    press('ArrowRight')
+    press('ArrowRight')
+    expect(focused()).toBe('Mail')
+    press('ArrowLeft')
+    expect(focused()).toBe('Garage')
+    // The arrow's own release, the chord still held: still choosing.
+    fireEvent.keyUp(window, { key: 'ArrowLeft', ...chord })
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+  })
+
+  it('go to the highlighted workspace once the modifiers are let go', async () => {
+    const { onArrive } = await opened()
+    press('ArrowRight')
+    press('ArrowRight')
+    // Super still down, Ctrl let go: the chord is broken.
+    fireEvent.keyUp(window, { key: 'Control', metaKey: true })
+    await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('mail'), { timeout: 2000 })
+    // The other modifier's release after it chooses nothing more.
+    fireEvent.keyUp(window, { key: 'Meta' })
+    await wait(50)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
+  it('go nowhere when the modifiers that opened it are let go before any move', async () => {
+    const { onArrive } = await opened()
+    fireEvent.keyUp(window, { key: 'Control', metaKey: true })
+    fireEvent.keyUp(window, { key: 'Meta' })
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+    expect(focused()).toBe('Notes')
+  })
+
+  it('close it with ↑ again, back where it was opened from', async () => {
+    const { onArrive } = await opened()
+    expect(press('ArrowUp')).toBe(false)
+    await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes'), { timeout: 2000 })
+  })
+
+  it('close it with ↑ again on the highlighted workspace, once the person has moved', async () => {
+    const { onArrive } = await opened()
+    press('ArrowRight')
+    press('ArrowUp')
+    await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage'), { timeout: 2000 })
+  })
+
+  it('reach it with the focus elsewhere on the page, from the current workspace', async () => {
+    const outside = document.createElement('button')
+    document.body.append(outside)
+    try {
+      const { onArrive } = await opened({ current: 'garage' })
+      outside.focus()
+      fireEvent.keyDown(outside, { key: 'ArrowRight', ...chord })
+      expect(focused()).toBe('Mail')
+      outside.focus()
+      fireEvent.keyDown(outside, { key: 'ArrowUp', ...chord })
+      await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage'), { timeout: 2000 })
+    } finally {
+      outside.remove()
+    }
+  })
+
+  it('leave plain arrows, Return and Escape their own: Escape still goes back to the current workspace', async () => {
+    const { onArrive } = await opened()
+    // The modifiers that opened it let go, as plain arrows need: nothing chosen.
+    fireEvent.keyUp(window, { key: 'Control', metaKey: true })
+    press('ArrowRight', {})
+    press('ArrowRight', {})
+    expect(focused()).toBe('Mail')
+    fireEvent.keyUp(window, { key: 'ArrowRight' })
+    press('Escape', {})
+    await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes'), { timeout: 2000 })
+  })
+
+  it('leave an arrow with other modifiers alone: it is not a step', async () => {
+    const { onArrive } = await opened()
+    for (const held of [{ ctrlKey: true, altKey: true }, { shiftKey: true }, { ctrlKey: true }, { metaKey: true, altKey: true }]) {
+      press('ArrowRight', held)
+      press('ArrowUp', held)
+    }
+    expect(focused()).toBe('Notes')
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+
+  it('take the person’s own keys, and then not the defaults', async () => {
+    const keys = { previous: { key: 'PageUp', ctrl: true, alt: true }, next: { key: 'PageDown', ctrl: true, alt: true }, overview: { key: 'Home', ctrl: true, alt: true } }
+    const { onArrive } = await opened({ keys })
+    press('ArrowRight')
+    expect(focused()).toBe('Notes')
+    press('PageDown', { ctrlKey: true, altKey: true })
+    expect(focused()).toBe('Garage')
+    press('PageDown', { ctrlKey: true, altKey: true })
+    press('PageUp', { ctrlKey: true, altKey: true })
+    expect(focused()).toBe('Garage')
+    // Alt let go, Ctrl still down.
+    fireEvent.keyUp(window, { key: 'Alt', ctrlKey: true })
+    await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage'), { timeout: 2000 })
+  })
+
+  it('take the person’s own overview key as the toggle', async () => {
+    const keys = { ...switchKeys('linux', 'kde') }
+    const { onArrive } = await opened({ keys })
+    press('ArrowUp')
+    expect(onArrive).not.toHaveBeenCalled()
+    press('ArrowUp', { ctrlKey: true, altKey: true })
+    await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes'), { timeout: 2000 })
+  })
+
+  it('take none with keys: null', async () => {
+    const { onArrive } = await opened({ keys: null })
+    expect(press('ArrowRight')).toBe(true)
+    press('ArrowUp')
+    expect(focused()).toBe('Notes')
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+
+  it('take each platform’s defaults with keys left out: Ctrl+⌘ on a Mac, Ctrl+Alt on Windows', async () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get')
+    try {
+      for (const [name, held, other] of [['MacIntel', { ctrlKey: true, metaKey: true }, { ctrlKey: true, altKey: true }], ['Win32', { ctrlKey: true, altKey: true }, { ctrlKey: true, metaKey: true }]] as const) {
+        platform.mockReturnValue(name)
+        const { onArrive } = await opened()
+        press('ArrowRight', other)
+        expect(focused()).toBe('Notes')
+        press('ArrowRight', held)
+        expect(focused()).toBe('Garage')
+        press('ArrowUp', held)
+        await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage'), { timeout: 2000 })
+        cleanup()
+      }
+    } finally {
+      platform.mockRestore()
+    }
+  })
+
+  it('choose nothing on a release it never heard: the window left mid-chord, a later plain arrow only steps', async () => {
+    const { onArrive } = await opened()
+    press('ArrowRight')
+    // Alt-tab away with the chord held: the modifiers' release goes to another window.
+    fireEvent.blur(window)
+    press('ArrowRight', {})
+    fireEvent.keyUp(window, { key: 'ArrowRight' })
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+    expect(focused()).toBe('Mail')
+  })
+
+  it('leave ↑ held from opening it: its repeats are no toggle', async () => {
+    const { onArrive } = await opened()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp', ...chord, repeat: true })
+    await wait(400)
+    expect(onArrive).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+  })
+
+  it('take none while it is still opening', async () => {
+    const { onArrive } = mount({ kind: 'open' })
+    expect(press('ArrowRight')).toBe(true)
+    press('ArrowUp')
+    await isOpen()
+    expect(focused()).toBe('Notes')
+    expect(onArrive).not.toHaveBeenCalled()
+  })
+})

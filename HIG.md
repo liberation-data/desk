@@ -369,6 +369,9 @@ the stage.
   Its windows stay there; nothing moves a window to another workspace.
 - A workspace in the dock, the keyboard and, where it is turned on, the swipe all switch with the same
   slide; under reduced motion, a cross-fade. The Workspaces control opens Overview, where you choose one.
+- The keys that switch workspaces keep working in Overview, as they do in Mission Control: with their modifiers
+  still held, ← and → move between workspaces, and letting go goes to the one chosen; ↑ again closes it, a toggle.
+  With the keyboard in the dock, a switch leaves the focus on the new workspace's icon, never nowhere.
 - A host has **one Settings**. Each app's settings are a page in it, and it opens at the page of the app in
   front, however it is opened. A setting has one home, and for nearly every setting that is here (§5, Menus).
 - Every app with a Settings page has a way to open it there: its sections by name, or, for an app whose
@@ -719,6 +722,8 @@ reach an empty desktop without knowing what to do next.
 ### Keyboard
 
 - Tab moves between groups; arrow keys move within a group (the dock, a toolbar, a segmented control, a list).
+  An arrow with a modifier held is not a step within the group: it is left to the keys of the host or system,
+  such as the ones that switch workspaces.
 - Escape dismisses the topmost transient thing: a menu, a stack, a popover, a sheet — in that order.
 - Return performs the default button.
 

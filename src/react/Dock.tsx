@@ -182,8 +182,12 @@ function keepOneTabStop(container: HTMLElement | null) {
   buttons.forEach(b => (b.tabIndex = b === keep ? 0 : -1))
 }
 
-/** Moves focus among the buttons in a container with arrow keys, Home and End. */
+/**
+ * Moves focus among the buttons in a container with arrow keys, Home and End. A key with Ctrl, Alt, Meta or Shift
+ * held is left alone: it may be a shell's switching key (Super+Ctrl+↑ in a vertical dock), not a step along.
+ */
 export function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; previous: string[] }) {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
   const buttons = roveButtons(event.currentTarget)
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
   if (index < 0) return
