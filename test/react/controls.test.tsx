@@ -537,6 +537,13 @@ describe('RadioGroup', () => {
       expect(onChange).toHaveBeenCalledWith('dunes')
     })
 
+    it('focuses the radio when its picture is clicked, as its label does, so the arrow keys move on from it', () => {
+      render(<RadioGroup label="Background" options={PICTURES} value="none" onChange={() => {}} />)
+      const dunes = screen.getByRole('radio', { name: 'Dunes' })
+      fireEvent.click(dunes.closest('.desk-check-row')!.querySelector('.desk-radio-picture')!)
+      expect(document.activeElement).toBe(dunes)
+    })
+
     it('does not choose from a picture when the whole group is disabled', () => {
       const onChange = vi.fn()
       render(<RadioGroup label="Background" options={PICTURES} value="none" onChange={onChange} disabled />)

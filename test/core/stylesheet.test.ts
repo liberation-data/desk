@@ -884,4 +884,15 @@ describe('a radio choice’s picture', () => {
       expect([style.width, style.height, style.objectFit], part).toEqual(['100%', '100%', 'cover'])
     }
   })
+
+  it('draws an icon at 20px, and dims the square of a disabled choice', () => {
+    document.head.innerHTML = `<style>${readFileSync('src/css/controls.css', 'utf8')}</style>`
+    document.body.innerHTML =
+      '<div class="desk-check-row"><input type="radio" class="desk-radio" disabled><span class="desk-radio-picture a"><svg></svg></span></div>' +
+      '<div class="desk-check-row"><input type="radio" class="desk-radio"><span class="desk-radio-picture b"></span></div>'
+    const icon = getComputedStyle(document.querySelector('.a svg') as Element)
+    expect([icon.width, icon.height]).toEqual(['20px', '20px'])
+    expect(getComputedStyle(document.querySelector('.a') as Element).opacity).toBe('0.45')
+    expect(getComputedStyle(document.querySelector('.b') as Element).opacity).not.toBe('0.45')
+  })
 })

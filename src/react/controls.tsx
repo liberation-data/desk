@@ -344,10 +344,15 @@ export function RadioGroup<T extends string>({ options, value, onChange, label, 
               onChange={() => onChange(option.value)}
             />
             {pictured && (
-              // Pointer only: the radio is the keyboard's way in, and the label is its name. A click on a disabled
-              // radio does nothing, so a disabled option's picture doesn't choose it either.
+              // Pointer only: the radio is the keyboard's way in, and the label is its name. As a click on the label
+              // does, it focuses the radio, so the arrow keys move on from there. A click on a disabled radio does
+              // nothing, so a disabled option's picture doesn't choose it either.
               <span className="desk-radio-picture" aria-hidden="true" data-empty={!option.picture || undefined}
-                onClick={event => event.currentTarget.parentElement?.querySelector('input')?.click()}>
+                onClick={event => {
+                  const radio = event.currentTarget.parentElement?.querySelector('input')
+                  radio?.focus()
+                  radio?.click()
+                }}>
                 {option.picture || null}
               </span>
             )}
