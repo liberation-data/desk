@@ -1676,24 +1676,26 @@ const shell = useRef<HostShellHandle>(null)
   after a rule, as a dash's Show Apps button, so it moves and hides with the dock. In a corner, a dock on
   that edge leaves it room, and the insets take it in.
 - **One dock for every workspace** (`dockWorkspaces`), as a Mac's Dock is the same in every Space (HIG §4). Off by
-  default, when the dock is the front app's own. On, it draws, in order:
-  - the host's own items: `hostDock` (with `onHostDock`), else the primary's own dock, chosen through `onCommand`;
-  - a rule, then one item per workspace but the primary, drawn with its `icon` full size (its title's initial on a
-    plate without one). Its dot is its `state`: running when `live`, the accent dot when it is `current`, a hollow dot
-    when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a discarded app is the
-    host's, as on any visit;
-  - a rule, then the front workspace's own items, as without `dockWorkspaces`. They're left out while the primary is
-    in front with no `hostDock`, as its items are already first, or with `{ place: false }`.
+  default, when the dock is the front app's own. On, it draws:
+  - one item per workspace, the primary included, in the switcher's order, drawn with its `icon` full size (its
+    title's initial on a plate without one). Its dot is its `state`: running when `live`, the accent dot when it is
+    `current`, a hollow dot when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a
+    discarded app is the host's, as on any visit;
+  - under the front workspace's item, between rules, its own items: for the primary, the host's (`hostDock`, chosen
+    through `onHostDock`) and then the primary app's own; for any other, its app's own, chosen through `onCommand`.
+    They're left out with `{ place: false }`. Another workspace shows only its item.
 
   A workspace's menu (right-click, a long press, the Menu key or Shift+F10) lists its open windows (the items its dock
-  reports running, its stacks opened out), the key one checked; choosing one switches there first, then asks
-  `onCommand(id, 'dock', itemId)`. Last comes "<title> Settings…", for an app whose chrome lists settings, which calls
-  `onAppSettings(id)`: open the host's one Settings at that app's page. With nothing to list, a workspace has no menu.
+  reports running, its stacks opened out; for the primary, the host's running items first), the key one checked;
+  choosing one switches there first, then asks `onHostDock(itemId)` for a host's item or `onCommand(id, 'dock', itemId)`
+  for an app's. Last comes "<title> Settings…", for an app whose chrome lists settings, which calls `onAppSettings(id)`:
+  open the host's one Settings at that app's page. With nothing to list, a workspace has no menu.
   The menu rises over the apps' views as a stack's panel does, and says so through `onDockStackOpenChange`.
 
-  `{ inDock: n }` keeps the first `n` workspaces (in the switcher's order) in the dock and puts the rest in one
-  **Workspaces** folder after them: its mark is nine squares, never a preview of windows, and its panel a grid of the
-  workspaces' icons with their names, ending with Overview (`onOverview`). The folder takes the place of a
+  `{ inDock: n }` keeps the primary and the first `n` other workspaces (in the switcher's order) in the dock, and the
+  one in front wherever it is, and puts the rest in one **Workspaces** folder after them: its mark is nine squares,
+  never a preview of windows, and its panel a grid of the workspaces' icons with their names, ending with Overview
+  (`onOverview`). The folder takes the place of a
   `workspacesButton="dock"`; with every workspace in the dock there is no folder, and the button stays at the foot.
   Hosted apps send nothing new for any of this: protocol 1 as before.
 - **Dots** are the same control drawn as a workspace indicator, as GNOME's, and opt-in:
