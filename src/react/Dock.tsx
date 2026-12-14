@@ -472,8 +472,9 @@ function useDockFit(
     if (!el || !parent || !probe.current || (pointerIn && sameOwner)) return
     const sizes = dockSizes(probe.current)
     const largest = sizes.largest
-    if (largest === null) return
     const least = sizes.least ?? largest
+    // A token that draws nothing, unset or not a length (a page without tokens.css), leaves the fit off, not at 0.
+    if (largest === null || largest <= 0 || least === null || least <= 0) return
     const axis = vertical ? 'height' : 'width'
     // The longest the dock may be: drawn as long as can be, its max-height or max-width holds it at its room.
     const before = el.style[axis]

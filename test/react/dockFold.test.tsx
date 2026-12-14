@@ -268,6 +268,22 @@ describe('a dock folding into More (desk#274)', () => {
     expect(toolbar().style.getPropertyValue('--desk-dock-size')).toBe('52px')
   })
 
+  // An unset or invalid token draws the probe at 0 px (a page without tokens.css): no fit, rather than a fit to nothing.
+  it.each([
+    { largest: 0, least: 48 },
+    { largest: 56, least: 0 },
+    { largest: -4, least: -4 },
+  ])('leaves its fit off while a size draws nothing, %j', tokens => {
+    fakeDockLayout(tokens, 18 + 2 * 9 + 6 * 48 + 7 * 6)
+    render(
+      <DeskProvider desk={createDesk()}>
+        <Dock entries={ENTRIES} fold={FOLD} />
+      </DeskProvider>,
+    )
+    expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
+    expect(toolbar().style.getPropertyValue('--desk-dock-size')).toBe('')
+  })
+
   it('folds nothing without fold, and settles rather than measuring each render', () => {
     fakeDockLayout({ largest: 56, least: 48 }, 100)
     const desk = createDesk()
