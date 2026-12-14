@@ -391,18 +391,21 @@ the stage.
 - The dock holds **what people return to**: the few windows used most, stacks for the rest, then pins.
   Order: core windows, a separator, stacks, a separator, pins.
 - **A host's dock**, in a host that gives each of its apps a workspace, is one dock, the same in every
-  workspace. In order: the host's own items; a separator; one item per **workspace**; a separator; then the
-  front workspace's own items, as its own dock would show them. Only that last part changes when you
-  switch.
+  workspace. It holds one item per **workspace**, the host's own included, in the switcher's order. Under the
+  front workspace's item, set apart by separators, come its own items, as its own dock would show them; for
+  the host's workspace, the host's items first. Another workspace shows only its item. Only where those items
+  sit changes when you switch.
 - A **workspace** is drawn with its app's own icon, full size. Its dot says it is running; the accent dot,
   that it is in front; a hollow dot, that it is suspended. Clicking it switches to it, with the same slide as
-  every other switch, and starts it first if it isn't running. Its context menu lists its open windows, the
-  key one checked, and its Settings, which opens the host's Settings at the app's page.
+  every other switch, and starts it first if it isn't running. Its context menu lists its open windows (for
+  the host's workspace, the host's open items too), the key one checked, and its Settings, which opens the
+  host's Settings at the app's page. Choosing a window there switches to its workspace first.
 - **A workspace is not a stack.** A stack groups windows in this place and opens toward the desk; a
   workspace takes you to another place. Never draw one like the other.
 - With more workspaces than fit, keep the most used and put the rest in one **Workspaces** folder at the
   end of them: a grid of their app icons with their names, opened toward the desk, ending with Overview. It
-  holds workspaces, never windows, and its mark is its own, never a preview.
+  holds workspaces, never windows, and its mark is its own, never a preview. The workspace in front always
+  stays in the dock, with its items under it.
 - A **dot** beside an item means its window is open (on the Windows look, a short pill that widens for the
   key window). The accent dot means it is the key window. A hollow dot
   means it is open and minimized — off the desk, and one press away.
@@ -410,6 +413,13 @@ the stage.
   never a word. If nothing is waiting, there is no badge; a badge showing 0 is a bug.
 - A **stack** groups related windows. Its name is a plain noun (**Plan**, **Garage**). Its icon previews its
   contents. A stack holds 3–8 items; fewer is a pin, more needs rethinking.
+- **A full dock folds; it never runs off its edge.** Its buttons first grow smaller, never below an app dock's
+  size, then the front workspace's items go, from the last, into one **More** stack where the first of them
+  was, its count drawn as its icon and said in its name ("More, 5 items"); for the host's workspace, the
+  host's items fold with its app's. The workspaces never fold: they are how a person gets anywhere else.
+- **More shows only its own count.** A folded window that needs attention gives More the attention dot, and
+  its name says so ("More, 5 items, 1 needs attention"), never a second number beside the count. More is not
+  bound by the stack rules above: it holds as many items as had to fold, and its icon is its count, not a preview.
 - The dock is one tab stop. Arrow keys move along it; Enter opens; Escape folds a stack away.
 - Magnification on hover is for pointer devices only.
 

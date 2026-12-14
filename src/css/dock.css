@@ -189,6 +189,19 @@
   height: 46%;
 }
 
+/* The More stack's count, drawn as its picture: the number of windows folded into it (desk#274). */
+.desk-dock-more {
+  font-size: var(--desk-text-lead);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Centred on its tile when wider than the icon's share of it, as three figures at 150% text are. */
+.desk-dock-icon:has(> .desk-dock-more) {
+  justify-content: center;
+}
+
 /* A glyph fills its share of the tile, drawn or a picture: an image (a hosted app's dock entry is a PNG
  * or data: URI) would otherwise draw at its own size and spill out of the dock. As .desk-icon-glyph. */
 .desk-dock-icon > svg,
@@ -328,6 +341,16 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+}
+
+/* An attention dot: a badge with nothing to count, as More shows for its windows that are waiting (HIG §4). */
+.desk-dock-badge[data-dot] {
+  top: -3px;
+  right: -3px;
+  min-width: 0;
+  width: calc(12px * var(--desk-text-scale));
+  height: calc(12px * var(--desk-text-scale));
+  padding: 0;
 }
 
 .desk-dock-tip {
@@ -503,6 +526,7 @@
   .desk-dock-item[data-focused]::after { background: Highlight; }
   .desk-dock-item[data-minimized]::after { box-sizing: border-box; border: 1px solid CanvasText; background: transparent; }
   .desk-dock-separator { background: CanvasText; }
+  .desk-dock-badge[data-dot] { background: CanvasText; }
 }
 
 /* Last, after what they stop, and here rather than in another part, so an app that takes the dock alone gets them. */

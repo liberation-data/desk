@@ -575,6 +575,56 @@ describe('the running dot', () => {
   })
 })
 
+// More's count is its picture (desk#274). Where tiles are transparent, GNOME and Windows, it stands on the plate a tile
+// shows lit; a forced palette draws it as a button, with its edge, in every look and over that plate and its hover.
+describe("More's plate", () => {
+  const rules = parse([
+    { part: 'dock', css: readFileSync('src/css/dock.css', 'utf8') },
+    { part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') },
+  ])
+  const more = '.desk-dock .desk-dock-item:has(> .desk-dock-icon > .desk-dock-more)'
+
+  it.each(['gnome', 'windows'])('stands on the lit plate in the %s look, as a hovered tile does', look => {
+    const plate = rules.find(r => !r.at.length && r.selectors.includes(`[data-look="${look}"] ${more}`))
+    expect(plate?.decls.get('background')).toBe('var(--desk-dock-plate)')
+    const hover = rules.find(r => !r.at.length && r.selectors.includes(`[data-look="${look}"] .desk-dock .desk-dock-item:hover:not(:disabled)`))
+    expect(hover?.decls.get('background')).toBe('var(--desk-dock-plate)')
+    const token = rules.find(r => !r.at.length && r.selectors.includes(`[data-look="${look}"] .desk-dock`) && r.decls.has('--desk-dock-plate'))
+    expect(token?.decls.get('--desk-dock-plate')).toBe('color-mix(in srgb, var(--desk-ink) 12%, transparent)')
+  })
+
+  // Lit already, More would show no hover on the plate a hovered tile gets: it deepens to a plate of its own.
+  it.each(['gnome', 'windows'])('deepens to the hover plate under the pointer in the %s look', look => {
+    const hover = rules.find(r => !r.at.length && r.selectors.includes(`[data-look="${look}"] ${more}:hover:not(:disabled)`))
+    expect(hover?.decls.get('background')).toBe('var(--desk-dock-plate-hover)')
+    const plate = rules.find(r => !r.at.length && r.selectors.includes(`[data-look="${look}"] ${more}`))
+    expect(hover?.order).toBeGreaterThan(plate?.order ?? Infinity)
+    const token = rules.find(r => !r.at.length && r.selectors.includes(`[data-look="${look}"] .desk-dock`) && r.decls.has('--desk-dock-plate-hover'))
+    const share = (value: string | undefined) => Number(/var\(--desk-ink\) (\d+)%, transparent\)$/.exec(value ?? '')?.[1])
+    expect(share(token?.decls.get('--desk-dock-plate-hover'))).toBe(20)
+    expect(share(token?.decls.get('--desk-dock-plate-hover'))).toBeGreaterThan(share(token?.decls.get('--desk-dock-plate')))
+  })
+
+  it('is ButtonFace under ButtonText, with an edge, in forced colours, after the plate and the hover', () => {
+    const forced = rules.find(r => inMedia(r, 'forced-colors: active') && r.selectors.includes(`:root ${more}`))
+    expect(forced?.selectors).toContain(`:root ${more}:hover:not(:disabled)`)
+    expect(forced?.decls.get('background')).toBe('ButtonFace')
+    expect(forced?.decls.get('color')).toBe('ButtonText')
+    expect(forced?.decls.get('border')).toBe('1px solid ButtonText')
+    const lit = rules.filter(r => r.selectors.some(s => /^\[data-look="(gnome|windows)"\] \.desk-dock \.desk-dock-item(:hover|:has)/.test(s)))
+    expect(lit.length).toBeGreaterThan(0)
+    for (const r of lit) expect(r.order).toBeLessThan(forced?.order ?? -1)
+  })
+
+  it("draws More's attention dot as a badge with nothing in it, CanvasText in forced colours", () => {
+    const dot = rules.find(r => !r.at.length && r.selectors.includes('.desk-dock-badge[data-dot]'))
+    expect(dot?.decls.get('padding')).toBe('0')
+    expect(dot?.decls.get('width')).toBe(dot?.decls.get('height'))
+    const forced = rules.find(r => inMedia(r, 'forced-colors: active') && r.selectors.includes('.desk-dock-badge[data-dot]'))
+    expect(forced?.decls.get('background')).toBe('CanvasText')
+  })
+})
+
 // What a hosted app's dock sends a host: every field the host draws, and a disabled item it cannot run.
 describe('hostDockModel', () => {
   it('sends separators, descriptions and disabled items, and selecting a disabled one does nothing', () => {

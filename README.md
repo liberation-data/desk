@@ -290,7 +290,18 @@ panel on the page, not yet painted) and `false` as the last one closes or the do
 for a host whose page sits under its apps' views to lift it meanwhile. `onHoverChange(hovered)` says `true` as the
 pointer comes over the dock or keyboard focus (focus-visible) lands on one of its items, and `false` once neither
 holds or the dock goes; moving along the dock says nothing, and a touch is not a hover. Such a host lifts its page
-meanwhile too, so an item's tip and the magnified item, which reach toward the desk, are drawn whole. With `placement="overlay"` (the default) it floats over
+meanwhile too, so an item's tip and the magnified item, which reach toward the desk, are drawn whole.
+
+A dock never runs past its panel. When its buttons don't fit, they grow smaller, from `--desk-dock-size` down to
+`--desk-dock-size-min` (both 48 px, so an app's dock never shrinks; a `HostShell` dock starts at 56 px), and then the
+items named in `fold` go, from the last, into one **More** stack at the first folded one's place, named "More, 5
+items" and drawn with its count. The dock reads both sizes from its parent, through an element drawn at them, so either
+may be any length (`rem`, `calc()`, `var()`); `--desk-dock-size-min` is `var(--desk-dock-size)` by default, so a dock
+whose app sets a larger size keeps it. A size that draws nothing (unset, or a page without `tokens.css`) leaves the fit off. A host whose dock shows one workspace's items at a time passes `foldKey` (the
+workspace's id): the dock refits at once when it changes, and More stays one stack while it holds. Without `fold` nothing folds. `HostShell` folds the front workspace's own items
+(with `dockWorkspaces`, the host's among them while the primary is in front), never a workspace or Workspaces.
+
+With `placement="overlay"` (the default) it floats over
 its positioned parent and makes its own room: a `<Desktop>` beside it starts where the dock ends, so no
 window opens underneath it. That needs the dock and the desktop to be siblings; composed any other way,
 set `--desk-inset-bottom` (or pad the stage) yourself.
@@ -1668,24 +1679,26 @@ const shell = useRef<HostShellHandle>(null)
   after a rule, as a dash's Show Apps button, so it moves and hides with the dock. In a corner, a dock on
   that edge leaves it room, and the insets take it in.
 - **One dock for every workspace** (`dockWorkspaces`), as a Mac's Dock is the same in every Space (HIG §4). Off by
-  default, when the dock is the front app's own. On, it draws, in order:
-  - the host's own items: `hostDock` (with `onHostDock`), else the primary's own dock, chosen through `onCommand`;
-  - a rule, then one item per workspace but the primary, drawn with its `icon` full size (its title's initial on a
-    plate without one). Its dot is its `state`: running when `live`, the accent dot when it is `current`, a hollow dot
-    when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a discarded app is the
-    host's, as on any visit;
-  - a rule, then the front workspace's own items, as without `dockWorkspaces`. They're left out while the primary is
-    in front with no `hostDock`, as its items are already first, or with `{ place: false }`.
+  default, when the dock is the front app's own. On, it draws:
+  - one item per workspace, the primary included, in the switcher's order, drawn with its `icon` full size (its
+    title's initial on a plate without one). Its dot is its `state`: running when `live`, the accent dot when it is
+    `current`, a hollow dot when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a
+    discarded app is the host's, as on any visit;
+  - under the front workspace's item, between rules, its own items: for the primary, the host's (`hostDock`, chosen
+    through `onHostDock`) and then the primary app's own; for any other, its app's own, chosen through `onCommand`.
+    They're left out with `{ place: false }`. Another workspace shows only its item.
 
   A workspace's menu (right-click, a long press, the Menu key or Shift+F10) lists its open windows (the items its dock
-  reports running, its stacks opened out), the key one checked; choosing one switches there first, then asks
-  `onCommand(id, 'dock', itemId)`. Last comes "<title> Settings…", for an app whose chrome lists settings, which calls
-  `onAppSettings(id)`: open the host's one Settings at that app's page. With nothing to list, a workspace has no menu.
+  reports running, its stacks opened out; for the primary, the host's running items first), the key one checked;
+  choosing one switches there first, then asks `onHostDock(itemId)` for a host's item or `onCommand(id, 'dock', itemId)`
+  for an app's. Last comes "<title> Settings…", for an app whose chrome lists settings, which calls `onAppSettings(id)`:
+  open the host's one Settings at that app's page. With nothing to list, a workspace has no menu.
   The menu rises over the apps' views as a stack's panel does, and says so through `onDockStackOpenChange`.
 
-  `{ inDock: n }` keeps the first `n` workspaces (in the switcher's order) in the dock and puts the rest in one
-  **Workspaces** folder after them: its mark is nine squares, never a preview of windows, and its panel a grid of the
-  workspaces' icons with their names, ending with Overview (`onOverview`). The folder takes the place of a
+  `{ inDock: n }` keeps the primary and the first `n` other workspaces (in the switcher's order) in the dock, and the
+  one in front wherever it is, and puts the rest in one **Workspaces** folder after them: its mark is nine squares,
+  never a preview of windows, and its panel a grid of the workspaces' icons with their names, ending with Overview
+  (`onOverview`). The folder takes the place of a
   `workspacesButton="dock"`; with every workspace in the dock there is no folder, and the button stays at the foot.
   Hosted apps send nothing new for any of this: protocol 1 as before.
 - **Dots** are the same control drawn as a workspace indicator, as GNOME's, and opt-in:

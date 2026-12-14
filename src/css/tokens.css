@@ -91,6 +91,10 @@
   --desk-on-accent: #ffffff;
   --desk-ease: cubic-bezier(.32, .72, 0, 1);
   --desk-dock-size: 48px;
+  /* The least a dock's buttons grow before its foldable entries go into More (desk#274). The size itself by default,
+     so a dock only shrinks where a host asks it to, and an app that sets a larger size here keeps it. Resolved where it
+     is set: an app that sets --desk-dock-size lower down than :root sets this beside it. */
+  --desk-dock-size-min: var(--desk-dock-size);
   /* How far an overlay dock stands off the edge of the desk. */
   --desk-dock-offset: 12px;
   /* The room an overlay dock takes from the stage beside it: the offset, the dock, its border and padding. */

@@ -185,19 +185,20 @@ export interface HostShellProps {
    */
   readonly drawsWallpaper?: boolean
   /**
-   * One dock for every workspace, as a Mac's Dock is the same in every Space (HIG §4). In order: the host's own items
-   * (`hostDock`, else the primary's own dock); a rule; one item per workspace but the primary, drawn with its `icon`,
-   * which switches to it with a slide; a rule; then the front workspace's own items, as now (left out while the primary
-   * is in front with no `hostDock`, as its items are already first, or with `place: false`). A workspace's dot says it is running, the
-   * accent dot that it is in front, a hollow one that it is suspended. Its menu (right-click, long press, the Menu key)
-   * lists its open windows and its Settings (`onAppSettings`).
+   * One dock for every workspace, as a Mac's Dock is the same in every Space (HIG §4). One item per workspace, the
+   * primary's included, drawn with its `icon`, which switches to it with a slide; under the front one's, set apart by
+   * rules, its own items: for the primary the host's (`hostDock`) and then its app's, for any other its app's (left out
+   * with `place: false`). Another workspace shows only its icon. A workspace's dot says it is running, the accent dot
+   * that it is in front, a hollow one that it is suspended. Its menu (right-click, long press, the Menu key) lists its
+   * open windows, the host's items for the primary, and its Settings (`onAppSettings`); choosing a window there
+   * switches to its workspace first, then opens or raises it.
    *
-   * `inDock` keeps that many workspaces in the dock and puts the rest, in the switcher's order, in one Workspaces
-   * folder after them: a grid of their icons, ending with Overview. The folder takes the place of a Workspaces button
+   * `inDock` keeps the primary and that many other workspaces in the dock, and the front one wherever it is, and puts
+   * the rest, in the switcher's order, in one Workspaces folder after them: a grid of their icons, ending with Overview. The folder takes the place of a Workspaces button
    * placed in the dock. Off by default: the dock is the front workspace's, as before.
    */
   readonly dockWorkspaces?: boolean | { readonly place?: boolean; readonly inDock?: number }
-  /** The host's own dock items, first in a dock that `dockWorkspaces` draws. The primary's own dock if left out. */
+  /** The host's own dock items, under the primary's icon while it is in front in a dock that `dockWorkspaces` draws. */
   readonly hostDock?: readonly HostDockEntry[]
   /** One of `hostDock`'s items was chosen: its id. Without `hostDock`, the primary's items go to `onCommand`. */
   readonly onHostDock?: (itemId: string) => void
@@ -324,7 +325,7 @@ function Shell(props: HostShellProps) {
   // A boolean, not the object given: one written inline is new each render, and would rebuild the dock each time.
   const together = Boolean(props.dockWorkspaces)
   const { place: placeShown = true, inDock = Infinity } = typeof props.dockWorkspaces === 'object' ? props.dockWorkspaces : {}
-  const entries = useMemo(() => {
+  const { entries, foldable } = useMemo((): { entries: DockEntry[]; foldable: string[] } => {
     // An app's entries under ids of its own, so two apps' (or the host's and an app's) never meet in one dock; stacks
     // by app (not by place, which the next app takes as the front one closes; joined so "a:b" + "c" never meets "a" +
     // "b:c"), so a stack open as the front app changes closes, whatever its id.
@@ -339,20 +340,35 @@ function Shell(props: HostShellProps) {
     const atFoot = place === 'dock' ? overview(() => root.current?.querySelector('.desk-shell-dots')?.closest('button')) : null
     // The rule parts it from the app's items; an app with none has nothing to part it from.
     const foot: DockEntry[] = atFoot ? [{ type: 'separator', id: `${WORKSPACES_ITEM}-rule` }, { type: 'item', ...atFoot }] : []
-    if (!together) return own.length > 0 ? [...own, ...foot] : foot.slice(1)
+    // What may fold into More when the dock is full (desk#274): the front workspace's own items (with one dock for all,
+    // the host's among them while the primary is in front), never a workspace or the Workspaces folder, which are how a
+    // person gets anywhere else.
+    const windowsOf = (list: DockEntry[]) => list.filter(e => e.type === 'item').map(e => e.id)
+    if (!together) return { entries: own.length > 0 ? [...own, ...foot] : foot.slice(1), foldable: windowsOf(own) }
 
-    // One dock for every workspace (HIG §4): the host's items, the workspaces, then the front one's own.
+    // One dock for every workspace (HIG §4, worlds#5069): an icon for each, the primary's too, and under the front one's
+    // icon its own items, set apart by rules. Another workspace's items are in its icon's menu, which switches to it first.
     const primary = workspaces.find(w => w.primary)
-    const host = props.hostDock
-      ? keyed(null, dockFromHost(props.hostDock, itemId => props.onHostDock?.(itemId)))
-      : primary ? ownOf(primary.id) : []
+    // The primary's items are the host's where it has its own (`hostDock`), with the primary app's after them.
+    const itemsOf = (w: ShellWorkspace): DockEntry[] =>
+      w.primary && props.hostDock ? [...keyed(null, dockFromHost(props.hostDock, itemId => props.onHostDock?.(itemId))), ...ownOf(w.id)] : ownOf(w.id)
     const others = workspaces.filter(w => !w.primary)
     const kept = Number.isFinite(inDock) ? Math.max(0, Math.floor(inDock)) : others.length
     const workspaceItem = (w: ShellWorkspace): DockItem => {
-      const menu = workspaceMenu(w, chrome[w.id], props.onAppSettings, itemId => {
+      const switchFirst = (then: () => void) => {
         if (w.id !== current) onSwitch(w.id, 'slide')
-        onCommand(w.id, 'dock', itemId)
-      })
+        then()
+      }
+      const hostItems = w.primary && props.hostDock ? props.hostDock : []
+      const hostWindows = new Set(hostItems.flatMap(e => (e.type === 'item' ? [e] : e.type === 'stack' ? e.items : [])))
+      const menu = workspaceMenu(
+        w,
+        { dock: [...hostItems, ...(chrome[w.id]?.dock ?? [])], settings: chrome[w.id]?.settings ?? [] },
+        props.onAppSettings,
+        // A host's item from another workspace switches to the primary and then opens or raises it there. Told from the
+        // app's by where it came from, not its id, which the two may share; a stack's members included.
+        chosen => switchFirst(() => (hostWindows.has(chosen) ? props.onHostDock?.(chosen.id) : onCommand(w.id, 'dock', chosen.id))),
+      )
       return {
         id: JSON.stringify([w.id]),
         label: w.title,
@@ -363,24 +379,28 @@ function Shell(props: HostShellProps) {
         ...(menu ? { contextMenu: menu } : {}),
       }
     }
-    const folded = others.slice(kept)
+    // Past `inDock` the others go in the folder, but never the front one, whose items hang under its icon.
+    const inFolder = others.slice(kept).filter(w => w.id !== current)
     const cell = overview(() => root.current?.querySelector('.desk-dock-item[data-folder]'))
-    const folder: DockEntry[] = folded.length > 0
+    const folder: DockEntry[] = inFolder.length > 0
       ? [{ type: 'stack', id: WORKSPACES_FOLDER, label: 'Workspaces', folder: true, icon: <FolderMark />,
-           items: [...folded.map(workspaceItem), ...(cell ? [{ ...cell, label: 'Overview' }] : [])] }]
+           items: [...inFolder.map(workspaceItem), ...(cell ? [{ ...cell, label: 'Overview' }] : [])] }]
       : []
-    // Left out while the primary is in front only where its items are the host's, already first.
-    const here = placeShown && (props.hostDock || current !== primary?.id) ? own : []
-    return [
-      ...host,
-      { type: 'separator', id: `${WORKSPACE_ITEMS}-rule` },
-      ...others.slice(0, kept).map((w): DockEntry => ({ type: 'item', ...workspaceItem(w) })),
+    const front = workspaces.find(w => w.id === current)
+    const here = front && placeShown ? itemsOf(front) : []
+    const group = (w: ShellWorkspace): DockEntry[] =>
+      w.id === current && here.length > 0
+        ? [{ type: 'separator', id: `${WORKSPACE_ITEMS}-rule` }, { type: 'item', ...workspaceItem(w) }, ...here, { type: 'separator', id: `${WORKSPACE_ITEMS}-place-rule` }]
+        : [{ type: 'item', ...workspaceItem(w) }]
+    const shownInDock = workspaces.filter(w => !inFolder.includes(w))
+    const entries: DockEntry[] = [
+      ...shownInDock.flatMap(group),
       ...folder,
-      { type: 'separator', id: `${WORKSPACE_ITEMS}-place-rule` },
-      ...here,
       // The folder takes the button's place: Overview is its last cell.
       ...(folder.length > 0 ? [] : foot),
-    ] satisfies DockEntry[]
+    ]
+    // The front workspace's items fold into More, the host's among them while the primary is in front; never an icon.
+    return { entries, foldable: windowsOf(here) }
     // `button` is rebuilt each render; its label says all that changes about it.
   }, [chrome, current, onCommand, onSwitch, button?.label, place, onOverview, together, placeShown, inDock, workspaces, props.hostDock, props.onHostDock, props.onAppSettings])
 
@@ -512,6 +532,9 @@ function Shell(props: HostShellProps) {
       )}
       <Dock
         entries={entries}
+        fold={foldable}
+        // The fold is the front workspace's: another's items refit at once and get a More of their own.
+        foldKey={current}
         side={dockSide}
         label={together ? 'Dock' : `${workspaces.find(w => w.id === current)?.title ?? 'App'} dock`}
         onStackOpenChange={telling(setStackOpen, props.onDockStackOpenChange)}
@@ -560,16 +583,16 @@ const WORKSPACES_FOLDER = 'desk-workspaces-folder'
  */
 function workspaceMenu(
   w: ShellWorkspace,
-  chrome: DeskChrome | null | undefined,
+  chrome: Pick<DeskChrome, 'dock' | 'settings'> | null | undefined,
   onAppSettings: ((id: string) => void) | undefined,
-  choose: (itemId: string) => void,
+  choose: (window: HostDockItem) => void,
 ): (() => readonly MenuItem[]) | null {
   const windows = (chrome?.dock ?? []).flatMap(e => (e.type === 'item' ? [e] : e.type === 'stack' ? e.items : [])).filter(i => i.running)
   const settings = onAppSettings && (chrome?.settings.length ?? 0) > 0
   if (windows.length === 0 && !settings) return null
   return () => [
     menuHeader(w.title),
-    ...windows.map(i => menuAction(i.label, () => choose(i.id), { checked: i.focused })),
+    ...windows.map(i => menuAction(i.label, () => choose(i), { checked: i.focused })),
     ...(settings ? [...(windows.length > 0 ? [menuSeparator()] : []), menuAction(`${w.title} Settings…`, () => onAppSettings(w.id))] : []),
   ]
 }
