@@ -197,6 +197,8 @@ The desk wears the chrome of a platform: **Mac**, **GNOME** or **Windows** (`loo
   conjunctions and prepositions stay lower case inside a name. A window that shows one document takes the
   document's own name, as written: **Dandenongs loop**. `titleCase` and `isTitleCase` help.
 - Sentence case for everything else — headings, buttons, menu items, labels.
+- **A tab or heading never repeats its parent's name.** A Voice tab inside a Voice section says nothing; name
+  what the tab holds.
 - Errors say what went wrong and what to do next. No apologies, no blame, no codes on their own.
 - Empty states say what goes here and how to add the first one.
 - Use an ellipsis (…) on a command only when it asks for more before acting.
@@ -368,7 +370,7 @@ the stage.
 - A workspace in the dock, the keyboard and, where it is turned on, the swipe all switch with the same
   slide; under reduced motion, a cross-fade. The Workspaces control opens Overview, where you choose one.
 - A host has **one Settings**. Each app's settings are a page in it, and it opens at the page of the app in
-  front, however it is opened.
+  front, however it is opened. Every setting lives there (§5, Menus).
 
 ---
 
@@ -464,6 +466,8 @@ open.
   status menus and any control in the trailing area keep their width, since their menus open from the bar
   (in a host's bar, another app's status menus give way, below).
 - A checkmark shows a state that the item toggles.
+- **Settings live in Settings.** Every setting is on its app's page of Settings. A menu item that changes a
+  setting is only a shortcut to the same setting there, never its only home.
 - A host that runs several apps draws one menu bar for all of them on Linux and Windows, in its shell (`menuBar`):
   the host's menus, the app in front's, and the status menus, the same bar in every workspace. On a Mac the
   apps' menus go in the system's own bar instead. The host's menus come first, one in bold (the one it marks, or the first), and a rule
