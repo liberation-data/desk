@@ -75,7 +75,7 @@ describe('foldInto', () => {
 
   it('puts the last of the foldable entries in one More stack, where the first of them was, and keeps the rest', () => {
     const folded = foldInto(entries, foldable, 3)
-    expect(folded.map(e => e.id)).toEqual(['host', 'a', 'w1', 'b', 'Images', 'Song', MORE_STACK])
+    expect(folded.map(e => e.id)).toEqual(['host', 'a', 'w1', 'b', 'Images', 'Song', JSON.stringify([MORE_STACK, 'Logs'])])
     const more = folded.at(-1)
     expect(more?.type).toBe('stack')
     if (more?.type !== 'stack') return
@@ -86,7 +86,7 @@ describe('foldInto', () => {
 
   it('folds nothing for fewer than two, and only items it was given', () => {
     expect(foldInto(entries, foldable, 1)).toBe(entries)
-    expect(foldInto(entries, ['w1', 'host'], 2).map(e => e.id)).toEqual([MORE_STACK, 'a', 'b', 'Images', 'Song', 'Speech', 'Video', 'Logs'])
+    expect(foldInto(entries, ['w1', 'host'], 2).map(e => e.id)).toEqual([JSON.stringify([MORE_STACK, 'w1']), 'a', 'b', 'Images', 'Song', 'Speech', 'Video', 'Logs'])
     expect(foldInto(entries, [], 4)).toBe(entries)
   })
 })

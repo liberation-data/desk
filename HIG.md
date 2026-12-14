@@ -410,6 +410,10 @@ the stage.
   never a word. If nothing is waiting, there is no badge; a badge showing 0 is a bug.
 - A **stack** groups related windows. Its name is a plain noun (**Plan**, **Garage**). Its icon previews its
   contents. A stack holds 3–8 items; fewer is a pin, more needs rethinking.
+- **A full dock folds; it never runs off its edge.** Its buttons first grow smaller, never below an app dock's
+  size, then the front app's windows go, from the last, into one **More** stack where the first of them was,
+  its count drawn as its icon and said in its name ("More, 5 windows"). The host's items and the workspaces
+  never fold: they are how a person gets anywhere else.
 - The dock is one tab stop. Arrow keys move along it; Enter opens; Escape folds a stack away.
 - Magnification on hover is for pointer devices only.
 

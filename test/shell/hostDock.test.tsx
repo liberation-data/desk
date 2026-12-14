@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome } from '../../src/core/index.js'
 import { HostShell } from '../../src/shell/index.js'
+import { fakeDockLayout } from '../dockLayout.js'
 import type { HostShellProps, ShellWorkspace } from '../../src/shell/index.js'
 
 /*
@@ -289,5 +290,50 @@ describe('one dock for every workspace (#252)', () => {
     expect(studio.hasAttribute('data-menu-open')).toBe(true)
     act(() => { fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }) })
     expect(studio.hasAttribute('data-menu-open')).toBe(false)
+  })
+})
+
+// A full dock folds the front app's windows into More (desk#274): never the host's items, a workspace or Workspaces.
+describe('folding a full host dock into More (desk#274)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+  // Too little room for anything: all that may fold does.
+  const tight = () => fakeDockLayout({ largest: 56, least: 48 }, 100)
+  const more = (name: string) => within(screen.getByRole('toolbar', { name })).getByRole('button', { name: /^More, / })
+  const folded = (name: string) => {
+    fireEvent.click(more(name))
+    return within(screen.getByRole('dialog', { name: more(name).getAttribute('aria-label') ?? '' })).getAllByRole('button').map(b => b.querySelector('.desk-stack-label')?.textContent)
+  }
+
+  it("folds only the front app's windows in the one dock, leaving its stacks, the host's items and the workspaces", () => {
+    tight()
+    mount({ hostDock: [item('home', 'Home')], onHostDock: vi.fn(), workspacesButton: 'dock' })
+    expect(labels()).toEqual(['Home', '|', 'Fornax4j Studio', 'Drivine Studio', 'Later', '|', 'More, 3 windows', 'Runs', '|', expect.stringMatching(/^Workspaces/)])
+    expect(folded('Dock')).toEqual(['Models', 'Logs', 'Help'])
+  })
+
+  it("folds only the app's windows in an app's own dock, leaving Workspaces", () => {
+    tight()
+    mount({ dockWorkspaces: false, workspacesButton: 'dock' })
+    const name = 'Fornax4j Studio dock'
+    expect([...screen.getByRole('toolbar', { name }).querySelectorAll('.desk-dock-item')].map(e => e.getAttribute('aria-label'))).toEqual([
+      'More, 3 windows',
+      'Runs',
+      expect.stringMatching(/^Workspaces/),
+    ])
+    expect(folded(name)).toEqual(['Models', 'Logs', 'Help'])
+  })
+
+  it("closes More as the front app changes, as it does the app's own stacks", () => {
+    tight()
+    const three = chrome([item('graph', 'Graph'), item('query', 'Query'), item('schema', 'Schema')])
+    const { rerender } = mount({ chrome: { ...CHROME, drivine: three } })
+    fireEvent.click(more('Dock'))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    rerender({ chrome: { ...CHROME, drivine: three }, current: 'drivine' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(labels().at(-1)).toBe('More, 3 windows')
   })
 })

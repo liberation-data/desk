@@ -216,7 +216,8 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const toolbar = useRef<HTMLDivElement>(null)
   const [pointerIn, setPointerIn] = useState(false)
   const { fit, foldable } = useDockFit(toolbar, placed, fold, vertical, pointerIn)
-  const entries = foldInto(placed, foldable, fit.folded)
+  // Folding a group's windows away leaves its rule with nothing to part.
+  const entries = tidyRules(foldInto(placed, foldable, fit.folded))
   const [openStack, setOpenStack] = useState<string | null>(null)
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
@@ -281,7 +282,10 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
 /** A stack, as a dock entry. */
 type StackEntry = { readonly type: 'stack' } & DockStack
 
-/** The id of the More stack the folded entries go into. */
+/**
+ * The More stack the folded entries go into: its id is this and its last item's, so a host's switch to another app's
+ * windows closes it, as that app's own stacks do.
+ */
 export const MORE_STACK = 'desk-dock-more'
 
 /** A px length from a computed custom property; null when it is not one. */
@@ -296,11 +300,12 @@ export function foldInto<E extends DockEntry>(entries: readonly E[], foldable: r
   const folding = new Set(foldable.slice(-count))
   const items = entries.filter((e): e is E & { readonly type: 'item' } & DockItem => e.type === 'item' && folding.has(e.id))
   const head = items[0]
-  if (!head || items.length < 2) return entries
+  const last = items.at(-1)
+  if (!head || !last || items.length < 2) return entries
   const first = entries.indexOf(head)
   const more: StackEntry = {
     type: 'stack',
-    id: MORE_STACK,
+    id: JSON.stringify([MORE_STACK, last.id]),
     // The count is in the name in words, as it is drawn: HIG §2, a count said, not read out as "More (5)".
     label: `More, ${items.length} windows`,
     icon: <span className="desk-dock-more" aria-hidden="true">{items.length}</span>,
@@ -356,7 +361,8 @@ function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly
       },
       { largest, least, foldable: foldable.length },
     )
-    const size = next.size === largest && fit.size === null ? null : next.size
+    // At its largest it sets nothing, so the host's own value holds as that changes.
+    const size = next.size === largest ? null : next.size
     if (size !== fit.size || next.folded !== fit.folded) setFit({ size, folded: next.folded })
   }, [toolbar, entries, foldable, vertical, hovered, room, fit])
   return { fit, foldable }

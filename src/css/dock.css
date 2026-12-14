@@ -189,8 +189,6 @@
   height: 46%;
 }
 
-/* A glyph fills its share of the tile, drawn or a picture: an image (a hosted app's dock entry is a PNG
- * or data: URI) would otherwise draw at its own size and spill out of the dock. As .desk-icon-glyph. */
 /* The More stack's count, drawn as its picture: the number of windows folded into it (desk#274). */
 .desk-dock-more {
   font-size: var(--desk-text-lead);
@@ -199,6 +197,8 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A glyph fills its share of the tile, drawn or a picture: an image (a hosted app's dock entry is a PNG
+ * or data: URI) would otherwise draw at its own size and spill out of the dock. As .desk-icon-glyph. */
 .desk-dock-icon > svg,
 .desk-dock-icon > img {
   width: 100%;
