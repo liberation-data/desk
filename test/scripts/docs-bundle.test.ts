@@ -132,11 +132,20 @@ describe('docs bundle', () => {
     expect(read(join(out, 'llms.txt'))).toContain(`- [Two words](https://raw.githubusercontent.com/liberation-data/desk/v${V}/docs/two%20words.md)\n`)
   })
 
+  it('ends a page that has no final newline before the next page’s rule, so its last line stays text', () => {
+    writeFileSync(join(copy, 'docs/a.md'), '# A\n\nLast line')
+    writeFileSync(join(copy, 'docs/b.md'), '# B\n\nThe end')
+    track()
+    const one = read(join(made(join(dir, 'out')), `desk-docs-${V}.md`))
+    expect(one).toContain('\nLast line\n\n---\n\nPage: docs/b.md\n')
+    expect(one.endsWith('\nThe end\n')).toBe(true)
+  })
+
   it('makes the same bytes with macOS’s tools: shasum rather than sha256sum, and a touch that takes only -t', () => {
     const a = made(join(dir, 'a'))
     const bin = join(dir, 'bin')
     mkdirSync(bin, { recursive: true })
-    for (const tool of ['bash', 'cat', 'chmod', 'cp', 'dirname', 'git', 'grep', 'head', 'mkdir', 'mktemp', 'mv', 'rm', 'sed', 'zip'])
+    for (const tool of ['bash', 'cat', 'chmod', 'cp', 'dirname', 'git', 'grep', 'head', 'mkdir', 'mktemp', 'mv', 'rm', 'sed', 'tail', 'zip'])
       ok('ln', '-s', ok('bash', '-c', 'command -v "$0"', tool).trim(), join(bin, tool))
     const touch = ok('bash', '-c', 'command -v touch').trim()
     const sha = ok('bash', '-c', 'command -v sha256sum').trim()

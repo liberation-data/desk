@@ -79,6 +79,8 @@ mv -f "$stage/$zip" "$out/$zip"
         echo "Page: $p"
         echo
         cat "$root/$p"
+        # A page without a final newline would otherwise run its last line into the next "---", a heading.
+        [ -z "$(tail -c 1 "$root/$p")" ] || echo
     done
 } > "$out/$md"
 
