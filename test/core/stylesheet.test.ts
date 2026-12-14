@@ -885,6 +885,20 @@ describe('a radio choice’s picture', () => {
     }
   })
 
+  it('centres the rows of a group with pictures, radio and all, and leaves other groups top-aligned', () => {
+    document.head.innerHTML = `<style>${readFileSync('src/css/controls.css', 'utf8')}</style>`
+    document.body.innerHTML =
+      '<fieldset class="desk-radiogroup a" data-pictures><div class="desk-check-row"><input type="radio" class="desk-radio"></div></fieldset>' +
+      '<fieldset class="desk-radiogroup b"><div class="desk-check-row"><input type="radio" class="desk-radio"></div></fieldset>'
+    const look = (group: string) => {
+      const row = getComputedStyle(document.querySelector(`.${group} .desk-check-row`) as Element)
+      const radio = getComputedStyle(document.querySelector(`.${group} .desk-radio`) as Element)
+      return [row.alignItems, radio.marginTop]
+    }
+    expect(look('a')).toEqual(['center', '0px'])
+    expect(look('b')).toEqual(['flex-start', '2px'])
+  })
+
   it('draws an icon at 20px, and dims the square of a disabled choice', () => {
     document.head.innerHTML = `<style>${readFileSync('src/css/controls.css', 'utf8')}</style>`
     document.body.innerHTML =

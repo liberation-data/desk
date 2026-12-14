@@ -651,7 +651,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
 <Slider value onChange label min? max? step? disabled? format?={(v) => string} />
 <TextField label labelHidden? help? error? … />                             // error marks it invalid
 <RadioGroup options={{value,label,description?,picture?,disabled?}[]} value onChange label labelHidden? disabled? />
-                                                  // picture: a 40px square before the label (an <img> fills it, or an icon),
+                                                  // picture: a 40px square before the label (an <img>, <video> or <picture> fills it; an svg icon is 20px),
                                                   // aria-hidden, a click chooses; for wallpapers and themes, not cards
 <ChoiceGroup options={{value,label,description?,icon?,tag?,disabled?}[]} value onChange label labelHidden? />
                                                   // cards for a setup step; native radios, arrow keys move the choice

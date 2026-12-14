@@ -303,9 +303,10 @@ export interface RadioOption<T extends string> {
   readonly label: string
   readonly description?: string
   /**
-   * A small square picture before the label: a thumbnail (an `<img>`, drawn to fill the square) or an icon. For a choice
-   * between pictures, such as wallpapers. Decorative, since the label names the choice; clicking it chooses, as the
-   * label does. When any option has one, those without keep an empty square, so the labels stay in line.
+   * A small square picture before the label: a thumbnail (an `<img>`, `<video>` or `<picture>`, drawn to fill the
+   * square) or an svg icon. For a choice between pictures, such as wallpapers. Decorative, since the label names the
+   * choice; clicking it chooses, as the label does. When any option has one, those without keep an empty square, so the
+   * labels stay in line.
    */
   readonly picture?: ReactNode
   readonly disabled?: boolean
