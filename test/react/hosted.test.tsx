@@ -3,11 +3,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectHost, createDesk, focusedId } from '../../src/core/index.js'
+import { createFx } from '../../src/fx/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
 import type { DeskHostBridge, DeskTheme, HostDockItem, HostDockStack } from '../../src/core/index.js'
 import { Dock, dockAbout, dockItem, dockSettings, dockStack, DeskShell, MenuBar, menuAction, SETTINGS_WINDOW, useCommand, usePublishTheme, useHost, useHostBroadcast } from '../../src/react/index.js'
 import type { DeskApp, Menu } from '../../src/react/index.js'
-import { hostAbout } from '../../src/react/hostApp.js'
+import { hostAbout, hostSettings } from '../../src/react/hostApp.js'
 
 afterEach(() => {
   cleanup()
@@ -424,6 +425,76 @@ describe('hostSettings', () => {
     expect(host.chrome('own')?.settings).toEqual([{ id: '', title: 'Settings' }])
     act(() => host.command('own', 'settings', ''))
     expect(open).toHaveBeenCalledWith(undefined)
+  })
+
+  // An app that declares only Desk's Appearance: what the host can open depends on which rows are left.
+  function appearanceOnly(app: DeskApp, connect: { readonly primary?: boolean; readonly publishes?: readonly 'theme'[] } = {}) {
+    const host = createMemoryHost()
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk} app={app} host={host.connect({ id: 'look', origin: 'http://127.0.0.1:4', ...connect })}>
+        <p>look</p>
+      </DeskShell>,
+    )
+    return { host, desk }
+  }
+
+  it('lists nothing for an app whose only section is Appearance, when the host themes it: its Settings has nothing to show', async () => {
+    const { host, desk } = appearanceOnly({ name: 'Look', settings: { appearance: { scheme: true, look: true, theme: <p>Ember</p> } } })
+    await flush()
+    expect(host.chrome('look')?.settings).toEqual([])
+    // Nothing to open, so a command, which a host should not send, opens no empty Settings.
+    act(() => host.command('look', 'settings', ''))
+    expect(desk.getState().windows).toEqual([])
+  })
+
+  it('lists Appearance, which opens it, for an app whose only section is Appearance with rows the host does not theme', async () => {
+    const fx = createFx({ storageKey: 'test.hosted.sounds' })
+    const { host, desk } = appearanceOnly({ name: 'Look', settings: { appearance: { scheme: true, sounds: fx } } })
+    await flush()
+    // Hosted, the scheme is the host's; the sounds are the app's own, and stay.
+    expect(host.chrome('look')?.settings).toEqual([{ id: 'appearance', title: 'Appearance' }])
+    act(() => host.command('look', 'settings', 'appearance'))
+    expect(focusedId(desk.getState())).toBe(SETTINGS_WINDOW)
+    expect(desk.getState().routes?.[SETTINGS_WINDOW]).toBe('appearance')
+  })
+
+  it("lists Appearance for an app whose only section is Appearance and whose theme is its own, and opens Settings at its top on ''", async () => {
+    const { host, desk } = appearanceOnly({ name: 'Look', themeFromHost: false, settings: { appearance: true } }, { primary: true, publishes: ['theme'] })
+    await flush()
+    expect(host.chrome('look')?.settings).toEqual([{ id: 'appearance', title: 'Appearance' }])
+    // The host's Settings… names no section: Settings opens at its top.
+    act(() => host.command('look', 'settings', ''))
+    expect(focusedId(desk.getState())).toBe(SETTINGS_WINDOW)
+    expect(desk.getState().routes?.[SETTINGS_WINDOW]).toBeUndefined()
+  })
+
+  it('lists nothing for an app with no settings at all', async () => {
+    const { host, desk } = appearanceOnly({ name: 'Plain' })
+    await flush()
+    expect(host.chrome('look')?.settings).toEqual([])
+    act(() => host.command('look', 'settings', ''))
+    expect(desk.getState().windows).toEqual([])
+    expect(hostSettings(null)).toEqual([])
+    expect(hostSettings({ name: 'Plain', settings: {} })).toEqual([])
+  })
+
+  it("lists an app's own sections as they are, in order, with Appearance first when it has rows", () => {
+    const app: DeskApp = {
+      name: 'Garage',
+      settings: {
+        sections: [
+          { id: 'appearance', title: 'Appearance', content: <p>rows</p> },
+          { id: 'sync', title: 'Sync', group: 'Data', badge: 2, content: <p>sync</p> },
+          { id: 'units', title: 'Units', content: <p>km</p> },
+        ],
+      },
+    }
+    expect(hostSettings(app)).toEqual([
+      { id: 'appearance', title: 'Appearance' },
+      { id: 'sync', title: 'Sync', group: 'Data', badge: '2' },
+      { id: 'units', title: 'Units' },
+    ])
   })
 })
 
