@@ -415,8 +415,11 @@ the stage.
   contents. A stack holds 3–8 items; fewer is a pin, more needs rethinking.
 - **A full dock folds; it never runs off its edge.** Its buttons first grow smaller, never below an app dock's
   size, then the front workspace's items go, from the last, into one **More** stack where the first of them
-  was, its count drawn as its icon and said in its name ("More, 5 windows"); for the host's workspace, the
+  was, its count drawn as its icon and said in its name ("More, 5 items"); for the host's workspace, the
   host's items fold with its app's. The workspaces never fold: they are how a person gets anywhere else.
+- **More shows only its own count.** A folded window that needs attention gives More the attention dot, and
+  its name says so ("More, 5 items, 1 needs attention"), never a second number beside the count. More is not
+  bound by the stack rules above: it holds as many items as had to fold, and its icon is its count, not a preview.
 - The dock is one tab stop. Arrow keys move along it; Enter opens; Escape folds a stack away.
 - Magnification on hover is for pointer devices only.
 

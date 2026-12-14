@@ -343,6 +343,16 @@
   line-height: 1;
 }
 
+/* An attention dot: a badge with nothing to count, as More shows for its windows that are waiting (HIG §4). */
+.desk-dock-badge[data-dot] {
+  top: -3px;
+  right: -3px;
+  min-width: 0;
+  width: calc(12px * var(--desk-text-scale));
+  height: calc(12px * var(--desk-text-scale));
+  padding: 0;
+}
+
 .desk-dock-tip {
   position: absolute;
   bottom: calc(100% + 14px);
@@ -516,6 +526,7 @@
   .desk-dock-item[data-focused]::after { background: Highlight; }
   .desk-dock-item[data-minimized]::after { box-sizing: border-box; border: 1px solid CanvasText; background: transparent; }
   .desk-dock-separator { background: CanvasText; }
+  .desk-dock-badge[data-dot] { background: CanvasText; }
 }
 
 /* Last, after what they stop, and here rather than in another part, so an app that takes the dock alone gets them. */

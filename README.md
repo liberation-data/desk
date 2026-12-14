@@ -295,7 +295,10 @@ meanwhile too, so an item's tip and the magnified item, which reach toward the d
 A dock never runs past its panel. When its buttons don't fit, they grow smaller, from `--desk-dock-size` down to
 `--desk-dock-size-min` (both 48 px, so an app's dock never shrinks; a `HostShell` dock starts at 56 px), and then the
 items named in `fold` go, from the last, into one **More** stack at the first folded one's place, named "More, 5
-windows" and drawn with its count. Without `fold` nothing folds. `HostShell` folds the front workspace's own items
+items" and drawn with its count. The dock reads both sizes from its parent, through an element drawn at them, so either
+may be any length (`rem`, `calc()`, `var()`); `--desk-dock-size-min` is `var(--desk-dock-size)` by default, so a dock
+whose app sets a larger size keeps it. A host whose dock shows one workspace's items at a time passes `foldKey` (the
+workspace's id): the dock refits at once when it changes, and More stays one stack while it holds. Without `fold` nothing folds. `HostShell` folds the front workspace's own items
 (with `dockWorkspaces`, the host's among them while the primary is in front), never a workspace or Workspaces.
 
 With `placement="overlay"` (the default) it floats over

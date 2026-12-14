@@ -142,6 +142,13 @@ export interface DockProps {
    * desk#274). Only items fold. Without it nothing folds, and the buttons only grow smaller.
    */
   readonly fold?: readonly string[]
+  /**
+   * Whose items `fold` names: a host whose dock shows one workspace's items at a time passes that workspace's id. When
+   * it changes, the dock refits at once, even with the pointer or the keyboard on it, and More is a new stack; while it
+   * holds, More stays the same stack as its windows come and go. Without it, the owner is taken to change when none of
+   * the items that may fold were among those before.
+   */
+  readonly foldKey?: string
 }
 
 /** Says `true` to `tell` as `on` becomes true and `false` as it stops or the component goes; nothing on a repeat. */
@@ -202,23 +209,29 @@ export function Dock(props: DockProps) {
   return useHosted() ? <HostedDock entries={props.entries} /> : <DrawnDock {...props} />
 }
 
-function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side = 'left', className, pins, onStackOpenChange, onHoverChange, fold }: DockProps) {
+function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side = 'left', className, pins, onStackOpenChange, onHoverChange, fold, foldKey }: DockProps) {
   const vertical = side !== 'bottom'
   const desk = useDesk()
   const app = useDeskApp()
-  // Settings and About, where every Desk app has them, when the app has declared itself.
-  const placed = tidyRules(
-    placeAppDockItems(given, app, {
-      settings: () => openAppSettings(desk, app),
-      about: () => openPanel(desk, ABOUT_WINDOW),
-    }),
+  // Settings and About, where every Desk app has them, when the app has declared itself. Kept while the entries are,
+  // so a render that changes nothing here does not measure the dock again.
+  const placed = useMemo(
+    () =>
+      tidyRules(
+        placeAppDockItems(given, app, {
+          settings: () => openAppSettings(desk, app),
+          about: () => openPanel(desk, ABOUT_WINDOW),
+        }),
+      ),
+    [given, app, desk],
   )
   const toolbar = useRef<HTMLDivElement>(null)
   const [pointerIn, setPointerIn] = useState(false)
   const [keyIn, setKeyIn] = useState(false)
-  const { fit, foldable } = useDockFit(toolbar, placed, fold, vertical, pointerIn, keyIn)
+  const { fit, foldable, owner } = useDockFit(toolbar, placed, fold, foldKey, vertical, pointerIn, keyIn)
   // Folding a group's windows away leaves its rule with nothing to part.
-  const entries = tidyRules(foldInto(placed, foldable, fit.folded))
+  const entries = tidyRules(foldInto(placed, foldable, fit.folded, owner))
+  const focusedMore = useKeepFocusAsMoreGoes(toolbar)
   const [openStack, setOpenStack] = useState<string | null>(null)
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
@@ -253,7 +266,11 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
       {...dropProps}
       onPointerEnter={event => event.pointerType !== 'touch' && setPointerIn(true)}
       onPointerLeave={event => event.pointerType !== 'touch' && setPointerIn(false)}
-      onFocus={event => setKeyIn(event.target.matches(':focus-visible'))}
+      onFocus={event => {
+        const more = event.target.closest('.desk-dock-slot')?.querySelector<HTMLButtonElement>(':scope > [data-more]')
+        focusedMore.current = more ? roveButtons(event.currentTarget).indexOf(more) : null
+        setKeyIn(event.target.matches(':focus-visible'))
+      }}
       onBlur={event => event.currentTarget.contains(event.relatedTarget) || setKeyIn(false)}
       onKeyDown={event => {
         if ((event.target as HTMLElement).closest('.desk-stack')) return
@@ -279,37 +296,66 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   )
 }
 
+/**
+ * A stack as the dock draws it. `attention` is More's alone: how many of its windows have a badge. More shows only its
+ * own count, and an attention dot for these, never a second number beside it (HIG §4).
+ */
+type DrawnStack = DockStack & { readonly attention?: number }
+
 /** A stack, as a dock entry. */
-type StackEntry = { readonly type: 'stack' } & DockStack
+type StackEntry = { readonly type: 'stack' } & DrawnStack
 
 /**
- * The More stack the folded entries go into: its id is this and its last item's, so a host's switch to another app's
- * windows closes it, as that app's own stacks do.
+ * The More stack the folded entries go into: its id is this and its fold's owner's, so it stays one stack as its windows
+ * come and go, and a host's switch to another workspace closes it, as that workspace's own stacks close.
  */
 export const MORE_STACK = 'desk-dock-more'
 
-/** A px length from a computed custom property; null when it is not one. */
+/** A px length from a computed style; null when it is not one. */
 function pxOf(value: string): number | null {
   const match = /^\s*(-?[\d.]+)px\s*$/.exec(value)
   return match ? Number(match[1]) : null
 }
 
-/** [entries] with the last [count] of [foldable] in one More stack, at the first folded one's place. */
-export function foldInto<E extends DockEntry>(entries: readonly E[], foldable: readonly string[], count: number): readonly (E | StackEntry)[] {
+/**
+ * A probe for the dock's sizes, `--desk-dock-size` and `--desk-dock-size-min`, put in the dock's parent: drawn at them,
+ * so a token in rem, calc() or var() is read in px, and resized as they change, so the dock refits. In the parent
+ * because the dock sets its own size as it fits.
+ */
+function sizeProbe(parent: HTMLElement): HTMLElement {
+  const probe = document.createElement('span')
+  probe.className = 'desk-dock-probe'
+  probe.setAttribute('aria-hidden', 'true')
+  probe.style.cssText =
+    'position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none; width: var(--desk-dock-size); height: var(--desk-dock-size-min)'
+  parent.append(probe)
+  return probe
+}
+
+/** The sizes [probe] is drawn at, in px; null where a token is not a length. */
+function dockSizes(probe: HTMLElement): { readonly largest: number | null; readonly least: number | null } {
+  const style = getComputedStyle(probe)
+  return { largest: pxOf(style.width), least: pxOf(style.height) }
+}
+
+/** [entries] with the last [count] of [foldable] in one More stack, at the first folded one's place; [owner] keys it. */
+export function foldInto<E extends DockEntry>(entries: readonly E[], foldable: readonly string[], count: number, owner = ''): readonly (E | StackEntry)[] {
   if (count < 2) return entries
   const folding = new Set(foldable.slice(-count))
   const items = entries.filter((e): e is E & { readonly type: 'item' } & DockItem => e.type === 'item' && folding.has(e.id))
   const head = items[0]
-  const last = items.at(-1)
-  if (!head || !last || items.length < 2) return entries
+  if (!head || items.length < 2) return entries
   const first = entries.indexOf(head)
+  const attention = items.filter(i => hasBadge(i.badge)).length
   const more: StackEntry = {
     type: 'stack',
-    id: JSON.stringify([MORE_STACK, last.id]),
-    // The count is in the name in words, as it is drawn: HIG §2, a count said, not read out as "More (5)".
-    label: `More, ${items.length} windows`,
+    id: JSON.stringify([MORE_STACK, owner]),
+    // The count is in the name in words, as it is drawn: HIG §2, a count said, not read out as "More (5)". So is the
+    // attention its dot shows. Items, not windows: a host's launchers fold too.
+    label: `More, ${items.length} items${attention === 0 ? '' : `, ${attention} ${attention === 1 ? 'needs' : 'need'} attention`}`,
     icon: <span className="desk-dock-more" aria-hidden="true">{items.length}</span>,
     items,
+    attention,
   }
   return entries.flatMap((e, at): (E | StackEntry)[] => (at === first ? [more] : e.type === 'item' && folding.has(e.id) ? [] : [e]))
 }
@@ -337,38 +383,92 @@ function ruleLength(dock: HTMLElement, vertical: boolean): number {
 }
 
 /**
+ * Whose items may fold: [foldKey] when given, else a count that moves on when none of [foldable] were foldable before
+ * (another workspace's windows, not this one's coming and going). Kept in a ref, as a render run twice gives one answer.
+ */
+function useFoldOwner(foldKey: string | undefined, foldable: readonly string[]): string {
+  const seen = useRef<{ ids: readonly string[]; generation: number }>({ ids: [], generation: 0 })
+  const { ids, generation } = seen.current
+  const moved = ids.length > 0 && foldable.length > 0 && !foldable.some(id => ids.includes(id))
+  if (foldable.length > 0) seen.current = { ids: foldable, generation: moved ? generation + 1 : generation }
+  return foldKey ?? String(seen.current.generation)
+}
+
+/**
+ * Keeps focus in the dock as More goes, when it folds no more with focus on it or in its panel: focus moves to the item
+ * that takes its place. The ref it returns is where More was when focus last came into the dock on it, else null.
+ */
+function useKeepFocusAsMoreGoes(toolbar: RefObject<HTMLDivElement | null>) {
+  const focusedMore = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const bar = toolbar.current
+    const was = focusedMore.current
+    if (!bar || was === null || bar.querySelector(':scope > .desk-dock-slot > [data-more]')) return
+    // Focus went with More: nothing has it now.
+    if (document.activeElement !== null && document.activeElement !== document.body) return
+    focusedMore.current = null
+    const buttons = roveButtons(bar)
+    const into = buttons[Math.min(was, buttons.length - 1)]
+    if (!into) return
+    buttons.forEach(b => (b.tabIndex = b === into ? 0 : -1))
+    into.focus()
+  })
+  return focusedMore
+}
+
+/**
  * Fits the dock in [toolbar] to its room (dockFit.ts): the size its buttons are drawn at (null at their largest, so the
  * host's own value holds) and how many of [fold]'s entries go into More. Worked out from the room and the stylesheet's
  * costs, never from how the dock was drawn last, after each render and as the room changes. Not while the pointer is on
  * the dock, so nothing moves out from under it; while the keyboard is on it only the size changes, since folding
- * would take the focused item out from under it.
+ * would take the focused item out from under it. Neither holds once the fold's owner changes: the dock refits at once
+ * for another workspace's items, which were never under the pointer.
  */
-function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly DockEntry[], fold: readonly string[] | undefined, vertical: boolean, pointerIn: boolean, keyIn: boolean) {
-  const [fit, setFit] = useState<{ size: number | null; folded: number }>({ size: null, folded: 0 })
+function useDockFit(
+  toolbar: RefObject<HTMLDivElement | null>,
+  entries: readonly DockEntry[],
+  fold: readonly string[] | undefined,
+  foldKey: string | undefined,
+  vertical: boolean,
+  pointerIn: boolean,
+  keyIn: boolean,
+) {
+  const [fit, setFit] = useState<{ size: number | null; folded: number; owner: string }>({ size: null, folded: 0, owner: '' })
   const [room, setRoom] = useState(0)
   // Only items fold, and only those still in the dock.
   const foldable = useMemo(() => {
     const items = new Set(entries.filter(e => e.type === 'item').map(e => e.id))
     return (fold ?? []).filter(id => items.has(id))
   }, [entries, fold])
-  // As many as are folded now: fewer once folded windows close, and none once fewer than two are left to fold.
-  const folded = foldable.length < 2 ? 0 : Math.min(fit.folded, foldable.length)
-  useEffect(() => {
-    const el = toolbar.current
-    const parent = el?.parentElement
-    if (!el || !parent || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => setRoom(r => r + 1))
-    observer.observe(parent)
-    return () => observer.disconnect()
+  const owner = useFoldOwner(foldKey, foldable)
+  const sameOwner = fit.owner === owner
+  // As many as are folded now: fewer once folded windows close, and none once fewer than two are left to fold, or until
+  // another owner's items are fitted.
+  const folded = foldable.length < 2 || !sameOwner ? 0 : Math.min(fit.folded, foldable.length)
+  const probe = useRef<HTMLElement | null>(null)
+  // Before the fit below, which reads the probe: the room and the sizes, refitting as either changes.
+  useLayoutEffect(() => {
+    const parent = toolbar.current?.parentElement
+    if (!parent) return
+    const put = sizeProbe(parent)
+    probe.current = put
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => setRoom(r => r + 1))
+    observer?.observe(parent)
+    observer?.observe(put)
+    return () => {
+      observer?.disconnect()
+      put.remove()
+      probe.current = null
+    }
   }, [toolbar])
   useLayoutEffect(() => {
     const el = toolbar.current
     const parent = el?.parentElement
-    if (!el || !parent || pointerIn) return
-    const tokens = getComputedStyle(parent)
-    const largest = pxOf(tokens.getPropertyValue('--desk-dock-size'))
+    if (!el || !parent || !probe.current || (pointerIn && sameOwner)) return
+    const sizes = dockSizes(probe.current)
+    const largest = sizes.largest
     if (largest === null) return
-    const least = pxOf(tokens.getPropertyValue('--desk-dock-size-min')) ?? largest
+    const least = sizes.least ?? largest
     const axis = vertical ? 'height' : 'width'
     // The longest the dock may be: drawn as long as can be, its max-height or max-width holds it at its room.
     const before = el.style[axis]
@@ -387,15 +487,15 @@ function useDockFit(toolbar: RefObject<HTMLDivElement | null>, entries: readonly
       rule: ruleLength(el, vertical),
     }
     const shapeOf = (count: number) => {
-      const drawn = tidyRules(foldInto(entries, foldable, count))
+      const drawn = tidyRules(foldInto(entries, foldable, count, owner))
       const rules = drawn.filter(e => e.type === 'separator').length
       return { buttons: drawn.length - rules, rules }
     }
-    const next = dockFit(costs, { largest, least, foldable: foldable.length }, shapeOf, keyIn ? folded : undefined)
+    const next = dockFit(costs, { largest, least, foldable: foldable.length }, shapeOf, keyIn && sameOwner ? folded : undefined)
     const size = next.size === largest ? null : next.size
-    if (size !== fit.size || next.folded !== folded) setFit({ size, folded: next.folded })
-  }, [toolbar, entries, foldable, vertical, pointerIn, keyIn, room, fit.size, folded])
-  return { fit: { size: fit.size, folded }, foldable }
+    if (size !== fit.size || next.folded !== folded || !sameOwner) setFit({ size, folded: next.folded, owner })
+  }, [toolbar, entries, foldable, owner, sameOwner, vertical, pointerIn, keyIn, room, fit.size, folded])
+  return { fit: { size: fit.size, folded }, foldable, owner }
 }
 
 /** Whether a badge is drawn: not for null, undefined or a boolean (`failed && '!'`), as a host's dock reads it. */
@@ -488,7 +588,7 @@ function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
 }
 
 interface StackButtonProps {
-  readonly stack: DockStack
+  readonly stack: DrawnStack
   readonly tabIndex: number
   readonly open: boolean
   /** The dock's own state setter: stable across renders, so effects below do not re-run. */
@@ -577,7 +677,9 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
     selectDockItem(desk, item)
   }
 
-  const badges = stackBadge(stack.items)
+  // More draws a dot for what its windows are waiting on, and says it in its name: a sum beside its count would read
+  // as one number.
+  const badges = stack.attention === undefined ? stackBadge(stack.items) : null
   const context = useContextMenu({ label: stack.label, items: stack.contextMenu ?? (() => []), disabled: !stack.contextMenu })
   // A kept stack sits among the kept items: something carried lands in front of it, and it can be carried.
   const droppable = Boolean(pins && stack.movable)
@@ -610,6 +712,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         className="desk-dock-item"
         data-stack
         data-folder={stack.folder || undefined}
+        data-more={stack.attention === undefined ? undefined : true}
         // A stack with no icon of its own previews its items in a 2×2 grid, drawn larger than one glyph.
         data-preview={stack.icon == null || undefined}
         aria-label={stack.label}
@@ -636,6 +739,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
           {preview}
         </span>
         {badges != null && <Badge id={`${panelId}-badge`}>{badges}</Badge>}
+        {stack.attention ? <span className="desk-dock-badge" data-dot aria-hidden="true" /> : null}
         <span className="desk-dock-tip" aria-hidden="true">
           {stack.label}
         </span>

@@ -50,6 +50,8 @@ export const dockLength = (costs: DockCosts, shape: DockShape, size: number) =>
 /** The largest whole size, up to the largest, at which [shape] fits, or null if it does not fit even at [least]. */
 function sizeFor(costs: DockCosts, shape: DockShape, largest: number, least: number): number | null {
   if (shape.buttons === 0) return largest
+  // The half px forgives rounding: the room is a whole px (clientWidth, clientHeight) while a rule or a gap may not be,
+  // so a dock may come out up to half a px longer than its room — about 1 px at worst with the room's own rounding.
   const size = Math.min(largest, Math.floor((costs.room - dockLength(costs, shape, 0) + 0.5) / shape.buttons))
   return size >= least ? size : null
 }

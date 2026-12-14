@@ -340,8 +340,9 @@ function Shell(props: HostShellProps) {
     const atFoot = place === 'dock' ? overview(() => root.current?.querySelector('.desk-shell-dots')?.closest('button')) : null
     // The rule parts it from the app's items; an app with none has nothing to part it from.
     const foot: DockEntry[] = atFoot ? [{ type: 'separator', id: `${WORKSPACES_ITEM}-rule` }, { type: 'item', ...atFoot }] : []
-    // What may fold into More when the dock is full (desk#274): the front app's own windows, never the host's items or
-    // a workspace, which are how a person gets anywhere else.
+    // What may fold into More when the dock is full (desk#274): the front workspace's own items (with one dock for all,
+    // the host's among them while the primary is in front), never a workspace or the Workspaces folder, which are how a
+    // person gets anywhere else.
     const windowsOf = (list: DockEntry[]) => list.filter(e => e.type === 'item').map(e => e.id)
     if (!together) return { entries: own.length > 0 ? [...own, ...foot] : foot.slice(1), foldable: windowsOf(own) }
 
@@ -532,6 +533,8 @@ function Shell(props: HostShellProps) {
       <Dock
         entries={entries}
         fold={foldable}
+        // The fold is the front workspace's: another's items refit at once and get a More of their own.
+        foldKey={current}
         side={dockSide}
         label={together ? 'Dock' : `${workspaces.find(w => w.id === current)?.title ?? 'App'} dock`}
         onStackOpenChange={telling(setStackOpen, props.onDockStackOpenChange)}

@@ -82,18 +82,29 @@ describe('foldInto', () => {
 
   it('puts the last of the foldable entries in one More stack, where the first of them was, and keeps the rest', () => {
     const folded = foldInto(entries, foldable, 3)
-    expect(folded.map(e => e.id)).toEqual(['host', 'a', 'w1', 'b', 'Images', 'Song', JSON.stringify([MORE_STACK, 'Logs'])])
+    expect(folded.map(e => e.id)).toEqual(['host', 'a', 'w1', 'b', 'Images', 'Song', JSON.stringify([MORE_STACK, ''])])
     const more = folded.at(-1)
     expect(more?.type).toBe('stack')
     if (more?.type !== 'stack') return
     expect(more.items.map(i => i.id)).toEqual(['Speech', 'Video', 'Logs'])
     // The count said in words, as the HIG has a count said (§2).
-    expect(more.label).toBe('More, 3 windows')
+    expect(more.label).toBe('More, 3 items')
+  })
+
+  it('says in its name how many of its windows need attention, and nothing when none do', () => {
+    const badged = (ids: readonly string[]) => entries.map(e => (e.type === 'item' && ids.includes(e.id) ? { ...e, badge: 4 } : e))
+    const label = (from: readonly DockEntry[]) => {
+      const more = foldInto(from, foldable, 3).at(-1)
+      return more?.type === 'stack' ? more.label : undefined
+    }
+    expect(label(badged(['Logs']))).toBe('More, 3 items, 1 needs attention')
+    expect(label(badged(['Video', 'Logs', 'Images']))).toBe('More, 3 items, 2 need attention')
+    expect(label(entries)).toBe('More, 3 items')
   })
 
   it('folds nothing for fewer than two, and only items it was given', () => {
     expect(foldInto(entries, foldable, 1)).toBe(entries)
-    expect(foldInto(entries, ['w1', 'host'], 2).map(e => e.id)).toEqual([JSON.stringify([MORE_STACK, 'w1']), 'a', 'b', 'Images', 'Song', 'Speech', 'Video', 'Logs'])
+    expect(foldInto(entries, ['w1', 'host'], 2).map(e => e.id)).toEqual([JSON.stringify([MORE_STACK, '']), 'a', 'b', 'Images', 'Song', 'Speech', 'Video', 'Logs'])
     expect(foldInto(entries, [], 4)).toBe(entries)
   })
 })
@@ -104,7 +115,8 @@ describe('the dock sizes a host asks for (desk#274)', () => {
 
   it('an app dock never shrinks: its least size is its size', () => {
     expect(tokens).toMatch(/--desk-dock-size: 48px;/)
-    expect(tokens).toMatch(/--desk-dock-size-min: 48px;/)
+    // The size itself, not a copy of its number: an app that sets a larger size does not shrink unasked.
+    expect(tokens).toMatch(/--desk-dock-size-min: var\(--desk-dock-size\);/)
   })
 
   it("a host's dock starts a little larger and grows smaller only back to an app dock's size", () => {

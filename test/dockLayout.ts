@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 
 /*
- * A dock's layout, which jsdom does not have (desk#274): the dock's computed tokens, its room along its edge, and its
+ * A dock's layout, which jsdom does not have (desk#274): the dock's sizes, as its probe resolves them, its room along its edge, and its
  * buttons laid along it as a host draws them, 9 px padding at each end, a 9 px rule (1 px with 4 px either side) and a 6 px gap
  * between neighbours, its buttons at the size set on it or else its largest. `resize` says what a ResizeObserver would.
  */
@@ -29,6 +29,8 @@ export function fakeDockLayout(tokens: { readonly largest: number; readonly leas
         if (key === 'getPropertyValue')
           return (name: string) =>
             name === '--desk-dock-size' ? `${tokens.largest}px` : name === '--desk-dock-size-min' ? `${tokens.least}px` : target.getPropertyValue(name)
+        // The probe the dock reads its sizes through, drawn at --desk-dock-size by --desk-dock-size-min.
+        if (el.classList.contains('desk-dock-probe') && (key === 'width' || key === 'height')) return `${key === 'width' ? tokens.largest : tokens.least}px`
         if (key === 'rowGap' || key === 'columnGap') return '6px'
         if (typeof key === 'string' && key.startsWith('padding') && el.classList.contains('desk-dock')) return '9px'
         if (typeof key === 'string' && key.startsWith('margin') && el.classList.contains('desk-dock-separator')) return '4px'

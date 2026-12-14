@@ -25,6 +25,7 @@ const ENTRIES: readonly DockEntry[] = [
 ]
 // The windows may fold, and the stack is named too: only items fold.
 const FOLD = [...WINDOWS, 'garage']
+const NO_FOLD: readonly string[] = []
 
 function mount(room: number, { side, entries = ENTRIES, fold = FOLD, onStackOpenChange }: { side?: DockSide; entries?: readonly DockEntry[]; fold?: readonly string[]; onStackOpenChange?: (open: boolean) => void } = {}) {
   const layout = fakeDockLayout({ largest: 56, least: 48 }, room)
@@ -37,7 +38,7 @@ function mount(room: number, { side, entries = ENTRIES, fold = FOLD, onStackOpen
   return layout
 }
 
-const toolbar = () => screen.getByRole('toolbar', { name: 'Dock' })
+const toolbar = () => screen.getByRole('toolbar', { name: /^Dock/ })
 const shown = () => [...toolbar().querySelectorAll<HTMLElement>('.desk-dock-item, .desk-dock-separator')].map(e => e.getAttribute('aria-label') ?? '|')
 
 describe('a dock folding into More (desk#274)', () => {
@@ -48,7 +49,7 @@ describe('a dock folding into More (desk#274)', () => {
     const drawn = shown()
     expect(drawn.slice(0, 2)).toEqual(['Home', '|'])
     expect(drawn.at(-1)).toBe('Garage')
-    const more = within(toolbar()).getByRole('button', { name: /^More, \d windows$/ })
+    const more = within(toolbar()).getByRole('button', { name: /^More, \d items$/ })
     const count = Number(/\d+/.exec(more.getAttribute('aria-label') ?? '')?.[0])
     expect(more.querySelector('.desk-dock-more')?.textContent).toBe(String(count))
     expect(drawn).toEqual(['Home', '|', ...WINDOWS.slice(0, 8 - count), more.getAttribute('aria-label'), '|', 'Garage'])
@@ -103,7 +104,7 @@ describe('a dock folding into More (desk#274)', () => {
       dockItem({ id: 'd', label: 'D', icon }),
     ]
     mount(150, { entries, fold: ['a', 'b', 'c', 'd'] })
-    expect(shown()).toEqual(['X', 'More, 4 windows'])
+    expect(shown()).toEqual(['X', 'More, 4 items'])
   })
 
   it('settles where folding tidies a rule away, rather than folding and unfolding a window in turn', () => {
@@ -117,7 +118,7 @@ describe('a dock folding into More (desk#274)', () => {
     ]
     // Three folded fits once the rule goes; two would fit only were the rule gone, and keep it.
     mount(230, { entries, fold: ['a', 'b', 'c', 'd'] })
-    expect(shown()).toEqual(['X', 'A', 'More, 3 windows'])
+    expect(shown()).toEqual(['X', 'A', 'More, 3 items'])
   })
 
   it("measures its buttons, not an open stack's panel hanging past its end", () => {
@@ -187,7 +188,8 @@ describe('a dock folding into More (desk#274)', () => {
 
   it('unfolds when its sizes change in the same room, as a host changing its dock size would', () => {
     const tokens = { largest: 56, least: 48 }
-    fakeDockLayout(tokens, 18 + 2 * 9 + 6 * 48 + 7 * 6)
+    const room = 18 + 2 * 9 + 6 * 48 + 7 * 6
+    const layout = fakeDockLayout(tokens, room)
     const desk = createDesk()
     const dock = () => (
       <DeskProvider desk={desk}>
@@ -199,6 +201,8 @@ describe('a dock folding into More (desk#274)', () => {
     // Every button fits at 24 px.
     tokens.least = 24
     rerender(dock())
+    // The probe drawn at the sizes is resized, in the same room.
+    act(() => layout.resize(room))
     expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
     expect(shown()).toEqual(['Home', '|', ...WINDOWS, '|', 'Garage'])
   })
@@ -219,11 +223,42 @@ describe('a dock folding into More (desk#274)', () => {
     expect(shown()).toEqual(['Home', '|', ...WINDOWS.slice(0, 3), '|', 'Garage'])
   })
 
-  it("shows a folded window's badge on More", () => {
-    const entries = ENTRIES.map(e => (e.id === 'Eight' && e.type === 'item' ? { ...e, badge: 3 } : e))
+  // More shows only its own count: a folded window waiting on the person gives it the attention dot, and says so in its
+  // name, never a second number beside the count that would read as one with it (HIG §4).
+  it.each([
+    [['Eight'], '1 needs attention'],
+    [['Seven', 'Eight'], '2 need attention'],
+  ])("gives More the attention dot, not the folded windows' badges, for %j", (badged, said) => {
+    const entries = ENTRIES.map(e => (badged.includes(e.id) && e.type === 'item' ? { ...e, badge: 3 } : e))
     mount(18 + 2 * 9 + 6 * 48 + 7 * 6, { entries })
-    const more = within(toolbar()).getByRole('button', { name: /^More/ })
-    expect(document.getElementById(more.getAttribute('aria-describedby') ?? '')?.textContent).toBe('3')
+    const more = within(toolbar()).getByRole('button', { name: new RegExp(`^More, \\d items, ${said}$`) })
+    expect(more.hasAttribute('aria-describedby')).toBe(false)
+    const badges = [...more.querySelectorAll('.desk-dock-badge')]
+    expect(badges).toHaveLength(1)
+    expect(badges[0]?.hasAttribute('data-dot')).toBe(true)
+    expect(badges[0]?.textContent).toBe('')
+    expect(badges[0]?.getAttribute('aria-hidden')).toBe('true')
+    // Its count is all the number it draws.
+    expect(more.querySelector('.desk-dock-more')?.textContent).toBe(/\d+/.exec(more.getAttribute('aria-label') ?? '')?.[0])
+    // Inside, each window keeps its own badge.
+    fireEvent.click(more)
+    const panel = screen.getByRole('dialog', { name: more.getAttribute('aria-label') ?? '' })
+    expect([...panel.querySelectorAll('.desk-dock-badge')].map(b => b.textContent)).toEqual(badged.map(() => '3'))
+  })
+
+  it('draws no dot on More when no folded window is waiting, and none on an ordinary stack', () => {
+    mount(18 + 2 * 9 + 6 * 48 + 7 * 6)
+    expect(within(toolbar()).getByRole('button', { name: /^More, \d items$/ }).querySelector('.desk-dock-badge')).toBeNull()
+  })
+
+  it('keeps the summed badge on an ordinary stack', () => {
+    const entries = ENTRIES.map(e =>
+      e.type === 'stack' ? { ...e, items: [{ id: 'bikes', label: 'Bikes', icon, badge: 2 }, { id: 'tools', label: 'Tools', icon, badge: 3 }] } : e,
+    )
+    mount(18 + 2 * 9 + 6 * 48 + 7 * 6, { entries })
+    const garage = within(toolbar()).getByRole('button', { name: 'Garage' })
+    expect(garage.querySelector('[data-dot]')).toBeNull()
+    expect(document.getElementById(garage.getAttribute('aria-describedby') ?? '')?.textContent).toBe('5')
   })
 
   it('leaves its fit alone while it is not drawn, as in a hidden workspace', () => {
@@ -234,8 +269,105 @@ describe('a dock folding into More (desk#274)', () => {
   })
 
   it('folds nothing without fold, and settles rather than measuring each render', () => {
-    mount(100, { fold: [] })
+    fakeDockLayout({ largest: 56, least: 48 }, 100)
+    const desk = createDesk()
+    const dock = (n: number) => (
+      <DeskProvider desk={desk}>
+        <Dock entries={ENTRIES} fold={NO_FOLD} label={`Dock ${n}`} />
+      </DeskProvider>
+    )
+    const { rerender } = render(dock(0))
     expect(screen.queryByRole('button', { name: /^More/ })).toBeNull()
     expect(toolbar().style.getPropertyValue('--desk-dock-size')).toBe('48px')
+    // A measure reads the dock's style; a render that changes nothing the fit depends on reads nothing.
+    const measures = () => vi.mocked(window.getComputedStyle).mock.calls.filter(([el]) => el.classList.contains('desk-dock-probe')).length
+    const before = measures()
+    expect(before).toBeGreaterThan(0)
+    rerender(dock(1))
+    rerender(dock(2))
+    expect(measures()).toBe(before)
+  })
+})
+
+/* Whose items fold (desk#274 review): a fold held under the pointer or the keyboard is held for the same items only. */
+describe("More and its fold's owner", () => {
+  const group = (names: readonly string[]): DockEntry[] => [dockItem({ id: 'home', label: 'Home', icon }), dockSeparator('a'), ...names.map(n => dockItem({ id: n, label: n, icon }))]
+  const A = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10']
+  const B = ['B1', 'B2', 'B3']
+  // Room for Home, a rule and six buttons at 48: A must fold, B fits whole.
+  const ROOM = 18 + 9 + 7 * 48 + 7 * 6
+  const focusVisible = () => {
+    const matches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? this === document.activeElement : matches.call(this, selector)
+    })
+  }
+  function shown(first: readonly string[], key?: (names: readonly string[]) => string) {
+    fakeDockLayout({ largest: 56, least: 48 }, ROOM)
+    const desk = createDesk()
+    const ui = (names: readonly string[]) => (
+      <DeskProvider desk={desk}>
+        <Dock entries={group(names)} fold={names} {...(key ? { foldKey: key(names) } : {})} />
+      </DeskProvider>
+    )
+    const r = render(ui(first))
+    return (names: readonly string[]) => act(() => r.rerender(ui(names)))
+  }
+  const more = () => within(toolbar()).queryByRole('button', { name: /^More/ })
+
+  it.each([
+    ['without a foldKey', undefined],
+    ['with a foldKey', (names: readonly string[]) => names[0]?.slice(0, 1) ?? ''],
+  ])('refits at once for another workspace under the pointer, %s', (_, key) => {
+    const show = shown(A, key)
+    expect(more()).toBeTruthy()
+    // The person clicked B's workspace icon in the dock.
+    fireEvent.pointerEnter(toolbar())
+    show(B)
+    expect(more()).toBeNull()
+    // And back: A overflows no more than it did.
+    show(A)
+    expect(more()?.getAttribute('aria-label')).toMatch(/^More, \d items$/)
+  })
+
+  it('refits at once for another workspace with the keyboard on the dock', () => {
+    focusVisible()
+    const show = shown(A)
+    act(() => within(toolbar()).getByRole('button', { name: 'Home' }).focus())
+    show(B)
+    expect(more()).toBeNull()
+  })
+
+  it("keeps More open, and focus in its panel, as its last window closes", () => {
+    focusVisible()
+    const show = shown(A)
+    const button = more()
+    if (!button) throw new Error('no More')
+    act(() => button.focus())
+    fireEvent.click(button)
+    const first = within(screen.getByRole('dialog')).getAllByRole('button')[0]
+    act(() => first?.focus())
+    expect(toolbar().contains(document.activeElement)).toBe(true)
+    // A10, the last folded window (not the focused one), closes.
+    show(A.slice(0, -1))
+    expect(more()).toBe(button)
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    expect(document.activeElement).toBe(first)
+  })
+
+  it('moves focus to the item that takes its place as More goes', () => {
+    const show = shown(A)
+    const button = more()
+    if (!button) throw new Error('no More')
+    act(() => button.focus())
+    const at = within(toolbar()).getAllByRole('button').indexOf(button)
+    // The first window More holds is at its place, and the ones after it close: the rest fit, and More goes with focus on it.
+    const taking = A[at - 1] ?? ''
+    show(A.slice(0, at))
+    expect(more()).toBeNull()
+    const into = within(toolbar()).getByRole('button', { name: taking })
+    expect(within(toolbar()).getAllByRole('button').indexOf(into)).toBe(at)
+    expect(document.activeElement).toBe(into)
+    expect(within(toolbar()).getAllByRole('button').filter(b => b.tabIndex === 0)).toEqual([into])
   })
 })

@@ -371,14 +371,14 @@ describe('folding a full host dock into More (desk#274)', () => {
   it("folds only the front workspace's windows in the one dock, leaving its stacks and every workspace's icon", () => {
     tight()
     mount({ hostDock: [item('home', 'Home')], onHostDock: vi.fn(), workspacesButton: 'dock' })
-    expect(labels()).toEqual(['Worlds', '|', 'Fornax4j Studio', 'More, 3 windows', 'Runs', '|', 'Drivine Studio', 'Later', '|', expect.stringMatching(/^Workspaces/)])
+    expect(labels()).toEqual(['Worlds', '|', 'Fornax4j Studio', 'More, 3 items', 'Runs', '|', 'Drivine Studio', 'Later', '|', expect.stringMatching(/^Workspaces/)])
     expect(folded('Dock')).toEqual(['Models', 'Logs', 'Help'])
   })
 
   it("folds the host's items with the primary's own while the primary is in front", () => {
     tight()
     mount({ hostDock: [item('home', 'Home')], onHostDock: vi.fn(), current: 'worlds' })
-    expect(labels()).toEqual(['Worlds', 'More, 2 windows', '|', 'Fornax4j Studio', 'Drivine Studio', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'More, 2 items', '|', 'Fornax4j Studio', 'Drivine Studio', 'Later'])
     expect(folded('Dock')).toEqual(['Home', 'Chat'])
   })
 
@@ -387,7 +387,7 @@ describe('folding a full host dock into More (desk#274)', () => {
     mount({ dockWorkspaces: false, workspacesButton: 'dock' })
     const name = 'Fornax4j Studio dock'
     expect([...screen.getByRole('toolbar', { name }).querySelectorAll('.desk-dock-item')].map(e => e.getAttribute('aria-label'))).toEqual([
-      'More, 3 windows',
+      'More, 3 items',
       'Runs',
       expect.stringMatching(/^Workspaces/),
     ])
@@ -402,6 +402,6 @@ describe('folding a full host dock into More (desk#274)', () => {
     expect(screen.getByRole('dialog')).toBeTruthy()
     rerender({ chrome: { ...CHROME, drivine: three }, current: 'drivine' })
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio', 'More, 3 windows', '|', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio', 'More, 3 items', '|', 'Later'])
   })
 })

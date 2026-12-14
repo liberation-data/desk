@@ -29,6 +29,8 @@ import type { OverviewPose, OverviewRequest, ShellInsets, ShellWorkspace, SlideF
  * `?switcher=0` leaves the switcher out, `?button=dots` draws the Workspaces control as dots,
  * `?corner=bottom-right` or `?corner=dock` moves it, `?dock=bottom` moves the dock, `?current=mail` starts there, and
  * `?wallpaper=` gives the theme a wallpaper (a colour, a gradient, or a picture's URL), drawn under the menu bar.
+ * `?many=14` gives the notes and the garage that many more windows, so a crowded dock folds into More (desk#274), and
+ * `&badge=1` puts a badge on the last of them, folded first.
  *
  * `?menubar=1` draws the one menu bar in place of the switcher: a host menu, the front app's menus and the status
  * menus (the primary's bell with a count and its muted microphone; the garage's microphone, drawn as its label);
@@ -97,6 +99,17 @@ const glyph = (text: string, fill: string) =>
 const item = (id: string, label: string, fill: string, more: object = {}) =>
   ({ type: 'item', id, label, image: glyph(label[0]!, fill), running: false, focused: false, minimized: false, ...more }) as const
 
+// Windows enough to crowd the dock (`?many=`), the last badged with `&badge=1`.
+const many = (prefix: string, label: string, fills: readonly string[]) => {
+  const n = Number(params.get('many')) || 0
+  return Array.from({ length: n }, (_, i) =>
+    item(`${prefix}${i}`, `${label} ${i + 1}`, fills[i % fills.length] ?? '#888888', {
+      running: i % 3 === 0,
+      ...(params.get('badge') === '1' && i === n - 1 ? { badge: '4' } : {}),
+    }),
+  )
+}
+
 const chrome = (dock: DeskChrome['dock'], menus: DeskChrome['menus'] = []): DeskChrome => ({ menus, dock, settings: [{ id: 'general', title: 'General' }], about: null })
 
 // `?together=1` draws one dock for every workspace (#252), each workspace with its app's own icon (all but Photos, which
@@ -161,6 +174,7 @@ const CHROME: Record<string, DeskChrome> = {
     [
       item('notebook', 'Notebook', '#5b57f5', { running: true, focused: true }),
       item('search', 'Search', '#7a77ff', { badge: '3' }),
+      ...many('n', 'Note', ['#5b57f5', '#c75b1a', '#2a9d8f', '#9b4dca']),
       { type: 'separator', id: 's' },
       item('trash', 'Trash', '#8890a0'),
     ],
@@ -169,6 +183,7 @@ const CHROME: Record<string, DeskChrome> = {
   garage: chrome([
     item('rides', 'Rides', '#e0752d', { running: true }),
     item('service', 'Service', '#c75b1a', { badge: '2' }),
+    ...many('g', 'Bike', ['#e0752d', '#a0522d', '#2a9d8f', '#4c9a2a']),
     { type: 'stack', id: 'tools', label: 'Tools', image: glyph('T', '#a0522d'), items: [item('lift', 'Lift', '#a0522d')] },
   ], GARAGE_MENUS),
   mail: chrome([item('inbox', 'Inbox', '#2a9d8f', { badge: '' })]),
