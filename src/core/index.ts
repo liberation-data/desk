@@ -50,7 +50,7 @@ export type { ThemeChange } from './themeChange.js'
 export type { AppTheme, DeskTheme, ThemeFont } from './theme.js'
 export { hostLogs, MAX_LOG_BATCH, MAX_LOG_PAGE, MAX_LOG_SOURCE, MAX_LOG_SOURCE_ID, MAX_LOG_SOURCES, MAX_LOG_TEXT } from './hostLogs.js'
 export type { DeskHostLogs, DeskLogBatch, DeskLogLine, DeskLogPage, DeskLogSource } from './hostLogs.js'
-export { ASSET_PREFIX, ASSET_WAIT_MS, assetName, connectHost, DESK_ICONS, DESK_PROTOCOL, findDeskHost, hostAsset, isAppGesture, isAppToHost, isAssetName, isDeskHostBridge, isHostAsset, isHostToApp, isHostWelcome, MAX_TOPIC, MAX_WELCOME_BODY, MAX_WELCOME_LABEL, MAX_WELCOME_TITLE, serveAssets, THEME_TOPIC } from './hosted.js'
+export { ABOUT_WORDMARK_WIDTH, ASSET_PREFIX, ASSET_WAIT_MS, assetName, connectHost, DESK_ICONS, DESK_PROTOCOL, findDeskHost, hostAsset, isAppGesture, isAppToHost, isAssetName, isDeskHostBridge, isHostAsset, isHostToApp, isHostWelcome, MAX_ABOUT_WORDMARK_WIDTH, MAX_TOPIC, MAX_WELCOME_BODY, MAX_WELCOME_LABEL, MAX_WELCOME_TITLE, serveAssets, THEME_TOPIC } from './hosted.js'
 export type {
   AppGesture,
   AppPinch,
@@ -76,6 +76,7 @@ export type {
   HostToApp,
   HostWelcome,
   Publisher,
+  WordmarkImage,
 } from './hosted.js'
 export type { Look, LookChoice } from './look.js'
 export { shownMenus } from './menus.js'

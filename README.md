@@ -1090,8 +1090,10 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
 - The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
   About item, in its app menu or its Help menu. It sends what its `app` declares instead: its Settings
   sections by id, title, group and badge (their controls stay in the app, which opens its own Settings
-  at a section when the host asks), and its name, version, links, note (when it is text) and facts,
-  each fact's link and `copy: false` kept. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
+  at a section when the host asks), and its name, `wordmarkImage` (whose URLs `checkChrome` checks as a dock
+  item's `image`, dropping it alone when it fails; a host draws it in place of the name, the light or dark one
+  as its scheme is, and keeps the name as its accessible name), version, links, note (when it is text) and facts,
+  each fact's link and `copy: false` kept. `icon` and `wordmark` are React nodes and stay behind. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
   bound once.
 - The Settings it sends are the sections its Settings page shows, hosted: Appearance is one of them only
   while it has a row the host doesn't theme, such as the app's sounds. An app whose Settings is a window of
@@ -1203,10 +1205,11 @@ rules above, so every transport keeps them alike:
   the theme (`HostShell`, `HostOverview`) it serves the same store itself: `serveAssets(assets)`, which
   returns a stop.
 - An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
-  lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
-  the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved
+  lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images and About's
+  `wordmarkImage` must be on the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG), the
+  `wordmarkImage` at most 480 wide. Relative ones come back resolved
   against the app. A part that fails costs only itself: a menu item, dock item, Settings section, link or
-  fact is dropped, a bad image or fact link is dropped from its item, and so is a menu's `icon` that is not one
+  fact is dropped, a bad image or fact link is dropped from its item (a bad `wordmarkImage` from About), and so is a menu's `icon` that is not one
   of Desk's (`DESK_ICONS`) or a `badge` that is not text of at most 4 characters, and the rest is drawn. `chrome`
   gets the reasons as its third argument (`dropped`), for the host to log. Chrome of the wrong shape (a
   top-level field that is not a list, over 2 MiB, not plain JSON data, or a stack in a stack) is not drawn at all, so the app
@@ -1977,6 +1980,7 @@ const GARAGE: DeskApp = {
   name: 'Garage',
   icon: <GarageMark />,
   wordmark: <GarageWordmark />,               // optional: the name as a wide mark, under the icon
+  // or wordmarkImage: { light: '/mark.png', dark: '/mark-dark.png', width: 188 }: mark and name as one picture, in place of all three
   version: '2.1.0',
   description: 'Rides, bikes and what they need next.',
   links: [{ label: 'Website', url: 'https://example.com' }, { label: 'Mastodon', url: 'https://example.social/@garage', group: 'Social' }],
@@ -2004,7 +2008,12 @@ no `MenuBar`; the menu item shows it and does not bind it again.
 **An app with no settings shows none of it**: no gear, no menu item and no ⌘,, as a Mac app without
 preferences leaves the item out. About is always there, built from the name, icon, version and links.
 A brand that is a wordmark gives `wordmark`, drawn under the icon at its own width rather than squeezed into
-a square; the name stays as the heading, for screen readers. A link with a `group` (`'Social'`) is listed
+a square; the name stays as the heading, for screen readers. A brand whose mark and name are one picture
+gives `wordmarkImage: { light, dark, width? }` instead: two URLs (on the app's origin, or `data:` PNG, JPEG,
+WebP, AVIF or GIF, as a dock item's `image`), drawn centred at the top in place of the icon, the wordmark and
+the name, `width` pixels wide (188 when left out, at most 480, never past the panel) at the picture's own
+proportions, the light one in a light scheme and the dark one in a dark scheme. The name stays as the heading,
+for screen readers. Being plain strings, it reaches a host's About too. A link with a `group` (`'Social'`) is listed
 under that heading, after the links with none. `legal` adds the small print at its foot.
 
 `facts` is what is running, for a bug report: engines, versions, the machine. It is a hook, called inside

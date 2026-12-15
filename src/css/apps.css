@@ -106,6 +106,41 @@
   max-width: 100%;
 }
 
+/* The name as one wide picture: as wide as the app asks (inline), never past the panel, its own proportions. */
+.desk-about-wordmark-image {
+  max-width: 100%;
+  margin-bottom: var(--desk-space-2);
+}
+
+.desk-about-wordmark-image > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The picture for the scheme in use, chosen as the scheme's colours are (tokens.css). */
+.desk-about-wordmark-image > .desk-about-wordmark-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .desk-about-wordmark-image > .desk-about-wordmark-light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .desk-about-wordmark-image > .desk-about-wordmark-dark {
+    display: block;
+  }
+}
+
+:root[data-theme="dark"] .desk-about-wordmark-image > .desk-about-wordmark-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .desk-about-wordmark-image > .desk-about-wordmark-dark {
+  display: block;
+}
+
 .desk-about-name-hidden {
   position: absolute;
   width: 1px;
