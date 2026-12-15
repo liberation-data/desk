@@ -742,6 +742,9 @@ reach an empty desktop without knowing what to do next.
 - Tooltips appear after a short delay and never contain the only copy of information.
 - Small marks (dots, pips, badges and other indicators) are pictures, not targets: the control that holds them
   is the target. The workspace control is the example.
+- A press and its release are one click on what was pressed, even when it moved from under a still pointer
+  before the release, as a dock's icons do when a switch lands. A press carried as far as starts a drag is not
+  a click.
 
 ### Touch
 

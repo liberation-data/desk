@@ -241,6 +241,8 @@ function Host() {
 
   const onSwitch = useCallback(
     (to: string, how: 'slide' | 'zoom') => {
+      // For the browser checks, which read what the shell asked for.
+      console.log('switch', to, how)
       if (request) return
       if (how === 'zoom') return setRequest({ kind: 'switch', to })
       swipes.slideTo(order(to))
