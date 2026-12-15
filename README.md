@@ -1831,7 +1831,10 @@ Alt, so an app on an older Desk, whose swipes carry no `alt`, switches nothing. 
 
 The swipe between workspaces comes from the apps. A hosted app passes on an Alt + two-finger sideways swipe that
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
-starts in a window stays the window's, and three and four fingers stay the system's. The router passes
+starts in a window stays the window's, and three and four fingers stay the system's. So does a wheel something on
+the background has used: one a canvas takes with `preventDefault` (a graph that pans or zooms on the wheel) before the
+swipe or pinch is passed on, or a sideways run over an element that can still scroll that way; the whole run is then
+the page's until it pauses, so one that reaches its edge mid-way starts no swipe. The router passes
 the gestures it takes from the app in front only (`createBroadcastRouter({ gesture, swipe, front })`), holding back moves over
 the rate (30 at once then 120 a second, `limits.gestures`; `limits.topics.gesture`, deprecated, is read while that is unset), refusing a begin over it (`'rate limited'`, its
 app's gesture under way put back and the moves after it dropped) but never holding an end or cancel, and cancels

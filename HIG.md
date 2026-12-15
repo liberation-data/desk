@@ -747,6 +747,8 @@ reach an empty desktop without knowing what to do next.
 
 - Switching workspaces takes Alt + a two-finger swipe (⌥ on a Mac). A plain two-finger swipe is the page's,
   sideways scrolling and back and forward, and never switches.
+- A wheel something on the background uses stays its own: a canvas that pans or zooms on the wheel (and says so
+  with `preventDefault`), or a list that can still scroll sideways, keeps the whole run, Alt held or not.
 - It is the person's setting, in the host's settings, and off until they turn it on. The system, or a gesture
   tool the person installed, may already act on the same movement, and a page can't learn which it has taken: one
   movement doing two things is worse than one that does nothing. A host may offer a place beside the switch to try
