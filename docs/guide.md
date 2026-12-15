@@ -191,6 +191,7 @@ value without being the thing that keeps the service running.
 | A setting that applies at once | `<Toggle>` |
 | A setting that waits for Save | `<Checkbox>` |
 | Rows people sort and choose from | `<Table>` |
+| A long list of choices, one line each, in columns | `<Table chooseOn="key" chosenMark>` |
 | The places inside a window | `<Sidebar>` |
 | Two sections of one app, such as a picker beside its canvas | `<Split>` (one window, a draggable edge) |
 | A little state, always there, on the desk itself | `<Desktop widgets>` |

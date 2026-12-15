@@ -578,6 +578,9 @@ at all.
   On a dark ground the thumb is the surface made lighter with a share of the accent, so it sits in the
   theme's palette rather than going grey; on a light ground it is white.
 - More, or options that need explaining: a **pop-up menu** or a list of radio choices.
+- A long list of choices, one line each, in columns (a voice: its name, language and accent, gender): a
+  **single-selection list**, not radios. `Table` chosen by key (`chooseOn="key"`) with the ✓ mark: the arrows
+  move without choosing, Space, Return or a click chooses, and the chosen row shows the ✓ and the selection.
 - A choice between pictures (a wallpaper, a theme) stays a list of radio choices, each with a small
   square picture before its label (`picture`): a thumbnail, or an icon. Not cards, which are for setup
   (§8). The label still names the choice, and an option with no picture, such as None, keeps an empty

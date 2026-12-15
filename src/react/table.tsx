@@ -36,8 +36,16 @@ export interface TableProps<Row> {
   readonly onSelect?: (id: string, row: Row) => void
   /** Called instead of `onSelect` when `selection` is `multiple`. */
   readonly onSelectionChange?: (ids: string[]) => void
-  /** Enter, or a double click. */
+  /** Enter, or a double click. With `chooseOn="key"`, a double click only: Return chooses. */
   readonly onActivate?: (id: string, row: Row) => void
+  /**
+   * When a single selection changes. `focus` (the default): the arrow keys choose as they move. `key`: the arrow
+   * keys, Home and End only move the focus, and Space, Return or a click choose, as a single-selection list does
+   * where each choice changes something (a voice, say). Multiple selection always chooses with the keys it names.
+   */
+  readonly chooseOn?: 'focus' | 'key'
+  /** A narrow first column that marks the chosen row with a ✓. Hidden from assistive technology: the row says it. */
+  readonly chosenMark?: boolean
   readonly sort?: Sort | null
   readonly onSortChange?: (sort: Sort) => void
   readonly empty?: ReactNode
@@ -62,11 +70,16 @@ export function Table<Row>({
   onSortChange,
   empty,
   rowProps,
+  chooseOn = 'focus',
+  chosenMark = false,
 }: TableProps<Row>) {
   const body = useRef<HTMLTableSectionElement>(null)
   const anchor = useRef<number>(0)
   const chosen = selected == null ? [] : Array.isArray(selected) ? selected : [selected as string]
   const isChosen = (id: string) => chosen.includes(id)
+  const selectable = Boolean(onSelect || onSelectionChange)
+  // Chosen by key: moving the focus is not choosing, so a list whose every choice changes something can be read.
+  const byKey = chooseOn === 'key' && selection === 'single'
 
   const choose = (index: number, modifiers: { readonly add?: boolean; readonly range?: boolean } = {}) => {
     const row = rows[index]
@@ -92,7 +105,7 @@ export function Table<Row>({
   const focusRow = (index: number, modifiers: { readonly range?: boolean } = {}) => {
     const clamped = Math.max(0, Math.min(index, rows.length - 1))
     if (!rows[clamped]) return
-    choose(clamped, modifiers)
+    if (!byKey) choose(clamped, modifiers)
     body.current?.querySelectorAll<HTMLElement>('tr')[clamped]?.focus()
   }
 
@@ -105,8 +118,11 @@ export function Table<Row>({
       case 'ArrowUp': focusRow(index - 1, { range: event.shiftKey }); break
       case 'Home': focusRow(0, { range: event.shiftKey }); break
       case 'End': focusRow(rows.length - 1, { range: event.shiftKey }); break
-      case ' ': if (selection === 'multiple') choose(index, { add: true }); break
-      case 'Enter': if (row) onActivate?.(rowId(row), row); break
+      case ' ': if (selection === 'multiple') choose(index, { add: true }); else if (byKey) choose(index); break
+      case 'Enter':
+        if (byKey) choose(index)
+        else if (row) onActivate?.(rowId(row), row)
+        break
       default: return
     }
     event.preventDefault()
@@ -122,9 +138,16 @@ export function Table<Row>({
 
   return (
     <div className="desk-table-wrap">
-      <table className="desk-table" aria-label={label} aria-multiselectable={selection === 'multiple' || undefined}>
+      {/* Rows that can be chosen make it a grid: a plain table's rows cannot say they are selected. */}
+      <table
+        className="desk-table"
+        role={selectable ? 'grid' : undefined}
+        aria-label={label}
+        aria-multiselectable={selection === 'multiple' || undefined}
+      >
         <thead>
           <tr>
+            {chosenMark && <th className="desk-table-mark" aria-hidden="true" />}
             {columns.map(column => (
               <th
                 key={column.key}
@@ -149,7 +172,6 @@ export function Table<Row>({
           {rows.map((row, index) => {
             const id = rowId(row)
             const isSelected = isChosen(id)
-            const selectable = Boolean(onSelect || onSelectionChange)
             return (
               <tr
                 key={id}
@@ -161,8 +183,13 @@ export function Table<Row>({
                 onDoubleClick={() => onActivate?.(id, row)}
                 {...rowProps?.(row)}
               >
+                {chosenMark && (
+                  <td className="desk-table-mark" aria-hidden="true">
+                    {isSelected ? '✓' : ''}
+                  </td>
+                )}
                 {columns.map(column => (
-                  <td key={column.key} data-align={column.align ?? (column.numeric ? 'end' : 'start')} data-numeric={column.numeric || undefined}>
+                  <td key={column.key} role={selectable ? 'gridcell' : undefined} data-align={column.align ?? (column.numeric ? 'end' : 'start')} data-numeric={column.numeric || undefined}>
                     {cell(row, column)}
                   </td>
                 ))}

@@ -1111,6 +1111,15 @@
   outline-offset: -2px;
 }
 
+/* The chosen row's ✓ (chosenMark): a narrow first column, so a long list shows its choice at a glance. In the row's ink:
+   the accent on the accent's own selection tint is barely 3:1 on a dark ground. */
+.desk-table .desk-table-mark {
+  width: calc(var(--desk-space-4) + 1em);
+  padding-inline-end: 0;
+  text-align: center;
+  font-weight: 600;
+}
+
 .desk-table-empty {
   padding: var(--desk-space-6) var(--desk-space-4);
   text-align: center;

@@ -886,6 +886,10 @@ arriving.
        selected={selected} onSelect={choose} onActivate={open}
        sort={sort} onSortChange={setSort} empty={<p>No rides yet</p>} />
 
+// A single-selection list: the arrows move, Space or Return chooses, and a ✓ marks the choice.
+<Table label="Voices" rows={voices} columns={VOICE_COLUMNS} rowId={v => v.id}
+       selected={voice} onSelect={setVoice} chooseOn="key" chosenMark />
+
 <Sidebar label="Bikes" sections={SECTIONS} value={bike} onChange={setBike} />
 <Outline label="Manual" rows={HEADINGS} value={heading} onChange={setHeading} />
 
@@ -895,7 +899,8 @@ arriving.
 ```
 
 A **table** renders what it is given — no paging, no fetching — and is one tab stop: arrow keys move the
-selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. A
+selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. With
+`chooseOn="key"` the arrows only move, and Space, Return or a click choose (a double click still opens). A
 **sidebar** is navigation, so where you are is `aria-current` and stays put. Shown alone, where choosing
 takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. An **outline** is a
 hierarchy — a document's headings, a schema — given as a flat list in reading order with a `depth` on each
