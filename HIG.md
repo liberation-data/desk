@@ -31,9 +31,9 @@ action immediately, where it happened.
 **Feedback.** Every action gets a visible response within 100 ms. Anything that takes longer says it is
 working, and anything that takes more than a few seconds says how far it has got.
 
-**People stay in control.** Nothing opens, closes, moves or plays without being asked — the one exception
-being a sound that says something needs them, and that they can turn off (§7, Sound). Destructive actions
-can be undone, or ask first — never both, and never neither.
+**People stay in control.** Nothing opens, closes, moves or plays without being asked — the exceptions
+being a sound that says something needs them and a desktop's chime when it is ready, both of which they
+can turn off (§7, Sound). Destructive actions can be undone, or ask first — never both, and never neither.
 
 **Forgiveness.** Undo is the default safety net. Confirmation dialogs are for what cannot be undone.
 
@@ -646,7 +646,7 @@ From least to most interrupting — use the least that works:
 ### Sound
 
 A sound reaches someone who is not looking — which is the only reason to make one. `fx` has three,
-and an app should not need a fourth:
+and an app should not need a fourth, a desktop's chime aside (below):
 
 | Sound | When |
 |---|---|
@@ -661,6 +661,11 @@ and an app should not need a fourth:
   visible, its own feedback has already told them. `ready` especially.
 - **Not for a backlog.** Opening the app announces nothing: the first look at anything is what was
   already there.
+- **One exception: a desktop's chime.** An app that serves as the person's desktop, such as a host like
+  Worlds, may play one sound when it is ready after boot. It accompanies the desk appearing. It is the
+  app's own sound, softer than any other. It follows the Sounds switch, stays silent when the app starts
+  at login or in the background, and plays at most once per launch: not on a reload, a workspace switch
+  or a wake. Ordinary apps still announce nothing.
 - **Not for a background recovery.** A retry that worked, a poll that failed once: put it where it can
   be found later, not in their ears.
 - **One switch, in Settings.** `SoundsToggle`, labelled with what it silences. It covers every sound
