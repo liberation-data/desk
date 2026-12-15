@@ -153,6 +153,9 @@ describe('checkChrome', () => {
     const { chrome, dropped } = kept(withAbout({ wordmarkImage: { light: '/mark.png', dark: 'data:image/png;base64,iVBORw0KGgo=' } }))
     expect(chrome.about?.wordmarkImage).toEqual({ light: `${ORIGIN}/mark.png`, dark: 'data:image/png;base64,iVBORw0KGgo=' })
     expect(dropped).toEqual([])
+    // A fresh copy of the three fields: nothing else the app put there reaches the host's <img>.
+    const extra = { light: '/mark.png', dark: '/mark-dark.png', width: 200, srcset: 'https://elsewhere.example/x.png 2x', onerror: 'alert(1)', alt: 'x' }
+    expect(kept(withAbout({ wordmarkImage: extra })).chrome.about?.wordmarkImage).toStrictEqual({ light: `${ORIGIN}/mark.png`, dark: `${ORIGIN}/mark-dark.png`, width: 200 })
     for (const width of [1, 188, 480, 187.5]) expect(kept(withAbout({ wordmarkImage: { ...realistic.about!.wordmarkImage, width } })).chrome.about?.wordmarkImage?.width).toBe(width)
   })
 
