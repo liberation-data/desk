@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode, Ref } from 'react'
+import { ABOUT_WORDMARK_WIDTH } from '../core/hosted.js'
+import type { WordmarkImage } from '../core/hosted.js'
 import { openAppSettings, useDeskApp } from './app.js'
 import type { AboutSection, DeskApp, SettingsSection } from './app.js'
 import { drawsSomething } from './appearance.js'
@@ -83,9 +85,15 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
     >
       <div className="desk-about-body desk-content">
         <div className="desk-about-brand">
-          {drawsSomething(app.icon) && <div className="desk-about-icon" aria-hidden="true">{app.icon}</div>}
-          {drawsSomething(app.wordmark) && <div className="desk-about-wordmark" aria-hidden="true">{app.wordmark}</div>}
-          <h2 className={drawsSomething(app.wordmark) ? 'desk-about-name desk-about-name-hidden' : 'desk-about-name'}>{app.name}</h2>
+          {app.wordmarkImage ? (
+            <AboutWordmarkImage image={app.wordmarkImage} />
+          ) : (
+            <>
+              {drawsSomething(app.icon) && <div className="desk-about-icon" aria-hidden="true">{app.icon}</div>}
+              {drawsSomething(app.wordmark) && <div className="desk-about-wordmark" aria-hidden="true">{app.wordmark}</div>}
+            </>
+          )}
+          <h2 className={app.wordmarkImage || drawsSomething(app.wordmark) ? 'desk-about-name desk-about-name-hidden' : 'desk-about-name'}>{app.name}</h2>
           {app.version && <p className="desk-about-version desk-text-muted">Version {app.version}</p>}
           {drawsSomething(app.description) && <p className="desk-about-description">{app.description}</p>}
         </div>
@@ -112,6 +120,20 @@ function AboutPanel({ app }: { readonly app: DeskApp }) {
       </div>
       {drawsSomething(app.legal) && <p className="desk-about-legal desk-text-small desk-text-muted">{app.legal}</p>}
     </Pane>
+  )
+}
+
+/**
+ * The name as one wide picture, in place of the icon and the name as text. Both schemes' pictures are in the page
+ * and the stylesheet shows the one for the scheme in use, as it picks the scheme's colours, so it follows a change
+ * of scheme, or a host's theme, at once. Decorative: the heading under it names the app.
+ */
+function AboutWordmarkImage({ image }: { readonly image: WordmarkImage }) {
+  return (
+    <div className="desk-about-wordmark-image" aria-hidden="true" style={{ width: image.width ?? ABOUT_WORDMARK_WIDTH }}>
+      <img className="desk-about-wordmark-light" src={image.light} alt="" />
+      <img className="desk-about-wordmark-dark" src={image.dark} alt="" />
+    </div>
   )
 }
 

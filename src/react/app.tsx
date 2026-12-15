@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { isOpen } from '../core/desk.js'
 import { held, WINDOW_SIZES } from '../core/layouts.js'
 import type { Desk } from '../core/desk.js'
+import type { WordmarkImage } from '../core/hosted.js'
 import { bindShortcuts, isWindowsPlatform } from '../core/shortcuts.js'
 import type { Keymap } from '../core/shortcuts.js'
 import type { Size, WindowId, WindowLimits } from '../core/types.js'
@@ -120,6 +121,12 @@ export interface DeskApp {
    * rather than squeezed into a square, in place of the name as text, which stays for screen readers.
    */
   readonly wordmark?: ReactNode
+  /**
+   * The name as one wide picture, such as the app's mark and name together, as URLs: drawn centred at the top of
+   * About in place of the icon, the wordmark and the name as text (which stays for screen readers), in the light or
+   * dark version as the scheme in use says. Plain strings, so a host's About can draw it too (`HostAbout`).
+   */
+  readonly wordmarkImage?: WordmarkImage
   readonly version?: string
   /** A line under the name: what the app is for. */
   readonly description?: ReactNode

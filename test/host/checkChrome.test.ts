@@ -36,6 +36,7 @@ const realistic: DeskChrome = {
   ],
   about: {
     name: 'Garage',
+    wordmarkImage: { light: `${ORIGIN}/wordmark-light.png`, dark: 'data:image/webp;base64,UklGRg==', width: 200 },
     version: '1.2.3',
     links: [
       { label: 'Source', url: 'https://example.com/garage' },
@@ -124,8 +125,10 @@ describe('checkChrome', () => {
   })
 
   it("takes a link on the app's own origin when that is not http(s), and no other of that scheme", () => {
-    const own = kept({ ...withAbout({ links: [{ label: 'Help', url: 'app://garage/help' }] }), dock: [item({ image: 'app://garage/rides.png' })] }, 'app://garage')
+    const wordmarkImage = { light: 'app://garage/mark.png', dark: 'app://garage/mark-dark.png' }
+    const own = kept({ ...withAbout({ links: [{ label: 'Help', url: 'app://garage/help' }], wordmarkImage }), dock: [item({ image: 'app://garage/rides.png' })] }, 'app://garage')
     expect(own.chrome.about?.links[0]?.url).toBe('app://garage/help')
+    expect(own.chrome.about?.wordmarkImage).toEqual(wordmarkImage)
     expect(own.dropped).toEqual([])
     expect(kept(withAbout({ links: [{ label: 'Go', url: 'app://other/x' }] }), 'app://garage').chrome.about?.links).toEqual([])
     expect(kept(withAbout({ links: [{ label: 'Go', url: 'javascript:alert(1)' }] }), 'app://garage').chrome.about?.links).toEqual([])
@@ -144,6 +147,45 @@ describe('checkChrome', () => {
     const { dock, dropped } = dockOf(item({ image }), { type: 'stack', id: 's', label: 'S', image, items: [] })
     expect(dock).toEqual([item({}), { type: 'stack', id: 's', label: 'S', items: [] }])
     expect(dropped).toBe(2)
+  })
+
+  it('takes About’s wordmark picture as a dock item’s image: resolved on the app’s origin, its width optional', () => {
+    const { chrome, dropped } = kept(withAbout({ wordmarkImage: { light: '/mark.png', dark: 'data:image/png;base64,iVBORw0KGgo=' } }))
+    expect(chrome.about?.wordmarkImage).toEqual({ light: `${ORIGIN}/mark.png`, dark: 'data:image/png;base64,iVBORw0KGgo=' })
+    expect(dropped).toEqual([])
+    for (const width of [1, 188, 480, 187.5]) expect(kept(withAbout({ wordmarkImage: { ...realistic.about!.wordmarkImage, width } })).chrome.about?.wordmarkImage?.width).toBe(width)
+  })
+
+  it.each([
+    'https://elsewhere.example/track.png',
+    '//elsewhere.example/x.png',
+    'data:image/svg+xml,<svg onload="alert(1)"/>',
+    'data:text/html,<script>alert(1)</script>',
+    'javascript:alert(1)',
+    `data:image/png;base64,${'A'.repeat(300 * 1024)}`,
+    42,
+    undefined,
+  ])('drops About’s wordmark picture when either scheme’s is %s, and keeps About', bad => {
+    for (const side of ['light', 'dark']) {
+      const { chrome, dropped } = kept(withAbout({ wordmarkImage: { ...realistic.about!.wordmarkImage, [side]: bad } }))
+      expect(chrome.about).toEqual({ ...realistic.about, wordmarkImage: undefined })
+      expect(chrome.about).not.toHaveProperty('wordmarkImage')
+      expect(dropped).toEqual([`the wordmark's ${side} image is not from the app`])
+    }
+  })
+
+  it('drops About’s wordmark picture that is not an object, or asks for a width About cannot draw', () => {
+    for (const wordmarkImage of ['/mark.png', ['/a.png', '/b.png'], null, 7]) {
+      const { chrome, dropped } = kept(withAbout({ wordmarkImage }))
+      expect(chrome.about).not.toHaveProperty('wordmarkImage')
+      expect(chrome.about?.name).toBe('Garage')
+      expect(dropped).toEqual(['the wordmark image is not an object'])
+    }
+    for (const width of ['188', 0, -10, 481, Number.NaN, Number.POSITIVE_INFINITY, null]) {
+      const { chrome, dropped } = kept(withAbout({ wordmarkImage: { ...realistic.about!.wordmarkImage, width } }))
+      expect(chrome.about).not.toHaveProperty('wordmarkImage')
+      expect(dropped).toEqual(["the wordmark image's width is not a number from 1 to 480"])
+    }
   })
 
   it('drops a dock item whose text is not a string, too long, or carries control or direction characters', () => {

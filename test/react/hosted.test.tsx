@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectHost, createDesk, focusedId } from '../../src/core/index.js'
 import { createFx } from '../../src/fx/index.js'
 import { createMemoryHost } from '../../src/host/index.js'
-import type { DeskHostBridge, DeskTheme, HostDockItem, HostDockStack } from '../../src/core/index.js'
+import type { DeskHostBridge, DeskTheme, HostDockItem, HostDockStack, WordmarkImage } from '../../src/core/index.js'
 import { Dock, dockAbout, dockItem, dockSettings, dockStack, DeskShell, MenuBar, menuAction, SETTINGS_WINDOW, useCommand, usePublishTheme, useHost, useHostBroadcast } from '../../src/react/index.js'
 import type { DeskApp, Menu } from '../../src/react/index.js'
 import { hostAbout, hostSettings } from '../../src/react/hostApp.js'
@@ -503,6 +503,21 @@ describe('hostAbout', () => {
     expect(hostAbout({ name: 'Plain' }, []).facts).toEqual([])
     expect(hostAbout({ name: 'Reading' }, null).facts).toBeNull()
     expect(hostAbout({ name: 'Drawn', note: <b>bold</b> }, [])).toEqual({ name: 'Drawn', links: [], facts: [] })
+  })
+
+  it('sends the wordmark picture as its URLs, and its width when given; the icon and wordmark nodes stay behind', async () => {
+    const light = 'data:image/png;base64,iVBORw0KGgo='
+    const dark = 'data:image/webp;base64,UklGRg=='
+    const extra = { light, dark, width: 200, alt: 'not sent' } as WordmarkImage
+    expect(hostAbout({ name: 'Marked', icon: <svg />, wordmark: <svg />, wordmarkImage: extra }, [])).toEqual({ name: 'Marked', wordmarkImage: { light, dark, width: 200 }, links: [], facts: [] })
+    const host = createMemoryHost()
+    render(
+      <DeskShell app={{ name: 'Marked', wordmarkImage: { light, dark } }} host={host.connect({ id: 'marked', origin: 'http://127.0.0.1:5' })}>
+        <p>marked</p>
+      </DeskShell>,
+    )
+    await flush()
+    expect(host.chrome('marked')?.about).toEqual({ name: 'Marked', wordmarkImage: { light, dark }, links: [], facts: [] })
   })
 
   it('sends [] for an app that declares no facts at all', async () => {

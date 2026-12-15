@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useMemo, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { parse } from '../stylesheet.js'
 import { COLOR_SCHEME_KEY, COLOR_SCHEME_SCRIPT, createDesk, focusedId, LOOK_KEY, perform, syncWithLocation } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 import {
@@ -984,6 +985,52 @@ describe('About, wider', () => {
     expect(about.querySelector('.desk-about-wordmark svg')).toBeTruthy()
     const name = within(about).getByRole('heading', { name: 'Garage' })
     expect(name.className).toContain('desk-about-name-hidden')
+  })
+
+  it('draws a wordmark picture centred in place of the icon, the wordmark and the name, keeping the name for screen readers', () => {
+    const wordmarkImage = { light: '/mark-light.png', dark: 'data:image/png;base64,iVBORw0KGgo=' }
+    const { desk, update } = mount({ app: { ...GARAGE, wordmark: <svg data-testid="wordmark-node" />, wordmarkImage } })
+    act(() => desk.open('about'))
+    let about = windowOf('about')!
+    const picture = about.querySelector<HTMLElement>('.desk-about-wordmark-image')!
+    expect(picture.getAttribute('aria-hidden')).toBe('true')
+    expect(picture.style.width).toBe('188px')
+    expect([...picture.querySelectorAll('img')].map(img => [img.className, img.getAttribute('src'), img.getAttribute('alt')])).toEqual([
+      ['desk-about-wordmark-light', '/mark-light.png', ''],
+      ['desk-about-wordmark-dark', 'data:image/png;base64,iVBORw0KGgo=', ''],
+    ])
+    expect(about.querySelector('.desk-about-icon')).toBeNull()
+    expect(about.querySelector('.desk-about-wordmark')).toBeNull()
+    expect(within(about).getByRole('heading', { name: 'Garage' }).className).toContain('desk-about-name-hidden')
+    // The picture is first in the panel, then the version and the description, as without it.
+    const brand = [...about.querySelector('.desk-about-brand')!.children].map(c => c.className.split(' ')[0])
+    expect(brand).toEqual(['desk-about-wordmark-image', 'desk-about-name', 'desk-about-version', 'desk-about-description'])
+
+    update({ app: { ...GARAGE, wordmarkImage: { ...wordmarkImage, width: 240 } } })
+    about = windowOf('about')!
+    expect(about.querySelector<HTMLElement>('.desk-about-wordmark-image')!.style.width).toBe('240px')
+  })
+
+  it('shows the wordmark picture for the scheme in use, as the scheme’s colours are chosen', () => {
+    const rules = parse([{ part: 'apps', css: readFileSync('src/css/apps.css', 'utf8') }])
+    const display = (selector: string, media: string[] = []) =>
+      rules.filter(r => r.selectors.includes(selector) && r.at.join() === media.join()).map(r => r.decls.get('display'))
+    const IMG = '.desk-about-wordmark-image >'
+    expect(display(`${IMG} .desk-about-wordmark-dark`)).toEqual(['none'])
+    for (const root of [':root[data-theme="dark"]', ':root:not([data-theme="light"])']) {
+      const media = root.includes('not') ? ['@media (prefers-color-scheme: dark)'] : []
+      expect(display(`${root} ${IMG} .desk-about-wordmark-light`, media)).toEqual(['none'])
+      expect(display(`${root} ${IMG} .desk-about-wordmark-dark`, media)).toEqual(['block'])
+    }
+  })
+
+  it('draws the icon, the wordmark and the name as before when there is no wordmark picture', () => {
+    const { desk } = mount({ app: GARAGE })
+    act(() => desk.open('about'))
+    const about = windowOf('about')!
+    expect(about.querySelector('.desk-about-wordmark-image')).toBeNull()
+    expect(about.querySelector('.desk-about-icon [data-testid="garage-icon"]')).toBeTruthy()
+    expect(within(about).getByRole('heading', { name: 'Garage' }).className).not.toContain('desk-about-name-hidden')
   })
 
   it('takes a slot left out as false or empty for none: the name shows, and no empty icon, line or small print', () => {

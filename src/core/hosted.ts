@@ -135,12 +135,32 @@ export interface HostAboutSection {
 }
 
 /**
+ * An app's name drawn as one wide picture, such as its mark and name together, for the top of About in place of
+ * the name as text (which stays as the accessible name). `light` is drawn in a light scheme and `dark` in a dark
+ * one, as the scheme in use says. Each is a URL on the app's origin or a `data:` PNG, JPEG, WebP, AVIF or GIF, as
+ * a dock item's `image` is: never SVG. Drawn `width` CSS pixels wide (default `ABOUT_WORDMARK_WIDTH`, at most
+ * `MAX_ABOUT_WORDMARK_WIDTH`, and never past the panel), its height from the picture's own proportions.
+ */
+export interface WordmarkImage {
+  readonly light: string
+  readonly dark: string
+  readonly width?: number
+}
+
+/** How wide About draws a `WordmarkImage` given no `width`, in CSS pixels. */
+export const ABOUT_WORDMARK_WIDTH = 188
+/** The widest `width` a `WordmarkImage` may ask for: about as wide as About's panel. */
+export const MAX_ABOUT_WORDMARK_WIDTH = 480
+
+/**
  * What the app says about itself, for its section of the host's one About. Its links, and its facts',
  * are http(s), `mailto:` or on the app's origin (`checkChrome`); a host opens them in the system
  * browser or mail app, or in a new window with `rel="noopener noreferrer"`, never in its own frame.
  */
 export interface HostAbout {
   readonly name: string
+  /** The name as a wide picture, for a host to draw at the top in place of `name` as text. */
+  readonly wordmarkImage?: WordmarkImage
   readonly version?: string
   readonly links: readonly { readonly label: string; readonly url: string }[]
   /** A short line under the links, never copied: what this build can and cannot say. Text only. */

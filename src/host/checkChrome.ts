@@ -1,5 +1,5 @@
-import { DESK_ICONS, jsonSize, NOT_PLAIN } from '../core/hosted.js'
-import type { DeskChrome, HostAbout, HostAboutFact, HostDockEntry, HostDockItem, HostMenu, HostMenuItem, HostSettingsSection } from '../core/hosted.js'
+import { DESK_ICONS, jsonSize, MAX_ABOUT_WORDMARK_WIDTH, NOT_PLAIN } from '../core/hosted.js'
+import type { DeskChrome, HostAbout, HostAboutFact, HostDockEntry, HostDockItem, HostMenu, HostMenuItem, HostSettingsSection, WordmarkImage } from '../core/hosted.js'
 import { fromOriginOrData, IMAGE_DATA, onOrigin } from './checkTheme.js'
 
 /*
@@ -11,7 +11,7 @@ import { fromOriginOrData, IMAGE_DATA, onOrigin } from './checkTheme.js'
  * host checks the chrome first and draws only a copy built from what passed, as it does a theme.
  *
  * One bad part costs only itself: a menu item, dock item, section, link or fact that fails is dropped,
- * and an image or a fact's link that fails is dropped from its item, which is kept. The rest is drawn,
+ * and an image (an item's, or About's wordmark) or a fact's link that fails is dropped from its item, which is kept. The rest is drawn,
  * and what was dropped is reported for the host to log. Only chrome of the wrong shape is refused
  * whole: not an object, top-level fields that are not lists, too large, not plain data, or nested deeper than the
  * type goes (a stack in a stack, a menu in a menu).
@@ -98,16 +98,27 @@ const link = (value: unknown, what: string, origin: string): string => {
   return refuse(`${what} is not an http(s) or mailto: link`)
 }
 
-/** An image the host may load, dropped from its item when it fails: from the app's origin, or a `data:` raster image. Never SVG, which can carry script. */
+/** An image the host may load: from the app's origin, or a `data:` raster image. Never SVG, which can carry script. */
+const imageUrl = (c: Check, value: unknown, what: string): string =>
+  (typeof value === 'string' && value.length <= MAX_IMAGE && fromOriginOrData(value, c.origin, IMAGE_DATA)) || refuse(`${what} is not from the app`)
+
+/** An item's image, dropped from its item when it fails. */
 const image = (c: Check, fields: Fields, what: string): { image?: string } =>
-  orDrop(
-    c,
-    () =>
-      optional(fields, 'image', value =>
-        (typeof value === 'string' && value.length <= MAX_IMAGE && fromOriginOrData(value, c.origin, IMAGE_DATA)) || refuse(`${what}'s image is not from the app`),
-      ),
-    {},
-  )
+  orDrop(c, () => optional(fields, 'image', value => imageUrl(c, value, `${what}'s image`)), {})
+
+/** About's name as a picture: both schemes' images as an item's image is checked, and a width About can draw. */
+const wordmarkImage = (c: Check, value: unknown): WordmarkImage => {
+  const w = record(value, 'the wordmark image')
+  const width = w.width
+  if (width !== undefined && !(typeof width === 'number' && width >= 1 && width <= MAX_ABOUT_WORDMARK_WIDTH)) {
+    return refuse(`the wordmark image's width is not a number from 1 to ${MAX_ABOUT_WORDMARK_WIDTH}`)
+  }
+  return {
+    light: imageUrl(c, w.light, "the wordmark's light image"),
+    dark: imageUrl(c, w.dark, "the wordmark's dark image"),
+    ...(width === undefined ? {} : { width }),
+  }
+}
 
 const menuItem = (value: unknown): HostMenuItem => {
   const item = record(value, 'a menu item')
@@ -204,6 +215,8 @@ const about = (c: Check, value: unknown): HostAbout | null => {
     c,
     () => ({
       name: text(a.name, 'the name'),
+      // Dropped from About when it fails, as an image from its dock item: the name still says it.
+      ...orDrop(c, () => optional(a, 'wordmarkImage', value => wordmarkImage(c, value)), {}),
       ...optional(a, 'version', text),
       links: list(c, a.links, MAX_LINKS, 'links', l => labelledLink(c, l)),
       ...optional(a, 'note', text),

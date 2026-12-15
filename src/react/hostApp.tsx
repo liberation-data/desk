@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import type { HostAbout, HostAboutSection, HostSettingsSection } from '../core/hosted.js'
+import type { HostAbout, HostAboutSection, HostSettingsSection, WordmarkImage } from '../core/hosted.js'
 import { hasSettings, useDeskApp } from './app.js'
 import type { AboutSection, AppLink, DeskApp } from './app.js'
 import { useOpenSettings } from './appPanels.js'
@@ -12,7 +12,7 @@ import { useHost, usePublishAppliedTheme } from './hosted.js'
  *
  * A host that runs several apps has one Settings and one About in its own frame, so a hosted app draws
  * no gear and no About item. It sends what it declared instead: its Settings sections by name (their
- * controls are React and stay in the app), and its name, version, links and facts as plain data. When
+ * controls are React and stay in the app), and its name, wordmark picture, version, links and facts as plain data. When
  * the person picks a section in the host's Settings, the app opens its own Settings there.
  */
 
@@ -20,6 +20,8 @@ import { useHost, usePublishAppliedTheme } from './hosted.js'
 const NO_FACTS = (): readonly AboutSection[] | null => []
 
 const linkOf = ({ label, url }: AppLink) => ({ label, url })
+
+const wordmarkImageOf = ({ light, dark, width }: WordmarkImage): WordmarkImage => ({ light, dark, ...(width === undefined ? {} : { width }) })
 
 /** A note as text, when it is text; a note drawn with React cannot cross, and is left out. */
 const noteText = (note: ReactNode): string | undefined => (typeof note === 'string' || typeof note === 'number' ? String(note) : undefined)
@@ -43,6 +45,7 @@ export function hostAbout(app: DeskApp, facts: readonly AboutSection[] | null): 
   const note = noteText(app.note)
   return {
     name: app.name,
+    ...(app.wordmarkImage === undefined ? {} : { wordmarkImage: wordmarkImageOf(app.wordmarkImage) }),
     ...(app.version === undefined ? {} : { version: app.version }),
     links: (app.links ?? []).map(linkOf),
     ...(note === undefined ? {} : { note }),
