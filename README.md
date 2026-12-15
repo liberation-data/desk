@@ -1205,10 +1205,11 @@ rules above, so every transport keeps them alike:
   the theme (`HostShell`, `HostOverview`) it serves the same store itself: `serveAssets(assets)`, which
   returns a stop.
 - An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
-  lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
-  the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved
+  lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images and About's
+  `wordmarkImage` must be on the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG), the
+  `wordmarkImage` at most 480 wide. Relative ones come back resolved
   against the app. A part that fails costs only itself: a menu item, dock item, Settings section, link or
-  fact is dropped, a bad image or fact link is dropped from its item, and so is a menu's `icon` that is not one
+  fact is dropped, a bad image or fact link is dropped from its item (a bad `wordmarkImage` from About), and so is a menu's `icon` that is not one
   of Desk's (`DESK_ICONS`) or a `badge` that is not text of at most 4 characters, and the rest is drawn. `chrome`
   gets the reasons as its third argument (`dropped`), for the host to log. Chrome of the wrong shape (a
   top-level field that is not a list, over 2 MiB, not plain JSON data, or a stack in a stack) is not drawn at all, so the app
