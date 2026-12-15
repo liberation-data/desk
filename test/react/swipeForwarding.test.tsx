@@ -206,6 +206,159 @@ describe('watchSwipes', () => {
   })
 })
 
+/** A canvas on the background that pans and zooms on the wheel, using each step until it has panned [edge] px. */
+function canvasOn(root: Element, edge = Infinity) {
+  const canvas = document.createElement('div')
+  const pan = { x: 0, zoom: 1 }
+  canvas.addEventListener('wheel', event => {
+    if (event.ctrlKey) pan.zoom *= Math.exp(-event.deltaY / 100)
+    else if (Math.abs(pan.x) >= edge) return
+    else pan.x += event.deltaX
+    event.preventDefault()
+  })
+  root.append(canvas)
+  return { canvas, pan }
+}
+
+/** A sideways scroller on the background, [room] px wider inside than out, scrolled to [at]. */
+function scrollerOn(root: Element, room: number, at: number, direction = 'ltr') {
+  const scroller = document.createElement('div')
+  scroller.style.overflowX = 'auto'
+  scroller.style.direction = direction
+  Object.defineProperty(scroller, 'clientWidth', { value: 200 })
+  Object.defineProperty(scroller, 'scrollWidth', { value: 200 + room })
+  Object.defineProperty(scroller, 'scrollLeft', { value: at })
+  const inside = document.createElement('span')
+  scroller.append(inside)
+  root.append(scroller)
+  return inside
+}
+
+describe('a wheel something on the background has used (#281)', () => {
+  it('starts no swipe on a canvas that pans on it, Alt held or not, until the pause', () => {
+    const { root, sent, clock } = watched()
+    const { canvas, pan } = canvasOn(root)
+    for (const altKey of [true, false]) {
+      for (let i = 0; i < 5; i++) wheel(canvas, { deltaX: -40, altKey }), clock.advance(16)
+      clock.advance(200)
+    }
+    expect(sent).toEqual([])
+    expect(pan.x).toBe(-400)
+  })
+
+  it('starts none when the canvas reaches its edge mid-way: the run stays the page\'s until it pauses', () => {
+    const { root, sent, clock, phases } = watched()
+    const { canvas, pan } = canvasOn(root, 80)
+    for (let i = 0; i < 6; i++) wheel(canvas, { deltaX: -40 }), clock.advance(16)
+    clock.advance(200)
+    expect(pan.x).toBe(-80)
+    expect(sent).toEqual([])
+    // At its edge the canvas uses no more: a run begun there, nothing under it able to use it, is a swipe.
+    wheel(canvas, { deltaX: -40 })
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'end'])
+  })
+
+  it('starts no swipe on one used only after the first step, before it was decided', () => {
+    const { background, sent, clock } = watched()
+    let steps = 0
+    background.addEventListener('wheel', event => void (++steps === 2 && event.preventDefault()))
+    wheel(background, { deltaX: 2 })
+    wheel(background, { deltaX: 2 })
+    wheel(background, { deltaX: 40 })
+    clock.advance(200)
+    expect(sent).toEqual([])
+  })
+
+  it('opens no pinch on a canvas that zooms on it, and leaves the zoom to the canvas', () => {
+    const { root, sent, clock } = watched()
+    const { canvas, pan } = canvasOn(root)
+    for (let i = 0; i < 5; i++) {
+      // The canvas's own: not taken from it, and not the page's zoom only because the canvas said so.
+      expect(wheel(canvas, { deltaY: 20, ctrlKey: true, altKey: false }).defaultPrevented).toBe(true)
+      clock.advance(16)
+    }
+    clock.advance(200)
+    expect(sent).toEqual([])
+    expect(pan.zoom).toBeLessThan(1)
+  })
+
+  it('leaves a sideways run to a scroller that can still go that way, and takes one at its end', () => {
+    const { root, sent, clock, phases } = watched()
+    const middle = scrollerOn(root, 300, 100)
+    for (const deltaX of [-40, 40]) {
+      expect(wheel(middle, { deltaX }).defaultPrevented).toBe(false)
+      wheel(middle, { deltaX })
+      clock.advance(200)
+    }
+    expect(sent).toEqual([])
+    // At its left end, going left: nothing under it can use it.
+    wheel(scrollerOn(root, 300, 0), { deltaX: -40 })
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'end'])
+  })
+
+  it('counts a right-to-left scroller from its right edge', () => {
+    const { root, sent, clock, phases } = watched()
+    // At its start (scrollLeft 0, the right edge): it can still go left, and not right.
+    const rtl = scrollerOn(root, 300, 0, 'rtl')
+    wheel(rtl, { deltaX: -40 })
+    clock.advance(200)
+    expect(sent).toEqual([])
+    wheel(rtl, { deltaX: 40 })
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'end'])
+  })
+
+  it('takes a run at a scroller\'s end at a fractional zoom, where scrollLeft stops short of a whole px', () => {
+    const { root, clock, phases } = watched()
+    wheel(scrollerOn(root, 300, 299.6), { deltaX: 40 })
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'end'])
+  })
+
+  it('takes a run over a scroller only a rounding px wider inside than out, with nowhere to scroll', () => {
+    const { root, clock, phases } = watched()
+    wheel(scrollerOn(root, 1, 0), { deltaX: 40 })
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'end'])
+  })
+
+  it('counts no scroller that hides its overflow, nor the watched element or what is around it', () => {
+    const { root, clock, phases } = watched()
+    const hidden = scrollerOn(root, 300, 100)
+    hidden.parentElement!.style.overflowX = 'hidden'
+    wheel(hidden, { deltaX: 40 })
+    clock.advance(200)
+    // The watched element is the scroller's own: a swipe on it is the gesture's.
+    const outer = document.createElement('div')
+    outer.style.overflowX = 'auto'
+    Object.defineProperty(outer, 'clientWidth', { value: 200 })
+    Object.defineProperty(outer, 'scrollWidth', { value: 500 })
+    Object.defineProperty(outer, 'scrollLeft', { value: 100 })
+    root.before(outer)
+    outer.append(root)
+    Object.defineProperty(root, 'scrollWidth', { value: 500 })
+    root.style.overflowX = 'auto'
+    wheel(root.firstElementChild!, { deltaX: 40 })
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'end', 'begin', 'move', 'end'])
+  })
+
+  it('keeps a swipe or a pinch already passed on when something under it starts using the wheel', () => {
+    const { background, clock, phases } = watched()
+    let steps = 0
+    background.addEventListener('wheel', event => void (++steps > 1 && event.preventDefault()))
+    for (let i = 0; i < 3; i++) wheel(background, { deltaX: 40 }), clock.advance(16)
+    clock.advance(200)
+    expect(phases()).toEqual(['begin', 'move', 'move', 'move', 'end'])
+    steps = 0
+    for (let i = 0; i < 3; i++) wheel(background, { deltaY: 20, ctrlKey: true, altKey: false }), clock.advance(16)
+    clock.advance(200)
+    expect(phases().slice(5)).toEqual(['begin', 'move', 'move', 'move', 'end'])
+  })
+})
+
 describe('a pinch', () => {
   it('on the background is passed on as begin, moves with the total scale, and end with its speed', () => {
     const { background, sent, clock, phases } = watched()

@@ -26,6 +26,11 @@ import type { AppGesture } from './hosted.js'
  * the product of the steps, from when it has pinched in past where it started (a spread on the background
  * is only kept from zooming the page); one in a window is the window's (its zoom), and is left alone. A mouse's ctrl+wheel
  * comes the same way, a notch (100 px) at a time: one notch down is far enough to open the overview.
+ *
+ * A wheel something on the background has used is its, not a gesture (#281): a graph canvas that pans and zooms on
+ * the wheel says so with `preventDefault`, and a list or canvas that can still scroll sideways takes a sideways run.
+ * Either, heard before the run is decided, leaves the whole run to the page until it pauses, so one that reaches its
+ * edge mid-way starts no swipe then.
  */
 
 export interface SwipeOptions {
@@ -55,6 +60,29 @@ const VELOCITY_MS = 80
 
 const pixels = (delta: number, mode: number, page: number) => (mode === 1 ? delta * LINE_PX : mode === 2 ? delta * page : delta)
 
+/**
+ * How near its end a scroller counts as there, in px: at a fractional zoom `scrollLeft` stops short of a whole px, and
+ * `scrollWidth` can round a px past `clientWidth` with nothing to scroll.
+ */
+const EDGE_PX = 1
+
+/**
+ * Whether an element from [target] up to [root] can still scroll sideways the way [dx] goes: one with sideways
+ * overflow it scrolls, not yet at that end. Right-to-left scrollers count from their right edge, as Chromium has them.
+ */
+const scrollsSideways = (root: Element, target: EventTarget | null, dx: number) => {
+  if (dx === 0 || typeof Element === 'undefined' || !(target instanceof Element)) return false
+  for (let node: Element | null = target; node && node !== root; node = node.parentElement) {
+    const room = node.scrollWidth - node.clientWidth
+    if (room <= EDGE_PX) continue
+    const style = getComputedStyle(node)
+    if (style.overflowX !== 'auto' && style.overflowX !== 'scroll') continue
+    const at = style.direction === 'rtl' ? node.scrollLeft + room : node.scrollLeft
+    if (dx < 0 ? at >= EDGE_PX : at <= room - EDGE_PX) return true
+  }
+  return false
+}
+
 const outsideWindows = (target: EventTarget | null) =>
   typeof Element !== 'undefined' && target instanceof Element && !target.closest(`[${WINDOW_ATTRIBUTE}], .desk-widget-list`)
 
@@ -67,6 +95,8 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
   let state: 'idle' | 'deciding' | 'swiping' | 'scrolling' = 'idle'
   let x = 0
   let y = 0
+  /** Where the run under way started, for the scrollers under it. */
+  let from: EventTarget | null = null
   let samples: { at: number; x: number }[] = []
   let cancelEnd: (() => void) | null = null
   let pinch: 'idle' | 'pinching' | 'elsewhere' = 'idle'
@@ -94,6 +124,7 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     pinch = 'idle'
     begun = false
     x = y = 0
+    from = null
     scale = 1
     samples = []
     if (last) send(last)
@@ -108,6 +139,8 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     if (state !== 'idle') return void (isBackground(event.target) && event.preventDefault())
     later()
     if (pinch === 'idle') pinch = isBackground(event.target) ? 'pinching' : 'elsewhere'
+    // Used before it was passed on (a canvas's zoom, #281): the page's, until the pause.
+    if (pinch === 'pinching' && !begun && event.defaultPrevented) pinch = 'elsewhere'
     if (pinch === 'elsewhere') return
     // The background's: not the page's zoom, a spread included.
     event.preventDefault()
@@ -131,13 +164,20 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     if (pinch !== 'idle') return void (isBackground(event.target) && event.preventDefault())
     later()
     // Decided as it starts: once begun with Alt, letting go mid-swipe (or a Mac's momentum after it) still moves.
-    if (state === 'idle') state = isBackground(event.target) && event.altKey ? 'deciding' : 'scrolling'
+    if (state === 'idle') {
+      state = isBackground(event.target) && event.altKey ? 'deciding' : 'scrolling'
+      from = event.target
+    }
+    // Used before it was decided (a canvas's pan, #281): the page's, until the pause.
+    if (state === 'deciding' && event.defaultPrevented) state = 'scrolling'
     if (state === 'scrolling') return
     x += pixels(event.deltaX, event.deltaMode, element.clientWidth || innerWidth)
     y += pixels(event.deltaY, event.deltaMode, element.clientHeight || innerHeight)
     if (state === 'deciding') {
       if (Math.abs(x) + Math.abs(y) < DECIDE_PX) return
       if (Math.abs(x) <= SIDEWAYS * Math.abs(y)) return void (state = 'scrolling')
+      // Something under it can still scroll that way: its scroll, not a swipe (#281).
+      if (scrollsSideways(element, from, x)) return void (state = 'scrolling')
       state = 'swiping'
       send({ type: 'swipe', phase: 'begin', delta: 0, alt: true })
       // Stopped as the begin was heard: it was cancelled, so no move comes after.
