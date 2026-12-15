@@ -713,7 +713,8 @@ is no determinate bar for a wait: a bar needs a fraction the browser can see; wo
 ```tsx
 <Table rows columns rowId={(row) => string} label rowProps?={(row) => object}
        selected?={string | string[] | null} selection?={'single' | 'multiple'}
-       onSelect? onSelectionChange? onActivate? sort? onSortChange? empty? />
+       onSelect? onSelectionChange? onActivate? sort? onSortChange? empty?
+       chooseOn?={'focus' | 'key'} chosenMark?={boolean} />
 interface Column<Row> { key; header; render?; align?; numeric?; sortable?; width? }
 interface Sort { key: string; direction: 'ascending' | 'descending' }
 
@@ -733,7 +734,12 @@ along with `value` (a page that holds several headings): they are marked as the 
 among them included.
 
 Table: one tab stop, arrow keys move the selection, Enter or double click activates, `aria-sort` on
-sortable headings. It renders what it is given — no paging, no fetching.
+sortable headings. It renders what it is given — no paging, no fetching. With `chooseOn="key"` a single
+selection is a single-selection list: the arrows, Home and End move the focus only, and Space, Return or a
+click choose (Return no longer activates; a double click still does). Use it where each choice changes
+something (a voice, say), so reading the list changes nothing. `chosenMark` adds a narrow first column with a ✓
+on the chosen row, hidden from assistive technology. Rows that can be chosen make it a `grid`, so a screen
+reader says which is selected.
 
 ### Overlays
 

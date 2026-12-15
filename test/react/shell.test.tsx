@@ -157,7 +157,8 @@ describe('Table with more than one selection', () => {
 
   it('says it takes more than one', () => {
     render(<Harness />)
-    expect(screen.getByRole('table').getAttribute('aria-multiselectable')).toBe('true')
+    // A grid: aria-multiselectable means nothing on a plain table, whose rows cannot be selected.
+    expect(screen.getByRole('grid').getAttribute('aria-multiselectable')).toBe('true')
   })
 
   it('replaces the selection on a plain click, adds with ⌘, and takes a run with Shift', () => {

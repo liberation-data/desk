@@ -173,7 +173,8 @@ describe('Table', () => {
 
   it('renders rows, with figures lined up', () => {
     render(<Harness />)
-    const table = screen.getByRole('table', { name: 'Rides' })
+    // Rows that can be chosen: a grid, whose rows can say they are selected.
+    const table = screen.getByRole('grid', { name: 'Rides' })
     expect(within(table).getAllByRole('row')).toHaveLength(4) // header and three rides
     expect(within(table).getByText('92.4')).toBeTruthy()
   })
@@ -211,6 +212,97 @@ describe('Table', () => {
     row.focus()
     fireEvent.keyDown(row, { key: 'Enter' })
     expect(onActivate).toHaveBeenCalledTimes(2)
+  })
+
+  it('is a plain table when nothing can be chosen', () => {
+    render(<Table label="Rides" rows={RIDES} columns={COLUMNS} rowId={(r: Ride) => r.id} />)
+    const table = screen.getByRole('table', { name: 'Rides' })
+    expect(screen.queryByRole('grid')).toBeNull()
+    expect(within(table).getAllByRole('row')[1]?.hasAttribute('aria-selected')).toBe(false)
+    expect(within(table).queryAllByRole('gridcell')).toHaveLength(0)
+  })
+
+  describe('chosen by key (chooseOn="key")', () => {
+    function Chooser({ onSelect, onActivate, mark = true }: { readonly onSelect: (id: string) => void; readonly onActivate?: (id: string) => void; readonly mark?: boolean }) {
+      const [selected, setSelected] = useState<string | null>('1')
+      return (
+        <Table
+          label="Voices"
+          rows={RIDES}
+          columns={COLUMNS}
+          rowId={r => r.id}
+          selected={selected}
+          onSelect={id => { setSelected(id); onSelect(id) }}
+          {...(onActivate ? { onActivate: (id: string) => onActivate(id) } : {})}
+          chooseOn="key"
+          chosenMark={mark}
+        />
+      )
+    }
+    const bodyRows = () => screen.getAllByRole('row').slice(1) as HTMLElement[]
+
+    it('moves the focus with the arrows, Home and End, and chooses nothing', () => {
+      const onSelect = vi.fn()
+      render(<Chooser onSelect={onSelect} />)
+      const rows = bodyRows()
+      rows[0]?.focus()
+      fireEvent.keyDown(rows[0] as HTMLElement, { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(bodyRows()[1])
+      fireEvent.keyDown(bodyRows()[1] as HTMLElement, { key: 'End' })
+      expect(document.activeElement).toBe(bodyRows()[2])
+      fireEvent.keyDown(bodyRows()[2] as HTMLElement, { key: 'Home' })
+      expect(document.activeElement).toBe(bodyRows()[0])
+      expect(onSelect).not.toHaveBeenCalled()
+      expect(bodyRows()[0]?.getAttribute('aria-selected')).toBe('true')
+    })
+
+    it('chooses with Space, with Return and with a click, and says so', async () => {
+      const onSelect = vi.fn()
+      const onActivate = vi.fn()
+      const user = userEvent.setup()
+      render(<Chooser onSelect={onSelect} onActivate={onActivate} />)
+      bodyRows()[0]?.focus()
+      fireEvent.keyDown(bodyRows()[0] as HTMLElement, { key: 'ArrowDown' })
+      fireEvent.keyDown(bodyRows()[1] as HTMLElement, { key: ' ' })
+      expect(onSelect).toHaveBeenLastCalledWith('2')
+      expect(bodyRows()[1]?.getAttribute('aria-selected')).toBe('true')
+      expect(bodyRows()[0]?.getAttribute('aria-selected')).toBe('false')
+      fireEvent.keyDown(bodyRows()[1] as HTMLElement, { key: 'ArrowDown' })
+      fireEvent.keyDown(bodyRows()[2] as HTMLElement, { key: 'Enter' })
+      expect(onSelect).toHaveBeenLastCalledWith('3')
+      // Return chooses here; activating is a double click's.
+      expect(onActivate).not.toHaveBeenCalled()
+      await user.click(bodyRows()[0] as HTMLElement)
+      expect(onSelect).toHaveBeenLastCalledWith('1')
+      expect(screen.getByRole('grid', { name: 'Voices' })).toBeTruthy()
+      expect(within(bodyRows()[0] as HTMLElement).getAllByRole('gridcell')).toHaveLength(COLUMNS.length)
+    })
+
+    it('keeps the one tab stop on the chosen row, takes Shift with the arrows as a move, and keeps Space from scrolling', () => {
+      const onSelect = vi.fn()
+      render(<Chooser onSelect={onSelect} />)
+      bodyRows()[0]?.focus()
+      fireEvent.keyDown(bodyRows()[0] as HTMLElement, { key: 'ArrowDown', shiftKey: true })
+      expect(document.activeElement).toBe(bodyRows()[1])
+      expect(onSelect).not.toHaveBeenCalled()
+      // Tabbing out and back lands on the choice, not on where the arrows left off.
+      expect(bodyRows().map(row => row.tabIndex)).toEqual([0, -1, -1])
+      expect(fireEvent.keyDown(bodyRows()[1] as HTMLElement, { key: ' ' })).toBe(false)
+      expect(bodyRows().map(row => row.tabIndex)).toEqual([-1, 0, -1])
+    })
+
+    it('marks the chosen row with a ✓ that assistive technology does not read twice', () => {
+      render(<Chooser onSelect={() => {}} />)
+      const marks = bodyRows().map(row => row.querySelector('.desk-table-mark'))
+      expect(marks.map(mark => mark?.textContent)).toEqual(['✓', '', ''])
+      expect(marks.every(mark => mark?.getAttribute('aria-hidden') === 'true')).toBe(true)
+      expect(screen.getAllByRole('row')[0]?.querySelector('th.desk-table-mark')?.getAttribute('aria-hidden')).toBe('true')
+    })
+
+    it('draws no mark column unless asked', () => {
+      render(<Chooser onSelect={() => {}} mark={false} />)
+      expect(document.querySelector('.desk-table-mark')).toBeNull()
+    })
   })
 
   it('shows an empty state instead of a bare table', () => {
