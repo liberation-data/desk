@@ -2430,8 +2430,9 @@ within 1.5 seconds is the same event, and plays once. Nothing plays before the f
 refuse, so `unlock()` takes that press. The mute is this browser's, and `SoundsToggle` follows it across
 tabs.
 
-An app's own sound — a chime when it opens, say — goes in `createFx({ sounds: { chime } })`, and obeys the
-same mute. When to make a sound is the hard part: see [HIG.md](HIG.md), Sound.
+An app's own sound — a desktop's chime when it is ready after boot, say — goes in
+`createFx({ sounds: { chime } })`, and obeys the same mute. When to make a sound is the hard part: see
+[HIG.md](HIG.md), Sound.
 
 ## Docs
 
