@@ -366,7 +366,6 @@ describe('Dock', () => {
   })
 })
 
-// A host whose page sits under its apps' views lifts it while a stack's panel shows: the dock says when, on its own too.
 describe('a press and its release (desk#297)', () => {
   // As a browser sends them: a click follows only a release over the pressed item; let go anywhere else, none comes.
   const press = (item: Element, at = { clientX: 30, clientY: 30 }) => fireEvent.pointerDown(item, { button: 0, isPrimary: true, pointerId: 1, ...at })
@@ -390,7 +389,7 @@ describe('a press and its release (desk#297)', () => {
           <Dock entries={entries(first)} />
         </DeskProvider>,
       )
-    return { chosen, redraw, music: () => within(dock()).getByRole('button', { name: 'Music' }) }
+    return { chosen, redraw, unmount: view.unmount, music: () => within(dock()).getByRole('button', { name: 'Music' }) }
   }
 
   it('chooses the pressed item when the dock moved it from under the pointer before it was let go', () => {
@@ -432,6 +431,23 @@ describe('a press and its release (desk#297)', () => {
     expect(chosen).not.toHaveBeenCalled()
   })
 
+  it('chooses it once when pressed again before the first press was let go', () => {
+    // A release the page never saw (it went to another window): the next press starts over, not as a second listener.
+    const { chosen, music } = mounted()
+    press(music())
+    press(music())
+    release(dock())
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it('chooses nothing when the dock went away before the press was let go', () => {
+    const { chosen, unmount, music } = mounted()
+    press(music())
+    unmount()
+    release(document.body)
+    expect(chosen).not.toHaveBeenCalled()
+  })
+
   it('opens a stack pressed and let go elsewhere, once', () => {
     mount(ENTRIES)
     const garage = within(dock()).getByRole('button', { name: 'Garage' })
@@ -441,6 +457,7 @@ describe('a press and its release (desk#297)', () => {
   })
 })
 
+// A host whose page sits under its apps' views lifts it while a stack's panel shows: the dock says when, on its own too.
 describe('telling a host a stack shows', () => {
   const TWO: readonly DockEntry[] = [
     ...ENTRIES,
