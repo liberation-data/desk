@@ -17,6 +17,7 @@ import { createDesk }                    from '@liberation-data/desk'        // 
 import { Desktop, DeskProvider }         from '@liberation-data/desk/react'  // components and hooks
 import { createFx }                      from '@liberation-data/desk/fx'     // sounds; opt-in, no React
 import { NamedThemeRows, themeScript }   from '@liberation-data/desk/themes' // named themes; opt-in
+import { Editor, EditorCommands }        from '@liberation-data/desk/editor' // rich text; opt-in, peers: prosemirror-*
 import '@liberation-data/desk/desk.css'                                      // tokens and styles
 // or only the parts you draw: css/tokens.css (required) + windows|dock|menus|controls|overlays|
 // conversation|search|setup|apps.css, then looks.css last
@@ -827,6 +828,20 @@ Forced colours (HIG §2 Colour): a `Highlight` fill sets `forced-color-adjust: n
 
 Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on the root wins (and sets `color-scheme`, so native checkboxes and scroll bars follow). Outside React (a canvas), listen for `desk-themechange` (`THEME_CHANGE`) on `document`: once per change to the drawn scheme or look, from any source (host theme, new colours included through Desk's handler, its text size through any, the person's choice or text size, the system flipping, a look change), `detail: { scheme, look }`; `drawnTheme()` reads them; with no desk mounted and no theme applied, call `watchThemeChanges()` first. In React use the hooks. The look is
 `data-look="mac" | "gnome" | "windows"` on the root, set by the desk; don't set it yourself — pass `look`.
+
+## Rich text: `@liberation-data/desk/editor`
+
+```ts
+// Optional peers: prosemirror-{commands,history,inputrules,keymap,model,schema-list,state,view}. Style: css/editor.css (not in desk.css).
+<Editor label placeholder? initial?={{ html } | { text }} onChange?={(e: EditorHandle) => …} editable? autoFocus? bare? className? ref?={Ref<EditorHandle>} />
+// Uncontrolled: initial is read once. EditorHandle { view, html(), text(), isEmpty(), setContent(content) (Undo stops there), run(command), focus(), destroy() }
+// Holds p, blockquote (nested), ul, ol (start), li, br, strong, em, a; anything else in HTML becomes its text; links only http(s)/mailto.
+// Return in a quote splits it (Apple Mail); ⌘B ⌘I ⌘Z ⇧⌘Z, ⌘' / ⌥⌘' quote level, Tab/⇧Tab in lists, ⇧Return line break; "> " "- " "1. " start blocks.
+EditorCommands.{ bold, italic, quoteMore, quoteLess, bulletList, numberedList, pasteAsQuotation, pasteAndMatchStyle, undo, redo }   // answered while it has focus
+toHTML(doc) (every character escaped), toPlainText(doc) ("> " quotes, "- "/"1. " lists, "text <href>" links), fromHTML(html) (needs a DOM; safe on any HTML, best-effort on other mail clients': quote a reply from its plain text), fromPlainText(text), isEmptyDoc(doc)
+mountEditor(element, { label, content?, placeholder?, onChange?, editable? }): EditorHandle   // without React
+parsePlain(text): Block[] (paragraphs, quotes, lists, for drawing a plain-text message); quote(text) ("> " on each line)
+```
 
 ## Sounds: `@liberation-data/desk/fx`
 

@@ -2450,6 +2450,37 @@ somebody on a Mac who picks the GNOME look still presses ⌘, and menus still sa
 of its own reads the look with `useLook()`, as the sample does to call its Window menu's Zoom *Maximize*
 off a Mac.
 
+## Rich text editor
+
+`@liberation-data/desk/editor` is a rich text field for writing more than a line: a message, a note, a comment.
+It holds paragraphs, quotes (nested), bulleted and numbered lists, line breaks, bold, italic and links, and
+nothing else: HTML coming in, pasted or given as `initial`, keeps only those, and links only to `http(s):` and
+`mailto:`. It is built on ProseMirror, an optional peer dependency, so an app that doesn't import it installs
+and loads none of it. Its style sheet is separate too, not in desk.css:
+
+```
+npm install prosemirror-commands prosemirror-history prosemirror-inputrules prosemirror-keymap \
+  prosemirror-model prosemirror-schema-list prosemirror-state prosemirror-view
+```
+
+```tsx
+import { Editor, EditorCommands, quote } from '@liberation-data/desk/editor'
+import type { EditorHandle } from '@liberation-data/desk/editor'
+import '@liberation-data/desk/css/editor.css'
+
+const body = useRef<EditorHandle>(null)
+<Editor ref={body} label="Message" initial={{ text: quote(original.text) }} bare />   // a reply quotes the plain text
+send({ html: body.current!.html(), text: body.current!.text() })   // text: "> " quotes, "- " lists
+
+menuCommand('Bold', EditorCommands.bold, { shortcut: 'mod+b' })   // enabled while an editor has focus
+```
+
+Return inside a quote splits it around a new unquoted line, as Apple Mail's does. `EditorCommands` covers Bold,
+Italic, Quote Level, lists, Undo/Redo, Paste as Quotation and Paste and Match Style. Their keys (⌘B, ⌘I, ⌘' and ⌥⌘', ⌘Z and ⇧⌘Z) work
+without a menu; lists start by typing "- " or "1. ", and the two pastes need their menu items. `toHTML`,
+`toPlainText`, `fromHTML` and `fromPlainText` convert without an editor, and `mountEditor` puts one on an
+element without React.
+
 ## Sounds
 
 Three sounds, synthesised, in their own entry point so an app that makes none loads none:
@@ -2499,6 +2530,7 @@ npm run check:browser   # the generated-app bridge in real Chrome, against a run
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
 npm run check:menubar   # a host's menu bar crowded by an app's menus, in every look, measured in headless Chrome
 npm run check:menubar-contrast  # the menu bar's glass over wallpapers: its text at 4.5:1, in headless Chrome
+npm run check:editor    # the rich text editor typed into in headless Chrome: quotes split, pastes filtered
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```

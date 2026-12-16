@@ -12,6 +12,8 @@
   --desk-muted: #667085;
   --desk-rule: #dde1e8;
   --desk-accent: #5b57f5;
+  /* Links in running text: the accent, lightened in dark, where the accent itself is under 4.5:1 as text. */
+  --desk-link: var(--desk-accent);
   --desk-close: #ef6b63;
   --desk-minimize: #f0b429;
   --desk-mode: #34c47a;
@@ -147,6 +149,7 @@
     --desk-dock-icon: linear-gradient(160deg, #1a2338, #0e1526);
     --desk-ok: #3ecf8e;
     --desk-info: #3ecf8e;
+    --desk-link: color-mix(in oklab, var(--desk-accent) 55%, white);
     --desk-warn: #fbbf24;
     --desk-bad: #f87171;
     --desk-led-green: #3ecf8e;
@@ -186,6 +189,7 @@
   --desk-dock-icon: linear-gradient(160deg, #1a2338, #0e1526);
   --desk-ok: #3ecf8e;
   --desk-info: #3ecf8e;
+  --desk-link: color-mix(in oklab, var(--desk-accent) 55%, white);
   --desk-warn: #fbbf24;
   --desk-bad: #f87171;
   --desk-led-green: #3ecf8e;

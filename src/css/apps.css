@@ -165,7 +165,7 @@
 /* The app's links, and a fact's: one colour for every link on the panel. */
 .desk-about-links a,
 .desk-about-fact-note a {
-  color: var(--desk-accent);
+  color: var(--desk-link);
 }
 
 /* A group's heading takes a line of its own above its links. */

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   createDesk,
@@ -10,6 +10,8 @@ import {
   windowType,
 } from '../../src/core/index.js'
 import type { Desk, WindowLimits } from '../../src/core/index.js'
+import { Editor } from '../../src/editor/index.js'
+import type { EditorHandle } from '../../src/editor/index.js'
 import { createFx } from '../../src/fx/index.js'
 import {
   Alert,
@@ -90,6 +92,7 @@ import '../../src/css/search.css'
 import '../../src/css/setup.css'
 import '../../src/css/apps.css'
 import '../../src/css/looks.css'
+import '../../src/css/editor.css'
 import './garage.css'
 
 /*
@@ -479,12 +482,23 @@ function Playlist() {
 
 const FIRST_NOTES = 'Seat post creaks on climbs. Grease it before Sunday.\n\nTry 5 psi lower on the gravel tyres.'
 
+/** Notes in the rich text editor (desk/editor): lists, quotes, bold and links, kept as written. */
 function Notes() {
+  const notes = useRef<EditorHandle>(null)
   const [text, setText] = useState(FIRST_NOTES)
   const [confirming, setConfirming] = useState(false)
   return (
     <div className="notesbox">
-      <textarea className="notes" aria-label="Notes" value={text} onChange={e => setText(e.target.value)} />
+      <Editor
+        ref={notes}
+        bare
+        labelHidden
+        label="Notes"
+        placeholder="Write a note"
+        initial={{ text: FIRST_NOTES }}
+        onChange={e => setText(e.text())}
+        className="notes"
+      />
       <div className="notesbar">
         <span className="small">{text.length} characters</span>
         <Button size="small" intent="destructive" disabled={!text} onClick={() => setConfirming(true)}>Clear notes</Button>
@@ -497,6 +511,7 @@ function Notes() {
         destructive
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
+          notes.current?.setContent({ text: '' })
           setText('')
           setConfirming(false)
         }}

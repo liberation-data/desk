@@ -740,16 +740,13 @@ td {
   border-top: 1px solid var(--desk-rule);
 }
 
+/* The editor fills the window above the bar, its text clear of the edges and scrolling when long. */
 .notes {
-  flex: 1;
-  box-sizing: border-box;
-  width: 100%;
+  overflow: auto;
+}
+
+.notesbox .notes[data-bare] .desk-editor-text {
   padding: var(--desk-space-4);
-  border: 0;
-  resize: none;
-  outline: none;
-  background: transparent;
-  line-height: 1.6;
 }
 
 .check {

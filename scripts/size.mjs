@@ -38,6 +38,10 @@
  *   shared by title bar and menu bar, the host window's state followed, a bare window's refused commands, and the text
  *   size's segmented control (#306) beside it; measured 86.52.
  *
+ * `editor` (9, from 7.9 measured, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
+ *   only when it imports `@liberation-data/desk/editor`. ProseMirror isn't counted: it is the app's own dependency
+ *   (an optional peer), about 35 KiB more for an app that uses the editor.
+ *
  * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
  * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
  * drawn dock from `react`, which that page loads too, and is counted there. It went from 5.5 to 9.5 with
@@ -85,7 +89,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 28, react: 87.5, css: 17, fx: 4, host: 10.5, shell: 22, backend: 3, themes: 7 }
+const BUDGETS = { core: 28, react: 87.5, css: 17, fx: 4, host: 10.5, shell: 22, backend: 3, themes: 7, editor: 9 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -96,7 +100,7 @@ const walk = dir =>
 const sizeOf = paths => measure(paths.map(path => ({ name: path, code: readFileSync(path, 'utf8') })))
 
 const js = walk('dist').filter(path => path.endsWith('.js'))
-const parts = walk('dist/css').filter(path => path.endsWith('.css') && !path.endsWith('/shell.css')).sort()
+const parts = walk('dist/css').filter(path => path.endsWith('.css') && !/\/(shell|editor)\.css$/.test(path)).sort()
 const measured = {
   core: sizeOf(js.filter(path => path.includes('/core/'))),
   react: sizeOf(js.filter(path => path.includes('/react/'))),
@@ -105,6 +109,7 @@ const measured = {
   backend: sizeOf(js.filter(path => path.includes('/backend/'))),
   themes: sizeOf(js.filter(path => path.includes('/themes/'))),
   shell: sizeOf([...js.filter(path => path.includes('/shell/')), 'dist/css/shell.css']),
+  editor: sizeOf([...js.filter(path => path.includes('/editor/')), 'dist/css/editor.css']),
   css: sizeOf(['dist/desk.css']),
 }
 
