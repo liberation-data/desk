@@ -114,7 +114,7 @@ describe('HTML', () => {
 
   it('drops the <br> a block ends with, which a browser draws as no line, as Gmail writes every line', () => {
     const doc = fromHTML('<div>Reply<br></div><div><br></div><div>On Monday, Sam wrote:<br>Hi<br></div>')
-    expect(toHTML(doc)).toBe('<p>Reply</p><p></p><p>On Monday, Sam wrote:<br>Hi</p>')
+    expect(toHTML(doc)).toBe('<p>Reply</p><p><br></p><p>On Monday, Sam wrote:<br>Hi</p>')
     expect(toPlainText(doc)).toBe('Reply\n\n\n\nOn Monday, Sam wrote:\nHi')
   })
 
@@ -125,6 +125,13 @@ describe('HTML', () => {
 
   it('reads text set back to a normal weight inside bold as not bold, as Google Docs writes it', () => {
     expect(toHTML(fromHTML('<p><b>bold <span style="font-weight:400">not</span></b></p>'))).toBe('<p><strong>bold </strong>not</p>')
+  })
+
+  it('writes an empty line, and a break that ends a line, so a reader draws them as the editor does', () => {
+    // An empty <p>, or a <br> at a block's end, draws no line in a browser: one more <br> makes it one.
+    const doc = schema.node('doc', null, [p([t('Hi')]), p(), p([t('a'), schema.node('hard_break')]), p([t('b')])])
+    expect(toHTML(doc)).toBe('<p>Hi</p><p><br></p><p>a<br><br></p><p>b</p>')
+    expect(fromHTML(toHTML(doc)).eq(doc)).toBe(true)
   })
 
   it('makes an empty document of empty HTML', () => {

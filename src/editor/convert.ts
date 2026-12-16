@@ -165,7 +165,9 @@ function nodeHTML(node: PMNode): string {
     return `<ol${order === 1 ? '' : ` start="${order}"`}>${htmlOf(node.content)}</ol>`
   }
   const tag = TAGS[node.type.name]!
-  return `<${tag}>${htmlOf(node.content)}</${tag}>`
+  // An empty line, or a break that ends one, draws no line in a browser: one more <br>, as the editor draws it.
+  const end = node.isTextblock && (!node.lastChild || node.lastChild.type.name === 'hard_break') ? '<br>' : ''
+  return `<${tag}>${htmlOf(node.content)}${end}</${tag}>`
 }
 
 /** Text inside its marks: bold, then italic, so the same text always makes the same HTML. A link is outermost (htmlOf). */
