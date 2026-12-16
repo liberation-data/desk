@@ -2464,12 +2464,12 @@ npm install prosemirror-commands prosemirror-history prosemirror-inputrules pros
 ```
 
 ```tsx
-import { Editor, EditorCommands } from '@liberation-data/desk/editor'
+import { Editor, EditorCommands, quote } from '@liberation-data/desk/editor'
 import type { EditorHandle } from '@liberation-data/desk/editor'
 import '@liberation-data/desk/css/editor.css'
 
 const body = useRef<EditorHandle>(null)
-<Editor ref={body} label="Message" initial={{ html: quotedOriginal }} bare />
+<Editor ref={body} label="Message" initial={{ text: quote(original.text) }} bare />   // a reply quotes the plain text
 send({ html: body.current!.html(), text: body.current!.text() })   // text: "> " quotes, "- " lists
 
 menuCommand('Bold', EditorCommands.bold, { shortcut: 'mod+b' })   // enabled while an editor has focus
