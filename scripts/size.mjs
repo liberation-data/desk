@@ -34,6 +34,9 @@
  * react 83.5 → 86.5: a full dock folds (#274): fitting its size and fold to its room (dockFit), the More stack with its
  *   count, attention dot and owner, the fold held under the pointer and the keyboard, focus kept as More goes, and the
  *   sizes read through a probe; measured 85.2 (84.6 before the review's fixes).
+ * react 86.5 → 87.5: the menu bar as a host window's frame and a bare main window (#303): the window's controls
+ *   shared by title bar and menu bar, the host window's state followed, a bare window's refused commands, and the text
+ *   size's segmented control (#306) beside it; measured 86.52.
  *
  * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
  * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
@@ -82,7 +85,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 28, react: 86.5, css: 17, fx: 4, host: 10.5, shell: 22, backend: 3, themes: 7 }
+const BUDGETS = { core: 28, react: 87.5, css: 17, fx: 4, host: 10.5, shell: 22, backend: 3, themes: 7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
