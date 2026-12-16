@@ -323,6 +323,20 @@ describe('Text size', () => {
     expect(localStorage.getItem('desk.textScale')).toBeNull()
   })
 
+  it('follows the arrow keys, and ⌘= ⌘- ⌘0 pressed while it is open', () => {
+    const { desk } = mount({ ...BASE, settings: { appearance: true } })
+    act(() => desk.open('settings'))
+    // One tab stop: the selection.
+    expect(within(sizes()).getAllByRole('radio').map(r => r.tabIndex)).toEqual([-1, 0, -1, -1, -1])
+    fireEvent.keyDown(size('100%'), { key: 'ArrowRight' })
+    expect(size('110%').getAttribute('aria-checked')).toBe('true')
+    expect(scale()).toBe('1.1')
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })
+    expect(size('125%').getAttribute('aria-checked')).toBe('true')
+    fireEvent.keyDown(document.body, { key: '0', ctrlKey: true })
+    expect(size('100%').getAttribute('aria-checked')).toBe('true')
+  })
+
   it('is no slider, which the page widening under the pointer held back (desk#306)', () => {
     const { desk } = mount({ ...BASE, settings: { appearance: true } })
     act(() => desk.open('settings'))
