@@ -91,6 +91,7 @@
     "check:titlebar": "node scripts/titlebar-check.mjs",
     "check:menubar": "node scripts/menubar-check.mjs",
     "check:menubar-contrast": "node scripts/menubar-contrast.mjs",
+    "check:editor": "node scripts/editor-check.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "peerDependencies": {

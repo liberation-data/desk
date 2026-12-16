@@ -65,8 +65,10 @@ export const splitQuote: Command = (state, dispatch) => {
   const quote = $from.node(depth)
   const start = $from.before(depth)
   const at = $from.pos - (start + 1)
+  // The spaces after the caret would start the quote's second half: they go, as Apple Mail drops them.
+  const spaces = /^[ \t]*/.exec($from.parent.textBetween($from.parentOffset, $from.parent.content.size, '\n', '\n'))![0].length
   const before = trimmed(quote.cut(0, at), true)
-  const after = trimmed(quote.cut(at), false)
+  const after = trimmed(quote.cut(at + spaces), false)
   const line = schema.node('paragraph')
   tr.replaceWith(start, $from.after(depth), [...(before ? [before] : []), line, ...(after ? [after] : [])])
   tr.setSelection(TextSelection.create(tr.doc, start + (before?.nodeSize ?? 0) + 1))

@@ -36,6 +36,10 @@ describe('Return in a quote', () => {
     expect(next.selection.$from.node(1).type.name).toBe('paragraph')
   })
 
+  it('drops the spaces that would start the second half', () => {
+    expect(text(run(at('> Are you in| for Saturday?'), splitQuote))).toBe('> Are you in\n\n\n\n> for Saturday?')
+  })
+
   it('leaves no empty quote behind at the quote’s end or start', () => {
     expect(text(run(at('> one|'), splitQuote))).toBe('> one\n\n')
     expect(text(run(at('> |one'), splitQuote))).toBe('\n\n> one')
