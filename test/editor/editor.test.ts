@@ -49,6 +49,13 @@ describe('Return in a quote', () => {
     expect(text(run(at('> a\n>> b|c'), splitQuote))).toBe('> a\n>\n>> b\n\n\n\n>> c')
   })
 
+  it('takes out a selection first, then splits where it was', () => {
+    const state = at('> |one two three')
+    // "two " selected: the quote splits between "one " and "three".
+    const selected = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 6, 10)))
+    expect(text(run(selected, splitQuote))).toBe('> one \n\n\n\n> three')
+  })
+
   it('leaves Return outside a quote, and in a list inside one, to the others', () => {
     expect(splitQuote(at('plain|'), undefined)).toBe(false)
     expect(splitQuote(at('> - item|'), undefined)).toBe(false)

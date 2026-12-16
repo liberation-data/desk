@@ -80,16 +80,30 @@ function blockText(node: PMNode): string {
 
 function inlineText(node: PMNode): string {
   let text = ''
+  // A link's address goes once after all its text, though part of that text is bold: "the <b>new</b> docs <…>".
+  let href: string | undefined
+  let shown = ''
+  const endLink = () => {
+    if (href && href !== shown && href !== `mailto:${shown}`) text += ` <${href}>`
+    href = undefined
+    shown = ''
+  }
   node.forEach(child => {
-    if (child.type.name === 'hard_break') text += '\n'
-    else if (child.isText) {
-      const link = child.marks.find(m => m.type.name === 'link')
-      const href = link?.attrs.href as string | undefined
-      const shown = child.text ?? ''
-      text += href && href !== shown && href !== `mailto:${shown}` ? `${shown} <${href}>` : shown
-    }
+    const next = linkOf(child)
+    if (next !== href) endLink()
+    href = next
+    const part = child.type.name === 'hard_break' ? '\n' : child.isText ? (child.text ?? '') : ''
+    text += part
+    if (href) shown += part
   })
+  endLink()
   return text
+}
+
+/** The address of the link an inline node is in, if it is one that may be followed. */
+function linkOf(node: PMNode): string | undefined {
+  const href = node.marks.find(m => m.type.name === 'link')?.attrs.href as string | undefined
+  return href && safeHref(href) ? href : undefined
 }
 
 /** The document as HTML: p, blockquote, ul, ol, li, br, strong, em and a, every character escaped. */
@@ -103,7 +117,18 @@ const TAGS: Record<string, string> = { paragraph: 'p', blockquote: 'blockquote',
 
 function htmlOf(content: Fragment): string {
   let out = ''
-  content.forEach(node => (out += nodeHTML(node)))
+  // One <a> around all of a link's text, though part of it is bold or italic.
+  let href: string | undefined
+  content.forEach(node => {
+    const next = node.isInline ? linkOf(node) : undefined
+    if (next !== href) {
+      if (href) out += '</a>'
+      if (next) out += `<a href="${escape(next)}" rel="noopener noreferrer nofollow">`
+      href = next
+    }
+    out += nodeHTML(node)
+  })
+  if (href) out += '</a>'
   return out
 }
 
@@ -118,14 +143,11 @@ function nodeHTML(node: PMNode): string {
   return `<${tag}>${htmlOf(node.content)}</${tag}>`
 }
 
-/** Text inside its marks: a link outermost, then bold, then italic, so the same text always makes the same HTML. */
+/** Text inside its marks: bold, then italic, so the same text always makes the same HTML. A link is outermost (htmlOf). */
 function marked(marks: readonly Mark[], html: string): string {
   let out = html
   if (marks.some(m => m.type.name === 'em')) out = `<em>${out}</em>`
   if (marks.some(m => m.type.name === 'strong')) out = `<strong>${out}</strong>`
-  const link = marks.find(m => m.type.name === 'link')
-  const href = link?.attrs.href as string | undefined
-  if (href && safeHref(href)) out = `<a href="${escape(href)}" rel="noopener noreferrer nofollow">${out}</a>`
   return out
 }
 

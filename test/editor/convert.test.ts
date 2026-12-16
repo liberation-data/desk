@@ -42,6 +42,11 @@ describe('plain text out', () => {
     expect(toPlainText(doc)).toBe('the docs <https://example.com/docs> and https://example.com\n\nsam@example.com')
   })
 
+  it('gives a link its address once, after all its text, though part of it is bold', () => {
+    expect(toPlainText(fromHTML('<p><a href="https://example.com">the <b>new</b> docs</a> here</p>'))).toBe('the new docs <https://example.com> here')
+    expect(toPlainText(fromHTML('<p><a href="https://example.com">https://example.<b>com</b></a></p>'))).toBe('https://example.com')
+  })
+
   it('drops bold and italic, as plain text has neither', () => {
     expect(toPlainText(schema.node('doc', null, [p([t('so '), t('very', 'strong', 'em'), t(' good')])]))).toBe('so very good')
   })
@@ -68,6 +73,27 @@ describe('HTML', () => {
     )
   })
 
+  it('puts one link around all its text, though part of it is bold', () => {
+    expect(toHTML(fromHTML('<p><a href="https://example.com">the <b>new</b> docs</a></p>'))).toBe(
+      '<p><a href="https://example.com" rel="noopener noreferrer nofollow">the <strong>new</strong> docs</a></p>',
+    )
+  })
+
+  it('escapes a link’s address, and writes no link the schema was made to hold unsafely', () => {
+    const link = (href: string) => schema.marks.link.create({ href })
+    const doc = schema.node('doc', null, [
+      p([schema.text('x', [link('https://example.com/?a=1&b="><script>')]), schema.text('y', [link('javascript:alert(1)')])]),
+    ])
+    expect(toHTML(doc)).toBe('<p><a href="https://example.com/?a=1&amp;b=&quot;&gt;&lt;script&gt;" rel="noopener noreferrer nofollow">x</a>y</p>')
+    expect(toPlainText(doc)).toBe('x <https://example.com/?a=1&b="><script>>y')
+  })
+
+  it('reads bold and italic written as styles, and only heavy weights as bold', () => {
+    expect(toHTML(fromHTML('<p><span style="font-weight:700">b</span><span style="font-weight:400">n</span><span style="font-style:italic">i</span></p>'))).toBe(
+      '<p><strong>b</strong>n<em>i</em></p>',
+    )
+  })
+
   it('does not read Google Docs’ normal-weight <b> wrapper as bold', () => {
     expect(toHTML(fromHTML('<b style="font-weight:normal"><p>plain</p></b>'))).toBe('<p>plain</p>')
   })
@@ -76,6 +102,8 @@ describe('HTML', () => {
     expect(toHTML(fromHTML('<ol start="4"><li>d</li></ol><ol start="x"><li>a</li></ol>'))).toBe(
       '<ol start="4"><li><p>d</p></li></ol><ol><li><p>a</p></li></ol>',
     )
+    for (const start of ['', '1e9', '2.5']) expect(toHTML(fromHTML(`<ol start="${start}"><li>a</li></ol>`))).toBe('<ol><li><p>a</p></li></ol>')
+    expect(toHTML(fromHTML('<ol start="-2"><li>a</li></ol>'))).toBe('<ol start="-2"><li><p>a</p></li></ol>')
   })
 
   it('makes an empty document of empty HTML', () => {

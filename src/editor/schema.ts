@@ -44,8 +44,9 @@ export const schema = new Schema({
         {
           tag: 'ol',
           getAttrs: dom => {
-            const start = Number((dom as HTMLElement).getAttribute('start') ?? 1)
-            return { order: Number.isInteger(start) ? start : 1 }
+            // Digits only, as a browser reads it: "" or "1e9" isn't a start, and the list counts from 1.
+            const start = (dom as HTMLElement).getAttribute('start')?.trim() ?? ''
+            return { order: /^-?\d{1,9}$/.test(start) ? Number(start) : 1 }
           },
         },
       ],
