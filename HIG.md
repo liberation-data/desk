@@ -342,6 +342,13 @@ the stage.
 - A window that opens with a paragraph makes everyone read it to reach what they came for. Put the
   paragraph behind the (i) and lead with the work.
 
+- **An app in a host window with no system frame: the menu bar is the frame; its main window may be bare.**
+  On Linux and Windows, a host window that draws no title bar (an Electron window with a hidden one) takes the
+  menu bar as its title bar: the bar drags the window, and the window's own minimize, maximize and close end it,
+  in the look's order. The app's main window inside it then needs no title bar, border or shadow of its own, since
+  a frame inside a frame is two of everything; it fills the window and the app's other windows float over it,
+  framed as ever. On a Mac the system's menu bar and the window's own controls are used.
+
 ### Opening and closing
 
 - Opening a window that is already open brings it forward. There is never a second copy of the same window.

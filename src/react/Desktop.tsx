@@ -3,7 +3,6 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from
 import { addCommandHandler, addDeskCommands, DeskCommands, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
-import type { Look } from '../core/look.js'
 import type { DeskWindow, Frame, WindowId, WindowLimits } from '../core/types.js'
 import { MIN } from '../core/layouts.js'
 import { Widgets, widgetsKeptClear } from './widgets.js'
@@ -24,6 +23,7 @@ import { watchSwipes } from '../core/swipe.js'
 import { useHost } from './hosted.js'
 import { TitleProgress } from './windowProgress.js'
 import { BAR_CONTROL, TitleActions, useTitleFold } from './titleActions.js'
+import { WindowControls } from './windowControls.js'
 import type { WindowProgress } from './windowProgress.js'
 import type { WindowFailed, WindowLoading } from './windowBoundary.js'
 
@@ -89,6 +89,14 @@ export interface DesktopProps {
   readonly widgetCorner?: WidgetCorner
   /** Added to the stage's own class, for an app that sizes or places the desk. */
   readonly className?: string
+  /**
+   * Windows drawn without a frame: no title bar, edges or corners, no border, radius or shadow, filling the stage
+   * whatever their frame says. For an app's one main window in a host window that draws no frame, where the menu
+   * bar is the frame (`<MenuBar frame>`) and a title bar inside it would be a frame inside a frame. Such a window
+   * can't be moved, resized, zoomed or arranged, and is named for its title; it takes focus, answers commands and
+   * comes forward when pressed as any other, and the app's other windows float over it.
+   */
+  readonly bare?: (id: WindowId) => boolean
 }
 
 const NO_WIDGETS: readonly Widget[] = []
@@ -134,12 +142,16 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
  * The desk's windows, drawn: each in a titled, labelled region with its controls, layered by the desk's stack,
  * moved and resized by pointer, with keyboard focus following the key window. Inside a `DeskProvider`.
  */
-export function Desktop({ renderWindow, title, note, info, actions, limits, defaultLimits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className }: DesktopProps) {
+export function Desktop({ renderWindow, title, note, info, actions, limits, defaultLimits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className, bare }: DesktopProps) {
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
+  // Read when asked, so the effects below that ask need not start again for a new function each render.
+  const bareNow = useRef(bare)
+  bareNow.current = bare
+  const isBare = useCallback((id: WindowId) => bareNow.current?.(id) ?? false, [])
   // About and Settings, when the app has declared itself: Desk draws them, unless the app's Settings is its own.
   const app = useDeskApp()
   const ownsAbout = app !== null
@@ -198,7 +210,8 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
          * At that point it is laid out the way Arrange would — which is a layout for THIS screen,
          * while the frames from the big one are remembered and come back with it.
          */
-        if (fit.squeezed.length > 1) arrangeNow(desk, element)
+        // A bare window was never placed, so it being squeezed says nothing about the layout.
+        if (fit.squeezed.filter(id => !isBare(id)).length > 1) arrangeNow(desk, element, isBare)
       })
     }
     // The stage can change size without the window doing so — a sidebar opening beside it — so the
@@ -216,7 +229,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [desk, mode])
+  }, [desk, mode, isBare])
 
   useEffect(() => (stage.current ? addDeskCommands(stage.current, desk) : undefined), [desk])
 
@@ -234,15 +247,15 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
     return addCommandHandler(
       element,
       DeskCommands.arrange,
-      () => arrangeNow(desk, element),
+      () => arrangeNow(desk, element, isBare),
       {
         enabled: () => {
-          const windows = onDesk(desk.getState())
+          const windows = onDesk(desk.getState()).filter(w => !isBare(w.id))
           return windows.length > 1 || windows.some(w => w.mode === 'floating')
         },
       },
     )
-  }, [desk, mode])
+  }, [desk, mode, isBare])
 
   const focused = focusedId(state)
 
@@ -395,6 +408,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
           limits={limitsOf(window.id)}
           actions={actions?.(window.id)}
           keyed={keyed?.id === window.id ? keyed.frame : null}
+          bare={isBare(window.id)}
         >
           {/* Memoised on the id and the render function: moving or focusing a window
               re-renders its chrome, never the app's content inside it. */}
@@ -421,78 +435,6 @@ const WindowContent = memo(function WindowContent({ id, render, loading, failed 
   )
 })
 
-type ControlGlyph = 'close' | 'minimize' | 'maximize' | 'restore'
-
-/*
- * What each control does, drawn rather than lettered: a font puts its own cross where it likes, and
- * these are 12px wide. On a Mac the marks come up together when the pointer arrives over the cluster,
- * so a control is never chosen on colour alone, and zoom has one mark whichever way it goes. GNOME
- * and Windows show their marks all the time, and draw maximize and restore differently, as they do.
- */
-const MAC = {
-  close: <path d="M4.1 4.1 7.9 7.9M7.9 4.1 4.1 7.9" />,
-  minimize: <path d="M3.6 6h4.8" />,
-  maximize: <path d="M3.8 3.8h2.6L3.8 6.4zM8.2 8.2H5.6L8.2 5.6z" fill="currentColor" stroke="none" />,
-}
-
-const GLYPHS: Record<Look, Record<ControlGlyph, ReactNode>> = {
-  mac: { ...MAC, restore: MAC.maximize },
-  gnome: {
-    close: <path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" />,
-    minimize: <path d="M3.5 8.5h5" />,
-    maximize: <path d="M3.5 3.5h5v5h-5z" />,
-    restore: <path d="M5 3h4v4M3 5h4v4H3z" />,
-  },
-  windows: {
-    close: <path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" />,
-    minimize: <path d="M2 6h8" />,
-    maximize: <path d="M2.5 2.5h7v7h-7z" />,
-    restore: <path d="M4 2.5h5.5V8M2.5 4H8v5.5H2.5z" />,
-  },
-}
-
-const Glyph = ({ look, control }: { readonly look: Look; readonly control: ControlGlyph }) => (
-  <svg className="desk-control-glyph" viewBox="0 0 12 12" aria-hidden="true">
-    {GLYPHS[look][control]}
-  </svg>
-)
-
-interface WindowControlsProps {
-  readonly look: Look
-  readonly layout: DeskLayout
-  readonly filled: boolean
-  readonly onClose: () => void
-  readonly onMinimize: () => void
-  readonly onZoom: () => void
-}
-
-/**
- * Close, minimize and zoom, in the platform's order and in the document in that order — never
- * reordered by CSS — so Tab walks them the way they read. One window at a time offers only Close.
- */
-function WindowControls({ look, layout, filled, onClose, onMinimize, onZoom }: WindowControlsProps) {
-  const close = (
-    <button key="close" type="button" className="desk-control" data-control="close" aria-label="Close" onClick={onClose}>
-      <Glyph look={look} control="close" />
-    </button>
-  )
-  if (layout !== 'desktop') return <div className="desk-controls">{close}</div>
-  // Off the desk, still open: nothing is unmounted, so nothing inside it is lost.
-  const minimize = (
-    <button key="minimize" type="button" className="desk-control" data-control="minimize" aria-label="Minimize" onClick={onMinimize}>
-      <Glyph look={look} control="minimize" />
-    </button>
-  )
-  // The same act everywhere — fill the desk and back — named and drawn the way each platform does.
-  const label = look === 'mac' ? 'Zoom' : filled ? 'Restore' : 'Maximize'
-  const zoom = (
-    <button key="mode" type="button" className="desk-control" data-control="mode" aria-label={label} onClick={onZoom}>
-      <Glyph look={look} control={filled ? 'restore' : 'maximize'} />
-    </button>
-  )
-  return <div className="desk-controls">{look === 'mac' ? [close, minimize, zoom] : [minimize, zoom, close]}</div>
-}
-
 interface WindowViewProps {
   readonly window: DeskWindow
   readonly layout: DeskLayout
@@ -508,16 +450,19 @@ interface WindowViewProps {
   readonly actions?: ReactNode
   /** Its frame while it is moved or resized from the keyboard. */
   readonly keyed?: Frame | null
+  /** Drawn without a frame, filling the stage (`DesktopProps.bare`). */
+  readonly bare?: boolean
   readonly children: ReactNode
 }
 
 /** Moving by the title bar, or resizing from the corner or from the left, right or bottom edge. */
 /** Lays every open window out at once: what Window → Arrange does, and what a shrunken desk needs. */
-function arrangeNow(desk: Desk, element: HTMLElement) {
+function arrangeNow(desk: Desk, element: HTMLElement, bare: (id: WindowId) => boolean) {
   const state = desk.getState()
-  // Minimized windows are off the desk: laying one out would put it back without being asked.
-  const windows = onDesk(state)
-  const stack = state.stack.filter(id => !isMinimized(state, id))
+  // Minimized windows are off the desk: laying one out would put it back without being asked. A bare window is
+  // the ground the others are arranged over, never one of them.
+  const windows = onDesk(state).filter(w => !bare(w.id))
+  const stack = state.stack.filter(id => !isMinimized(state, id) && !bare(id))
   const [focused, previous] = [stack.at(-1), stack.at(-2)]
   // Widgets kept in front have their corner; the windows are laid out in the rest.
   const area = arrangementArea(element)
@@ -560,7 +505,7 @@ function reshape(gesture: Gesture, origin: Frame, dx: number, dy: number, lowest
   }
 }
 
-function WindowView({ window, layout, hidden, minimized, depth, focused, title, note: givenNote, info: givenInfo, actions, limits, keyed, children }: WindowViewProps) {
+function WindowView({ window, layout, hidden, minimized, depth, focused, title, note: givenNote, info: givenInfo, actions, limits: givenLimits, keyed, bare = false, children }: WindowViewProps) {
   const desk = useDesk()
   const look = useLook()
   // While dragging, the frame lives here and commits once on release, so a drag
@@ -590,6 +535,19 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     () => (layout === 'fullscreen' && element.current ? addCommandHandler(element.current, DeskCommands.zoomWindow, () => {}, { enabled: () => false }) : undefined),
     [layout],
   )
+  /*
+   * Nor does a bare window, which always fills the stage, move, resize or snap: answered here, ahead of the stage on
+   * the chain, those menu items are disabled while it is the key window, rather than changing a frame nobody sees.
+   */
+  useEffect(() => {
+    const at = element.current
+    if (!bare || !at) return undefined
+    const commands = [DeskCommands.zoomWindow, DeskCommands.moveWindow, DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight]
+    const removers = commands.map(command => addCommandHandler(at, command, () => {}, { enabled: () => false }))
+    return () => removers.forEach(remove => remove())
+  }, [bare])
+  // A bare window fills the stage, whatever its limits.
+  const limits = bare ? null : givenLimits
 
   const startGesture = (gesture: Gesture) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || layout === 'fullscreen') return
@@ -669,10 +627,10 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
 
   // Double-clicking a title bar, or the zoom control, fills the desk with the window and back.
   const zoom = () => {
-    if (layout === 'desktop') desk.toggleMode(window.id)
+    if (layout === 'desktop' && !bare) desk.toggleMode(window.id)
   }
 
-  const frame = layout === 'desktop' ? (live ?? keyed ?? (window.mode === 'floating' ? window.frame : null)) : null
+  const frame = layout === 'desktop' && !bare ? (live ?? keyed ?? (window.mode === 'floating' ? window.frame : null)) : null
   /*
    * A window that says how big it may be is capped in the browser rather than in the state: filling
    * the desk, being arranged into a cell and being dragged wider all end at the same place, and the
@@ -705,6 +663,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
       onZoom={zoom}
     />
   )
+  const app = useDeskApp()
+  const bareName = typeof title === 'string' && title ? title : (app?.name ?? 'Main window')
   const heading = (
     <h2 id={titleId} className="desk-title">
       {back ? back.title : title}
@@ -758,7 +718,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         tabIndex={-1}
         {...{ [WINDOW_ATTRIBUTE]: window.id }}
         className="desk-window"
-        data-mode={layout === 'fullscreen' ? 'fullscreen' : (live ?? keyed) ? 'floating' : window.mode}
+        data-mode={layout === 'fullscreen' ? 'fullscreen' : bare ? 'filled' : (live ?? keyed) ? 'floating' : window.mode}
+        data-bare={bare || undefined}
         data-centred={centred || undefined}
         data-fit={(centred && limits?.fitContent) || undefined}
         data-hidden={hidden || undefined}
@@ -766,59 +727,63 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         inert={hidden || undefined}
         data-focused={focused || undefined}
         data-dragging={live ? true : undefined}
-        aria-labelledby={titleId}
+        // Bare, there is no heading to name it: its title does, as a string, or the app's name.
+        aria-labelledby={bare ? undefined : titleId}
+        aria-label={bare ? bareName : undefined}
         style={style}
         onPointerDownCapture={bringForward}
         // Tabbing into a window behind makes it the key window too, so Close Window and the rest reach it. So does
         // focus arriving in a frame it hosts: a press inside the frame is never seen here, only the focus it moves.
         onFocusCapture={event => (tabbing || event.target.tagName === 'IFRAME') && bringForward()}
       >
+        {!bare && (
           <header
-          ref={bar}
-          className="desk-titlebar"
-          onPointerDown={startGesture('move')}
-          onDoubleClick={event => {
-            if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest(BAR_CONTROL)) zoom()
-          }}
-          data-draggable={layout === 'desktop' || undefined}
-          data-progress={progress ? true : undefined}
-          data-crowded={crowded || undefined}
-        >
-          {look === 'gnome' ? (
-            /*
-             * A GNOME header bar: the (i) and the way back at the start, title over note in the middle, and the
-             * count, the actions and the controls at the end. The middle is centred on the bar while the ends
-             * leave it room, and cut, never overlapped, when they don't.
-             */
-            <>
-              <div className="desk-titlebar-start">
-                {windowInfo}
+            ref={bar}
+            className="desk-titlebar"
+            onPointerDown={startGesture('move')}
+            onDoubleClick={event => {
+              if (event.currentTarget.contains(event.target as Node) && !(event.target as HTMLElement).closest(BAR_CONTROL)) zoom()
+            }}
+            data-draggable={layout === 'desktop' || undefined}
+            data-progress={progress ? true : undefined}
+            data-crowded={crowded || undefined}
+          >
+            {look === 'gnome' ? (
+              /*
+               * A GNOME header bar: the (i) and the way back at the start, title over note in the middle, and the
+               * count, the actions and the controls at the end. The middle is centred on the bar while the ends
+               * leave it room, and cut, never overlapped, when they don't.
+               */
+              <>
+                <div className="desk-titlebar-start">
+                  {windowInfo}
+                  {backButton}
+                </div>
+                <div className="desk-titlebar-heading">
+                  {heading}
+                  {windowNote}
+                </div>
+                <div className="desk-titlebar-end">
+                  {progress && <TitleProgress progress={progress} />}
+                  {windowActions}
+                  {controls}
+                </div>
+              </>
+            ) : (
+              <>
+                {look === 'mac' ? controls : windowInfo}
                 {backButton}
-              </div>
-              <div className="desk-titlebar-heading">
                 {heading}
-                {windowNote}
-              </div>
-              <div className="desk-titlebar-end">
                 {progress && <TitleProgress progress={progress} />}
+                {windowNote}
                 {windowActions}
-                {controls}
-              </div>
-            </>
-          ) : (
-            <>
-              {look === 'mac' ? controls : windowInfo}
-              {backButton}
-              {heading}
-              {progress && <TitleProgress progress={progress} />}
-              {windowNote}
-              {windowActions}
-              {look === 'mac' ? windowInfo : controls}
-            </>
-          )}
-        </header>
+                {look === 'mac' ? windowInfo : controls}
+              </>
+            )}
+          </header>
+        )}
         <div className="desk-body">{children}</div>
-        {layout === 'desktop' && (
+        {layout === 'desktop' && !bare && (
           <>
             {(['top', 'left', 'right', 'bottom'] as const).map(side => (
               <div key={side} className="desk-edge" data-edge={side} aria-hidden="true" onPointerDown={startGesture(side)} />

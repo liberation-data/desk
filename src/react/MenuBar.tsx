@@ -8,8 +8,9 @@ import type { Keymap } from '../core/shortcuts.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
 import type { DeskIcon } from '../core/hosted.js'
+import type { HostWindow, HostWindowState } from '../core/hostWindow.js'
 import { ABOUT_WINDOW, boundByDesk, hostOwnsShortcuts, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
-import { useDesk, useDeskState } from './context.js'
+import { useDesk, useDeskState, useLook } from './context.js'
 import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
 import { useLayer } from './layers.js'
 import { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.js'
@@ -18,6 +19,7 @@ import type { HostMenu, MenuHost } from './hostMenu.js'
 import { useHosted, useHostMenu } from './hosted.js'
 import { deskIcon } from './icons.js'
 import { joinFrontMenus, useFrontMenus } from './windowMenus.js'
+import { WindowControls } from './windowControls.js'
 
 /*
  * A menu bar in the AppKit manner. Menus never take keyboard focus from the
@@ -143,6 +145,14 @@ export interface MenuBarProps {
    * menu, or inert: nothing. Set only where the bar is drawn here: a host's menu bar leaves it null.
    */
   readonly handle?: Ref<MenuBarHandle>
+  /**
+   * The host window this bar is the frame of, when the host draws none of its own (an Electron window with
+   * `titleBarStyle: 'hidden'`, on Linux and Windows). The bar then drags that window, and its minimize, zoom and close
+   * sit at the bar's trailing end, in the look's order, drawn as an unfocused window's while it is not focused and
+   * left out in full screen. Only for a bar drawn here: with a `host`, or hosted, the system's frame is used and this
+   * is ignored. On a Mac, the system's menu bar (`host`) is the one to use.
+   */
+  readonly frame?: HostWindow
 }
 
 /** A menu item as it stands when the menu opens: whether it can be chosen, and whether it is checked. */
@@ -430,7 +440,7 @@ export interface MenuBarHandle {
 }
 
 /** The bar drawn on the page. A host's shell draws its one bar with it too. */
-export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className, search, onClose, inert, handle, yielding, yieldingStatus = [], nameOf, onOpenChange }: DrawnMenuBarProps) {
+export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'Menu bar', shortcuts = true, className, search, onClose, inert, handle, yielding, yieldingStatus = [], nameOf, onOpenChange, frame }: DrawnMenuBarProps) {
   const desk = useDesk()
   const all = useMemo(() => [...menus, ...(yielding ?? []), ...yieldingStatus, ...status], [menus, yielding, yieldingStatus, status])
   // Where the status menus start, and where those that give way end.
@@ -736,12 +746,15 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     )
   }
 
-  return (
+  const classes = ['desk-menubar', className].filter(Boolean).join(' ')
+  const menubar = (
     <div
       ref={bar}
       role="menubar"
       aria-label={label}
-      className={['desk-menubar', className].filter(Boolean).join(' ')}
+      // A frame's bar is the menus and the window's controls beside them, which are not menus: they go outside the
+      // menubar, in the bar this is drawn in, so a screen reader hears a menubar of menus and a group of controls.
+      className={frame ? 'desk-menubar-menus' : classes}
       inert={inert}
       onKeyDown={onBarKeyDown}
       onFocus={event => {
@@ -772,6 +785,41 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
           {Children.map(trailing, child => (typeof child === 'string' || typeof child === 'number' ? <span>{child}</span> : child))}
         </div>
       )}
+    </div>
+  )
+  if (!frame) return menubar
+  return (
+    <div className={classes} data-frame="" inert={inert}>
+      {menubar}
+      <FrameControls frame={frame} />
+    </div>
+  )
+}
+
+/**
+ * The host window's own controls, at the trailing end of the bar that is its frame: what the system's title bar would
+ * have had, in the look's order and drawn as a Desk window's are, acting on the host window. None in full screen,
+ * where the system shows none either.
+ */
+function FrameControls({ frame }: { readonly frame: HostWindow }) {
+  const look = useLook()
+  const [state, setState] = useState<HostWindowState>(() => frame.state())
+  useEffect(() => {
+    // A new frame, or a change between the first render and now: read again before listening.
+    setState(frame.state())
+    return frame.onState(setState)
+  }, [frame])
+  if (state.fullScreen) return null
+  return (
+    <div className="desk-menubar-window" role="group" aria-label="Window" data-focused={state.focused || undefined}>
+      <WindowControls
+        look={look}
+        layout="desktop"
+        filled={state.zoomed}
+        onClose={() => frame.close()}
+        onMinimize={() => frame.minimize()}
+        onZoom={() => frame.zoom()}
+      />
     </div>
   )
 }

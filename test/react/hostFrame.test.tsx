@@ -1,0 +1,255 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { canPerform, createDesk, DeskCommands, focusedId, isHostWindow, perform } from '../../src/core/index.js'
+import type { Desk, HostWindow, HostWindowState, Look } from '../../src/core/index.js'
+import { Desktop, DeskProvider, MenuBar, menuAction } from '../../src/react/index.js'
+import type { Menu, MenuHost } from '../../src/react/index.js'
+
+/*
+ * An app in a host window that draws no frame (#303): the menu bar is the frame, carrying the host window's
+ * controls, and the app's main window may be bare, with no frame of its own inside it.
+ */
+
+afterEach(cleanup)
+
+const MENUS: Menu[] = [{ id: 'mail', label: 'Mail', items: [menuAction('Compose', () => {})] }]
+
+function hostWindow(initial: Partial<HostWindowState> = {}) {
+  let state: HostWindowState = { focused: true, zoomed: false, fullScreen: false, ...initial }
+  const listeners = new Set<(s: HostWindowState) => void>()
+  const frame = {
+    minimize: vi.fn(),
+    zoom: vi.fn(),
+    close: vi.fn(),
+    state: () => state,
+    onState: vi.fn((listener: (s: HostWindowState) => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    }),
+  } satisfies HostWindow
+  const set = (next: Partial<HostWindowState>) =>
+    act(() => {
+      state = { ...state, ...next }
+      listeners.forEach(l => l(state))
+    })
+  return { frame, set, listeners }
+}
+
+function mountBar(frame: HostWindow | undefined, look: Look = 'gnome', host?: MenuHost) {
+  const desk = createDesk()
+  return render(
+    <DeskProvider desk={desk} look={look}>
+      <MenuBar menus={MENUS} status={[{ id: 'status', label: 'Status', items: [] }]} trailing="9:41" {...(frame ? { frame } : {})} {...(host ? { host } : {})} />
+    </DeskProvider>,
+  )
+}
+
+const controls = () => document.querySelector<HTMLElement>('.desk-menubar-window')
+const names = () => [...(controls()?.querySelectorAll('button') ?? [])].map(b => b.getAttribute('aria-label'))
+
+describe('isHostWindow', () => {
+  it('takes what has every function, and nothing short of it', () => {
+    expect(isHostWindow(hostWindow().frame)).toBe(true)
+    expect(isHostWindow({ minimize() {}, zoom() {}, close() {}, state() {} })).toBe(false)
+    expect(isHostWindow(null)).toBe(false)
+    expect(isHostWindow('window')).toBe(false)
+  })
+})
+
+describe('a menu bar that is the host window’s frame', () => {
+  it.each([
+    ['mac', ['Close', 'Minimize', 'Zoom']],
+    ['gnome', ['Minimize', 'Maximize', 'Close']],
+    ['windows', ['Minimize', 'Maximize', 'Close']],
+  ] as const)('ends with the window’s controls in the %s look’s order', (look, order) => {
+    mountBar(hostWindow().frame, look)
+    expect(names()).toEqual(order)
+    const bar = document.querySelector('.desk-menubar')!
+    expect(bar.lastElementChild).toBe(controls())
+  })
+
+  it('acts on the host window', () => {
+    const { frame } = hostWindow()
+    mountBar(frame)
+    const group = within(screen.getByRole('group', { name: 'Window' }))
+    fireEvent.click(group.getByRole('button', { name: 'Minimize' }))
+    fireEvent.click(group.getByRole('button', { name: 'Maximize' }))
+    fireEvent.click(group.getByRole('button', { name: 'Close' }))
+    expect(frame.minimize).toHaveBeenCalledTimes(1)
+    expect(frame.zoom).toHaveBeenCalledTimes(1)
+    expect(frame.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Restore while the window is maximized, and Zoom either way on a Mac', () => {
+    mountBar(hostWindow({ zoomed: true }).frame, 'windows')
+    expect(names()).toEqual(['Minimize', 'Restore', 'Close'])
+    cleanup()
+    mountBar(hostWindow({ zoomed: true }).frame, 'mac')
+    expect(names()).toEqual(['Close', 'Minimize', 'Zoom'])
+  })
+
+  it('follows the window as it changes: zoomed, unfocused, full screen', () => {
+    const { frame, set } = hostWindow()
+    mountBar(frame)
+    expect(controls()?.hasAttribute('data-focused')).toBe(true)
+    set({ zoomed: true })
+    expect(names()).toEqual(['Minimize', 'Restore', 'Close'])
+    set({ focused: false })
+    expect(controls()?.hasAttribute('data-focused')).toBe(false)
+    // The system draws no controls in full screen, and nor does the bar.
+    set({ fullScreen: true })
+    expect(controls()).toBeNull()
+    set({ fullScreen: false })
+    expect(names()).toEqual(['Minimize', 'Restore', 'Close'])
+  })
+
+  it('stops listening when it goes', () => {
+    const { frame, listeners } = hostWindow()
+    const { unmount } = mountBar(frame)
+    expect(listeners.size).toBe(1)
+    unmount()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('keeps the controls out of the menubar, which holds only the menus, and drags the window by the bar', () => {
+    mountBar(hostWindow().frame)
+    const menubar = screen.getByRole('menubar')
+    expect(within(menubar).queryByRole('button', { name: 'Close' })).toBeNull()
+    expect(within(menubar).getByRole('menuitem', { name: 'Mail' })).toBeTruthy()
+    const bar = document.querySelector('.desk-menubar')!
+    expect(bar.hasAttribute('data-frame')).toBe(true)
+    expect(bar.contains(menubar)).toBe(true)
+    // The drag is the stylesheet's: the bar drags, and what is pressed or typed in does not.
+    const css = readFileSync('src/css/menus.css', 'utf8')
+    expect(css).toMatch(/\.desk-menubar\[data-frame\] \{[^}]*app-region: drag/)
+    const noDrag = css.slice(css.indexOf('.desk-menubar[data-frame] :is('), css.indexOf('no-drag'))
+    for (const part of ['button', '[role="menu"]', '.desk-menubar-search', '.desk-menubar-trailing', '.desk-menubar-window']) expect(noDrag).toContain(part)
+  })
+
+  it('reaches the controls by Tab after the menus', () => {
+    mountBar(hostWindow().frame)
+    const tabbable = [...document.querySelectorAll<HTMLElement>('button')].filter(b => b.tabIndex >= 0)
+    expect(tabbable.map(b => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Mail', 'Minimize', 'Maximize', 'Close'])
+  })
+
+  it('draws no controls without a frame', () => {
+    mountBar(undefined)
+    expect(controls()).toBeNull()
+    expect(document.querySelector('.desk-menubar')?.getAttribute('role')).toBe('menubar')
+    expect(document.querySelector('[data-frame]')).toBeNull()
+  })
+
+  it('draws nothing, controls included, when the menus go to a host’s menu bar', () => {
+    const { frame } = hostWindow()
+    const host: MenuHost = { publish: () => {}, onSelect: () => () => {} }
+    mountBar(frame, 'gnome', host)
+    expect(controls()).toBeNull()
+    expect(document.querySelector('.desk-menubar')).toBeNull()
+    expect(frame.onState).not.toHaveBeenCalled()
+  })
+})
+
+describe('a bare window', () => {
+  function mountDesk(layout: 'desktop' | 'fullscreen' = 'desktop'): Desk {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk} look="gnome">
+        <Desktop layout={layout} title={id => (id === 'inbox' ? 'Inbox' : 'New Message')} bare={id => id === 'inbox'} renderWindow={id => <p>{id}</p>} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('inbox')
+      desk.open('compose', { frame: { x: 100, y: 100, width: 500, height: 400 } })
+    })
+    return desk
+  }
+  const shown = (id: string) => document.querySelector<HTMLElement>(`[data-desk-window="${id}"]`)!
+
+  it('has no title bar, edges or corners, and is named by its title', () => {
+    mountDesk()
+    const inbox = shown('inbox')
+    expect(inbox.hasAttribute('data-bare')).toBe(true)
+    expect(inbox.querySelector('.desk-titlebar, .desk-edge, .desk-grip')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Inbox' })).toBe(inbox)
+    // The others keep their frames, and float over it.
+    const compose = shown('compose')
+    expect(compose.hasAttribute('data-bare')).toBe(false)
+    expect(compose.querySelector('.desk-titlebar')).toBeTruthy()
+    expect(compose.dataset.mode).toBe('floating')
+  })
+
+  it('fills the stage whatever its frame says', () => {
+    const desk = mountDesk()
+    act(() => desk.float('inbox', { x: 50, y: 60, width: 300, height: 200 }))
+    expect(shown('inbox').style.left).toBe('')
+    expect(shown('inbox').style.width).toBe('')
+    expect(shown('inbox').dataset.mode).toBe('filled')
+    const css = readFileSync('src/css/windows.css', 'utf8')
+    const rule = css.slice(css.indexOf('.desk-window[data-bare] {'), css.indexOf('}', css.indexOf('.desk-window[data-bare] {')))
+    for (const part of ['inset: 0', 'border: 0', 'border-radius: 0', 'box-shadow: none']) expect(rule).toContain(part)
+  })
+
+  it('takes a name of its own when its title is not text', () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={() => <b>Inbox</b>} bare={() => true} renderWindow={id => <p>{id}</p>} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('inbox'))
+    expect(screen.getByRole('region', { name: 'Main window' })).toBeTruthy()
+  })
+
+  it('is not moved, resized, snapped or zoomed by command, and answers others', () => {
+    const desk = mountDesk()
+    act(() => desk.focus('inbox'))
+    expect(focusedId(desk.getState())).toBe('inbox')
+    for (const command of [DeskCommands.moveWindow, DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight, DeskCommands.zoomWindow]) {
+      expect(canPerform(desk, command), command).toBe(false)
+    }
+    const before = desk.getState().windows.find(w => w.id === 'inbox')
+    act(() => void perform(desk, DeskCommands.zoomWindow))
+    act(() => void perform(desk, DeskCommands.snapWindowLeft))
+    expect(desk.getState().windows.find(w => w.id === 'inbox')).toEqual(before)
+    // Its window's own commands still reach it.
+    expect(canPerform(desk, DeskCommands.closeWindow)).toBe(true)
+    // The window over it is moved and zoomed as ever.
+    act(() => desk.focus('compose'))
+    expect(canPerform(desk, DeskCommands.zoomWindow)).toBe(true)
+    expect(canPerform(desk, DeskCommands.moveWindow)).toBe(true)
+  })
+
+  it('comes forward when pressed, as any window does', () => {
+    const desk = mountDesk()
+    expect(focusedId(desk.getState())).toBe('compose')
+    fireEvent.pointerDown(shown('inbox').querySelector('p')!)
+    expect(focusedId(desk.getState())).toBe('inbox')
+  })
+
+  it('is left out of Arrange, which lays out the windows over it', () => {
+    const desk = mountDesk()
+    act(() => desk.open('draft', { frame: { x: 200, y: 200, width: 400, height: 300 } }))
+    const inboxBefore = desk.getState().windows.find(w => w.id === 'inbox')
+    act(() => void perform(desk, DeskCommands.arrange))
+    expect(desk.getState().windows.find(w => w.id === 'inbox')).toEqual(inboxBefore)
+    // The two windows over it share the desk.
+    const modes = desk.getState().windows.filter(w => w.id !== 'inbox').map(w => w.mode)
+    expect(modes).toEqual(['floating', 'floating'])
+    // Nothing over it, nothing to arrange.
+    act(() => {
+      desk.close('draft')
+      desk.close('compose')
+    })
+    expect(canPerform(desk, DeskCommands.arrange)).toBe(false)
+  })
+
+  it('is one window at a time, without a title bar, in the fullscreen layout', () => {
+    const desk = mountDesk('fullscreen')
+    act(() => desk.focus('inbox'))
+    expect(shown('inbox').dataset.mode).toBe('fullscreen')
+    expect(shown('inbox').querySelector('.desk-titlebar')).toBeNull()
+    expect(shown('compose').hasAttribute('data-hidden')).toBe(true)
+  })
+})
