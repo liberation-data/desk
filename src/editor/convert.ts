@@ -42,9 +42,18 @@ function inline(text: string): PMNode[] {
 export function fromHTML(html: string): PMNode {
   // An inert document: nothing in it runs or loads.
   const body = new DOMParser().parseFromString(html, 'text/html').body
+  for (const br of body.querySelectorAll('br')) if (endsBlock(br)) br.remove()
   const doc = PMDOMParser.fromSchema(schema).parse(body)
   return doc.childCount ? doc : schema.node('doc', null, [schema.node('paragraph')])
 }
+
+/**
+ * A <br> that ends a block draws no line in a browser (Gmail ends every line's <div> with one), so it is dropped
+ * rather than kept as a break that would: the rule ProseMirror's own paste uses.
+ */
+const endsBlock = (br: Element): boolean => !br.nextSibling && !!br.parentNode && !INLINE.test(br.parentNode.nodeName)
+
+const INLINE = /^(a|abbr|b|cite|code|em|i|q|s|small|span|strong|sub|sup|u)$/i
 
 /** The document as plain text, as Apple Mail sends it: "> " quotes, "- " and "1. " lists, a link's address after it. */
 export function toPlainText(doc: PMNode): string {

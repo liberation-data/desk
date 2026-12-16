@@ -73,6 +73,12 @@ describe('HTML', () => {
     )
   })
 
+  it('reads a link’s address as a browser does, its tabs and line breaks dropped, so its plain text starts no line', () => {
+    const doc = fromHTML('<p><a href=" https://example.com/a\n> not a quote">t</a></p>')
+    expect(toPlainText(doc)).toBe('t <https://example.com/a> not a quote>')
+    expect(toHTML(doc)).toBe('<p><a href="https://example.com/a&gt; not a quote" rel="noopener noreferrer nofollow">t</a></p>')
+  })
+
   it('puts one link around all its text, though part of it is bold', () => {
     expect(toHTML(fromHTML('<p><a href="https://example.com">the <b>new</b> docs</a></p>'))).toBe(
       '<p><a href="https://example.com" rel="noopener noreferrer nofollow">the <strong>new</strong> docs</a></p>',
@@ -104,6 +110,12 @@ describe('HTML', () => {
     )
     for (const start of ['', '1e9', '2.5']) expect(toHTML(fromHTML(`<ol start="${start}"><li>a</li></ol>`))).toBe('<ol><li><p>a</p></li></ol>')
     expect(toHTML(fromHTML('<ol start="-2"><li>a</li></ol>'))).toBe('<ol start="-2"><li><p>a</p></li></ol>')
+  })
+
+  it('drops the <br> a block ends with, which a browser draws as no line, as Gmail writes every line', () => {
+    const doc = fromHTML('<div>Reply<br></div><div><br></div><div>On Monday, Sam wrote:<br>Hi<br></div>')
+    expect(toHTML(doc)).toBe('<p>Reply</p><p></p><p>On Monday, Sam wrote:<br>Hi</p>')
+    expect(toPlainText(doc)).toBe('Reply\n\n\n\nOn Monday, Sam wrote:\nHi')
   })
 
   it('makes an empty document of empty HTML', () => {

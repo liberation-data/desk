@@ -75,7 +75,8 @@ export const schema = new Schema({
         {
           tag: 'a[href]',
           getAttrs: dom => {
-            const href = (dom as HTMLElement).getAttribute('href') ?? ''
+            // As a browser reads it: no tabs or line breaks, which would start a line of its own in the plain text.
+            const href = ((dom as HTMLElement).getAttribute('href') ?? '').replace(/[\t\n\r]/g, '').trim()
             return safeHref(href) ? { href } : false
           },
         },

@@ -80,6 +80,24 @@ describe('<Editor>', () => {
     expect(canPerform(desk, EditorCommands.bold, here())).toBe(false)
   })
 
+  it('follows editable as it changes, its commands with it', () => {
+    const desk = createDesk()
+    const view = (editable: boolean) => (
+      <DeskProvider desk={desk}>
+        <Editor label="Message" initial={{ text: 'a' }} editable={editable} />
+      </DeskProvider>
+    )
+    const { rerender } = render(view(false))
+    const field = screen.getByRole('textbox', { name: 'Message' })
+    act(() => field.focus())
+    expect(canPerform(desk, EditorCommands.bold, here())).toBe(false)
+    rerender(view(true))
+    expect(field.getAttribute('contenteditable')).toBe('true')
+    expect(canPerform(desk, EditorCommands.quoteMore, here())).toBe(true)
+    rerender(view(false))
+    expect(field.getAttribute('contenteditable')).toBe('false')
+  })
+
   it('pastes the clipboard as a quote', async () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => Promise.resolve('Theirs') } })
     const { desk, editor, field } = mount()

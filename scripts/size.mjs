@@ -38,7 +38,7 @@
  *   shared by title bar and menu bar, the host window's state followed, a bare window's refused commands, and the text
  *   size's segmented control (#306) beside it; measured 86.52.
  *
- * `editor` (8, from 7.0 measured, desk#312) is the rich text editor's own code and `css/editor.css`, which an app loads
+ * `editor` (8, from 7.5 measured, desk#312) is the rich text editor's own code and `css/editor.css`, which an app loads
  *   only when it imports `@liberation-data/desk/editor`. ProseMirror isn't counted: it is the app's own dependency
  *   (an optional peer), about 35 KiB more for an app that uses the editor.
  *

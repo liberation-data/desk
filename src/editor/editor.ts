@@ -1,8 +1,8 @@
-import { baseKeymap, chainCommands, toggleMark, wrapIn } from 'prosemirror-commands'
+import { baseKeymap, chainCommands, toggleMark } from 'prosemirror-commands'
 import { history, redo, undo } from 'prosemirror-history'
 import { inputRules, wrappingInputRule } from 'prosemirror-inputrules'
 import { keymap } from 'prosemirror-keymap'
-import { Fragment, Slice } from 'prosemirror-model'
+import { Fragment, NodeRange, Slice } from 'prosemirror-model'
 import type { Node as PMNode, NodeType } from 'prosemirror-model'
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list'
 import { EditorState, Plugin, TextSelection } from 'prosemirror-state'
@@ -76,8 +76,25 @@ export const splitQuote: Command = (state, dispatch) => {
   return true
 }
 
-/** One quote level more: the selected blocks go inside a quote. */
-export const quoteMore: Command = wrapIn(schema.nodes.blockquote)
+/**
+ * One quote level more: the selected blocks go inside a quote. Where they can't (a list item's first paragraph),
+ * the nearest block around them that can: in a list, the whole list.
+ */
+export const quoteMore: Command = (state, dispatch) => {
+  const { $from, $to } = state.selection
+  const inner = $from.blockRange($to)
+  if (!inner) return false
+  const quote = schema.nodes.blockquote
+  for (let depth = inner.depth; depth >= 0; depth--) {
+    const range = new NodeRange($from, $to, depth)
+    const blocks: PMNode[] = []
+    for (let i = range.startIndex; i < range.endIndex; i++) blocks.push(range.parent.child(i))
+    if (!range.parent.canReplaceWith(range.startIndex, range.endIndex, quote) || !quote.validContent(Fragment.from(blocks))) continue
+    if (dispatch) dispatch(state.tr.wrap(range, [{ type: quote }]).scrollIntoView())
+    return true
+  }
+  return false
+}
 
 /** One quote level less: the selected blocks come out of the innermost quote around them. */
 export const quoteLess: Command = (state, dispatch) => {
@@ -187,6 +204,7 @@ export interface EditorHandle {
 /** Puts an editor in `element`. The caller removes it with `destroy()`. */
 export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHandle {
   let handle: EditorHandle
+  let pastedText: Slice | null = null
   const view = new EditorView(element, {
     state: editorState(docOf(opts.content), { placeholder: opts.placeholder }),
     editable: () => opts.editable ?? true,
@@ -202,7 +220,14 @@ export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHan
     clipboardTextParser: text => {
       const { content } = fromPlainText(text)
       const open = (node: PMNode | null) => (node?.type === schema.nodes.paragraph ? 1 : 0)
-      return new Slice(content, open(content.firstChild), open(content.lastChild))
+      return (pastedText = new Slice(content, open(content.firstChild), open(content.lastChild)))
+    },
+    // ProseMirror opens a parsed slice all the way down, which would pour a pasted quote or list into the line:
+    // the text's slice goes in as made above. It is parsed and transformed in one call, so this is that slice.
+    transformPasted: slice => {
+      const made = pastedText
+      pastedText = null
+      return made ?? slice
     },
     dispatchTransaction(tr) {
       view.updateState(view.state.apply(tr))
