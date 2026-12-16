@@ -102,6 +102,18 @@
 }
 
 /*
+ * A bare window (Desktop's `bare`) is the app's main window in a host window that draws no frame, where the menu bar
+ * is the frame: it is the ground the app's other windows float over, so it has no frame of its own either. It fills
+ * the stage to its edges, with no border, corners or shadow, the key window or not, under a forced palette too.
+ */
+.desk-window[data-bare] {
+  inset: 0 0 var(--desk-inset-bottom) 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/*
  * A forced palette draws every border in one colour, a filled window's transparent one too, and the key window was
  * only its border's: the highlight.
  */
@@ -159,18 +171,22 @@
   background: var(--desk-rule);
 }
 
-/* The cluster, not the dot: arriving anywhere over the three colours and marks all three. */
+/* The cluster, not the dot: arriving anywhere over the three colours and marks all three. A host window's controls, in
+   the menu bar that is its frame, colour as a Desk window's do while it is focused (MenuBar's `frame`). */
 .desk-window[data-focused] .desk-control[data-control="close"],
+.desk-menubar-window[data-focused] .desk-control[data-control="close"],
 .desk-controls:hover .desk-control[data-control="close"] {
   background: var(--desk-close);
 }
 
 .desk-window[data-focused] .desk-control[data-control="minimize"],
+.desk-menubar-window[data-focused] .desk-control[data-control="minimize"],
 .desk-controls:hover .desk-control[data-control="minimize"] {
   background: var(--desk-minimize);
 }
 
 .desk-window[data-focused] .desk-control[data-control="mode"],
+.desk-menubar-window[data-focused] .desk-control[data-control="mode"],
 .desk-controls:hover .desk-control[data-control="mode"] {
   background: var(--desk-mode);
 }

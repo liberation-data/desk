@@ -302,28 +302,53 @@ describe('Appearance’s default scheme', () => {
 
 describe('Text size', () => {
   const scale = () => document.documentElement.style.getPropertyValue('--desk-text-scale')
-  const slider = () => within(settingsWindow()).getByRole('slider', { name: 'Text size' }) as HTMLInputElement
+  const sizes = () => within(settingsWindow()).getByRole('radiogroup', { name: 'Text size' })
+  const size = (name: string) => within(sizes()).getByRole('radio', { name })
   afterEach(() => document.documentElement.style.removeProperty('--desk-text-scale'))
 
-  it('is offered with Appearance’s other rows, and the desk follows the slider as it moves', () => {
+  it('is offered with Appearance’s other rows as its five sizes, and the desk follows a press at once', () => {
     const { desk } = mount({ ...BASE, settings: { appearance: true } })
     act(() => desk.open('settings'))
-    expect(slider().getAttribute('aria-valuetext')).toBe('100%')
-    fireEvent.change(slider(), { target: { value: '4' } })
-    expect(slider().getAttribute('aria-valuetext')).toBe('150%')
+    expect(within(sizes()).getAllByRole('radio').map(r => r.textContent)).toEqual(['90%', '100%', '110%', '125%', '150%'])
+    expect(size('100%').getAttribute('aria-checked')).toBe('true')
+    // Labelled on screen as a field is, the label hidden from a screen reader, which hears the group's own name.
+    const label = sizes().previousElementSibling
+    expect([label?.textContent, label?.getAttribute('aria-hidden'), label?.parentElement?.className]).toEqual(['Text size', 'true', 'desk-field'])
+    fireEvent.click(size('150%'))
+    expect(size('150%').getAttribute('aria-checked')).toBe('true')
     expect(scale()).toBe('1.5')
     expect(localStorage.getItem('desk.textScale')).toBe('1.5')
-    fireEvent.change(slider(), { target: { value: '1' } })
+    fireEvent.click(size('100%'))
     expect(scale()).toBe('')
     expect(localStorage.getItem('desk.textScale')).toBeNull()
+  })
+
+  it('follows the arrow keys, and ⌘= ⌘- ⌘0 pressed while it is open', () => {
+    const { desk } = mount({ ...BASE, settings: { appearance: true } })
+    act(() => desk.open('settings'))
+    // One tab stop: the selection.
+    expect(within(sizes()).getAllByRole('radio').map(r => r.tabIndex)).toEqual([-1, 0, -1, -1, -1])
+    fireEvent.keyDown(size('100%'), { key: 'ArrowRight' })
+    expect(size('110%').getAttribute('aria-checked')).toBe('true')
+    expect(scale()).toBe('1.1')
+    fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })
+    expect(size('125%').getAttribute('aria-checked')).toBe('true')
+    fireEvent.keyDown(document.body, { key: '0', ctrlKey: true })
+    expect(size('100%').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('is no slider, which the page widening under the pointer held back (desk#306)', () => {
+    const { desk } = mount({ ...BASE, settings: { appearance: true } })
+    act(() => desk.open('settings'))
+    expect(within(settingsWindow()).queryByRole('slider', { name: 'Text size' })).toBeNull()
   })
 
   it('can be left out, or offered alone', () => {
     const { desk, update } = mount({ ...BASE, settings: { appearance: { scheme: true, textSize: false } } })
     act(() => desk.open('settings'))
-    expect(within(settingsWindow()).queryByRole('slider', { name: 'Text size' })).toBeNull()
+    expect(within(settingsWindow()).queryByRole('radiogroup', { name: 'Text size' })).toBeNull()
     update({ ...BASE, settings: { appearance: { textSize: true } } })
-    expect(slider()).toBeTruthy()
+    expect(sizes()).toBeTruthy()
   })
 
   it('applies a remembered size as the desk mounts', () => {
@@ -351,14 +376,14 @@ describe('Text size', () => {
     expect(scale()).toBe('')
   })
 
-  it('is the host’s when a host sets the theme: no slider, no keys, and the remembered size is not put on', () => {
+  it('is the host’s when a host sets the theme: no choice, no keys, and the remembered size is not put on', () => {
     localStorage.setItem('desk.textScale', '1.5')
     const { desk } = mount({ ...BASE, themeFromHost: true, settings: { appearance: true, sections: [{ id: 'units', title: 'Units', content: <p>km</p> }] } })
     expect(scale()).toBe('')
     fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })
     expect(scale()).toBe('')
     act(() => desk.open('settings'))
-    expect(within(settingsWindow()).queryByRole('slider', { name: 'Text size' })).toBeNull()
+    expect(within(settingsWindow()).queryByRole('radiogroup', { name: 'Text size' })).toBeNull()
   })
 })
 

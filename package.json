@@ -1,6 +1,6 @@
 {
   "name": "@liberation-data/desk",
-  "version": "0.73.0",
+  "version": "0.74.0",
   "description": "A desktop environment for React apps: windows, a dock, menus and commands, controls, tours and setup assistants.",
   "keywords": [
     "react",
@@ -82,6 +82,7 @@
     "check": "npm run typecheck && npm test && npm run build && npm run size && node scripts/require.mjs",
     "check:browser": "node scripts/browser-check.mjs",
     "check:dock-fit": "node scripts/dock-fit-check.mjs",
+    "check:dock-clicks": "node scripts/dock-clicks-check.mjs",
     "check:titlebar": "node scripts/titlebar-check.mjs",
     "check:menubar": "node scripts/menubar-check.mjs",
     "check:menubar-contrast": "node scripts/menubar-contrast.mjs",

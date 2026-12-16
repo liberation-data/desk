@@ -444,6 +444,10 @@ describe('a forced palette', () => {
       '.desk-control', '[data-look="gnome"] .desk-window .desk-control[data-control]',
       '.desk-window[data-focused] .desk-control[data-control="close"]', '.desk-window[data-focused] .desk-control[data-control="minimize"]',
       '.desk-window[data-focused] .desk-control[data-control="mode"]',
+      // The host window's, in the menu bar that is its frame (#303): the same controls.
+      '[data-look="gnome"] .desk-menubar-window .desk-control[data-control]',
+      '.desk-menubar-window[data-focused] .desk-control[data-control="close"]', '.desk-menubar-window[data-focused] .desk-control[data-control="minimize"]',
+      '.desk-menubar-window[data-focused] .desk-control[data-control="mode"]',
     ],
     'its state shown by another part: the knob, the mark, the open menu or popover, the side, the highlighted row or label': [
       '.desk-toggle[aria-checked="true"]', '.desk-choice[data-chosen]', '.desk-infotip[data-open]',
@@ -535,8 +539,12 @@ describe('text on the accent', () => {
   it('is --desk-on-accent, never a literal white a theme with a light accent cannot change', () => {
     const white = /#fff\b|#ffffff\b|rgb\(255 255 255/i
     const literal = RULES.filter(rule => white.test(rule.decls.get('color') ?? '')).flatMap(rule => rule.selectors)
-    // The one white kept: Windows' close button on hover, on a red of its own rather than the accent.
-    expect(literal).toEqual(['[data-look="windows"] .desk-window .desk-controls .desk-control[data-control="close"]:hover'])
+    // The one white kept: Windows' close button on hover, on a red of its own rather than the accent, in a window's
+    // title bar and in a menu bar that is the host window's frame.
+    expect(literal).toEqual([
+      '[data-look="windows"] .desk-window .desk-controls .desk-control[data-control="close"]:hover',
+      '[data-look="windows"] .desk-menubar-window .desk-controls .desk-control[data-control="close"]:hover',
+    ])
   })
 })
 

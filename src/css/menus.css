@@ -208,6 +208,61 @@
   .desk-menubar-rule { background: CanvasText; }
 }
 
+/*
+ * The bar as a host window's frame (MenuBar's `frame`): the menus, then the window's controls, which are not menus and
+ * so sit outside the menubar. The bar drags the window, as a title bar does (a double click zooms it, the system's
+ * own), and everything in it that is pressed or typed in does not: the titles and their menus, the search, the
+ * trailing area and the controls. The controls end the bar, flush to its corner on Windows.
+ */
+.desk-menubar[data-frame] {
+  padding-inline-end: 0;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.desk-menubar-menus {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+
+.desk-menubar[data-frame] :is(button, a, input, select, textarea, summary, [tabindex], [popover], [role="menu"], .desk-menubar-search, .desk-menubar-trailing, .desk-menubar-window) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.desk-menubar-window {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--desk-space-2) 10px;
+}
+
+.desk-menubar-window > .desk-controls {
+  align-self: stretch;
+  align-items: center;
+}
+
+/* GNOME's round controls stand 4px off the bar's end, as off its top and bottom. */
+[data-look="gnome"] .desk-menubar-window {
+  padding-inline-end: var(--desk-space-1);
+}
+
+/* Windows' run the bar's full height, flush to its corner. */
+[data-look="windows"] .desk-menubar-window {
+  padding-inline-end: 0;
+}
+
+[data-look="windows"] .desk-menubar-window > .desk-controls {
+  align-items: stretch;
+  gap: 0;
+}
+
 /* A host's search field, before the status menus. */
 .desk-menubar-search {
   display: flex;
@@ -374,6 +429,10 @@
 @media (max-width: 480px) {
   .desk-menubar {
     padding: 0 4px;
+    gap: 0;
+  }
+
+  .desk-menubar-menus {
     gap: 0;
   }
 

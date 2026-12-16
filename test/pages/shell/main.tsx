@@ -199,6 +199,25 @@ function Host() {
     params.has('overview') ? WORKSPACES[Number(params.get('overview')) || 0]!.id : heldSwipe === null ? (params.get('current') ?? 'notes') : 'garage',
   )
   const [insets, setInsets] = useState<ShellInsets>({ top: 0, right: 0, bottom: 0, left: 0 })
+  // What the browser checks change while a press is held, as a host's would: a workspace's dock items coming and going
+  // (its app's windows opening and closing), and a discarded workspace starting, its items arriving as it does.
+  const [chromes, setChromes] = useState(CHROME)
+  const [workspaces, setWorkspaces] = useState(WORKSPACES)
+  useEffect(() => {
+    const items = (id: string, change: (dock: DeskChrome['dock']) => DeskChrome['dock']) =>
+      setChromes(c => ({ ...c, [id]: chrome(change(c[id]?.dock ?? []), c[id]?.menus ?? []) }))
+    const added = (id: string, count: number) => Array.from({ length: count }, (_, i) => item(`${id}-added-${i}`, `Added ${i + 1}`, '#888888'))
+    Object.assign(window, {
+      shellPage: {
+        add: (id: string, count: number) => items(id, dock => [...added(id, count), ...dock]),
+        remove: (id: string, count: number) => items(id, dock => dock.slice(count)),
+        start: (id: string, count: number) => {
+          setWorkspaces(ws => ws.map(w => (w.id === id ? { ...w, state: 'live' } : w)))
+          items(id, dock => [...dock, ...added(id, count)])
+        },
+      },
+    })
+  }, [])
   const [frame, setFrame] = useState<SlideFrame | null>(null)
   const order = (id: string) => WORKSPACES.findIndex(w => w.id === id)
   const at = useRef(current)
@@ -241,6 +260,8 @@ function Host() {
 
   const onSwitch = useCallback(
     (to: string, how: 'slide' | 'zoom') => {
+      // For the browser checks, which read what the shell asked for.
+      console.log('switch', to, how)
       if (request) return
       if (how === 'zoom') return setRequest({ kind: 'switch', to })
       swipes.slideTo(order(to))
@@ -272,9 +293,9 @@ function Host() {
     <>
       <div style={{ position: 'relative', zIndex: lifted ? 1 : 0 }}>
         <HostShell
-          workspaces={WORKSPACES}
+          workspaces={workspaces}
           current={current}
-          chrome={CHROME}
+          chrome={chromes}
           theme={THEME}
           onSwitch={onSwitch}
           onCommand={(app, target, id) => console.log('command', app, target, id)}
@@ -323,7 +344,7 @@ function Host() {
         })}
       </div>
       <HostOverview
-        workspaces={WORKSPACES}
+        workspaces={workspaces}
         current={current}
         snapshots={snapshots}
         request={request}

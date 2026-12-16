@@ -29,6 +29,8 @@ export {
 } from './commands.js'
 export type { ChainOptions, CommandHandler, CommandId, CommandOptions } from './commands.js'
 export { createService, holdAll } from './services.js'
+export { isHostWindow } from './hostWindow.js'
+export type { HostWindow, HostWindowState } from './hostWindow.js'
 export { watchSwipes } from './swipe.js'
 export type { SwipeOptions } from './swipe.js'
 export type { Holdable, Service, ServiceOptions, ServiceRun } from './services.js'

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import type { WindowId } from '../core/types.js'
 import { ABOUT_WINDOW, openAppSettings, openPanel, placeAppDockItems, useDeskApp } from './app.js'
 import { statusOf } from './dockStatus.js'
@@ -11,7 +11,7 @@ import { useDesk, useDeskState } from './context.js'
 import { useContextMenu } from './contextMenu.js'
 import { useDragSource, useDropTarget } from './dnd.js'
 import type { Accepts, Drag } from './dnd.js'
-import { accepted } from './dragContext.js'
+import { accepted, dragged } from './dragContext.js'
 import { useLayer } from './layers.js'
 import type { MenuItem } from './MenuBar.js'
 
@@ -162,6 +162,83 @@ function useTellWhile(on: boolean, tell: ((on: boolean) => void) | undefined) {
   }, [on])
 }
 
+/** Clicks the browser made of a press a dock item already answered at its release: none of them is a second click. */
+const answered = new WeakSet<Event>()
+
+/** How long after a release its click may still come: a finger's comes after its lift, not with it. */
+const CLICK_AFTER_RELEASE_MS = 1000
+
+/**
+ * A press on a dock item finished by its release, wherever the item is by then (desk#297). The browser clicks only what
+ * is under the pointer at both ends, and the dock can change under a held press: a switch landing, or the front
+ * workspace's items coming or going, moves every icon after them, so the release falls on another item or a gap and no
+ * click comes. A finger's release goes to the item it touched however far that moved, and its click to whatever is under
+ * it by then. WebKitGTK and Electron may make no click even of a release on the item. So the release does what the click
+ * would, wherever it falls, and the click the browser then makes of that press, if any, is passed by. A press that
+ * moved as far as starts a drag, was cancelled (the browser took the pointer), or opened the item's menu (a right-click,
+ * a long press, Ctrl-click on a Mac) is no click, and its click is passed by too. A click no press of this item came
+ * before, from the keyboard (Enter, Space), a script or an assistive tool, is a click. Spread `onPointerDown` and
+ * `onClick` on the item; chain `onPointerDown` after the item's own.
+ */
+function usePressToRelease(act: () => void) {
+  const latest = useRef(act)
+  latest.current = act
+  const stop = useRef<(() => void) | null>(null)
+  useEffect(() => () => stop.current?.(), [])
+  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    stop.current?.()
+    if (event.button !== 0 || !event.isPrimary) return
+    const item = event.currentTarget
+    const { pointerId, clientX: x, clientY: y } = event
+    // The press's own click, wherever it goes: to this item, one drawn anew in its place, or what came under the pointer.
+    // Only a pointer's click (`detail` from 1); taken off by the next press (not another finger of this one), or a while
+    // after the release.
+    const claim = (click: MouseEvent) => {
+      if (click.detail < 1) return
+      answered.add(click)
+      unclaim()
+    }
+    let late: ReturnType<typeof setTimeout> | undefined
+    const unclaim = () => {
+      clearTimeout(late)
+      removeEventListener('click', claim, true)
+      removeEventListener('pointerdown', next, true)
+    }
+    const next = (down: PointerEvent) => down.isPrimary && unclaim()
+    // Whether the release is still a click: not once the press is carried into a drag or opens the menu.
+    let clicks = true
+    const refuse = () => {
+      clicks = false
+      removeEventListener('pointermove', moved, true)
+      item.removeEventListener('contextmenu', refuse)
+    }
+    const moved = (move: PointerEvent) => move.pointerId === pointerId && dragged(move.clientX - x, move.clientY - y) && refuse()
+    const ended = (end: PointerEvent) => {
+      if (end.pointerId !== pointerId) return
+      const click = end.type === 'pointerup' && clicks
+      done()
+      if (click) latest.current()
+    }
+    const done = () => {
+      refuse()
+      removeEventListener('pointerup', ended, true)
+      removeEventListener('pointercancel', ended, true)
+      late = setTimeout(unclaim, CLICK_AFTER_RELEASE_MS)
+      stop.current = null
+    }
+    addEventListener('pointermove', moved, true)
+    addEventListener('pointerup', ended, true)
+    addEventListener('pointercancel', ended, true)
+    addEventListener('click', claim, true)
+    addEventListener('pointerdown', next, true)
+    item.addEventListener('contextmenu', refuse)
+    stop.current = done
+  }
+  const onClick = (event: ReactMouseEvent<HTMLElement>) => {
+    if (!answered.has(event.nativeEvent)) latest.current()
+  }
+  return { onPointerDown, onClick }
+}
 
 // Only this container's own buttons: the dock must not rove into an open stack, nor a stack back out.
 const roveButtons = (container: HTMLElement) =>
@@ -580,6 +657,8 @@ function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
   const { dropProps } = useDropTarget({ accepts: pinAccepts(pins), onDrop: drag => deliver(pins, drag, item.id), disabled: !droppable })
   const source = useDragSource<string>({ type: DOCK_ITEM, disabled: !(droppable && pins?.onMove) })
   const drag = droppable && pins?.onMove ? source.dragProps(item.id, <span className="desk-dock-icon">{item.icon}</span>) : null
+  const select = () => selectDockItem(desk, item)
+  const pressed = usePressToRelease(select)
   return (
     <>
     <button
@@ -602,9 +681,10 @@ function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
       onPointerDown={event => {
         drag?.onPointerDown(event)
         context.target.onPointerDown(event)
+        pressed.onPointerDown(event)
       }}
       data-desk-context-menu
-      onClick={() => selectDockItem(desk, item)}
+      onClick={pressed.onClick}
       onContextMenu={context.target.onContextMenu}
       onKeyDown={context.target.onKeyDown}
     >
@@ -727,6 +807,8 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
     </span>
   )
   const drag = droppable && pins?.onMove ? source.dragProps(stack.id, <span className="desk-dock-icon">{preview}</span>) : null
+  const toggle = () => onOpenChange(!open)
+  const pressed = usePressToRelease(toggle)
 
   return (
     <span
@@ -762,9 +844,10 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         onPointerDown={event => {
           drag?.onPointerDown(event)
           context.target.onPointerDown(event)
+          pressed.onPointerDown(event)
         }}
         data-desk-context-menu
-        onClick={() => onOpenChange(!open)}
+        onClick={pressed.onClick}
         onContextMenu={context.target.onContextMenu}
         // The menu's keys first; Escape and the rest are the stack's own, on its slot and panel.
         onKeyDown={context.target.onKeyDown}

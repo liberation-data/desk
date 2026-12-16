@@ -316,6 +316,10 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
   widgets?={Widget[]}                               // glances in a corner of the desk, behind the windows unless kept in front
   widgetCorner?={'top-right' | 'top-left' | 'bottom-right' | 'bottom-left'}   // default top-right
   className?={string}
+  bare?={(id) => boolean}                           // drawn with no frame: no title bar, edges, border, radius or shadow; fills the stage
+                                                    // whatever its frame; aria-label from a string title (else the app's name, else 'Main window');
+                                                    // move/resize/snap/zoom/minimize commands disabled while it is key; Arrange skips it and lays the others
+                                                    // out over it; still focused, raised when pressed, in the stack. For the main window under <MenuBar frame>
 />
 ```
 
@@ -404,7 +408,10 @@ Pins: the app stores kept items and passes them back as entries. A drop on the d
 ### Menu bar
 
 ```tsx
-<MenuBar menus={Menu[]} status?={Menu[]} leading?={ReactNode} trailing?={ReactNode} shortcuts?={true} host?={MenuHost} label?="Menu bar" className? handle?={Ref<MenuBarHandle>} />
+<MenuBar menus={Menu[]} status?={Menu[]} leading?={ReactNode} trailing?={ReactNode} shortcuts?={true} host?={MenuHost} label?="Menu bar" className? handle?={Ref<MenuBarHandle>} frame?={HostWindow} />
+// frame: the host window this drawn bar is the frame of, when the host draws none (Electron titleBarStyle 'hidden', Linux/Windows). The bar (.desk-menubar[data-frame]) is app-region: drag, its titles, menus, search, trailing and controls no-drag;
+// the window's controls end it, after status and trailing, outside the role=menubar element (which becomes .desk-menubar-menus inside it), in .desk-menubar-window (role group "Window"): the look's order (mac close/minimize/zoom; gnome, windows minimize/maximize/close), Restore while zoomed (Zoom on mac), dimmed as an unfocused window's while !focused, none in fullScreen. Ignored with host or hosted. On a Mac use host.
+// core: interface HostWindow { minimize(); zoom(); close(); state(): HostWindowState { focused, zoomed, fullScreen }; onState(l): () => void }; isHostWindow(value): value is HostWindow
 // handle: focus() (first title, as Tab), open(menuId) (that menu or status menu, as from the keyboard: arrows ready, focus back where it was on a choice or Escape; unknown id: nothing). Null where a host draws the bar.
 // Narrow screen: text in trailing shrinks to an ellipsis on one line; a control there keeps its size, and the area never clips what it opens; menus and status menus keep their width; under 480px less padding, no gap.
 // host: a native menu bar (Electron, Tauri). The bar draws nothing and publishes menus + status as data:
@@ -509,7 +516,7 @@ interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sideba
                         open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
 interface SettingsSection { id; title; group?; icon?; badge?; note?: ReactNode; content: ReactNode }   // id = the route of `settings`; note: the window's note while open (one page: under the heading)
 // AppSettings.appearance?: true | { scheme?; defaultScheme?: 'system'|'light'|'dark'; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode; textSize?: boolean }  // Desk's first section
-// Text size: a slider (90–150%) with any other row; ⌘= ⌘- ⌘0 / Ctrl step it; --desk-text-scale on the root multiplies every --desk-text-*; key desk.textScale; a hosted app wears the primary's. textScale(), setTextScale(step), useTextScale(), TEXT_SCALES. watchTextSizeKeys() → stop: the keys on a screen before the desk mounts (a mounted DeskProvider binds them itself; stop it as the desk mounts, or it comes before the app's own shortcuts and takes a menu's ⌘=; not in a hosted app, which wears its host's size).
+// Text size: a segmented control of its five sizes (90–150%) with any other row; ⌘= ⌘- ⌘0 / Ctrl step it; --desk-text-scale on the root multiplies every --desk-text-*; key desk.textScale; a hosted app wears the primary's. textScale(), setTextScale(step), useTextScale(), TEXT_SCALES. watchTextSizeKeys() → stop: the keys on a screen before the desk mounts (a mounted DeskProvider binds them itself; stop it as the desk mounts, or it comes before the app's own shortcuts and takes a menu's ⌘=; not in a hosted app, which wears its host's size).
 // Core, no React: TEXT_SCALE_TOKEN ('--desk-text-scale'); textScaleOf(value): a scale Desk will wear (0.75–2) | null; steppedTextScale(scale, 1|-1): the next step, held at the ends; textSizeKey(keydown): 1 | -1 | 0 (reset) | null; showTextScale(scale, root?): puts it on the root, 1 removes it
 //   defaultScheme: what applies while nothing is chosen (default 'system'); give colorSchemeScript the same
 // DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge

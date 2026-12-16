@@ -1054,6 +1054,37 @@ const host: MenuHost = {
 <MenuBar menus={menus} status={status} host={window.inShell ? host : undefined} />
 ```
 
+### The menu bar as the window's frame
+
+An app in its own host window that draws no frame (an Electron window with `titleBarStyle: 'hidden'`) has no
+title bar on Linux and Windows. Give the drawn bar that window as its `frame`, and the bar is the frame: it drags
+the window (a double click zooms it, as the system's does), and the window's minimize, zoom and close sit at its
+trailing end, in the look's order and drawn as a Desk window's are, as an unfocused window's while it doesn't have
+the keyboard, and not at all in full screen. The controls are outside the menubar role, in a group named Window,
+one Tab stop each after the menus. `frame` is a `HostWindow`, which the host supplies (from a preload, say):
+
+```tsx
+interface HostWindow {
+  minimize(): void
+  zoom(): void                                   // maximize, or restore
+  close(): void
+  state(): HostWindowState                       // { focused, zoomed, fullScreen }
+  onState(listener: (state: HostWindowState) => void): () => void
+}
+const frame = isHostWindow(window.hostWindow) ? window.hostWindow : undefined
+<MenuBar menus={menus} status={status} frame={frame} />
+```
+
+The app's main window then needs no frame of its own: a title bar inside the frame would be a frame inside a
+frame. `<Desktop bare={id => id === 'inbox'}>` draws it bare: no title bar, edges or corners, no border, corners or
+shadow, filling the stage whatever its frame says, named for its title. It can't be moved, resized, zoomed,
+minimized or arranged (those commands are disabled while it is the key window, and Arrange lays out the others
+over it); it takes focus, answers commands and comes forward when pressed as any other window, and the app's other windows,
+a message being written say, keep their frames and float over it. Its title bar's parts (a note, an (i),
+actions, a count, a way back) are not drawn, so the window shows what it needs in its own content.
+
+On a Mac, use the system's menu bar (`host`) instead: there `frame` is ignored, as with any `host`.
+
 ### Text on the wallpaper
 
 Text an app draws straight on the wallpaper, such as an empty stage's "Nothing open yet", goes in
@@ -2076,7 +2107,7 @@ app whose only setting is how it looks gets a Settings window with nothing writt
 with a line saying what it looks like, and Automatic naming the look it gives on this device), `sounds` (the
 one `SoundsToggle` for its `createFx`), and `theme`, a slot for a picker such as [named
 themes](#named-themes). An app whose named themes decide light or dark leaves `scheme` out. Any of them brings
-a **Text size** slider too, from 90% to 150% (`textSize: false` leaves it out, `textSize: true` offers it
+a **Text size** choice too, its five sizes from 90% to 150% side by side (`textSize: false` leaves it out, `textSize: true` offers it
 alone): every Desk text size, and the heights that hold text, follow it, and ⌘= ⌘- ⌘0 (Ctrl on Linux and
 Windows) step it and reset it, in place of the browser's zoom. It is remembered under `desk.textScale`
 (`TEXT_SCALE_KEY`), put on the root as `--desk-text-scale`, and the head script applies it before the app
