@@ -109,6 +109,19 @@ describe('<Editor>', () => {
     expect(editor.text()).toContain('> Theirs')
   })
 
+  it('pastes the clipboard as plain text with Paste and Match Style, its quote lines still a quote', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => Promise.resolve('Plain\n\n> theirs') } })
+    // jsdom has no ClipboardEvent, which ProseMirror's pasteText makes; a browser has.
+    vi.stubGlobal('ClipboardEvent', class extends Event { readonly clipboardData = null })
+    const { desk, editor, field } = mount()
+    act(() => field.focus())
+    await act(async () => {
+      perform(desk, EditorCommands.pasteAndMatchStyle, undefined, here())
+      await Promise.resolve()
+    })
+    expect(editor.html()).toBe('<p>Plain</p><blockquote><p>theirs</p></blockquote>')
+  })
+
   it('pastes nothing when the clipboard has no text', async () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { readText: () => Promise.reject(new Error('denied')) } })
     const { desk, editor, field } = mount({ initial: { text: 'mine' } })

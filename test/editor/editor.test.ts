@@ -145,6 +145,20 @@ describe('mountEditor', () => {
     expect(paste('ab', 1, 'x\n\ny')).toBe('<p>ax</p><p>yb</p>')
   })
 
+  it('keeps Tab in a list, though its item can go no deeper: focus doesn’t jump to the next control', () => {
+    const tab = (content: string) => {
+      const { editor, done } = mounted(content)
+      const { view } = editor
+      view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(0))))
+      const event = new KeyboardEvent('keydown', { key: 'Tab', keyCode: 9, bubbles: true, cancelable: true })
+      view.dom.dispatchEvent(event)
+      done()
+      return event.defaultPrevented
+    }
+    expect(tab('- first\n- second')).toBe(true)
+    expect(tab('plain')).toBe(false)
+  })
+
   it('starts again at setContent: Undo goes no further back', () => {
     const { editor, done } = mounted('one')
     editor.run((state, dispatch) => (dispatch?.(state.tr.insertText('X', 1)), true))

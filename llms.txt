@@ -837,7 +837,7 @@ Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on t
 // Uncontrolled: initial is read once. EditorHandle { view, html(), text(), isEmpty(), setContent(content) (Undo stops there), run(command), focus(), destroy() }
 // Holds p, blockquote (nested), ul, ol (start), li, br, strong, em, a; anything else in HTML becomes its text; links only http(s)/mailto.
 // Return in a quote splits it (Apple Mail); ⌘B ⌘I ⌘Z ⇧⌘Z, ⌘' / ⌥⌘' quote level, Tab/⇧Tab in lists, ⇧Return line break; "> " "- " "1. " start blocks.
-EditorCommands.{ bold, italic, quoteMore, quoteLess, bulletList, numberedList, pasteAsQuotation, undo, redo }   // answered while it has focus
+EditorCommands.{ bold, italic, quoteMore, quoteLess, bulletList, numberedList, pasteAsQuotation, pasteAndMatchStyle, undo, redo }   // answered while it has focus
 toHTML(doc) (every character escaped), toPlainText(doc) ("> " quotes, "- "/"1. " lists, "text <href>" links), fromHTML(html) (needs a DOM), fromPlainText(text), isEmptyDoc(doc)
 mountEditor(element, { label, content?, placeholder?, onChange?, editable? }): EditorHandle   // without React
 parsePlain(text): Block[] (paragraphs, quotes, lists, for drawing a plain-text message); quote(text) ("> " on each line)

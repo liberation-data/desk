@@ -156,8 +156,9 @@ const keys = keymap({
     return true
   },
   Enter: chainCommands(splitListItem(schema.nodes.list_item), splitQuote),
-  // Only in a list: elsewhere these return false, and Tab moves focus on.
-  Tab: sinkListItem(schema.nodes.list_item),
+  // Only in a list: elsewhere these return false, and Tab moves focus on. In a list Tab stays, though the item can
+  // go no deeper (the first one), so it doesn't land on the next control, as a Send button may be.
+  Tab: (state, dispatch) => sinkListItem(schema.nodes.list_item)(state, dispatch) || inList(state, schema.nodes.list_item),
   'Shift-Tab': liftListItem(schema.nodes.list_item),
 })
 

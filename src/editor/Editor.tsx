@@ -31,6 +31,8 @@ export const EditorCommands = {
   numberedList: 'desk.text.list.numbers',
   /** Edit ▸ Paste as Quotation (⇧⌘V in Apple Mail): the clipboard's text, quoted. */
   pasteAsQuotation: 'desk.text.pasteAsQuotation',
+  /** Edit ▸ Paste and Match Style (⌥⇧⌘V): the clipboard's text alone, its bold, links and colours left behind. */
+  pasteAndMatchStyle: 'desk.text.pasteAndMatchStyle',
   undo: 'desk.text.undo',
   redo: 'desk.text.redo',
 } as const
@@ -96,18 +98,19 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   on(EditorCommands.numberedList, toggleList(schema.nodes.ordered_list))
   on(EditorCommands.undo, undo)
   on(EditorCommands.redo, redo)
-  useCommand(
-    EditorCommands.pasteAsQuotation,
-    async () => {
-      const text = await navigator.clipboard.readText().catch(() => '')
-      const handle = editor.current
-      if (handle && text.trim()) {
-        handle.focus()
-        handle.run(insertQuotation(text))
-      }
-    },
-    { at: host, enabled: () => Boolean(editor.current && editable) },
-  )
+  // The two pastes that read the clipboard's text themselves: a page may only, when someone asked through a menu.
+  const pasteText = (put: (handle: EditorHandle, text: string) => void) => async () => {
+    const text = await navigator.clipboard.readText().catch(() => '')
+    const handle = editor.current
+    if (handle && text.trim()) {
+      handle.focus()
+      put(handle, text)
+    }
+  }
+  const canPaste = { at: host, enabled: () => Boolean(editor.current && editable) }
+  useCommand(EditorCommands.pasteAsQuotation, pasteText((handle, text) => handle.run(insertQuotation(text))), canPaste)
+  // As pasted plain text: its "> " lines and lists still read as written (the editor's clipboardTextParser).
+  useCommand(EditorCommands.pasteAndMatchStyle, pasteText((handle, text) => handle.view.pasteText(text)), canPaste)
 
   return <div ref={host} className={className ? `desk-editor ${className}` : 'desk-editor'} data-bare={bare || undefined} />
 })

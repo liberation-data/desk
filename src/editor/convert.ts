@@ -38,6 +38,10 @@ function inline(text: string): PMNode[] {
 /**
  * A document from HTML, keeping only what the schema holds (schema.ts): no scripts, styles, images or tables'
  * layout, and links only to the web and mail. Needs a DOM (a page, or jsdom in tests).
+ *
+ * Safe on any HTML, faithful on most: every mail client writes its own (Gmail's wrapper divs, Outlook's <o:p>),
+ * and an odd blank line can come through. To quote a received message in a reply, prefer its plain text through
+ * `fromPlainText`, which every message has and reads exactly.
  */
 export function fromHTML(html: string): PMNode {
   // An inert document: nothing in it runs or loads.
