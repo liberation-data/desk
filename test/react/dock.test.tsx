@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { StrictMode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import { Desktop, Dock, DeskProvider, dockAbout, dockItem, dockSeparator, dockSettings, dockStack, Sheet } from '../../src/react/index.js'
 import type { DockEntry, DockSide } from '../../src/react/index.js'
@@ -363,6 +364,294 @@ describe('Dock', () => {
     fireEvent.keyDown(rides, { key: 'ArrowRight' })
     rerender(view(ENTRIES.filter(e => e.id !== 'service')))
     expect(within(dock()).getAllByRole('button').filter(b => b.tabIndex === 0)).toHaveLength(1)
+  })
+})
+
+describe('a press and its release (desk#297)', () => {
+  // A press an earlier test let go with no click still claims its click for a while; a new press anywhere takes that
+  // off, as it does on a page.
+  beforeEach(() => {
+    fireEvent.pointerDown(document.body, { button: 0, isPrimary: true, pointerId: 9 })
+  })
+  // As a browser sends them: a click follows only a release over the pressed item; let go anywhere else, none comes.
+  const press = (item: Element, at: object = { clientX: 30, clientY: 30 }) => fireEvent.pointerDown(item, { button: 0, isPrimary: true, pointerId: 1, ...at })
+  const release = (over: Element, at: object = { clientX: 30, clientY: 30 }) => fireEvent.pointerUp(over, { button: 0, isPrimary: true, pointerId: 1, ...at })
+  // A pointer's click, as a browser makes it: its count of clicks in a row in `detail`, from 1.
+  const click = (on: Element, count = 1) => fireEvent.click(on, { detail: count })
+
+  function mounted() {
+    const chosen = vi.fn()
+    const entries = (first: readonly DockEntry[]): DockEntry[] => [
+      ...first,
+      dockItem({ id: 'music', label: 'Music', icon, onSelect: () => chosen('music') }),
+    ]
+    const desk = createDesk()
+    const view = render(
+      <DeskProvider desk={desk}>
+        <Dock entries={entries([dockItem({ id: 'mail', label: 'Mail', icon })])} />
+      </DeskProvider>,
+    )
+    const redraw = (first: readonly DockEntry[]) =>
+      view.rerender(
+        <DeskProvider desk={desk}>
+          <Dock entries={entries(first)} />
+        </DeskProvider>,
+      )
+    return { chosen, redraw, unmount: view.unmount, music: () => within(dock()).getByRole('button', { name: 'Music' }) }
+  }
+
+  it('chooses the pressed item when the dock moved it from under the pointer before it was let go', () => {
+    const { chosen, redraw, music } = mounted()
+    press(music())
+    // A switch lands mid-press: the items before Music change, and the release falls on one of them.
+    redraw([dockItem({ id: 'inbox', label: 'Inbox', icon }), dockItem({ id: 'drafts', label: 'Drafts', icon })])
+    release(within(dock()).getByRole('button', { name: 'Drafts' }))
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it('chooses it once when let go over it, where the browser clicks it too', () => {
+    const { chosen, music } = mounted()
+    press(music())
+    release(music())
+    click(music())
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  // WebKitGTK and Electron can make no click of a press and release on the same item.
+  it('chooses it once when let go over it and the browser makes no click of it', () => {
+    const { chosen, music } = mounted()
+    press(music())
+    release(music())
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['mouse', 'touch', 'pen'])('chooses it once for a %s, let go over it or elsewhere', pointerType => {
+    const { chosen, music } = mounted()
+    press(music(), { clientX: 30, clientY: 30, pointerType })
+    release(music(), { clientX: 30, clientY: 30, pointerType })
+    click(music())
+    expect(chosen).toHaveBeenCalledTimes(1)
+    press(music(), { clientX: 30, clientY: 30, pointerType })
+    release(dock(), { clientX: 30, clientY: 30, pointerType })
+    expect(chosen).toHaveBeenCalledTimes(2)
+  })
+
+  // A finger's pointer is captured by what it touched: the release goes there, though the item moved and the browser's
+  // click goes to what came under the finger, which was not pressed.
+  it('chooses a touched item once when it moved, its release captured to it and the click going elsewhere', () => {
+    const { chosen, redraw, music } = mounted()
+    press(music(), { clientX: 30, clientY: 30, pointerType: 'touch' })
+    redraw([dockItem({ id: 'inbox', label: 'Inbox', icon }), dockItem({ id: 'drafts', label: 'Drafts', icon })])
+    release(music(), { clientX: 30, clientY: 30, pointerType: 'touch' })
+    click(dock())
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends the press at a release that says no buttons are held', () => {
+    const { chosen, music } = mounted()
+    press(music())
+    fireEvent.pointerUp(dock(), { button: 0, buttons: 0, isPrimary: true, pointerId: 1, clientX: 30, clientY: 30 })
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it('chooses it once for a click with no press before it: from the keyboard, a script or an assistive tool', () => {
+    const { chosen, music } = mounted()
+    fireEvent.click(music())
+    expect(chosen).toHaveBeenCalledTimes(1)
+    click(music())
+    expect(chosen).toHaveBeenCalledTimes(2)
+  })
+
+  it('chooses it once per click of a double and a triple click, as each click is one', () => {
+    const { chosen, music } = mounted()
+    for (const count of [1, 2]) {
+      press(music())
+      release(music())
+      click(music(), count)
+    }
+    expect(chosen).toHaveBeenCalledTimes(2)
+    for (const count of [1, 2, 3]) {
+      press(music())
+      release(music())
+      click(music(), count)
+    }
+    expect(chosen).toHaveBeenCalledTimes(5)
+  })
+
+  it('chooses it once for a press moved less than a drag, and not for one moved further, though let go over it', () => {
+    const { chosen, music } = mounted()
+    press(music())
+    fireEvent.pointerMove(document, { pointerId: 1, clientX: 34.9, clientY: 30 })
+    release(music(), { clientX: 34.9, clientY: 30 })
+    click(music())
+    expect(chosen).toHaveBeenCalledTimes(1)
+    press(music())
+    fireEvent.pointerMove(document, { pointerId: 1, clientX: 36, clientY: 30 })
+    release(music(), { clientX: 36, clientY: 30 })
+    click(music())
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not take another pointer moving far as the press being carried into a drag', () => {
+    const { chosen, music } = mounted()
+    press(music())
+    fireEvent.pointerMove(document, { pointerId: 2, clientX: 300, clientY: 300 })
+    release(music())
+    click(music())
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it('chooses the pressed item, and not the one let go over, when items before it came or went', () => {
+    const { chosen, redraw, music } = mounted()
+    const arrived = vi.fn()
+    // Mail goes from before Music, then two come.
+    press(music())
+    redraw([])
+    release(dock())
+    expect(chosen).toHaveBeenCalledTimes(1)
+    press(music())
+    redraw([dockItem({ id: 'studio', label: 'Studio', icon, onSelect: arrived }), dockItem({ id: 'log', label: 'Log', icon, onSelect: arrived })])
+    release(within(dock()).getByRole('button', { name: 'Log' }))
+    expect(chosen).toHaveBeenCalledTimes(2)
+    expect(arrived).not.toHaveBeenCalled()
+  })
+
+  it('chooses it once with Enter and once with Space', async () => {
+    const { chosen, music } = mounted()
+    const user = userEvent.setup()
+    music().focus()
+    await user.keyboard('{Enter}')
+    expect(chosen).toHaveBeenCalledTimes(1)
+    await user.keyboard(' ')
+    expect(chosen).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens the menu for a right-click and chooses nothing', () => {
+    const chosen = vi.fn()
+    mount([dockItem({ id: 'music', label: 'Music', icon, onSelect: chosen, contextMenu: () => [{ type: 'action', label: 'Open', onSelect: () => {} }] })])
+    const music = within(dock()).getByRole('button', { name: 'Music' })
+    fireEvent.pointerDown(music, { button: 2, buttons: 2, isPrimary: true, pointerId: 1, clientX: 30, clientY: 30 })
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    fireEvent.pointerUp(music, { button: 2, buttons: 0, isPrimary: true, pointerId: 1, clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(chosen).not.toHaveBeenCalled()
+  })
+
+  it('chooses nothing when the press moved as far as starts a drag, came back, or was cancelled', () => {
+    const { chosen, music } = mounted()
+    press(music())
+    fireEvent.pointerMove(document, { pointerId: 1, clientX: 60, clientY: 30 })
+    release(dock())
+    press(music())
+    fireEvent.pointerCancel(dock(), { pointerId: 1 })
+    expect(chosen).not.toHaveBeenCalled()
+  })
+
+  it('chooses nothing for a press that opened a menu, a right button, or another finger', () => {
+    const { chosen, music } = mounted()
+    press(music())
+    fireEvent.contextMenu(music())
+    release(dock())
+    fireEvent.pointerDown(music(), { button: 2, isPrimary: true, pointerId: 1, clientX: 30, clientY: 30 })
+    release(dock())
+    press(music())
+    fireEvent.pointerUp(dock(), { button: 0, pointerId: 2, clientX: 30, clientY: 30 })
+    expect(chosen).not.toHaveBeenCalled()
+  })
+
+  it('chooses it once when pressed again before the first press was let go', () => {
+    // A release the page never saw (it went to another window): the next press starts over, not as a second listener.
+    const { chosen, music } = mounted()
+    press(music())
+    press(music())
+    release(dock())
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it('chooses nothing when the dock went away before the press was let go', () => {
+    const { chosen, unmount, music } = mounted()
+    press(music())
+    unmount()
+    release(document.body)
+    expect(chosen).not.toHaveBeenCalled()
+  })
+
+  it('passes by the click of a press that was cancelled or opened a menu', () => {
+    const { chosen, music } = mounted()
+    press(music())
+    fireEvent.pointerCancel(dock(), { pointerId: 1 })
+    click(music())
+    press(music())
+    fireEvent.contextMenu(music())
+    release(music())
+    click(music())
+    expect(chosen).not.toHaveBeenCalled()
+  })
+
+  it('takes a later click as a click once the next press came, or a second after a release with no click', () => {
+    const { chosen, music } = mounted()
+    press(music())
+    release(music())
+    fireEvent.pointerDown(document.body, { button: 0, isPrimary: true, pointerId: 3 })
+    click(music())
+    expect(chosen).toHaveBeenCalledTimes(2)
+    vi.useFakeTimers()
+    try {
+      press(music())
+      release(music())
+      vi.advanceTimersByTime(1000)
+      click(music())
+      expect(chosen).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Another finger down while the first is held is the same gesture: the first's click is still its own.
+  it('chooses it once when another finger touches the dock while it is held', () => {
+    const { chosen, music } = mounted()
+    press(music(), { clientX: 30, clientY: 30, pointerType: 'touch' })
+    fireEvent.pointerDown(dock(), { button: 0, isPrimary: false, pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 30 })
+    release(music(), { clientX: 30, clientY: 30, pointerType: 'touch' })
+    click(music())
+    expect(chosen).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens a stack pressed and let go elsewhere, once', () => {
+    mount(ENTRIES)
+    const garage = within(dock()).getByRole('button', { name: 'Garage' })
+    press(garage)
+    release(dock())
+    expect(garage.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('toggles a stack for a click with no press before it, and ignores another pointer being let go', () => {
+    mount(ENTRIES)
+    const garage = within(dock()).getByRole('button', { name: 'Garage' })
+    click(garage, 0)
+    expect(garage.getAttribute('aria-expanded')).toBe('true')
+    click(garage, 0)
+    expect(garage.getAttribute('aria-expanded')).toBe('false')
+    press(garage)
+    fireEvent.pointerUp(dock(), { button: 0, isPrimary: true, pointerId: 7, clientX: 30, clientY: 30 })
+    expect(garage.getAttribute('aria-expanded')).toBe('false')
+    release(dock())
+    expect(garage.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('opens a stack once let go over it, with the click the browser makes of it or with none', () => {
+    mount(ENTRIES)
+    const garage = within(dock()).getByRole('button', { name: 'Garage' })
+    press(garage)
+    release(garage)
+    click(garage)
+    expect(garage.getAttribute('aria-expanded')).toBe('true')
+    cleanup()
+    mount(ENTRIES)
+    const again = within(dock()).getByRole('button', { name: 'Garage' })
+    press(again)
+    release(again)
+    expect(again.getAttribute('aria-expanded')).toBe('true')
   })
 })
 
