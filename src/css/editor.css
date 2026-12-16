@@ -1,0 +1,121 @@
+/*
+ * THE RICH TEXT EDITOR (@liberation-data/desk/editor). Not in desk.css: an app that writes rich text imports
+ * this beside it. A field like a text area, or, bare, the whole of the space it's given (a message's body).
+ */
+
+.desk-editor {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-block-size: calc(var(--desk-control-height) * 3);
+  border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
+  border-radius: var(--desk-control-radius);
+  background: var(--desk-field-bg);
+  color: var(--desk-ink);
+  font-family: var(--desk-font);
+  font-size: var(--desk-text-body);
+  line-height: 1.5;
+}
+
+.desk-editor[data-bare] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.desk-editor:focus-within {
+  outline: 2px solid var(--desk-accent);
+  outline-offset: 2px;
+}
+
+/* Bare, it fills a body that has its own edge; the caret shows where the focus is. */
+.desk-editor[data-bare]:focus-within {
+  outline: 0;
+}
+
+.desk-editor-text {
+  flex: 1;
+  padding: var(--desk-space-2) var(--desk-space-3);
+  outline: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  /* ProseMirror needs these for the caret to sit where it's drawn. */
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0;
+}
+
+.desk-editor[data-bare] .desk-editor-text {
+  padding: 0;
+}
+
+.desk-editor-text[contenteditable='false'] {
+  color: var(--desk-muted);
+}
+
+.desk-editor-text :is(p, ul, ol, blockquote) {
+  margin: 0 0 var(--desk-space-3);
+}
+
+.desk-editor-text > :last-child,
+.desk-editor-text blockquote > :last-child,
+.desk-editor-text li > :last-child {
+  margin-block-end: 0;
+}
+
+.desk-editor-text :is(ul, ol) {
+  padding-inline-start: var(--desk-space-6);
+}
+
+.desk-editor-text li + li {
+  margin-block-start: var(--desk-space-1);
+}
+
+/* Quotes as a mail reader draws them: a bar in the accent, and each deeper level its own colour. */
+.desk-editor-text blockquote {
+  padding-inline-start: var(--desk-space-3);
+  border-inline-start: 2px solid var(--desk-accent);
+  color: var(--desk-muted);
+}
+
+.desk-editor-text blockquote blockquote {
+  border-inline-start-color: var(--desk-info);
+}
+
+.desk-editor-text blockquote blockquote blockquote {
+  border-inline-start-color: var(--desk-warn);
+}
+
+.desk-editor-text a {
+  color: var(--desk-accent);
+}
+
+.desk-editor-placeholder::before {
+  content: attr(data-placeholder);
+  float: inline-start;
+  block-size: 0;
+  color: var(--desk-muted);
+  pointer-events: none;
+}
+
+/* What ProseMirror draws for itself: the selected node's outline and the caret between blocks. */
+.desk-editor-text .ProseMirror-selectednode {
+  outline: 2px solid var(--desk-accent);
+}
+
+.desk-editor-text .ProseMirror-gapcursor {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .desk-editor {
+    border-color: CanvasText;
+  }
+
+  .desk-editor:focus-within {
+    outline-color: Highlight;
+  }
+
+  .desk-editor-text blockquote {
+    border-inline-start-color: CanvasText;
+  }
+}

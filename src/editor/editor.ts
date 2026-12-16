@@ -1,0 +1,221 @@
+import { baseKeymap, chainCommands, toggleMark, wrapIn } from 'prosemirror-commands'
+import { history, redo, undo } from 'prosemirror-history'
+import { inputRules, wrappingInputRule } from 'prosemirror-inputrules'
+import { keymap } from 'prosemirror-keymap'
+import { Fragment, Slice } from 'prosemirror-model'
+import type { Node as PMNode, NodeType } from 'prosemirror-model'
+import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list'
+import { EditorState, Plugin, TextSelection } from 'prosemirror-state'
+import type { Command } from 'prosemirror-state'
+import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
+import { fromHTML, fromPlainText, isEmptyDoc, toHTML, toPlainText } from './convert.js'
+import { schema } from './schema.js'
+
+/*
+ * THE EDITOR WITHOUT REACT: its state, its keys, and a view on an element. `<Editor>` (Editor.tsx) mounts one of
+ * these; a page without React can call `mountEditor` itself.
+ *
+ * KEYS ARE THE ONES MAC APPS USE: ⌘B and ⌘I, ⌘Z and ⇧⌘Z, ⌘' and ⌥⌘' for a quote's level as Apple Mail has them,
+ * Tab and ⇧Tab to indent a list item (and only in a list: elsewhere Tab moves focus on, as a text field's does),
+ * ⇧Return for a line break. Typing "> ", "- " or "1. " at the start of a line starts a quote or a list.
+ *
+ * RETURN INSIDE A QUOTE SPLITS IT, as Apple Mail's does: the quote above, a new unquoted line, the rest of the
+ * quote below. That is how a reply is written between the lines it answers.
+ */
+
+/** Ways an editor's text comes in: as HTML (a message being replied to) or as plain text. */
+export type EditorContent = { readonly html: string } | { readonly text: string }
+
+export const docOf = (content: EditorContent | undefined): PMNode =>
+  !content ? fromPlainText('') : 'html' in content ? fromHTML(content.html) : fromPlainText(content.text)
+
+/** The innermost quote's depth at a position, or the outermost one's; 0 when it isn't in a quote. */
+function quoteDepth($pos: EditorState['selection']['$from'], outermost: boolean): number {
+  let found = 0
+  for (let d = $pos.depth; d > 0; d--) {
+    if ($pos.node(d).type === schema.nodes.blockquote) {
+      found = d
+      if (!outermost) return d
+    }
+  }
+  return found
+}
+
+/** A cut quote, less the empty line left at the cut: `null` if nothing is left in it. */
+function trimmed(node: PMNode, atEnd: boolean): PMNode | null {
+  if (node.isTextblock) return node.content.size ? node : null
+  const children: PMNode[] = []
+  node.forEach(child => children.push(child))
+  const i = atEnd ? children.length - 1 : 0
+  const edge = children[i] ? trimmed(children[i], atEnd) : null
+  if (edge) children[i] = edge
+  else children.splice(i, 1)
+  return children.length ? node.copy(Fragment.from(children)) : null
+}
+
+/** Return inside a quote: the quote splits around a new unquoted line. Not in a list, where Return makes an item. */
+export const splitQuote: Command = (state, dispatch) => {
+  let tr = state.tr
+  if (!state.selection.empty) tr = tr.deleteSelection()
+  const $from = tr.selection.$from
+  const depth = quoteDepth($from, true)
+  if (!depth || !$from.parent.isTextblock) return false
+  for (let d = $from.depth; d > depth; d--) if ($from.node(d).type === schema.nodes.list_item) return false
+  if (!dispatch) return true
+  const quote = $from.node(depth)
+  const start = $from.before(depth)
+  const at = $from.pos - (start + 1)
+  const before = trimmed(quote.cut(0, at), true)
+  const after = trimmed(quote.cut(at), false)
+  const line = schema.node('paragraph')
+  tr.replaceWith(start, $from.after(depth), [...(before ? [before] : []), line, ...(after ? [after] : [])])
+  tr.setSelection(TextSelection.create(tr.doc, start + (before?.nodeSize ?? 0) + 1))
+  dispatch(tr.scrollIntoView())
+  return true
+}
+
+/** One quote level more: the selected blocks go inside a quote. */
+export const quoteMore: Command = wrapIn(schema.nodes.blockquote)
+
+/** One quote level less: the selected blocks come out of the innermost quote around them. */
+export const quoteLess: Command = (state, dispatch) => {
+  const { $from, $to } = state.selection
+  const range = $from.blockRange($to, node => node.type === schema.nodes.blockquote)
+  if (!range) return false
+  if (dispatch) dispatch(state.tr.lift(range, range.depth - 1).scrollIntoView())
+  return true
+}
+
+const inList = (state: EditorState, type: NodeType): boolean => {
+  const { $from } = state.selection
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type === type) return true
+  return false
+}
+
+/** A list of this kind, or, already in one, back to paragraphs. */
+export const toggleList =
+  (type: NodeType): Command =>
+  (state, dispatch, view) =>
+    inList(state, type) ? liftListItem(schema.nodes.list_item)(state, dispatch, view) : wrapInList(type)(state, dispatch, view)
+
+export const toggleBold: Command = toggleMark(schema.marks.strong)
+export const toggleItalic: Command = toggleMark(schema.marks.em)
+
+/** Text as a quote where the selection is: Paste as Quotation. Its own "> " lines quote further in. */
+export const insertQuotation =
+  (text: string): Command =>
+  (state, dispatch) => {
+    if (!text.trim()) return false
+    if (dispatch) dispatch(state.tr.replaceSelectionWith(schema.node('blockquote', null, fromPlainText(text).content)).scrollIntoView())
+    return true
+  }
+
+/** "> " starts a quote, "- " "* " "• " a bulleted list, "1. " a numbered one, at the start of a line. */
+const typing = inputRules({
+  rules: [
+    wrappingInputRule(/^\s*>\s$/, schema.nodes.blockquote),
+    wrappingInputRule(/^\s*([-*•])\s$/, schema.nodes.bullet_list),
+    wrappingInputRule(
+      /^(\d{1,3})[.)]\s$/,
+      schema.nodes.ordered_list,
+      match => ({ order: Number(match[1]) }),
+      (match, node) => node.childCount + (node.attrs.order as number) === Number(match[1]),
+    ),
+  ],
+})
+
+const keys = keymap({
+  'Mod-z': undo,
+  'Shift-Mod-z': redo,
+  'Mod-y': redo,
+  'Mod-b': toggleBold,
+  'Mod-i': toggleItalic,
+  "Mod-'": quoteMore,
+  "Mod-Alt-'": quoteLess,
+  'Shift-Enter': (state, dispatch) => {
+    if (dispatch) dispatch(state.tr.replaceSelectionWith(schema.node('hard_break')).scrollIntoView())
+    return true
+  },
+  Enter: chainCommands(splitListItem(schema.nodes.list_item), splitQuote),
+  // Only in a list: elsewhere these return false, and Tab moves focus on.
+  Tab: sinkListItem(schema.nodes.list_item),
+  'Shift-Tab': liftListItem(schema.nodes.list_item),
+})
+
+/** The words shown in an empty editor. */
+const placeholder = (text: string) =>
+  new Plugin({
+    props: {
+      decorations: state =>
+        text && isEmptyDoc(state.doc)
+          ? DecorationSet.create(state.doc, [Decoration.node(0, state.doc.firstChild!.nodeSize, { class: 'desk-editor-placeholder', 'data-placeholder': text })])
+          : null,
+    },
+  })
+
+export const editorState = (doc: PMNode, opts: { readonly placeholder?: string | undefined } = {}): EditorState =>
+  EditorState.create({ doc, plugins: [typing, keys, keymap(baseKeymap), history(), placeholder(opts.placeholder ?? '')] })
+
+export interface MountOptions {
+  readonly content?: EditorContent | undefined
+  /** Its accessible name: "Message". Required, as a text field's label is. */
+  readonly label: string
+  readonly placeholder?: string | undefined
+  /** Called after each change to the text. */
+  readonly onChange?: (editor: EditorHandle) => void
+  readonly editable?: boolean
+}
+
+/** An editor, to read, fill and drive. */
+export interface EditorHandle {
+  readonly view: EditorView
+  /** The text as HTML: p, blockquote, ul, ol, li, br, strong, em and a. */
+  html(): string
+  /** The text as plain text, with "> " quotes and "- " lists. */
+  text(): string
+  isEmpty(): boolean
+  /** Replaces everything, as a new start: Undo doesn't go back past it. */
+  setContent(content: EditorContent): void
+  /** Runs a command on the editor (`quoteMore`, `toggleBold`…), as its key would. */
+  run(command: Command): boolean
+  focus(): void
+  destroy(): void
+}
+
+/** Puts an editor in `element`. The caller removes it with `destroy()`. */
+export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHandle {
+  let handle: EditorHandle
+  const view = new EditorView(element, {
+    state: editorState(docOf(opts.content), { placeholder: opts.placeholder }),
+    editable: () => opts.editable ?? true,
+    attributes: {
+      role: 'textbox',
+      'aria-multiline': 'true',
+      'aria-label': opts.label,
+      class: 'desk-editor-text',
+      spellcheck: 'true',
+    },
+    // Plain text pasted reads as its writer laid it out: "> " lines a quote, "- " lines a list.
+    // A paragraph at either end joins the line it's pasted into; a quote or a list stays whole.
+    clipboardTextParser: text => {
+      const { content } = fromPlainText(text)
+      const open = (node: PMNode | null) => (node?.type === schema.nodes.paragraph ? 1 : 0)
+      return new Slice(content, open(content.firstChild), open(content.lastChild))
+    },
+    dispatchTransaction(tr) {
+      view.updateState(view.state.apply(tr))
+      if (tr.docChanged) opts.onChange?.(handle)
+    },
+  })
+  handle = {
+    view,
+    html: () => toHTML(view.state.doc),
+    text: () => toPlainText(view.state.doc),
+    isEmpty: () => isEmptyDoc(view.state.doc),
+    setContent: content => view.updateState(editorState(docOf(content), { placeholder: opts.placeholder })),
+    run: command => command(view.state, view.dispatch, view),
+    focus: () => view.focus(),
+    destroy: () => view.destroy(),
+  }
+  return handle
+}
