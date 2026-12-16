@@ -31,10 +31,7 @@ function Page() {
   ;(window as unknown as { editors: unknown }).editors = { field, body }
   return (
     <main style={{ display: 'grid', gap: 'var(--desk-space-5)', padding: 'var(--desk-space-5)', maxInlineSize: 720 }}>
-      <section style={{ display: 'grid', gap: 'var(--desk-space-2)' }}>
-        <span className="desk-label">Note</span>
-        <Editor ref={field} label="Note" placeholder="Write a note" {...(empty ? {} : { initial: { text: 'Remember:\n- milk\n- bread' } })} />
-      </section>
+      <Editor ref={field} label="Note" placeholder="Write a note" {...(empty ? {} : { initial: { text: 'Remember:\n- milk\n- bread' } })} />
       <section
         aria-label="Compose"
         style={{ border: '1px solid var(--desk-rule)', borderRadius: 'var(--desk-radius, 10px)', padding: 'var(--desk-space-4)', minBlockSize: 280, display: 'flex', background: 'var(--desk-surface)' }}
@@ -42,6 +39,7 @@ function Page() {
         <Editor
           ref={body}
           bare
+          labelHidden
           label="Message"
           placeholder="Write your message"
           {...(empty ? {} : { initial: { html: REPLY } })}

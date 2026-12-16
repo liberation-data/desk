@@ -151,14 +151,24 @@ const ring = await page.$eval('.desk-editor:not([data-bare])', el => getComputed
 check('a focused field shows the focus ring', ring === 'solid', ring)
 
 if (process.env.SHOTS) {
-  for (const theme of ['light', 'dark']) {
-    for (const query of ['', 'empty=1']) {
-      await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: theme }])
-      await load(`theme=${theme}&${query}`)
-      if (!query) await page.click('[aria-label="Note"]')
-      await page.screenshot({ path: `${process.env.SHOTS}/editor-${theme}${query ? '-empty' : ''}.png`, fullPage: true })
+  // Every look, light and dark, full and empty; then forced colours.
+  for (const look of ['mac', 'gnome', 'windows']) {
+    for (const theme of ['light', 'dark']) {
+      for (const query of ['', 'empty=1']) {
+        await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: theme }])
+        await load(`theme=${theme}&look=${look}&${query}`)
+        if (!query) await page.click('[aria-label="Note"]')
+        await page.screenshot({ path: `${process.env.SHOTS}/editor-${look}-${theme}${query ? '-empty' : ''}.png`, fullPage: true })
+      }
     }
   }
+  // Puppeteer's emulateMediaFeatures doesn't take forced-colors; the DevTools protocol does.
+  const cdp = await page.createCDPSession()
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
+  await load('')
+  await page.click('[aria-label="Note"]')
+  await page.screenshot({ path: `${process.env.SHOTS}/editor-forced-colors.png`, fullPage: true })
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] })
 }
 
 await browser.close()

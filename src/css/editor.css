@@ -3,7 +3,14 @@
  * this beside it. A field like a text area, or, bare, the whole of the space it's given (a message's body).
  */
 
+/* The editor under its label (a .desk-field), filling the room its parent gives it. */
+.desk-editor-field {
+  flex: 1;
+  min-block-size: 0;
+}
+
 .desk-editor {
+  flex: 1;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -70,7 +77,7 @@
   margin-block-start: var(--desk-space-1);
 }
 
-/* Quotes as a mail reader draws them: a bar in the accent, and each deeper level its own colour. */
+/* Quotes as a mail reader draws them: a bar in the accent, and each deeper level its own colour, each 3:1 or more. */
 .desk-editor-text blockquote {
   padding-inline-start: var(--desk-space-3);
   border-inline-start: 2px solid var(--desk-accent);
@@ -78,7 +85,7 @@
 }
 
 .desk-editor-text blockquote blockquote {
-  border-inline-start-color: var(--desk-info);
+  border-inline-start-color: var(--desk-ok);
 }
 
 .desk-editor-text blockquote blockquote blockquote {
@@ -86,7 +93,7 @@
 }
 
 .desk-editor-text a {
-  color: var(--desk-accent);
+  color: var(--desk-link);
 }
 
 .desk-editor-placeholder::before {
@@ -115,7 +122,10 @@
     outline-color: Highlight;
   }
 
-  .desk-editor-text blockquote {
+  /* Every level: the nested levels' colours are more specific than the first's. */
+  .desk-editor-text blockquote,
+  .desk-editor-text blockquote blockquote,
+  .desk-editor-text blockquote blockquote blockquote {
     border-inline-start-color: CanvasText;
   }
 }

@@ -199,6 +199,8 @@ export interface EditorHandle {
   setContent(content: EditorContent): void
   /** Runs a command on the editor (`quoteMore`, `toggleBold`…), as its key would. */
   run(command: Command): boolean
+  /** Read-only when false: no typing, no commands, and assistive technology is told it is read-only. */
+  setEditable(editable: boolean): void
   focus(): void
   destroy(): void
 }
@@ -207,16 +209,19 @@ export interface EditorHandle {
 export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHandle {
   let handle: EditorHandle
   let pastedText: Slice | null = null
+  let editable = opts.editable ?? true
   const view = new EditorView(element, {
     state: editorState(docOf(opts.content), { placeholder: opts.placeholder }),
-    editable: () => opts.editable ?? true,
-    attributes: {
+    editable: () => editable,
+    // Read again on every update, so a change to `editable` reaches aria-readonly.
+    attributes: () => ({
       role: 'textbox',
       'aria-multiline': 'true',
       'aria-label': opts.label,
+      ...(editable ? {} : { 'aria-readonly': 'true' }),
       class: 'desk-editor-text',
       spellcheck: 'true',
-    },
+    }),
     // Plain text pasted reads as its writer laid it out: "> " lines a quote, "- " lines a list.
     // A paragraph at either end joins the line it's pasted into; a quote or a list stays whole.
     clipboardTextParser: text => {
@@ -243,6 +248,10 @@ export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHan
     isEmpty: () => isEmptyDoc(view.state.doc),
     setContent: content => view.updateState(editorState(docOf(content), { placeholder: opts.placeholder })),
     run: command => command(view.state, view.dispatch, view),
+    setEditable: next => {
+      editable = next
+      view.setProps({})
+    },
     focus: () => view.focus(),
     destroy: () => view.destroy(),
   }

@@ -38,8 +38,13 @@ export const EditorCommands = {
 } as const
 
 export interface EditorProps {
-  /** Its accessible name: "Message". A placeholder is an example, never the name. */
+  /** Its label, shown above it as a text field's is: "Message". A placeholder is an example, never the label. */
   readonly label: string
+  /**
+   * Keep the label for assistive technology, hide it on screen: for a body that is plainly what its window is for,
+   * as a message's body is in a compose window.
+   */
+  readonly labelHidden?: boolean
   readonly placeholder?: string
   /** The text it starts with, as HTML or plain text. Read once, as a text area's default value is. */
   readonly initial?: EditorContent
@@ -59,7 +64,7 @@ function assign<T>(ref: ForwardedRef<T>, value: T | null) {
 }
 
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
-  { label, placeholder, initial, onChange, editable = true, autoFocus, bare, className },
+  { label, labelHidden, placeholder, initial, onChange, editable = true, autoFocus, bare, className },
   ref,
 ) {
   const host = useRef<HTMLDivElement>(null)
@@ -83,7 +88,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   }, [])
 
   useLayoutEffect(() => {
-    editor.current?.view.setProps({ editable: () => editable })
+    editor.current?.setEditable(editable)
   }, [editable])
 
   const can = (command: Command) => () => Boolean(editor.current && editable && command(editor.current.view.state))
@@ -112,5 +117,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
   // As pasted plain text: its "> " lines and lists still read as written (the editor's clipboardTextParser).
   useCommand(EditorCommands.pasteAndMatchStyle, pasteText((handle, text) => handle.view.pasteText(text)), canPaste)
 
-  return <div ref={host} className={className ? `desk-editor ${className}` : 'desk-editor'} data-bare={bare || undefined} />
+  // A field: its label above, 4 px apart, as TextField's. Choosing the label puts the caret in the editor.
+  return (
+    <div className="desk-field desk-editor-field">
+      <span className="desk-label" data-hidden={labelHidden || undefined} onClick={() => editor.current?.focus()}>
+        {label}
+      </span>
+      <div ref={host} className={className ? `desk-editor ${className}` : 'desk-editor'} data-bare={bare || undefined} />
+    </div>
+  )
 })

@@ -73,6 +73,35 @@ describe('<Editor>', () => {
     expect(field.querySelector('blockquote')).toBeTruthy()
   })
 
+  it('shows its label above it, or keeps it for assistive technology only, and choosing it puts the caret in', () => {
+    const { field } = mount()
+    const label = screen.getByText('Message')
+    expect(label.className).toBe('desk-label')
+    expect(label.hasAttribute('data-hidden')).toBe(false)
+    act(() => label.click())
+    expect(document.activeElement).toBe(field)
+    cleanup()
+    mount({ labelHidden: true })
+    expect(screen.getByText('Message').hasAttribute('data-hidden')).toBe(true)
+  })
+
+  it('tells assistive technology it is read-only, and when that changes', () => {
+    const desk = createDesk()
+    const { rerender } = render(
+      <DeskProvider desk={desk}>
+        <Editor label="Message" editable={false} />
+      </DeskProvider>,
+    )
+    const field = screen.getByRole('textbox', { name: 'Message' })
+    expect(field.getAttribute('aria-readonly')).toBe('true')
+    rerender(
+      <DeskProvider desk={desk}>
+        <Editor label="Message" editable />
+      </DeskProvider>,
+    )
+    expect(field.hasAttribute('aria-readonly')).toBe(false)
+  })
+
   it('takes no commands when read-only', () => {
     const { desk, field } = mount({ initial: { text: 'a' }, editable: false })
     expect(field.getAttribute('contenteditable')).toBe('false')
