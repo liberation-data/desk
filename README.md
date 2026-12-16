@@ -2076,7 +2076,7 @@ app whose only setting is how it looks gets a Settings window with nothing writt
 with a line saying what it looks like, and Automatic naming the look it gives on this device), `sounds` (the
 one `SoundsToggle` for its `createFx`), and `theme`, a slot for a picker such as [named
 themes](#named-themes). An app whose named themes decide light or dark leaves `scheme` out. Any of them brings
-a **Text size** slider too, from 90% to 150% (`textSize: false` leaves it out, `textSize: true` offers it
+a **Text size** choice too, its five sizes from 90% to 150% side by side (`textSize: false` leaves it out, `textSize: true` offers it
 alone): every Desk text size, and the heights that hold text, follow it, and ⌘= ⌘- ⌘0 (Ctrl on Linux and
 Windows) step it and reset it, in place of the browser's zoom. It is remembered under `desk.textScale`
 (`TEXT_SCALE_KEY`), put on the root as `--desk-text-scale`, and the head script applies it before the app

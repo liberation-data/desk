@@ -765,6 +765,13 @@
   cursor: not-allowed;
 }
 
+.desk-text-size {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--desk-space-1);
+}
+
 .desk-slider {
   display: flex;
   flex-direction: column;
