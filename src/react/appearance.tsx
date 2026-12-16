@@ -7,7 +7,7 @@ import { COLOR_SCHEME_KEY, LOOK_KEY } from '../core/scheme.js'
 import { setTextScale, TEXT_SCALES, textScale } from '../core/textSize.js'
 import type { ColorScheme } from '../core/scheme.js'
 import type { Fx } from '../fx/fx.js'
-import { RadioGroup, Slider } from './controls.js'
+import { RadioGroup, SegmentedControl } from './controls.js'
 import { SoundsToggle } from './soundsToggle.js'
 
 /*
@@ -205,7 +205,7 @@ export function AppearanceSettings({ rows, look: appLook }: AppearanceSettingsPr
       {rows.scheme && <RadioGroup label="Colour scheme" value={chosenScheme} onChange={setColorScheme} options={SCHEMES} />}
       {rows.theme}
       {rows.look && <RadioGroup label="Look" value={chosenLook} onChange={setLookChoice} options={looks()} />}
-      {showsTextSize(rows) && <TextSizeSlider />}
+      {showsTextSize(rows) && <TextSizeChoice />}
       {rows.sounds && <SoundsToggle fx={rows.sounds} label="Sounds" description={rows.soundsDescription} />}
     </div>
   )
@@ -213,18 +213,23 @@ export function AppearanceSettings({ rows, look: appLook }: AppearanceSettingsPr
 
 const percent = (scale: number) => `${Math.round(scale * 100)}%`
 
-/** The text size, by its steps: the slider moves along them, and the desk follows as it moves. */
-function TextSizeSlider() {
+/**
+ * The text size, as its five steps side by side: one press picks one, and the desk follows at once. Not a slider:
+ * the page is laid out in text units, so a size taken live while dragging widened the slider's own track under the
+ * pointer, which held the thumb back until the pointer was well past the next step (desk#306).
+ */
+function TextSizeChoice() {
   const scale = useTextScale()
-  const at = Math.max(0, TEXT_SCALES.findIndex(s => s === scale))
   return (
-    <Slider
-      label="Text size"
-      min={0}
-      max={TEXT_SCALES.length - 1}
-      value={at}
-      onChange={index => setTextScale(TEXT_SCALES[index] ?? 1)}
-      format={index => percent(TEXT_SCALES[index] ?? 1)}
-    />
+    <div className="desk-field">
+      {/* Seen as the row's label; the group is named by its own label, so this is not read twice. */}
+      <span className="desk-label" aria-hidden="true">Text size</span>
+      <SegmentedControl
+        label="Text size"
+        value={String(scale)}
+        onChange={value => setTextScale(Number(value))}
+        options={TEXT_SCALES.map(step => ({ value: String(step), label: percent(step) }))}
+      />
+    </div>
   )
 }
