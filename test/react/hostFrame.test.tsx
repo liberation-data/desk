@@ -6,6 +6,7 @@ import { canPerform, createDesk, DeskCommands, focusedId, isHostWindow, isMinimi
 import type { Desk, HostWindow, HostWindowState, Look } from '../../src/core/index.js'
 import { Desktop, DeskProvider, MenuBar, menuAction } from '../../src/react/index.js'
 import type { Menu, MenuHost } from '../../src/react/index.js'
+import { HostContext } from '../../src/react/hosted.js'
 
 /*
  * An app in a host window that draws no frame (#303): the menu bar is the frame, carrying the host window's
@@ -134,6 +135,35 @@ describe('a menu bar that is the host window’s frame', () => {
     expect(tabbable.map(b => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Mail', 'Minimize', 'Maximize', 'Close'])
   })
 
+  it('moves to a new frame: reads its state, stops listening to the old', () => {
+    const a = hostWindow()
+    const b = hostWindow({ zoomed: true })
+    const tree = (frame: HostWindow) => (
+      <DeskProvider desk={createDesk()} look="gnome">
+        <MenuBar menus={MENUS} frame={frame} />
+      </DeskProvider>
+    )
+    const { rerender } = render(tree(a.frame))
+    expect(names()).toEqual(['Minimize', 'Maximize', 'Close'])
+    rerender(tree(b.frame))
+    expect(names()).toEqual(['Minimize', 'Restore', 'Close'])
+    expect(a.listeners.size).toBe(0)
+    expect(b.listeners.size).toBe(1)
+  })
+
+  it('draws nothing when hosted, whatever frame it is given', () => {
+    const { frame } = hostWindow()
+    render(
+      <DeskProvider desk={createDesk()}>
+        <HostContext.Provider value={{ client: null }}>
+          <MenuBar menus={MENUS} frame={frame} />
+        </HostContext.Provider>
+      </DeskProvider>,
+    )
+    expect(document.querySelector('.desk-menubar')).toBeNull()
+    expect(controls()).toBeNull()
+  })
+
   it('draws no controls without a frame', () => {
     mountBar(undefined)
     expect(controls()).toBeNull()
@@ -222,6 +252,19 @@ describe('a bare window', () => {
     act(() => desk.focus('compose'))
     expect(canPerform(desk, DeskCommands.zoomWindow)).toBe(true)
     expect(canPerform(desk, DeskCommands.moveWindow)).toBe(true)
+  })
+
+  it('draws no note, (i) or actions it is given: it has no title bar to hold them', () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={() => 'Inbox'} note={() => 'a note'} info={() => 'about'} actions={() => <button>Act</button>} bare={() => true} renderWindow={id => <p>{id}</p>} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('inbox'))
+    const inbox = shown('inbox')
+    expect(inbox.textContent).toBe('inbox')
+    expect(inbox.querySelector('.desk-window-note, .desk-window-info, button')).toBeNull()
   })
 
   it('comes forward when pressed, as any window does', () => {
