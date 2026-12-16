@@ -93,6 +93,8 @@ export const schema = new Schema({
         { tag: 'strong' },
         // Google Docs wraps everything in <b style="font-weight:normal">: that isn't bold.
         { tag: 'b', getAttrs: dom => (dom as HTMLElement).style.fontWeight !== 'normal' && null },
+        // ...and sets text inside bold back to a normal weight with a style.
+        { style: 'font-weight=400', clearMark: mark => mark.type.name === 'strong' },
         { style: 'font-weight', getAttrs: value => /^(bold(er)?|[5-9]\d{2,})$/.test(value as string) && null },
       ],
       toDOM: () => ['strong', 0],

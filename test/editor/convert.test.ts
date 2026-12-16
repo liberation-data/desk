@@ -118,6 +118,15 @@ describe('HTML', () => {
     expect(toPlainText(doc)).toBe('Reply\n\n\n\nOn Monday, Sam wrote:\nHi')
   })
 
+  it('keeps a <pre>’s lines as lines, as a plain-text message shown as HTML has them', () => {
+    const doc = fromHTML('<p>Sam wrote:</p><pre>Hi,\nTwo things:\n- tea\n</pre>')
+    expect(toHTML(doc)).toBe('<p>Sam wrote:</p><p>Hi,<br>Two things:<br>- tea</p>')
+  })
+
+  it('reads text set back to a normal weight inside bold as not bold, as Google Docs writes it', () => {
+    expect(toHTML(fromHTML('<p><b>bold <span style="font-weight:400">not</span></b></p>'))).toBe('<p><strong>bold </strong>not</p>')
+  })
+
   it('makes an empty document of empty HTML', () => {
     expect(isEmptyDoc(fromHTML(''))).toBe(true)
   })

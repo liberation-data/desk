@@ -172,6 +172,7 @@ const placeholder = (text: string) =>
     },
   })
 
+/** A state with the editor's keys, typing shortcuts, history and placeholder: for a view of one's own, or a test. */
 export const editorState = (doc: PMNode, opts: { readonly placeholder?: string | undefined } = {}): EditorState =>
   EditorState.create({ doc, plugins: [typing, keys, keymap(baseKeymap), history(), placeholder(opts.placeholder ?? '')] })
 

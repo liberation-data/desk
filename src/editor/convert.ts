@@ -42,9 +42,25 @@ function inline(text: string): PMNode[] {
 export function fromHTML(html: string): PMNode {
   // An inert document: nothing in it runs or loads.
   const body = new DOMParser().parseFromString(html, 'text/html').body
+  for (const pre of body.querySelectorAll('pre')) breakLines(pre)
   for (const br of body.querySelectorAll('br')) if (endsBlock(br)) br.remove()
   const doc = PMDOMParser.fromSchema(schema).parse(body)
   return doc.childCount ? doc : schema.node('doc', null, [schema.node('paragraph')])
+}
+
+/**
+ * A <pre>'s line ends as breaks: they are its lines (a plain-text message shown as HTML), which the schema, having
+ * no <pre>, would otherwise run together as spaces.
+ */
+function breakLines(pre: Element): void {
+  const walker = pre.ownerDocument.createTreeWalker(pre, NodeFilter.SHOW_TEXT)
+  const texts: Text[] = []
+  while (walker.nextNode()) texts.push(walker.currentNode as Text)
+  for (const node of texts) {
+    const lines = node.data.split(/\r\n?|\n/)
+    if (lines.length < 2) continue
+    node.replaceWith(...lines.flatMap((line, i) => [...(i ? [pre.ownerDocument.createElement('br')] : []), ...(line ? [line] : [])]))
+  }
 }
 
 /**
