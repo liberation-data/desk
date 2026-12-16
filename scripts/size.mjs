@@ -38,7 +38,7 @@
  *   shared by title bar and menu bar, the host window's state followed, a bare window's refused commands, and the text
  *   size's segmented control (#306) beside it; measured 86.52.
  *
- * `editor` (8, from 7.8 measured, desk#312) is the rich text editor's own code and `css/editor.css`, which an app loads
+ * `editor` (9, from 7.9 measured, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
  *   only when it imports `@liberation-data/desk/editor`. ProseMirror isn't counted: it is the app's own dependency
  *   (an optional peer), about 35 KiB more for an app that uses the editor.
  *
@@ -89,7 +89,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 28, react: 87.5, css: 17, fx: 4, host: 10.5, shell: 22, backend: 3, themes: 7, editor: 8 }
+const BUDGETS = { core: 28, react: 87.5, css: 17, fx: 4, host: 10.5, shell: 22, backend: 3, themes: 7, editor: 9 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
