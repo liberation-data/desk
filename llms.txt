@@ -318,7 +318,7 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
   className?={string}
   bare?={(id) => boolean}                           // drawn with no frame: no title bar, edges, border, radius or shadow; fills the stage
                                                     // whatever its frame; aria-label from a string title (else the app's name, else 'Main window');
-                                                    // move/resize/snap/zoom commands disabled while it is key; Arrange skips it and lays the others
+                                                    // move/resize/snap/zoom/minimize commands disabled while it is key; Arrange skips it and lays the others
                                                     // out over it; still focused, raised when pressed, in the stack. For the main window under <MenuBar frame>
 />
 ```

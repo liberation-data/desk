@@ -93,7 +93,7 @@ export interface DesktopProps {
    * Windows drawn without a frame: no title bar, edges or corners, no border, radius or shadow, filling the stage
    * whatever their frame says. For an app's one main window in a host window that draws no frame, where the menu
    * bar is the frame (`<MenuBar frame>`) and a title bar inside it would be a frame inside a frame. Such a window
-   * can't be moved, resized, zoomed or arranged, and is named for its title; it takes focus, answers commands and
+   * can't be moved, resized, zoomed, minimized or arranged, and is named for its title; it takes focus, answers commands and
    * comes forward when pressed as any other, and the app's other windows float over it.
    */
   readonly bare?: (id: WindowId) => boolean
@@ -530,22 +530,20 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     if (leaving.current && !back && (!active || active === document.body)) element.current?.focus()
     leaving.current = false
   }, [back])
-  // One window at a time offers no zoom, from the menu either: it would change a mode nobody can see.
-  useEffect(
-    () => (layout === 'fullscreen' && element.current ? addCommandHandler(element.current, DeskCommands.zoomWindow, () => {}, { enabled: () => false }) : undefined),
-    [layout],
-  )
   /*
-   * Nor does a bare window, which always fills the stage, move, resize or snap: answered here, ahead of the stage on
-   * the chain, those menu items are disabled while it is the key window, rather than changing a frame nobody sees.
+   * One window at a time offers no zoom, from the menu either: it would change a mode nobody can see. Nor does a bare
+   * window, which always fills the stage, move, resize or snap, nor minimize: it is the ground, and off the desk it would
+   * leave an empty stage with no title bar or dock to bring it back. Answered here, ahead of the stage on the chain,
+   * those menu items are disabled while it is the key window.
    */
   useEffect(() => {
     const at = element.current
-    if (!bare || !at) return undefined
-    const commands = [DeskCommands.zoomWindow, DeskCommands.moveWindow, DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight]
-    const removers = commands.map(command => addCommandHandler(at, command, () => {}, { enabled: () => false }))
+    const commands = bare
+      ? [DeskCommands.zoomWindow, DeskCommands.minimizeWindow, DeskCommands.moveWindow, DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight]
+      : layout === 'fullscreen' ? [DeskCommands.zoomWindow] : []
+    const removers = at ? commands.map(command => addCommandHandler(at, command, () => {}, { enabled: () => false })) : []
     return () => removers.forEach(remove => remove())
-  }, [bare])
+  }, [layout, bare])
   // A bare window fills the stage, whatever its limits.
   const limits = bare ? null : givenLimits
 

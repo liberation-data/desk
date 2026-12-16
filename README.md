@@ -1077,9 +1077,9 @@ const frame = isHostWindow(window.hostWindow) ? window.hostWindow : undefined
 
 The app's main window then needs no frame of its own: a title bar inside the frame would be a frame inside a
 frame. `<Desktop bare={id => id === 'inbox'}>` draws it bare: no title bar, edges or corners, no border, corners or
-shadow, filling the stage whatever its frame says, named for its title. It can't be moved, resized, zoomed or
-arranged (those commands are disabled while it is the key window, and Arrange lays out the others over it); it
-takes focus, answers commands and comes forward when pressed as any other window, and the app's other windows,
+shadow, filling the stage whatever its frame says, named for its title. It can't be moved, resized, zoomed,
+minimized or arranged (those commands are disabled while it is the key window, and Arrange lays out the others
+over it); it takes focus, answers commands and comes forward when pressed as any other window, and the app's other windows,
 a message being written say, keep their frames and float over it. Its title bar's parts (a note, an (i),
 actions, a count, a way back) are not drawn, so the window shows what it needs in its own content.
 

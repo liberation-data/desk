@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { canPerform, createDesk, DeskCommands, focusedId, isHostWindow, perform } from '../../src/core/index.js'
+import { canPerform, createDesk, DeskCommands, focusedId, isHostWindow, isMinimized, perform } from '../../src/core/index.js'
 import type { Desk, HostWindow, HostWindowState, Look } from '../../src/core/index.js'
 import { Desktop, DeskProvider, MenuBar, menuAction } from '../../src/react/index.js'
 import type { Menu, MenuHost } from '../../src/react/index.js'
@@ -202,17 +202,20 @@ describe('a bare window', () => {
     expect(screen.getByRole('region', { name: 'Main window' })).toBeTruthy()
   })
 
-  it('is not moved, resized, snapped or zoomed by command, and answers others', () => {
+  it('is not moved, resized, snapped, zoomed or minimized by command, and answers others', () => {
     const desk = mountDesk()
     act(() => desk.focus('inbox'))
     expect(focusedId(desk.getState())).toBe('inbox')
-    for (const command of [DeskCommands.moveWindow, DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight, DeskCommands.zoomWindow]) {
+    for (const command of [DeskCommands.minimizeWindow, DeskCommands.moveWindow, DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight, DeskCommands.zoomWindow]) {
       expect(canPerform(desk, command), command).toBe(false)
     }
     const before = desk.getState().windows.find(w => w.id === 'inbox')
     act(() => void perform(desk, DeskCommands.zoomWindow))
     act(() => void perform(desk, DeskCommands.snapWindowLeft))
     expect(desk.getState().windows.find(w => w.id === 'inbox')).toEqual(before)
+    // Minimized, the ground would go, with no title bar or dock to bring it back.
+    act(() => void perform(desk, DeskCommands.minimizeWindow))
+    expect(isMinimized(desk.getState(), 'inbox')).toBe(false)
     // Its window's own commands still reach it.
     expect(canPerform(desk, DeskCommands.closeWindow)).toBe(true)
     // The window over it is moved and zoomed as ever.
