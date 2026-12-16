@@ -221,7 +221,7 @@ const percent = (scale: number) => `${Math.round(scale * 100)}%`
 function TextSizeChoice() {
   const scale = useTextScale()
   return (
-    <div className="desk-text-size">
+    <div className="desk-field">
       {/* Seen as the row's label; the group is named by its own label, so this is not read twice. */}
       <span className="desk-label" aria-hidden="true">Text size</span>
       <SegmentedControl

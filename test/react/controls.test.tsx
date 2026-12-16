@@ -277,6 +277,12 @@ describe('SegmentedControl', () => {
     expect(rules.filter(rule => rule.selectors.includes('.desk-segmented')).map(rule => rule.decls.get('box-sizing'))).toContain('border-box')
   })
 
+  it('is as wide as its options under a field\'s label, not a track stretched across the row (#306)', () => {
+    const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+    // .desk-field is a column that stretches its children: a fit track would draw empty past its last option.
+    expect(rules.find(rule => rule.selectors.includes('.desk-field > .desk-segmented'))?.decls.get('align-self')).toBe('start')
+  })
+
   it('lets options that fill the row scroll, not squeeze their labels into each other (#202)', () => {
     const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
     const fill = rules.filter(rule => rule.selectors.includes('.desk-segmented[data-width="fill"] .desk-segment'))

@@ -311,6 +311,9 @@ describe('Text size', () => {
     act(() => desk.open('settings'))
     expect(within(sizes()).getAllByRole('radio').map(r => r.textContent)).toEqual(['90%', '100%', '110%', '125%', '150%'])
     expect(size('100%').getAttribute('aria-checked')).toBe('true')
+    // Labelled on screen as a field is, the label hidden from a screen reader, which hears the group's own name.
+    const label = sizes().previousElementSibling
+    expect([label?.textContent, label?.getAttribute('aria-hidden'), label?.parentElement?.className]).toEqual(['Text size', 'true', 'desk-field'])
     fireEvent.click(size('150%'))
     expect(size('150%').getAttribute('aria-checked')).toBe('true')
     expect(scale()).toBe('1.5')

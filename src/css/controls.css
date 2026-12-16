@@ -366,6 +366,11 @@
   gap: var(--desk-space-1);
 }
 
+/* A segmented control under its label is as wide as its options, not a track stretched across the row; fill still fills. */
+.desk-field > .desk-segmented {
+  align-self: start;
+}
+
 /*
  * The container a stack of fields goes in. Four times the inside gap, which is enough that the
  * pairing is read rather than worked out, and an app that wants tighter or looser sets the token
@@ -763,13 +768,6 @@
 .desk-check-row:has(.desk-radio:disabled) .desk-radio-picture {
   opacity: .45;
   cursor: not-allowed;
-}
-
-.desk-text-size {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  gap: var(--desk-space-1);
 }
 
 .desk-slider {
