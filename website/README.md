@@ -23,8 +23,11 @@ the site is served under liberation-data.com with no domain of its own to set he
 - **The crumb** in the top bar, home to liberation-data.com, is the same on fornax4j.org and drivine.org. Keep the
   three in step, apart from the width its name needs.
 - **The elements strip** at the foot of the page — Liberation Data's projects as the four elements of
-  Embabel Worlds — is shared with [fornax4j.org](https://fornax4j.org) and [drivine.org](https://drivine.org).
-  Keep the three in step, apart from the colours and which element is lit.
+  Embabel Worlds, Air lit here — is a copy of its one source, the Liberation Data site's `shared/elements-footer/`,
+  in `src/components/elements-footer/`. Change it there, not here; its README says how to copy it again. The page
+  sets only its colours. `scripts/check-elements-footer.mjs`, run by `.github/workflows/website.yml`, fails a pull
+  request while the copy differs from the source on its `master` in the line, the links, the names or the marks; on a
+  push it only warns, so the deploy goes ahead.
 - **Docs for machines.** The site follows [liberation-data.com/docs-for-machines](https://liberation-data.com/docs-for-machines/):
   - `/desk/index.md` is the page's Markdown copy, served as `text/markdown` (`src/pages/index.md.ts`, written by
     `src/lib/page-markdown.ts` from `src/content.ts`), and the page's head links it as its alternate. Its screenshots

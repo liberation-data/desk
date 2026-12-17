@@ -30,6 +30,11 @@ jobs:
                   cache-dependency-path: website/package-lock.json
             - run: npm ci
               working-directory: website
+            # The footer's elements strip is a copy of the Liberation Data site's shared/elements-footer/ (website/README.md).
+            # A copy that differs fails a pull request; on a push it only warns, as when it can't check.
+            - name: The elements strip matches its source
+              working-directory: website
+              run: node scripts/check-elements-footer.mjs --ci src/components/elements-footer/ElementsFooter.astro
             - run: npm run build
               working-directory: website
             # website/README.md: the page's docs download, llms.txt and llms-full.txt are the same release's.
