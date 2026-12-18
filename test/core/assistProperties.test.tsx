@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readAssistFields, setAssistField, undoAssistField } from '../../src/core/assistFields.js'
 import { connectHost, DESK_PROTOCOL, registerAssistField } from '../../src/core/index.js'
 import type { AssistField, AssistRefusal, AssistValue, HostToApp } from '../../src/core/index.js'
 import { PopUpButton, SegmentedControl, Toggle } from '../../src/react/index.js'
+import { useAssistField } from '../../src/react/assistField.js'
 import { laidOut } from '../laidOut.js'
 
 /*
@@ -430,5 +431,45 @@ describe('assistant field properties: widgets that keep their own form of a valu
       registerAssistField({ name: 'Throws', kind: 'text', element: throws, set: () => {} }),
     )
     expect(listed().map(f => f.name)).toEqual(['Name'])
+  })
+})
+
+describe('assistant field properties: a widget the app draws later that keeps its own form', () => {
+  function Trimmed({ prior }: { prior: string }) {
+    const [text, setText] = useState(prior)
+    const box = useRef<HTMLDivElement>(null)
+    useAssistField(box, { name: 'Code', kind: 'text' }, { get: () => text, set: v => setText(String(v).trim()) })
+    return <div ref={box}>{text}</div>
+  }
+  it('answers set then undo alike whatever it held, and puts it back', async () => {
+    const outcomes: unknown[] = []
+    for (const prior of ['a', 'b', '']) {
+      cleanup()
+      document.body.innerHTML = '<div id="at"></div>'
+      react($('#at') as HTMLElement, <Trimmed prior={prior} />)
+      const id = fieldOf('Code')!.id
+      const set = setAssistField(id, ' a ')
+      await act(async () => {})
+      let undone: unknown
+      act(() => {
+        undone = undoAssistField(id)
+      })
+      outcomes.push([set, undone])
+      expect($('#at').textContent).toBe(prior)
+    }
+    for (const out of outcomes) expect(out).toEqual([null, null])
+  })
+})
+
+describe('assistant field properties: a disabled fieldset', () => {
+  it('disables a registered widget inside it, but for its first legend', () => {
+    const into = document.createElement('div')
+    document.body.append(into)
+    react(into, (
+      <>
+        <fieldset disabled><legend><Toggled prior="off" /></legend><Segmented prior="metric" /></fieldset>
+      </>
+    ))
+    expect(listed().map(f => f.name)).toEqual(['Sounds'])
   })
 })

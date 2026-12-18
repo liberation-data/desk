@@ -61,7 +61,7 @@ interface Shape {
   apply(c: Control, target: unknown): AssistRefusal | void
   undoable(c: Control): boolean
   snapshot?(c: Control): unknown
-  settled?(c: Control, value: AssistValue, before: unknown): unknown
+  settled?(value: AssistValue): unknown
   /** Whether what it holds now is what the last set left; by default, the same as `after`. */
   unchanged?(now: unknown, last: { readonly before: unknown; readonly after: unknown }): boolean
   restore?(c: Control, held: unknown): AssistRefusal | void
@@ -86,9 +86,19 @@ const isExcluded = (el: Element): boolean => {
 /** An ARIA state set true: compared as a browser does, in any case. */
 const ariaTrue = (el: Element, attr: string) => el.getAttribute(attr)?.trim().toLowerCase() === 'true'
 
-const isDisabled = (el: Element): boolean =>
-  el.matches(':disabled') || ariaTrue(el, 'aria-disabled') || ariaTrue(el, 'aria-readonly') ||
-  ((el.localName === 'input' || el.localName === 'textarea') && (el as HTMLInputElement).readOnly)
+/**
+ * Whether `el` can't be used: disabled (a disabled fieldset's too, which `:disabled` says only of form controls, so a
+ * registered widget's element is checked against its fieldsets itself), read-only, or so in ARIA.
+ */
+const isDisabled = (el: Element): boolean => {
+  if (el.matches(':disabled') || ariaTrue(el, 'aria-disabled') || ariaTrue(el, 'aria-readonly')) return true
+  if ((el.localName === 'input' || el.localName === 'textarea') && (el as HTMLInputElement).readOnly) return true
+  // What is in a disabled fieldset is disabled, but for its first legend's contents.
+  for (let at = el.parentElement?.closest('fieldset'); at; at = at.parentElement?.closest('fieldset')) {
+    if (at.hasAttribute('disabled') && !at.querySelector(':scope > legend')?.contains(el)) return true
+  }
+  return false
+}
 
 /**
  * The modal dialog open on top, if any: null for none, or where a browser can't say (`:modal` unknown). With several
@@ -408,14 +418,11 @@ const customShape: Shape = {
   // What the widget says, as it says it: only ever given back to its own set, so never checked, or an undo would work
   // for some values and not others (a text too long to list, an empty one given as null).
   snapshot: c => c.spec!.get!(),
-  // What it says right after the set, when that changed: a widget that trims or clamps holds its own value, not the
-  // one asked for. Else the one asked for, as one the app draws later (React) still says what it held before.
-  settled(c, value, before) {
-    const now = c.spec!.get!()
-    return same(now, before) ? value : now
-  },
-  // Its app may draw the set later (React does), so reading what it held before is not yet a change since.
-  unchanged: (now, last) => same(now, last.after) || same(now, last.before),
+  settled: value => value,
+  // Always put back. A widget may draw a set later (React does) and keep its own form of a value (trim, clamp), so
+  // what it says after a set can't tell the assistant's change from the person's; and an undo refused for some
+  // values and not others would tell what it held.
+  unchanged: () => true,
   restore(c, held) {
     c.spec!.set(held as AssistValue)
   },
@@ -617,7 +624,7 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
     if (refused) return refused
     highlight(c.el)
     // Kept alike whatever the field held, a set that changed nothing too, so set then undo never tells what was there.
-    if (before) undos.set(c.key, { before: before.held, after: c.shape.settled ? c.shape.settled(c, value, before.held) : c.shape.snapshot!(c) })
+    if (before) undos.set(c.key, { before: before.held, after: c.shape.settled ? c.shape.settled(value) : c.shape.snapshot!(c) })
     else undos.delete(c.key)
     return null
   } catch {

@@ -1357,8 +1357,9 @@ choice's current choice, a checkbox's or switch's state, or a slider's position.
 so a framework sees a normal edit: a text, number, range or date field's native value setter (past React's value
 tracker), then `input` and `change`; a select's chosen option, then `input` and `change`; a native checkbox or radio
 by its own click, only when its state differs; a registered field by its own `set`. Every form's submit and reset
-events are blocked while a set or undo runs (in the document; not a form in a shadow root, and not `form.submit()`,
-which fires no event: a widget's `set` must not call it). A value is checked first, against what the field lists: its kind (`'not a valid
+events are cancelled and stopped while a set or undo runs, before the form's and the document's listeners hear them
+(a window capture listener the app added earlier still does, to no effect; not a form in a shadow root; and not
+`form.submit()`, which fires no event: a widget's `set` must not call it). A value is checked first, against what the field lists: its kind (`'not a valid
 value'`), text within the field's `maxlength` (`'too long'`), a number within `min` and `max` (`'out of range'`), a
 choice among its enabled options (`'not an option'`); a date or time the browser empties is refused (`'not a valid
 value'`), and an empty one clears it. Focus stays where the
@@ -1368,7 +1369,9 @@ as a brief accent ring, wider and further out than the focus ring (fades only, u
 
 **Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps what each `undoable` field held
 before the assistant's last set, and the host's `undo` puts it back, through the same path, unless the field has
-changed since that set (`'changed since'`). One level per field. Every set keeps an undo, one that changed nothing
+changed since that set (`'changed since'`). A registered field is always put back: what a widget says after a set
+can't tell the assistant's change from the person's (it may draw later, or keep its own form of a value). One level
+per field. Every set keeps an undo, one that changed nothing
 too, so set then undo answers alike whatever the field held: `'changed since'` tells only that the field changed
 after the assistant's own set. A field that isn't undoable answers `'nothing to undo'`, always: a radio group may
 have none chosen, which no click puts back.
@@ -1388,8 +1391,8 @@ const stop = registerAssistField({
 Desk checks the value against the kind, options and bounds before `set` runs, and never awaits it. The element must
 be in the document's own tree: one in a shadow root is never listed, as the gate can't see the regions around it. A
 `name` given is the only name (an empty one is unlabelled), so a widget whose own accessible name shows its value
-doesn't leak it. What `get` returns is kept as it is and given back to `set` by an undo; the app may draw a set
-later (undo allows for that). In React, register in an effect and return the stop. Registering again on the same
+doesn't leak it. What `get` returns is kept as it is and given back to `set` by an undo, whatever the widget holds
+by then. An element in a disabled fieldset is disabled, as a form control there is. In React, register in an effect and return the stop. Registering again on the same
 element keeps its id.
 
 **Reading a page yourself.** What reads and sets a page is its own entry, `@liberation-data/desk/assist`, which a
