@@ -1115,8 +1115,10 @@ the opaque `--desk-surface`; under forced colours it is `Canvas`.
 A host — a native shell, or a web page that frames several apps — can run more than one Desk app side by
 side and draw one menu bar and one dock above all of them, so that moving between apps changes only what
 fills the desktop. Each app is hosted when the page has a `globalThis.deskHost` (a `DeskHostBridge`, which
-the host provides: an Electron preload, or `postMessage` between frames), or when `DeskProvider` or
-`DeskShell` is given one as `host`. Nothing else in the app changes:
+the host provides: an Electron preload), when it is framed by a page whose origin it names in
+`<meta name="desk-host-origins">` in its head (`postMessage` between frames: see
+[docs/browser-host.md](docs/browser-host.md)), or when `DeskProvider` or `DeskShell` is given one as `host`.
+Nothing else in the app changes:
 
 - `MenuBar` and `Dock` draw nothing, and send their contents to the host as data (`DeskChrome`). The host
   sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
