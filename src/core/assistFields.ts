@@ -17,8 +17,9 @@ import type { AssistField, AssistFieldSpec, AssistFormat, AssistKind, AssistList
  * `change`), `setSelected` (one option of a select) and `toggleNative` (a click on a native checkbox or radio).
  *
  * What the assistant learns never depends on what a field holds: whether a field is undoable is its shape's, never its
- * value's, and an undo answers alike whatever was there before the set. 'changed since' tells only that the field
- * changed since the assistant's own set.
+ * value's, and an undo answers alike whatever was there before the set, and puts it back whatever is there now: what
+ * a field says after a set (an app that draws it later, a widget that trims) can't tell the assistant's change from
+ * the person's, so an undo refused for some values would tell what the field held.
  */
 
 /** A `data-assist="off"` region, the root's included: the word `off` among the attribute's, in any case. */
@@ -51,8 +52,7 @@ interface Control {
 
 /**
  * One kind of control. `plan` writes nothing: it resolves what a set writes (the option to choose, the text) or says
- * why not. `snapshot` and `restore` exist for an undoable shape; `settled` is what one holds after a set when it can't
- * be read back at once (a widget the app draws later).
+ * why not. `snapshot` and `restore` exist for an undoable shape.
  */
 interface Shape {
   describe(c: Control): Described
@@ -61,9 +61,6 @@ interface Shape {
   apply(c: Control, target: unknown): AssistRefusal | void
   undoable(c: Control): boolean
   snapshot?(c: Control): unknown
-  settled?(value: AssistValue): unknown
-  /** Whether what it holds now is what the last set left; by default, the same as `after`. */
-  unchanged?(now: unknown, last: { readonly before: unknown; readonly after: unknown }): boolean
   restore?(c: Control, held: unknown): AssistRefusal | void
 }
 
@@ -364,8 +361,9 @@ const selectShape: Shape = {
   },
   restore(c, held) {
     const el = c.el as HTMLSelectElement
-    if (held !== null && ![...el.options].includes(held as HTMLOptionElement)) return 'changed since'
-    setSelected(el, held as HTMLOptionElement | null)
+    // The option it held may have gone (a placeholder an app drops once a choice is made): then one of its value, or none.
+    const option = held === null ? null : [...el.options].includes(held as HTMLOptionElement) ? (held as HTMLOptionElement) : ([...el.options].find(o => o.value === (held as HTMLOptionElement).value) ?? null)
+    setSelected(el, option)
   },
 }
 
@@ -418,11 +416,6 @@ const customShape: Shape = {
   // What the widget says, as it says it: only ever given back to its own set, so never checked, or an undo would work
   // for some values and not others (a text too long to list, an empty one given as null).
   snapshot: c => c.spec!.get!(),
-  settled: value => value,
-  // Always put back. A widget may draw a set later (React does) and keep its own form of a value (trim, clamp), so
-  // what it says after a set can't tell the assistant's change from the person's; and an undo refused for some
-  // values and not others would tell what it held.
-  unchanged: () => true,
   restore(c, held) {
     c.spec!.set(held as AssistValue)
   },
@@ -588,9 +581,8 @@ function fits(d: Described, value: AssistValue): AssistRefusal | null {
   return null
 }
 
-/** Per control, what the last set found and left, so `undoAssistField` can put it back. */
-const undos = new WeakMap<object, { readonly before: unknown; readonly after: unknown }>()
-const same = (a: unknown, b: unknown) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]))
+/** Per control, what the last set found, so `undoAssistField` can put it back. */
+const undos = new WeakMap<object, { readonly held: unknown }>()
 
 /** Highlights `el` for `ASSIST_HIGHLIGHT_MS`, starting afresh if it already is. */
 const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>()
@@ -624,7 +616,7 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
     if (refused) return refused
     highlight(c.el)
     // Kept alike whatever the field held, a set that changed nothing too, so set then undo never tells what was there.
-    if (before) undos.set(c.key, { before: before.held, after: c.shape.settled ? c.shape.settled(value) : c.shape.snapshot!(c) })
+    if (before) undos.set(c.key, before)
     else undos.delete(c.key)
     return null
   } catch {
@@ -632,7 +624,7 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
   }
 }
 
-/** Puts back what field `id` held before the assistant's last set, unless it has changed since; 'nothing to undo' for a field that isn't `undoable`. */
+/** Puts back what field `id` held before the assistant's last set, whatever it holds now; 'nothing to undo' for a field that isn't `undoable`. */
 export function undoAssistField(id: string, doc: Document = document): AssistRefusal | null {
   try {
     const reached = reach(doc, id)
@@ -640,10 +632,8 @@ export function undoAssistField(id: string, doc: Document = document): AssistRef
     const { control: c } = reached
     const last = c.shape.undoable(c) ? undos.get(c.key) : undefined
     if (!last) return 'nothing to undo'
-    const now = c.shape.snapshot!(c)
-    if (!(c.shape.unchanged ? c.shape.unchanged(now, last) : same(now, last.after))) return 'changed since'
     undos.delete(c.key)
-    const refused = guarded(doc, () => c.shape.restore!(c, last.before))
+    const refused = guarded(doc, () => c.shape.restore!(c, last.held))
     if (refused) return refused
     highlight(c.el)
     return null

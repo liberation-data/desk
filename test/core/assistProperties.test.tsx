@@ -473,3 +473,39 @@ describe('assistant field properties: a disabled fieldset', () => {
     expect(listed().map(f => f.name)).toEqual(['Sounds'])
   })
 })
+
+describe('assistant field properties: apps that draw a change later, or drop an option', () => {
+  function Later({ prior }: { prior: string }) {
+    const [text, setText] = useState(prior)
+    const [on, setOn] = useState(prior === 'Grace')
+    const [tyre, setTyre] = useState(prior === 'Grace' ? 'road' : '')
+    return (
+      <>
+        <label>Name <input value={text} onChange={e => { const v = e.target.value; setTimeout(() => setText(v), 0) }} /></label>
+        <label><input type="checkbox" checked={on} onChange={e => { const v = e.target.checked; setTimeout(() => setOn(v), 0) }} /> Bell</label>
+        <label>Tyre <select value={tyre} onChange={e => setTyre(e.target.value)}>
+          {tyre === '' && <option value="" disabled>Choose…</option>}
+          <option value="road">Road</option><option value="gravel">Gravel</option>
+        </select></label>
+      </>
+    )
+  }
+  it('set, drawn, then undo answers alike whatever each held', async () => {
+    const runs: unknown[] = []
+    for (const prior of ['Ada', 'Grace']) {
+      cleanup()
+      document.body.innerHTML = '<div id="at"></div>'
+      react($('#at') as HTMLElement, <Later prior={prior} />)
+      const run: unknown[] = []
+      for (const [name, value] of [['Name', 'Grace'], ['Bell', true], ['Tyre', 'road']] as const) {
+        const id = fieldOf(name)!.id
+        run.push(setAssistField(id, value))
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+        act(() => { run.push(undoAssistField(id)) })
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+      }
+      runs.push(run)
+    }
+    expect(runs[1]).toEqual(runs[0])
+  })
+})

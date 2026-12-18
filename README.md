@@ -1368,13 +1368,14 @@ as a brief accent ring, wider and further out than the focus ring (fades only, u
 `data-assist="off"`.
 
 **Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps what each `undoable` field held
-before the assistant's last set, and the host's `undo` puts it back, through the same path, unless the field has
-changed since that set (`'changed since'`). A registered field is always put back: what a widget says after a set
-can't tell the assistant's change from the person's (it may draw later, or keep its own form of a value). One level
-per field. Every set keeps an undo, one that changed nothing
-too, so set then undo answers alike whatever the field held: `'changed since'` tells only that the field changed
-after the assistant's own set. A field that isn't undoable answers `'nothing to undo'`, always: a radio group may
-have none chosen, which no click puts back.
+before the assistant's last set, and the host's `undo` puts it back through the same path, whatever the field holds
+now: what a field says after a set (an app that draws a change later, a widget that trims or clamps, a select whose
+placeholder went) can't tell the assistant's change from the person's, and an undo refused for some values would
+tell what the field held. So a host shows what was set and offers undo straight away. One level per field; every
+set keeps an undo, one that changed nothing too, so set then undo answers alike whatever the field held. A field that
+isn't undoable answers `'nothing to undo'`, always: a radio group may have none chosen, which no click puts back.
+Two limits: a mixed (indeterminate) checkbox is put back on or off, not mixed; and an app that applies a change only
+later (a transition, an async store) may apply a set after an undo sent before it drew.
 
 **Registered fields.** A widget Desk doesn't find for itself registers itself, from the core entry:
 
@@ -1416,7 +1417,7 @@ the assistant (`examples/assist`, `vite examples/assist`).
 ```
 
 `AssistRefusal` is `'off' | 'no such field' | 'excluded' | 'disabled' | 'hidden' | 'unlabelled' | 'not a valid
-value' | 'not an option' | 'out of range' | 'too long' | 'nothing to undo' | 'changed since' | 'failed'`.
+value' | 'not an option' | 'out of range' | 'too long' | 'nothing to undo' | 'failed'`.
 
 **The host's side** is on the router, so the desktop host (Electron's preload and views) and the browser host
 (`createFrameViews` posting to each frame) speak it alike: `router.assist` (`HostAssist`, `@liberation-data/desk/host`).
