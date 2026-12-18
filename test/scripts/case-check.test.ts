@@ -13,7 +13,7 @@ describe('case-check: no two shipped paths differ only by case (desk#334)', () =
     expect(caseClashes(['dist/editor/editor.js', 'dist/editor/EditorView.js', 'src/editor/editor.ts'])).toEqual([])
   })
 
-  it('the editor sources no longer clash', () => {
-    expect(caseClashes(readdirSync('src/editor', { recursive: true }))).toEqual([])
+  it('no source paths clash', () => {
+    expect(caseClashes(readdirSync('src', { recursive: true }))).toEqual([])
   })
 })

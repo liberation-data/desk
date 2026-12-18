@@ -1,5 +1,5 @@
-# Typecheck, tests, build, the size budget and require() of every entry, on every push to main and every pull
-# request. publish.yml calls it as the gate before a release.
+# Typecheck, tests, build, the size budget, require() of every entry, and no shipped paths that differ only by case,
+# on every push to main and every pull request. publish.yml calls it as the gate before a release.
 name: CI
 
 on:
