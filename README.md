@@ -1330,7 +1330,7 @@ options?, more?, multiple?, min?, max?, step?, value? }`:
 
 Only visible, enabled, editable controls are listed: not one that is `hidden`, `inert`, `aria-hidden`, `display:
 none`, `visibility: hidden` or of no size, nor one that is disabled (a disabled fieldset's too), read-only or
-`aria-disabled`. The app answers for its own document only, not frames or shadow roots inside it; which app, window or
+`aria-disabled`, nor, while a modal `<dialog>` is open, one outside it. The app answers for its own document only, not frames or shadow roots inside it; which app, window or
 workspace to ask is the host's to choose.
 
 **What is never listed nor set, whatever the app says.** `type=password` and `type=hidden`; an `autocomplete` with a

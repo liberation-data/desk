@@ -139,6 +139,19 @@ describe('assistant fields: what is listed', () => {
   })
 })
 
+describe('assistant fields: a modal dialog', () => {
+  it('lists only what is in a modal dialog open on top, as the rest of the page is out of reach', () => {
+    page(`<label>Behind <input id="b" value="kept"></label><dialog id="d" open><label>In front <input></label></dialog>`)
+    const behind = field('Behind').id
+    // jsdom has no showModal: the browser's :modal is stood in for.
+    const all = document.querySelectorAll.bind(document)
+    vi.spyOn(document, 'querySelectorAll').mockImplementation(((selector: string) => (selector === 'dialog:modal' ? all('#d') : all(selector))) as typeof document.querySelectorAll)
+    expect(fields().map(f => f.name)).toEqual(['In front'])
+    expect(setAssistField(behind, 'x')).toBe('hidden')
+    expect(el('#b').value).toBe('kept')
+  })
+})
+
 describe('assistant fields: what is never listed nor set, whatever the app says', () => {
   const SECRETS = [
     ['a password', `<input type="password" value="hunter2">`],

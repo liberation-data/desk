@@ -198,9 +198,21 @@ const isDisabled = (el: Element): boolean =>
   el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true' || el.getAttribute('aria-readonly') === 'true' ||
   ((el.localName === 'input' || el.localName === 'textarea') && (el as HTMLInputElement).readOnly)
 
+/** The modal dialog open on top, if any; null too where a browser can't say (`:modal` unknown). */
+const topModal = (doc: Document): Element | null => {
+  try {
+    return [...doc.querySelectorAll('dialog:modal')].at(-1) ?? null
+  } catch {
+    return null
+  }
+}
+
 /** Whether `el` is drawn: not hidden, inert or aria-hidden, not `display: none` or `visibility: hidden`, and of some size. */
 const isShown = (el: Element): boolean => {
   if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false
+  // A modal dialog open makes the rest of the page inert without the attribute: only what is in it can be reached.
+  const modal = topModal(el.ownerDocument)
+  if (modal && !modal.contains(el)) return false
   const check = (el as Element & { checkVisibility?: (o: object) => boolean }).checkVisibility
   if (typeof check === 'function') {
     if (!check.call(el, { visibilityProperty: true })) return false
