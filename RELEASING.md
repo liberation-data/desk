@@ -49,9 +49,13 @@ Each repository has at most one bump pull request open, from the branch `desk-bu
 - **Nothing to do.** A default branch already on the version or past it (semver, so `0.100.0` is past `0.64.0`) gets no
   pull request, and the open one is closed with a note.
 - **Leftovers.** The app's open pull requests from the per-release branches an earlier version of the script used
-  (`desk-bump/X.Y.Z`) are closed with a comment pointing to the rolling one. Their branches are left.
-- **A person's work is kept.** Only `desk-bump` is ever written, and only the app's own pull requests are touched. The
-  branch moves only when every commit on it past the default branch is the app's (verified: this script's, or the
+  (`desk-bump/X.Y.Z`) are closed with a comment pointing to the rolling one. Git can't have a branch `desk-bump` beside
+  branches `desk-bump/X.Y.Z`, so before making it the run deletes those, each only when it holds nothing of a person's
+  (judged as `desk-bump` is, below), closing its open pull request with a note first. One that holds a person's work,
+  or has an open pull request that isn't a leftover, fails that repository before anything is written: merge, close or
+  delete it, then rerun the job.
+- **A person's work is kept.** Only `desk-bump` is ever written, only `desk-bump/X.Y.Z` deleted, and only the app's own
+  pull requests are touched. The branch moves only when every commit on it past the default branch is the app's (verified: this script's, or the
   repository's own automation finishing the bump as the app), or its tip is the head of a pull request already merged
   or closed. A bump pull request with a person's commit on it (a fix for the last release) is left as it is and the
   repository fails: merge or close it, then rerun the job. So does a `desk-bump` branch of someone else's with no pull

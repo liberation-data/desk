@@ -27,13 +27,15 @@
 // app's open pull request from it is retitled to the version with a line added to its body, or one is opened. Auto-merge
 // (squash) is turned on, so it merges once its required checks pass; a repository that doesn't allow it is named in
 // the summary, and its pull request is merged by hand. The app's open pull requests from an earlier script's
-// desk-bump/<version> branches are closed, pointing to the rolling one. A default branch already on the version or past
-// it gets no pull request, and the open one is closed with a note.
+// desk-bump/<version> branches are closed, pointing to the rolling one. Git can't have desk-bump beside those branches,
+// so before making it each is deleted, when it holds nothing of a person's (judged as desk-bump is, below); one that
+// does fails that repository, with nothing written. A default branch already on the version or past it gets no pull
+// request, and the open one is closed with a note.
 //
-// It touches no branch but desk-bump, and no pull request but the app's own from desk-bump or desk-bump/<version>. The
-// branch moves only when nothing on it is a person's: every commit past the default branch is the app's (this script's,
-// or a downstream repository's own automation finishing the bump as the app), or its tip is the head of a pull request
-// already merged or closed. A rerun for the version its pull request is on leaves the branch as it is. Each repository
+// It writes no branch but desk-bump, deletes none but desk-bump/<version>, and touches no pull request but the app's
+// own from desk-bump or desk-bump/<version>. A branch moves, or is deleted, only when nothing on it is a person's: every
+// commit past the default branch is the app's (this script's, or a downstream repository's own automation finishing the
+// bump as the app), or its tip is the head of a pull request already merged or closed. A rerun for the version its pull request is on leaves the branch as it is. Each repository
 // gets a token for itself alone. One that fails doesn't stop the others; the run fails at the end.
 //
 // The release's run can't wait for downstream checks, so a sweep, every hour, looks at each open bump pull request: one
@@ -426,9 +428,14 @@ async function bumpRepository(repo, token, published, bot) {
     await call('POST', `/repos/${repo}/issues/${number}/comments`, { body: why })
     await call('PATCH', `/repos/${repo}/pulls/${number}`, { state: 'closed' })
   }
+  let closed = 0
+  /** Closes the leftovers not closed yet: a part of the report's line saying how many this run closed. */
   const closeLeftovers = async why => {
-    for (const old of leftovers) await close(old.number, why)
-    return leftovers.length ? `, and closed ${leftovers.length} older one${leftovers.length > 1 ? 's' : ''}` : ''
+    for (const old of leftovers.splice(0)) {
+      await close(old.number, why)
+      closed++
+    }
+    return closed ? `, and closed ${closed} older one${closed > 1 ? 's' : ''}` : ''
   }
 
   const { head, files } = await bumpedFiles(repo, token, base, published)
@@ -456,6 +463,27 @@ async function bumpRepository(repo, token, published, bot) {
         throw new Error(pull
           ? `its bump pull request has commits the app didn't make: left as it is. Merge or close it, then run the bump again`
           : `${BRANCH} has commits the app didn't make and no pull request: left as it is. Delete or rename it, then run the bump again`)
+      }
+    } else {
+      // Git can't hold a branch desk-bump beside desk-bump/<version>, a name it is the folder of, so an earlier script's
+      // branches have GitHub refuse it. Each is deleted, its open pull request (a leftover) closed first, if it holds
+      // nothing of a person's, as desk-bump itself is judged; with one that does, nothing is written, for a person to
+      // clear the way.
+      const inTheWay = await call('GET', `/repos/${repo}/git/matching-refs/heads/${BRANCH}/`)
+      const doomed = []
+      for (const old of inTheWay) {
+        const name = old.ref.replace(/^refs\/heads\//, '')
+        const from = await all(`/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${name}`)}`)
+        const others = from.filter(p => p.state === 'open' && !leftovers.some(l => l.number === p.number))
+        if (others.length || !await ownBranch(call, repo, base, old.object.sha, bot, from.filter(p => p.state === 'closed'))) {
+          throw new Error(`a branch ${BRANCH}/<version> holds work the app didn't make, or a pull request this doesn't close, and git can't have ${BRANCH} beside it: left as it is. Merge, close or delete it, then run the bump again`)
+        }
+        doomed.push(name)
+      }
+      if (doomed.length) {
+        // Closed with a note first: a pull request whose branch is deleted closes without one.
+        await closeLeftovers(`Replaced by the one pull request from \`${BRANCH}\` that bumps Desk here, moved to each release. This branch is deleted to make room for it.`)
+        for (const name of doomed) await call('DELETE', `/repos/${repo}/git/refs/heads/${name.split('/').map(encodeURIComponent).join('/')}`)
       }
     }
     const tree = await call('POST', `/repos/${repo}/git/trees`, {

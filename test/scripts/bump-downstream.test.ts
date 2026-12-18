@@ -361,6 +361,40 @@ describe('a release', () => {
     expect(summary).toContain("- FAILED: repository 1: a pull request from desk-bump that isn't the bump is open: left as it is")
   })
 
+  it("deletes an earlier script's desk-bump/<version> branches, which leave git no room for desk-bump, closing their pull requests first", () => {
+    const { code, writes, summary } = run('blocked')
+    expect(code).toBe(0)
+    expect(whats(writes)).toEqual([
+      'POST /issues/5/comments', 'PATCH /pulls/5', 'DELETE /git/refs/heads/desk-bump/0.62.0', 'DELETE /git/refs/heads/desk-bump/0.61.0',
+      'POST /git/trees', 'POST /git/commits', 'POST /git/refs', 'POST /pulls', 'POST /graphql',
+    ])
+    expect(writes[0]!.body.body).toContain('This branch is deleted to make room for it.')
+    // desk-bump/0.61.0 has a person's commit, but its tip is its closed pull request's head: decided work.
+    expect(summary).toContain('- repository 1: opened its bump pull request; auto-merge is on, and closed 1 older one')
+  })
+
+  it("writes nothing where an earlier desk-bump/<version> branch holds a person's work, or a pull request that isn't a leftover", () => {
+    for (const scenario of ['blockedTaken', 'blockedNewer']) {
+      const { code, writes, summary } = run(scenario)
+      expect(code).toBe(1)
+      expect(writes).toEqual([])
+      expect(summary).toContain("- FAILED: repository 1: a branch desk-bump/<version> holds work the app didn't make, or a pull request this doesn't close, and git can't have desk-bump beside it: left as it is.")
+    }
+  })
+
+  it("leaves desk-bump alone while the app's pull request from it is open into a branch other than the default one", () => {
+    const { code, writes, summary } = run('otherBase')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- FAILED: repository 1: a pull request from desk-bump that isn't the bump is open: left as it is")
+  })
+
+  it("says what GitHub said, and carries on, where auto-merge is refused for any other reason", () => {
+    const { code, summary } = run('nosquash')
+    expect(code).toBe(0)
+    expect(summary).toContain("- NOTE: repository 1: opened its bump pull request; auto-merge couldn't be turned on (Merge method squash merging is not allowed on this repository): merge it by hand once green")
+  })
+
   it("says so, and carries on, where the repository doesn't allow auto-merge", () => {
     const { code, out, summary } = run('noauto')
     expect(code).toBe(0)
@@ -489,6 +523,13 @@ describe('a sweep', () => {
     const { code, writes } = run('movedRed')
     expect(code).toBe(0)
     expect(writes).toEqual([])
+  })
+
+  it('takes a cancelled check run as no verdict', () => {
+    const { code, writes, summary } = run('cancelled')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain('- repository 1: its bump pull request is green or still running')
   })
 
   it("leaves a pull request from desk-bump that isn't the app's", () => {

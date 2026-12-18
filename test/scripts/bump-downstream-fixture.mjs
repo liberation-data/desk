@@ -96,6 +96,27 @@ const SCENARIOS = {
   merged: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}, person), pulls: [pr(7, { state: 'closed', merged_at: '2026-01-01T00:00:00Z' })] } } },
   // A pull request from desk-bump that a person opened.
   theirs: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}), pulls: [pr(7, { user: { login: 'someone' } })] } } },
+  // An earlier script's desk-bump/<version> branches are still there, and no desk-bump: git can't have both.
+  // Each is deleted, its open pull request closed first, when it holds nothing of a person's.
+  blocked: { installations: one(behind), repos: { 'private-org/behind': {
+    oldBranches: { 'desk-bump/0.62.0': 'old5', 'desk-bump/0.61.0': 'old4' },
+    compares: { old5: ahead({}), old4: ahead({}, person) },
+    pulls: [
+      pr(5, { title: 'Bump Desk to 0.62.0', head: { ref: 'desk-bump/0.62.0', sha: 'old5', repo: { full_name: 'private-org/behind' } } }),
+      pr(4, { state: 'closed', title: 'Bump Desk to 0.61.0', head: { ref: 'desk-bump/0.61.0', sha: 'old4', repo: { full_name: 'private-org/behind' } } }),
+    ],
+  } } },
+  // One holds a person's commit, with no pull request: nothing is written.
+  blockedTaken: { installations: one(behind), repos: { 'private-org/behind': { oldBranches: { 'desk-bump/0.62.0': 'old5', 'desk-bump/0.61.0': 'old4' }, compares: { old5: ahead({}), old4: ahead(person) } } } },
+  // One has an open pull request of a newer release: not a leftover, so nothing is written.
+  blockedNewer: { installations: one(behind), repos: { 'private-org/behind': {
+    oldBranches: { 'desk-bump/0.65.0': 'old6' }, compares: { old6: ahead({}) },
+    pulls: [pr(6, { title: 'Bump Desk to 0.65.0', head: { ref: 'desk-bump/0.65.0', sha: 'old6', repo: { full_name: 'private-org/behind' } } })],
+  } } },
+  // An open pull request of the app's from desk-bump into a branch other than the default one.
+  otherBase: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}), pulls: [pr(7, { base: { ref: 'release' } })] } } },
+  // Auto-merge refused for another reason: the repository allows no squash merges.
+  nosquash: { installations: one(behind), repos: { 'private-org/behind': { autoMerge: 'Merge method squash merging is not allowed on this repository' } } },
   // The repository doesn't allow auto-merge.
   noauto: { installations: one(behind), repos: { 'private-org/behind': { autoMerge: 'Pull request Auto merge is not allowed for this repository' } } },
   // Its default branch requires no checks, so GitHub won't hold a merge for them.
@@ -158,6 +179,8 @@ const SCENARIOS = {
   recovered: { sweep: true, installations: one(behind), repos: { 'private-org/behind': { pulls: [pr(7, { labels: [{ name: 'desk-bump-failed' }] })], runs: green, age: 5 * HOUR } } },
   // A release moved the branch while the sweep looked.
   movedRed: { sweep: true, installations: one(behind), repos: { 'private-org/behind': { pulls: [pr(7)], runs: red, age: 5 * HOUR, movedTo: 'tip2' } } },
+  // A check run cancelled (replaced, or stopped by a person) beside passing ones: no verdict, so not red.
+  cancelled: { sweep: true, installations: one(behind), repos: { 'private-org/behind': { pulls: [pr(7)], runs: [...green, { name: 'test', status: 'completed', conclusion: 'cancelled' }], age: 5 * HOUR } } },
   // A person's pull request from desk-bump, red: not the app's, so not the sweep's.
   theirsRed: { sweep: true, installations: one(behind), repos: { 'private-org/behind': { pulls: [pr(7, { user: { login: 'someone' } })], runs: red, age: 5 * HOUR } } },
 }
@@ -263,8 +286,13 @@ async function main(name) {
         if (req.method === 'GET' && rest === '/git/ref/heads/desk-bump') {
           return repo.branch ? json(res, 200, { ref: 'refs/heads/desk-bump', object: { sha: repo.branch } }) : json(res, 404, { message: 'Not Found' })
         }
+        if (req.method === 'GET' && rest === '/git/matching-refs/heads/desk-bump/') {
+          return json(res, 200, Object.entries(repo.oldBranches ?? {}).map(([name, sha]) => ({ ref: `refs/heads/${name}`, object: { sha } })))
+        }
         if (req.method === 'GET' && rest.startsWith('/compare/')) {
-          if (decodeURIComponent(rest) !== `/compare/main...${repo.branch}`) return json(res, 404, { message: 'Not Found' })
+          const sha = decodeURIComponent(rest).replace(/^\/compare\/main\.\.\./, '')
+          if (repo.compares?.[sha]) return json(res, 200, repo.compares[sha])
+          if (sha !== repo.branch) return json(res, 404, { message: 'Not Found' })
           return json(res, 200, repo.compare ?? { ahead_by: 0, commits: [] })
         }
         if (req.method === 'GET' && rest.startsWith('/git/commits/')) {
@@ -299,6 +327,11 @@ async function main(name) {
           write()
           return json(res, 200, { ref: rest })
         }
+        if (req.method === 'DELETE' && rest.startsWith('/git/refs/heads/')) {
+          write()
+          delete repo.oldBranches?.[decodeURIComponent(rest.slice('/git/refs/heads/'.length))]
+          return json(res, 204)
+        }
         if (req.method === 'DELETE' && rest.startsWith('/issues/')) {
           write()
           return json(res, 200, [])
@@ -310,6 +343,10 @@ async function main(name) {
             return json(res, 201, { sha: 'tree1' })
           }
           if (rest === '/git/commits') return json(res, 201, { sha: 'commit1', parents: body.parents, head: repo.head })
+          // Git keeps no branch beside one that its name is a folder of: desk-bump and desk-bump/0.62.0 can't both be.
+          if (rest === '/git/refs' && Object.keys(repo.oldBranches ?? {}).some(name => name.startsWith(`${body.ref.replace('refs/heads/', '')}/`))) {
+            return json(res, 422, { message: 'Reference cannot be created' })
+          }
           if (rest === '/git/refs') return json(res, 201, { ref: body.ref })
           if (rest === '/pulls' && scenario.pullError) return json(res, 422, { message: 'Validation Failed', errors: [{ message: scenario.pullError }] })
           if (rest === '/pulls') {
