@@ -4,7 +4,7 @@
  * other, and a consumer's build on those systems loses exports (desk#334). Run after the build; it checks every
  * folder in package.json's `files`.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,7 +16,7 @@ function* walk(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
     yield relative(root, path)
-    if (statSync(path).isDirectory()) yield* walk(path)
+    if (lstatSync(path).isDirectory()) yield* walk(path)
   }
 }
 
