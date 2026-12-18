@@ -5,8 +5,8 @@
  * dependencies, installed by the apps that import this. Its style sheet is separate too, and not in desk.css:
  * import `@liberation-data/desk/css/editor.css` beside it.
  */
-export { Editor, EditorCommands } from './Editor.js'
-export type { EditorProps } from './Editor.js'
+export { Editor, EditorCommands } from './EditorView.js'
+export type { EditorProps } from './EditorView.js'
 export {
   editorState,
   insertQuotation,
