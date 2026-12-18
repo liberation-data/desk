@@ -327,6 +327,20 @@ describe('a release', () => {
     expect(summary).toContain('- repository 1: left alone: its bump pull request is on this version already; auto-merge is on')
   })
 
+  it("leaves auto-merge alone on a rerun whose pull request holds a person's commit", () => {
+    const { code, writes, summary } = run('rerunShared')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- NOTE: repository 1: left alone: its bump pull request is on this version already; auto-merge left as it is")
+  })
+
+  it('says what to do where GitHub refuses to move the branch past a workflow change', () => {
+    const { code, writes, summary } = run('workflows')
+    expect(code).toBe(1)
+    expect(whats(writes)).toEqual(['POST /git/trees', 'POST /git/commits'])
+    expect(summary).toContain('- FAILED: repository 1: GitHub refused to move desk-bump past a change to .github/workflows')
+  })
+
   it("leaves a bump pull request on a newer release: an older release's job a moment after the newer one's", () => {
     const { code, writes, summary } = run('newer')
     expect(code).toBe(0)
@@ -400,7 +414,7 @@ describe('a release', () => {
 
   it("writes nothing where an earlier desk-bump/<version> branch holds a person's work, or a pull request that isn't a leftover", () => {
     // blockedBase: a person's pull request into the branch, which deleting it would close.
-    for (const scenario of ['blockedTaken', 'blockedNewer', 'blockedBase']) {
+    for (const scenario of ['blockedTaken', 'blockedNewer', 'blockedShared', 'blockedBase']) {
       const { code, writes, summary } = run(scenario)
       expect(code).toBe(1)
       expect(writes).toEqual([])

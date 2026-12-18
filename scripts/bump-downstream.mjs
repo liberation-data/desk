@@ -29,15 +29,17 @@
 // the summary, and its pull request is merged by hand. The app's open pull requests from an earlier script's
 // desk-bump/<version> branches are closed, pointing to the rolling one. Git can't have desk-bump beside those branches,
 // so before making it each is deleted, when it holds nothing of a person's (judged as desk-bump is, below) and no pull
-// request is open into it; one that does, or has, fails that repository, with nothing written. A default branch
+// request but a leftover is open from it or into it; one that does, or has, fails that repository, with nothing
+// written. A default branch
 // already on the version or past it gets no pull request, and the open one is closed with a note. A pull request with
 // a person's commit on it is never closed.
 //
 // It writes no branch but desk-bump, deletes none but desk-bump/<version>, and touches no pull request but the app's
 // own from desk-bump or desk-bump/<version>. A branch moves, or is deleted, only when nothing on it is a person's: every
 // commit past the default branch is the app's (this script's, or a downstream repository's own automation finishing the
-// bump as the app), or its tip is the head of a pull request already merged or closed. A rerun for the version its pull request is on leaves the branch as it is. Each repository
-// gets a token for itself alone. One that fails doesn't stop the others; the run fails at the end.
+// bump as the app), or its tip is the head of a pull request already merged or closed. A rerun for the version its pull
+// request is on leaves the branch as it is. Each repository gets a token for itself alone. One that fails doesn't stop
+// the others; the run fails at the end.
 //
 // The release's run can't wait for downstream checks, so a sweep, every hour, looks at each open bump pull request: one
 // whose head has failed checks and is over three hours old (a downstream repository's own automation may still be
@@ -517,7 +519,14 @@ async function bumpRepository(repo, token, published, bot) {
       }
     }
     commit ??= await makeCommit()
-    if (ref) await call('PATCH', `/repos/${repo}/git/refs/heads/${BRANCH}`, { sha: commit.sha, force: true })
+    // Moved, the branch takes every change the default branch made since: GitHub refuses that from an app without the
+    // Workflows permission when one of them is to .github/workflows.
+    if (ref) {
+      await call('PATCH', `/repos/${repo}/git/refs/heads/${BRANCH}`, { sha: commit.sha, force: true }).catch(error => {
+        if (!/workflow/i.test(String(error.message))) throw error
+        throw new Error(`GitHub refused to move ${BRANCH} past a change to .github/workflows, which the app may not make without the Workflows permission: give it that, or delete ${BRANCH} (its pull request closes) and run the bump again. ${error.message}`)
+      })
+    }
     else await call('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${BRANCH}`, sha: commit.sha })
     const manifests = files.filter(f => posix.basename(f.path) === 'package.json').map(f => `\`${f.path}\``).join(', ')
     const entry = `- ${version} (https://github.com/liberation-data/desk/releases/tag/v${version}): ${manifests}, and the lock that records each.`
@@ -542,7 +551,10 @@ async function bumpRepository(repo, token, published, bot) {
       line = 'opened its bump pull request'
     }
   }
-  const merge = await autoMerge(call, current)
+  // A rerun's pull request may hold a person's commit, and auto-merge off by their choice: it stays theirs.
+  const merge = current === pull && !pull.auto_merge && !await unshared(pull)
+    ? { on: false, text: "auto-merge left as it is: the pull request has commits the app didn't make" }
+    : await autoMerge(call, current)
   line += `; ${merge.text}`
   line += await closeLeftovers(`Replaced by #${current.number}, the one pull request that bumps Desk here, moved to each release.`)
   return { line, warning: !merge.on }

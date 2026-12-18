@@ -94,6 +94,10 @@ const SCENARIOS = {
   rerun: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}, person), pulls: [pr(7, { title: 'Bump Desk to 0.64.0', auto_merge: { merge_method: 'squash' } })] } } },
   // The rolling pull request is on a newer release: an older release's job ran a moment after the newer one's.
   newer: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', pulls: [pr(7, { title: 'Bump Desk to 0.65.0' })] } } },
+  // A rerun, with a person's commit on the pull request and auto-merge off.
+  rerunShared: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}, person), pulls: [pr(7, { title: 'Bump Desk to 0.64.0' })] } } },
+  // Main changed a workflow since the branch was made, and the app has no Workflows permission.
+  workflows: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}), pulls: [pr(7)], refusePatch: 'refusing to allow a GitHub App to create or update workflow `.github/workflows/ci.yml` without `workflows` permission' } } },
   // The rolling pull request has a person's commit: their fix for the release before.
   fixed: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}, person), pulls: [pr(7)] } } },
   // The branch is there with no pull request: an earlier run stopped between them.
@@ -126,6 +130,12 @@ const SCENARIOS = {
   blockedNewer: { installations: one(behind), repos: { 'private-org/behind': {
     oldBranches: { 'desk-bump/0.65.0': 'old6' }, compares: { old6: ahead({}) },
     pulls: [pr(6, { title: 'Bump Desk to 0.65.0', head: { ref: 'desk-bump/0.65.0', sha: 'old6', repo: { full_name: 'private-org/behind' } } })],
+  } } },
+  // The app's open pull request from an earlier bump's branch, with a person's commit on it: no leftover, so it stays
+  // open, and nothing is written.
+  blockedShared: { installations: one(behind), repos: { 'private-org/behind': {
+    oldBranches: { 'desk-bump/0.62.0': 'old5' }, compares: { old5: ahead({}, person) },
+    pulls: [pr(5, { title: 'Bump Desk to 0.62.0', head: { ref: 'desk-bump/0.62.0', sha: 'old5', repo: { full_name: 'private-org/behind' } } })],
   } } },
   // A person's pull request into an earlier bump's branch: deleting the branch would close it, so nothing is written.
   blockedBase: { installations: one(behind), repos: { 'private-org/behind': {
@@ -351,6 +361,7 @@ async function main(name) {
           return json(res, 200, { total_count: (repo.runs ?? []).length, check_runs: page === 1 ? repo.runs ?? [] : [] })
         }
         if (req.method === 'PATCH' && rest.startsWith('/git/refs/heads/')) {
+          if (repo.refusePatch) return json(res, 422, { message: repo.refusePatch })
           write()
           return json(res, 200, { ref: rest })
         }

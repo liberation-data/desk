@@ -62,8 +62,8 @@ Each repository has at most one bump pull request open, from the branch `desk-bu
   of a pull request already merged or closed. A bump pull request with a person's commit on it (a fix for the last
   release) is left as it is and the repository fails: merge or close it, then rerun the job. So does a `desk-bump`
   branch of someone else's with no pull request, or an open pull request from it that isn't the app's. A rerun for the
-  version the pull request is on leaves it as it is, and a pull request already on a newer release (two releases' jobs
-  a moment apart) is never moved back.
+  version the pull request is on leaves it as it is (auto-merge too, when a person's commit is on it), and a pull
+  request already on a newer release (two releases' jobs a moment apart) is never moved back.
 - **Red.** The release can't wait for downstream checks, so the **Desk bump sweep** workflow
   (`.github/workflows/desk-bump-sweep.yml`, `bump-downstream.mjs --sweep`) looks every hour, and on Run workflow. A
   bump pull request whose head has a failed check run or commit status, and is over three hours old, is labelled
@@ -159,7 +159,9 @@ the human checkpoint before anything goes out, and it is why a pull request can'
   are tried; the release itself is done. One that says "bump it by hand" is bumped by hand, with npm, in that
   repository. One that says "left as it is" has a person's work on `desk-bump`: merge or close that pull request (or
   rename the branch), then rerun the job. For any other failure, fix what it says, then rerun the failed job: a
-  repository already on the version is left alone.
+  repository already on the version is left alone. One that says GitHub refused to move `desk-bump` past a change to
+  `.github/workflows` needs the app to have the Workflows permission, or `desk-bump` deleted there (its pull request
+  closes) before the rerun.
 - A red **Desk bump sweep** names a repository whose bump pull request's checks fail: it is labelled `desk-bump-failed`
   there, for that repository to fix on the branch (a commit of its own there is kept: the next release leaves the
   branch until it is merged or closed).
