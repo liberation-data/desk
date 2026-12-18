@@ -85,8 +85,8 @@ export interface WorkspaceSwitcherOptions {
   readonly reducedMotion?: () => boolean
   /** A page's swipes and pinches, where the host has them (capabilities.gestures). */
   readonly gestures?: SwitchGestures
-  /** [id] has come to the front, however it got there: the host's title, its backends' idle clocks. */
-  readonly onFront?: (id: string) => void
+  /** [id] has come to the front from [previous] (the same id at start), however it got there: the host's title, its backends' idle clocks. */
+  readonly onFront?: (id: string, previous: string) => void
   /** A slide has landed on [id]: the host lays its views out again and gives [id] the keys. */
   readonly onArrived?: (id: string) => void
   /** Whether the workspaces move changed (a slide began or ended, the overview took or let them go). */
@@ -201,8 +201,9 @@ export class WorkspaceSwitcher {
 
   /** [id] is in front now, put there by the overview or a swipe rather than a slide. */
   land(id: string): void {
+    const previous = this.current
     this.current = id
-    this.options.onFront?.(id)
+    this.options.onFront?.(id, previous)
   }
 
   /** A switch asked for during a slide does not follow it into a closed host: it would open a view. */
