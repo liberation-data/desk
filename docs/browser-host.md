@@ -31,6 +31,12 @@ and the shell read the flags, never the platform.
 - **Each app opts in to being framed.** An app takes a framing page as its host only when it names the page's origin
   in `<meta name="desk-host-origins" content="…">` (`framedHost`). One that does not runs as if unhosted inside its
   frame: it draws its own menu bar and dock there.
+- **Name exact origins, in the page's head.** `framedHost` reads the tag from `<head>` only, so markup an app renders
+  into its body never names a host. Each origin is a scheme, host and port with no path or trailing slash; anything
+  else is ignored. A workspace whose address redirects to another origin (`127.0.0.1` to `localhost`, say) is not
+  heard from: give the host the address the app ends up at.
+- **The tag chooses a host; it does not stop framing.** Any page can still frame the app. An app that should be framed
+  only by its host also sends `Content-Security-Policy: frame-ancestors` naming the same origins.
 - **The frames are sandboxed.** A frame of another origin than the host page's runs its own scripts, forms and
   dialogs at its own origin, and nothing more: no popups, no downloads, no navigating the host page, as the desktop
   host's lockdown allows none either (`FRAME_SANDBOX`).

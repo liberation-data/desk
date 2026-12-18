@@ -9,8 +9,10 @@ import { WorkspaceSwitcher, type SwitchOutcome, type WorkspaceViews } from './wo
  * the iframes (jsdom), a host built on Desk against its own views. A difference is a failing spec here; what a
  * host cannot do at all is a capability its adapter says it lacks, listed in Desk's docs (docs/browser-host.md).
  *
- * They need no test framework: the runner hands in its own `describe` and `it`, and four assertions. They drive the
- * slide with a motion of their own, so no spec waits on a clock.
+ * They need no test framework: the runner hands in its own `describe` and `it`, and two assertions. They drive the
+ * slide with a motion of their own, so no spec waits on the slide's clock; they do wait a few milliseconds on real
+ * timers for a slide to begin, so a runner must not fake the timers while they run. The adapter's area must have a
+ * width, or no spec can tell where a view stands.
  */
 
 /** The test runner's own functions. */
@@ -117,6 +119,9 @@ export function workspaceHostSpecs(suite: SpecSuite, assert: SpecAssert, make: (
       await h.sliding()
       assert.equal(h.switcher.sliding, true)
       assert.equal(h.switcher.inFront('primary'), false)
+      // Before it moves, the incoming view waits a whole desktop to the right, beside the one in front.
+      assert.equal(h.placement('second'), h.views.size().width)
+      assert.equal(h.placement('primary'), 0)
       await h.landAll()
       assert.equal(await outcome, 'switched')
       assert.equal(h.switcher.front, 'second')

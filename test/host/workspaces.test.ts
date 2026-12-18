@@ -13,6 +13,9 @@ const assert: SpecAssert = {
 /** The browser host's adapter over [ids]: frames of another origin than the page's (jsdom's), each in the area. */
 function frameViews(ids: readonly string[]): SpecViews {
   const container = document.createElement('div')
+  // jsdom lays nothing out: the area is given a size, so the specs can tell where each frame stands.
+  Object.defineProperty(container, 'clientWidth', { value: 800 })
+  Object.defineProperty(container, 'clientHeight', { value: 500 })
   document.body.append(container)
   const views = createFrameViews({
     container,

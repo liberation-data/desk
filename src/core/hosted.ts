@@ -352,7 +352,7 @@ export function isDeskHostBridge(value: unknown): value is DeskHostBridge {
 export function findDeskHost(): DeskHostBridge | null {
   const candidate = (globalThis as { deskHost?: unknown }).deskHost
   if (isDeskHostBridge(candidate)) return candidate.version === DESK_PROTOCOL ? candidate : null
-  const meta = typeof document === 'undefined' ? null : document.querySelector(`meta[name="${HOST_ORIGINS_META}"]`)
+  const meta = typeof document === 'undefined' ? null : document.head?.querySelector(`meta[name="${HOST_ORIGINS_META}"]`)
   const origins = meta?.getAttribute('content')?.split(/\s+/).filter(Boolean) ?? []
   return origins.length > 0 && typeof window !== 'undefined' ? framedHost(origins, window) : null
 }

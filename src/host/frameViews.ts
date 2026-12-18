@@ -75,8 +75,12 @@ export function createFrameViews(options: FrameViewsOptions): FrameViews {
   const doc = options.container.ownerDocument
   const byId = new Map(options.workspaces.map((w) => [w.id, w]))
   // Resolved as the frame's src is, against the document's base, so the origin heard is the one the frame loads.
-  const hrefs = new Map(options.workspaces.map((w) => [w.id, new URL(w.url, doc.baseURI).href]))
-  const origins = new Map([...hrefs].map(([id, href]) => [id, new URL(href).origin]))
+  const hrefs = new Map(options.workspaces.map((w) => [w.id, new URL(w.url, doc.baseURI)]))
+  for (const [id, url] of hrefs) {
+    // An opaque origin ('null') would be heard from any page the frame went on to that has one too.
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`Workspace '${id}' must be at an http(s) address, not ${url.protocol}`)
+  }
+  const origins = new Map([...hrefs].map(([id, url]) => [id, url.origin]))
   const frames = new Map<string, { readonly box: HTMLElement; readonly frame: HTMLIFrameElement }>()
   /** Each open frame's offset in the area and whether it shows, as the slide last set them. */
   const placed = new Map<string, { x: number; shown: boolean }>()
@@ -115,7 +119,7 @@ export function createFrameViews(options: FrameViewsOptions): FrameViews {
       } else if (w.allow) {
         frame.allow = w.allow
       }
-      frame.src = hrefs.get(id) ?? w.url
+      frame.src = hrefs.get(id)?.href ?? w.url
       box.append(frame)
       options.container.append(box)
       frames.set(id, { box, frame })
