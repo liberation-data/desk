@@ -292,11 +292,12 @@ jobs:
           path: ${{ runner.temp }}/docs
           if-no-files-found: error
 
-  # A "Bump Desk to <version>" pull request in each repository the desk-bump GitHub App is installed on, once the
-  # version is on npm (scripts/bump-downstream.mjs, RELEASING.md). Only after a release that published: a dry run, or an
-  # approved run that found nothing new, never gets here. It acts as the app, with a token for one repository at a time,
-  # and this run's own token reads only this repository. A failure here leaves the release as it is: published, tagged
-  # and recorded; run the script again by hand, or open the pull requests by hand.
+  # The one "Bump Desk to <version>" pull request in each repository the desk-bump GitHub App is installed on, moved to
+  # this version once it is on npm, with auto-merge on (scripts/bump-downstream.mjs, RELEASING.md); desk-bump-sweep.yml
+  # labels one whose checks fail. Only after a release that published: a dry run, or an approved run that found nothing
+  # new, never gets here. It acts as the app, with a token for one repository at a time, and this run's own token reads
+  # only this repository. A failure here leaves the release as it is: published, tagged and recorded; rerun the job, or
+  # run the script by hand.
   bump:
     needs: release
     if: needs.release.outputs.version != ''
@@ -311,7 +312,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - name: Open the bump pull requests
+      - name: Move the bump pull requests to this version
         env:
           VERSION: ${{ needs.release.outputs.version }}
           DESK_BUMP_APP_ID: ${{ secrets.DESK_BUMP_APP_ID }}

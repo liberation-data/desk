@@ -206,13 +206,24 @@ describe("the app's token", () => {
 /*
  * The whole run, against stand-ins for GitHub's API, npm's registry and the repositories' git
  * (bump-downstream-fixture.mjs): which repositories it asks for, with what token, what it commits, and what it says.
+ * Nothing reaches the real GitHub.
  */
+interface Write {
+  repo: string
+  what: string
+  body: {
+    tree?: { path: string; content: string }[]; parents?: string[]; ref?: string; sha?: string; force?: boolean
+    head?: string; base?: string; title?: string; body?: string; state?: string; labels?: string[]
+    variables?: { id: string }; query?: string
+  }
+  permissions: unknown
+}
 interface Run {
   code: number
   out: string
   err: string
   summary: string
-  writes: { repo: string; what: string; body: { tree?: { path: string; content: string }[]; parents?: string[]; ref?: string; head?: string; base?: string; title?: string }; permissions: unknown }[]
+  writes: Write[]
   denied: string[]
   heads: Record<string, string>
   asked: number
@@ -222,23 +233,34 @@ interface Run {
 const FIXTURE = decodeURIComponent(new URL('./bump-downstream-fixture.mjs', import.meta.url).pathname)
 const run = (scenario: string): Run =>
   JSON.parse(execFileSync('node', [FIXTURE, scenario], { cwd: '.', env: { PATH: process.env.PATH }, encoding: 'utf8' }))
+const whats = (writes: Write[]) => writes.map(w => w.what)
+const BRANCH_WRITES = /^(POST|PATCH) \/git\/refs/
 
-describe('a run', () => {
-  it("opens a pull request where Desk is behind, on the default branch's head, and leaves one already on the version", () => {
+describe('a release', () => {
+  it("opens the bump pull request from desk-bump where Desk is behind, on the default branch's head, and leaves one already on the version", () => {
     const { code, writes, denied, heads } = run('opens')
     expect(code).toBe(0)
     expect(denied).toEqual([])
     expect(writes.every(w => w.repo === 'private-org/behind')).toBe(true)
-    expect(writes.map(w => w.what)).toEqual(['/git/trees', '/git/commits', '/git/refs', '/pulls'])
-    const [tree, commit, ref, pull] = writes as [Run['writes'][number], Run['writes'][number], Run['writes'][number], Run['writes'][number]]
+    expect(whats(writes)).toEqual(['POST /git/trees', 'POST /git/commits', 'POST /git/refs', 'POST /pulls', 'POST /graphql'])
+    const [tree, commit, ref, pull] = writes as [Write, Write, Write, Write]
     expect(tree.body.tree!.map(f => f.path)).toEqual(['package.json', 'package-lock.json', 'web/package.json', 'web/package-lock.json'])
     expect(JSON.parse(tree.body.tree![2]!.content).devDependencies['@liberation-data/desk']).toBe('^0.64.0')
     expect(JSON.parse(tree.body.tree![3]!.content).packages['node_modules/@liberation-data/desk'].integrity).toBe('sha512-new')
     expect(commit.body.parents).toEqual([heads['private-org/behind']])
-    expect(ref.body.ref).toBe('refs/heads/desk-bump/0.64.0')
-    expect(pull.body).toMatchObject({ title: 'Bump Desk to 0.64.0', head: 'desk-bump/0.64.0', base: 'main' })
+    expect(ref.body.ref).toBe('refs/heads/desk-bump')
+    expect(pull.body).toMatchObject({ title: 'Bump Desk to 0.64.0', head: 'desk-bump', base: 'main' })
+    expect(pull.body.body).toContain('- 0.64.0 (https://github.com/liberation-data/desk/releases/tag/v0.64.0): `package.json`, `web/package.json`')
     // Its token was for it alone, allowed to write only what a bump writes.
     expect(tree.permissions).toEqual({ contents: 'write', pull_requests: 'write', metadata: 'read' })
+  })
+
+  it('turns auto-merge on, squash, for the pull request it opened', () => {
+    const { writes, summary } = run('opens')
+    const merge = writes.find(w => w.what === 'POST /graphql')!
+    expect(merge.body.query).toMatch(/enablePullRequestAutoMerge\(input: \{ pullRequestId: \$id, mergeMethod: SQUASH \}\)/)
+    expect(merge.body.variables).toEqual({ id: 'PR_50' })
+    expect(summary).toContain('- repository 1: opened its bump pull request; auto-merge is on')
   })
 
   it('names no repository in the public log or summary: each is masked, and called by its number', () => {
@@ -247,31 +269,198 @@ describe('a run', () => {
     expect(out).toContain('::add-mask::other-org/current')
     const unmasked = out.split('\n').filter(line => !line.startsWith('::add-mask::')).join('\n') + summary
     expect(unmasked).not.toMatch(/private-org|other-org|secret-owner|ghs_|github\.com\/private/)
-    expect(summary).toContain('- repository 1: opened its pull request')
     expect(summary).toContain('- repository 2: left alone')
   })
 
-  it('leaves a repository whose bump branch is there already, so a rerun opens nothing twice', () => {
+  it('moves the open bump pull request to a new release: the branch from main, a new title, a line added, the red label off', () => {
+    const { code, writes, summary, heads } = run('rolling')
+    expect(code).toBe(0)
+    expect(whats(writes)).toEqual([
+      'POST /git/trees', 'POST /git/commits', 'PATCH /git/refs/heads/desk-bump', 'PATCH /pulls/7',
+      'DELETE /issues/7/labels/desk-bump-failed', 'POST /graphql', 'POST /issues/5/comments', 'PATCH /pulls/5',
+    ])
+    expect(writes[1]!.body.parents).toEqual([heads['private-org/behind']])
+    expect(writes[2]!.body).toEqual({ sha: 'commit1', force: true })
+    const retitled = writes[3]!.body
+    expect(retitled.title).toBe('Bump Desk to 0.64.0')
+    // The body keeps what it said, a line for each release.
+    expect(retitled.body).toMatch(/^Bumps it\.\n\n- 0\.63\.0 .*\n- 0\.64\.0 \(https:\/\/github\.com\/liberation-data\/desk\/releases\/tag\/v0\.64\.0\): `package\.json`, and the lock that records each\.$/)
+    expect(writes[5]!.body.variables).toEqual({ id: 'PR_7' })
+    expect(summary).toContain('- repository 1: moved its bump pull request to this version; auto-merge is on, and closed 1 older one')
+  })
+
+  it("closes the app's leftover pull request from an earlier desk-bump/<version> branch, pointing to the rolling one, and no one else's", () => {
+    const { writes } = run('rolling')
+    expect(writes.find(w => w.what === 'POST /issues/5/comments')!.body.body).toContain('Replaced by #7')
+    expect(writes.find(w => w.what === 'PATCH /pulls/5')!.body).toEqual({ state: 'closed' })
+    // A newer release's (#6), a person's (#4), and one from a fork (#3) stay open; no branch but desk-bump is written.
+    expect(writes.filter(w => /\/(3|4|6)(\/|$)/.test(w.what))).toEqual([])
+    expect(writes.filter(w => BRANCH_WRITES.test(w.what)).map(w => w.what)).toEqual(['PATCH /git/refs/heads/desk-bump'])
+  })
+
+  it('closes the bump pull request, and the leftovers, when main is on the version already, and opens nothing', () => {
+    const { code, writes, summary } = run('ahead')
+    expect(code).toBe(0)
+    expect(whats(writes)).toEqual(['POST /issues/7/comments', 'PATCH /pulls/7', 'POST /issues/5/comments', 'PATCH /pulls/5'])
+    expect(writes[0]!.body.body).toContain('main pins nothing of @liberation-data/desk below 0.64.0 any more')
+    expect(summary).toContain('- repository 1: left alone: nothing pins @liberation-data/desk below 0.64.0; closed its bump pull request, and closed 1 older one')
+  })
+
+  it("leaves open a bump or leftover pull request with a person's commit, when main is on the version: closed, it would pass as decided", () => {
+    const { code, writes, out, summary } = run('aheadShared')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- NOTE: repository 1: left alone: nothing pins @liberation-data/desk below 0.64.0; left its bump pull request open: it has commits the app didn't make")
+    expect(out).toContain('::warning::repository 1: left alone')
+  })
+
+  it('compares versions as semver: main on 0.100.0 is past 0.64.0', () => {
+    const { code, writes } = run('past')
+    expect(code).toBe(0)
+    expect(whats(writes)).toEqual(['POST /issues/7/comments', 'PATCH /pulls/7'])
+  })
+
+  it('leaves the branch and pull request as they are on a rerun for the version they are on', () => {
     const { code, writes, summary } = run('rerun')
     expect(code).toBe(0)
     expect(writes).toEqual([])
-    expect(summary).toContain('repository 1: left alone: desk-bump/0.64.0 is there already')
+    expect(summary).toContain('- repository 1: left alone: its bump pull request is on this version already; auto-merge is on')
+  })
+
+  it("leaves auto-merge alone on a rerun whose pull request holds a person's commit", () => {
+    const { code, writes, summary } = run('rerunShared')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- NOTE: repository 1: left alone: its bump pull request is on this version already; auto-merge left as it is")
+  })
+
+  it('says what to do where GitHub refuses to move the branch past a workflow change', () => {
+    const { code, writes, summary } = run('workflows')
+    expect(code).toBe(1)
+    expect(whats(writes)).toEqual(['POST /git/trees', 'POST /git/commits'])
+    expect(summary).toContain('- FAILED: repository 1: GitHub refused to move desk-bump past a change to .github/workflows')
+  })
+
+  it("leaves a bump pull request on a newer release: an older release's job a moment after the newer one's", () => {
+    const { code, writes, summary } = run('newer')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain('- repository 1: left alone: its bump pull request is for a newer release, 0.65.0')
+  })
+
+  it("leaves a bump pull request with a person's commit on it: moving the branch would drop their work", () => {
+    const { code, writes, summary } = run('fixed')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- FAILED: repository 1: its bump pull request has commits the app didn't make: left as it is.")
   })
 
   it('finishes a bump a run left with its branch and no pull request: bumps again, moves the branch, opens it', () => {
-    const { code, writes, summary, heads } = run('orphan')
+    const { code, writes, summary } = run('orphan')
     expect(code).toBe(0)
-    expect(writes.map(w => w.what)).toEqual(['/git/trees', '/git/commits', 'PATCH /git/refs/heads/desk-bump/0.64.0', '/pulls'])
-    expect(writes[1]!.body.parents).toEqual([heads['private-org/behind']])
-    expect(writes[2]!.body).toEqual({ sha: 'commit1', force: true })
-    expect(summary).toContain('- repository 1: opened its pull request')
+    expect(whats(writes)).toEqual(['POST /git/trees', 'POST /git/commits', 'PATCH /git/refs/heads/desk-bump', 'POST /pulls', 'POST /graphql'])
+    expect(summary).toContain('- repository 1: opened its bump pull request')
   })
 
-  it("leaves a branch with no pull request that has a person's commit on it: moving it would drop their work", () => {
+  it("leaves a branch with no pull request that has a person's commit on it", () => {
     const { code, writes, summary } = run('taken')
     expect(code).toBe(1)
     expect(writes).toEqual([])
-    expect(summary).toContain("- FAILED: repository 1: desk-bump/0.64.0 has commits this didn't make and no pull request: bump it by hand")
+    expect(summary).toContain("- FAILED: repository 1: desk-bump has commits the app didn't make and no pull request: left as it is.")
+  })
+
+  it("moves a branch whose pull request was merged or closed at its tip, a person's commits and all: that work is decided", () => {
+    const { code, writes } = run('merged')
+    expect(code).toBe(0)
+    expect(whats(writes)).toContain('PATCH /git/refs/heads/desk-bump')
+    expect(whats(writes)).toContain('POST /pulls')
+  })
+
+  it("takes a commit as the app's only when it is verified and complete in what compare lists: an unverified one, or one unseen, is not", () => {
+    for (const scenario of ['unverified', 'crowded']) {
+      const { code, writes, summary } = run(scenario)
+      expect(code).toBe(1)
+      expect(writes).toEqual([])
+      expect(summary).toContain("- FAILED: repository 1: its bump pull request has commits the app didn't make: left as it is.")
+    }
+  })
+
+  it("leaves desk-bump alone while a pull request from it, from another repository of the owner's, is open", () => {
+    const { code, writes, summary } = run('forked')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- FAILED: repository 1: a pull request from desk-bump that isn't the bump is open: left as it is")
+  })
+
+  it("leaves desk-bump alone while a pull request from it that isn't the app's is open", () => {
+    const { code, writes, summary } = run('theirs')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- FAILED: repository 1: a pull request from desk-bump that isn't the bump is open: left as it is")
+  })
+
+  it("deletes an earlier script's desk-bump/<version> branches, which leave git no room for desk-bump, closing their pull requests first", () => {
+    const { code, writes, summary } = run('blocked')
+    expect(code).toBe(0)
+    expect(whats(writes)).toEqual([
+      'POST /git/trees', 'POST /git/commits',
+      'POST /issues/5/comments', 'PATCH /pulls/5', 'DELETE /git/refs/heads/desk-bump/0.62.0', 'DELETE /git/refs/heads/desk-bump/0.61.0',
+      'POST /git/refs', 'POST /pulls', 'POST /graphql',
+    ])
+    expect(writes[2]!.body.body).toContain('This branch is deleted to make room for it.')
+    // desk-bump/0.61.0 has a person's commit, but its tip is its closed pull request's head: decided work.
+    expect(summary).toContain('- repository 1: opened its bump pull request; auto-merge is on, and closed 1 older one')
+  })
+
+  it("writes nothing where an earlier desk-bump/<version> branch holds a person's work, or a pull request that isn't a leftover", () => {
+    // blockedBase: a person's pull request into the branch, which deleting it would close.
+    for (const scenario of ['blockedTaken', 'blockedNewer', 'blockedShared', 'blockedBase']) {
+      const { code, writes, summary } = run(scenario)
+      expect(code).toBe(1)
+      expect(writes).toEqual([])
+      expect(summary).toContain("- FAILED: repository 1: a branch desk-bump/<version> holds work the app didn't make, or a pull request this doesn't close, and git can't have desk-bump beside it: left as it is.")
+    }
+  })
+
+  it('deletes no branch under desk-bump/ but an earlier bump\'s desk-bump/<version>: another is a person\'s, even with nothing on it', () => {
+    const { code, writes, summary } = run('blockedOther')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- FAILED: repository 1: a branch under desk-bump/ that isn't an earlier bump's is there, and git can't have desk-bump beside it: left as it is.")
+  })
+
+  it("leaves desk-bump alone while the app's pull request from it is open into a branch other than the default one", () => {
+    const { code, writes, summary } = run('otherBase')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- FAILED: repository 1: a pull request from desk-bump that isn't the bump is open: left as it is")
+  })
+
+  it("says what GitHub said, and carries on, where auto-merge is refused for any other reason", () => {
+    const { code, summary } = run('nosquash')
+    expect(code).toBe(0)
+    expect(summary).toContain("- NOTE: repository 1: opened its bump pull request; auto-merge couldn't be turned on (Merge method squash merging is not allowed on this repository): merge it by hand once green")
+  })
+
+  it('keeps auto-merge as a person set it: a method they chose stays theirs', () => {
+    const { code, writes, summary } = run('chosen')
+    expect(code).toBe(0)
+    expect(whats(writes)).not.toContain('POST /graphql')
+    expect(summary).toContain('- repository 1: moved its bump pull request to this version; auto-merge is on')
+  })
+
+  it("says so, and carries on, where the repository doesn't allow auto-merge", () => {
+    const { code, out, summary } = run('noauto')
+    expect(code).toBe(0)
+    expect(summary).toContain('- NOTE: repository 1: opened its bump pull request; auto-merge is not allowed in its settings')
+    expect(out).toContain('::warning::repository 1: opened its bump pull request; auto-merge is not allowed')
+  })
+
+  it("says so where the default branch requires no checks, rather than merging before they run", () => {
+    const { code, writes, summary } = run('unprotected')
+    expect(code).toBe(0)
+    expect(whats(writes)).not.toContain('PUT /pulls/50/merge')
+    expect(summary).toContain('- NOTE: repository 1: opened its bump pull request; auto-merge needs a required check on its default branch')
   })
 
   it("bumps nothing when npm's latest is a newer release: an older release's job run again", () => {
@@ -285,9 +474,9 @@ describe('a run', () => {
   it('bumps the rest when one fails, then fails, saying which by its number', () => {
     const { code, writes, out, summary } = run('fails')
     expect(code).toBe(1)
-    expect(writes.filter(w => w.what === '/pulls').map(w => w.repo)).toEqual(['private-org/behind'])
+    expect(writes.filter(w => w.what === 'POST /pulls').map(w => w.repo)).toEqual(['private-org/behind'])
     expect(summary).toMatch(/- FAILED: repository 1: POST \/repos\/repository 1\/git\/trees: 500/)
-    expect(summary).toContain('- repository 2: opened its pull request')
+    expect(summary).toContain('- repository 2: opened its bump pull request')
     expect(out).toContain('::error::repository 1:')
     expect(summary).not.toContain('private-org')
   })
@@ -312,13 +501,13 @@ describe('a run', () => {
     expect(asked).toBe(4)
     expect(tagsAsked).toBe(2)
     expect(code).toBe(0)
-    expect(summary).toContain('- repository 1: opened its pull request')
+    expect(summary).toContain('- repository 1: opened its bump pull request')
   })
 
   it("bumps a workspace member in the root's lock, and a project no lock records alone", () => {
     const { code, writes } = run('workspaces')
     expect(code).toBe(0)
-    const tree = writes.find(w => w.what === '/git/trees')!.body.tree!
+    const tree = writes.find(w => w.what === 'POST /git/trees')!.body.tree!
     // The root's lock once, with the root's pin and the member's; a broken package.json that doesn't name Desk is passed by.
     expect(tree.map(f => f.path).sort()).toEqual(['package-lock.json', 'package.json', 'packages/my ui/package.json', 'tools/alone/package.json'])
     const lock = JSON.parse(tree.find(f => f.path === 'package-lock.json')!.content)
@@ -340,5 +529,67 @@ describe('a run', () => {
     expect(code).toBe(1)
     expect(writes).toEqual([])
     expect(summary).toContain('- FAILED: repository 1: the lock is lockfileVersion 1, not 3: bump it by hand')
+  })
+})
+
+describe('a sweep', () => {
+  it('labels a bump pull request whose checks failed desk-bump-failed, names it by number, and fails the first time', () => {
+    const { code, writes, out, summary } = run('red')
+    expect(code).toBe(1)
+    expect(writes.map(w => [w.what, w.body])).toEqual([['POST /issues/7/labels', { labels: ['desk-bump-failed'] }]])
+    expect(summary).toContain('- RED: repository 1: its bump pull request is red: labelled desk-bump-failed')
+    expect(summary).toContain('- repository 2: no bump pull request open')
+    expect(out).toContain('::error::repository 1: its bump pull request is red')
+    // Its token reads checks, and writes no contents.
+    expect(writes[0]!.permissions).toEqual({ contents: 'read', pull_requests: 'write', checks: 'read', statuses: 'read', metadata: 'read' })
+    const unmasked = out.split('\n').filter(line => !line.startsWith('::add-mask::')).join('\n') + summary
+    expect(unmasked).not.toMatch(/private-org|secret-owner|ghs_/)
+  })
+
+  it('counts a failed commit status as red too', () => {
+    const { code, writes } = run('redStatus')
+    expect(code).toBe(1)
+    expect(whats(writes)).toEqual(['POST /issues/7/labels'])
+  })
+
+  it("gives a new head time: the repository's own automation may still finish the bump", () => {
+    const { code, writes, summary } = run('young')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain('failed checks on a head under 3 hours old')
+  })
+
+  it('keeps the label on one still red, without failing again', () => {
+    const { code, writes, out, summary } = run('stillRed')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain('- RED: repository 1: its bump pull request is still red, labelled desk-bump-failed')
+    expect(out).toContain('::warning::repository 1: its bump pull request is still red')
+  })
+
+  it('takes the label off once the checks no longer fail', () => {
+    const { code, writes } = run('recovered')
+    expect(code).toBe(0)
+    expect(whats(writes)).toEqual(['DELETE /issues/7/labels/desk-bump-failed'])
+  })
+
+  it('labels nothing when a release moved the branch while it looked', () => {
+    const { code, writes } = run('movedRed')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+  })
+
+  it('takes a cancelled check run as no verdict', () => {
+    const { code, writes, summary } = run('cancelled')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain('- repository 1: its bump pull request is green or still running')
+  })
+
+  it("leaves a pull request from desk-bump that isn't the app's", () => {
+    const { code, writes, summary } = run('theirsRed')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain('- repository 1: no bump pull request open')
   })
 })

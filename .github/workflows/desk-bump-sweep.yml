@@ -1,0 +1,37 @@
+# Looks at each downstream repository's bump pull request, which the release's bump job keeps (publish.yml,
+# scripts/bump-downstream.mjs, RELEASING.md). The release can't wait for downstream checks, so this does, every hour:
+# one whose checks failed is labelled desk-bump-failed in its repository, and the run that first finds it fails, so it
+# shows here; the label comes off once they pass. It acts as the desk-bump app, with a token for one repository at a
+# time that reads checks and writes labels, and names no repository in its log.
+name: Desk bump sweep
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One sweep at a time; one that starts while another runs waits for it.
+concurrency:
+  group: desk-bump-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Only the script is needed: no token is left in the checkout's git config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Label the red bump pull requests
+        env:
+          DESK_BUMP_APP_ID: ${{ secrets.DESK_BUMP_APP_ID }}
+          DESK_BUMP_PRIVATE_KEY: ${{ secrets.DESK_BUMP_PRIVATE_KEY }}
+        run: node scripts/bump-downstream.mjs --sweep

@@ -1,8 +1,12 @@
 #!/usr/bin/env node
-// Opens a "Bump Desk to <version>" pull request in each repository the desk-bump GitHub App is installed on, once a
-// release is on npm (publish.yml's bump job). See RELEASING.md.
+// Keeps one "Bump Desk to <version>" pull request in each repository the desk-bump GitHub App is installed on, moved to
+// each release once it is on npm (publish.yml's bump job), and labels one whose checks fail (desk-bump-sweep.yml). See
+// RELEASING.md.
 //
-//   node scripts/bump-downstream.mjs <version>      DESK_BUMP_APP_ID and DESK_BUMP_PRIVATE_KEY in the environment
+//   node scripts/bump-downstream.mjs <version>      the release's bump
+//   node scripts/bump-downstream.mjs --sweep        label the bump pull requests whose checks failed
+//
+// Both take DESK_BUMP_APP_ID and DESK_BUMP_PRIVATE_KEY from the environment.
 //
 // No repository is named here: the app's installations say which take part, so one opts in or out by installing or
 // removing the app. It bumps only to npm's `latest`: run for any other version (an older release's job run again after
@@ -18,15 +22,34 @@
 // lock's own pins it otherwise, no override names it, and the release adds no dependency or required peer: any other
 // lock fails that repository.
 //
-// The change is committed through GitHub's API, so the commit is the app's and verified, on a branch desk-bump/<version>.
-// A repository already on the version, or with that branch and a pull request from it (a rerun), is left alone. The
-// branch with no pull request (a run that stopped between the two) is bumped again and moved, if its tip is this
-// script's own commit; with a person's commit on it, that repository fails. Each repository gets a token for itself
-// alone. One that fails doesn't stop the others; the run fails at the end.
+// One pull request per repository, from the branch desk-bump. The change is committed through GitHub's API, so the
+// commit is the app's and verified, on the default branch's newest commit; the branch is moved there (force), and the
+// app's open pull request from it is retitled to the version with a line added to its body, or one is opened. Auto-merge
+// (squash) is turned on, so it merges once its required checks pass; a repository that doesn't allow it is named in
+// the summary, and its pull request is merged by hand. The app's open pull requests from an earlier script's
+// desk-bump/<version> branches are closed, pointing to the rolling one. Git can't have desk-bump beside those branches,
+// so before making it each is deleted, when it holds nothing of a person's (judged as desk-bump is, below) and no pull
+// request but a leftover is open from it or into it; one that does, or has, fails that repository, with nothing
+// written. A default branch
+// already on the version or past it gets no pull request, and the open one is closed with a note. A pull request with
+// a person's commit on it is never closed.
+//
+// It writes no branch but desk-bump, deletes none but desk-bump/<version>, and touches no pull request but the app's
+// own from desk-bump or desk-bump/<version>. A branch moves, or is deleted, only when nothing on it is a person's: every
+// commit past the default branch is the app's (this script's, or a downstream repository's own automation finishing the
+// bump as the app), or its tip is the head of a pull request already merged or closed. A rerun for the version its pull
+// request is on leaves the branch as it is. Each repository gets a token for itself alone. One that fails doesn't stop
+// the others; the run fails at the end.
+//
+// The release's run can't wait for downstream checks, so a sweep, every hour, looks at each open bump pull request: one
+// whose head has failed checks and is over three hours old (a downstream repository's own automation may still be
+// finishing it) is labelled desk-bump-failed, and the sweep that first finds it fails, so it shows on the Actions tab.
+// The label comes off once the checks don't fail, or a release moves the branch.
 //
 // This repository is public, and so are its runs' logs and summaries, while a repository the app is installed on may
 // not be: the run names none. Each is "repository N", in the order the app lists them, and its name, its pull
-// request's address and its tokens are masked in the log. The pull request is found on the repository's side.
+// request's address and its tokens are masked in the log. The pull request is found on the repository's side: the
+// app's, from desk-bump, labelled desk-bump-failed when red.
 import { execFileSync } from 'node:child_process'
 import { createSign } from 'node:crypto'
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
@@ -255,27 +278,46 @@ function git(args, { cwd, token }) {
   })
 }
 
-/** Bumps [repo] (owner/name) to [published]'s version as [token], a token for it alone: what happened, in a line. */
-async function bumpRepository(repo, token, published) {
-  const version = published.version
-  const branch = `desk-bump/${version}`
-  const { call } = github(token)
-  const about = await call('GET', `/repos/${repo}`)
-  // The branch with a pull request from it (open, merged or closed) is a bump done. With none, a run stopped between the
-  // two: this one bumps again, on the default branch as it is now, and moves the branch there.
-  const ref = await call('GET', `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, undefined, true)
-  const leftover = Boolean(ref)
-  if (leftover) {
-    const pulls = await call('GET', `/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
-    if (pulls.length) return `left alone: ${branch} is there already`
-    // Moving it drops what it has, so it moves only when it holds this script's commit alone: one made through the API
-    // (verified), with its message, on one parent. A person's commit on it, or a branch they made, stays theirs.
-    const tip = await call('GET', `/repos/${repo}/git/commits/${ref.object.sha}`)
-    if (!tip.verification?.verified || tip.parents.length !== 1 || !tip.message.startsWith(`Bump Desk to ${version}\n\n`)) {
-      throw new Error(`${branch} has commits this didn't make and no pull request: bump it by hand`)
-    }
+/** The branch of the one bump pull request in each repository, moved to each release. */
+export const BRANCH = 'desk-bump'
+/** The label a sweep puts on a bump pull request whose checks failed, and takes off once they don't. */
+export const FAILED_LABEL = 'desk-bump-failed'
+/** An earlier script's branch, one per release: their pull requests are closed for the rolling one. */
+const OLD_BRANCH = /^desk-bump\/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/
+const TITLE = /^Bump Desk to (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/
+/**
+ * How long a sweep gives a bump pull request's head before it calls it red: a downstream repository's own automation
+ * may finish a bump with a commit of its own (one may wait for another repository's image), and its checks fail until
+ * then. A head older than this whose checks failed is one a person must look at.
+ */
+const GRACE_MS = Number(process.env.DESK_BUMP_TEST_GRACE_MS ?? 3 * 60 * 60_000)
+/** A check run's conclusions that make it red. A cancelled run is no verdict: it was replaced, or stopped by a person. */
+const RED_RUNS = ['failure', 'timed_out', 'startup_failure']
+const RED_STATUSES = ['failure', 'error']
+const ENABLE_AUTO_MERGE = 'mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH }) { clientMutationId } }'
+
+/** A pull request in [repo] this script may touch: the app's ([bot]'s), from a branch of [repo] itself. */
+const isOwn = (pull, repo, bot) => pull.user?.login === bot && pull.head?.repo?.full_name === repo
+/** [repo]'s pull requests in [state] from its own branch [branch], every page of them. */
+const pullsFrom = (all, repo, branch, state) => all(`/repos/${repo}/pulls?state=${state}&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
+
+/** The version [pattern] finds in [text], parsed, or null. */
+function versionIn(text, pattern) {
+  const match = pattern.exec(text ?? '')
+  if (!match) return null
+  try {
+    return parse(match[1])
+  } catch {
+    return null
   }
-  const base = about.default_branch
+}
+
+/**
+ * The files [repo]'s default branch, at its newest commit, needs changed to pin Desk at [published]'s version: none when
+ * nothing pins it below that. Throws for a repository this can't bump plainly, to be bumped by hand.
+ */
+async function bumpedFiles(repo, token, base, published) {
+  const version = published.version
   const dir = mkdtempSync(join(tmpdir(), 'desk-bump-'))
   try {
     // The default branch's newest commit, its files fetched only as read.
@@ -320,50 +362,252 @@ async function bumpRepository(repo, token, published) {
         if (at === '.') break
       }
     }
-    if (!files.length) return `left alone: nothing pins ${DESK} below ${version}`
-    const tree = await call('POST', `/repos/${repo}/git/trees`, {
-      base_tree: head,
-      tree: files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content })),
-    })
-    const message = `Bump Desk to ${version}\n\n${files.map(f => `- ${f.path}`).join('\n')}`
-    const commit = await call('POST', `/repos/${repo}/git/commits`, { message, tree: tree.sha, parents: [head] })
-    if (leftover) await call('PATCH', `/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`, { sha: commit.sha, force: true })
-    else await call('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: commit.sha })
-    const pull = await call('POST', `/repos/${repo}/pulls`, {
-      title: `Bump Desk to ${version}`,
-      head: branch,
-      base,
-      body: [
-        `${DESK} ${version} is on npm: https://github.com/liberation-data/desk/releases/tag/v${version}`,
-        '',
-        `This sets it in ${files.filter(f => posix.basename(f.path) === 'package.json').map(f => `\`${f.path}\``).join(', ')}, and the lock that records each. Opened by Desk's release.`,
-      ].join('\n'),
-    })
-    return `opened ${pull.html_url}`
+    return { head, files }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 }
 
-async function main([version]) {
-  if (!VERSION.test(version ?? '')) throw new Error('usage: bump-downstream.mjs <version>, a release version such as 0.64.0')
-  const appId = process.env.DESK_BUMP_APP_ID
-  const key = process.env.DESK_BUMP_PRIVATE_KEY
-  if (!appId || !key) throw new Error('DESK_BUMP_APP_ID and DESK_BUMP_PRIVATE_KEY must be set')
-  const published = await publishedManifest(version)
-  const latest = await latestVersion(version)
-  if (latest !== version) {
-    const said = `npm's latest is ${latest}, not ${version}: nothing to bump. ${latest}'s own run bumps to it.`
-    console.log(`::notice::${said}`)
-    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Bump Desk to ${version} downstream\n\n${said}\n`)
-    return 0
+/**
+ * Whether the bump branch, at [sha], holds nothing a person would lose by its being moved: its tip is the head a pull
+ * request from it had when it was merged or closed ([done]), or every commit it has past [base] is [bot]'s, verified
+ * (made through GitHub's API: this script's, or a downstream repository's own automation finishing the bump as the app).
+ */
+async function ownBranch(call, repo, base, sha, bot, done) {
+  if (done.some(pull => pull.head?.sha === sha)) return true
+  const compared = await call('GET', `/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(sha)}`)
+  const commits = compared.commits ?? []
+  return compared.ahead_by === commits.length
+    && commits.every(c => c.author?.login === bot && c.commit?.verification?.verified === true)
+}
+
+/**
+ * Auto-merge (squash) on [pull], so it merges once its required checks pass: a line saying so, and whether it is on.
+ * Never a failure of the repository: one that doesn't allow it has its pull request merged by hand.
+ */
+async function autoMerge(call, pull) {
+  // On already: squash, or a method a person chose for it, which stays theirs.
+  if (pull.auto_merge) return { on: true, text: 'auto-merge is on' }
+  let said
+  try {
+    const answer = await call('POST', '/graphql', { query: ENABLE_AUTO_MERGE, variables: { id: pull.node_id } })
+    said = answer?.errors?.map(e => e.message).join('; ')
+  } catch (error) {
+    said = String(error.message ?? error)
   }
+  if (!said) return { on: true, text: 'auto-merge is on' }
+  if (/auto.?merge is not allowed/i.test(said)) {
+    return { on: false, text: "auto-merge is not allowed in its settings (Settings, General, \"Allow auto-merge\"): merge it by hand once green, or allow it" }
+  }
+  // GitHub enables auto-merge only where checks are required: on a branch that requires none it says the pull request
+  // is in "clean status", or that the branch isn't protected. Merging it now would merge it before its checks ran.
+  if (/clean status|protected branch|branch protection/i.test(said)) {
+    return { on: false, text: 'auto-merge needs a required check on its default branch, and it has none: merge it by hand once green' }
+  }
+  return { on: false, text: `auto-merge couldn't be turned on (${said}): merge it by hand once green` }
+}
+
+/**
+ * Bumps [repo] (owner/name) to [published]'s version as [token], a token for it alone, with [bot] the app's login: one
+ * pull request from the branch desk-bump, moved to each release. What happened, in a line, and a warning if any.
+ */
+async function bumpRepository(repo, token, published, bot) {
+  const version = published.version
+  const target = parse(version)
+  const { call, all } = github(token)
+  const about = await call('GET', `/repos/${repo}`)
+  const base = about.default_branch
+  const ours = pull => isOwn(pull, repo, bot)
+  const fromBranch = await pullsFrom(all, repo, BRANCH, 'all')
+  const open = fromBranch.filter(p => p.state === 'open')
+  // Only the app's, into the default branch, is the bump: the branch is moved under any other open from it, so with one
+  // the branch is left as it is.
+  if (open.some(p => !ours(p) || p.base?.ref !== base)) throw new Error(`a pull request from ${BRANCH} that isn't the bump is open: left as it is`)
+  const pull = open[0]
+  const pulled = pull ? versionIn(pull.title, TITLE) : null
+  // Two releases' jobs a moment apart: the older one leaves the newer one's pull request as it is.
+  if (pulled && compare(pulled, target) > 0) return { line: `left alone: its bump pull request is for a newer release, ${pull.title.replace(TITLE, '$1')}` }
+  // A pull request this closes is one whose head holds nothing of a person's: closed at a person's commit, it would pass
+  // as decided work (ownBranch's [done]) and its branch could be moved or deleted after. One with a person's commit stays
+  // open, theirs to merge or close.
+  const unshared = async p => ownBranch(call, repo, base, p.head.sha, bot, [])
+  const leftovers = []
+  for (const p of await all(`/repos/${repo}/pulls?state=open`)) {
+    const old = ours(p) ? versionIn(p.head?.ref, OLD_BRANCH) : null
+    if (old && compare(old, target) <= 0 && await unshared(p)) leftovers.push(p)
+  }
+  const close = async (number, why) => {
+    await call('POST', `/repos/${repo}/issues/${number}/comments`, { body: why })
+    await call('PATCH', `/repos/${repo}/pulls/${number}`, { state: 'closed' })
+  }
+  let closed = 0
+  /** Closes the leftovers not closed yet: a part of the report's line saying how many this run closed. */
+  const closeLeftovers = async why => {
+    for (const old of leftovers.splice(0)) {
+      await close(old.number, why)
+      closed++
+    }
+    return closed ? `, and closed ${closed} older one${closed > 1 ? 's' : ''}` : ''
+  }
+
+  const { head, files } = await bumpedFiles(repo, token, base, published)
+  if (!files.length) {
+    const why = `${base} pins nothing of ${DESK} below ${version} any more, so this has nothing left to do. Closed by Desk's release; the next release ${base} is behind opens a bump again.`
+    let line = `left alone: nothing pins ${DESK} below ${version}`
+    let warning = false
+    if (pull && await unshared(pull)) {
+      await close(pull.number, why)
+      line += '; closed its bump pull request'
+    } else if (pull) {
+      line += "; left its bump pull request open: it has commits the app didn't make, so it is theirs to merge or close"
+      warning = true
+    }
+    return { line: line + await closeLeftovers(why), warning }
+  }
+
+  let current = pull
+  let line
+  if (pulled && compare(pulled, target) === 0) {
+    // A rerun: the pull request is on this version already, with any commit since left as it is.
+    line = 'left alone: its bump pull request is on this version already'
+  } else {
+    const ref = await call('GET', `/repos/${repo}/git/ref/heads/${BRANCH}`, undefined, true)
+    /** The bump's commit on the default branch's head, through the API: the app's, verified. Reachable from no branch until a ref points at it. */
+    const makeCommit = async () => {
+      const tree = await call('POST', `/repos/${repo}/git/trees`, {
+        base_tree: head,
+        tree: files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content })),
+      })
+      const message = `Bump Desk to ${version}\n\n${files.map(f => `- ${f.path}`).join('\n')}`
+      return call('POST', `/repos/${repo}/git/commits`, { message, tree: tree.sha, parents: [head] })
+    }
+    let commit
+    if (ref) {
+      // Moving the branch drops what it has: it moves only when nothing on it is a person's, still to be merged.
+      const done = pull ? [] : fromBranch.filter(p => p.state === 'closed')
+      if (!await ownBranch(call, repo, base, ref.object.sha, bot, done)) {
+        throw new Error(pull
+          ? `its bump pull request has commits the app didn't make: left as it is. Merge or close it, then run the bump again`
+          : `${BRANCH} has commits the app didn't make and no pull request: left as it is. Delete or rename it, then run the bump again`)
+      }
+    } else {
+      // Git can't hold a branch desk-bump beside desk-bump/<version>, a name it is the folder of, so an earlier script's
+      // branches have GitHub refuse it. Each is deleted, its open pull request (a leftover) closed first, if it holds
+      // nothing of a person's, as desk-bump itself is judged; with one that does, nothing is written, for a person to
+      // clear the way.
+      const inTheWay = await call('GET', `/repos/${repo}/git/matching-refs/heads/${BRANCH}/`)
+      const doomed = []
+      for (const old of inTheWay) {
+        const name = old.ref.replace(/^refs\/heads\//, '')
+        // Only an earlier script's branch is deleted: any other under desk-bump/ is a person's name for their own.
+        if (!OLD_BRANCH.test(name)) throw new Error(`a branch under ${BRANCH}/ that isn't an earlier bump's is there, and git can't have ${BRANCH} beside it: left as it is. Rename or delete it, then run the bump again`)
+        const from = await pullsFrom(all, repo, name, 'all')
+        // An open pull request into it is closed by GitHub when it is deleted: a person's, which this never closes.
+        const into = await all(`/repos/${repo}/pulls?state=open&base=${encodeURIComponent(name)}`)
+        const others = [...from.filter(p => p.state === 'open' && !leftovers.some(l => l.number === p.number)), ...into]
+        if (others.length || !await ownBranch(call, repo, base, old.object.sha, bot, from.filter(p => p.state === 'closed'))) {
+          throw new Error(`a branch ${BRANCH}/<version> holds work the app didn't make, or a pull request this doesn't close, and git can't have ${BRANCH} beside it: left as it is. Merge, close or delete it, then run the bump again`)
+        }
+        doomed.push(name)
+      }
+      // The commit first, so a run that can't make it has closed and deleted nothing.
+      commit = await makeCommit()
+      if (doomed.length) {
+        // Closed with a note first: a pull request whose branch is deleted closes without one.
+        await closeLeftovers(`Replaced by the one pull request from \`${BRANCH}\` that bumps Desk here, moved to each release. This branch is deleted to make room for it.`)
+        for (const name of doomed) await call('DELETE', `/repos/${repo}/git/refs/heads/${name.split('/').map(encodeURIComponent).join('/')}`)
+      }
+    }
+    commit ??= await makeCommit()
+    // Moved, the branch takes every change the default branch made since: GitHub refuses that from an app without the
+    // Workflows permission when one of them is to .github/workflows.
+    if (ref) {
+      await call('PATCH', `/repos/${repo}/git/refs/heads/${BRANCH}`, { sha: commit.sha, force: true }).catch(error => {
+        if (!/workflow/i.test(String(error.message))) throw error
+        throw new Error(`GitHub refused to move ${BRANCH} past a change to .github/workflows, which the app may not make without the Workflows permission: give it that, or delete ${BRANCH} (its pull request closes) and run the bump again. ${error.message}`)
+      })
+    }
+    else await call('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${BRANCH}`, sha: commit.sha })
+    const manifests = files.filter(f => posix.basename(f.path) === 'package.json').map(f => `\`${f.path}\``).join(', ')
+    const entry = `- ${version} (https://github.com/liberation-data/desk/releases/tag/v${version}): ${manifests}, and the lock that records each.`
+    if (pull) {
+      current = await call('PATCH', `/repos/${repo}/pulls/${pull.number}`, { title: `Bump Desk to ${version}`, body: `${pull.body ?? ''}\n${entry}` })
+      // The label was for the commit just replaced: the next sweep judges the new one.
+      if (pull.labels?.some(l => l.name === FAILED_LABEL)) {
+        await call('DELETE', `/repos/${repo}/issues/${pull.number}/labels/${FAILED_LABEL}`, undefined, true)
+      }
+      line = 'moved its bump pull request to this version'
+    } else {
+      current = await call('POST', `/repos/${repo}/pulls`, {
+        title: `Bump Desk to ${version}`,
+        head: BRANCH,
+        base,
+        body: [
+          `Bumps ${DESK} to npm's latest. Desk's release keeps this one pull request: each release moves the branch \`${BRANCH}\` to ${base} with the new version, retitles it and adds a line below. It merges on its own (auto-merge, squash) once its required checks pass; if they fail, it stays open, labelled \`${FAILED_LABEL}\`, for this repository to fix.`,
+          '',
+          entry,
+        ].join('\n'),
+      })
+      line = 'opened its bump pull request'
+    }
+  }
+  // A rerun's pull request may hold a person's commit, and auto-merge off by their choice: it stays theirs.
+  const merge = current === pull && !pull.auto_merge && !await unshared(pull)
+    ? { on: false, text: "auto-merge left as it is: the pull request has commits the app didn't make" }
+    : await autoMerge(call, current)
+  line += `; ${merge.text}`
+  line += await closeLeftovers(`Replaced by #${current.number}, the one pull request that bumps Desk here, moved to each release.`)
+  return { line, warning: !merge.on }
+}
+
+/**
+ * Looks at [repo]'s bump pull request, as [token], with [bot] the app's login: labels it desk-bump-failed once its head
+ * has failed checks and is past the grace period, and takes the label off once it hasn't. What happened, in a line;
+ * [fresh] when this sweep is the first to find it red.
+ */
+async function sweepRepository(repo, token, bot, now = Date.now()) {
+  const { call, all } = github(token)
+  const pulls = (await pullsFrom(all, repo, BRANCH, 'open')).filter(p => isOwn(p, repo, bot))
+  const pull = pulls[0]
+  if (!pull) return { line: 'no bump pull request open' }
+  const sha = pull.head.sha
+  const labelled = pull.labels?.some(l => l.name === FAILED_LABEL)
+  const runs = await all(`/repos/${repo}/commits/${sha}/check-runs`, page => page.check_runs ?? [])
+  const status = await call('GET', `/repos/${repo}/commits/${sha}/status?per_page=100`)
+  const failed = runs.filter(r => r.status === 'completed' && RED_RUNS.includes(r.conclusion)).length
+    + (status.statuses ?? []).filter(s => RED_STATUSES.includes(s.state)).length
+  if (!failed) {
+    if (!labelled) return { line: 'its bump pull request is green or still running' }
+    await call('DELETE', `/repos/${repo}/issues/${pull.number}/labels/${FAILED_LABEL}`, undefined, true)
+    return { line: `its bump pull request is no longer red: took ${FAILED_LABEL} off` }
+  }
+  if (labelled) return { line: `its bump pull request is still red, labelled ${FAILED_LABEL}`, red: true }
+  const commit = await call('GET', `/repos/${repo}/git/commits/${sha}`)
+  if (now - Date.parse(commit.committer?.date) < GRACE_MS) {
+    return { line: `its bump pull request has failed checks on a head under ${GRACE_MS / 3_600_000} hours old: the next sweep looks again` }
+  }
+  // Labelled only if the head is still the one judged: a release that moved it meanwhile left a commit to be judged anew.
+  if ((await call('GET', `/repos/${repo}/pulls/${pull.number}`)).head?.sha !== sha) return { line: 'its bump pull request moved during the sweep: the next sweep looks again' }
+  await call('POST', `/repos/${repo}/issues/${pull.number}/labels`, { labels: [FAILED_LABEL] })
+  return { line: `its bump pull request is red: labelled ${FAILED_LABEL}, to be fixed there`, red: true, fresh: true }
+}
+
+/** The permissions of a token for one repository: a bump writes its contents and pull requests; a sweep reads checks too. */
+const BUMP_PERMISSIONS = { contents: 'write', pull_requests: 'write', metadata: 'read' }
+const SWEEP_PERMISSIONS = { contents: 'read', pull_requests: 'write', checks: 'read', statuses: 'read', metadata: 'read' }
+
+/**
+ * Runs [each] on every repository the app is installed on, with a token for it alone with [permissions], and the app's
+ * bot login: the report's results, each line naming its repository by number alone.
+ */
+async function forEachRepository(appId, key, permissions, each) {
   // Signed afresh for each request: one JWT lasts nine minutes, and a run through many repositories can take longer.
   const app = () => github(appJwt(appId, key))
+  const bot = `${(await app().call('GET', '/app')).slug}[bot]`
   const results = []
   /** A line of the report: [label] for the repository, [text] with its [names] (its own, its owner's) put as the label. */
-  const report = (label, names, ok, text) =>
-    results.push({ ok, line: `${label}: ${names.filter(Boolean).reduce((said, name) => said.replaceAll(name, label), text)}` })
+  const report = (label, names, result) =>
+    results.push({ ...result, line: `${label}: ${names.filter(Boolean).reduce((said, name) => said.replaceAll(name, label), result.line)}` })
   for (const installation of await app().all('/app/installations')) {
     const owner = `installation ${installation.id}`
     // The owner alone shows in some of GitHub's errors ("a pull request already exists for <owner>:<branch>").
@@ -375,31 +619,64 @@ async function main([version]) {
       console.log(`::add-mask::${listing.token}`)
       repos = await github(listing.token).all('/installation/repositories', page => page.repositories ?? [])
     } catch (error) {
-      report(owner, [login], false, String(error.message ?? error))
+      report(owner, [login], { failed: true, line: String(error.message ?? error) })
       continue
     }
     for (const repo of repos) {
       const label = `repository ${results.length + 1}`
       console.log(`::add-mask::${repo.full_name}`)
       try {
-        const scoped = await app().call('POST', `/app/installations/${installation.id}/access_tokens`, {
-          repository_ids: [repo.id],
-          permissions: { contents: 'write', pull_requests: 'write', metadata: 'read' },
-        })
+        const scoped = await app().call('POST', `/app/installations/${installation.id}/access_tokens`, { repository_ids: [repo.id], permissions })
         console.log(`::add-mask::${scoped.token}`)
-        const what = await bumpRepository(repo.full_name, scoped.token, published)
-        report(label, [repo.full_name, login], true, what.replace(/^opened https:\/\/\S+/, 'opened its pull request'))
+        report(label, [repo.full_name, login], await each(repo.full_name, scoped.token, bot))
       } catch (error) {
-        report(label, [repo.full_name, login], false, String(error.message ?? error))
+        report(label, [repo.full_name, login], { failed: true, line: String(error.message ?? error) })
       }
     }
   }
-  const lines = results.length ? results.map(r => `- ${r.ok ? '' : 'FAILED: '}${r.line}`) : ['- No repository has the app installed.']
-  const summary = [`### Bump Desk to ${version} downstream`, '', ...lines].join('\n')
+  return results
+}
+
+/** Writes [title] and [results] to the log and the run's summary, with an annotation for each that needs a look. */
+function summarise(title, results) {
+  const lines = results.length
+    ? results.map(r => `- ${r.failed ? 'FAILED: ' : r.red ? 'RED: ' : r.warning ? 'NOTE: ' : ''}${r.line}`)
+    : ['- No repository has the app installed.']
+  const summary = [`### ${title}`, '', ...lines].join('\n')
   console.log(summary)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`)
-  for (const failed of results.filter(r => !r.ok)) console.log(`::error::${failed.line}`)
-  return results.every(r => r.ok) ? 0 : 1
+  for (const r of results) {
+    if (r.failed || r.fresh) console.log(`::error::${r.line}`)
+    else if (r.red || r.warning) console.log(`::warning::${r.line}`)
+  }
+}
+
+async function main(args) {
+  const sweep = args[0] === '--sweep'
+  const version = args[0]
+  if (!sweep && !VERSION.test(version ?? '')) {
+    throw new Error('usage: bump-downstream.mjs <version>, a release version such as 0.64.0; or bump-downstream.mjs --sweep')
+  }
+  const appId = process.env.DESK_BUMP_APP_ID
+  const key = process.env.DESK_BUMP_PRIVATE_KEY
+  if (!appId || !key) throw new Error('DESK_BUMP_APP_ID and DESK_BUMP_PRIVATE_KEY must be set')
+  if (sweep) {
+    const results = await forEachRepository(appId, key, SWEEP_PERMISSIONS, sweepRepository)
+    summarise('Desk bump pull requests downstream', results)
+    // Red the first time a bump is found red, so it shows on the Actions tab once; the label keeps it in sight after.
+    return results.some(r => r.failed || r.fresh) ? 1 : 0
+  }
+  const published = await publishedManifest(version)
+  const latest = await latestVersion(version)
+  if (latest !== version) {
+    const said = `npm's latest is ${latest}, not ${version}: nothing to bump. ${latest}'s own run bumps to it.`
+    console.log(`::notice::${said}`)
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Bump Desk to ${version} downstream\n\n${said}\n`)
+    return 0
+  }
+  const results = await forEachRepository(appId, key, BUMP_PERMISSIONS, (repo, token, bot) => bumpRepository(repo, token, published, bot))
+  summarise(`Bump Desk to ${version} downstream`, results)
+  return results.some(r => r.failed) ? 1 : 0
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
