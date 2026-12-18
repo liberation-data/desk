@@ -71,10 +71,10 @@ describe('the browser host’s frames', () => {
   it('posts to a frame at its own origin, never to *', () => {
     const { views } = setup()
     const studio = views.frame('studio')?.contentWindow
-    expect(studio).toBeTruthy()
+    if (!studio) throw new Error('the frame has no window')
     const targets: string[] = []
-    const original = studio!.postMessage.bind(studio)
-    studio!.postMessage = ((message: unknown, origin: string) => {
+    const original = studio.postMessage.bind(studio)
+    studio.postMessage = ((message: unknown, origin: string) => {
       targets.push(origin)
       return original(message, origin)
     }) as typeof studio.postMessage
