@@ -344,6 +344,9 @@ export function isDeskHostBridge(value: unknown): value is DeskHostBridge {
   return isRecord(value) && typeof value.version === 'number' && typeof value.send === 'function' && typeof value.onMessage === 'function'
 }
 
+/** Whether [win] is in a frame: it has a parent, and is not its own (a top window is). */
+const isFramed = (win: { readonly parent: unknown }): boolean => !!win.parent && win.parent !== win
+
 /**
  * The host this page runs in: one that put a bridge that speaks this protocol on `globalThis.deskHost` (an Electron
  * preload), else, in a frame, the page framing it when this page names that page's origin in its
@@ -352,9 +355,13 @@ export function isDeskHostBridge(value: unknown): value is DeskHostBridge {
 export function findDeskHost(): DeskHostBridge | null {
   const candidate = (globalThis as { deskHost?: unknown }).deskHost
   if (isDeskHostBridge(candidate)) return candidate.version === DESK_PROTOCOL ? candidate : null
-  const meta = typeof document === 'undefined' ? null : document.head?.querySelector(`meta[name="${HOST_ORIGINS_META}"]`)
+  // Only a framed page looks for the tag: a top window (every page Electron hosts, or none) reads nothing from the
+  // document, and a document without querySelector (a test's stub, a partial DOM) is no host rather than a throw.
+  if (typeof window === 'undefined' || !isFramed(window)) return null
+  const head = typeof document === 'undefined' ? undefined : document.head
+  const meta = typeof head?.querySelector === 'function' ? head.querySelector(`meta[name="${HOST_ORIGINS_META}"]`) : null
   const origins = meta?.getAttribute('content')?.split(/\s+/).filter(Boolean) ?? []
-  return origins.length > 0 && typeof window !== 'undefined' ? framedHost(origins, window) : null
+  return origins.length > 0 ? framedHost(origins, window) : null
 }
 
 /*
@@ -401,7 +408,7 @@ export interface FramedWindow {
  */
 export function framedHost(origins: readonly string[], win: FramedWindow): DeskHostBridge | null {
   const parent = win.parent
-  if (!parent || parent === (win as unknown)) return null
+  if (!parent || !isFramed(win)) return null
   const allowed = origins.filter(isOrigin)
   if (allowed.length === 0) return null
   // The browser's word for who frames this page, where it gives it: the first is the parent's.

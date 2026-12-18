@@ -106,6 +106,36 @@ describe('framedHost: an app takes as its host only a framing page it names', ()
     }
   })
 
+  it('reads nothing from the document when the page is not framed', () => {
+    const querySelector = vi.spyOn(document.head, 'querySelector')
+    try {
+      expect(findDeskHost()).toBeNull()
+      expect(querySelector).not.toHaveBeenCalled()
+      // Nor where there is no window, or the window has no parent.
+      vi.stubGlobal('window', undefined)
+      expect(findDeskHost()).toBeNull()
+      vi.stubGlobal('window', { parent: null })
+      expect(findDeskHost()).toBeNull()
+      expect(querySelector).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      querySelector.mockRestore()
+    }
+  })
+
+  it('is no host, and does not throw, in a frame whose document has no querySelector', () => {
+    const { win } = framed()
+    vi.stubGlobal('window', win)
+    vi.stubGlobal('document', { head: {} })
+    try {
+      expect(findDeskHost()).toBeNull()
+      vi.stubGlobal('document', {})
+      expect(findDeskHost()).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('in a frame, takes its parent as host from a tag in the head, never from one in the body', () => {
     const { win, posted } = framed()
     const meta = document.createElement('meta')
