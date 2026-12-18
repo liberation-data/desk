@@ -19,7 +19,14 @@ function frameViews(ids: readonly string[]): SpecViews {
     workspaces: ids.map((id) => ({ id, title: id, url: `http://127.0.0.1:5190/${id}` })),
     onMessage: () => {},
   })
-  return { views, placement: views.placement, close: () => { views.close(); container.remove() } }
+  // Where each frame stands as drawn, read off the page rather than from the adapter's own record.
+  const placement = (id: string): number | null => {
+    const box = views.frame(id)?.parentElement
+    if (!box || box.hidden) return null
+    const moved = /translateX\((-?\d+)px\)/.exec(box.style.transform)
+    return moved ? Number(moved[1]) : 0
+  }
+  return { views, placement, close: () => { views.close(); container.remove() } }
 }
 
 // One suite, two adapters: a difference between them is a failing spec here.

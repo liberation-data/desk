@@ -6,8 +6,8 @@ import { WorkspaceSwitcher, type SwitchOutcome, type WorkspaceViews } from './wo
  *
  * The desktop host (Electron's views) and the browser host (iframes) must switch workspaces the same way. Rather
  * than each keep tests of its own, which drift, each runs these against its own adapter: Desk against a fake and
- * the iframes (jsdom), a host built on Desk against its own views. A difference is a failing spec here, or a
- * capability its adapter says it lacks, which skips the specs that need it and is listed in Desk's docs.
+ * the iframes (jsdom), a host built on Desk against its own views. A difference is a failing spec here; what a
+ * host cannot do at all is a capability its adapter says it lacks, listed in Desk's docs (docs/browser-host.md).
  *
  * They need no test framework: the runner hands in its own `describe` and `it`, and four assertions. They drive the
  * slide with a motion of their own, so no spec waits on a clock.

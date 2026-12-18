@@ -70,14 +70,13 @@ export interface FrameViews extends WorkspaceViews {
   close(): void
 }
 
-/** [url]'s origin, resolved against [base]. */
-const originOf = (url: string, base: string): string => new URL(url, base).origin
-
 export function createFrameViews(options: FrameViewsOptions): FrameViews {
   const win = options.window ?? window
   const doc = options.container.ownerDocument
   const byId = new Map(options.workspaces.map((w) => [w.id, w]))
-  const origins = new Map(options.workspaces.map((w) => [w.id, originOf(w.url, win.location.href)]))
+  // Resolved as the frame's src is, against the document's base, so the origin heard is the one the frame loads.
+  const hrefs = new Map(options.workspaces.map((w) => [w.id, new URL(w.url, doc.baseURI).href]))
+  const origins = new Map([...hrefs].map(([id, href]) => [id, new URL(href).origin]))
   const frames = new Map<string, { readonly box: HTMLElement; readonly frame: HTMLIFrameElement }>()
   /** Each open frame's offset in the area and whether it shows, as the slide last set them. */
   const placed = new Map<string, { x: number; shown: boolean }>()
@@ -116,7 +115,7 @@ export function createFrameViews(options: FrameViewsOptions): FrameViews {
       } else if (w.allow) {
         frame.allow = w.allow
       }
-      frame.src = w.url
+      frame.src = hrefs.get(id) ?? w.url
       box.append(frame)
       options.container.append(box)
       frames.set(id, { box, frame })
