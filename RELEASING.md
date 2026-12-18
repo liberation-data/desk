@@ -25,7 +25,7 @@ by hand.
    ("Release vX.Y.Z", changing only `package.json` and `package-lock.json`), tags that commit `vX.Y.Z`, and creates
    the GitHub release with notes since the last one. The `docs` job then attaches the docs to that release, as
    Markdown ([below](#the-docs-download)).
-4. **Bump pull requests.** Once the version is on npm, the `bump` job opens a "Bump Desk to X.Y.Z" pull request in
+4. **Bump pull requests.** Once the version is on npm, the `bump` job keeps one "Bump Desk to X.Y.Z" pull request in
    each repository the desk-bump GitHub App is installed on (`scripts/bump-downstream.mjs`), when the version is npm's
    `latest`; for any other (an older release's job run again) it does nothing. It makes only the plain change: every
    package.json that pins Desk below the version in `dependencies` or `devDependencies` gets the version, with the
@@ -33,13 +33,43 @@ by hand.
    (beside it, or a workspaces root's) gets the version's entry from npm, with no install. That needs a lockfileVersion
    3 lock with Desk hoisted to its root, no installed package needing that copy, no other package of the lock's own (its
    root, a workspace member) pinning it in a way this doesn't move, no override naming it, and a release that adds no
-   dependency or required peer; any other repository
-   fails, to be bumped by hand. A repository already on the version, or with the branch `desk-bump/X.Y.Z` and a pull
-   request from it already, is left alone. The branch with no pull request, from a run that stopped between the two,
-   is bumped again on the default branch as it is and moved there, unless it has a commit the run didn't make: that
-   repository fails, so no one's work is lost. This repository is public and its runs' logs are too, so the run names
-   none of them: the summary says what happened to "repository 1", "repository 2", and the pull requests are found on
-   their side.
+   dependency or required peer; any other repository fails, to be bumped by hand. See
+   [below](#the-bump-pull-requests) for how the one pull request moves, merges and is watched.
+
+## The bump pull requests
+
+Each repository has at most one bump pull request open, from the branch `desk-bump`, opened by the app:
+
+- **A release moves it.** The branch is moved (force) to the default branch's newest commit plus the bump, and the
+  pull request is retitled to the new version, with a line for it added to its body. With none open, one is opened.
+- **Auto-merge.** Auto-merge (squash) is turned on, so the pull request merges on its own once the repository's
+  required checks pass: pin and lockfile bumps need no review. A repository that doesn't allow auto-merge, or whose
+  default branch requires no checks (GitHub won't hold a merge for checks it doesn't require), is named in the run's
+  summary as a NOTE, and its pull request is merged by hand; the run carries on, green.
+- **Nothing to do.** A default branch already on the version or past it (semver, so `0.100.0` is past `0.64.0`) gets no
+  pull request, and the open one is closed with a note.
+- **Leftovers.** The app's open pull requests from the per-release branches an earlier version of the script used
+  (`desk-bump/X.Y.Z`) are closed with a comment pointing to the rolling one. Their branches are left.
+- **A person's work is kept.** Only `desk-bump` is ever written, and only the app's own pull requests are touched. The
+  branch moves only when every commit on it past the default branch is the app's (verified: this script's, or the
+  repository's own automation finishing the bump as the app), or its tip is the head of a pull request already merged
+  or closed. A bump pull request with a person's commit on it (a fix for the last release) is left as it is and the
+  repository fails: merge or close it, then rerun the job. So does a `desk-bump` branch of someone else's with no pull
+  request, or an open pull request from it that isn't the app's. A rerun for the version the pull request is on leaves
+  it as it is, and a pull request already on a newer release (two releases' jobs a moment apart) is never moved back.
+- **Red.** The release can't wait for downstream checks, so the **Desk bump sweep** workflow
+  (`.github/workflows/desk-bump-sweep.yml`, `bump-downstream.mjs --sweep`) looks every hour, and on Run workflow. A
+  bump pull request whose head has a failed check run or commit status, and is over three hours old, is labelled
+  `desk-bump-failed` in its repository, for its owner to fix there; the sweep that first labels it fails, so it shows
+  red on the Actions tab, and its summary names it. Later sweeps list it as still red, without failing again. The label
+  comes off once the checks no longer fail, or when a release moves the branch and its checks start over. The three
+  hours are for a repository's own automation that finishes a bump with a commit of its own (Worlds' pins wait for the
+  console's image), whose checks fail until then. A cancelled check is no verdict. GitHub turns a schedule off after
+  60 days with no activity in this repository: turn it on again on the Actions tab.
+
+This repository is public and its runs' logs are too, so neither run names a repository: the summary says what happened
+to "repository 1", "repository 2", and the pull requests are found on their side: the app's, from `desk-bump`, labelled
+`desk-bump-failed` when red.
 
 ## The docs download
 
@@ -100,10 +130,11 @@ npm trusted publishing (OIDC): npm trusts this repository's `publish.yml` from t
 no token to keep, and every version carries provenance. Keep the file's name, or update the package's trusted
 publisher on npmjs.com to match. An `NPM_TOKEN` secret, if set, is used as a fallback.
 
-The bump pull requests are opened as the desk-bump GitHub App: its ID and private key are the repository secrets
+The bump pull requests are kept as the desk-bump GitHub App: its ID and private key are the repository secrets
 `DESK_BUMP_APP_ID` and `DESK_BUMP_PRIVATE_KEY`. The job signs the app's token, lists the repositories it is installed
-on, and takes a token for one at a time, allowed to write its contents and pull requests. Install the app on a
-repository to have it bumped; remove it to stop.
+on, and takes a token for one at a time, allowed to write its contents and pull requests; the sweep's reads contents,
+checks and commit statuses, and writes pull requests (for the label). Install the app on a repository to have it
+bumped; remove it to stop.
 
 The `release` environment has a required reviewer, and only `main` (and `v*` tags) may deploy to it. That approval is
 the human checkpoint before anything goes out, and it is why a pull request can't publish: its runs aren't on `main`.
@@ -117,15 +148,20 @@ the human checkpoint before anything goes out, and it is why a pull request can'
 
 ## When something fails
 
-- A bump pull request that couldn't be opened fails the `bump` job, red on the Actions tab, after the others are tried;
-  the release itself is done. One that says "bump it by hand" is bumped by hand, with npm, in that repository. For any
-  other failure, fix what it says, then rerun the failed job: a repository already bumped is left alone.
+- A bump pull request that couldn't be opened or moved fails the `bump` job, red on the Actions tab, after the others
+  are tried; the release itself is done. One that says "bump it by hand" is bumped by hand, with npm, in that
+  repository. One that says "left as it is" has a person's work on `desk-bump`: merge or close that pull request (or
+  rename the branch), then rerun the job. For any other failure, fix what it says, then rerun the failed job: a
+  repository already on the version is left alone.
+- A red **Desk bump sweep** names a repository whose bump pull request's checks fail: it is labelled `desk-bump-failed`
+  there, for that repository to fix on the branch (a commit of its own there is kept: the next release leaves the
+  branch until it is merged or closed).
 - Before publishing, nothing has gone out: fix what the run says, then run Release from `main` again.
 - After publishing, the job stops once it can't record the release. If it published and tagged but couldn't merge the
   release commit into `main`, merge the tag by hand with the message the workflow uses, so the next release skips the
   merge (`git merge -m 'Release vX.Y.Z' vX.Y.Z`), then create the GitHub release
   (`gh release create vX.Y.Z --verify-tag --generate-notes --notes-start-tag <the tag before>`). The `bump` job runs
-  only after a release job that succeeded, so open the bump pull requests too: `node scripts/bump-downstream.mjs X.Y.Z`
+  only after a release job that succeeded, so move the bump pull requests too: `node scripts/bump-downstream.mjs X.Y.Z`
   with the app's `DESK_BUMP_APP_ID` and `DESK_BUMP_PRIVATE_KEY` in the environment, or by hand. If npm has a version
   with no tag, the next release stops and says so: tag the commit that version was built from, merge the tag into
   `main`, and run Release again.
@@ -136,8 +172,12 @@ the human checkpoint before anything goes out, and it is why a pull request can'
   `v*` tags.
 - **The npm trusted publisher** (npmjs.com, the package's Settings): GitHub Actions, `liberation-data/desk`, workflow
   `publish.yml`, environment `release`, allowed to `npm publish`.
-- **The desk-bump GitHub App**, owned by the organization, with Contents and Pull requests read and write, installed on
-  each repository to be bumped; its ID and private key in the repository secrets named under Credentials.
+- **The desk-bump GitHub App**, owned by the organization, with Contents and Pull requests read and write, and Checks
+  and Commit statuses read (for the sweep), installed on each repository to be bumped; its ID and private key in the
+  repository secrets named under Credentials.
+- **In each bumped repository**: "Allow auto-merge" on (Settings, General), squash merging allowed, and a required
+  check on the default branch, so auto-merge waits for it; and the label `desk-bump-failed`, made once, so the sweep
+  only adds an existing label.
 - **The labels** `release: major`, `release: minor`, `release: patch` and `release: none`, for the pull requests whose
   release isn't what their files say.
 - **The `pr-assets` branch** holds pull requests' screenshots only, under `pr-assets/<PR number>/`, linked from the PRs. It

@@ -6,3 +6,7 @@ export function bumpManifest(text: string, version: string): string | null
 export function bumpLock(text: string, dir: string, manifest: Record<string, unknown>, published: Record<string, unknown>): string
 /** A JWT for the app's own endpoints, signed with its private key. */
 export function appJwt(appId: string | number, privateKey: string, now?: number): string
+/** The branch of the one rolling bump pull request in each repository. */
+export const BRANCH: string
+/** The label a sweep puts on a bump pull request whose checks failed. */
+export const FAILED_LABEL: string
