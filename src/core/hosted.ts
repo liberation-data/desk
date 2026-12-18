@@ -352,9 +352,13 @@ export function isDeskHostBridge(value: unknown): value is DeskHostBridge {
 export function findDeskHost(): DeskHostBridge | null {
   const candidate = (globalThis as { deskHost?: unknown }).deskHost
   if (isDeskHostBridge(candidate)) return candidate.version === DESK_PROTOCOL ? candidate : null
-  const meta = typeof document === 'undefined' ? null : document.head?.querySelector(`meta[name="${HOST_ORIGINS_META}"]`)
+  // Only a framed page looks for the tag: a top window (every page Electron hosts, or none) reads nothing from the
+  // document, and a document without querySelector (a test's stub, a partial DOM) is no host rather than a throw.
+  if (typeof window === 'undefined' || !window.parent || window.parent === window) return null
+  const head = typeof document === 'undefined' ? undefined : document.head
+  const meta = typeof head?.querySelector === 'function' ? head.querySelector(`meta[name="${HOST_ORIGINS_META}"]`) : null
   const origins = meta?.getAttribute('content')?.split(/\s+/).filter(Boolean) ?? []
-  return origins.length > 0 && typeof window !== 'undefined' ? framedHost(origins, window) : null
+  return origins.length > 0 ? framedHost(origins, window) : null
 }
 
 /*
