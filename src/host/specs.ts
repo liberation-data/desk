@@ -170,6 +170,18 @@ export function workspaceHostSpecs(suite: SpecSuite, assert: SpecAssert, make: (
       await h.close()
     })
 
+    suite.it('steps on from where a slide under way is going, so quick presses each go a workspace further', async () => {
+      const h = await host()
+      const steps = [h.switcher.step(1)]
+      await h.sliding()
+      steps.push(h.switcher.step(1), h.switcher.step(1))
+      await h.landAll()
+      await Promise.all(steps)
+      assert.equal(h.switcher.front, 'fourth')
+      assert.deepEqual(h.shown(), ['fourth'])
+      await h.close()
+    })
+
     suite.it('jumps rather than slides when the person asked for less motion', async () => {
       const h = await host({ reducedMotion: true })
       assert.equal(await h.switcher.switchTo('third'), 'switched')

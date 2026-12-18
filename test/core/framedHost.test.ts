@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DESK_PROTOCOL, findDeskHost, framedHost } from '../../src/core/index.js'
 import type { FramedWindow, HostToApp } from '../../src/core/index.js'
 
@@ -103,6 +103,24 @@ describe('framedHost: an app takes as its host only a framing page it names', ()
     } finally {
       meta.remove()
       delete page.deskHost
+    }
+  })
+
+  it('in a frame, takes its parent as host from a tag in the head, never from one in the body', () => {
+    const { win, posted } = framed()
+    const meta = document.createElement('meta')
+    meta.name = 'desk-host-origins'
+    meta.content = HOST
+    vi.stubGlobal('window', win)
+    try {
+      document.body.append(meta)
+      expect(findDeskHost()).toBeNull()
+      document.head.append(meta)
+      findDeskHost()?.send({ desk: DESK_PROTOCOL, kind: 'hello' })
+      expect(posted.map((p) => p.origin)).toEqual([HOST])
+    } finally {
+      vi.unstubAllGlobals()
+      meta.remove()
     }
   })
 })

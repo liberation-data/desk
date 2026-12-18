@@ -103,6 +103,8 @@ export class WorkspaceSwitcher {
   private switching = false
   /** The switch asked for while a slide runs: the latest wins, and it follows once the slide ends. */
   private pending: string | null = null
+  /** The workspace the slide under way is going to: a step asked for meanwhile goes on from there. */
+  private target: string | null = null
   /** The slide under way and any switch queued behind it, for a caller that asked meanwhile to wait on. */
   private run: Promise<void> = Promise.resolve()
   /** The overview has the workspaces, from its request until it lets them go (release): no slide meanwhile. */
@@ -164,9 +166,13 @@ export class WorkspaceSwitcher {
     return this.current === id ? 'switched' : 'replaced by a later switch'
   }
 
-  /** The next or previous workspace, for the keys. Does not wrap: Desk's `neighbour` decides. */
+  /**
+   * The next or previous workspace, for the keys. Does not wrap: Desk's `neighbour` decides. During a slide it steps on
+   * from where the slide, or the switch queued behind it, is going, so two quick presses go two workspaces.
+   */
   async step(direction: 1 | -1): Promise<void> {
-    const next = neighbour(this.options.order().map((id) => ({ id })), this.current, direction === 1 ? 'next' : 'previous')
+    const from = this.pending ?? this.target ?? this.current
+    const next = neighbour(this.options.order().map((id) => ({ id })), from, direction === 1 ? 'next' : 'previous')
     if (next) await this.switchTo(next.id)
   }
 
@@ -231,6 +237,7 @@ export class WorkspaceSwitcher {
     const from = views.open(this.current)
     const to = views.open(id)
     this.switching = true
+    this.target = id
     this.options.onMoving?.()
     try {
       const { width, height } = views.size()
@@ -249,6 +256,7 @@ export class WorkspaceSwitcher {
       this.options.onArrived?.(id)
     } finally {
       this.switching = false
+      this.target = null
       this.options.onMoving?.()
     }
   }
