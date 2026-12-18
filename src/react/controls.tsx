@@ -166,9 +166,8 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
 
   // A host's assistant sees it as the choice it is (core/assist.ts): buttons drawn as radios are no form control Desk reads.
   useAssistField(group, { name: label, kind: 'choice', options: options.filter(o => !o.disabled).map(o => ({ value: o.value, label: o.accessibleLabel ?? o.label })) }, {
-    set: chosen => {
-      if (chosen !== value) onChange(chosen as T)
-    },
+    // Always told, never compared with props that may not have drawn the last set yet, or an undo straight after would be lost.
+    set: chosen => onChange(chosen as T),
     get: () => value,
     disabled: () => disabled === true,
   })
@@ -236,9 +235,7 @@ export function Toggle({ checked, onChange, label, description, disabled, 'aria-
   const button = useRef<HTMLButtonElement>(null)
   // A host's assistant sees it as the switch it is (core/assist.ts), named as a screen reader names it.
   useAssistField(button, { kind: 'toggle' }, {
-    set: on => {
-      if (on !== checked) onChange(on as boolean)
-    },
+    set: on => onChange(on as boolean),
     get: () => checked,
   })
   const descriptionId = description ? `${id}-description` : undefined

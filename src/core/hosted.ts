@@ -662,20 +662,27 @@ export interface HostClient {
 
 /** What reads and sets the page (assistFields.ts): loaded the first time the host's assistant asks, and kept. */
 let assistFields: Promise<typeof import('./assistFields.js')> | null = null
-const loadAssistFields = () => (assistFields ??= import('./assistFields.js'))
+const loadAssistFields = () =>
+  (assistFields ??= import('./assistFields.js').catch((error: unknown) => {
+    // A load that failed (a chunk the network dropped) is tried again at the next ask, not given up for good.
+    assistFields = null
+    throw error
+  }))
 
 /**
  * The app's answer to its host's assistant: its fields from `doc`, or a set or undo done there. A page with no
  * document has none, and is off. A list that can't be read is no answer (the host gives up on it); a set or undo
  * that throws is `failed`.
  */
-async function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null): Promise<AppToHost | null> {
+async function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null, closed: () => boolean): Promise<AppToHost | null> {
   const { id } = message
   const result = (reason: AssistRefusal | null): AppToHost =>
     reason ? { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: true }
   if (!doc) return message.verb === 'list' ? { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: { fields: [], unlabelled: 0, off: true } } : result('off')
   try {
     const fields = await loadAssistFields()
+    // A connection closed while the module loaded does nothing it was asked.
+    if (closed()) return null
     if (message.verb === 'list') return { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: fields.assistList(doc) }
     return result(message.verb === 'set' ? fields.setAssistField(message.field, message.value, doc) : fields.undoAssistField(message.field, doc))
   } catch {
@@ -795,7 +802,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return
     if (message.kind === 'assist') {
-      void answerAssist(message, doc).then(answer => {
+      void answerAssist(message, doc, () => closed).then(answer => {
         if (answer && !closed) bridge.send(answer)
       })
       return

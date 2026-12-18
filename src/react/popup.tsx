@@ -65,9 +65,7 @@ export function PopUpButton<T extends string>({
    * here). Not undoable: it may have nothing chosen, which no choice puts back.
    */
   useAssistField(button, { name: label, kind: 'choice', options: options.filter(o => !o.disabled).map(o => ({ value: o.value, label: o.label })) }, {
-    set: chosen => {
-      if (chosen !== value) onChange(chosen as T)
-    },
+    set: chosen => onChange(chosen as T),
   })
 
   const close = (returnFocus = true) => {

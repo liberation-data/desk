@@ -140,7 +140,10 @@ export function fitsAssistKind(kind: AssistKind, value: AssistValue, multiple: b
  * Desk's own Toggle, SegmentedControl and PopUpButton register themselves.
  */
 export interface AssistFieldSpec {
-  /** Its name; else the element's accessible name. `data-assist-name` on the element comes first. */
+  /**
+   * Its name, and then its only one: an empty name leaves it unlabelled. Left out, the element's accessible name.
+   * `data-assist-name` on the element comes first.
+   */
   readonly name?: string
   readonly kind: AssistKind
   readonly format?: AssistFormat
@@ -150,7 +153,8 @@ export interface AssistFieldSpec {
   readonly max?: number
   readonly step?: number
   /**
-   * Where the widget is drawn. It goes through the same gate as every field: listed only while it is visible and
+   * Where the widget is drawn, in the document's own tree (one in a shadow root is never listed). It goes through the
+   * same gate as every field: listed only while it is visible and
    * enabled, and never in a `data-assist="off"` region, as a password, or with a secret `autocomplete`. A set
    * highlights it.
    */
@@ -165,7 +169,8 @@ export interface AssistFieldSpec {
   readonly shareValue?: boolean
   /**
    * Sets it, as the person would. Desk has checked the value against kind, options and bounds first. What it returns
-   * is ignored, never awaited; a throw answers `failed`. A form's submit and reset are blocked while it runs.
+   * is ignored, never awaited; a throw answers `failed`. A form's submit and reset events are blocked while it runs;
+   * `form.submit()` fires none, so it must not call that.
    */
   readonly set: (value: AssistValue) => void
 }

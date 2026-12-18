@@ -1354,7 +1354,8 @@ choice's current choice, a checkbox's or switch's state, or a slider's position.
 so a framework sees a normal edit: a text, number, range or date field's native value setter (past React's value
 tracker), then `input` and `change`; a select's chosen option, then `input` and `change`; a native checkbox or radio
 by its own click, only when its state differs; a registered field by its own `set`. Every form's submit and reset
-are blocked while a set or undo runs. A value is checked first, against what the field lists: its kind (`'not a valid
+events are blocked while a set or undo runs (in the document; not a form in a shadow root, and not `form.submit()`,
+which fires no event: a widget's `set` must not call it). A value is checked first, against what the field lists: its kind (`'not a valid
 value'`), text within the field's `maxlength` (`'too long'`), a number within `min` and `max` (`'out of range'`), a
 choice among its enabled options (`'not an option'`); a date or time the browser empties is refused (`'not a valid
 value'`), and an empty one clears it. Focus stays where the
@@ -1381,8 +1382,12 @@ const stop = registerAssistField({
 })
 ```
 
-Desk checks the value against the kind, options and bounds before `set` runs, and never awaits it. In React,
-register in an effect and return the stop. Registering again on the same element keeps its id.
+Desk checks the value against the kind, options and bounds before `set` runs, and never awaits it. The element must
+be in the document's own tree: one in a shadow root is never listed, as the gate can't see the regions around it. A
+`name` given is the only name (an empty one is unlabelled), so a widget whose own accessible name shows its value
+doesn't leak it. What `get` returns is kept as it is and given back to `set` by an undo; the app may draw a set
+later (undo allows for that). In React, register in an effect and return the stop. Registering again on the same
+element keeps its id.
 
 **Reading a page yourself.** What reads and sets a page is its own entry, `@liberation-data/desk/assist`, which a
 hosted app loads only when its host's assistant first asks. `readAssistFields(document)` gives `{ fields,

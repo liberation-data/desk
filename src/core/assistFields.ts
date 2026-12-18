@@ -62,6 +62,8 @@ interface Shape {
   undoable(c: Control): boolean
   snapshot?(c: Control): unknown
   settled?(value: AssistValue): unknown
+  /** Whether what it holds now is what the last set left; by default, the same as `after`. */
+  unchanged?(now: unknown, last: { readonly before: unknown; readonly after: unknown }): boolean
   restore?(c: Control, held: unknown): AssistRefusal | void
 }
 
@@ -162,7 +164,10 @@ function gate(c: Control): { readonly name: string } | { readonly refusal: 'excl
   // A group is disabled when its container is, or every member; a custom field when its element or its app says so.
   if ((container && isDisabled(container)) || c.members.every(isDisabled) || (c.spec?.disabled && attempt(c.spec.disabled, true))) return { refusal: 'disabled' }
   if ((container && !isShown(container)) || !c.members.some(isShown)) return { refusal: 'hidden' }
-  const name = c.spec ? clean(c.el.getAttribute('data-assist-name') ?? '') || clean(c.spec.name ?? '') || nameOf(c.el) : c.shape === radioShape ? (container ? nameOf(container) : '') : nameOf(c.el)
+  // A registered field that names itself is named only so: its element's own name may carry what it holds (a pop-up
+  // button's shows its choice), so an empty name is unlabelled, never the element's.
+  const named = c.spec && typeof c.spec.name === 'string' ? clean(c.el.getAttribute('data-assist-name') ?? '') || clean(c.spec.name) : null
+  const name = named ?? (c.shape === radioShape ? (container ? nameOf(container) : '') : nameOf(c.el))
   return name ? { name } : { refusal: 'unlabelled' }
 }
 
@@ -383,11 +388,12 @@ const customShape: Shape = {
     c.spec!.set(value as AssistValue)
   },
   undoable: c => typeof c.spec!.get === 'function',
-  snapshot(c) {
-    const held = c.spec!.get!()
-    return isAssistValue(held) ? held : undefined
-  },
+  // What the widget says, as it says it: only ever given back to its own set, so never checked, or an undo would work
+  // for some values and not others (a text too long to list, an empty one given as null).
+  snapshot: c => c.spec!.get!(),
   settled: value => value,
+  // Its app may draw the set later (React does), so reading what it held before is not yet a change since.
+  unchanged: (now, last) => same(now, last.after) || same(now, last.before),
   restore(c, held) {
     c.spec!.set(held as AssistValue)
   },
@@ -403,7 +409,12 @@ const FOLLOWING = 4
 function controlsOf(doc: Document): Control[] {
   // A custom field over an element Desk would find itself is the app's: the latest registered for an element wins.
   const custom = new Map<Element, AssistFieldSpec>()
-  for (const spec of assistRegistry.fields) if (spec.element?.ownerDocument === doc && spec.element.isConnected) custom.set(spec.element, spec)
+  for (const spec of assistRegistry.fields) {
+    // Only an element in the document's own tree: in a shadow root, the gate's ancestors (an off region, inert,
+    // aria-hidden) and the form guard can't reach it. A spec that throws as its element is read costs it alone.
+    const el = attempt(() => spec.element, null)
+    if (el && typeof el.getRootNode === 'function' && el.getRootNode() === doc) custom.set(el, spec)
+  }
   const found: Control[] = [...custom].map(([el, spec]) => ({ shape: customShape, key: el, el, members: [el], spec }))
   const groups = new Map<object, Map<string, HTMLInputElement[]>>()
   for (const el of doc.querySelectorAll<HTMLElement>('input, textarea, select')) {
@@ -549,7 +560,7 @@ function fits(d: Described, value: AssistValue): AssistRefusal | null {
 
 /** Per control, what the last set found and left, so `undoAssistField` can put it back. */
 const undos = new WeakMap<object, { readonly before: unknown; readonly after: unknown }>()
-const same = (a: unknown, b: unknown) => a === b || (Array.isArray(a) && Array.isArray(b) && JSON.stringify(a) === JSON.stringify(b))
+const same = (a: unknown, b: unknown) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]))
 
 /** Highlights `el` for `ASSIST_HIGHLIGHT_MS`, starting afresh if it already is. */
 const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>()
@@ -578,12 +589,12 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
     const plan = c.shape.plan(c, value)
     if (typeof plan === 'string') return plan
     const undoable = c.shape.undoable(c)
-    const before = undoable ? c.shape.snapshot!(c) : undefined
+    const before = undoable ? { held: c.shape.snapshot!(c) } : null
     const refused = guarded(doc, () => c.shape.apply(c, plan.target))
     if (refused) return refused
     highlight(c.el)
     // Kept alike whatever the field held, a set that changed nothing too, so set then undo never tells what was there.
-    if (before !== undefined) undos.set(c.key, { before, after: c.shape.settled ? c.shape.settled(value) : c.shape.snapshot!(c) })
+    if (before) undos.set(c.key, { before: before.held, after: c.shape.settled ? c.shape.settled(value) : c.shape.snapshot!(c) })
     else undos.delete(c.key)
     return null
   } catch {
@@ -599,7 +610,8 @@ export function undoAssistField(id: string, doc: Document = document): AssistRef
     const { control: c } = reached
     const last = c.shape.undoable(c) ? undos.get(c.key) : undefined
     if (!last) return 'nothing to undo'
-    if (!same(c.shape.snapshot!(c), last.after)) return 'changed since'
+    const now = c.shape.snapshot!(c)
+    if (!(c.shape.unchanged ? c.shape.unchanged(now, last) : same(now, last.after))) return 'changed since'
     undos.delete(c.key)
     const refused = guarded(doc, () => c.shape.restore!(c, last.before))
     if (refused) return refused

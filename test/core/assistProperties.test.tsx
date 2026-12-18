@@ -272,3 +272,67 @@ describe('assistant field properties: isolation', () => {
     expect(listed().map(f => f.name)).toEqual(['Name', 'Bell'])
   })
 })
+
+describe('assistant field properties: a widget the app draws later', () => {
+  /** Set then undo straight after, with no render between, as a host that doesn't wait for each answer gets them. */
+  const unflushed = (id: string, value: AssistValue) => [setAssistField(id, value), undoAssistField(id)]
+
+  for (const fixture of FIXTURES.filter(f => ['Toggle', 'SegmentedControl', 'PopUpButton'].includes(f.shape))) {
+    it(`${fixture.shape}: set then undo before React draws answers alike, and puts back what it held`, async () => {
+      const runs: unknown[] = []
+      for (const prior of fixture.priors) {
+        mount(fixture, prior)
+        const before = state()
+        runs.push(unflushed(fieldOf(fixture.name)!.id, fixture.value))
+        await act(async () => {})
+        if (fixture.shape !== 'PopUpButton') expect(state(), `${fixture.shape} holding ${prior}`).toBe(before)
+      }
+      for (const run of runs.slice(1)) expect(run, fixture.shape).toEqual(runs[0])
+    })
+  }
+
+  it("a registered field's undo answers alike whatever its get gives: long text, or none at all", () => {
+    document.body.innerHTML = `<div id="w"></div>`
+    let held: unknown = ''
+    stops.push(registerAssistField({ name: 'Notes', kind: 'text', element: $('#w'), get: () => held as AssistValue, set: v => void (held = v) }))
+    const outcomes = ['', 'short', 'x'.repeat(20_000), null, undefined].map(prior => {
+      held = prior
+      const id = fieldOf('Notes')!.id
+      const out = [setAssistField(id, 'new'), undoAssistField(id)]
+      expect(held).toBe(prior)
+      return out
+    })
+    for (const out of outcomes) expect(out).toEqual([null, null])
+  })
+})
+
+describe('assistant field properties: names a widget gives itself', () => {
+  it('a pop-up button with no label is unlabelled, never named by the choice it shows', () => {
+    const into = document.createElement('div')
+    document.body.append(into)
+    react(into, <PopUpButton label="" value="2x" onChange={() => {}} options={[{ value: '1x', label: 'One by' }, { value: '2x', label: 'Two by' }]} />)
+    expect(readAssistFields().fields).toEqual([])
+    expect(readAssistFields().unlabelled).toHaveLength(1)
+  })
+})
+
+describe('assistant field properties: shadow roots', () => {
+  it('never lists or sets a registered field drawn in a shadow root, where the gate cannot see its ancestors', () => {
+    for (const around of ['data-assist="off"', 'inert', 'aria-hidden="true"', '']) {
+      document.body.innerHTML = `<div ${around}><div id="host"></div></div>`
+      const inside = document.createElement('div')
+      $('#host').attachShadow({ mode: 'open' }).append(inside)
+      let calls = 0
+      const stop = registerAssistField({ name: 'Shadowed', kind: 'text', element: inside, set: () => void calls++ })
+      expect(listed()).toEqual([])
+      stop()
+      expect(calls).toBe(0)
+    }
+  })
+
+  it('a spec whose element throws as it is read costs it alone', () => {
+    document.body.innerHTML = `<label>Name <input></label>`
+    stops.push(registerAssistField({ name: 'Broken', kind: 'text', get element(): Element { throw new Error('widget bug') }, set: () => {} }))
+    expect(listed().map(f => f.name)).toEqual(['Name'])
+  })
+})

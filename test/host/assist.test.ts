@@ -310,6 +310,16 @@ describe("the router's assistant", () => {
     }
   })
 
+  it('a connection closed while the page reader loads sets nothing it was asked', async () => {
+    const app = memoryApp()
+    const id = listed(await app.assist.fields(app.appId)).find(f => f.name === 'Rider name')!.id
+    const answer = app.assist.set(app.appId, id, 'Grace')
+    app.client.close()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(read('#spec-rider')).toBe('Ada')
+    void answer
+  })
+
   it('a closed connection answers nothing', async () => {
     vi.useFakeTimers()
     try {
