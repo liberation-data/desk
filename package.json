@@ -49,6 +49,11 @@
       "import": "./dist/host/index.js",
       "default": "./dist/host/index.js"
     },
+    "./host/specs": {
+      "types": "./dist/host/specs.d.ts",
+      "import": "./dist/host/specs.js",
+      "default": "./dist/host/specs.js"
+    },
     "./shell": {
       "types": "./dist/shell/index.d.ts",
       "import": "./dist/shell/index.js",
