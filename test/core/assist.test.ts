@@ -387,6 +387,14 @@ describe('assistant fields: setting one, as a person would', () => {
     el('#w').click()
     expect(submits).toHaveBeenCalledTimes(1)
   })
+
+  it('never resets a form through an ARIA switch drawn as a reset button', () => {
+    page(`<form><label>Name <input id="n" value="Ada"></label><button id="w" type="reset" role="switch" aria-checked="false" aria-label="Sounds"></button></form>`)
+    el('#w').addEventListener('click', () => el('#w').setAttribute('aria-checked', 'true'))
+    el('#n').value = 'Grace'
+    expect(setAssistField(field('Sounds').id, true)).toBeNull()
+    expect([el('#w').getAttribute('aria-checked'), el('#n').value]).toEqual(['true', 'Grace'])
+  })
 })
 
 describe('assistant fields: undo', () => {
@@ -471,6 +479,21 @@ describe('assistant fields: custom widgets', () => {
     expect(setAssistField(id, 'turbo')).toBe('not an option')
     on = true
     expect(setAssistField(id, 'eco')).toBe('disabled')
+    stop()
+  })
+
+  it('takes only a refusal as one: other text from the widget is failed, a promise or a value done', () => {
+    let said: unknown
+    const stop = registerAssistField({ name: 'Note', kind: 'text', set: () => said as undefined })
+    const id = field('Note').id
+    said = 'x'.repeat(100)
+    expect(setAssistField(id, 'a')).toBe('failed')
+    said = Promise.resolve()
+    expect(setAssistField(id, 'a')).toBeNull()
+    said = 42
+    expect(setAssistField(id, 'a')).toBeNull()
+    said = 'too long'
+    expect(setAssistField(id, 'a')).toBe('too long')
     stop()
   })
 })

@@ -77,7 +77,10 @@ export function PopUpButton<T extends string>({
       options: (JSON.parse(choices) as [string, string][]).map(([value, label]) => ({ value, label })),
       disabled: () => element.disabled,
       get: () => latest.current.value,
-      set: value => latest.current.onChange(value as T),
+      // Not onChange's own return: whatever it gives back (a promise, the value) is no refusal.
+      set: value => {
+        latest.current.onChange(value as T)
+      },
     })
   }, [label, choices])
 

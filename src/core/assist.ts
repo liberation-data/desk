@@ -137,7 +137,10 @@ export interface AssistFieldSpec {
   /** What it holds now: read for undo, and shared with the host only when `shareValue` is true. */
   readonly get?: () => AssistValue | null | undefined
   readonly shareValue?: boolean
-  /** Sets it, as the person would. Return a refusal to refuse. Desk has checked the value against kind, options and bounds. */
+  /**
+   * Sets it, as the person would. Return a refusal to refuse; other text is taken as `failed`, anything else as done.
+   * Desk has checked the value against kind, options and bounds.
+   */
   readonly set: (value: AssistValue) => void | AssistRefusal
 }
 
@@ -281,7 +284,8 @@ const announce = (el: Element) => {
 
 /**
  * Clicks `el` as a person's click turns it, but never submits its form: an ARIA switch or radio drawn as a button
- * with no type is a submit button, and a set fills, it never presses. The app's own click handlers still run.
+ * with no type is a submit button (and one typed `reset` would clear the form), and a set fills, it never presses.
+ * The app's own click handlers still run.
  */
 const turn = (el: HTMLElement) => {
   const view = el.ownerDocument.defaultView
@@ -290,10 +294,12 @@ const turn = (el: HTMLElement) => {
     event.stopImmediatePropagation()
   }
   view?.addEventListener('submit', block, true)
+  view?.addEventListener('reset', block, true)
   try {
     el.click()
   } finally {
     view?.removeEventListener('submit', block, true)
+    view?.removeEventListener('reset', block, true)
   }
 }
 
@@ -495,7 +501,12 @@ function customControl(spec: AssistFieldSpec): Control {
     ...(spec.max !== undefined ? { max: spec.max } : {}),
     ...(spec.step !== undefined ? { step: spec.step } : {}),
     read: () => attempt(() => spec.get?.() ?? null, null),
-    write: value => spec.set(value),
+    // Only a refusal refuses: what else a widget's set returns (a promise, a framework's own return) is done, and
+    // text that isn't a refusal is `failed`, else the answer would carry it, or fail to cross, and the host wait.
+    write(value) {
+      const said: unknown = spec.set(value)
+      return typeof said !== 'string' ? undefined : ASSIST_REFUSALS.includes(said as AssistRefusal) ? (said as AssistRefusal) : 'failed'
+    },
   }
 }
 

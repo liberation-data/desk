@@ -87,6 +87,13 @@ describe("assistant fields in Desk's own controls, React-controlled", () => {
     expect(state()).toMatchObject({ name: 'Ada', sounds: false, gears: '1x' })
   })
 
+  it("sets a pop-up button whose onChange returns something, never taking that for a refusal", () => {
+    const chosen: string[] = []
+    render(<PopUpButton label="Gears" value="1x" onChange={v => (chosen.push(v), v)} options={[{ value: '1x', label: 'One by' }, { value: '2x', label: 'Two by' }]} />)
+    expect(set('Gears', '2x')).toBeNull()
+    expect(chosen).toEqual(['2x'])
+  })
+
   it("sets the search palette's field, which searches as typing does", async () => {
     const asked: string[] = []
     render(
