@@ -30,7 +30,7 @@
  * core 26.5 → 28: the host's log (#245): hostLogs, holding a host's lines to their bounds; measured 26.8.
  * core 28 → 29.5, host 10.5 → 16: the browser host (#324): framedHost in core, an app's bridge to a framing page; and
  *   in host the workspaces' core both hosts share (WorkspaceSwitcher, slide) with the iframes' adapter
- *   (createFrameViews); measured 28.2 and 14.7.
+ *   (createFrameViews), and the shared specs; measured 28.2 and 14.7.
  * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
  *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.3.
  * css 15.5 → 17: filled destructive buttons (#250) and quiet buttons' hover and pressed tints (#251); measured 15.53.

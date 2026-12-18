@@ -9,8 +9,8 @@ runs it against its own views.
 Anything not listed here behaves the same in both hosts. A difference found that is not listed is a bug in one of
 them: write the spec that shows it, and fix the host, or list it here with its reason.
 
-Each difference is a `HostCapabilities` flag the browser's adapter sets to `false` (`FRAME_CAPABILITIES`). The core
-and the shell read the flags, never the platform.
+Most differences are a `HostCapabilities` flag the browser's adapter sets (`FRAME_CAPABILITIES`); cookies and popups
+come from the browser and the frames' sandbox, not a flag. The core and the shell read the flags, never the platform.
 
 ## The differences
 
@@ -31,7 +31,8 @@ and the shell read the flags, never the platform.
 - **Each app opts in to being framed.** An app takes a framing page as its host only when it names the page's origin
   in `<meta name="desk-host-origins" content="…">` (`framedHost`). One that does not runs as if unhosted inside its
   frame: it draws its own menu bar and dock there.
-- **Name exact origins, in the page's head.** `framedHost` reads the tag from `<head>` only, so markup an app renders
+- **Name exact origins, in the page's head.** `findDeskHost` reads the tag from `<head>` only (and hands its origins
+  to `framedHost`), so markup an app renders
   into its body never names a host. Each origin is a scheme, host and port with no path or trailing slash; anything
   else is ignored. A workspace whose address redirects to another origin (`127.0.0.1` to `localhost`, say) is not
   heard from: give the host the address the app ends up at.
@@ -39,7 +40,11 @@ and the shell read the flags, never the platform.
   only by its host also sends `Content-Security-Policy: frame-ancestors` naming the same origins.
 - **The frames are sandboxed.** A frame of another origin than the host page's runs its own scripts, forms and
   dialogs at its own origin, and nothing more: no popups, no downloads, no navigating the host page, as the desktop
-  host's lockdown allows none either (`FRAME_SANDBOX`).
+  host's lockdown allows none either (`FRAME_SANDBOX`). The sandbox holds while the frame stays off the host page's
+  origin: a frame that navigates onto a page of that origin is same-origin with the host (its messages are still
+  refused, their origin no longer matching). So every other page at the host
+  page's origin, other than the workspaces it frames there, sends `frame-ancestors 'none'`. Workspace addresses are http(s) only (`createFrameViews` throws otherwise), resolved
+  against the page's base.
 - **Messages are checked both ways.** The host hears a frame only from its own window at its own origin, and posts to
   it only at that origin; the app hears its parent only at an origin it named, and posts only there.
 - **The page and the apps are one site.** Served from one host name (all `127.0.0.1`, say), so an app's own session

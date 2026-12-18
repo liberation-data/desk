@@ -85,18 +85,19 @@ export function workspaceHostSpecs(suite: SpecSuite, assert: SpecAssert, make: (
   const host = async (options: { reducedMotion?: boolean; front?: string } = {}) => {
     const under = await make(IDS)
     const held = heldMotion()
-    const told = { front: [] as string[], arrived: [] as string[], heldSwitch: [] as string[], overview: 0 }
+    const told = { front: [] as [string, string][], arrived: [] as string[], heldSwitch: [] as string[], overview: 0 }
     const switcher = new WorkspaceSwitcher({
       order: () => IDS,
       front: options.front ?? 'primary',
       views: under.views,
       motion: held.motion,
       reducedMotion: () => options.reducedMotion ?? false,
-      onFront: (id) => told.front.push(id),
+      onFront: (id, previous) => told.front.push([id, previous]),
       onArrived: (id) => told.arrived.push(id),
       onHeldSwitch: (id) => told.heldSwitch.push(id),
       onOverviewKey: () => told.overview++,
     })
+    assert.equal(under.views.size().width > 0, true, "the adapter's area needs a width")
     const first = under.views.open(switcher.front)
     first.setBounds({ x: 0, y: 0, ...under.views.size() })
     first.setVisible(true)
@@ -188,7 +189,7 @@ export function workspaceHostSpecs(suite: SpecSuite, assert: SpecAssert, make: (
       h.switcher.release()
       h.switcher.land('third')
       assert.equal(h.switcher.front, 'third')
-      assert.deepEqual(h.told.front, ['third'])
+      assert.deepEqual(h.told.front, [['third', 'primary']])
       await h.close()
     })
 

@@ -106,7 +106,8 @@ export function createFrameViews(options: FrameViewsOptions): FrameViews {
   const open = (id: string): SlideView => {
     if (!frames.has(id)) {
       const w = byId.get(id)
-      if (!w) throw new Error(`No workspace '${id}'`)
+      const href = hrefs.get(id)
+      if (!w || !href) throw new Error(`No workspace '${id}'`)
       const box = doc.createElement('div')
       box.className = 'desk-frame-workspace'
       box.hidden = true
@@ -119,7 +120,7 @@ export function createFrameViews(options: FrameViewsOptions): FrameViews {
       } else if (w.allow) {
         frame.allow = w.allow
       }
-      frame.src = hrefs.get(id)?.href ?? w.url
+      frame.src = href.href
       box.append(frame)
       options.container.append(box)
       frames.set(id, { box, frame })
