@@ -1323,7 +1323,8 @@ kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? 
 - `id` is the app's own opaque token for the control (`f12`), stable while the control lives, never reused.
 - `name` is the accessible name: `data-assist-name`, else `aria-labelledby`, `aria-label`, the control's labels
   (`label[for]` or a wrapping label), a fieldset's legend, or `title`. Never a placeholder, nor the text of an
-  `output` in its label. One plain line, at most 200 characters. A name is the app's words: a label that shows the
+  `output`, `meter`, `progress`, editable region, ARIA value widget or registered field's element in its label. One
+  plain line, at most 200 characters. A name is the app's words: a label that shows the
   value ("Volume: 42%") carries it to the assistant.
 - `kind` is `text`, `search`, `number`, `range`, `toggle` or `choice`. A text field's `format` is its input type
   (`email`, `url`, `tel`, `date`, `time`, `datetime-local`; `month`, `week` and `color` for a registered field) or
@@ -1336,7 +1337,9 @@ kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? 
 
 Only visible, enabled, editable controls are listed: not one that is `hidden`, `inert`, `aria-hidden`, `display:
 none`, `visibility: hidden` or of no size, nor one that is disabled (a disabled fieldset's too), read-only or
-`aria-disabled`, nor, while a modal `<dialog>` is open, one outside it. The app answers for its own document only, not frames or shadow roots inside it; which app, window or
+`aria-disabled` (ARIA states read in any case), nor, while a modal `<dialog>` is open, one outside it; with more than
+one modal dialog open, none at all, as the page doesn't say which is on top. A modal dialog in a shadow root isn't
+seen. The app answers for its own document only, not frames or shadow roots inside it; which app, window or
 workspace to ask is the host's to choose.
 
 **What is never listed nor set, whatever the app says.** `type=password` and `type=hidden`; an `autocomplete` with a

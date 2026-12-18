@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readAssistFields, setAssistField, undoAssistField } from '../../src/core/assistFields.js'
 import { connectHost, DESK_PROTOCOL, registerAssistField } from '../../src/core/index.js'
 import type { AssistField, AssistRefusal, AssistValue, HostToApp } from '../../src/core/index.js'
@@ -101,7 +101,7 @@ const FIXTURES: readonly Fixture[] = [
 function mount(fixture: Fixture, prior: string): HTMLFormElement {
   cleanup()
   for (const stop of stops.splice(0)) stop()
-  document.body.innerHTML = `<form id="form"><div id="at"></div><button>Go</button><button type="reset">Clear</button></form>`
+  document.body.innerHTML = `<input id="elsewhere" aria-label="Elsewhere"><form id="form"><div id="at"></div><button>Go</button><button type="reset">Clear</button></form>`
   fixture.mount(prior, $('#at') as HTMLElement)
   return $('#form') as HTMLFormElement
 }
@@ -140,7 +140,10 @@ describe('assistant field properties: value independence', () => {
         const field = fieldOf(fixture.name)
         expect(field, `${fixture.shape} listed holding ${prior}`).toBeDefined()
         const list = listed().map(seen)
-        return { list, outcomes: [set(field!.id, fixture.value), undo(field!.id), undo(field!.id)] }
+        ;($('#elsewhere') as HTMLInputElement).focus()
+        const outcomes = [set(field!.id, fixture.value), undo(field!.id), undo(field!.id)]
+        expect(document.activeElement, `${fixture.shape}: focus stays where the person left it`).toBe($('#elsewhere'))
+        return { list, outcomes }
       })
       for (const run of runs.slice(1)) expect(run, fixture.shape).toEqual(runs[0])
     })
@@ -176,6 +179,11 @@ describe('assistant field properties: every gate, for every shape', () => {
       apply: f => f.targets().forEach(t => t.setAttribute('type', 'password')),
     },
     { gate: 'a card number among other tokens', refusal: 'excluded', apply: f => f.targets().forEach(t => t.setAttribute('autocomplete', 'section-x cc-number')) },
+    { gate: 'a hidden region', refusal: 'hidden', apply: () => $('#at').setAttribute('hidden', '') },
+    { gate: 'an inert region', refusal: 'hidden', apply: () => $('#at').setAttribute('inert', '') },
+    { gate: 'aria-hidden written "TRUE"', refusal: 'hidden', apply: () => $('#at').setAttribute('aria-hidden', 'TRUE') },
+    { gate: 'no size', refusal: 'hidden', apply: f => f.targets().forEach(t => t.setAttribute('data-zero', '')) },
+    { gate: 'aria-disabled written "True"', refusal: 'disabled', apply: f => f.targets().forEach(t => t.setAttribute('aria-disabled', 'True')) },
   ]
   for (const fixture of FIXTURES) {
     for (const gate of GATES.filter(g => !g.only || g.only(fixture))) {
@@ -333,6 +341,94 @@ describe('assistant field properties: shadow roots', () => {
   it('a spec whose element throws as it is read costs it alone', () => {
     document.body.innerHTML = `<label>Name <input></label>`
     stops.push(registerAssistField({ name: 'Broken', kind: 'text', get element(): Element { throw new Error('widget bug') }, set: () => {} }))
+    expect(listed().map(f => f.name)).toEqual(['Name'])
+  })
+})
+
+describe('assistant field properties: React-controlled native fields, set then undo before React draws', () => {
+  function Native({ prior }: { prior: string }) {
+    const [text, setText] = useState(prior)
+    const [on, setOn] = useState(prior !== '')
+    const [tyre, setTyre] = useState(prior === '' ? 'road' : 'gravel')
+    return (
+      <>
+        <label>Name <input value={text} onChange={e => setText(e.target.value)} /></label>
+        <label><input type="checkbox" checked={on} onChange={e => setOn(e.target.checked)} /> Bell</label>
+        <label>Tyre <select value={tyre} onChange={e => setTyre(e.target.value)}><option value="road">Road</option><option value="gravel">Gravel</option></select></label>
+      </>
+    )
+  }
+  it('answers alike, and puts back what each held', async () => {
+    const runs: unknown[] = []
+    for (const prior of ['', 'Ada']) {
+      cleanup()
+      document.body.innerHTML = '<div id="at"></div>'
+      react($('#at') as HTMLElement, <Native prior={prior} />)
+      const before = state()
+      const run: unknown[] = []
+      for (const [name, value] of [['Name', 'Lin'], ['Bell', true], ['Tyre', 'gravel']] as const) {
+        const id = fieldOf(name)!.id
+        run.push(setAssistField(id, value), undoAssistField(id))
+      }
+      await act(async () => {})
+      expect(state(), `holding ${prior}`).toBe(before)
+      runs.push(run)
+    }
+    expect(runs[1]).toEqual(runs[0])
+  })
+})
+
+describe('assistant field properties: names never carry another field\'s value', () => {
+  it("a label holding a pop-up button, an editor or a meter names its field by the label's own words", () => {
+    const into = document.createElement('div')
+    document.body.append(into)
+    react(into, (
+      <>
+        <label>Weight <input type="number" /> <PopUpButton label="Unit" value="kg" onChange={() => {}} options={[{ value: 'kg', label: 'Kilograms' }]} /></label>
+        <div id="lab">Note <div contentEditable suppressContentEditableWarning>secret text</div> <meter value={0.7}>70%</meter> <span role="slider" aria-valuenow={4}>4</span></div>
+        <input aria-labelledby="lab" />
+      </>
+    ))
+    // The pop-up's own label is the app's words; its choice, the editor's text and the meter's reading are not.
+    expect(listed().map(f => f.name)).toEqual(['Weight Unit', 'Unit', 'Note'])
+  })
+})
+
+describe('assistant field properties: modal dialogs', () => {
+  it('with several modal dialogs open, which is on top the page does not say: nothing is reachable', () => {
+    document.body.innerHTML = `<label>Behind <input></label><dialog id="b" open><label>B <input></label></dialog><dialog id="a" open><label>A <input></label></dialog>`
+    const all = document.querySelectorAll.bind(document)
+    const spy = (modal: string) => ((selector: string) => (selector === 'dialog:modal' ? all(modal) : all(selector))) as typeof document.querySelectorAll
+    vi.spyOn(document, 'querySelectorAll').mockImplementation(spy('#a'))
+    expect(listed().map(f => f.name)).toEqual(['A'])
+    vi.spyOn(document, 'querySelectorAll').mockImplementation(spy('#a, #b'))
+    expect(listed()).toEqual([])
+  })
+})
+
+describe('assistant field properties: widgets that keep their own form of a value', () => {
+  it('a widget that trims what it is set to answers set then undo alike, and is put back', () => {
+    document.body.innerHTML = `<div id="w"></div>`
+    let held = ''
+    stops.push(registerAssistField({ name: 'Code', kind: 'text', element: $('#w'), get: () => held, set: v => void (held = (v as string).trim()) }))
+    const outcomes = ['x', 'y', ''].map(prior => {
+      held = prior
+      const id = fieldOf('Code')!.id
+      const out = [setAssistField(id, 'x '), undoAssistField(id)]
+      expect(held).toBe(prior)
+      return out
+    })
+    for (const out of outcomes) expect(out).toEqual([null, null])
+  })
+
+  it('a spec whose element is no element costs it alone', () => {
+    document.body.innerHTML = `<label>Name <input></label>`
+    const fake = { getRootNode: () => document } as unknown as Element
+    const throws = { getRootNode: () => { throw new Error('no') } } as unknown as Element
+    stops.push(
+      registerAssistField({ name: 'Fake', kind: 'text', element: fake, set: () => {} }),
+      registerAssistField({ name: 'Throws', kind: 'text', element: throws, set: () => {} }),
+    )
     expect(listed().map(f => f.name)).toEqual(['Name'])
   })
 })

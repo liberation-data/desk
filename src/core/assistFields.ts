@@ -61,7 +61,7 @@ interface Shape {
   apply(c: Control, target: unknown): AssistRefusal | void
   undoable(c: Control): boolean
   snapshot?(c: Control): unknown
-  settled?(value: AssistValue): unknown
+  settled?(c: Control, value: AssistValue, before: unknown): unknown
   /** Whether what it holds now is what the last set left; by default, the same as `after`. */
   unchanged?(now: unknown, last: { readonly before: unknown; readonly after: unknown }): boolean
   restore?(c: Control, held: unknown): AssistRefusal | void
@@ -83,14 +83,21 @@ const isExcluded = (el: Element): boolean => {
   return (el.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/).some(token => SECRET_AUTOCOMPLETE.test(token))
 }
 
+/** An ARIA state set true: compared as a browser does, in any case. */
+const ariaTrue = (el: Element, attr: string) => el.getAttribute(attr)?.trim().toLowerCase() === 'true'
+
 const isDisabled = (el: Element): boolean =>
-  el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true' || el.getAttribute('aria-readonly') === 'true' ||
+  el.matches(':disabled') || ariaTrue(el, 'aria-disabled') || ariaTrue(el, 'aria-readonly') ||
   ((el.localName === 'input' || el.localName === 'textarea') && (el as HTMLInputElement).readOnly)
 
-/** The modal dialog open on top, if any; null too where a browser can't say (`:modal` unknown). */
-const topModal = (doc: Document): Element | null => {
+/**
+ * The modal dialog open on top, if any: null for none, or where a browser can't say (`:modal` unknown). With several
+ * open, which is on top is the order they opened in, which the page doesn't say: then nothing can be reached.
+ */
+const topModal = (doc: Document): Element | null | 'unknown' => {
   try {
-    return [...doc.querySelectorAll('dialog:modal')].at(-1) ?? null
+    const open = [...doc.querySelectorAll('dialog:modal')]
+    return open.length > 1 ? 'unknown' : (open[0] ?? null)
   } catch {
     return null
   }
@@ -98,10 +105,10 @@ const topModal = (doc: Document): Element | null => {
 
 /** Whether `el` is drawn: not hidden, inert or aria-hidden, not `display: none` or `visibility: hidden`, of some size, and not behind a modal dialog. */
 const isShown = (el: Element): boolean => {
-  if (el.closest('[hidden], [inert], [aria-hidden="true"]')) return false
+  for (let at: Element | null = el; at; at = at.parentElement) if (at.hasAttribute('hidden') || at.hasAttribute('inert') || ariaTrue(at, 'aria-hidden')) return false
   // A modal dialog open makes the rest of the page inert without the attribute: only what is in it can be reached.
   const modal = topModal(el.ownerDocument)
-  if (modal && !modal.contains(el)) return false
+  if (modal === 'unknown' || (modal && !modal.contains(el))) return false
   const check = (el as Element & { checkVisibility?: (o: object) => boolean }).checkVisibility
   if (typeof check === 'function') {
     if (!check.call(el, { visibilityProperty: true })) return false
@@ -119,13 +126,23 @@ const NOT_PLAIN = /[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g
 /** One line of plain text, at most `max` characters. */
 const clean = (text: string, max = MAX_ASSIST_NAME): string => text.replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
 
+/** What a name never reads from: controls, what shows a value, and what isn't text. */
+const NOT_NAME =
+  'input, select, textarea, output, meter, progress, [contenteditable]:not([contenteditable="false" i]), ' +
+  '[role="textbox" i], [role="combobox" i], [role="listbox" i], [role="slider" i], [role="spinbutton" i], [role="searchbox" i], ' +
+  'script, style, template, [hidden]'
+
+/** Whether `el` is a registered field's element: a widget whose own words may show what it holds. */
+const isRegistered = (el: Element) => [...assistRegistry.fields].some(spec => attempt(() => spec.element, null) === el)
+
 /** The text inside `node` a label reads as: its words and images' alt, never a control's contents or what is hidden. */
 const textOf = (node: Node): string => {
   if (node.nodeType === 3) return node.textContent ?? ''
   if (node.nodeType !== 1) return ''
   const el = node as Element
-  // An output shows a value (a slider's, say): in a name, it would carry what the field holds.
-  if (el.matches('input, select, textarea, output, script, style, template, [hidden], [aria-hidden="true"]')) return ''
+  // An output, a meter or another widget shows a value (a slider's, a pop-up's choice, an editor's text): in a name,
+  // it would carry what that field holds.
+  if (el.matches(NOT_NAME) || ariaTrue(el, 'aria-hidden') || isRegistered(el)) return ''
   if (el.localName === 'img') return ` ${el.getAttribute('alt') ?? ''} `
   // Block-ish children run together otherwise: "Name<div>Help</div>" reads "Name Help", not "NameHelp".
   return [...el.childNodes].map(child => ` ${textOf(child)} `).join('')
@@ -391,7 +408,12 @@ const customShape: Shape = {
   // What the widget says, as it says it: only ever given back to its own set, so never checked, or an undo would work
   // for some values and not others (a text too long to list, an empty one given as null).
   snapshot: c => c.spec!.get!(),
-  settled: value => value,
+  // What it says right after the set, when that changed: a widget that trims or clamps holds its own value, not the
+  // one asked for. Else the one asked for, as one the app draws later (React) still says what it held before.
+  settled(c, value, before) {
+    const now = c.spec!.get!()
+    return same(now, before) ? value : now
+  },
   // Its app may draw the set later (React does), so reading what it held before is not yet a change since.
   unchanged: (now, last) => same(now, last.after) || same(now, last.before),
   restore(c, held) {
@@ -413,7 +435,8 @@ function controlsOf(doc: Document): Control[] {
     // Only an element in the document's own tree: in a shadow root, the gate's ancestors (an off region, inert,
     // aria-hidden) and the form guard can't reach it. A spec that throws as its element is read costs it alone.
     const el = attempt(() => spec.element, null)
-    if (el && typeof el.getRootNode === 'function' && el.getRootNode() === doc) custom.set(el, spec)
+    const Element = doc.defaultView?.Element
+    if (el && Element && el instanceof Element && attempt(() => el.getRootNode() === doc, false)) custom.set(el, spec)
   }
   const found: Control[] = [...custom].map(([el, spec]) => ({ shape: customShape, key: el, el, members: [el], spec }))
   const groups = new Map<object, Map<string, HTMLInputElement[]>>()
@@ -594,7 +617,7 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
     if (refused) return refused
     highlight(c.el)
     // Kept alike whatever the field held, a set that changed nothing too, so set then undo never tells what was there.
-    if (before) undos.set(c.key, { before: before.held, after: c.shape.settled ? c.shape.settled(value) : c.shape.snapshot!(c) })
+    if (before) undos.set(c.key, { before: before.held, after: c.shape.settled ? c.shape.settled(c, value, before.held) : c.shape.snapshot!(c) })
     else undos.delete(c.key)
     return null
   } catch {
