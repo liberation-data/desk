@@ -82,7 +82,7 @@ function AssistantPanel() {
           { key: 'name', header: 'Name', render: f => f.name },
           { key: 'kind', header: 'Kind', render: f => f.kind },
           { key: 'takes', header: 'Takes', render: describeField },
-          { key: 'value', header: 'Shared value', render: f => (f.value === undefined ? '—' : String(f.value)) },
+          { key: 'value', header: 'Shared value', render: f => (f.value === undefined ? '—' : f.value === '' ? 'Empty' : String(f.value)) },
         ]}
         selected={chosen}
         onSelect={id => setChosen(id)}
@@ -93,7 +93,7 @@ function AssistantPanel() {
         <ul>
           {reading.unlabelled.map((el, i) => (
             <li key={i}>
-              A {el.localName}
+              {/^[aeiou]/.test(el.localName) ? 'An' : 'A'} {el.localName}
               {el.getAttribute('placeholder') ? ` with the placeholder “${el.getAttribute('placeholder')}”, which is not a label` : ''}
             </li>
           ))}

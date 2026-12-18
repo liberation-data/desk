@@ -1352,7 +1352,7 @@ switch drawn as a button with no type is a submit button). A value is checked fi
 the field's `maxlength` (`'too long'`), a number within `min` and `max` (`'out of range'`), a choice among its enabled
 options (`'not an option'`), a date, time or colour the browser takes (`'not a valid value'`). Focus stays where the
 person left it; the control, or a radio group's container, wears `data-desk-assisted` for 1.2 s, which desk.css draws
-as a soft ring (fades only, under reduced motion). An app marks a control whose change can't be undone
+as a brief accent ring, wider and further out than the focus ring (fades only, under reduced motion). An app marks a control whose change can't be undone
 `data-assist="off"`.
 
 **Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps the value each field held
