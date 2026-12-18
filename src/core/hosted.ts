@@ -344,10 +344,99 @@ export function isDeskHostBridge(value: unknown): value is DeskHostBridge {
   return isRecord(value) && typeof value.version === 'number' && typeof value.send === 'function' && typeof value.onMessage === 'function'
 }
 
-/** The host this page runs in, when one put a bridge that speaks this protocol on `globalThis.deskHost`; null otherwise. */
+/**
+ * The host this page runs in: one that put a bridge that speaks this protocol on `globalThis.deskHost` (an Electron
+ * preload), else, in a frame, the page framing it when this page names that page's origin in its
+ * `<meta name="desk-host-origins">` (`framedHost`); null otherwise.
+ */
 export function findDeskHost(): DeskHostBridge | null {
   const candidate = (globalThis as { deskHost?: unknown }).deskHost
-  return isDeskHostBridge(candidate) && candidate.version === DESK_PROTOCOL ? candidate : null
+  if (isDeskHostBridge(candidate)) return candidate.version === DESK_PROTOCOL ? candidate : null
+  const meta = typeof document === 'undefined' ? null : document.head?.querySelector(`meta[name="${HOST_ORIGINS_META}"]`)
+  const origins = meta?.getAttribute('content')?.split(/\s+/).filter(Boolean) ?? []
+  return origins.length > 0 && typeof window !== 'undefined' ? framedHost(origins, window) : null
+}
+
+/*
+ * A HOST THAT FRAMES THE APP: a web page running several Desk apps in iframes (the browser workspaces host), which
+ * speaks the same protocol through `postMessage`.
+ *
+ * An app is framed by any page that wants to, so it takes as its host only a page it names: the origins in its
+ * `<meta name="desk-host-origins" content="https://host.example http://127.0.0.1:8042">`, which its own server
+ * writes (a development build's, say). Without the tag it never takes a framing page as its host, and runs as if
+ * unhosted. A message is heard only from the window that frames it (`event.source` is its parent) at one of those
+ * origins, and once one has been heard, at that origin alone; a message is sent only to those origins, never to '*',
+ * so a page of another origin that frames it hears nothing: the browser drops a message whose target origin is not
+ * the receiving page's. Where the browser says who frames the page (`location.ancestorOrigins`, not in Firefox), the
+ * app knows its host's origin before anything is sent, and one not named is no host.
+ *
+ * The app's half of the host's checks, not a substitute for them: the host still checks every message it hears
+ * (`isAppToHost`, its router) and knows which app sent it by the frame it came from, never by the message.
+ */
+
+/** The meta tag an app names the origins of the pages that may host it with, space-separated. */
+export const HOST_ORIGINS_META = 'desk-host-origins'
+
+/** [origin] as an origin exactly (`https://host.example`, `http://127.0.0.1:8042`): a URL's origin, nothing more. */
+const isOrigin = (origin: string): boolean => {
+  try {
+    const url = new URL(origin)
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === origin
+  } catch {
+    return false
+  }
+}
+
+/** What `framedHost` uses of the page's window; a test gives its own. */
+export interface FramedWindow {
+  readonly parent: { postMessage(message: unknown, targetOrigin: string): void } | null
+  readonly location?: { readonly ancestorOrigins?: { readonly length: number; readonly [index: number]: string } }
+  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void
+  removeEventListener(type: 'message', listener: (event: MessageEvent) => void): void
+}
+
+/**
+ * The page that frames this one as its Desk host, when it is at one of [origins] (`HOST_ORIGINS_META`); null when the
+ * page is not framed, names no origin, or is framed by a page the browser says is at another origin.
+ */
+export function framedHost(origins: readonly string[], win: FramedWindow): DeskHostBridge | null {
+  const parent = win.parent
+  if (!parent || parent === (win as unknown)) return null
+  const allowed = origins.filter(isOrigin)
+  if (allowed.length === 0) return null
+  // The browser's word for who frames this page, where it gives it: the first is the parent's.
+  const ancestor = win.location?.ancestorOrigins?.length ? win.location.ancestorOrigins[0] : undefined
+  if (ancestor !== undefined && !allowed.includes(ancestor)) return null
+  let host: string | null = ancestor ?? null
+  const listeners = new Set<(message: HostToApp) => void>()
+  const onMessage = (event: MessageEvent): void => {
+    if (event.source !== (parent as unknown) || !allowed.includes(event.origin)) return
+    if (host !== null && event.origin !== host) return
+    if (!isHostToApp(event.data)) return
+    host = event.origin
+    for (const listener of [...listeners]) listener(event.data)
+  }
+  return {
+    version: DESK_PROTOCOL,
+    send(message) {
+      // Before the host has spoken, to each origin it may be at: the browser delivers to the one it is at, if any.
+      for (const origin of host !== null ? [host] : allowed) {
+        try {
+          parent.postMessage(message, origin)
+        } catch {
+          // Not data a frame can be sent (connectHost sends only data), or the frame went: nothing reaches the host.
+        }
+      }
+    },
+    onMessage(listener) {
+      if (listeners.size === 0) win.addEventListener('message', onMessage)
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0) win.removeEventListener('message', onMessage)
+      }
+    },
+  }
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
