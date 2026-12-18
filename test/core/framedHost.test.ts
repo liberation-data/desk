@@ -27,8 +27,10 @@ describe('framedHost: an app takes as its host only a framing page it names', ()
   it('is no host for a page that is not framed, or that names no origin', () => {
     const top = { parent: null, addEventListener: () => {}, removeEventListener: () => {} } satisfies FramedWindow
     expect(framedHost([HOST], top)).toBeNull()
-    const self: FramedWindow = { parent: null, addEventListener: () => {}, removeEventListener: () => {} }
-    expect(framedHost([HOST], { ...self, parent: self as unknown as FramedWindow['parent'] })).toBeNull()
+    // A top-level window is its own parent.
+    const self: { parent: unknown } & Omit<FramedWindow, 'parent'> = { parent: null, addEventListener: () => {}, removeEventListener: () => {} }
+    self.parent = self
+    expect(framedHost([HOST], self as FramedWindow)).toBeNull()
     expect(framedHost([], framed().win)).toBeNull()
     expect(framedHost(['*', 'not a url', 'http://127.0.0.1:8042/path', 'javascript:alert(1)'], framed().win)).toBeNull()
   })
