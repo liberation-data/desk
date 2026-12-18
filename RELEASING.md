@@ -70,8 +70,8 @@ Each repository has at most one bump pull request open, from the branch `desk-bu
   `desk-bump-failed` in its repository, for its owner to fix there; the sweep that first labels it fails, so it shows
   red on the Actions tab, and its summary names it. Later sweeps list it as still red, without failing again. The label
   comes off once the checks no longer fail, or when a release moves the branch and its checks start over. The three
-  hours are for a repository's own automation that finishes a bump with a commit of its own (Worlds' pins wait for the
-  console's image), whose checks fail until then. A cancelled check is no verdict. GitHub turns a schedule off after
+  hours are for a repository's own automation that finishes a bump with a commit of its own (one waits for another
+  repository's image), whose checks fail until then. A cancelled check is no verdict. GitHub turns a schedule off after
   60 days with no activity in this repository: turn it on again on the Actions tab.
 
 This repository is public and its runs' logs are too, so neither run names a repository: the summary says what happened

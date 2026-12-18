@@ -287,7 +287,7 @@ const OLD_BRANCH = /^desk-bump\/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/
 const TITLE = /^Bump Desk to (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/
 /**
  * How long a sweep gives a bump pull request's head before it calls it red: a downstream repository's own automation
- * may finish a bump with a commit of its own (Worlds' pins wait for the console's image), and its checks fail until
+ * may finish a bump with a commit of its own (one may wait for another repository's image), and its checks fail until
  * then. A head older than this whose checks failed is one a person must look at.
  */
 const GRACE_MS = Number(process.env.DESK_BUMP_TEST_GRACE_MS ?? 3 * 60 * 60_000)
