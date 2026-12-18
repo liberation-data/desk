@@ -12,7 +12,7 @@ import { fromHTML, fromPlainText, isEmptyDoc, toHTML, toPlainText } from './conv
 import { schema } from './schema.js'
 
 /*
- * THE EDITOR WITHOUT REACT: its state, its keys, and a view on an element. `<Editor>` (Editor.tsx) mounts one of
+ * THE EDITOR WITHOUT REACT: its state, its keys, and a view on an element. `<Editor>` (EditorView.tsx) mounts one of
  * these; a page without React can call `mountEditor` itself.
  *
  * KEYS ARE THE ONES MAC APPS USE: ⌘B and ⌘I, ⌘Z and ⇧⌘Z, ⌘' and ⌥⌘' for a quote's level as Apple Mail has them,

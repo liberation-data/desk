@@ -89,7 +89,7 @@
     "example": "vite examples/garage",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "size": "node scripts/size.mjs",
-    "check": "npm run typecheck && npm test && npm run build && npm run size && node scripts/require.mjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run size && node scripts/require.mjs && node scripts/case-check.mjs",
     "check:browser": "node scripts/browser-check.mjs",
     "check:dock-fit": "node scripts/dock-fit-check.mjs",
     "check:dock-clicks": "node scripts/dock-clicks-check.mjs",

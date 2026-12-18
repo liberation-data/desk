@@ -23,3 +23,4 @@ jobs:
       - run: npm run build
       - run: npm run size
       - run: node scripts/require.mjs
+      - run: node scripts/case-check.mjs
