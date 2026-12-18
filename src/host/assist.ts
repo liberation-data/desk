@@ -2,6 +2,7 @@ import { ASSIST_REFUSALS, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX
 import type { AssistField, AssistFormat, AssistKind, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
 import { DESK_PROTOCOL, isAssistFieldId, isFiniteNumber as isNumber, isRecord, isText as isLine } from '../core/hosted.js'
 import type { AppToHost, HostToApp } from '../core/hosted.js'
+import type { Rate } from './router.js'
 
 /*
  * THE HOST'S ASSISTANT: ASKING AN APP FOR ITS FIELDS, AND SETTING ONE.
@@ -22,7 +23,7 @@ import type { AppToHost, HostToApp } from '../core/hosted.js'
 export const ASSIST_WAIT_MS = 5000
 
 /** How often an app may say its fields changed while watched: past it, one more call follows when the rate allows. */
-export const ASSIST_CHANGED_RATE = { burst: 5, perSecond: 2 } as const
+export const ASSIST_CHANGED_RATE: Rate = { burst: 5, perSecond: 2 }
 
 /** Why the host has no answer from an app, as well as the app's own refusals. */
 export type AssistUnanswered = 'unknown app' | 'no answer' | 'malformed'
@@ -133,6 +134,8 @@ export interface AssistRouting {
   readonly deliver: (appId: string, message: HostToApp) => void
   readonly known: (appId: string) => boolean
   readonly clock: { readonly now: () => number; readonly later: (run: () => void, ms: number) => () => void }
+  /** The router's own refill of a token bucket, so the assistant's rate counts time as every other bucket does. */
+  readonly refill: (bucket: { tokens: number; at: number; readonly rate: Rate }) => void
 }
 
 /** The assistant's part of a router: its API for the host, and what the router hands it. */
@@ -147,13 +150,13 @@ export interface AssistPart {
 }
 
 /** The assistant's part of a router (router.ts builds it in). */
-export function createAssistPart({ deliver, known, clock }: AssistRouting): AssistPart {
+export function createAssistPart({ deliver, known, clock, refill }: AssistRouting): AssistPart {
   let nextId = 1
   /** Requests waiting for their app's answer, by id. */
   const waiting = new Map<number, { readonly appId: string; readonly verb: 'list' | 'set' | 'undo'; readonly answer: (message: AppToHost | AssistUnanswered) => void }>()
   const watchers = new Map<string, Set<() => void>>()
   /** Per app, its changed-rate bucket, and whether one more call is owed when it refills. */
-  const buckets = new Map<string, { tokens: number; at: number; owed?: () => void }>()
+  const buckets = new Map<string, { tokens: number; at: number; readonly rate: Rate; owed?: () => void }>()
 
   const ask = <T>(appId: string, request: Request, settle: (message: AppToHost | AssistUnanswered) => T): Promise<T> =>
     new Promise<T>(resolve => {
@@ -233,11 +236,9 @@ export function createAssistPart({ deliver, known, clock }: AssistRouting): Assi
     receive(appId, message) {
       if (message.kind === 'assist-changed') {
         if (!watchers.has(appId)) return 'not granted'
-        const b = buckets.get(appId) ?? { tokens: ASSIST_CHANGED_RATE.burst, at: clock.now() }
+        const b = buckets.get(appId) ?? { tokens: ASSIST_CHANGED_RATE.burst, at: clock.now(), rate: ASSIST_CHANGED_RATE }
         buckets.set(appId, b)
-        const now = clock.now()
-        if (now > b.at) b.tokens = Math.min(ASSIST_CHANGED_RATE.burst, b.tokens + ((now - b.at) * ASSIST_CHANGED_RATE.perSecond) / 1000)
-        b.at = Math.max(now, b.at)
+        refill(b)
         if (b.owed) return 'rate limited'
         if (b.tokens >= 1) {
           b.tokens--

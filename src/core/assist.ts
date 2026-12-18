@@ -284,7 +284,9 @@ function textControl(el: HTMLInputElement | HTMLTextAreaElement, kind: AssistKin
     key: el, kind, el, excluded: isExcluded(el), disabled: isDisabled(el), shown: isShown(el), name: nameOf(el), shares: shares(el),
     ...(format ? { format } : {}),
     ...(numeric ? { min: min ?? (kind === 'range' ? 0 : undefined), max: max ?? (kind === 'range' ? 100 : undefined), step: numberAttr(el, 'step') } : {}),
-    read: () => (numeric ? (el.value === '' || !Number.isFinite(Number(el.value)) ? null : Number(el.value)) : el.value),
+    // An empty number reads '', not null, so a set into it can be undone like any other: else set then undo would
+    // tell the host whether it held a number. Only undo writes '' back; a set must be a number.
+    read: () => (numeric ? (el.value === '' || !Number.isFinite(Number(el.value)) ? '' : Number(el.value)) : el.value),
     write(value) {
       const text = numeric ? String(value) : (value as string)
       if (!numeric && el.maxLength >= 0 && text.length > el.maxLength) return 'too long'
@@ -292,7 +294,7 @@ function textControl(el: HTMLInputElement | HTMLTextAreaElement, kind: AssistKin
       setNative(el, 'value', text)
       // A date, time or colour the browser doesn't take comes back changed (empty, mostly): put the old one back.
       const sanitised = (format && SANITISED.has(format)) || numeric
-      if (sanitised && (numeric ? !Number.isFinite(Number(el.value)) || el.value === '' : el.value.toLowerCase() !== text.toLowerCase())) {
+      if (sanitised && (numeric ? text !== '' && (!Number.isFinite(Number(el.value)) || el.value === '') : el.value.toLowerCase() !== text.toLowerCase())) {
         setNative(el, 'value', before)
         return 'not a valid value'
       }
@@ -418,9 +420,12 @@ function controlsOf(doc: Document): Control[] {
     if (role === 'switch' || role === 'checkbox') found.push(toggleControl(el))
   }
   for (const members of [...groups.values()].flatMap(names => [...names.values()])) {
-    // Named by the fieldset that holds them all, as Desk's RadioGroup and ChoiceGroup do.
+    // Named by the fieldset that holds them all, as Desk's RadioGroup and ChoiceGroup do; and only them, else two
+    // groups in one fieldset would share its name and its id.
     const fieldset = members[0]?.closest('fieldset')
-    const container = fieldset && members.every(m => fieldset.contains(m)) ? fieldset : null
+    const alone = (f: Element) =>
+      [...f.querySelectorAll<HTMLInputElement>('input[type="radio" i]')].every(r => members.includes(r) || !r.name || r.closest('[role="radiogroup"]'))
+    const container = fieldset && members.every(m => fieldset.contains(m)) && alone(fieldset) ? fieldset : null
     found.push(radioControl(container ?? members[0]!, container, members))
   }
   for (const spec of registered) found.push(customControl(spec))
@@ -432,11 +437,19 @@ function controlsOf(doc: Document): Control[] {
 /** A field an app registered for its own widget. */
 function customControl(spec: AssistFieldSpec): Control {
   const el = spec.element ?? null
+  // A widget's own code that throws costs it alone, not every field the app lists: taken as disabled, or holding nothing.
+  const attempt = <T>(run: () => T, failed: T): T => {
+    try {
+      return run()
+    } catch {
+      return failed
+    }
+  }
   return {
     // Keyed on where it is drawn, so a widget that registers again as it changes keeps its id.
     key: el ?? spec, kind: spec.kind, el,
     excluded: el !== null && isExcluded(el),
-    disabled: spec.disabled?.() ?? false,
+    disabled: attempt(() => spec.disabled?.() ?? false, true),
     shown: el === null || isShown(el),
     name: clean(el?.getAttribute('data-assist-name') ?? '') || clean(spec.name),
     shares: spec.shareValue === true,
@@ -447,7 +460,7 @@ function customControl(spec: AssistFieldSpec): Control {
     ...(spec.min !== undefined ? { min: spec.min } : {}),
     ...(spec.max !== undefined ? { max: spec.max } : {}),
     ...(spec.step !== undefined ? { step: spec.step } : {}),
-    read: () => spec.get?.() ?? null,
+    read: () => attempt(() => spec.get?.() ?? null, null),
     write: value => spec.set(value),
   }
 }
@@ -500,7 +513,9 @@ function describe(control: Control): Omit<AssistField, 'id'> | null {
   if (control.excluded || control.disabled || !control.shown || !control.name) return null
   // An option with no words to it can't be named to the assistant: it can still be set, by its value.
   const all = control.options?.().filter(o => o.label)
-  const value = control.shares ? control.read() : null
+  const held = control.shares ? control.read() : null
+  // An empty number holds no number: it shares nothing.
+  const value = held === '' && (control.kind === 'number' || control.kind === 'range') ? null : held
   return {
     name: control.name,
     kind: control.kind,

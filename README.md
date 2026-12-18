@@ -1314,9 +1314,9 @@ drivable"). Desk's runtime answers in every hosted app, React or not: `connectHo
 
 **What is listed.** `input`, `select`, `textarea`, `[role=searchbox|combobox|switch|checkbox|radiogroup|slider]` that
 are form controls, ARIA switches, checkboxes and radio groups drawn as buttons (Desk's `Toggle` and
-`SegmentedControl`), native radios grouped by name and named by their fieldset's legend, Desk's search palette, and
-`PopUpButton`, which registers itself. Each field is `{ id, name, kind, format?, options?, more?, multiple?, min?, max?,
-step?, value? }`:
+`SegmentedControl`), native radios grouped by name and named by the legend of a fieldset that holds that group
+alone, Desk's search palette, and `PopUpButton`, which registers itself. Each field is `{ id, name, kind, format?,
+options?, more?, multiple?, min?, max?, step?, value? }`:
 
 - `id` is the app's own opaque token for the control (`f12`), stable while the control lives, never reused.
 - `name` is the accessible name: `data-assist-name`, else `aria-labelledby`, `aria-label`, the control's labels

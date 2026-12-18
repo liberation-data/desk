@@ -85,6 +85,16 @@ describe('assistant fields: what is listed', () => {
     expect(setAssistField('f-nope', 'x')).toBe('no such field')
   })
 
+  it('names a radio group by its fieldset only when it holds that group alone, so two groups never share an id', () => {
+    page(`<fieldset><legend>Ride</legend>
+      <label><input type="radio" name="speed" value="slow"> Slow</label><label><input type="radio" name="speed" value="fast"> Fast</label>
+      <label><input type="radio" name="bike" value="road"> Road</label><label><input type="radio" name="bike" value="gravel"> Gravel</label>
+    </fieldset>`)
+    const reading = readAssistFields()
+    expect(reading.fields).toEqual([])
+    expect(reading.unlabelled).toHaveLength(2)
+  })
+
   it('keeps an id for a control while it lives, and never reuses one', () => {
     page(`<label>A <input id="a"></label><label>B <input id="b"></label>`)
     const [a, b] = fields()
@@ -372,6 +382,16 @@ describe('assistant fields: undo', () => {
     expect([el('#n').value, el('#c').checked, el('#o').checked]).toEqual(['Ada', true, false])
   })
 
+  it('undoes a set to an empty number alike, so set then undo never tells whether it held one', () => {
+    page(`<label>Empty <input id="e" type="number" data-assist-value></label><label>Full <input id="f" type="number" value="7"></label>`)
+    expect('value' in field('Empty')).toBe(false)
+    for (const name of ['Empty', 'Full']) {
+      expect(setAssistField(field(name).id, 3)).toBeNull()
+      expect(undoAssistField(field(name).id), name).toBeNull()
+    }
+    expect([el('#e').value, el('#f').value]).toEqual(['', '7'])
+  })
+
   it('has nothing to undo for a choice that had none made', () => {
     page(`<fieldset><legend>Brakes</legend><input type="radio" name="b" value="disc" aria-label="Disc"></fieldset>`)
     setAssistField(field('Brakes').id, 'disc')
@@ -407,6 +427,21 @@ describe('assistant fields: custom widgets', () => {
     on = true
     expect(setAssistField(id, 'eco')).toBe('disabled')
     stop()
+  })
+})
+
+describe('assistant fields: a widget that throws', () => {
+  it('leaves out a widget whose disabled throws, and shares nothing from one whose get throws, listing the rest', () => {
+    page(`<label>Name <input></label>`)
+    const fail = () => {
+      throw new Error('widget bug')
+    }
+    const stops = [
+      registerAssistField({ name: 'Broken', kind: 'text', disabled: fail, set: () => {} }),
+      registerAssistField({ name: 'Unread', kind: 'text', shareValue: true, get: fail, set: () => {} }),
+    ]
+    expect(fields().map(({ id, ...f }) => f)).toEqual([{ name: 'Name', kind: 'text' }, { name: 'Unread', kind: 'text' }])
+    stops.forEach(stop => stop())
   })
 })
 

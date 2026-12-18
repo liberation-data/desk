@@ -606,7 +606,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary),
       ...(options.drawsWallpaper ? { drawsWallpaper: true } : {}), ...(app.welcome ? { welcome: app.welcome } : {}),
     })
-  const assist = createAssistPart({ deliver: options.deliver, known: appId => apps.has(appId), clock })
+  const assist = createAssistPart({ deliver: options.deliver, known: appId => apps.has(appId), clock, refill })
   /** The app whose swipe or pinch is under way, and where it had got to, to cancel it should the app leave the front or go. */
   let open: { appId: string; last: AppGesture } | null = null
   const endGesture = (appId: string) => {
