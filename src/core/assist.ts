@@ -88,6 +88,7 @@ export type AssistRefusal =
   | 'changed since'
   | 'failed'
 
+/** Every refusal, so a host can tell one it knows from a newer Desk's (which it takes as `failed`). */
 export const ASSIST_REFUSALS: readonly AssistRefusal[] = ['off', 'no such field', 'excluded', 'disabled', 'hidden', 'unlabelled', 'not a valid value', 'not an option', 'out of range', 'too long', 'nothing to undo', 'changed since', 'failed']
 
 /** The most fields an app lists; past it, the rest are left out. */
@@ -183,7 +184,7 @@ const SECRET_AUTOCOMPLETE = /^(cc-.*|one-time-code|current-password|new-password
 
 /** Whether `el` is in an app's no-go zone, or is a secret: never listed, never set, whatever else it says. */
 const isExcluded = (el: Element): boolean => {
-  if (el.closest('[data-assist="off"]')) return true
+  if (el.closest('[data-assist="off" i]')) return true
   if (el.localName === 'input') {
     const type = (el.getAttribute('type') ?? '').toLowerCase()
     if (type === 'password' || type === 'hidden') return true
@@ -492,7 +493,7 @@ export function registerAssistField(spec: AssistFieldSpec): () => void {
 }
 
 /** Whether the whole app is off: `data-assist="off"` on its root. */
-const isOff = (doc: Document) => doc.documentElement?.getAttribute('data-assist') === 'off'
+const isOff = (doc: Document) => doc.documentElement?.getAttribute('data-assist')?.trim().toLowerCase() === 'off'
 
 /** The field a listable control is, without its id; null for a control that isn't listed. */
 function describe(control: Control): Omit<AssistField, 'id'> | null {
@@ -615,9 +616,10 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
   const before = control.read()
   const refused = write(control, value)
   if (refused) return refused
-  // A value that had none before (no radio chosen) can't be put back: there is nothing to undo then.
+  // A value that had none before (no radio chosen) can't be put back: there is nothing to undo then. A set that
+  // changed nothing is undone alike, or set then undo would tell the host whether the field already held the value.
   const after = control.follows ? value : control.read()
-  if (before !== null && after !== null && !same(before, after)) undos.set(control.key, { before, after })
+  if (before !== null && after !== null) undos.set(control.key, { before, after })
   else undos.delete(control.key)
   return null
 }

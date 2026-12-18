@@ -482,7 +482,7 @@ const isTopic = (value: unknown): value is string => isString(value) && value.le
 // eslint-disable-next-line no-control-regex
 export const NOT_PLAIN = /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/
 /** Text of at most `max` characters with something in it, plain (`NOT_PLAIN`), and one line (no U+2028/9 either) unless `lines`. */
-const isText = (value: unknown, max: number, lines = false): value is string =>
+export const isText = (value: unknown, max: number, lines = false): value is string =>
   isString(value) && value.trim() !== '' && value.length <= max && !NOT_PLAIN.test(value) && (lines || !/[\n\u2028\u2029]/.test(value))
 const isWebLink = (value: unknown): value is string => {
   if (!isString(value) || value.length > 2048) return false
@@ -541,7 +541,7 @@ export function isAppToHost(value: unknown): value is AppToHost {
 export const isAssistFieldId = (value: unknown): value is string => isString(value) && /^[\w-]{1,64}$/.test(value)
 
 const PHASES: readonly unknown[] = ['begin', 'move', 'end', 'cancel']
-const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+export const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
 /** Whether `value` is a gesture as an app sends one: a known phase, and finite numbers; a pinch's scale above 0; a swipe's `alt` true if there. */
 export const isAppGesture = (value: unknown): value is AppGesture =>

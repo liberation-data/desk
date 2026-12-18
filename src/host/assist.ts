@@ -1,6 +1,6 @@
 import { ASSIST_REFUSALS, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistField, AssistFormat, AssistKind, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
-import { DESK_PROTOCOL, isAssistFieldId, isRecord, NOT_PLAIN } from '../core/hosted.js'
+import { DESK_PROTOCOL, isAssistFieldId, isFiniteNumber as isNumber, isRecord, isText as isLine } from '../core/hosted.js'
 import type { AppToHost, HostToApp } from '../core/hosted.js'
 
 /*
@@ -57,11 +57,6 @@ type Request = { readonly verb: 'list' } | { readonly verb: 'set'; readonly fiel
 
 const KINDS: readonly AssistKind[] = ['text', 'search', 'number', 'range', 'toggle', 'choice']
 const FORMATS: readonly AssistFormat[] = ['email', 'url', 'tel', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'multiline']
-
-/** One line of plain text with something in it, of at most `max` characters. */
-const isLine = (value: unknown, max: number): value is string =>
-  typeof value === 'string' && value.trim() !== '' && value.length <= max && !NOT_PLAIN.test(value) && !/[\n\u2028\u2029]/.test(value)
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
 /** Whether `value` is one a field of this kind could hold, as an app shares it. */
 function fitsKind(kind: AssistKind, value: AssistValue, multiple: boolean): boolean {

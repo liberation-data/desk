@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ASSIST_SETTLE_MS, connectHost, DESK_PROTOCOL, framedHost, isAppToHost, isHostToApp } from '../../src/core/index.js'
+import { ASSIST_SETTLE_MS, connectHost, DESK_PROTOCOL, framedHost, isAppToHost, isHostToApp, registerAssistField } from '../../src/core/index.js'
 import type { DeskHostBridge, FramedWindow, HostClient, HostToApp } from '../../src/core/index.js'
 import { ASSIST_WAIT_MS, checkAssistList, createBroadcastRouter, createFrameViews, createMemoryHost } from '../../src/host/index.js'
 import type { AssistFieldsAnswer, BroadcastRouter } from '../../src/host/index.js'
@@ -215,6 +215,41 @@ describe("the router's assistant", () => {
     expect(await one).toEqual({ ok: false, app: 'a', field: 'f1', reason: 'excluded' })
     expect(await two).toEqual({ ok: false, app: 'a', field: 'f1', reason: 'failed' })
     expect(await router.assist.set('a', 'f 1', 'x')).toEqual({ ok: false, app: 'a', field: 'f 1', reason: 'not a valid value' })
+  })
+
+  it("answers malformed for a list that isn't one, refuses a field id no app could list, and no answer when the app can't be reached", async () => {
+    const { router, asked } = manual()
+    const fields = router.assist.fields('a')
+    const [, request] = asked('assist')[0] as [string, { id: number }]
+    expect(router.receive('a', { desk: 1, kind: 'assist-fields', id: request.id, list: { fields: 'f1' } })).toBe('malformed')
+    expect(await fields).toEqual({ ok: false, app: 'a', reason: 'malformed' })
+    expect(await router.assist.undo('a', 'f 1')).toEqual({ ok: false, app: 'a', field: 'f 1', reason: 'no such field' })
+    expect(asked('assist')).toHaveLength(1)
+    const unreachable = createBroadcastRouter({ deliver: () => { throw new Error('gone') } })
+    unreachable.register({ id: 'a', origin: APP })
+    expect(await unreachable.assist.set('a', 'f1', 'x')).toEqual({ ok: false, app: 'a', field: 'f1', reason: 'no answer' })
+  })
+
+  it('an app unregistered while over its rate is owed no call', () => {
+    const { router, tick } = manual()
+    const listener = vi.fn()
+    router.assist.watch('a', listener)
+    for (let i = 0; i < 6; i++) router.receive('a', { desk: 1, kind: 'assist-changed' })
+    expect(listener).toHaveBeenCalledTimes(5)
+    router.unregister('a')
+    tick(1000)
+    expect(listener).toHaveBeenCalledTimes(5)
+  })
+
+  it('an app answers failed when setting a field throws, and changes nothing else', async () => {
+    const app = memoryApp()
+    const stop = registerAssistField({ name: 'Dial', kind: 'text', set: () => { throw new Error('broken') } })
+    try {
+      const id = listed(await app.assist.fields(app.appId)).find(f => f.name === 'Dial')!.id
+      expect(await app.assist.set(app.appId, id, 'x')).toEqual({ ok: false, app: app.appId, field: id, reason: 'failed' })
+    } finally {
+      stop()
+    }
   })
 
   it('tells an app it is watched while anyone watches, again when it reconnects, and hears its changes only then', () => {

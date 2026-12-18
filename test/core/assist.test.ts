@@ -139,6 +139,7 @@ describe('assistant fields: what is never listed nor set, whatever the app says'
     ['a checkbox in an off region', `<div data-assist="off"><input type="checkbox" checked value="hunter2"></div>`],
     ['a radio among a group in an off region', `<fieldset data-assist="off"><legend>L</legend><input type="radio" name="r" value="hunter2" checked></fieldset>`],
     ['a radio with a secret among others', `<fieldset><legend>L</legend><input type="radio" name="r" value="a"><input type="radio" name="r" value="hunter2" autocomplete="cc-type"></fieldset>`],
+    ['a field in an off region, written in capitals', `<div data-assist="OFF"><input value="hunter2"></div>`],
     ['a switch in an off region', `<div data-assist="off"><button role="switch" aria-checked="true" value="hunter2"></button></div>`],
   ] as const
 
@@ -362,10 +363,17 @@ describe('assistant fields: undo', () => {
     expect(el<HTMLSelectElement>('#s').value).toBe('Road')
   })
 
-  it('has nothing to undo for a set that changed nothing, or a choice that had none made', () => {
-    page(`<label>Name <input value="Ada"></label><fieldset><legend>Brakes</legend><input type="radio" name="b" value="disc" aria-label="Disc"></fieldset>`)
-    setAssistField(field('Name').id, 'Ada')
-    expect(undoAssistField(field('Name').id)).toBe('nothing to undo')
+  it('undoes a set that changed nothing alike, so set then undo never tells what a field held', () => {
+    page(`<label>Name <input id="n" value="Ada"></label><label><input id="c" type="checkbox" checked> Mudguards</label><label><input id="o" type="checkbox"> Bell</label>`)
+    for (const [name, value] of [['Name', 'Ada'], ['Mudguards', true], ['Bell', true]] as const) {
+      expect(setAssistField(field(name).id, value)).toBeNull()
+      expect(undoAssistField(field(name).id), name).toBeNull()
+    }
+    expect([el('#n').value, el('#c').checked, el('#o').checked]).toEqual(['Ada', true, false])
+  })
+
+  it('has nothing to undo for a choice that had none made', () => {
+    page(`<fieldset><legend>Brakes</legend><input type="radio" name="b" value="disc" aria-label="Disc"></fieldset>`)
     setAssistField(field('Brakes').id, 'disc')
     expect(undoAssistField(field('Brakes').id)).toBe('nothing to undo')
   })
