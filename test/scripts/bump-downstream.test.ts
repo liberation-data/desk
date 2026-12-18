@@ -306,6 +306,14 @@ describe('a release', () => {
     expect(summary).toContain('- repository 1: left alone: nothing pins @liberation-data/desk below 0.64.0; closed its bump pull request, and closed 1 older one')
   })
 
+  it("leaves open a bump or leftover pull request with a person's commit, when main is on the version: closed, it would pass as decided", () => {
+    const { code, writes, out, summary } = run('aheadShared')
+    expect(code).toBe(0)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- NOTE: repository 1: left alone: nothing pins @liberation-data/desk below 0.64.0; left its bump pull request open: it has commits the app didn't make")
+    expect(out).toContain('::warning::repository 1: left alone')
+  })
+
   it('compares versions as semver: main on 0.100.0 is past 0.64.0', () => {
     const { code, writes } = run('past')
     expect(code).toBe(0)
@@ -352,6 +360,22 @@ describe('a release', () => {
     expect(code).toBe(0)
     expect(whats(writes)).toContain('PATCH /git/refs/heads/desk-bump')
     expect(whats(writes)).toContain('POST /pulls')
+  })
+
+  it("takes a commit as the app's only when it is verified and complete in what compare lists: an unverified one, or one unseen, is not", () => {
+    for (const scenario of ['unverified', 'crowded']) {
+      const { code, writes, summary } = run(scenario)
+      expect(code).toBe(1)
+      expect(writes).toEqual([])
+      expect(summary).toContain("- FAILED: repository 1: its bump pull request has commits the app didn't make: left as it is.")
+    }
+  })
+
+  it("leaves desk-bump alone while a pull request from it, from another repository of the owner's, is open", () => {
+    const { code, writes, summary } = run('forked')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- FAILED: repository 1: a pull request from desk-bump that isn't the bump is open: left as it is")
   })
 
   it("leaves desk-bump alone while a pull request from it that isn't the app's is open", () => {

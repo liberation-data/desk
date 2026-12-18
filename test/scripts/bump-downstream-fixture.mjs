@@ -80,6 +80,14 @@ const SCENARIOS = {
     installations: one({ 'package.json': pkg('0.64.0'), 'package-lock.json': lock('0.64.0') }),
     repos: { 'private-org/behind': { branch: 'tip1', pulls: [pr(7), pr(5, { title: 'Bump Desk to 0.62.0', head: { ref: 'desk-bump/0.62.0', sha: 'old5', repo: { full_name: 'private-org/behind' } } })] } },
   },
+  // Main is on the version, and a person's commit is on the bump pull request and on a leftover's branch: neither is closed.
+  aheadShared: {
+    installations: one({ 'package.json': pkg('0.64.0'), 'package-lock.json': lock('0.64.0') }),
+    repos: { 'private-org/behind': {
+      branch: 'tip1', compare: ahead({}, person), compares: { old5: ahead(person) },
+      pulls: [pr(7), pr(5, { title: 'Bump Desk to 0.62.0', head: { ref: 'desk-bump/0.62.0', sha: 'old5', repo: { full_name: 'private-org/behind' } } })],
+    } },
+  },
   // Main is past the version, by semver: 0.100.0 sorts before 0.64.0 as a string.
   past: { installations: one({ 'package.json': pkg('0.100.0'), 'package-lock.json': lock('0.100.0') }), repos: { 'private-org/behind': { pulls: [pr(7)] } } },
   // A rerun: the rolling pull request is on this version already, auto-merge on.
@@ -94,6 +102,12 @@ const SCENARIOS = {
   taken: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead(person) } } },
   // A person's commit on the branch whose pull request was merged since: its tip is that pull request's head.
   merged: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}, person), pulls: [pr(7, { state: 'closed', merged_at: '2026-01-01T00:00:00Z' })] } } },
+  // The app's commit, but not verified (not made through GitHub's API): the app's name alone doesn't make it the app's.
+  unverified: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({ commit: { verification: { verified: false } } }), pulls: [pr(7)] } } },
+  // Compare lists fewer commits than the branch is ahead by (it lists 250 at most): the rest are unseen, so not the app's.
+  crowded: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: { ...ahead({}), ahead_by: 300 }, pulls: [pr(7)] } } },
+  // An open pull request from a branch desk-bump of another repository of the same owner (a fork): not the app's bump.
+  forked: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}), pulls: [pr(7, { head: { ref: 'desk-bump', sha: 'tip1', repo: { full_name: 'private-org/behind-fork' } } })] } } },
   // A pull request from desk-bump that a person opened.
   theirs: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}), pulls: [pr(7, { user: { login: 'someone' } })] } } },
   // An earlier script's desk-bump/<version> branches are still there, and no desk-bump: git can't have both.
@@ -295,9 +309,9 @@ async function main(name) {
         }
         if (req.method === 'GET' && rest.startsWith('/compare/')) {
           const sha = decodeURIComponent(rest).replace(/^\/compare\/main\.\.\./, '')
+          // Any other head is the app's alone: nothing past main.
           if (repo.compares?.[sha]) return json(res, 200, repo.compares[sha])
-          if (sha !== repo.branch) return json(res, 404, { message: 'Not Found' })
-          return json(res, 200, repo.compare ?? { ahead_by: 0, commits: [] })
+          return json(res, 200, (sha === repo.branch && repo.compare) || { ahead_by: 0, commits: [] })
         }
         if (req.method === 'GET' && rest.startsWith('/git/commits/')) {
           return json(res, 200, { sha: rest.slice('/git/commits/'.length), committer: { date: new Date(Date.now() - (repo.age ?? 0)).toISOString() } })

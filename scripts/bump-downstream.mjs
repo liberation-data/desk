@@ -30,7 +30,7 @@
 // desk-bump/<version> branches are closed, pointing to the rolling one. Git can't have desk-bump beside those branches,
 // so before making it each is deleted, when it holds nothing of a person's (judged as desk-bump is, below); one that
 // does fails that repository, with nothing written. A default branch already on the version or past it gets no pull
-// request, and the open one is closed with a note.
+// request, and the open one is closed with a note. A pull request with a person's commit on it is never closed.
 //
 // It writes no branch but desk-bump, deletes none but desk-bump/<version>, and touches no pull request but the app's
 // own from desk-bump or desk-bump/<version>. A branch moves, or is deleted, only when nothing on it is a person's: every
@@ -424,10 +424,15 @@ async function bumpRepository(repo, token, published, bot) {
   const pulled = pull ? versionIn(pull.title, TITLE) : null
   // Two releases' jobs a moment apart: the older one leaves the newer one's pull request as it is.
   if (pulled && compare(pulled, target) > 0) return { line: `left alone: its bump pull request is for a newer release, ${pull.title.replace(TITLE, '$1')}` }
-  const leftovers = (await all(`/repos/${repo}/pulls?state=open`)).filter(p => {
+  // A pull request this closes is one whose head holds nothing of a person's: closed at a person's commit, it would pass
+  // as decided work (ownBranch's [done]) and its branch could be moved or deleted after. One with a person's commit stays
+  // open, theirs to merge or close.
+  const unshared = async p => ownBranch(call, repo, base, p.head.sha, bot, [])
+  const leftovers = []
+  for (const p of await all(`/repos/${repo}/pulls?state=open`)) {
     const old = ours(p) ? versionIn(p.head?.ref, OLD_BRANCH) : null
-    return old && compare(old, target) <= 0
-  })
+    if (old && compare(old, target) <= 0 && await unshared(p)) leftovers.push(p)
+  }
   const close = async (number, why) => {
     await call('POST', `/repos/${repo}/issues/${number}/comments`, { body: why })
     await call('PATCH', `/repos/${repo}/pulls/${number}`, { state: 'closed' })
@@ -446,11 +451,15 @@ async function bumpRepository(repo, token, published, bot) {
   if (!files.length) {
     const why = `${base} pins nothing of ${DESK} below ${version} any more, so this has nothing left to do. Closed by Desk's release; the next release ${base} is behind opens a bump again.`
     let line = `left alone: nothing pins ${DESK} below ${version}`
-    if (pull) {
+    let warning = false
+    if (pull && await unshared(pull)) {
       await close(pull.number, why)
       line += '; closed its bump pull request'
+    } else if (pull) {
+      line += "; left its bump pull request open: it has commits the app didn't make, so it is theirs to merge or close"
+      warning = true
     }
-    return { line: line + await closeLeftovers(why) }
+    return { line: line + await closeLeftovers(why), warning }
   }
 
   let current = pull
