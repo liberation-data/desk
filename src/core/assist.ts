@@ -184,7 +184,8 @@ const SECRET_AUTOCOMPLETE = /^(cc-.*|one-time-code|current-password|new-password
 
 /** Whether `el` is in an app's no-go zone, or is a secret: never listed, never set, whatever else it says. */
 const isExcluded = (el: Element): boolean => {
-  if (el.closest('[data-assist="off" i]')) return true
+  // As a word, so `" off "` is off here as on the root.
+  if (el.closest('[data-assist~="off" i]')) return true
   if (el.localName === 'input') {
     const type = (el.getAttribute('type') ?? '').toLowerCase()
     if (type === 'password' || type === 'hidden') return true
@@ -222,7 +223,8 @@ const textOf = (node: Node): string => {
   if (node.nodeType === 3) return node.textContent ?? ''
   if (node.nodeType !== 1) return ''
   const el = node as Element
-  if (el.matches('input, select, textarea, script, style, template, [hidden], [aria-hidden="true"]')) return ''
+  // An output shows a value (a slider's, say): in a name, it would carry what the field holds.
+  if (el.matches('input, select, textarea, output, script, style, template, [hidden], [aria-hidden="true"]')) return ''
   if (el.localName === 'img') return ` ${el.getAttribute('alt') ?? ''} `
   // Block-ish children run together otherwise: "Name<div>Help</div>" reads "Name Help", not "NameHelp".
   return [...el.childNodes].map(child => ` ${textOf(child)} `).join('')
@@ -265,6 +267,24 @@ const announce = (el: Element) => {
   el.dispatchEvent(new (view?.Event ?? Event)('change', { bubbles: true }))
 }
 
+/**
+ * Clicks `el` as a person's click turns it, but never submits its form: an ARIA switch or radio drawn as a button
+ * with no type is a submit button, and a set fills, it never presses. The app's own click handlers still run.
+ */
+const turn = (el: HTMLElement) => {
+  const view = el.ownerDocument.defaultView
+  const block = (event: Event) => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  view?.addEventListener('submit', block, true)
+  try {
+    el.click()
+  } finally {
+    view?.removeEventListener('submit', block, true)
+  }
+}
+
 /** A number the control has in `attr`, or undefined. */
 const numberAttr = (el: Element, attr: string): number | undefined => {
   const raw = el.getAttribute(attr)
@@ -305,9 +325,11 @@ function textControl(el: HTMLInputElement | HTMLTextAreaElement, kind: AssistKin
 
 /** A native select, one choice or several. */
 function selectControl(el: HTMLSelectElement): Control {
+  // What a person can choose: a disabled or hidden option stays as it is, chosen or not.
+  const enabled = (o: HTMLOptionElement) => !o.disabled && !(o.parentElement as HTMLOptGroupElement | null)?.disabled && !o.hidden
   const options = () =>
     [...el.options]
-      .filter(o => !o.disabled && !(o.parentElement as HTMLOptGroupElement | null)?.disabled && !o.hidden)
+      .filter(enabled)
       .map(o => ({ value: o.value, label: clean(o.label || o.text) || clean(o.value), selected: o.selected, pick: () => {} }))
   return {
     key: el, kind: 'choice', el, excluded: isExcluded(el), disabled: isDisabled(el), shown: isShown(el), name: nameOf(el), shares: shares(el),
@@ -316,7 +338,7 @@ function selectControl(el: HTMLSelectElement): Control {
     write(value) {
       if (el.multiple) {
         const wanted = new Set(value as readonly string[])
-        for (const o of el.options) setNative(o, 'selected', wanted.has(o.value))
+        for (const o of el.options) if (enabled(o)) setNative(o, 'selected', wanted.has(o.value))
       } else {
         setNative(el, 'value', value)
       }
@@ -333,7 +355,7 @@ function toggleControl(el: HTMLElement): Control {
     key: el, kind: 'toggle', el, excluded: isExcluded(el), disabled: isDisabled(el), shown: isShown(el), name: nameOf(el, !native), shares: shares(el), follows: !native,
     read: () => (!native && el.getAttribute('aria-checked') === 'mixed' ? null : on()),
     write(value) {
-      if (on() !== value) el.click()
+      if (on() !== value) turn(el)
     },
   }
 }
@@ -346,7 +368,7 @@ function radioControl(key: Element, container: Element | null, radios: readonly 
   const options = () =>
     radios
       .filter(r => !isDisabled(r))
-      .map(r => ({ value: valueOf(r), label: nameOf(r, !native) || clean(valueOf(r)), selected: checked(r), pick: () => r.click() }))
+      .map(r => ({ value: valueOf(r), label: nameOf(r, !native) || clean(valueOf(r)), selected: checked(r), pick: () => turn(r) }))
   const where = container ?? radios[0] ?? null
   return {
     key, kind: 'choice', el: where,

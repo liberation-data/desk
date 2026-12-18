@@ -1347,7 +1347,8 @@ choice's current choice, a checkbox's or switch's state, or a slider's position.
 **Set fills; it never presses.** There is no press, click or submit verb. A set goes through the control's own path,
 so a framework sees a normal edit: a text, number or range field's native value setter (past React's value tracker),
 then `input` and `change`; a select's value (each option's `selected` for a multiple one), then `input` and `change`;
-a checkbox, ARIA switch or radio by its own click, only when its state differs. A value is checked first: text within
+a checkbox, ARIA switch or radio by its own click, only when its state differs, and never submitting a form (an ARIA
+switch drawn as a button with no type is a submit button). A value is checked first: text within
 the field's `maxlength` (`'too long'`), a number within `min` and `max` (`'out of range'`), a choice among its enabled
 options (`'not an option'`), a date, time or colour the browser takes (`'not a valid value'`). Focus stays where the
 person left it; the control, or a radio group's container, wears `data-desk-assisted` for 1.2 s, which desk.css draws

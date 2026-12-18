@@ -76,6 +76,11 @@ describe('assistant fields: what is listed', () => {
     expect(fields().map(f => f.name)).toEqual(['Front wheel', 'Rear wheel', 'Saddle', 'Bell', 'New name', 'Named only for the assistant'])
   })
 
+  it("never names a control by what an output in its label shows, so a name can't carry a slider's position", () => {
+    page(`<label>Volume <input type="range" value="70"><output>70%</output></label>`)
+    expect(fields().map(f => f.name)).toEqual(['Volume'])
+  })
+
   it('counts a control with no accessible name apart, never listing it: a placeholder is not a name', () => {
     page(`<input placeholder="Search rides"><select><option>A</option></select><label>Named <input></label>`)
     const reading = readAssistFields()
@@ -150,6 +155,7 @@ describe('assistant fields: what is never listed nor set, whatever the app says'
     ['a radio among a group in an off region', `<fieldset data-assist="off"><legend>L</legend><input type="radio" name="r" value="hunter2" checked></fieldset>`],
     ['a radio with a secret among others', `<fieldset><legend>L</legend><input type="radio" name="r" value="a"><input type="radio" name="r" value="hunter2" autocomplete="cc-type"></fieldset>`],
     ['a field in an off region, written in capitals', `<div data-assist="OFF"><input value="hunter2"></div>`],
+    ['a field in an off region, written with spaces', `<div data-assist=" off "><input value="hunter2"></div>`],
     ['a switch in an off region', `<div data-assist="off"><button role="switch" aria-checked="true" value="hunter2"></button></div>`],
   ] as const
 
@@ -341,6 +347,32 @@ describe('assistant fields: setting one, as a person would', () => {
     expect([el('#t').value, el<HTMLSelectElement>('#s').value, el('#n').value, el('#r').value, el('#c').checked, el('#d').value, el('#k').value]).toEqual(['Ada', 'road', '60', '50', false, '2026-12-19', '#112233'])
     expect(setAssistField(field('When').id, '2027-01-02')).toBeNull()
     expect(el('#d').value).toBe('2027-01-02')
+  })
+
+  it('sets a choice of several among its enabled options alone, leaving a disabled one as it was', () => {
+    page(`<label>Bags <select id="m" multiple><option selected disabled>Lock</option><option>Frame</option><optgroup disabled><option selected>Rack</option></optgroup></select></label>`)
+    expect(setAssistField(field('Bags').id, ['Frame'])).toBeNull()
+    expect([...el<HTMLSelectElement>('#m').selectedOptions].map(o => o.value)).toEqual(['Lock', 'Frame', 'Rack'])
+  })
+
+  it('never submits a form, even through an ARIA switch or radio drawn as a submit button', () => {
+    page(`
+      <form>
+        <button id="w" role="switch" aria-checked="false" aria-label="Sounds"></button>
+        <div role="radiogroup" aria-label="Units"><button id="metric" role="radio" aria-checked="true" data-value="metric">Metric</button><button id="imperial" role="radio" aria-checked="false" data-value="imperial">Imperial</button></div>
+      </form>
+    `)
+    const submits = vi.fn()
+    el('form').addEventListener('submit', e => (submits(), e.preventDefault()))
+    el('#w').addEventListener('click', () => el('#w').setAttribute('aria-checked', 'true'))
+    el('#imperial').addEventListener('click', () => el('#imperial').setAttribute('aria-checked', 'true'))
+    expect(setAssistField(field('Sounds').id, true)).toBeNull()
+    expect(setAssistField(field('Units').id, 'imperial')).toBeNull()
+    expect([el('#w').getAttribute('aria-checked'), el('#imperial').getAttribute('aria-checked')]).toEqual(['true', 'true'])
+    expect(submits).not.toHaveBeenCalled()
+    // The person's own click still submits, as the app drew it.
+    el('#w').click()
+    expect(submits).toHaveBeenCalledTimes(1)
   })
 })
 

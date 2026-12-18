@@ -649,7 +649,7 @@ assistant too.
   never lists those, whatever else the field says, and a "show password" that turns the field to text stays
   hidden through its `autocomplete`.
 - **A widget that isn't a form control registers itself** (`registerAssistField`), with its label as its name, so
-  it is drivable like the rest. Desk's own pop-up menu does.
+  it is drivable like the rest. Desk's own pop-up button does.
 - **A set is visible.** The control the assistant set shows a brief ring, wider and softer than the focus ring, and
   focus stays where the person left it. Never move focus or scroll in response to a set.
 
