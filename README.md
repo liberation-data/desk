@@ -2513,6 +2513,7 @@ An app's own sound — a desktop's chime when it is ready after boot, say — go
 ## Docs
 
 - [docs/guide.md](docs/guide.md) — building an app with it, and what catches people out
+- [docs/browser-host.md](docs/browser-host.md) — hosting apps as workspaces in a browser, and how it differs from the desktop
 - [llms.txt](llms.txt) — the whole public surface in one file, for a coding agent
 - [HIG.md](HIG.md) — how an app built with it should look and behave
 - [liberation-data.com/desk](https://liberation-data.com/desk/) — the website, built from [website/](website/README.md)
