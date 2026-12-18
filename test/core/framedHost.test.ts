@@ -111,7 +111,14 @@ describe('framedHost: an app takes as its host only a framing page it names', ()
     try {
       expect(findDeskHost()).toBeNull()
       expect(querySelector).not.toHaveBeenCalled()
+      // Nor where there is no window, or the window has no parent.
+      vi.stubGlobal('window', undefined)
+      expect(findDeskHost()).toBeNull()
+      vi.stubGlobal('window', { parent: null })
+      expect(findDeskHost()).toBeNull()
+      expect(querySelector).not.toHaveBeenCalled()
     } finally {
+      vi.unstubAllGlobals()
       querySelector.mockRestore()
     }
   })
