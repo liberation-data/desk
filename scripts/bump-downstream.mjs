@@ -28,9 +28,10 @@
 // (squash) is turned on, so it merges once its required checks pass; a repository that doesn't allow it is named in
 // the summary, and its pull request is merged by hand. The app's open pull requests from an earlier script's
 // desk-bump/<version> branches are closed, pointing to the rolling one. Git can't have desk-bump beside those branches,
-// so before making it each is deleted, when it holds nothing of a person's (judged as desk-bump is, below); one that
-// does fails that repository, with nothing written. A default branch already on the version or past it gets no pull
-// request, and the open one is closed with a note. A pull request with a person's commit on it is never closed.
+// so before making it each is deleted, when it holds nothing of a person's (judged as desk-bump is, below) and no pull
+// request is open into it; one that does, or has, fails that repository, with nothing written. A default branch
+// already on the version or past it gets no pull request, and the open one is closed with a note. A pull request with
+// a person's commit on it is never closed.
 //
 // It writes no branch but desk-bump, deletes none but desk-bump/<version>, and touches no pull request but the app's
 // own from desk-bump or desk-bump/<version>. A branch moves, or is deleted, only when nothing on it is a person's: every
@@ -499,7 +500,9 @@ async function bumpRepository(repo, token, published, bot) {
         // Only an earlier script's branch is deleted: any other under desk-bump/ is a person's name for their own.
         if (!OLD_BRANCH.test(name)) throw new Error(`a branch under ${BRANCH}/ that isn't an earlier bump's is there, and git can't have ${BRANCH} beside it: left as it is. Rename or delete it, then run the bump again`)
         const from = await pullsFrom(all, repo, name, 'all')
-        const others = from.filter(p => p.state === 'open' && !leftovers.some(l => l.number === p.number))
+        // An open pull request into it is closed by GitHub when it is deleted: a person's, which this never closes.
+        const into = await all(`/repos/${repo}/pulls?state=open&base=${encodeURIComponent(name)}`)
+        const others = [...from.filter(p => p.state === 'open' && !leftovers.some(l => l.number === p.number)), ...into]
         if (others.length || !await ownBranch(call, repo, base, old.object.sha, bot, from.filter(p => p.state === 'closed'))) {
           throw new Error(`a branch ${BRANCH}/<version> holds work the app didn't make, or a pull request this doesn't close, and git can't have ${BRANCH} beside it: left as it is. Merge, close or delete it, then run the bump again`)
         }

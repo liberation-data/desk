@@ -399,7 +399,8 @@ describe('a release', () => {
   })
 
   it("writes nothing where an earlier desk-bump/<version> branch holds a person's work, or a pull request that isn't a leftover", () => {
-    for (const scenario of ['blockedTaken', 'blockedNewer']) {
+    // blockedBase: a person's pull request into the branch, which deleting it would close.
+    for (const scenario of ['blockedTaken', 'blockedNewer', 'blockedBase']) {
       const { code, writes, summary } = run(scenario)
       expect(code).toBe(1)
       expect(writes).toEqual([])

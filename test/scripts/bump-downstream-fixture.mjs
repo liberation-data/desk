@@ -127,6 +127,14 @@ const SCENARIOS = {
     oldBranches: { 'desk-bump/0.65.0': 'old6' }, compares: { old6: ahead({}) },
     pulls: [pr(6, { title: 'Bump Desk to 0.65.0', head: { ref: 'desk-bump/0.65.0', sha: 'old6', repo: { full_name: 'private-org/behind' } } })],
   } } },
+  // A person's pull request into an earlier bump's branch: deleting the branch would close it, so nothing is written.
+  blockedBase: { installations: one(behind), repos: { 'private-org/behind': {
+    oldBranches: { 'desk-bump/0.62.0': 'old5' }, compares: { old5: ahead({}) },
+    pulls: [
+      pr(5, { title: 'Bump Desk to 0.62.0', head: { ref: 'desk-bump/0.62.0', sha: 'old5', repo: { full_name: 'private-org/behind' } } }),
+      pr(8, { title: 'Fix the bump', user: { login: 'someone' }, head: { ref: 'fix', sha: 'fix8', repo: { full_name: 'private-org/behind' } }, base: { ref: 'desk-bump/0.62.0' } }),
+    ],
+  } } },
   // A person's own branch under desk-bump/, with nothing past main: not an earlier bump's, so it isn't deleted.
   blockedOther: { installations: one(behind), repos: { 'private-org/behind': { oldBranches: { 'desk-bump/0.62.0': 'old5', 'desk-bump/wip': 'wip1' }, compares: { old5: ahead({}), wip1: ahead() } } } },
   // An open pull request of the app's from desk-bump into a branch other than the default one.
@@ -319,9 +327,10 @@ async function main(name) {
         if (req.method === 'GET' && rest === '/pulls') {
           const state = url.searchParams.get('state') ?? 'open'
           const head = url.searchParams.get('head')
+          const into = url.searchParams.get('base')
           const page = Number(url.searchParams.get('page') ?? 1)
           const found = repo.pulls.filter(p => (state === 'all' || p.state === state)
-            && (!head || `${p.head.repo.full_name.split('/')[0]}:${p.head.ref}` === head))
+            && (!head || `${p.head.repo.full_name.split('/')[0]}:${p.head.ref}` === head) && (!into || p.base.ref === into))
           return json(res, 200, page === 1 ? found : [])
         }
         const one = /^\/pulls\/(\d+)$/.exec(rest)
