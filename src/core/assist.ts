@@ -330,9 +330,11 @@ function textControl(el: HTMLInputElement | HTMLTextAreaElement, kind: AssistKin
       if (!numeric && el.maxLength >= 0 && text.length > el.maxLength) return 'too long'
       const before = el.value
       setNative(el, 'value', text)
-      // A date, time or colour the browser doesn't take comes back changed (empty, mostly): put the old one back.
+      // A date, time or number the browser doesn't take comes back empty, a colour black: put the old one back. One it
+      // takes may come back in its own form (a date and time loses `:00` seconds), so only empty, or a colour changed, refuses.
       const sanitised = (format && SANITISED.has(format)) || numeric
-      if (sanitised && (numeric ? text !== '' && (!Number.isFinite(Number(el.value)) || el.value === '') : el.value.toLowerCase() !== text.toLowerCase())) {
+      const taken = format === 'color' ? el.value.toLowerCase() === text.toLowerCase() : text === '' || (el.value !== '' && Number.isFinite(numeric ? Number(el.value) : 0))
+      if (sanitised && !taken) {
         setNative(el, 'value', before)
         return 'not a valid value'
       }
@@ -358,7 +360,11 @@ function selectControl(el: HTMLSelectElement): Control {
         const wanted = new Set(value as readonly string[])
         for (const o of el.options) if (enabled(o)) setNative(o, 'selected', wanted.has(o.value))
       } else {
-        setNative(el, 'value', value)
+        // The first enabled option of that value: setting the select's value would choose the first of any, disabled too.
+        // Undo may put back a disabled one the person had chosen, by value.
+        const option = [...el.options].find(o => enabled(o) && o.value === value)
+        if (option) setNative(option, 'selected', true)
+        else setNative(el, 'value', value)
       }
       announce(el)
     },
@@ -550,8 +556,8 @@ export function registerAssistField(spec: AssistFieldSpec): () => void {
   }
 }
 
-/** Whether the whole app is off: `data-assist="off"` on its root. */
-const isOff = (doc: Document) => doc.documentElement?.getAttribute('data-assist')?.trim().toLowerCase() === 'off'
+/** Whether the whole app is off: `data-assist="off"` on its root, as a word as `isExcluded` reads it, else a custom field drawn nowhere would still be listed. */
+const isOff = (doc: Document) => doc.documentElement?.matches('[data-assist~="off" i]') ?? false
 
 /** The field a listable control is, without its id; null for a control that isn't listed. */
 function describe(control: Control): Omit<AssistField, 'id'> | null {

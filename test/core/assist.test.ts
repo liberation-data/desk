@@ -222,6 +222,20 @@ describe('assistant fields: what is never listed nor set, whatever the app says'
     expect(setAssistField(id, 'x')).toBe('off')
     expect(el('#f').value).toBe('kept')
   })
+
+  it('takes off on the root as a word, as in a region, so a custom field drawn nowhere is off too', () => {
+    const set = vi.fn()
+    const stop = registerAssistField({ name: 'Level', kind: 'number', set })
+    try {
+      const id = field('Level').id
+      document.documentElement.setAttribute('data-assist', 'OFF strict')
+      expect(assistList()).toEqual({ fields: [], unlabelled: 0, off: true })
+      expect(setAssistField(id, 1)).toBe('off')
+    } finally {
+      stop()
+    }
+    expect(set).not.toHaveBeenCalled()
+  })
 })
 
 describe('assistant fields: values stay in the app unless it shares them', () => {
@@ -360,6 +374,20 @@ describe('assistant fields: setting one, as a person would', () => {
     expect([el('#t').value, el<HTMLSelectElement>('#s').value, el('#n').value, el('#r').value, el('#c').checked, el('#d').value, el('#k').value]).toEqual(['Ada', 'road', '60', '50', false, '2026-12-19', '#112233'])
     expect(setAssistField(field('When').id, '2027-01-02')).toBeNull()
     expect(el('#d').value).toBe('2027-01-02')
+  })
+
+  it('takes a date and time the browser writes in its own form, and still refuses one it empties', () => {
+    page(`<label>When <input id="w" type="datetime-local" value="2026-12-19T09:00"></label>`)
+    expect(setAssistField(field('When').id, '2026-12-19T10:00:00')).toBeNull()
+    expect(el('#w').value).toBe('2026-12-19T10:00')
+    expect(setAssistField(field('When').id, 'tomorrow')).toBe('not a valid value')
+    expect(el('#w').value).toBe('2026-12-19T10:00')
+  })
+
+  it('chooses the enabled option of a value, never a disabled one of the same value before it', () => {
+    page(`<label>Tyre <select id="s"><option value="road">Road</option><option value="mtb" disabled>Old mountain</option><option value="mtb">Mountain</option></select></label>`)
+    expect(setAssistField(field('Tyre').id, 'mtb')).toBeNull()
+    expect(el<HTMLSelectElement>('#s').selectedIndex).toBe(2)
   })
 
   it('sets a choice of several among its enabled options alone, leaving a disabled one as it was', () => {
