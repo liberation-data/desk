@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { registerAssistField } from '../core/assist.js'
 import { WINDOW_ATTRIBUTE } from '../core/commands.js'
 import type { KeyboardEvent, ReactNode } from 'react'
 
@@ -57,6 +58,28 @@ export function PopUpButton<T extends string>({
     setActive(Math.max(0, start))
     setOpen(true)
   }
+
+  /*
+   * A host's assistant sees it as the choice it is (core/assist.ts): a button and a list are no form control Desk can
+   * read, so it registers itself, named by its label alone (the button's name carries the value, which stays here).
+   * Keyed on the button, so its id holds while it lives, however often the options change.
+   */
+  const latest = useRef({ value, onChange })
+  latest.current = { value, onChange }
+  const choices = JSON.stringify(options.filter(o => !o.disabled).map(o => [o.value, o.label]))
+  useEffect(() => {
+    const element = button.current
+    if (!element) return
+    return registerAssistField({
+      name: label,
+      kind: 'choice',
+      element,
+      options: (JSON.parse(choices) as [string, string][]).map(([value, label]) => ({ value, label })),
+      disabled: () => element.disabled,
+      get: () => latest.current.value,
+      set: value => latest.current.onChange(value as T),
+    })
+  }, [label, choices])
 
   const close = (returnFocus = true) => {
     setOpen(false)

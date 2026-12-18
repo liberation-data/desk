@@ -1304,6 +1304,127 @@ rules above, so every transport keeps them alike:
 
 `createMemoryHost` is a whole host in one page, for tests.
 
+### A host's assistant: fields from the accessibility tree
+
+A host's assistant, a chat in the host that acts for the person, can fill in any hosted Desk app's controls with no
+work in the app: Desk reads the app's own labelled controls, as a screen reader does, and lists each as a field. A
+well-labelled app is drivable for free, and a control with no accessible name is invisible to the assistant too,
+counted apart as `unlabelled`, so the list doubles as an accessibility check (HIG §6, "Labels make your app
+drivable"). Desk's runtime answers in every hosted app, React or not: `connectHost` does it.
+
+**What is listed.** `input`, `select`, `textarea`, `[role=searchbox|combobox|switch|checkbox|radiogroup|slider]` that
+are form controls, ARIA switches, checkboxes and radio groups drawn as buttons (Desk's `Toggle` and
+`SegmentedControl`), native radios grouped by name and named by their fieldset's legend, Desk's search palette, and
+`PopUpButton`, which registers itself. Each field is `{ id, name, kind, format?, options?, more?, multiple?, min?, max?,
+step?, value? }`:
+
+- `id` is the app's own opaque token for the control (`f12`), stable while the control lives, never reused.
+- `name` is the accessible name: `data-assist-name`, else `aria-labelledby`, `aria-label`, the control's labels
+  (`label[for]` or a wrapping label), a fieldset's legend, an ARIA widget's own words, or `title`. Never a
+  placeholder. One plain line, at most 200 characters.
+- `kind` is `text`, `search`, `number`, `range`, `toggle` or `choice`. A text field's `format` is its input type
+  (`email`, `url`, `tel`, `date`, `time`, `datetime-local`, `month`, `week`, `color`) or `multiline` for a text area. A
+  choice lists its enabled `options` as `{ value, label }`, at most 200 (`more: true` past that, and any may still be
+  set); `multiple: true` takes a list of values. A number or range gives its `min`, `max` and `step`.
+- `value` only when the app opts the field in (below).
+
+Only visible, enabled, editable controls are listed: not one that is `hidden`, `inert`, `aria-hidden`, `display:
+none`, `visibility: hidden` or of no size, nor one that is disabled (a disabled fieldset's too), read-only or
+`aria-disabled`. The app answers for its own document only, not frames or shadow roots inside it; which app, window or
+workspace to ask is the host's to choose.
+
+**What is never listed nor set, whatever the app says.** `type=password` and `type=hidden`; an `autocomplete` with a
+`cc-*` token, `one-time-code`, `current-password` or `new-password`; and anything in a `data-assist="off"` subtree.
+Desk enforces this in the runtime: `data-assist-name`, `data-assist-value` and `data-assist="on"` can't bring one
+back, nor can a custom field drawn there. A field that becomes one after it was listed is refused (`'excluded'`).
+`data-assist="off"` on the root (`<html>`) turns the whole app off: it lists nothing, says `off: true`, and refuses
+every set (`'off'`).
+
+**Values stay in the app.** A field lists its name, kind and options, never what it holds: not a text field's text, a
+choice's current choice, a checkbox's or switch's state, or a slider's position. An app shares one with
+`data-assist-value` on the control (on a radio group's fieldset or container), for app state such as a filter.
+
+**Set fills; it never presses.** There is no press, click or submit verb. A set goes through the control's own path,
+so a framework sees a normal edit: a text, number or range field's native value setter (past React's value tracker),
+then `input` and `change`; a select's value (each option's `selected` for a multiple one), then `input` and `change`;
+a checkbox, ARIA switch or radio by its own click, only when its state differs. A value is checked first: text within
+the field's `maxlength` (`'too long'`), a number within `min` and `max` (`'out of range'`), a choice among its enabled
+options (`'not an option'`), a date, time or colour the browser takes (`'not a valid value'`). Focus stays where the
+person left it; the control, or a radio group's container, wears `data-desk-assisted` for 1.2 s, which desk.css draws
+as a soft ring (fades only, under reduced motion). An app marks a control whose change can't be undone
+`data-assist="off"`.
+
+**Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps the value each field held
+before the assistant's last set, and the host's `undo` puts it back, through the same path, unless the person has
+changed the field since (`'changed since'`). One level per field; a radio group that had nothing chosen can't be
+unchosen (`'nothing to undo'`).
+
+**Custom widgets.** A widget that isn't a form control registers itself, from the core entry:
+
+```ts
+const stop = registerAssistField({
+  name: 'Assist level', kind: 'range', min: 0, max: 5, step: 1,
+  element: dial,                    // where it is drawn: visibility, exclusions, the highlight, and its id
+  get: () => level,                 // read for undo; sent only with shareValue: true
+  set: value => setLevel(value as number),   // return a refusal to refuse
+  disabled: () => locked,
+})
+```
+
+Desk checks the value against the kind, options and bounds before `set` runs. In React, register in an effect and
+return the stop. `readAssistFields(document)` gives `{ fields, unlabelled, off }` with the unlabelled controls
+themselves, for a development page; `setAssistField(id, value)`, `undoAssistField(id)` and
+`watchAssistFields(document, changed)` are the runtime's own, for tests and pages that play the assistant
+(`examples/assist`, `vite examples/assist`).
+
+**The protocol** (protocol 1: new kinds, which an app on an older Desk ignores and a host on an older Desk never sends):
+
+```ts
+// host → app
+{ desk: 1, kind: 'assist', id: number, verb: 'list' }
+{ desk: 1, kind: 'assist', id: number, verb: 'set', field: string, value: string | number | boolean | string[] }
+{ desk: 1, kind: 'assist', id: number, verb: 'undo', field: string }
+{ desk: 1, kind: 'assist-watch', on: boolean }       // tell me when the fields change (off until on)
+// app → host
+{ desk: 1, kind: 'assist-fields', id, list: { fields: AssistField[], unlabelled: number, off?: true } }
+{ desk: 1, kind: 'assist-result', id, ok: true } | { desk: 1, kind: 'assist-result', id, ok: false, reason: AssistRefusal }
+{ desk: 1, kind: 'assist-changed' }                  // while watched, once the page settles (250 ms)
+```
+
+`AssistRefusal` is `'off' | 'no such field' | 'excluded' | 'disabled' | 'hidden' | 'unlabelled' | 'not a valid
+value' | 'not an option' | 'out of range' | 'too long' | 'nothing to undo' | 'changed since' | 'failed'`.
+
+**The host's side** is on the router, so the desktop host (Electron's preload and views) and the browser host
+(`createFrameViews` posting to each frame) speak it alike: `router.assist` (`HostAssist`, `@liberation-data/desk/host`).
+
+```ts
+router.assist.fields(appId)              // → { ok: true, app, fields, unlabelled, off } | { ok: false, app, reason }
+router.assist.set(appId, fieldId, value) // → { ok: true, app, field } | { ok: false, app, field, reason }
+router.assist.undo(appId, fieldId)       // the same
+router.assist.watch(appId, () => …)      // → stop; called when the app says its fields changed
+```
+
+- `app` is the id the host registered, never anything the app said, so one app can't list fields posing as another.
+  An answer is taken only from the app that was asked, for a request still waiting (`'not granted'` otherwise).
+- What an app lists is checked (`checkAssistList`): names and option labels one line of plain text of at most 200
+  characters, at most 500 fields and 200 options each, only the keys above, a shared value of the field's kind. A
+  field that fails is dropped alone.
+- `reason`, besides the app's own refusals: `'unknown app'` (not registered, or unregistered while waiting), `'no
+  answer'` (nothing within `ASSIST_WAIT_MS`, 5 s: an app on a Desk without assistant fields never answers; or its page
+  reloaded meanwhile) and `'malformed'`.
+- `watch` tells the app `assist-watch` `on` while anyone watches it, again after its page reloads, and `off` when
+  the last stops. Changes are heard at most `ASSIST_CHANGED_RATE` (5 at once, then 2 a second), the last one never
+  lost; an `assist-changed` from an app nobody watches is refused.
+- A host without the router sends and checks the same messages itself (`isHostToApp`, `isAppToHost`,
+  `checkAssistList`), and stamps answers with the app the transport says sent them.
+- **What the router can't do for the host:** choose the app (by default the focused workspace's visible windows, and
+  another only when the person names it in that turn), and hold a set to the person's own request in that turn. Text
+  in an app (an email, a web page) can try to steer an assistant into filling another app. Show what was set and
+  offer `undo`.
+- The shared specs (`assistHostSpecs` in `@liberation-data/desk/host/specs`, with the page they open,
+  `ASSIST_SPEC_PAGE`) hold a host's transport to all of this: Desk runs them over a host in memory and the browser
+  host's frames, and a host built on Desk runs them over its own.
+
 ### Launching a hosted app
 
 How a host finds an installed Desk app, starts its backend and tells it its session (launch protocol 1). The

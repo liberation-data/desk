@@ -31,6 +31,10 @@
  * core 28 → 29.5, host 10.5 → 16: the browser host (#324): framedHost in core, an app's bridge to a framing page; and
  *   in host the workspaces' core both hosts share (WorkspaceSwitcher, slide) with the iframes' adapter
  *   (createFrameViews), and the shared specs; measured 28.2 and 14.7.
+ * core 29.5 → 35, host 16 → 19.5: assistant fields (#322): in core, the runtime every hosted app answers its host's
+ *   assistant with (finding labelled controls, their names, exclusions, set, undo, the live list, custom fields) and
+ *   its messages; in host, the router's assistant (asking, checking what an app lists, watching) and its shared
+ *   specs; measured 34.0 and 18.5.
  * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
  *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.3.
  * css 15.5 → 17: filled destructive buttons (#250) and quiet buttons' hover and pressed tints (#251); measured 15.53.
@@ -92,7 +96,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 29.5, react: 87.5, css: 17, fx: 4, host: 16, shell: 22, backend: 3, themes: 7, editor: 9 }
+const BUDGETS = { core: 35, react: 87.5, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, themes: 7, editor: 9 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

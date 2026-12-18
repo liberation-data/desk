@@ -1,0 +1,63 @@
+/* The page's own layout, on desk.css's tokens. */
+html,
+body {
+  margin: 0;
+  background: var(--desk-ground);
+  color: var(--desk-ink);
+  font-family: var(--desk-font);
+  font-size: var(--desk-text-body);
+}
+
+.assist-example {
+  display: grid;
+  grid-template-columns: minmax(280px, 420px) minmax(320px, 1fr);
+  gap: var(--desk-space-6);
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--desk-space-6);
+}
+
+.assist-example h1,
+.assist-example h2 {
+  margin: 0 0 var(--desk-space-4);
+  font-size: var(--desk-text-title);
+  font-weight: var(--desk-weight-title);
+}
+
+.assist-example h3 {
+  margin: var(--desk-space-5) 0 var(--desk-space-2);
+  font-size: var(--desk-text-body);
+}
+
+.assist-example-form,
+.assist-example-seen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--desk-field-gap);
+  padding: var(--desk-space-5);
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-radius);
+  background: var(--desk-surface);
+}
+
+.assist-example-off {
+  display: flex;
+  flex-direction: column;
+  gap: var(--desk-field-gap);
+  padding: var(--desk-space-3);
+  border: 1px dashed var(--desk-rule);
+  border-radius: var(--desk-radius);
+}
+
+.assist-example-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--desk-space-2);
+}
+
+@media (max-width: 760px) {
+  .assist-example {
+    grid-template-columns: 1fr;
+  }
+}

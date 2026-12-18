@@ -1814,3 +1814,33 @@
 .desk-code-keyword { color: var(--desk-code-keyword); }
 .desk-code-number { color: var(--desk-code-number); }
 .desk-code-key { color: var(--desk-code-key); }
+
+/* ── A control the host's assistant just set ──
+   A brief ring, so the person sees what changed without focus moving there (core/assist.ts sets the attribute for
+   1200 ms). Wider and softer than the focus ring, so it never reads as focus: it fades in over 120 ms, holds, and
+   fades out over 240 ms. Under reduced motion it fades each way in 120 ms and nothing moves; a forced palette draws
+   the ring in its own colour. */
+
+@keyframes desk-assisted {
+  0% { outline-color: transparent; }
+  10%, 80% { outline-color: color-mix(in srgb, var(--desk-accent) 60%, transparent); }
+  100% { outline-color: transparent; }
+}
+
+@keyframes desk-assisted-still {
+  0% { outline-color: transparent; }
+  10%, 90% { outline-color: color-mix(in srgb, var(--desk-accent) 60%, transparent); }
+  100% { outline-color: transparent; }
+}
+
+[data-desk-assisted] {
+  outline: 3px solid transparent;
+  outline-offset: 2px;
+  animation: desk-assisted 1200ms var(--desk-ease) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-desk-assisted] {
+    animation: desk-assisted-still 1200ms linear forwards;
+  }
+}

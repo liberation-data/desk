@@ -622,6 +622,37 @@ at all.
   - A row is one line. A title too long for it is cut with an ellipsis, and whole on hover.
   - No connector lines and no plus or minus boxes.
 
+### Labels make your app drivable
+
+A host's assistant (a chat in the host that acts for the person) can fill in a Desk app's controls for the person: it reads the app's
+labelled controls as a screen reader does, and sets one as the person would type or choose. Nothing in the app needs
+to change for it. A well-labelled app is drivable for free; a control with no accessible name is invisible to the
+assistant too.
+
+- **Every control has a name a person would use.** The same label that makes a field accessible makes it drivable:
+  a `label`, `aria-label` or a fieldset's legend. A placeholder is not a name. A control with none is counted as
+  unlabelled and can't be set: treat that count as an accessibility bug.
+- **Name the control, not its contents.** A label is the app's own words ("Reply", "Tyre pressure"), never the
+  document's. A subject line or a web page's title in a label would carry text the person didn't write to the
+  assistant, and text in an app can try to steer it.
+- **Use `data-assist-name` only where the screen-reader name is wrong for it**, such as an icon field whose name
+  reads well aloud but is ambiguous out of context. It never replaces a missing label for people.
+- **Values stay in the app.** The assistant sees names, kinds and options, never what a field holds. Share one with
+  `data-assist-value` only when it is the app's state rather than the person's data: a list's filter, a view's
+  zoom. Never a message, a note or anything typed about someone.
+- **Mark what changing can't undo.** A switch whose change takes effect at once is fine to set: the person sees it,
+  and the host can undo it. One whose change can't be taken back (sends something, deletes, grants access) carries
+  `data-assist="off"`, and so does any region the assistant has no business in. The assistant never presses a
+  button or submits a form: it fills, and the person presses.
+- **Keep secrets marked as secrets.** A password field keeps `type="password"` and its `autocomplete`
+  (`current-password`, `new-password`), card fields their `cc-*` autocomplete, a code field `one-time-code`. Desk
+  never lists those, whatever else the field says, and a "show password" that turns the field to text stays
+  hidden through its `autocomplete`.
+- **A widget that isn't a form control registers itself** (`registerAssistField`), with its label as its name, so
+  it is drivable like the rest. Desk's own pop-up menu does.
+- **A set is visible.** The control the assistant set shows a brief ring, wider and softer than the focus ring, and
+  focus stays where the person left it. Never move focus or scroll in response to a set.
+
 ---
 
 ## 7. Feedback and interruption
@@ -782,7 +813,8 @@ reach an empty desktop without knowing what to do next.
 - [ ] Works in light and dark, with 4.5:1 text contrast in both.
 - [ ] Looks right in every look — Mac, GNOME and Windows — and with the dock on every side.
 - [ ] Fully usable by keyboard, with a visible focus ring.
-- [ ] Has an accessible name and the right role.
+- [ ] Has an accessible name and the right role, so an assistant can drive it too (§6 Labels make your app
+      drivable); a widget that isn't a form control registers itself.
 - [ ] 44 × 44 px touch target; nothing hover-only.
 - [ ] Respects reduced motion.
 - [ ] Copy follows §2 Writing.

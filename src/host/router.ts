@@ -1,6 +1,8 @@
 import { topicMatches } from '../core/events.js'
 import { cancelOf, DESK_PROTOCOL, forgetLatest, isAppToHost, isHostAsset, isHostWelcome, jsonSize, keepLatest, MAX_TOPIC, THEME_TOPIC } from '../core/hosted.js'
 import type { AppGesture, BroadcastSender, CommandTarget, DeskChrome, DeskHostBridge, HostAsset, HostToApp, HostWelcome, Latest, Publisher } from '../core/hosted.js'
+import { createAssistPart } from './assist.js'
+import type { HostAssist } from './assist.js'
 import { checkChrome } from './checkChrome.js'
 import { checkTheme, MAX_FONTS } from './checkTheme.js'
 
@@ -254,6 +256,11 @@ export interface BroadcastRouter {
   kept(publisher: string, topic: string): unknown
   /** How many of an app's broadcasts and chromes were held and replaced by a newer one, or refused for its rate; and its asset requests and welcome actions refused for theirs. */
   limited(appId: string): number
+  /**
+   * The host's assistant: an app's fields, read from its view, and setting one (host/assist.ts). Each answer names
+   * the app by the id the host registered. Which app to ask, and whether the person asked for a set, are the host's.
+   */
+  readonly assist: HostAssist
 }
 
 const DEFAULT_MAX_PAYLOAD = 64 * 1024
@@ -599,6 +606,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       desk: DESK_PROTOCOL, kind: 'role', primary: Boolean(app.primary),
       ...(options.drawsWallpaper ? { drawsWallpaper: true } : {}), ...(app.welcome ? { welcome: app.welcome } : {}),
     })
+  const assist = createAssistPart({ deliver: options.deliver, known: appId => apps.has(appId), clock })
   /** The app whose swipe or pinch is under way, and where it had got to, to cancel it should the app leave the front or go. */
   let open: { appId: string; last: AppGesture } | null = null
   const endGesture = (appId: string) => {
@@ -789,6 +797,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
       replays.delete(appId)
       subscriptions.delete(appId)
       dropKept(appId, topic => topic !== THEME_TOPIC)
+      assist.gone(appId)
       // The host's callbacks last, so one that throws leaves nothing of the app behind, nor its chrome drawn.
       try {
         endGesture(appId)
@@ -832,6 +841,7 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           dropGesture(appId)
           dropChrome(appId)
           tellRole(app)
+          assist.hello(appId)
           return null
         case 'gesture':
           return gesture(app, message.gesture)
@@ -844,6 +854,10 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
           options.welcomeAction?.(app.id, action.command)
           return null
         }
+        case 'assist-fields':
+        case 'assist-result':
+        case 'assist-changed':
+          return assist.receive(appId, message)
       }
     },
 
@@ -854,6 +868,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
     },
 
     limited: appId => overLimit.get(appId) ?? 0,
+
+    assist: assist.api,
   }
 }
 
