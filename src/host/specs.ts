@@ -297,6 +297,7 @@ export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () =
       assert.equal(answer.app, app.appId)
       assert.deepEqual(Object.fromEntries(answer.fields.map(f => [f.name, f.kind])), { 'Rider name': 'text', Tyre: 'choice', Mudguards: 'toggle' })
       assert.deepEqual(answer.fields.find(f => f.name === 'Tyre')?.options, [{ value: 'road', label: 'Road' }, { value: 'gravel', label: 'Gravel' }])
+      assert.equal(answer.fields.every(f => f.undoable === true), true, 'a text field, a select and a checkbox are undoable')
       assert.equal(answer.unlabelled, 1, 'the control with no name is counted, not listed')
       await app.close()
     })

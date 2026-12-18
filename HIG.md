@@ -632,6 +632,9 @@ assistant too.
 - **Every control has a name a person would use.** The same label that makes a field accessible makes it drivable:
   a `label`, `aria-label` or a fieldset's legend. A placeholder is not a name. A control with none is counted as
   unlabelled and can't be set: treat that count as an accessibility bug.
+- **Keep the value out of the label.** A name travels to the assistant even when the value doesn't: a label that
+  reads "Volume: 42%" or "Balance $1,200" tells it what the field holds. Show the value beside the label, in an
+  `output` or a separate element, not in the label's own text.
 - **Name the control, not its contents.** A label is the app's own words ("Reply", "Tyre pressure"), never the
   document's. A subject line or a web page's title in a label would carry text the person didn't write to the
   assistant, and text in an app can try to steer it.
@@ -648,8 +651,12 @@ assistant too.
   (`current-password`, `new-password`), card fields their `cc-*` autocomplete, a code field `one-time-code`. Desk
   never lists those, whatever else the field says, and a "show password" that turns the field to text stays
   hidden through its `autocomplete`.
-- **A widget that isn't a form control registers itself** (`registerAssistField`), with its label as its name, so
-  it is drivable like the rest. Desk's own pop-up button does.
+- **A widget that isn't a native form control registers itself** (`registerAssistField`), on the element it is
+  drawn as, with its label as its name, so it is drivable like the rest. Desk finds native text, number, date and
+  time fields, text areas, selects of one, checkboxes and radio groups by itself; anything else is listed only when
+  registered: every ARIA role widget (a switch, buttons drawn as radios, a slider, a combobox), a select of several,
+  and colour, month and week inputs. Desk's own Toggle, SegmentedControl and pop-up button register themselves. Give
+  it a `get` when the widget always holds a value, so the host can undo a set.
 - **A set is visible.** The control the assistant set shows a brief ring in the accent, wider and further out than the focus ring, and
   focus stays where the person left it. Never move focus or scroll in response to a set.
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { registerAssistField } from '../core/assist.js'
 import { WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { useAssistField } from './assistField.js'
 import type { KeyboardEvent, ReactNode } from 'react'
 
 /*
@@ -60,29 +60,15 @@ export function PopUpButton<T extends string>({
   }
 
   /*
-   * A host's assistant sees it as the choice it is (core/assist.ts): a button and a list are no form control Desk can
-   * read, so it registers itself, named by its label alone (the button's name carries the value, which stays here).
-   * Keyed on the button, so its id holds while it lives, however often the options change.
+   * A host's assistant sees it as the choice it is (core/assist.ts): a button and a list are no form control Desk
+   * reads, so it registers itself, named by its label alone (the button's own name carries the value, which stays
+   * here). Not undoable: it may have nothing chosen, which no choice puts back.
    */
-  const latest = useRef({ value, onChange })
-  latest.current = { value, onChange }
-  const choices = JSON.stringify(options.filter(o => !o.disabled).map(o => [o.value, o.label]))
-  useEffect(() => {
-    const element = button.current
-    if (!element) return
-    return registerAssistField({
-      name: label,
-      kind: 'choice',
-      element,
-      options: (JSON.parse(choices) as [string, string][]).map(([value, label]) => ({ value, label })),
-      disabled: () => element.disabled,
-      get: () => latest.current.value,
-      // Not onChange's own return: whatever it gives back (a promise, the value) is no refusal.
-      set: value => {
-        latest.current.onChange(value as T)
-      },
-    })
-  }, [label, choices])
+  useAssistField(button, { name: label, kind: 'choice', options: options.filter(o => !o.disabled).map(o => ({ value: o.value, label: o.label })) }, {
+    set: chosen => {
+      if (chosen !== value) onChange(chosen as T)
+    },
+  })
 
   const close = (returnFocus = true) => {
     setOpen(false)

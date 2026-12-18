@@ -89,7 +89,7 @@ describe('what a subscription keeps for a handler that joins later', () => {
 })
 
 describe("the host's assistant, in an app with no document", () => {
-  it('answers that it is off, refuses every set and undo, and watches nothing', () => {
+  it('answers that it is off, refuses every set and undo, and watches nothing', async () => {
     let listener: (message: HostToApp) => void = () => {}
     const sent: unknown[] = []
     connectHost({ version: DESK_PROTOCOL, send: m => sent.push(m), onMessage: l => ((listener = l), () => {}) })
@@ -98,6 +98,7 @@ describe("the host's assistant, in an app with no document", () => {
     listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 1, verb: 'list' })
     listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 2, verb: 'set', field: 'f1', value: 'x' })
     listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 3, verb: 'undo', field: 'f1' })
+    await Promise.resolve()
     expect(sent).toEqual([
       { desk: DESK_PROTOCOL, kind: 'assist-fields', id: 1, list: { fields: [], unlabelled: 0, off: true } },
       { desk: DESK_PROTOCOL, kind: 'assist-result', id: 2, ok: false, reason: 'off' },

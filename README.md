@@ -1312,21 +1312,27 @@ well-labelled app is drivable for free, and a control with no accessible name is
 counted apart as `unlabelled`, so the list doubles as an accessibility check (HIG §6, "Labels make your app
 drivable"). Desk's runtime answers in every hosted app, React or not: `connectHost` does it.
 
-**What is listed.** `input`, `select`, `textarea`, `[role=searchbox|combobox|switch|checkbox|radiogroup|slider]` that
-are form controls, ARIA switches, checkboxes and radio groups drawn as buttons (Desk's `Toggle` and
-`SegmentedControl`), native radios grouped by name and named by the legend of a fieldset that holds that group
-alone, Desk's search palette, and `PopUpButton`, which registers itself. Each field is `{ id, name, kind, format?,
-options?, more?, multiple?, min?, max?, step?, value? }`:
+**What is listed.** Native controls, found by Desk: text, search, email, url, tel, number, range, date, time and
+datetime-local inputs; text areas; a select of one; checkboxes; and native radios grouped by form and name, named by
+the fieldset or `role=radiogroup` that holds that group alone. Desk's search palette is a search field. Anything else
+is listed only when the app registers it (`registerAssistField`, below): every ARIA role widget (a switch, a radio
+group drawn as buttons, a slider, a combobox that isn't an input), a select of several, and colour, month and week
+inputs. Desk's own `Toggle`, `SegmentedControl` and `PopUpButton` register themselves. Each field is `{ id, name,
+kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? }`:
 
 - `id` is the app's own opaque token for the control (`f12`), stable while the control lives, never reused.
 - `name` is the accessible name: `data-assist-name`, else `aria-labelledby`, `aria-label`, the control's labels
-  (`label[for]` or a wrapping label), a fieldset's legend, an ARIA widget's own words, or `title`. Never a
-  placeholder. One plain line, at most 200 characters.
+  (`label[for]` or a wrapping label), a fieldset's legend, or `title`. Never a placeholder, nor the text of an
+  `output` in its label. One plain line, at most 200 characters. A name is the app's words: a label that shows the
+  value ("Volume: 42%") carries it to the assistant.
 - `kind` is `text`, `search`, `number`, `range`, `toggle` or `choice`. A text field's `format` is its input type
-  (`email`, `url`, `tel`, `date`, `time`, `datetime-local`, `month`, `week`, `color`) or `multiline` for a text area. A
+  (`email`, `url`, `tel`, `date`, `time`, `datetime-local`; `month`, `week` and `color` for a registered field) or
+  `multiline` for a text area. A
   choice lists its enabled `options` as `{ value, label }`, at most 200 (`more: true` past that, and any may still be
   set); `multiple: true` takes a list of values. A number or range gives its `min`, `max` and `step`.
 - `value` only when the app opts the field in (below).
+- `undoable: true` when `undo` can put a set back. It is the field's shape, never its value: a text, number, range
+  or date field, a checkbox, a select of one, and a registered field with a `get`. A radio group never is.
 
 Only visible, enabled, editable controls are listed: not one that is `hidden`, `inert`, `aria-hidden`, `display:
 none`, `visibility: hidden` or of no size, nor one that is disabled (a disabled fieldset's too), read-only or
@@ -1336,7 +1342,7 @@ workspace to ask is the host's to choose.
 **What is never listed nor set, whatever the app says.** `type=password` and `type=hidden`; an `autocomplete` with a
 `cc-*` token, `one-time-code`, `current-password` or `new-password`; and anything in a `data-assist="off"` subtree.
 Desk enforces this in the runtime: `data-assist-name`, `data-assist-value` and `data-assist="on"` can't bring one
-back, nor can a custom field drawn there. A field that becomes one after it was listed is refused (`'excluded'`).
+back, nor can a registered field drawn there. A field that becomes one after it was listed is refused (`'excluded'`).
 `data-assist="off"` on the root (`<html>`) turns the whole app off: it lists nothing, says `off: true`, and refuses
 every set (`'off'`).
 
@@ -1345,38 +1351,44 @@ choice's current choice, a checkbox's or switch's state, or a slider's position.
 `data-assist-value` on the control (on a radio group's fieldset or container), for app state such as a filter.
 
 **Set fills; it never presses.** There is no press, click or submit verb. A set goes through the control's own path,
-so a framework sees a normal edit: a text, number or range field's native value setter (past React's value tracker),
-then `input` and `change`; a select's value (each option's `selected` for a multiple one), then `input` and `change`;
-a checkbox, ARIA switch or radio by its own click, only when its state differs, and never submitting a form (an ARIA
-switch drawn as a button with no type is a submit button). A value is checked first: text within
-the field's `maxlength` (`'too long'`), a number within `min` and `max` (`'out of range'`), a choice among its enabled
-options (`'not an option'`), a date, time or colour the browser takes (`'not a valid value'`). Focus stays where the
+so a framework sees a normal edit: a text, number, range or date field's native value setter (past React's value
+tracker), then `input` and `change`; a select's chosen option, then `input` and `change`; a native checkbox or radio
+by its own click, only when its state differs; a registered field by its own `set`. Every form's submit and reset
+are blocked while a set or undo runs. A value is checked first, against what the field lists: its kind (`'not a valid
+value'`), text within the field's `maxlength` (`'too long'`), a number within `min` and `max` (`'out of range'`), a
+choice among its enabled options (`'not an option'`); a date or time the browser empties is refused (`'not a valid
+value'`), and an empty one clears it. Focus stays where the
 person left it; the control, or a radio group's container, wears `data-desk-assisted` for 1.2 s, which desk.css draws
 as a brief accent ring, wider and further out than the focus ring (fades only, under reduced motion). An app marks a control whose change can't be undone
 `data-assist="off"`.
 
-**Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps the value each field held
-before the assistant's last set, and the host's `undo` puts it back, through the same path, unless the person has
-changed the field since (`'changed since'`). One level per field; a radio group that had nothing chosen can't be
-unchosen (`'nothing to undo'`).
+**Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps what each `undoable` field held
+before the assistant's last set, and the host's `undo` puts it back, through the same path, unless the field has
+changed since that set (`'changed since'`). One level per field. Every set keeps an undo, one that changed nothing
+too, so set then undo answers alike whatever the field held: `'changed since'` tells only that the field changed
+after the assistant's own set. A field that isn't undoable answers `'nothing to undo'`, always: a radio group may
+have none chosen, which no click puts back.
 
-**Custom widgets.** A widget that isn't a form control registers itself, from the core entry:
+**Registered fields.** A widget Desk doesn't find for itself registers itself, from the core entry:
 
 ```ts
 const stop = registerAssistField({
-  name: 'Assist level', kind: 'range', min: 0, max: 5, step: 1,
-  element: dial,                    // where it is drawn: visibility, exclusions, the highlight, and its id
-  get: () => level,                 // read for undo; sent only with shareValue: true
-  set: value => setLevel(value as number),   // return a refusal to refuse
-  disabled: () => locked,
+  name: 'Assist level', kind: 'range', min: 0, max: 5, step: 1,   // name: else the element's accessible name
+  element: dial,                    // required: the same gate as any field, the highlight, and its id
+  get: () => level,                 // never null; given, the field is undoable; sent only with shareValue: true
+  set: value => setLevel(value as number),   // its return is ignored; a throw answers 'failed'
+  disabled: () => locked,           // beside the element's own disabled or aria-disabled
 })
 ```
 
-Desk checks the value against the kind, options and bounds before `set` runs. In React, register in an effect and
-return the stop. `readAssistFields(document)` gives `{ fields, unlabelled, off }` with the unlabelled controls
-themselves, for a development page; `setAssistField(id, value)`, `undoAssistField(id)` and
-`watchAssistFields(document, changed)` are the runtime's own, for tests and pages that play the assistant
-(`examples/assist`, `vite examples/assist`).
+Desk checks the value against the kind, options and bounds before `set` runs, and never awaits it. In React,
+register in an effect and return the stop. Registering again on the same element keeps its id.
+
+**Reading a page yourself.** What reads and sets a page is its own entry, `@liberation-data/desk/assist`, which a
+hosted app loads only when its host's assistant first asks. `readAssistFields(document)` gives `{ fields,
+unlabelled, off }` with the unlabelled controls themselves, for a development page; `setAssistField(id, value)`,
+`undoAssistField(id)` and `watchAssistFields(document, changed)` are the runtime's own, for tests and pages that play
+the assistant (`examples/assist`, `vite examples/assist`).
 
 **The protocol** (protocol 1: new kinds, which an app on an older Desk ignores and a host on an older Desk never sends):
 
@@ -1408,8 +1420,8 @@ router.assist.watch(appId, () => …)      // → stop; called when the app says
 - `app` is the id the host registered, never anything the app said, so one app can't list fields posing as another.
   An answer is taken only from the app that was asked, for a request still waiting (`'not granted'` otherwise).
 - What an app lists is checked (`checkAssistList`): names and option labels one line of plain text of at most 200
-  characters, at most 500 fields and 200 options each, only the keys above, a shared value of the field's kind. A
-  field that fails is dropped alone.
+  characters, at most 500 fields and 200 options each, only the keys above, a shared value of the field's kind,
+  `undoable` only as `true`. A field that fails is dropped alone.
 - `reason`, besides the app's own refusals: `'unknown app'` (not registered, or unregistered while waiting), `'no
   answer'` (nothing within `ASSIST_WAIT_MS`, 5 s: an app on a Desk without assistant fields never answers; or its page
   reloaded meanwhile) and `'malformed'`.

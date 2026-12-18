@@ -39,6 +39,11 @@
       "import": "./dist/core/index.js",
       "default": "./dist/core/index.js"
     },
+    "./assist": {
+      "types": "./dist/core/assistFields.d.ts",
+      "import": "./dist/core/assistFields.js",
+      "default": "./dist/core/assistFields.js"
+    },
     "./react": {
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js",

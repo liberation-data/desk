@@ -1,4 +1,4 @@
-import { assistList, isAssistValue, setAssistField, undoAssistField, watchAssistFields } from './assist.js'
+import { isAssistValue } from './assist.js'
 import type { AssistList, AssistRefusal, AssistValue } from './assist.js'
 import { tellEach, topicMatches } from './events.js'
 import type { DeskHostLogs } from './hostLogs.js'
@@ -660,17 +660,27 @@ export interface HostClient {
   close(): void
 }
 
-/** The app's answer to its host's assistant: its fields from `doc`, or a set or undo done there. A page with no document has none, and is off. */
-function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null): AppToHost {
+/** What reads and sets the page (assistFields.ts): loaded the first time the host's assistant asks, and kept. */
+let assistFields: Promise<typeof import('./assistFields.js')> | null = null
+const loadAssistFields = () => (assistFields ??= import('./assistFields.js'))
+
+/**
+ * The app's answer to its host's assistant: its fields from `doc`, or a set or undo done there. A page with no
+ * document has none, and is off. A list that can't be read is no answer (the host gives up on it); a set or undo
+ * that throws is `failed`.
+ */
+async function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null): Promise<AppToHost | null> {
   const { id } = message
-  if (message.verb === 'list') return { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: doc ? assistList(doc) : { fields: [], unlabelled: 0, off: true } }
-  let reason: AssistRefusal | null
+  const result = (reason: AssistRefusal | null): AppToHost =>
+    reason ? { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: true }
+  if (!doc) return message.verb === 'list' ? { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: { fields: [], unlabelled: 0, off: true } } : result('off')
   try {
-    reason = !doc ? 'off' : message.verb === 'set' ? setAssistField(message.field, message.value, doc) : undoAssistField(message.field, doc)
+    const fields = await loadAssistFields()
+    if (message.verb === 'list') return { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: fields.assistList(doc) }
+    return result(message.verb === 'set' ? fields.setAssistField(message.field, message.value, doc) : fields.undoAssistField(message.field, doc))
   } catch {
-    reason = 'failed'
+    return message.verb === 'list' ? null : result('failed')
   }
-  return reason ? { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: true }
 }
 
 const EMPTY_CHROME: DeskChrome = { menus: [], dock: [], settings: [], about: null }
@@ -777,19 +787,32 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   /** Asset requests waiting for their answer, by id. */
   const waiting = new Map<number, (asset: HostAsset | null) => void>()
 
-  /** Stops watching the fields while the host watches them. */
+  /** Stops watching the fields while the host watches them; and which watch request is the latest, as each waits for the module. */
   let unwatch: (() => void) | null = null
+  let watchTurn = 0
   const doc = typeof document === 'undefined' ? null : document
 
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return
     if (message.kind === 'assist') {
-      bridge.send(answerAssist(message, doc))
+      void answerAssist(message, doc).then(answer => {
+        if (answer && !closed) bridge.send(answer)
+      })
       return
     }
     if (message.kind === 'assist-watch') {
+      const turn = ++watchTurn
       unwatch?.()
-      unwatch = message.on && doc ? watchAssistFields(doc, () => !closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-changed' })) : null
+      unwatch = null
+      if (message.on && doc) {
+        void loadAssistFields().then(
+          fields => {
+            if (closed || turn !== watchTurn) return
+            unwatch = fields.watchAssistFields(doc, () => !closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-changed' }))
+          },
+          () => {},
+        )
+      }
       return
     }
     if (message.kind === 'asset') {

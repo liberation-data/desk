@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readAssistFields, setAssistField, undoAssistField } from '../../src/core/index.js'
+import { readAssistFields, setAssistField, undoAssistField } from '../../src/core/assistFields.js'
 import type { AssistValue } from '../../src/core/index.js'
 import { Checkbox, ChoiceGroup, DeskProvider, PopUpButton, RadioGroup, SearchPalette, SegmentedControl, Slider, TextField, Toggle } from '../../src/react/index.js'
 import { laidOut } from '../laidOut.js'
@@ -71,20 +71,20 @@ describe("assistant fields in Desk's own controls, React-controlled", () => {
     expect(state()).toEqual({ name: 'Grace', guards: true, sounds: true, units: 'imperial', brakes: 'rim', tyre: 'gravel', pressure: 90, frame: 'carbon', secret: 'hunter2', gears: '2x' })
   })
 
-  it('undoes a set through React too', () => {
+  it('undoes a set through React too, where the shape is undoable', () => {
     render(<Form />)
     const gears = idOf('Gears')
-    set('Rider name', 'Grace')
-    set('Sounds', true)
-    set('Gears', '2x')
-    // The pop-up registers again as it redraws, and keeps its id.
-    expect(idOf('Gears')).toBe(gears)
+    const units = idOf('Units')
+    for (const [name, value] of [['Rider name', 'Grace'], ['Sounds', true], ['Units', 'imperial'], ['Mudguards', true], ['Pressure', 90], ['Frame', 'carbon'], ['Gears', '2x'], ['Brakes', 'rim']] as const) set(name, value)
+    // The pop-up and the segmented control register again as they redraw, and keep their ids.
+    expect([idOf('Gears'), idOf('Units')]).toEqual([gears, units])
     act(() => {
-      expect(undoAssistField(idOf('Rider name'))).toBeNull()
-      expect(undoAssistField(idOf('Sounds'))).toBeNull()
-      expect(undoAssistField(gears)).toBeNull()
+      for (const name of ['Rider name', 'Sounds', 'Units', 'Mudguards', 'Pressure', 'Frame']) expect(undoAssistField(idOf(name)), name).toBeNull()
+      // A pop-up and a radio group may have none chosen, which no undo puts back: never undoable.
+      expect(undoAssistField(gears)).toBe('nothing to undo')
+      expect(undoAssistField(idOf('Brakes'))).toBe('nothing to undo')
     })
-    expect(state()).toMatchObject({ name: 'Ada', sounds: false, gears: '1x' })
+    expect(state()).toMatchObject({ name: 'Ada', sounds: false, units: 'metric', guards: false, pressure: 60, frame: 'steel', gears: '2x', brakes: 'rim' })
   })
 
   it("sets a pop-up button whose onChange returns something, never taking that for a refusal", () => {
@@ -101,7 +101,7 @@ describe("assistant fields in Desk's own controls, React-controlled", () => {
         <SearchPalette open onOpenChange={() => {}} label="Search rides" search={q => (asked.push(q), [])} />
       </DeskProvider>,
     )
-    expect(readAssistFields().fields).toEqual([{ id: expect.any(String), name: 'Search rides', kind: 'search' }])
+    expect(readAssistFields().fields).toEqual([{ id: expect.any(String), name: 'Search rides', kind: 'search', undoable: true }])
     expect(set('Search rides', 'gravel')).toBeNull()
     await act(async () => {
       await new Promise(resolve => setTimeout(resolve, 250))

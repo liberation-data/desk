@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, assistList, MAX_ASSIST_OPTIONS, readAssistFields, registerAssistField, setAssistField, undoAssistField, watchAssistFields } from '../../src/core/index.js'
+import { assistList, readAssistFields, setAssistField, undoAssistField, watchAssistFields } from '../../src/core/assistFields.js'
+import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, MAX_ASSIST_OPTIONS, registerAssistField } from '../../src/core/index.js'
 import type { AssistField } from '../../src/core/index.js'
 import { laidOut } from '../laidOut.js'
 
@@ -35,6 +36,7 @@ describe('assistant fields: what is listed', () => {
       <label><input type="checkbox"> Mudguards</label>
       <label>Tyre <select><option value="road">Road</option><option value="gravel" disabled>Gravel</option><option value="mtb">Mountain</option></select></label>
       <label>Bags <select multiple><option>Frame</option><option>Saddle</option></select></label>
+      <label>Colour <input type="color"></label><label>Month <input type="month"></label>
       <fieldset><legend>Brakes</legend>
         <label><input type="radio" name="brakes" value="disc"> Disc</label>
         <label><input type="radio" name="brakes" value="rim"> Rim</label>
@@ -47,21 +49,30 @@ describe('assistant fields: what is listed', () => {
       <input type="file" aria-label="Photo"><input type="submit" value="Save">
     `)
     expect(fields().map(({ id, ...f }) => f)).toEqual([
-      { name: 'Rider name', kind: 'text' },
-      { name: 'Notes', kind: 'text', format: 'multiline' },
-      { name: 'Find rides', kind: 'search' },
-      { name: 'Email', kind: 'text', format: 'email' },
-      { name: 'Ride date', kind: 'text', format: 'date' },
-      { name: 'Pressure', kind: 'number', min: 20, max: 120, step: 5 },
-      { name: 'Volume', kind: 'range', min: 0, max: 100 },
-      { name: 'Mudguards', kind: 'toggle' },
-      { name: 'Tyre', kind: 'choice', options: [{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'Mountain' }] },
-      { name: 'Bags', kind: 'choice', options: [{ value: 'Frame', label: 'Frame' }, { value: 'Saddle', label: 'Saddle' }], multiple: true },
+      { name: 'Rider name', kind: 'text', undoable: true },
+      { name: 'Notes', kind: 'text', format: 'multiline', undoable: true },
+      { name: 'Find rides', kind: 'search', undoable: true },
+      { name: 'Email', kind: 'text', format: 'email', undoable: true },
+      { name: 'Ride date', kind: 'text', format: 'date', undoable: true },
+      { name: 'Pressure', kind: 'number', min: 20, max: 120, step: 5, undoable: true },
+      { name: 'Volume', kind: 'range', min: 0, max: 100, undoable: true },
+      { name: 'Mudguards', kind: 'toggle', undoable: true },
+      { name: 'Tyre', kind: 'choice', options: [{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'Mountain' }], undoable: true },
       { name: 'Brakes', kind: 'choice', options: [{ value: 'disc', label: 'Disc' }, { value: 'rim', label: 'Rim' }] },
-      { name: 'Units', kind: 'choice', options: [{ value: 'metric', label: 'Metric' }, { value: 'imperial', label: 'Imperial' }] },
-      { name: 'Sounds', kind: 'toggle' },
     ])
     expect(fields().every(f => /^[\w-]+$/.test(f.id))).toBe(true)
+  })
+
+  it('finds no ARIA widget, select of several, colour, month or week by itself: the app registers those', () => {
+    page(`
+      <label>Bags <select multiple><option>Frame</option></select></label>
+      <label>Colour <input type="color"></label><label>Month <input type="month"></label><label>Week <input type="week"></label>
+      <div role="radiogroup" aria-label="Units"><button role="radio" aria-checked="true">Metric</button></div>
+      <button role="switch" aria-checked="false" aria-label="Sounds"></button>
+      <div role="slider" aria-label="Level" aria-valuenow="3"></div>
+      <input role="combobox" aria-label="Town">
+    `)
+    expect(readAssistFields()).toEqual({ fields: [expect.objectContaining({ name: 'Town', kind: 'text' })], unlabelled: [], off: false })
   })
 
   it('names a control as a screen reader does, and as the app says with data-assist-name', () => {
@@ -223,9 +234,10 @@ describe('assistant fields: what is never listed nor set, whatever the app says'
     expect(el('#f').value).toBe('kept')
   })
 
-  it('takes off on the root as a word, as in a region, so a custom field drawn nowhere is off too', () => {
+  it("takes off on the root as a word, as in a region, a custom field's too", () => {
+    page(`<div id="w"></div>`)
     const set = vi.fn()
-    const stop = registerAssistField({ name: 'Level', kind: 'number', set })
+    const stop = registerAssistField({ name: 'Level', kind: 'number', element: el('#w'), set })
     try {
       const id = field('Level').id
       document.documentElement.setAttribute('data-assist', 'OFF strict')
@@ -242,19 +254,16 @@ describe('assistant fields: values stay in the app unless it shares them', () =>
   const CONTROLS = `
     <label>Text <input id="t" value="my text" EXTRA></label>
     <label>Tyre <select id="s" EXTRA><option value="road">Road</option><option value="mtb" selected>Mountain</option></select></label>
-    <label>Bags <select id="m" multiple EXTRA><option selected>Frame</option><option>Saddle</option></select></label>
     <label><input id="c" type="checkbox" checked EXTRA> Mudguards</label>
-    <button role="switch" aria-checked="true" aria-label="Sounds" EXTRA></button>
     <label>Volume <input id="r" type="range" value="70" EXTRA></label>
     <label>Pressure <input id="n" type="number" value="65" EXTRA></label>
     <fieldset EXTRA><legend>Brakes</legend><input type="radio" name="b" value="disc" checked aria-label="Disc"><input type="radio" name="b" value="rim" aria-label="Rim"></fieldset>
-    <div role="radiogroup" aria-label="Units" EXTRA><button role="radio" aria-checked="true" data-value="metric">Metric</button></div>
   `
 
   it("sends no text, no choice made, no checkbox's or switch's state and no slider's position", () => {
     page(CONTROLS.replaceAll('EXTRA', ''))
     const list = assistList()
-    expect(list.fields).toHaveLength(9)
+    expect(list.fields).toHaveLength(6)
     expect(list.fields.some(f => 'value' in f)).toBe(false)
     expect(JSON.stringify(list)).not.toMatch(/my text/)
   })
@@ -262,7 +271,7 @@ describe('assistant fields: values stay in the app unless it shares them', () =>
   it('shares what a field holds when the app opts it in with data-assist-value', () => {
     page(CONTROLS.replaceAll('EXTRA', 'data-assist-value'))
     expect(Object.fromEntries(fields().map(f => [f.name, f.value]))).toEqual({
-      Text: 'my text', Tyre: 'mtb', Bags: ['Frame'], Mudguards: true, Sounds: true, Volume: 70, Pressure: 65, Brakes: 'disc', Units: 'metric',
+      Text: 'my text', Tyre: 'mtb', Mudguards: true, Volume: 70, Pressure: 65, Brakes: 'disc',
     })
   })
 })
@@ -302,14 +311,11 @@ describe('assistant fields: setting one, as a person would', () => {
     expect(document.querySelector(`[${ASSIST_HIGHLIGHT}]`)).toBeNull()
   })
 
-  it('sets a choice, a checkbox, a switch, a radio, a number and a range by their own means', () => {
+  it('sets a choice, a checkbox, a radio, a number and a range by their own means', () => {
     page(`
       <label>Tyre <select id="s"><option value="road">Road</option><option value="mtb">Mountain</option></select></label>
-      <label>Bags <select id="m" multiple><option>Frame</option><option>Saddle</option><option>Bar</option></select></label>
       <label><input id="c" type="checkbox"> Mudguards</label>
-      <button id="w" role="switch" aria-checked="false" aria-label="Sounds"></button>
       <fieldset><legend>Brakes</legend><input id="disc" type="radio" name="b" value="disc" aria-label="Disc"><input id="rim" type="radio" name="b" value="rim" aria-label="Rim"></fieldset>
-      <div role="radiogroup" aria-label="Units"><button id="metric" role="radio" aria-checked="true" data-value="metric">Metric</button><button id="imperial" role="radio" aria-checked="false" data-value="imperial">Imperial</button></div>
       <label>Pressure <input id="n" type="number"></label>
       <label>Volume <input id="r" type="range" min="0" max="10"></label>
     `)
@@ -317,31 +323,22 @@ describe('assistant fields: setting one, as a person would', () => {
     document.addEventListener('click', e => clicks.push((e.target as Element).id))
     const changes: string[] = []
     document.addEventListener('change', e => changes.push((e.target as Element).id))
-    // The ARIA widgets turn when clicked, as an app's own handler does it.
-    el('#w').addEventListener('click', () => el('#w').setAttribute('aria-checked', String(el('#w').getAttribute('aria-checked') !== 'true')))
-    for (const r of ['#metric', '#imperial']) el(r).addEventListener('click', e => document.querySelectorAll('[role=radio]').forEach(o => o.setAttribute('aria-checked', String(o === e.currentTarget))))
 
     expect(setAssistField(field('Tyre').id, 'mtb')).toBeNull()
-    expect(setAssistField(field('Bags').id, ['Frame', 'Bar'])).toBeNull()
     expect(setAssistField(field('Mudguards').id, true)).toBeNull()
     expect(setAssistField(field('Mudguards').id, true)).toBeNull()
-    expect(setAssistField(field('Sounds').id, true)).toBeNull()
     expect(setAssistField(field('Brakes').id, 'rim')).toBeNull()
-    expect(setAssistField(field('Units').id, 'imperial')).toBeNull()
     expect(setAssistField(field('Pressure').id, 42.5)).toBeNull()
     expect(setAssistField(field('Volume').id, 7)).toBeNull()
 
     expect(el<HTMLSelectElement>('#s').value).toBe('mtb')
-    expect([...el<HTMLSelectElement>('#m').selectedOptions].map(o => o.value)).toEqual(['Frame', 'Bar'])
     expect(el('#c').checked).toBe(true)
-    expect(el('#w').getAttribute('aria-checked')).toBe('true')
     expect(el('#rim').checked).toBe(true)
-    expect(el('#imperial').getAttribute('aria-checked')).toBe('true')
     expect(el('#n').value).toBe('42.5')
     expect(el('#r').value).toBe('7')
     // A checkbox already as asked is not clicked again; nothing but the controls themselves is clicked.
-    expect(clicks).toEqual(['c', 'w', 'rim', 'imperial'])
-    expect(changes).toEqual(['s', 'm', 'c', 'rim', 'n', 'r'])
+    expect(clicks).toEqual(['c', 'rim'])
+    expect(changes).toEqual(['s', 'c', 'rim', 'n', 'r'])
   })
 
   it('refuses a value a field does not take, and changes nothing', () => {
@@ -352,8 +349,6 @@ describe('assistant fields: setting one, as a person would', () => {
       <label>Volume <input id="r" type="range" value="50"></label>
       <label><input id="c" type="checkbox"> Mudguards</label>
       <label>When <input id="d" type="date" value="2026-12-19"></label>
-      <label>Colour <input id="k" type="color" value="#112233"></label>
-      <label>Bags <select id="m" multiple><option>Frame</option></select></label>
     `)
     const refusals = [
       setAssistField(field('Name').id, 'Grace'),
@@ -366,12 +361,12 @@ describe('assistant fields: setting one, as a person would', () => {
       setAssistField(field('Volume').id, -1),
       setAssistField(field('Mudguards').id, 'yes'),
       setAssistField(field('When').id, 'tomorrow'),
-      setAssistField(field('Colour').id, 'blue'),
-      setAssistField(field('Bags').id, 'Frame'),
-      setAssistField(field('Bags').id, ['Frame', 'Pannier']),
     ]
-    expect(refusals).toEqual(['too long', 'not a valid value', 'not an option', 'not an option', 'not a valid value', 'out of range', 'not a valid value', 'out of range', 'not a valid value', 'not a valid value', 'not a valid value', 'not a valid value', 'not an option'])
-    expect([el('#t').value, el<HTMLSelectElement>('#s').value, el('#n').value, el('#r').value, el('#c').checked, el('#d').value, el('#k').value]).toEqual(['Ada', 'road', '60', '50', false, '2026-12-19', '#112233'])
+    expect(refusals).toEqual(['too long', 'not a valid value', 'not an option', 'not an option', 'not a valid value', 'out of range', 'not a valid value', 'out of range', 'not a valid value', 'not a valid value'])
+    expect([el('#t').value, el<HTMLSelectElement>('#s').value, el('#n').value, el('#r').value, el('#c').checked, el('#d').value]).toEqual(['Ada', 'road', '60', '50', false, '2026-12-19'])
+    // An empty date is no date, and clears it, as a person's delete does.
+    expect(setAssistField(field('When').id, '')).toBeNull()
+    expect(el('#d').value).toBe('')
     expect(setAssistField(field('When').id, '2027-01-02')).toBeNull()
     expect(el('#d').value).toBe('2027-01-02')
   })
@@ -390,38 +385,18 @@ describe('assistant fields: setting one, as a person would', () => {
     expect(el<HTMLSelectElement>('#s').selectedIndex).toBe(2)
   })
 
-  it('sets a choice of several among its enabled options alone, leaving a disabled one as it was', () => {
-    page(`<label>Bags <select id="m" multiple><option selected disabled>Lock</option><option>Frame</option><optgroup disabled><option selected>Rack</option></optgroup></select></label>`)
-    expect(setAssistField(field('Bags').id, ['Frame'])).toBeNull()
-    expect([...el<HTMLSelectElement>('#m').selectedOptions].map(o => o.value)).toEqual(['Lock', 'Frame', 'Rack'])
-  })
-
-  it('never submits a form, even through an ARIA switch or radio drawn as a submit button', () => {
-    page(`
-      <form>
-        <button id="w" role="switch" aria-checked="false" aria-label="Sounds"></button>
-        <div role="radiogroup" aria-label="Units"><button id="metric" role="radio" aria-checked="true" data-value="metric">Metric</button><button id="imperial" role="radio" aria-checked="false" data-value="imperial">Imperial</button></div>
-      </form>
-    `)
+  it('never submits or resets a form: a custom widget that presses its form is blocked, the person still not', () => {
+    page(`<form><label>Name <input id="n" value="Ada"></label><div id="w"></div><button id="go">Go</button></form>`)
     const submits = vi.fn()
     el('form').addEventListener('submit', e => (submits(), e.preventDefault()))
-    el('#w').addEventListener('click', () => el('#w').setAttribute('aria-checked', 'true'))
-    el('#imperial').addEventListener('click', () => el('#imperial').setAttribute('aria-checked', 'true'))
-    expect(setAssistField(field('Sounds').id, true)).toBeNull()
-    expect(setAssistField(field('Units').id, 'imperial')).toBeNull()
-    expect([el('#w').getAttribute('aria-checked'), el('#imperial').getAttribute('aria-checked')]).toEqual(['true', 'true'])
-    expect(submits).not.toHaveBeenCalled()
-    // The person's own click still submits, as the app drew it.
-    el('#w').click()
-    expect(submits).toHaveBeenCalledTimes(1)
-  })
-
-  it('never resets a form through an ARIA switch drawn as a reset button', () => {
-    page(`<form><label>Name <input id="n" value="Ada"></label><button id="w" type="reset" role="switch" aria-checked="false" aria-label="Sounds"></button></form>`)
-    el('#w').addEventListener('click', () => el('#w').setAttribute('aria-checked', 'true'))
+    const stop = registerAssistField({ name: 'Presses', kind: 'toggle', element: el('#w'), set: () => (el<HTMLButtonElement>('#go').click(), el<HTMLFormElement>('form').reset()) })
     el('#n').value = 'Grace'
-    expect(setAssistField(field('Sounds').id, true)).toBeNull()
-    expect([el('#w').getAttribute('aria-checked'), el('#n').value]).toEqual(['true', 'Grace'])
+    expect(setAssistField(field('Presses').id, true)).toBeNull()
+    expect([submits.mock.calls.length, el('#n').value]).toEqual([0, 'Grace'])
+    // The person's own click still submits, as the app drew it.
+    el<HTMLButtonElement>('#go').click()
+    expect(submits).toHaveBeenCalledTimes(1)
+    stop()
   })
 })
 
@@ -473,10 +448,21 @@ describe('assistant fields: undo', () => {
     expect([el('#e').value, el('#f').value]).toEqual(['', '7'])
   })
 
-  it('has nothing to undo for a choice that had none made', () => {
-    page(`<fieldset><legend>Brakes</legend><input type="radio" name="b" value="disc" aria-label="Disc"></fieldset>`)
-    setAssistField(field('Brakes').id, 'disc')
-    expect(undoAssistField(field('Brakes').id)).toBe('nothing to undo')
+  it('never undoes a radio group, chosen or not, so undo never tells whether one was', () => {
+    for (const checked of ['', 'checked']) {
+      page(`<fieldset><legend>Brakes</legend><input type="radio" name="b" value="disc" aria-label="Disc" ${checked}><input type="radio" name="b" value="rim" aria-label="Rim"></fieldset>`)
+      expect('undoable' in field('Brakes')).toBe(false)
+      expect(setAssistField(field('Brakes').id, 'rim')).toBeNull()
+      expect(undoAssistField(field('Brakes').id)).toBe('nothing to undo')
+    }
+  })
+
+  it('puts back a select that had none chosen', () => {
+    page(`<label>Tyre <select id="s"><option>Road</option><option>Gravel</option></select></label>`)
+    el<HTMLSelectElement>('#s').selectedIndex = -1
+    expect(setAssistField(field('Tyre').id, 'Gravel')).toBeNull()
+    expect(undoAssistField(field('Tyre').id)).toBeNull()
+    expect(el<HTMLSelectElement>('#s').selectedIndex).toBe(-1)
   })
 })
 
@@ -485,7 +471,7 @@ describe('assistant fields: custom widgets', () => {
     page(`<div id="dial"></div>`)
     let level = 3
     const stop = registerAssistField({ name: 'Assist level', kind: 'range', min: 0, max: 5, step: 1, element: el('#dial'), get: () => level, set: v => void (level = v as number) })
-    expect(fields()).toEqual([{ id: expect.any(String), name: 'Assist level', kind: 'range', min: 0, max: 5, step: 1 }])
+    expect(fields()).toEqual([{ id: expect.any(String), name: 'Assist level', kind: 'range', min: 0, max: 5, step: 1, undoable: true }])
     const id = field('Assist level').id
     expect(setAssistField(id, 9)).toBe('out of range')
     expect(setAssistField(id, 5)).toBeNull()
@@ -498,45 +484,59 @@ describe('assistant fields: custom widgets', () => {
     expect(setAssistField(id, 1)).toBe('no such field')
   })
 
-  it('takes a refusal from the widget, and its options, disabled state and shared value', () => {
-    let on = false
-    const stop = registerAssistField({ name: 'Mode', kind: 'choice', options: [{ value: 'eco', label: 'Eco' }, { value: 'boost', label: 'Boost' }], shareValue: true, get: () => 'eco', disabled: () => on, set: v => (v === 'boost' ? 'failed' : undefined) })
-    expect(field('Mode')).toMatchObject({ options: [{ value: 'eco', label: 'Eco' }, { value: 'boost', label: 'Boost' }], value: 'eco' })
+  it('takes its options, disabled state and shared value; is undoable only when it can say what it holds', () => {
+    page(`<div id="mode"></div><div id="note"></div>`)
+    let off = false
+    const chosen: unknown[] = []
+    const stops = [
+      registerAssistField({ name: 'Mode', kind: 'choice', options: [{ value: 'eco', label: 'Eco' }, { value: 'boost', label: 'Boost' }], element: el('#mode'), shareValue: true, get: () => 'eco', disabled: () => off, set: v => void chosen.push(v) }),
+      registerAssistField({ name: 'Note', kind: 'text', element: el('#note'), set: () => {} }),
+    ]
+    expect(field('Mode')).toMatchObject({ options: [{ value: 'eco', label: 'Eco' }, { value: 'boost', label: 'Boost' }], value: 'eco', undoable: true })
+    expect('undoable' in field('Note')).toBe(false)
     const id = field('Mode').id
-    expect(setAssistField(id, 'boost')).toBe('failed')
     expect(setAssistField(id, 'turbo')).toBe('not an option')
-    on = true
+    expect(setAssistField(id, 'boost')).toBeNull()
+    expect(chosen).toEqual(['boost'])
+    off = true
     expect(setAssistField(id, 'eco')).toBe('disabled')
-    stop()
+    el('#mode').setAttribute('aria-disabled', 'true')
+    off = false
+    expect(setAssistField(id, 'eco')).toBe('disabled')
+    expect(undoAssistField(field('Note').id)).toBe('nothing to undo')
+    stops.forEach(stop => stop())
   })
 
-  it('takes only a refusal as one: other text from the widget is failed, a promise or a value done', () => {
-    let said: unknown
-    const stop = registerAssistField({ name: 'Note', kind: 'text', set: () => said as undefined })
+  it('ignores what the widget returns, never awaiting it nor taking text for a refusal; a throw is failed', () => {
+    page(`<div id="w"></div>`)
+    let said: () => unknown = () => undefined
+    const stop = registerAssistField({ name: 'Note', kind: 'text', element: el('#w'), set: () => said() as undefined })
     const id = field('Note').id
-    said = 'x'.repeat(100)
+    for (const returned of ['too long', 'x'.repeat(100), Promise.resolve('failed'), 42, { then: () => {} }]) {
+      said = () => returned
+      expect(setAssistField(id, 'a')).toBeNull()
+    }
+    said = () => {
+      throw new Error('widget bug')
+    }
     expect(setAssistField(id, 'a')).toBe('failed')
-    said = Promise.resolve()
-    expect(setAssistField(id, 'a')).toBeNull()
-    said = 42
-    expect(setAssistField(id, 'a')).toBeNull()
-    said = 'too long'
-    expect(setAssistField(id, 'a')).toBe('too long')
     stop()
   })
 })
 
 describe('assistant fields: a widget that throws', () => {
   it('leaves out a widget whose disabled throws, and shares nothing from one whose get throws, listing the rest', () => {
-    page(`<label>Name <input></label>`)
+    page(`<label>Name <input></label><div id="a"></div><div id="b"></div>`)
     const fail = () => {
       throw new Error('widget bug')
     }
     const stops = [
-      registerAssistField({ name: 'Broken', kind: 'text', disabled: fail, set: () => {} }),
-      registerAssistField({ name: 'Unread', kind: 'text', shareValue: true, get: fail, set: () => {} }),
+      registerAssistField({ name: 'Broken', kind: 'text', element: el('#a'), disabled: fail, set: () => {} }),
+      registerAssistField({ name: 'Unread', kind: 'text', element: el('#b'), shareValue: true, get: fail, set: () => {} }),
     ]
-    expect(fields().map(({ id, ...f }) => f)).toEqual([{ name: 'Name', kind: 'text' }, { name: 'Unread', kind: 'text' }])
+    expect(fields().map(({ id, ...f }) => f)).toEqual([{ name: 'Name', kind: 'text', undoable: true }, { name: 'Unread', kind: 'text', undoable: true }])
+    // Its get throwing as a set keeps what it held: the set fails, and changes nothing.
+    expect(setAssistField(field('Unread').id, 'x')).toBe('failed')
     stops.forEach(stop => stop())
   })
 })
@@ -545,7 +545,7 @@ describe('assistant fields: the live list', () => {
   const settle = () => new Promise(resolve => setTimeout(resolve, ASSIST_SETTLE_MS + 50))
 
   it('says once when the fields change, after they settle, and not for a change that lists nothing new', async () => {
-    page(`<label>Name <input id="n"></label>`)
+    page(`<label>Name <input id="n"></label><div id="d"></div>`)
     const changed = vi.fn()
     const stop = watchAssistFields(document, changed)
     const add = document.createElement('label')
@@ -562,7 +562,7 @@ describe('assistant fields: the live list', () => {
     el('#n').disabled = true
     await settle()
     expect(changed).toHaveBeenCalledTimes(2)
-    const unregister = registerAssistField({ name: 'Dial', kind: 'text', set: () => {} })
+    const unregister = registerAssistField({ name: 'Dial', kind: 'text', element: el('#d'), set: () => {} })
     await settle()
     expect(changed).toHaveBeenCalledTimes(3)
     stop()

@@ -1,0 +1,274 @@
+// @vitest-environment jsdom
+import { act, cleanup, render } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { readAssistFields, setAssistField, undoAssistField } from '../../src/core/assistFields.js'
+import { connectHost, DESK_PROTOCOL, registerAssistField } from '../../src/core/index.js'
+import type { AssistField, AssistRefusal, AssistValue, HostToApp } from '../../src/core/index.js'
+import { PopUpButton, SegmentedControl, Toggle } from '../../src/react/index.js'
+import { laidOut } from '../laidOut.js'
+
+/*
+ * PROPERTIES EVERY SHAPE OF FIELD KEEPS, over a fixture per shape: what a host's assistant can learn never depends on
+ * what a field holds, a set never presses, every gate holds for every shape, and one widget's bug costs it alone.
+ */
+
+laidOut()
+const stops: (() => void)[] = []
+afterEach(() => {
+  for (const stop of stops.splice(0)) stop()
+  cleanup()
+  document.body.innerHTML = ''
+  document.documentElement.removeAttribute('data-assist')
+})
+
+/** A field's shape in a page, mounted holding a prior state; `value` is what the assistant sets it to. */
+interface Fixture {
+  readonly shape: string
+  /** The states it may hold before the set, the empty one or none among them. */
+  readonly priors: readonly string[]
+  mount(prior: string, into: HTMLElement): void
+  /** The name it lists under. */
+  readonly name: string
+  readonly value: AssistValue
+  /** The elements a gate is read on: the control, a group's members, a widget's element. */
+  targets(): Element[]
+  /** Inputs, which can be made a password. */
+  readonly input: boolean
+}
+
+const html = (into: HTMLElement, markup: string) => {
+  into.innerHTML = markup
+}
+const $ = (selector: string) => document.querySelector(selector)!
+
+function Toggled({ prior }: { prior: string }) {
+  const [on, setOn] = useState(prior === 'on')
+  return <Toggle label="Sounds" checked={on} onChange={setOn} />
+}
+function Segmented({ prior }: { prior: string }) {
+  const [units, setUnits] = useState(prior)
+  return <SegmentedControl label="Units" value={units} onChange={setUnits} options={[{ value: 'metric', label: 'Metric' }, { value: 'imperial', label: 'Imperial' }]} />
+}
+function PopUp({ prior }: { prior: string }) {
+  const [gears, setGears] = useState(prior)
+  return <PopUpButton label="Gears" value={gears} onChange={setGears} options={[{ value: '1x', label: 'One by' }, { value: '2x', label: 'Two by' }]} />
+}
+const react = (into: HTMLElement, node: React.ReactNode) => {
+  act(() => {
+    render(<>{node}</>, { container: into })
+  })
+}
+
+const FIXTURES: readonly Fixture[] = [
+  { shape: 'text', priors: ['', 'Ada', 'Grace'], name: 'Name', value: 'Lin', input: true, mount: (p, into) => html(into, `<label>Name <input id="x" value="${p}"></label>`), targets: () => [$('#x')] },
+  { shape: 'search', priors: ['', 'gravel'], name: 'Find', value: 'road', input: true, mount: (p, into) => html(into, `<input id="x" type="search" aria-label="Find" value="${p}">`), targets: () => [$('#x')] },
+  { shape: 'email', priors: ['', 'ada@example.com'], name: 'Email', value: 'lin@example.com', input: true, mount: (p, into) => html(into, `<label>Email <input id="x" type="email" value="${p}"></label>`), targets: () => [$('#x')] },
+  { shape: 'text area', priors: ['', 'Notes'], name: 'Notes', value: 'More', input: false, mount: (p, into) => html(into, `<label>Notes <textarea id="x">${p}</textarea></label>`), targets: () => [$('#x')] },
+  { shape: 'number', priors: ['', '7', '120'], name: 'Pressure', value: 42, input: true, mount: (p, into) => html(into, `<label>Pressure <input id="x" type="number" min="0" max="200" value="${p}"></label>`), targets: () => [$('#x')] },
+  { shape: 'range', priors: ['0', '50', '100'], name: 'Volume', value: 30, input: true, mount: (p, into) => html(into, `<label>Volume <input id="x" type="range" value="${p}"></label>`), targets: () => [$('#x')] },
+  { shape: 'date', priors: ['', '2026-12-19'], name: 'When', value: '2027-01-02', input: true, mount: (p, into) => html(into, `<label>When <input id="x" type="date" value="${p}"></label>`), targets: () => [$('#x')] },
+  { shape: 'time', priors: ['', '09:30'], name: 'At', value: '10:15', input: true, mount: (p, into) => html(into, `<label>At <input id="x" type="time" value="${p}"></label>`), targets: () => [$('#x')] },
+  {
+    shape: 'select', priors: ['none', 'road', 'gravel'], name: 'Tyre', value: 'gravel', input: false,
+    mount: (p, into) => {
+      html(into, `<label>Tyre <select id="x"><option value="road">Road</option><option value="gravel">Gravel</option></select></label>`)
+      ;($('#x') as HTMLSelectElement).selectedIndex = p === 'none' ? -1 : p === 'road' ? 0 : 1
+    },
+    targets: () => [$('#x')],
+  },
+  { shape: 'checkbox', priors: ['', 'checked'], name: 'Mudguards', value: true, input: true, mount: (p, into) => html(into, `<label><input id="x" type="checkbox" ${p}> Mudguards</label>`), targets: () => [$('#x')] },
+  {
+    shape: 'radio group', priors: ['none', 'disc', 'rim'], name: 'Brakes', value: 'rim', input: true,
+    mount: (p, into) => html(into, `<fieldset><legend>Brakes</legend>${['disc', 'rim'].map(v => `<label><input type="radio" name="b" value="${v}" ${p === v ? 'checked' : ''}> ${v}</label>`).join('')}</fieldset>`),
+    targets: () => [...document.querySelectorAll('input[type=radio]')],
+  },
+  {
+    shape: 'custom', priors: ['1', '3'], name: 'Assist level', value: 5, input: false,
+    mount: (p, into) => {
+      html(into, `<div id="x"></div>`)
+      let level = Number(p)
+      stops.push(registerAssistField({ name: 'Assist level', kind: 'range', min: 0, max: 5, element: $('#x'), get: () => level, set: v => void (level = v as number) }))
+    },
+    targets: () => [$('#x')],
+  },
+  { shape: 'Toggle', priors: ['off', 'on'], name: 'Sounds', value: true, input: false, mount: (p, into) => react(into, <Toggled prior={p} />), targets: () => [$('[role=switch]')] },
+  { shape: 'SegmentedControl', priors: ['metric', 'imperial'], name: 'Units', value: 'imperial', input: false, mount: (p, into) => react(into, <Segmented prior={p} />), targets: () => [$('[role=radiogroup]')] },
+  { shape: 'PopUpButton', priors: ['1x', '2x'], name: 'Gears', value: '2x', input: false, mount: (p, into) => react(into, <PopUp prior={p} />), targets: () => [$('button')] },
+]
+
+/** Mounts `fixture` holding `prior`, in a form with a submit and a reset button of its own; the form's element. */
+function mount(fixture: Fixture, prior: string): HTMLFormElement {
+  cleanup()
+  for (const stop of stops.splice(0)) stop()
+  document.body.innerHTML = `<form id="form"><div id="at"></div><button>Go</button><button type="reset">Clear</button></form>`
+  fixture.mount(prior, $('#at') as HTMLElement)
+  return $('#form') as HTMLFormElement
+}
+
+const listed = () => readAssistFields().fields
+const fieldOf = (name: string): AssistField | undefined => listed().find(f => f.name === name)
+const set = (id: string, value: AssistValue) => {
+  let out: AssistRefusal | null = 'failed'
+  act(() => {
+    out = setAssistField(id, value)
+  })
+  return out
+}
+const undo = (id: string) => {
+  let out: AssistRefusal | null = 'failed'
+  act(() => {
+    out = undoAssistField(id)
+  })
+  return out
+}
+/** What the page's controls hold: values, checks, choices, ARIA states and the words shown. */
+const state = () =>
+  JSON.stringify([
+    [...document.querySelectorAll<HTMLInputElement>('input, select, textarea')].map(e => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value)),
+    [...document.querySelectorAll('[aria-checked]')].map(e => e.getAttribute('aria-checked')),
+    document.body.textContent,
+  ])
+/** What the assistant sees of a field, its id and shared value aside. */
+const seen = ({ id, value, ...rest }: AssistField) => rest
+
+describe('assistant field properties: value independence', () => {
+  for (const fixture of FIXTURES) {
+    it(`${fixture.shape}: the list and set-then-undo are the same whatever it held`, () => {
+      const runs = fixture.priors.map(prior => {
+        mount(fixture, prior)
+        const field = fieldOf(fixture.name)
+        expect(field, `${fixture.shape} listed holding ${prior}`).toBeDefined()
+        const list = listed().map(seen)
+        return { list, outcomes: [set(field!.id, fixture.value), undo(field!.id), undo(field!.id)] }
+      })
+      for (const run of runs.slice(1)) expect(run, fixture.shape).toEqual(runs[0])
+    })
+  }
+})
+
+describe('assistant field properties: no press', () => {
+  for (const fixture of FIXTURES) {
+    it(`${fixture.shape}: neither a set nor an undo submits or resets its form`, () => {
+      for (const prior of fixture.priors) {
+        const form = mount(fixture, prior)
+        const pressed: string[] = []
+        form.addEventListener('submit', e => (pressed.push('submit'), e.preventDefault()))
+        form.addEventListener('reset', () => pressed.push('reset'))
+        const id = fieldOf(fixture.name)!.id
+        set(id, fixture.value)
+        undo(id)
+        expect(pressed, `${fixture.shape} holding ${prior}`).toEqual([])
+      }
+    })
+  }
+})
+
+describe('assistant field properties: every gate, for every shape', () => {
+  const GATES: readonly { readonly gate: string; readonly refusal: AssistRefusal; readonly only?: (f: Fixture) => boolean; apply(f: Fixture): void }[] = [
+    {
+      gate: 'an off region, written " OFF "', refusal: 'excluded',
+      apply: () => $('#at').setAttribute('data-assist', ' OFF '),
+    },
+    { gate: 'the whole app off, written " OFF "', refusal: 'off', apply: () => document.documentElement.setAttribute('data-assist', ' OFF ') },
+    {
+      gate: 'a password', refusal: 'excluded', only: f => f.input,
+      apply: f => f.targets().forEach(t => t.setAttribute('type', 'password')),
+    },
+    { gate: 'a card number among other tokens', refusal: 'excluded', apply: f => f.targets().forEach(t => t.setAttribute('autocomplete', 'section-x cc-number')) },
+  ]
+  for (const fixture of FIXTURES) {
+    for (const gate of GATES.filter(g => !g.only || g.only(fixture))) {
+      it(`${fixture.shape}, behind ${gate.gate}: never listed, every set and undo refused, nothing changed`, () => {
+        mount(fixture, fixture.priors[0]!)
+        const id = fieldOf(fixture.name)!.id
+        gate.apply(fixture)
+        const before = state()
+        expect(listed().map(f => f.name)).not.toContain(fixture.name)
+        expect(readAssistFields().unlabelled).toEqual([])
+        const refusal = set(id, fixture.value)
+        // A radio made a password is no radio, and its group is gone with it.
+        expect([gate.refusal, 'no such field']).toContain(refusal)
+        expect([gate.refusal, 'no such field']).toContain(undo(id))
+        expect(state()).toBe(before)
+      })
+    }
+  }
+
+  it('nothing behind a gate is set: its value as it was, and a widget never called', () => {
+    let calls = 0
+    document.body.innerHTML = `<div id="zone"><label>Name <input id="n" value="kept"></label><div id="w"></div></div>`
+    stops.push(registerAssistField({ name: 'Widget', kind: 'text', element: $('#w'), set: () => void calls++ }))
+    const ids = listed().map(f => f.id)
+    for (const apply of [
+      () => $('#zone').setAttribute('data-assist', ' OFF '),
+      () => document.documentElement.setAttribute('data-assist', ' OFF '),
+      () => ['#n', '#w'].forEach(s => $(s).setAttribute('autocomplete', 'section-x cc-number')),
+    ]) {
+      apply()
+      for (const id of ids) expect(set(id, 'x')).not.toBeNull()
+      $('#zone').removeAttribute('data-assist')
+      document.documentElement.removeAttribute('data-assist')
+      ;['#n', '#w'].forEach(s => $(s).removeAttribute('autocomplete'))
+    }
+    expect([($('#n') as HTMLInputElement).value, calls]).toEqual(['kept', 0])
+  })
+})
+
+describe('assistant field properties: a hostile custom set', () => {
+  /** The app's answer to a set, as its host gets it. */
+  const answer = async (id: string) => {
+    let listener: (message: HostToApp) => void = () => {}
+    const sent: unknown[] = []
+    const client = connectHost({ version: DESK_PROTOCOL, send: m => sent.push(m), onMessage: l => ((listener = l), () => {}) })
+    sent.length = 0
+    listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 9, verb: 'set', field: id, value: 'a' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    client.close()
+    return sent.filter(m => (m as { kind: string }).kind.startsWith('assist'))
+  }
+
+  for (const [what, returned, ok] of [
+    ['a string', () => 'not a valid value', true],
+    ['some other string', () => 'x'.repeat(50), true],
+    ['a promise', () => Promise.resolve('failed'), true],
+    ['an object', () => ({ toJSON: () => { throw new Error('no') } }), true],
+    ['a throw', () => { throw new Error('widget bug') }, false],
+  ] as const) {
+    it(`a widget whose set returns ${what} answers ${ok ? 'ok' : 'failed'}, JSON-clean`, async () => {
+      document.body.innerHTML = `<form><div id="w"></div></form>`
+      const form = $('form') as HTMLFormElement
+      const pressed: string[] = []
+      form.addEventListener('submit', e => (pressed.push('submit'), e.preventDefault()))
+      form.addEventListener('reset', () => pressed.push('reset'))
+      stops.push(registerAssistField({
+        name: 'Note', kind: 'text', element: $('#w'),
+        set: () => {
+          form.requestSubmit()
+          form.reset()
+          return (returned as () => unknown)()
+        },
+      }))
+      const sent = await answer(fieldOf('Note')!.id)
+      expect(sent).toEqual([ok ? { desk: DESK_PROTOCOL, kind: 'assist-result', id: 9, ok: true } : { desk: DESK_PROTOCOL, kind: 'assist-result', id: 9, ok: false, reason: 'failed' }])
+      expect(JSON.parse(JSON.stringify(sent))).toEqual(sent)
+      expect(pressed).toEqual([])
+    })
+  }
+})
+
+describe('assistant field properties: isolation', () => {
+  it('a widget that throws as it is described costs it alone: the others are listed', () => {
+    document.body.innerHTML = `<label>Name <input></label><div id="a"></div><div id="b"></div><div id="c"></div><label><input type="checkbox"> Bell</label>`
+    const fail = (): never => {
+      throw new Error('widget bug')
+    }
+    stops.push(
+      registerAssistField({ name: 'Options throw', kind: 'choice', element: $('#a'), get options(): never { return fail() }, set: () => {} }),
+      registerAssistField({ get name(): string { return fail() }, kind: 'text', element: $('#b'), set: () => {} }),
+      registerAssistField({ name: 'Disabled throws', kind: 'text', element: $('#c'), disabled: fail, set: () => {} }),
+    )
+    expect(listed().map(f => f.name)).toEqual(['Name', 'Bell'])
+  })
+})

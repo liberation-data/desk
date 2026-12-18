@@ -135,7 +135,8 @@ describe('the protocol', () => {
         { id: 'f6', name: 'Value', kind: 'toggle', value: 'yes' },
         { id: 'f7', name: 'Bounds', kind: 'text', min: 1 },
         { id: 'f 8', name: 'Id', kind: 'text' },
-        { id: 'f9', name: 'Fine', kind: 'range', min: 0, max: 10, value: 3, step: 1 },
+        { id: 'f9', name: 'Fine', kind: 'range', min: 0, max: 10, value: 3, step: 1, undoable: true },
+        { id: 'f10', name: 'Undo', kind: 'text', undoable: 'yes' },
         'nonsense',
       ],
       unlabelled: 2,
@@ -143,7 +144,8 @@ describe('the protocol', () => {
     expect(checked).toEqual({
       fields: [
         { id: 'f1', name: 'Tyre', kind: 'choice', options: [{ value: 'road', label: 'Road' }] },
-        { id: 'f9', name: 'Fine', kind: 'range', min: 0, max: 10, step: 1, value: 3 },
+        { id: 'f9', name: 'Fine', kind: 'range', min: 0, max: 10, step: 1, value: 3, undoable: true },
+        { id: 'f10', name: 'Undo', kind: 'text' },
       ],
       unlabelled: 2,
       off: false,
@@ -243,7 +245,8 @@ describe("the router's assistant", () => {
 
   it('an app answers failed when setting a field throws, and changes nothing else', async () => {
     const app = memoryApp()
-    const stop = registerAssistField({ name: 'Dial', kind: 'text', set: () => { throw new Error('broken') } })
+    document.body.insertAdjacentHTML('beforeend', '<div id="dial"></div>')
+    const stop = registerAssistField({ name: 'Dial', kind: 'text', element: document.getElementById('dial')!, set: () => { throw new Error('broken') } })
     try {
       const id = listed(await app.assist.fields(app.appId)).find(f => f.name === 'Dial')!.id
       expect(await app.assist.set(app.appId, id, 'x')).toEqual({ ok: false, app: app.appId, field: id, reason: 'failed' })
@@ -281,6 +284,8 @@ describe("the router's assistant", () => {
     const app = memoryApp()
     const changed = vi.fn()
     const stop = app.assist.watch(app.appId, changed)
+    // The app loads what reads its page as the host first asks: watching from then on.
+    await app.assist.fields(app.appId)
     const label = document.createElement('label')
     label.innerHTML = 'Bell <input type="checkbox">'
     document.body.append(label)
