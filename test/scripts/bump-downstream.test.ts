@@ -365,10 +365,11 @@ describe('a release', () => {
     const { code, writes, summary } = run('blocked')
     expect(code).toBe(0)
     expect(whats(writes)).toEqual([
+      'POST /git/trees', 'POST /git/commits',
       'POST /issues/5/comments', 'PATCH /pulls/5', 'DELETE /git/refs/heads/desk-bump/0.62.0', 'DELETE /git/refs/heads/desk-bump/0.61.0',
-      'POST /git/trees', 'POST /git/commits', 'POST /git/refs', 'POST /pulls', 'POST /graphql',
+      'POST /git/refs', 'POST /pulls', 'POST /graphql',
     ])
-    expect(writes[0]!.body.body).toContain('This branch is deleted to make room for it.')
+    expect(writes[2]!.body.body).toContain('This branch is deleted to make room for it.')
     // desk-bump/0.61.0 has a person's commit, but its tip is its closed pull request's head: decided work.
     expect(summary).toContain('- repository 1: opened its bump pull request; auto-merge is on, and closed 1 older one')
   })
@@ -382,6 +383,13 @@ describe('a release', () => {
     }
   })
 
+  it('deletes no branch under desk-bump/ but an earlier bump\'s desk-bump/<version>: another is a person\'s, even with nothing on it', () => {
+    const { code, writes, summary } = run('blockedOther')
+    expect(code).toBe(1)
+    expect(writes).toEqual([])
+    expect(summary).toContain("- FAILED: repository 1: a branch under desk-bump/ that isn't an earlier bump's is there, and git can't have desk-bump beside it: left as it is.")
+  })
+
   it("leaves desk-bump alone while the app's pull request from it is open into a branch other than the default one", () => {
     const { code, writes, summary } = run('otherBase')
     expect(code).toBe(1)
@@ -393,6 +401,13 @@ describe('a release', () => {
     const { code, summary } = run('nosquash')
     expect(code).toBe(0)
     expect(summary).toContain("- NOTE: repository 1: opened its bump pull request; auto-merge couldn't be turned on (Merge method squash merging is not allowed on this repository): merge it by hand once green")
+  })
+
+  it('keeps auto-merge as a person set it: a method they chose stays theirs', () => {
+    const { code, writes, summary } = run('chosen')
+    expect(code).toBe(0)
+    expect(whats(writes)).not.toContain('POST /graphql')
+    expect(summary).toContain('- repository 1: moved its bump pull request to this version; auto-merge is on')
   })
 
   it("says so, and carries on, where the repository doesn't allow auto-merge", () => {

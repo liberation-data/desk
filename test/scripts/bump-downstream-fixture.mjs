@@ -113,10 +113,14 @@ const SCENARIOS = {
     oldBranches: { 'desk-bump/0.65.0': 'old6' }, compares: { old6: ahead({}) },
     pulls: [pr(6, { title: 'Bump Desk to 0.65.0', head: { ref: 'desk-bump/0.65.0', sha: 'old6', repo: { full_name: 'private-org/behind' } } })],
   } } },
+  // A person's own branch under desk-bump/, with nothing past main: not an earlier bump's, so it isn't deleted.
+  blockedOther: { installations: one(behind), repos: { 'private-org/behind': { oldBranches: { 'desk-bump/0.62.0': 'old5', 'desk-bump/wip': 'wip1' }, compares: { old5: ahead({}), wip1: ahead() } } } },
   // An open pull request of the app's from desk-bump into a branch other than the default one.
   otherBase: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}), pulls: [pr(7, { base: { ref: 'release' } })] } } },
   // Auto-merge refused for another reason: the repository allows no squash merges.
   nosquash: { installations: one(behind), repos: { 'private-org/behind': { autoMerge: 'Merge method squash merging is not allowed on this repository' } } },
+  // Auto-merge is on already, with a method a person chose.
+  chosen: { installations: one(behind), repos: { 'private-org/behind': { branch: 'tip1', compare: ahead({}), pulls: [pr(7, { auto_merge: { merge_method: 'rebase' } })] } } },
   // The repository doesn't allow auto-merge.
   noauto: { installations: one(behind), repos: { 'private-org/behind': { autoMerge: 'Pull request Auto merge is not allowed for this repository' } } },
   // Its default branch requires no checks, so GitHub won't hold a merge for them.

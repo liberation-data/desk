@@ -293,6 +293,11 @@ const RED_RUNS = ['failure', 'timed_out', 'startup_failure']
 const RED_STATUSES = ['failure', 'error']
 const ENABLE_AUTO_MERGE = 'mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH }) { clientMutationId } }'
 
+/** A pull request in [repo] this script may touch: the app's ([bot]'s), from a branch of [repo] itself. */
+const isOwn = (pull, repo, bot) => pull.user?.login === bot && pull.head?.repo?.full_name === repo
+/** [repo]'s pull requests in [state] from its own branch [branch], every page of them. */
+const pullsFrom = (all, repo, branch, state) => all(`/repos/${repo}/pulls?state=${state}&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`)
+
 /** The version [pattern] finds in [text], parsed, or null. */
 function versionIn(text, pattern) {
   const match = pattern.exec(text ?? '')
@@ -378,7 +383,8 @@ async function ownBranch(call, repo, base, sha, bot, done) {
  * Never a failure of the repository: one that doesn't allow it has its pull request merged by hand.
  */
 async function autoMerge(call, pull) {
-  if (pull.auto_merge?.merge_method === 'squash') return { on: true, text: 'auto-merge is on' }
+  // On already: squash, or a method a person chose for it, which stays theirs.
+  if (pull.auto_merge) return { on: true, text: 'auto-merge is on' }
   let said
   try {
     const answer = await call('POST', '/graphql', { query: ENABLE_AUTO_MERGE, variables: { id: pull.node_id } })
@@ -408,10 +414,8 @@ async function bumpRepository(repo, token, published, bot) {
   const { call, all } = github(token)
   const about = await call('GET', `/repos/${repo}`)
   const base = about.default_branch
-  const owner = repo.split('/')[0]
-  /** A pull request this script may touch: the app's, from a branch of this repository itself. */
-  const ours = pull => pull.user?.login === bot && pull.head?.repo?.full_name === repo
-  const fromBranch = await all(`/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${BRANCH}`)}`)
+  const ours = pull => isOwn(pull, repo, bot)
+  const fromBranch = await pullsFrom(all, repo, BRANCH, 'all')
   const open = fromBranch.filter(p => p.state === 'open')
   // Only the app's, into the default branch, is the bump: the branch is moved under any other open from it, so with one
   // the branch is left as it is.
@@ -456,6 +460,16 @@ async function bumpRepository(repo, token, published, bot) {
     line = 'left alone: its bump pull request is on this version already'
   } else {
     const ref = await call('GET', `/repos/${repo}/git/ref/heads/${BRANCH}`, undefined, true)
+    /** The bump's commit on the default branch's head, through the API: the app's, verified. Reachable from no branch until a ref points at it. */
+    const makeCommit = async () => {
+      const tree = await call('POST', `/repos/${repo}/git/trees`, {
+        base_tree: head,
+        tree: files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content })),
+      })
+      const message = `Bump Desk to ${version}\n\n${files.map(f => `- ${f.path}`).join('\n')}`
+      return call('POST', `/repos/${repo}/git/commits`, { message, tree: tree.sha, parents: [head] })
+    }
+    let commit
     if (ref) {
       // Moving the branch drops what it has: it moves only when nothing on it is a person's, still to be merged.
       const done = pull ? [] : fromBranch.filter(p => p.state === 'closed')
@@ -473,25 +487,24 @@ async function bumpRepository(repo, token, published, bot) {
       const doomed = []
       for (const old of inTheWay) {
         const name = old.ref.replace(/^refs\/heads\//, '')
-        const from = await all(`/repos/${repo}/pulls?state=all&head=${encodeURIComponent(`${owner}:${name}`)}`)
+        // Only an earlier script's branch is deleted: any other under desk-bump/ is a person's name for their own.
+        if (!OLD_BRANCH.test(name)) throw new Error(`a branch under ${BRANCH}/ that isn't an earlier bump's is there, and git can't have ${BRANCH} beside it: left as it is. Rename or delete it, then run the bump again`)
+        const from = await pullsFrom(all, repo, name, 'all')
         const others = from.filter(p => p.state === 'open' && !leftovers.some(l => l.number === p.number))
         if (others.length || !await ownBranch(call, repo, base, old.object.sha, bot, from.filter(p => p.state === 'closed'))) {
           throw new Error(`a branch ${BRANCH}/<version> holds work the app didn't make, or a pull request this doesn't close, and git can't have ${BRANCH} beside it: left as it is. Merge, close or delete it, then run the bump again`)
         }
         doomed.push(name)
       }
+      // The commit first, so a run that can't make it has closed and deleted nothing.
+      commit = await makeCommit()
       if (doomed.length) {
         // Closed with a note first: a pull request whose branch is deleted closes without one.
         await closeLeftovers(`Replaced by the one pull request from \`${BRANCH}\` that bumps Desk here, moved to each release. This branch is deleted to make room for it.`)
         for (const name of doomed) await call('DELETE', `/repos/${repo}/git/refs/heads/${name.split('/').map(encodeURIComponent).join('/')}`)
       }
     }
-    const tree = await call('POST', `/repos/${repo}/git/trees`, {
-      base_tree: head,
-      tree: files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content })),
-    })
-    const message = `Bump Desk to ${version}\n\n${files.map(f => `- ${f.path}`).join('\n')}`
-    const commit = await call('POST', `/repos/${repo}/git/commits`, { message, tree: tree.sha, parents: [head] })
+    commit ??= await makeCommit()
     if (ref) await call('PATCH', `/repos/${repo}/git/refs/heads/${BRANCH}`, { sha: commit.sha, force: true })
     else await call('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${BRANCH}`, sha: commit.sha })
     const manifests = files.filter(f => posix.basename(f.path) === 'package.json').map(f => `\`${f.path}\``).join(', ')
@@ -530,9 +543,7 @@ async function bumpRepository(repo, token, published, bot) {
  */
 async function sweepRepository(repo, token, bot, now = Date.now()) {
   const { call, all } = github(token)
-  const owner = repo.split('/')[0]
-  const pulls = (await all(`/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${BRANCH}`)}`))
-    .filter(p => p.user?.login === bot && p.head?.repo?.full_name === repo)
+  const pulls = (await pullsFrom(all, repo, BRANCH, 'open')).filter(p => isOwn(p, repo, bot))
   const pull = pulls[0]
   if (!pull) return { line: 'no bump pull request open' }
   const sha = pull.head.sha
