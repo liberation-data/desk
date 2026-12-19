@@ -492,23 +492,29 @@ describe('assistant field properties: apps that draw a change later, or drop an 
       </>
     )
   }
-  it('set, drawn, then undo answers alike whatever each held', async () => {
-    const runs: unknown[] = []
+  it('set, drawn, then undo puts back what each held, or refuses and leaves it', async () => {
     for (const prior of ['Ada', 'Grace']) {
       cleanup()
       document.body.innerHTML = '<div id="at"></div>'
       react($('#at') as HTMLElement, <Later prior={prior} />)
-      const run: unknown[] = []
       for (const [name, value] of [['Name', 'Grace'], ['Bell', true], ['Tyre', 'road']] as const) {
         const id = fieldOf(name)!.id
-        run.push(setAssistField(id, value))
+        const read = () => {
+          const el = document.querySelectorAll('input, select')[['Name', 'Bell', 'Tyre'].indexOf(name)] as HTMLInputElement
+          return el.type === 'checkbox' ? el.checked : el.value
+        }
+        const before = read()
+        expect(setAssistField(id, value)).toBeNull()
         await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
-        act(() => { run.push(undoAssistField(id)) })
+        const drawn = read()
+        let undone: unknown
+        act(() => { undone = undoAssistField(id) })
         await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+        // An app that draws a native field's change only after a timer of its own may be refused: never a wrong write.
+        expect([null, 'changed since']).toContain(undone)
+        expect(read()).toEqual(undone === null ? before : drawn)
       }
-      runs.push(run)
     }
-    expect(runs[1]).toEqual(runs[0])
   })
 })
 

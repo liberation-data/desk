@@ -1349,7 +1349,8 @@ workspace to ask is the host's to choose.
 `cc-*` token, `one-time-code`, `current-password` or `new-password`; and anything in a `data-assist="off"` subtree.
 Desk enforces this in the runtime: `data-assist-name`, `data-assist-value` and `data-assist="on"` can't bring one
 back, nor can a registered field drawn there or whose element holds a password or secret-`autocomplete`
-control (a field component wrapping a password; a hidden input a widget carries for its form doesn't count).
+control or a `data-assist="off"` region (a field component wrapping a password; a hidden input a widget carries for
+its form doesn't count).
 A field that becomes one after it was listed is refused (`'excluded'`).
 `data-assist="off"` on the root (`<html>`) turns the whole app off: it lists nothing, says `off: true`, and refuses
 every set (`'off'`).
@@ -1378,8 +1379,10 @@ as a brief accent ring, wider and further out than the focus ring (fades only, u
 before the assistant's last set, and the host's `undo` puts it back through the same path. One level per field. When
 the person has changed the field since (it no longer holds what the set left), the undo answers `'changed since'`,
 puts nothing back and keeps their edit; Desk compares the two itself and never sends either. What the set left is
-what the field read back after it, so a field that trims or clamps what it was given still undoes, as does a widget
-that draws the value on its next render. An undo answers `'nothing to undo'` when the field isn't undoable (a radio group may have
+what the field read back after it, and again once the app has drawn (unless the person edited it first), so a field
+that trims or clamps what it was given still undoes; for a registered widget, the value it was given counts too (one
+that draws it later). A registered widget that declines a set can so have a person's later edit to that same value
+undone. An undo answers `'nothing to undo'` when the field isn't undoable (a radio group may have
 none chosen, which no click puts back), when there is no assistant's set to undo, or when the field has since become
 another: its name, input type or shape changed, whether it shares its value, or a registered field's kind. A field
 reused for the next record under the same name is taken as the same field, and when the next record holds what the
@@ -1387,7 +1390,8 @@ set left, an undo writes the first record's text into it: an app that reuses an 
 or gives each record its own element. Bind undo to a control the person uses
 ("Subject set · Undo" in a toast), not to a tool the model can call. Two limits: a mixed (indeterminate) checkbox is
 put back on or off, not mixed; and an app that applies a change only later (a transition, an async store) may apply
-a set after an undo sent before it drew.
+a set after an undo sent before it drew, and one that draws a native field's change after a timer of its own may have
+its undo refused with `'changed since'`.
 
 **Registered fields.** A widget Desk doesn't find for itself registers itself, from the core entry:
 

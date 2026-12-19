@@ -218,8 +218,9 @@ const attempt = <T>(run: () => T, failed: T): T => {
 function gate(c: Control): { readonly name: string } | { readonly refusal: 'excluded' | 'disabled' | 'hidden' | 'unlabelled' } {
   const container = c.members.includes(c.el) ? null : c.el
   // A registered widget's element is excluded too when it holds a secret control (a design system's field wrapping a
-  // password), whatever it registered as; a hidden input it carries for its form (a switch's, a listbox's) is no secret.
-  const holdsSecret = c.spec && [...c.el.querySelectorAll('input, [autocomplete]')].some(isSecret)
+  // password) or an off region, whatever it registered as; a hidden input it carries for its form (a switch's, a
+  // listbox's) is no secret.
+  const holdsSecret = c.spec && (c.el.querySelector(OFF) !== null || [...c.el.querySelectorAll('input, [autocomplete]')].some(isSecret))
   if (holdsSecret || isExcluded(c.el) || c.members.some(isExcluded)) return { refusal: 'excluded' }
   // A group is disabled when its container is, or every member; a custom field when its element or its app says so.
   if ((container && isDisabled(container)) || c.members.every(isDisabled) || (c.spec?.disabled && attempt(c.spec.disabled, true))) return { refusal: 'disabled' }
@@ -638,8 +639,8 @@ function fits(d: Described, value: AssistValue): AssistRefusal | null {
 
 /**
  * Per control, the assistant's last set: what field it was (its signature), what it held before, and what the set
- * left: read back right after the write (a field that trims or clamps), the value as written (a widget that draws it
- * later), and read back again once the app has drawn (one that does both). Only compared inside Desk, never sent.
+ * left: read back right after the write (a field that trims or clamps), a registered widget's value as written (one
+ * that draws it later), and read back again once the app has drawn (one that does both). Only compared inside Desk, never sent.
  */
 const undos = new WeakMap<object, { readonly sig: string; readonly held: unknown; readonly left?: unknown[] }>()
 
@@ -692,7 +693,9 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
     highlight(c.el)
     // Kept alike whatever the field held, a set that changed nothing too.
     if (slot) {
-      const left = [c.shape.snapshot!(c), value]
+      // The value as written only for a registered widget: a native field that didn't take it (an app refused the
+      // click) never held it, so a person's later edit to it is theirs.
+      const left = c.spec ? [c.shape.snapshot!(c), value] : [c.shape.snapshot!(c)]
       const kept = { ...slot, left }
       undos.set(c.key, kept)
       // And once the app has drawn it (a widget that trims what it was given on its next render), unless an edit came
@@ -702,11 +705,11 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
         const at = event.target as Node | null
         if (at && (c.el.contains(at) || c.members.some(m => m.contains(at)))) edited = true
       }
-      doc.addEventListener('input', heard, true)
-      doc.addEventListener('change', heard, true)
+      // A registered widget a person clicks or keys fires neither input nor change.
+      const kinds = ['input', 'change', 'click', 'keydown']
+      for (const kind of kinds) doc.addEventListener(kind, heard, true)
       setTimeout(() => {
-        doc.removeEventListener('input', heard, true)
-        doc.removeEventListener('change', heard, true)
+        for (const kind of kinds) doc.removeEventListener(kind, heard, true)
         if (!edited && undos.get(c.key) === kept) left.push(attempt(() => c.shape.snapshot!(c), undefined))
       }, 0)
     }

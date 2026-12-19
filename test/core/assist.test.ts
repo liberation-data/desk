@@ -248,6 +248,15 @@ describe('assistant fields: what is never listed nor set, whatever the app says'
     expect(set).not.toHaveBeenCalled()
   })
 
+  it('never lists a custom field whose element holds an off region', () => {
+    page(`<div id="w" aria-label="Wrapper"><input data-assist="off" value="private"></div><div id="v" aria-label="Region"><span data-assist="off">x</span></div>`)
+    const set = vi.fn()
+    const stops = ['#w', '#v'].map(at => registerAssistField({ kind: 'text', element: el(at), shareValue: true, get: () => 'private', set }))
+    expect(fields()).toEqual([])
+    stops.forEach(stop => stop())
+    expect(set).not.toHaveBeenCalled()
+  })
+
   it('lists a registered switch that carries a hidden input for its form, as Headless UI renders one', () => {
     page(`<button id="sw" role="switch" aria-label="Wifi" aria-checked="true">On<input type="hidden" name="wifi" value="on"></button>`)
     const set = vi.fn()
@@ -489,6 +498,38 @@ describe('assistant fields: undo', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(undoAssistField(id)).toBe('changed since')
     expect(el('#t').value).toBe('Hellox')
+  })
+
+  it("keeps the person's edit after a set the field didn't take", async () => {
+    page(`<label>Agree <input id="c" type="checkbox"></label><label>Name <input id="n" value="Ada"></label>`)
+    // The app refuses a click it didn't get from a person, and undoes a script's text.
+    el('#c').addEventListener('click', event => !event.isTrusted && event.preventDefault())
+    el('#n').addEventListener('input', () => (el('#n').value = 'Ada'))
+    const agree = field('Agree').id
+    const name = field('Name').id
+    expect(setAssistField(agree, true)).toBeNull()
+    expect(setAssistField(name, 'Grace')).toBeNull()
+    expect([el('#c').checked, el('#n').value]).toEqual([false, 'Ada'])
+    await new Promise(resolve => setTimeout(resolve, 0))
+    el('#c').checked = true
+    el('#n').value = 'Grace'
+    expect([undoAssistField(agree), undoAssistField(name)]).toEqual(['changed since', 'changed since'])
+    expect([el('#c').checked, el('#n').value]).toEqual([true, 'Grace'])
+  })
+
+  it("keeps a pick on a registered widget before the app draws as the person's", async () => {
+    page(`<button id="tyre" aria-label="Tyre"></button>`)
+    let shown = 'road'
+    const options = ['road', 'gravel', 'mud'].map(value => ({ value, label: value }))
+    const stop = registerAssistField({ kind: 'choice', options, element: el('#tyre'), get: () => shown, set: () => {} })
+    const id = field('Tyre').id
+    expect(setAssistField(id, 'gravel')).toBeNull()
+    // The person picks Mud with a click before the app draws; then it draws what it holds.
+    el('#tyre').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    shown = 'mud'
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(undoAssistField(id)).toBe('changed since')
+    stop()
   })
 
   it("compares options by value in another window's document too", () => {
