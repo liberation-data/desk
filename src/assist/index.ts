@@ -435,14 +435,16 @@ const radioShape: Shape = {
   undoable: () => false,
 }
 
-const KINDS: readonly AssistKind[] = ['text', 'search', 'number', 'range', 'toggle', 'choice']
+/** Every kind of field, and every format a text field may have: the host checks a listing against the same lists. */
+export const ASSIST_KINDS: readonly AssistKind[] = ['text', 'search', 'number', 'range', 'toggle', 'choice']
+export const ASSIST_FORMATS: readonly AssistFormat[] = ['email', 'url', 'tel', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'multiline']
 
 /** A field an app registered. Undoable when it can say what it holds (`get`); after a set, it holds what was asked. */
 const customShape: Shape = {
   id: 'custom',
   describe(c) {
     const spec = c.spec!
-    if (!KINDS.includes(spec.kind)) throw new Error(`No kind of field: ${String(spec.kind)}`)
+    if (!ASSIST_KINDS.includes(spec.kind)) throw new Error(`No kind of field: ${String(spec.kind)}`)
     const number = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : undefined)
     const [min, max, step] = [number(spec.min), number(spec.max), number(spec.step)]
     // Bounds only for a number, a format only for text: what the host's check takes, so the field isn't dropped there.
@@ -526,14 +528,18 @@ function controlsOf(doc: Document): Control[] {
  * THE PIPELINE.
  */
 
-/** Each control's id, for as long as it lives; and which control each id names now. */
+/**
+ * Each control's id, for as long as it lives; and which control each id names now. Ids start with a token of this
+ * page load, so after a reload an id the host still holds names nothing ('no such field'), not the new page's control.
+ */
 const ids = new WeakMap<object, string>()
 const byId = new Map<string, WeakRef<object>>()
+const load = crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36)
 let nextId = 1
 const idOf = (key: object): string => {
   let id = ids.get(key)
   if (!id) {
-    id = `f${nextId++}`
+    id = `f${load}-${nextId++}`
     ids.set(key, id)
     byId.set(id, new WeakRef(key))
   }

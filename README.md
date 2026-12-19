@@ -1320,7 +1320,8 @@ group drawn as buttons, a slider, a combobox that isn't an input), a select of s
 inputs. Desk's own `Toggle`, `SegmentedControl` and `PopUpButton` register themselves. Each field is `{ id, name,
 kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? }`:
 
-- `id` is the app's own opaque token for the control (`f12`), stable while the control lives, never reused.
+- `id` is the app's own opaque token for the control (`fk3q9-12`), stable while the control lives, never reused, not
+  even across a reload: an id from before one answers `'no such field'`.
 - `name` is the accessible name: `data-assist-name`, else `aria-labelledby`, `aria-label`, the control's labels
   (`label[for]` or a wrapping label), a fieldset's legend, or `title`. Never a placeholder, and never text under a
   value-bearing element, whichever way the name reaches it (around a label's words, or an `aria-labelledby` id
@@ -1445,8 +1446,8 @@ router.assist.watch(appId, () => …)      // → stop; called when the app says
   reloaded meanwhile) and `'malformed'`. A set or undo that got no answer may still have landed: a page reloading as
   the request arrived can apply it after the host has given it up, so list the fields again before telling the
   person nothing changed.
-- `watch` tells the app `assist-watch` `on` while anyone watches it, again after its page reloads, and `off` when
-  the last stops. Changes are heard at most `ASSIST_CHANGED_RATE` (5 at once, then 2 a second), the last one never
+- `watch` tells the app `assist-watch` `on` while anyone watches it, again after its page reloads (calling the
+  listener then too, since the page may hold other fields), and `off` when the last stops. Changes are heard at most `ASSIST_CHANGED_RATE` (5 at once, then 2 a second), the last one never
   lost; an `assist-changed` from an app nobody watches is refused.
 - A host without the router sends and checks the same messages itself (`isHostToApp`, `isAppToHost`,
   `checkAssistList`), and stamps answers with the app the transport says sent them.

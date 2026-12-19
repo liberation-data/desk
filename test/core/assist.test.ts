@@ -24,6 +24,18 @@ const field = (name: string): AssistField => {
 const el = <T extends Element = HTMLInputElement>(selector: string) => document.querySelector(selector) as unknown as T
 
 describe('assistant fields: what is listed', () => {
+  it("gives no id the page before a reload gave, so the host's old id can't reach the new page's control", async () => {
+    page('<label>Name <input></label><label>Notes <input></label>')
+    const notes = field('Notes').id
+    vi.resetModules()
+    const reloaded = await import('../../src/assist/index.js')
+    page('<label>To <input></label><label>Subject <input id="subject"></label>')
+    const ids = reloaded.readAssistFields().fields.map(f => f.id)
+    expect(ids).not.toContain(notes)
+    expect(reloaded.setAssistField(notes, 'meant for Notes')).toBe('no such field')
+    expect((document.getElementById('subject') as HTMLInputElement).value).toBe('')
+  })
+
   it('lists each kind of control by its accessible name, with its options and bounds', () => {
     page(`
       <label for="a">Rider name</label><input id="a">

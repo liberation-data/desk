@@ -1,4 +1,4 @@
-import { fitsAssistKind } from '../assist/index.js'
+import { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from '../assist/index.js'
 import { ASSIST_REFUSALS, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistField, AssistFormat, AssistKind, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
 import { DESK_PROTOCOL, isAssistFieldId, isFiniteNumber as isNumber, isRecord, isText as isLine } from '../core/hosted.js'
@@ -57,15 +57,12 @@ export interface HostAssist {
 /** What the host asks of an app, before the message's own fields. */
 type Request = { readonly verb: 'list' } | { readonly verb: 'set'; readonly field: string; readonly value: AssistValue } | { readonly verb: 'undo'; readonly field: string }
 
-const KINDS: readonly AssistKind[] = ['text', 'search', 'number', 'range', 'toggle', 'choice']
-const FORMATS: readonly AssistFormat[] = ['email', 'url', 'tel', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'multiline']
-
 /** A copy of `raw` as a field, holding only what a field may, or null when it isn't one. */
 function checkField(raw: unknown): AssistField | null {
-  if (!isRecord(raw) || !isAssistFieldId(raw.id) || !isLine(raw.name, MAX_ASSIST_NAME) || !KINDS.includes(raw.kind as AssistKind)) return null
+  if (!isRecord(raw) || !isAssistFieldId(raw.id) || !isLine(raw.name, MAX_ASSIST_NAME) || !ASSIST_KINDS.includes(raw.kind as AssistKind)) return null
   const kind = raw.kind as AssistKind
   const text = kind === 'text' || kind === 'search'
-  if (raw.format !== undefined && !(text && FORMATS.includes(raw.format as AssistFormat))) return null
+  if (raw.format !== undefined && !(text && ASSIST_FORMATS.includes(raw.format as AssistFormat))) return null
   const multiple = kind === 'choice' && raw.multiple === true
   let options: AssistOption[] | undefined
   if (kind === 'choice') {
@@ -205,7 +202,12 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
           return { ok: true, app: appId, fields: checked.fields, unlabelled: checked.unlabelled, off: checked.off }
         }),
       set: (appId, field, value) => {
-        if (!isAssistFieldId(field) || !isAssistValue(value)) return Promise.resolve({ ok: false, app: appId, field, reason: 'not a valid value' })
+        if (!isAssistFieldId(field) || !isAssistValue(value)) {
+          // The same answer the app gives a string past the cap, which the protocol never carries to it.
+          const long = (v: unknown) => typeof v === 'string' && v.length > MAX_ASSIST_VALUE
+          const reason = isAssistFieldId(field) && (long(value) || (Array.isArray(value) && value.some(long))) ? 'too long' : 'not a valid value'
+          return Promise.resolve({ ok: false, app: appId, field, reason })
+        }
         return change(appId, field, { verb: 'set', field, value })
       },
       undo: (appId, field) => {
@@ -258,7 +260,11 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
 
     hello(appId) {
       for (const request of [...waiting.values()]) if (request.appId === appId) request.answer('no answer')
-      if (watchers.has(appId)) tellWatch(appId, true)
+      // A reload: its page may hold other fields, so watchers list it again.
+      if (watchers.has(appId)) {
+        tellWatch(appId, true)
+        changed(appId)
+      }
     },
 
     gone(appId) {
