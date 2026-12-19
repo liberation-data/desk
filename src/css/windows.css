@@ -62,7 +62,8 @@
   display: flex;
   flex-direction: column;
   background: var(--desk-surface);
-  border: 1px solid var(--desk-rule);
+  --desk-window-edge: color-mix(in srgb, var(--desk-ink) var(--desk-window-edge-ink), var(--desk-rule));
+  border: 1px solid var(--desk-window-edge);
   border-radius: var(--desk-radius);
   box-shadow: var(--desk-shadow);
   overflow: hidden;
@@ -75,7 +76,7 @@
 }
 
 .desk-window[data-focused] {
-  border-color: color-mix(in srgb, var(--desk-accent) 45%, var(--desk-rule));
+  border-color: color-mix(in srgb, var(--desk-accent) 45%, var(--desk-window-edge));
 }
 
 .desk-window[data-hidden] {

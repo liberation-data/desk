@@ -11,6 +11,9 @@
   --desk-ink: #1b1f27;
   --desk-muted: #667085;
   --desk-rule: #dde1e8;
+  /* How much ink the line round a window has over the rule. Some in dark, where a black shadow doesn't show on
+   * near-black, so the line alone tells a window from the one behind it. */
+  --desk-window-edge-ink: 0%;
   --desk-accent: #5b57f5;
   /* Links in running text: the accent, lightened in dark, where the accent itself is under 4.5:1 as text. */
   --desk-link: var(--desk-accent);
@@ -142,6 +145,7 @@
     --desk-ink: #e6e6e6;
     --desk-muted: #99a1af;
     --desk-rule: #1e2939;
+    --desk-window-edge-ink: 22%;
     --desk-shadow: 0 12px 32px rgb(0 0 0 / 45%);
     --desk-shadow-floating: 0 30px 80px rgb(0 0 0 / 70%);
     --desk-dock-glass: rgb(11 18 32 / 62%);
@@ -182,6 +186,7 @@
   --desk-ink: #e6e6e6;
   --desk-muted: #99a1af;
   --desk-rule: #1e2939;
+  --desk-window-edge-ink: 22%;
   --desk-shadow: 0 12px 32px rgb(0 0 0 / 45%);
   --desk-shadow-floating: 0 30px 80px rgb(0 0 0 / 70%);
   --desk-dock-glass: rgb(11 18 32 / 62%);
