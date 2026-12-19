@@ -146,7 +146,8 @@ export interface AssistFieldSpec {
   /**
    * Where the widget is drawn, in the document's own tree (one in a shadow root is never listed). It goes through the
    * same gate as every field: listed only while it is visible and
-   * enabled, and never in a `data-assist="off"` region, as a password, or with a secret `autocomplete`. A set
+   * enabled, and never in a `data-assist="off"` region, as a password, with a secret `autocomplete`, or holding
+   * a control that is one. A set
    * highlights it.
    */
   readonly element: Element

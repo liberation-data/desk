@@ -1,4 +1,4 @@
-import { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from '../assist/index.js'
+import { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from '../assist/kinds.js'
 import { ASSIST_REFUSALS, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistField, AssistFormat, AssistKind, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
 import { DESK_PROTOCOL, isAssistFieldId, isFiniteNumber as isNumber, isRecord, isText as isLine } from '../core/hosted.js'
@@ -192,6 +192,28 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
     if (set) for (const listener of [...set]) listener()
   }
 
+  /** Calls an app's watchers for a change it told of (or a reload), at most at `ASSIST_CHANGED_RATE`. */
+  const heard = (appId: string): 'rate limited' | null => {
+    const b = buckets.get(appId) ?? { tokens: ASSIST_CHANGED_RATE.burst, at: clock.now(), rate: ASSIST_CHANGED_RATE }
+    buckets.set(appId, b)
+    refill(b)
+    if (b.owed) return 'rate limited'
+    if (b.tokens >= 1) {
+      b.tokens--
+      changed(appId)
+      return null
+    }
+    // Over the rate: one more call when it refills, so the last change is never missed.
+    const cancel = clock.later(() => {
+      delete b.owed
+      b.tokens = 0
+      b.at = clock.now()
+      changed(appId)
+    }, Math.ceil(((1 - b.tokens) * 1000) / ASSIST_CHANGED_RATE.perSecond))
+    b.owed = cancel
+    return 'rate limited'
+  }
+
   return {
     api: {
       fields: appId =>
@@ -230,27 +252,7 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
     },
 
     receive(appId, message) {
-      if (message.kind === 'assist-changed') {
-        if (!watchers.has(appId)) return 'not granted'
-        const b = buckets.get(appId) ?? { tokens: ASSIST_CHANGED_RATE.burst, at: clock.now(), rate: ASSIST_CHANGED_RATE }
-        buckets.set(appId, b)
-        refill(b)
-        if (b.owed) return 'rate limited'
-        if (b.tokens >= 1) {
-          b.tokens--
-          changed(appId)
-          return null
-        }
-        // Over the rate: one more call when it refills, so the last change is never missed.
-        const cancel = clock.later(() => {
-          delete b.owed
-          b.tokens = 0
-          b.at = clock.now()
-          changed(appId)
-        }, Math.ceil(((1 - b.tokens) * 1000) / ASSIST_CHANGED_RATE.perSecond))
-        b.owed = cancel
-        return 'rate limited'
-      }
+      if (message.kind === 'assist-changed') return watchers.has(appId) ? heard(appId) : 'not granted'
       const request = waiting.get(message.id)
       // Only the app that was asked answers, and only what it was asked.
       if (!request || request.appId !== appId || (request.verb === 'list') !== (message.kind === 'assist-fields')) return 'not granted'
@@ -263,7 +265,7 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
       // A reload: its page may hold other fields, so watchers list it again.
       if (watchers.has(appId)) {
         tellWatch(appId, true)
-        changed(appId)
+        heard(appId)
       }
     },
 

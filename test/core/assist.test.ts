@@ -237,6 +237,17 @@ describe('assistant fields: what is never listed nor set, whatever the app says'
     expect(set).not.toHaveBeenCalled()
   })
 
+  it('never lists a custom field whose element holds a secret control, as a field component wrapping a password', () => {
+    page(`<div id="a" aria-label="Password field"><input type="password" value="hunter2"></div>
+      <div id="b" aria-label="Card"><input autocomplete="billing cc-number"></div>
+      <div id="c" aria-label="Plain"><input></div>`)
+    const set = vi.fn()
+    const stops = ['#a', '#b', '#c'].map(at => registerAssistField({ kind: 'text', element: el(at), shareValue: true, get: () => 'held', set }))
+    expect(fields().map(f => f.name)).toEqual(['Plain'])
+    stops.forEach(stop => stop())
+    expect(set).not.toHaveBeenCalled()
+  })
+
   it('lists nothing and sets nothing while the whole app is off', () => {
     page(`<label>Field <input id="f" value="kept"></label>`)
     const id = field('Field').id
@@ -373,8 +384,10 @@ describe('assistant fields: setting one, as a person would', () => {
       setAssistField(field('Volume').id, -1),
       setAssistField(field('Mudguards').id, 'yes'),
       setAssistField(field('When').id, 'tomorrow'),
+      // Past the cap in a list too, as the host answers.
+      setAssistField(field('Tyre').id, ['road', 'x'.repeat(10_001)]),
     ]
-    expect(refusals).toEqual(['too long', 'not a valid value', 'not an option', 'not an option', 'not a valid value', 'out of range', 'not a valid value', 'out of range', 'not a valid value', 'not a valid value'])
+    expect(refusals).toEqual(['too long', 'not a valid value', 'not an option', 'not an option', 'not a valid value', 'out of range', 'not a valid value', 'out of range', 'not a valid value', 'not a valid value', 'too long'])
     expect([el('#t').value, el<HTMLSelectElement>('#s').value, el('#n').value, el('#r').value, el('#c').checked, el('#d').value]).toEqual(['Ada', 'road', '60', '50', false, '2026-12-19'])
     // An empty date is no date, and clears it, as a person's delete does.
     expect(setAssistField(field('When').id, '')).toBeNull()

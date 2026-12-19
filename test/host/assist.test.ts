@@ -260,6 +260,17 @@ describe("the router's assistant", () => {
     }
   })
 
+  it('calls watchers again when an app reconnects, at the change rate however often it says hello', () => {
+    const { router, tick } = manual()
+    const listener = vi.fn()
+    const stop = router.assist.watch('a', listener)
+    for (let i = 0; i < 20; i++) router.receive('a', { desk: 1, kind: 'hello' })
+    expect(listener).toHaveBeenCalledTimes(5)
+    tick(1000)
+    expect(listener).toHaveBeenCalledTimes(6)
+    stop()
+  })
+
   it('tells an app it is watched while anyone watches, again when it reconnects, and hears its changes only then', () => {
     const { router, asked, tick } = manual()
     const changed = { desk: 1, kind: 'assist-changed' }
@@ -271,15 +282,16 @@ describe("the router's assistant", () => {
     router.receive('a', { desk: 1, kind: 'hello' })
     expect(asked('assist-watch')).toHaveLength(2)
     // A reload may bring other fields: watchers list again.
-    expect(listener.mock.calls.length).toBeGreaterThan(0)
+    expect(listener).toHaveBeenCalled()
     listener.mockClear()
     expect(router.receive('a', changed)).toBeNull()
     expect(listener).toHaveBeenCalledTimes(2)
     // Past its rate, one more call when it refills, however many it sends meanwhile.
+    // (The reconnect spent one of the burst.)
     for (let i = 0; i < 10; i++) router.receive('a', changed)
-    expect(listener).toHaveBeenCalledTimes(10)
+    expect(listener).toHaveBeenCalledTimes(8)
     tick(1000)
-    expect(listener).toHaveBeenCalledTimes(12)
+    expect(listener).toHaveBeenCalledTimes(10)
     stop()
     expect(asked('assist-watch')).toHaveLength(2)
     stopToo()

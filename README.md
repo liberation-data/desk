@@ -1348,7 +1348,8 @@ workspace to ask is the host's to choose.
 **What is never listed nor set, whatever the app says.** `type=password` and `type=hidden`; an `autocomplete` with a
 `cc-*` token, `one-time-code`, `current-password` or `new-password`; and anything in a `data-assist="off"` subtree.
 Desk enforces this in the runtime: `data-assist-name`, `data-assist-value` and `data-assist="on"` can't bring one
-back, nor can a registered field drawn there. A field that becomes one after it was listed is refused (`'excluded'`).
+back, nor can a registered field drawn there or whose element holds one (a field component wrapping a password).
+A field that becomes one after it was listed is refused (`'excluded'`).
 `data-assist="off"` on the root (`<html>`) turns the whole app off: it lists nothing, says `off: true`, and refuses
 every set (`'off'`).
 

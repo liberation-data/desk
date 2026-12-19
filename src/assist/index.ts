@@ -1,7 +1,10 @@
 import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, assistRegistry, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistField, AssistFieldSpec, AssistFormat, AssistKind, AssistList, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
 import { DESK_PROTOCOL } from '../core/hosted.js'
+import { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from './kinds.js'
 import type { AppToHost, HostToApp } from '../core/hosted.js'
+
+export { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from './kinds.js'
 
 /*
  * ASSISTANT FIELDS: READING AND SETTING A PAGE (`@liberation-data/desk/assist`: the heavy half of core/assist.ts,
@@ -26,14 +29,6 @@ import type { AppToHost, HostToApp } from '../core/hosted.js'
  * controls are on screen. A name never reads text under a value-bearing element (a control, an output, an editor, a
  * registered widget, an off region), whichever way it is reached.
  */
-
-/** Whether `value` is one a field of this kind could hold, by its type alone: what a set must be, and a shared value too. */
-export function fitsAssistKind(kind: AssistKind, value: AssistValue, multiple: boolean): boolean {
-  if (kind === 'toggle') return typeof value === 'boolean'
-  if (kind === 'number' || kind === 'range') return typeof value === 'number'
-  if (kind === 'choice') return multiple ? Array.isArray(value) : typeof value === 'string'
-  return typeof value === 'string'
-}
 
 /** A `data-assist="off"` region, the root's included: the word `off` among the attribute's, in any case. */
 const OFF = '[data-assist~="off" i]'
@@ -165,13 +160,13 @@ const VALUE_ROLES = new Set([
   'textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'progressbar', 'meter', 'scrollbar',
   'switch', 'checkbox', 'radio', 'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem', 'tab', 'gridcell',
 ])
-/** An element's ARIA role as a browser takes it: the first of the list it gives, in any case. */
-const roleOf = (el: Element) => (el.getAttribute('role') ?? '').trim().split(/\s+/)[0]!.toLowerCase()
+/** Whether any role `el` gives, in any case, holds a value: a browser takes the first it knows, which may be any. */
+const valueRole = (el: Element) => (el.getAttribute('role') ?? '').toLowerCase().split(/\s+/).some(role => VALUE_ROLES.has(role))
 /** What isn't text a person reads. */
 const NOT_TEXT = 'script, style, template, [hidden]'
 
 /** What a name never reads: what shows a value, a registered widget, and an app's `data-assist="off"` region. */
-const bearsValue = (el: Element, ctx: NameContext) => el.matches(VALUE_BEARING) || VALUE_ROLES.has(roleOf(el)) || ctx.registered.has(el) || el.matches(OFF)
+const bearsValue = (el: Element, ctx: NameContext) => el.matches(VALUE_BEARING) || valueRole(el) || ctx.registered.has(el) || el.matches(OFF)
 
 /** The words inside `node`: images' alt too; never what is value-bearing, hidden or not text. */
 const wordsOf = (node: Node, ctx: NameContext): string => {
@@ -222,7 +217,10 @@ const attempt = <T>(run: () => T, failed: T): T => {
 /** Why `c` can't be listed or set, or its name when it can. */
 function gate(c: Control): { readonly name: string } | { readonly refusal: 'excluded' | 'disabled' | 'hidden' | 'unlabelled' } {
   const container = c.members.includes(c.el) ? null : c.el
-  if (isExcluded(c.el) || c.members.some(isExcluded)) return { refusal: 'excluded' }
+  // A registered widget's element is excluded too when it holds a secret control (a design system's field wrapping a
+  // password), whatever it registered as.
+  const holdsSecret = c.spec && [...c.el.querySelectorAll('input, [autocomplete]')].some(isExcluded)
+  if (holdsSecret || isExcluded(c.el) || c.members.some(isExcluded)) return { refusal: 'excluded' }
   // A group is disabled when its container is, or every member; a custom field when its element or its app says so.
   if ((container && isDisabled(container)) || c.members.every(isDisabled) || (c.spec?.disabled && attempt(c.spec.disabled, true))) return { refusal: 'disabled' }
   if ((container && !isShown(container)) || !c.members.some(isShown)) return { refusal: 'hidden' }
@@ -435,9 +433,6 @@ const radioShape: Shape = {
   undoable: () => false,
 }
 
-/** Every kind of field, and every format a text field may have: the host checks a listing against the same lists. */
-export const ASSIST_KINDS: readonly AssistKind[] = ['text', 'search', 'number', 'range', 'toggle', 'choice']
-export const ASSIST_FORMATS: readonly AssistFormat[] = ['email', 'url', 'tel', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'multiline']
 
 /** A field an app registered. Undoable when it can say what it holds (`get`); after a set, it holds what was asked. */
 const customShape: Shape = {
@@ -452,7 +447,7 @@ const customShape: Shape = {
     const text = spec.kind === 'text' || spec.kind === 'search'
     return {
       kind: spec.kind,
-      ...(text && spec.format ? { format: spec.format } : {}),
+      ...(text && spec.format && ASSIST_FORMATS.includes(spec.format) ? { format: spec.format } : {}),
       ...(spec.kind === 'choice' ? { options: (spec.options ?? []).filter(o => typeof o.value === 'string').map(o => ({ value: o.value, label: clean(String(o.label ?? '')) || clean(o.value) })) } : {}),
       ...(spec.kind === 'choice' && spec.multiple ? { multiple: true as const } : {}),
       ...(numeric && min !== undefined ? { min } : {}),
@@ -627,7 +622,8 @@ function reach(doc: Document, id: string): { readonly control: Control; readonly
 
 /** Why `value` doesn't fit what the field says it takes, or null when it does. */
 function fits(d: Described, value: AssistValue): AssistRefusal | null {
-  if (typeof value === 'string' && value.length > MAX_ASSIST_VALUE) return 'too long'
+  const long = (v: unknown) => typeof v === 'string' && v.length > MAX_ASSIST_VALUE
+  if (long(value) || (Array.isArray(value) && value.some(long))) return 'too long'
   if (!isAssistValue(value) || !fitsAssistKind(d.kind, value, d.multiple === true)) return 'not a valid value'
   if (d.kind === 'number' || d.kind === 'range') {
     if (!Number.isFinite(value)) return 'not a valid value'
