@@ -238,8 +238,8 @@
   border: 1px solid var(--desk-rule);
   border-radius: 14px;
   background: var(--desk-dock-glass);
-  backdrop-filter: blur(28px) saturate(170%);
   -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
   box-shadow: var(--desk-shadow-floating);
 }
 
