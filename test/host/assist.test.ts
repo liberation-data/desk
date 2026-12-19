@@ -216,12 +216,15 @@ describe("the router's assistant", () => {
     router.receive('a', { desk: 1, kind: 'assist-result', id: second, ok: false, reason: 'pressed it anyway' })
     expect(await one).toEqual({ ok: false, app: 'a', field: 'f1', reason: 'excluded' })
     expect(await two).toEqual({ ok: false, app: 'a', field: 'f1', reason: 'failed' })
+    const three = router.assist.undo('a', 'f1')
+    router.receive('a', { desk: 1, kind: 'assist-result', id: (asked('assist').at(-1)![1] as { id: number }).id, ok: false, reason: 'changed since' })
+    expect(await three).toEqual({ ok: false, app: 'a', field: 'f1', reason: 'changed since' })
     expect(await router.assist.set('a', 'f 1', 'x')).toEqual({ ok: false, app: 'a', field: 'f 1', reason: 'not a valid value' })
     // Past the cap, the answer the app itself gives a long string; nothing is sent.
     const long = 'x'.repeat(10_001)
     expect(await router.assist.set('a', 'f1', long)).toEqual({ ok: false, app: 'a', field: 'f1', reason: 'too long' })
     expect(await router.assist.set('a', 'f1', ['a', long])).toEqual({ ok: false, app: 'a', field: 'f1', reason: 'too long' })
-    expect(asked('assist')).toHaveLength(2)
+    expect(asked('assist')).toHaveLength(3)
   })
 
   it("answers malformed for a list that isn't one, refuses a field id no app could list, and no answer when the app can't be reached", async () => {

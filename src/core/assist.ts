@@ -94,10 +94,11 @@ export type AssistRefusal =
   | 'out of range'
   | 'too long'
   | 'nothing to undo'
+  | 'changed since'
   | 'failed'
 
 /** Every refusal, so a host can tell one it knows from a newer Desk's (which it takes as `failed`). */
-export const ASSIST_REFUSALS: readonly AssistRefusal[] = ['off', 'no such field', 'excluded', 'disabled', 'hidden', 'unlabelled', 'not a valid value', 'not an option', 'out of range', 'too long', 'nothing to undo', 'failed']
+export const ASSIST_REFUSALS: readonly AssistRefusal[] = ['off', 'no such field', 'excluded', 'disabled', 'hidden', 'unlabelled', 'not a valid value', 'not an option', 'out of range', 'too long', 'nothing to undo', 'changed since', 'failed']
 
 /** The most fields an app lists; past it, the rest are left out. */
 export const MAX_ASSIST_FIELDS = 500
@@ -147,7 +148,7 @@ export interface AssistFieldSpec {
    * Where the widget is drawn, in the document's own tree (one in a shadow root is never listed). It goes through the
    * same gate as every field: listed only while it is visible and
    * enabled, and never in a `data-assist="off"` region, as a password, with a secret `autocomplete`, or holding
-   * a control that is one. A set
+   * a password or secret-`autocomplete` control. A set
    * highlights it.
    */
   readonly element: Element

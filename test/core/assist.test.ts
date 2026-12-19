@@ -248,6 +248,16 @@ describe('assistant fields: what is never listed nor set, whatever the app says'
     expect(set).not.toHaveBeenCalled()
   })
 
+  it('lists a registered switch that carries a hidden input for its form, as Headless UI renders one', () => {
+    page(`<button id="sw" role="switch" aria-label="Wifi" aria-checked="true">On<input type="hidden" name="wifi" value="on"></button>`)
+    const set = vi.fn()
+    const stop = registerAssistField({ kind: 'toggle', element: el('#sw'), get: () => true, set })
+    expect(fields().map(f => f.name)).toEqual(['Wifi'])
+    expect(setAssistField(field('Wifi').id, false)).toBeNull()
+    expect(set).toHaveBeenCalledWith(false)
+    stop()
+  })
+
   it('lists nothing and sets nothing while the whole app is off', () => {
     page(`<label>Field <input id="f" value="kept"></label>`)
     const id = field('Field').id
@@ -438,11 +448,12 @@ describe('assistant fields: undo', () => {
     expect(heard).toEqual(['Ada'])
     expect(undoAssistField(name)).toBe('nothing to undo')
 
-    // Put back whatever it holds now: what a field says after a set can't tell the assistant's change from the person's.
+    // The person typed since: their edit stays, and the undo is spent.
     setAssistField(name, 'Grace')
     el('#n').value = 'Grace Hopper'
-    expect(undoAssistField(name)).toBeNull()
-    expect(el('#n').value).toBe('Ada')
+    expect(undoAssistField(name)).toBe('changed since')
+    expect(el('#n').value).toBe('Grace Hopper')
+    expect(undoAssistField(name)).toBe('nothing to undo')
 
     const guards = field('Mudguards').id
     setAssistField(guards, true)
@@ -453,6 +464,36 @@ describe('assistant fields: undo', () => {
     setAssistField(tyre, 'Gravel')
     expect(undoAssistField(tyre)).toBeNull()
     expect(el<HTMLSelectElement>('#s').value).toBe('Road')
+  })
+
+  it("refuses an undo with 'changed since' for every kind the person changed since, and restores nothing", () => {
+    page(`<label>Name <input id="n" value="Ada"></label><label><input id="c" type="checkbox"> Mudguards</label><label>Tyre <select id="s"><option>Road</option><option>Gravel</option><option>Mud</option></select></label><label>Pressure <input id="p" type="number" value="60"></label>`)
+    setAssistField(field('Name').id, 'Grace')
+    setAssistField(field('Mudguards').id, true)
+    setAssistField(field('Tyre').id, 'Gravel')
+    setAssistField(field('Pressure').id, 80)
+    el('#n').value = 'Grace Hopper'
+    el('#c').checked = false
+    el<HTMLSelectElement>('#s').value = 'Mud'
+    el('#p').value = '90'
+    expect(['Name', 'Mudguards', 'Tyre', 'Pressure'].map(n => undoAssistField(field(n).id))).toEqual(Array(4).fill('changed since'))
+    expect([el('#n').value, el('#c').checked, el<HTMLSelectElement>('#s').value, el('#p').value]).toEqual(['Grace Hopper', false, 'Mud', '90'])
+  })
+
+  it('compares with what the field read back, so one that trims or clamps what it was given still undoes', () => {
+    page(`<label>Code <input id="t" value="x"></label><label>Pressure <input id="p" type="number" value="60" step="10"></label>`)
+    // An app that trims as it is given text, as a controlled field may.
+    el('#t').addEventListener('input', () => (el('#t').value = el('#t').value.trim()))
+    setAssistField(field('Code').id, 'a ')
+    expect(el('#t').value).toBe('a')
+    expect(undoAssistField(field('Code').id)).toBeNull()
+    expect(el('#t').value).toBe('x')
+    // One that clamps: 95 read back as 80.
+    el('#p').addEventListener('input', () => (el('#p').value = String(Math.min(Number(el('#p').value), 80))))
+    setAssistField(field('Pressure').id, 95)
+    expect(el('#p').value).toBe('80')
+    expect(undoAssistField(field('Pressure').id)).toBeNull()
+    expect(el('#p').value).toBe('60')
   })
 
   it('undoes a set that changed nothing alike, so set then undo never tells what a field held', () => {

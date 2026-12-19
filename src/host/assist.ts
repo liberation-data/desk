@@ -45,7 +45,7 @@ export interface HostAssist {
   fields(appId: string): Promise<AssistFieldsAnswer>
   /** Sets one of an app's fields, by the id it listed, as a person would: focus stays where it is, and the control is highlighted. */
   set(appId: string, field: string, value: AssistValue): Promise<AssistOutcome>
-  /** Puts back what that field held before the last set, whatever it holds now, where the field is `undoable`. */
+  /** Puts back what that field held before the last set, where the field is `undoable`; 'changed since' when the person changed it since. */
   undo(appId: string, field: string): Promise<AssistOutcome>
   /**
    * Calls `listener` when an app says its fields changed, at most about twice a second; ask `fields` again then.

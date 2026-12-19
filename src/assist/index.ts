@@ -17,7 +17,8 @@ export { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from './kinds.js'
  * - set:   find → gate → check the value against what the field says it takes → plan (resolve the target, writing
  *          nothing) → keep what it held, for an undoable shape → apply, with the form's submit and reset blocked →
  *          highlight;
- * - undo:  find → gate → is the assistant's last set to this same field? → restore; else 'nothing to undo'.
+ * - undo:  find → gate → is the assistant's last set to this same field? → does it still hold what that set left?
+ *          → restore; else 'nothing to undo' or 'changed since'.
  *
  * Answers are truthful and generic: done, a refusal, or 'failed' when a widget's own code threw, never its words.
  *
@@ -87,15 +88,14 @@ interface Shape {
 
 const SECRET_AUTOCOMPLETE = /^(cc-.*|one-time-code|current-password|new-password)$/
 
-/** Whether `el` is in an app's no-go zone, or is a secret: never listed, never set, whatever else it says. */
-const isExcluded = (el: Element): boolean => {
-  if (el.closest(OFF)) return true
-  if (el.localName === 'input') {
-    const type = (el as HTMLInputElement).type
-    if (type === 'password' || type === 'hidden') return true
-  }
-  return (el.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/).some(token => SECRET_AUTOCOMPLETE.test(token))
-}
+/** Whether `el` is a secret: a password, or a secret `autocomplete`. */
+const isSecret = (el: Element): boolean =>
+  (el.localName === 'input' && (el as HTMLInputElement).type === 'password') ||
+  (el.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/).some(token => SECRET_AUTOCOMPLETE.test(token))
+
+/** Whether `el` is in an app's no-go zone, hidden form data, or a secret: never listed, never set, whatever else it says. */
+const isExcluded = (el: Element): boolean =>
+  el.closest(OFF) !== null || (el.localName === 'input' && (el as HTMLInputElement).type === 'hidden') || isSecret(el)
 
 /** An ARIA state set true: compared as a browser does, in any case. */
 const ariaTrue = (el: Element, attr: string) => el.getAttribute(attr)?.trim().toLowerCase() === 'true'
@@ -154,7 +154,7 @@ const clean = (text: string, max = MAX_ASSIST_NAME): string => text.replace(NOT_
  * What shows a value: a control, an output or meter, an editable region, an ARIA widget that holds one. A name never
  * reads text under one, nor under a registered field's element.
  */
-const VALUE_BEARING = 'input, select, textarea, output, meter, progress, [contenteditable]:not([contenteditable="false" i])'
+const VALUE_BEARING = 'input, select, textarea, output, meter, progress, [aria-valuetext], [aria-valuenow], [contenteditable]:not([contenteditable="false" i])'
 /** ARIA roles that hold a value or a state (checked, selected) their words may show. */
 const VALUE_ROLES = new Set([
   'textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'progressbar', 'meter', 'scrollbar',
@@ -218,8 +218,8 @@ const attempt = <T>(run: () => T, failed: T): T => {
 function gate(c: Control): { readonly name: string } | { readonly refusal: 'excluded' | 'disabled' | 'hidden' | 'unlabelled' } {
   const container = c.members.includes(c.el) ? null : c.el
   // A registered widget's element is excluded too when it holds a secret control (a design system's field wrapping a
-  // password), whatever it registered as.
-  const holdsSecret = c.spec && [...c.el.querySelectorAll('input, [autocomplete]')].some(isExcluded)
+  // password), whatever it registered as; a hidden input it carries for its form (a switch's, a listbox's) is no secret.
+  const holdsSecret = c.spec && [...c.el.querySelectorAll('input, [autocomplete]')].some(isSecret)
   if (holdsSecret || isExcluded(c.el) || c.members.some(isExcluded)) return { refusal: 'excluded' }
   // A group is disabled when its container is, or every member; a custom field when its element or its app says so.
   if ((container && isDisabled(container)) || c.members.every(isDisabled) || (c.spec?.disabled && attempt(c.spec.disabled, true))) return { refusal: 'disabled' }
@@ -636,8 +636,19 @@ function fits(d: Described, value: AssistValue): AssistRefusal | null {
   return null
 }
 
-/** Per control, the assistant's last set: what field it was (its signature), and what it held before. */
-const undos = new WeakMap<object, { readonly sig: string; readonly held: unknown }>()
+/**
+ * Per control, the assistant's last set: what field it was (its signature), what it held before, and what the set
+ * left: read back right after the write (a field that trims or clamps), the value as written (a widget that draws it
+ * later), and read back again once the app has drawn (one that does both). Only compared inside Desk, never sent.
+ */
+const undos = new WeakMap<object, { readonly sig: string; readonly held: unknown; readonly left?: unknown[] }>()
+
+/** Whether two of a shape's reads are the same: an option by its value, a widget's value by its JSON. */
+const same = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true
+  if (a instanceof Element || b instanceof Element) return a instanceof HTMLOptionElement && b instanceof HTMLOptionElement && a.value === b.value
+  return attempt(() => JSON.stringify(a) === JSON.stringify(b), false)
+}
 
 /**
  * What a field is, for an undo: its shape, element, input type, name, whether it shares its value, and a registered
@@ -678,7 +689,13 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
     guarded(doc, () => c.shape.apply(c, plan.target))
     highlight(c.el)
     // Kept alike whatever the field held, a set that changed nothing too.
-    if (slot) undos.set(c.key, slot)
+    if (slot) {
+      const left = [c.shape.snapshot!(c), value]
+      const kept = { ...slot, left }
+      undos.set(c.key, kept)
+      // And once the app has drawn it (a widget that trims what it was given on its next render).
+      setTimeout(() => undos.get(c.key) === kept && left.push(attempt(() => c.shape.snapshot!(c), undefined)), 0)
+    }
     return null
   } catch {
     return 'failed'
@@ -686,8 +703,9 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
 }
 
 /**
- * Puts back what field `id` held before the assistant's last set, whatever it holds now; 'nothing to undo' for a
- * field that isn't `undoable`, or has since become another (its name, type or shape changed). One level.
+ * Puts back what field `id` held before the assistant's last set: 'nothing to undo' for a field that isn't
+ * `undoable`, or has since become another (its name, type or shape changed); 'changed since', restoring nothing, when
+ * it no longer holds what that set left (the person typed since). One level.
  */
 export function undoAssistField(id: string, doc: Document = document): AssistRefusal | null {
   try {
@@ -697,6 +715,8 @@ export function undoAssistField(id: string, doc: Document = document): AssistRef
     const slot = undos.get(c.key)
     undos.delete(c.key)
     if (!c.shape.undoable(c) || !slot || slot.sig !== signature(c, name)) return 'nothing to undo'
+    const now = c.shape.snapshot!(c)
+    if (!slot.left!.some(left => same(now, left))) return 'changed since'
     guarded(doc, () => c.shape.restore!(c, slot.held))
     highlight(c.el)
     return null

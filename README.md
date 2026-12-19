@@ -1348,7 +1348,8 @@ workspace to ask is the host's to choose.
 **What is never listed nor set, whatever the app says.** `type=password` and `type=hidden`; an `autocomplete` with a
 `cc-*` token, `one-time-code`, `current-password` or `new-password`; and anything in a `data-assist="off"` subtree.
 Desk enforces this in the runtime: `data-assist-name`, `data-assist-value` and `data-assist="on"` can't bring one
-back, nor can a registered field drawn there or whose element holds one (a field component wrapping a password).
+back, nor can a registered field drawn there or whose element holds a password or secret-`autocomplete`
+control (a field component wrapping a password; a hidden input a widget carries for its form doesn't count).
 A field that becomes one after it was listed is refused (`'excluded'`).
 `data-assist="off"` on the root (`<html>`) turns the whole app off: it lists nothing, says `off: true`, and refuses
 every set (`'off'`).
@@ -1374,12 +1375,15 @@ as a brief accent ring, wider and further out than the focus ring (fades only, u
 `data-assist="off"`.
 
 **Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps what each `undoable` field held
-before the assistant's last set, and the host's `undo` puts it back through the same path, whatever the field holds
-now. One level per field. An undo answers `'nothing to undo'` when the field isn't undoable (a radio group may have
+before the assistant's last set, and the host's `undo` puts it back through the same path. One level per field. When
+the person has changed the field since (it no longer holds what the set left), the undo answers `'changed since'`,
+puts nothing back and keeps their edit; Desk compares the two itself and never sends either. What the set left is
+what the field read back after it, so a field that trims or clamps what it was given still undoes, as does a widget
+that draws the value on its next render. An undo answers `'nothing to undo'` when the field isn't undoable (a radio group may have
 none chosen, which no click puts back), when there is no assistant's set to undo, or when the field has since become
 another: its name, input type or shape changed, whether it shares its value, or a registered field's kind. A field
-reused for the next record under the same name is taken as the same field, and an undo writes the first record's
-text into it: an app that reuses an element across records names it per record (`data-assist-name="Subject of …"`)
+reused for the next record under the same name is taken as the same field, and when the next record holds what the
+set left, an undo writes the first record's text into it: an app that reuses an element across records names it per record (`data-assist-name="Subject of …"`)
 or gives each record its own element. Bind undo to a control the person uses
 ("Subject set · Undo" in a toast), not to a tool the model can call. Two limits: a mixed (indeterminate) checkbox is
 put back on or off, not mixed; and an app that applies a change only later (a transition, an async store) may apply
@@ -1425,7 +1429,8 @@ the assistant (`examples/assist`, `vite examples/assist`).
 ```
 
 `AssistRefusal` is `'off' | 'no such field' | 'excluded' | 'disabled' | 'hidden' | 'unlabelled' | 'not a valid
-value' | 'not an option' | 'out of range' | 'too long' | 'nothing to undo' | 'failed'`.
+value' | 'not an option' | 'out of range' | 'too long' | 'nothing to undo' | 'changed since' |
+'failed'`.
 
 **The host's side** is on the router, so the desktop host (Electron's preload and views) and the browser host
 (`createFrameViews` posting to each frame) speak it alike: `router.assist` (`HostAssist`, `@liberation-data/desk/host`).

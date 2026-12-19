@@ -449,7 +449,9 @@ describe('assistant field properties: a widget the app draws later that keeps it
       react($('#at') as HTMLElement, <Trimmed prior={prior} />)
       const id = fieldOf('Code')!.id
       const set = setAssistField(id, ' a ')
+      // The app draws it, and Desk reads back what it drew.
       await act(async () => {})
+      await new Promise(resolve => setTimeout(resolve, 0))
       let undone: unknown
       act(() => {
         undone = undoAssistField(id)
@@ -521,6 +523,8 @@ describe('assistant field properties: names never read text under a value-bearin
     ['a slider', inner => `<div role="slider" aria-valuenow="3">${inner}</div>`],
     ['a textbox', inner => `<div role="TEXTBOX">${inner}</div>`],
     ['a combobox', inner => `<div role="combobox">${inner}</div>`],
+    ['a span with aria-valuetext', inner => `<span aria-valuetext="42%">${inner}</span>`],
+    ['a span with aria-valuenow', inner => `<span aria-valuenow="42">${inner}</span>`],
     ['a registered widget', inner => `<div id="registered">${inner}</div>`],
   ]
   const nest = (depth: number) => {
@@ -551,6 +555,11 @@ describe('assistant field properties: names never read text under a value-bearin
       }
     }
   }
+
+  it('never reads a value the HIG says to give aria-valuetext into a name', () => {
+    document.body.innerHTML = '<label>Volume <span aria-valuetext="42%">42%</span><input type="text"></label>'
+    expect(readAssistFields().fields.map(f => f.name)).toEqual(['Volume'])
+  })
 
   it("a field labelled by a pop-up button's value is unlabelled", () => {
     const into = document.createElement('div')
