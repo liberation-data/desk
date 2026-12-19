@@ -112,9 +112,10 @@
   stroke-width: 1.3;
 }
 
-/* The key window is told apart by its shadow and its title, not by an accent border. */
-[data-look="gnome"] .desk-window[data-focused] {
-  border-color: var(--desk-rule);
+/* The key window is told apart by its shadow and its title, not by an accent border. The look adds no weight, so a
+ * filled window, which has no edge (windows.css), still wins. */
+:where([data-look="gnome"]) .desk-window[data-focused] {
+  border-color: var(--desk-window-edge);
 }
 
 /* A forced palette takes the shadow and the title's colour: the key window in the highlight, as in the others. */
