@@ -158,6 +158,8 @@ describe('the core entry', () => {
     // But for the page reader a host's assistant loads (src/assist), which is core's own lazy part and names only core.
     const assist = readdirSync('src/assist', { recursive: true }).filter(f => /\.tsx?$/.test(f)).map(f => `src/assist/${f}`)
     expect(assist.flatMap(f => leaves(readFileSync(f, 'utf8')).filter(s => !s.startsWith('../core/')).map(s => `${f}: ${s}`))).toEqual([])
-    expect(sources.flatMap(f => leaves(readFileSync(f, 'utf8')).filter(s => s !== '../assist/index.js').map(s => `${f}: ${s}`))).toEqual([])
+    // Loaded lazily, by hosted.ts alone: a static import would put the page reader in every app's core.
+    const lazy = (f: string, s: string) => f === 'src/core/hosted.ts' && s === '../assist/index.js' && !/(?:from|import)\s+['"]\.\.\/assist\/index\.js['"]/.test(readFileSync(f, 'utf8'))
+    expect(sources.flatMap(f => leaves(readFileSync(f, 'utf8')).filter(s => !lazy(f, s)).map(s => `${f}: ${s}`))).toEqual([])
   })
 })

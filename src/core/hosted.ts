@@ -792,29 +792,35 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   /** Stops watching the fields while the host watches them; and which watch request is the latest, as each waits for the module. */
   let unwatch: (() => void) | null = null
   let watchTurn = 0
+  /** Whether the host wants to hear of changes; a watch whose load failed is armed at the next ask. */
+  let watching = false
+  const watch = (turn: number) => {
+    if (!watching || !doc) return
+    void loadAssist().then(
+      fields => {
+        if (closed || turn !== watchTurn || !watching || unwatch) return
+        unwatch = fields.watchAssistFields(doc, () => !closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-changed' }))
+      },
+      () => {},
+    )
+  }
   const doc = typeof document === 'undefined' ? null : document
 
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return
     if (message.kind === 'assist') {
+      // A watch whose load failed is tried again with the next ask.
+      if (watching && !unwatch) watch(watchTurn)
       void answerAssist(message, doc, () => closed).then(answer => {
         if (answer && !closed) bridge.send(answer)
       })
       return
     }
     if (message.kind === 'assist-watch') {
-      const turn = ++watchTurn
       unwatch?.()
       unwatch = null
-      if (message.on && doc) {
-        void loadAssist().then(
-          fields => {
-            if (closed || turn !== watchTurn) return
-            unwatch = fields.watchAssistFields(doc, () => !closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-changed' }))
-          },
-          () => {},
-        )
-      }
+      watching = message.on && doc !== null
+      watch(++watchTurn)
       return
     }
     if (message.kind === 'asset') {

@@ -24,7 +24,7 @@ import type { AppToHost, HostToApp } from '../core/hosted.js'
  *
  * Desk never reads a value into a listing or an answer (but the values an app shares): the listing reflects which
  * controls are on screen. A name never reads text under a value-bearing element (a control, an output, an editor, a
- * registered widget), whichever way it is reached.
+ * registered widget, an off region), whichever way it is reached.
  */
 
 /** Whether `value` is one a field of this kind could hold, by its type alone: what a set must be, and a shared value too. */
@@ -161,11 +161,14 @@ const clean = (text: string, max = MAX_ASSIST_NAME): string => text.replace(NOT_
  */
 const VALUE_BEARING =
   'input, select, textarea, output, meter, progress, [contenteditable]:not([contenteditable="false" i]), ' +
-  ['textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'progressbar', 'meter', 'scrollbar'].map(role => `[role="${role}" i]`).join(', ')
+  ['textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'progressbar', 'meter', 'scrollbar', 'switch', 'checkbox', 'radio', 'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem']
+    .map(role => `[role="${role}" i]`)
+    .join(', ')
 /** What isn't text a person reads. */
 const NOT_TEXT = 'script, style, template, [hidden]'
 
-const bearsValue = (el: Element, ctx: NameContext) => el.matches(VALUE_BEARING) || ctx.registered.has(el)
+/** What a name never reads: what shows a value, a registered widget, and an app's `data-assist="off"` region. */
+const bearsValue = (el: Element, ctx: NameContext) => el.matches(VALUE_BEARING) || ctx.registered.has(el) || el.matches(OFF)
 
 /** The words inside `node`: images' alt too; never what is value-bearing, hidden or not text. */
 const wordsOf = (node: Node, ctx: NameContext): string => {
@@ -634,7 +637,7 @@ const undos = new WeakMap<object, { readonly sig: string; readonly held: unknown
  * undo never writes one record's text into another's.
  */
 const signature = (c: Control, name: string) =>
-  JSON.stringify([c.shape.id, c.el.localName, c.el.localName === 'input' ? (c.el as HTMLInputElement).type : null, name, shares(c)])
+  JSON.stringify([c.shape.id, c.el.localName, c.el.localName === 'input' ? (c.el as HTMLInputElement).type : null, name, shares(c), c.spec ? [c.spec.kind, c.spec.multiple === true, c.spec.format ?? null] : null])
 
 /** Highlights `el` for `ASSIST_HIGHLIGHT_MS`, starting afresh if it already is. */
 const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>()

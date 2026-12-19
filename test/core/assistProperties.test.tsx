@@ -596,3 +596,33 @@ describe('assistant field properties: undo only to the field that was set', () =
     }
   })
 })
+
+describe('assistant field properties: names never read an off region or a shown state', () => {
+  it("never names a field by text in a data-assist=\"off\" region, by label or by aria-labelledby", () => {
+    document.body.innerHTML = `
+      <div data-assist=" OFF "><p id="s">Secret diagnosis</p></div><input aria-labelledby="s">
+      <label>Patient <span data-assist="off">Jane Roe</span> <input></label>`
+    const reading = readAssistFields()
+    expect(reading.fields.map(f => f.name)).toEqual(['Patient'])
+    expect(reading.unlabelled).toHaveLength(1)
+  })
+
+  it("never names a field by an ARIA switch's, checkbox's, radio's or option's words, which show its state", () => {
+    document.body.innerHTML = ['switch', 'checkbox', 'radio', 'menuitemcheckbox', 'option', 'treeitem']
+      .map(role => `<label>Wi-Fi <span role="${role}" aria-checked="true">On</span> <input></label>`).join('')
+    expect(listed().map(f => f.name)).toEqual(Array(6).fill('Wi-Fi'))
+  })
+
+  it('a registered field whose kind changed since the set has nothing to undo', () => {
+    document.body.innerHTML = `<div id="w"></div>`
+    const given: unknown[] = []
+    const stop = registerAssistField({ name: 'Value', kind: 'text', element: $('#w'), get: () => 'hello', set: v => void given.push(v) })
+    const id = fieldOf('Value')!.id
+    expect(setAssistField(id, 'x')).toBeNull()
+    stop()
+    stops.push(registerAssistField({ name: 'Value', kind: 'toggle', element: $('#w'), get: () => false, set: v => void given.push(v) }))
+    expect(fieldOf('Value')!.id).toBe(id)
+    expect(undoAssistField(id)).toBe('nothing to undo')
+    expect(given).toEqual(['x'])
+  })
+})

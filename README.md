@@ -1324,8 +1324,9 @@ kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? 
 - `name` is the accessible name: `data-assist-name`, else `aria-labelledby`, `aria-label`, the control's labels
   (`label[for]` or a wrapping label), a fieldset's legend, or `title`. Never a placeholder, and never text under a
   value-bearing element, whichever way the name reaches it (around a label's words, or an `aria-labelledby` id
-  inside one): a control, an `output`, `meter` or `progress`, an editable region, an ARIA value widget (`textbox`,
-  `combobox`, `slider` and the like) or a registered field's element. One plain line, at most 200 characters. A name
+  inside one): a control, an `output`, `meter` or `progress`, an editable region, an ARIA widget that holds a value
+  or a state (`textbox`, `combobox`, `slider`, `switch`, `checkbox`, `radio`, `option` and the like), a registered
+  field's element, or a `data-assist="off"` region. One plain line, at most 200 characters. A name
   is the app's words: a value an app writes into its own label ("Volume: 42%") is the app's leak.
 - `kind` is `text`, `search`, `number`, `range`, `toggle` or `choice`. A text field's `format` is its input type
   (`email`, `url`, `tel`, `date`, `time`, `datetime-local`; `month`, `week` and `color` for a registered field) or
