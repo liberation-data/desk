@@ -674,6 +674,16 @@ describe('the menu bar’s glass', () => {
     })
   }
 
+  it('writes backdrop-filter after its -webkit- twin, so a minifier that keeps the last of the two keeps the blur (#339)', () => {
+    const glass = RULES.filter(rule => rule.decls.has('backdrop-filter') || rule.decls.has('-webkit-backdrop-filter'))
+    expect(glass.length).toBeGreaterThan(10)
+    for (const rule of glass) {
+      const pair = [...rule.decls.keys()].filter(name => name.endsWith('backdrop-filter'))
+      expect(pair, rule.selectors.join()).toEqual(['-webkit-backdrop-filter', 'backdrop-filter'])
+      expect(rule.decls.get('backdrop-filter'), rule.selectors.join()).toBe(rule.decls.get('-webkit-backdrop-filter'))
+    }
+  })
+
   it('keeps the open menus opaque', () => {
     const menu = plain.find(rule => rule.part === 'menus' && rule.selectors.includes('.desk-menu'))
     expect(menu?.decls.get('background')).toBe('var(--desk-surface)')

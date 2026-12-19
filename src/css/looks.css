@@ -366,8 +366,8 @@
 /* A flat bar where no relative colour is (below, the frost). */
 [data-look="windows"] .desk-menubar {
   background: var(--desk-surface);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /*
@@ -381,8 +381,8 @@
   [data-look="gnome"] .desk-menubar,
   [data-look="windows"] .desk-menubar {
     background-image: linear-gradient(var(--desk-menubar-sheen), var(--desk-menubar-sheen));
-    backdrop-filter: blur(var(--desk-menubar-blur)) saturate(var(--desk-menubar-saturate));
     -webkit-backdrop-filter: blur(var(--desk-menubar-blur)) saturate(var(--desk-menubar-saturate));
+    backdrop-filter: blur(var(--desk-menubar-blur)) saturate(var(--desk-menubar-saturate));
     box-shadow: inset 0 1px 0 var(--desk-menubar-highlight);
     border-bottom: 1px solid var(--desk-menubar-rule);
   }
@@ -400,8 +400,8 @@
 @media (prefers-reduced-transparency: reduce) {
   :root .desk-menubar {
     background: var(--desk-surface);
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: none;
   }
 }
@@ -410,8 +410,8 @@
 @media (forced-colors: active) {
   :root .desk-menubar {
     background: Canvas;
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow: none;
   }
 }
