@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode } from 'react'
+import { useAssistField } from './assistField.js'
 
 /*
  * Controls carry their own behaviour and accessibility; their look comes only
@@ -163,6 +164,14 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
     return () => observer.disconnect()
   }, [])
 
+  // A host's assistant sees it as the choice it is (core/assist.ts): buttons drawn as radios are no form control Desk reads.
+  useAssistField(group, { name: label, kind: 'choice', options: options.filter(o => !o.disabled).map(o => ({ value: o.value, label: o.accessibleLabel ?? o.label })) }, {
+    // Always told, never compared with props that may not have drawn the last set yet, or an undo straight after would be lost.
+    set: chosen => onChange(chosen as T),
+    get: () => value,
+    disabled: () => disabled === true,
+  })
+
   // One tab stop: the selection, or, with none that can be reached (no value, or a disabled one), the first that can.
   const stop = (options.find(o => o.value === value && !o.disabled) ?? options.find(o => !o.disabled))?.value
 
@@ -223,9 +232,16 @@ export interface ToggleProps {
 /** For a setting that takes effect immediately. One that waits for Save is a checkbox. */
 export function Toggle({ checked, onChange, label, description, disabled, 'aria-label': ariaLabel }: ToggleProps) {
   const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  // A host's assistant sees it as the switch it is (core/assist.ts), named as a screen reader names it.
+  useAssistField(button, { kind: 'toggle' }, {
+    set: on => onChange(on as boolean),
+    get: () => checked,
+  })
   const descriptionId = description ? `${id}-description` : undefined
   const control = (
     <button
+      ref={button}
       type="button"
       role="switch"
       id={id}

@@ -1,3 +1,5 @@
+import { isAssistValue } from './assist.js'
+import type { AssistList, AssistRefusal, AssistValue } from './assist.js'
 import { tellEach, topicMatches } from './events.js'
 import type { DeskHostLogs } from './hostLogs.js'
 
@@ -270,6 +272,13 @@ export type AppToHost =
   | { readonly desk: 1; readonly kind: 'asset'; readonly id: number; readonly name: string }
   /** The person chose the welcome's action, a command: the host carries it out. */
   | { readonly desk: 1; readonly kind: 'welcome-action' }
+  /** The answer to the host's `assist` list: the app's fields (assist.ts), with the request's `id`. */
+  | { readonly desk: 1; readonly kind: 'assist-fields'; readonly id: number; readonly list: AssistList }
+  /** The answer to the host's `assist` set or undo, with the request's `id`: done, or refused and why. */
+  | { readonly desk: 1; readonly kind: 'assist-result'; readonly id: number; readonly ok: true }
+  | { readonly desk: 1; readonly kind: 'assist-result'; readonly id: number; readonly ok: false; readonly reason: AssistRefusal }
+  /** While the host watches (`assist-watch`): the app's fields changed, and the host may ask for them again. */
+  | { readonly desk: 1; readonly kind: 'assist-changed' }
 
 /** What a host sends an app: a choice from the chrome it draws, or another app's broadcast, stamped. */
 export type HostToApp =
@@ -285,6 +294,15 @@ export type HostToApp =
   | { readonly desk: 1; readonly kind: 'role'; readonly primary: boolean; readonly drawsWallpaper?: boolean; readonly welcome?: HostWelcome }
   /** The answer to an `asset` request: its bytes, or null for none the app may have. */
   | { readonly desk: 1; readonly kind: 'asset'; readonly id: number; readonly asset: HostAsset | null }
+  /**
+   * The host's assistant asks for the app's fields (`list`), sets one (`set`, to `value`), or puts back what the last
+   * set changed (`undo`). Fields are named by the ids the app listed. The app answers with the same `id`.
+   */
+  | { readonly desk: 1; readonly kind: 'assist'; readonly id: number; readonly verb: 'list' }
+  | { readonly desk: 1; readonly kind: 'assist'; readonly id: number; readonly verb: 'set'; readonly field: string; readonly value: AssistValue }
+  | { readonly desk: 1; readonly kind: 'assist'; readonly id: number; readonly verb: 'undo'; readonly field: string }
+  /** Whether the host wants `assist-changed` when the app's fields change. Off until it says on. */
+  | { readonly desk: 1; readonly kind: 'assist-watch'; readonly on: boolean }
 
 /*
  * THE HOST'S OWN ASSETS.
@@ -464,7 +482,7 @@ const isTopic = (value: unknown): value is string => isString(value) && value.le
 // eslint-disable-next-line no-control-regex
 export const NOT_PLAIN = /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/
 /** Text of at most `max` characters with something in it, plain (`NOT_PLAIN`), and one line (no U+2028/9 either) unless `lines`. */
-const isText = (value: unknown, max: number, lines = false): value is string =>
+export const isText = (value: unknown, max: number, lines = false): value is string =>
   isString(value) && value.trim() !== '' && value.length <= max && !NOT_PLAIN.test(value) && (lines || !/[\n\u2028\u2029]/.test(value))
 const isWebLink = (value: unknown): value is string => {
   if (!isString(value) || value.length > 2048) return false
@@ -508,14 +526,22 @@ export function isAppToHost(value: unknown): value is AppToHost {
     case 'asset':
       return Number.isSafeInteger(value.id) && isAssetName(value.name)
     case 'welcome-action':
+    case 'assist-changed':
       return true
+    case 'assist-fields':
+      return Number.isSafeInteger(value.id) && isRecord(value.list)
+    case 'assist-result':
+      return Number.isSafeInteger(value.id) && (value.ok === true || (value.ok === false && isString(value.reason) && value.reason.length <= 64))
     default:
       return false
   }
 }
 
+/** A field id as an app lists it: a short token of word characters and hyphens. */
+export const isAssistFieldId = (value: unknown): value is string => isString(value) && /^[\w-]{1,64}$/.test(value)
+
 const PHASES: readonly unknown[] = ['begin', 'move', 'end', 'cancel']
-const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+export const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
 /** Whether `value` is a gesture as an app sends one: a known phase, and finite numbers; a pinch's scale above 0; a swipe's `alt` true if there. */
 export const isAppGesture = (value: unknown): value is AppGesture =>
@@ -539,6 +565,13 @@ export function isHostToApp(value: unknown): value is HostToApp {
       return typeof value.primary === 'boolean' && (value.drawsWallpaper === undefined || typeof value.drawsWallpaper === 'boolean')
     case 'asset':
       return Number.isSafeInteger(value.id) && (value.asset === null || isHostAsset(value.asset))
+    case 'assist':
+      if (!Number.isSafeInteger(value.id)) return false
+      if (value.verb === 'list') return true
+      if (value.verb === 'undo') return isAssistFieldId(value.field)
+      return value.verb === 'set' && isAssistFieldId(value.field) && isAssistValue(value.value)
+    case 'assist-watch':
+      return typeof value.on === 'boolean'
     default:
       return false
   }
@@ -625,6 +658,31 @@ export interface HostClient {
   asset(name: string): Promise<HostAsset | null>
   /** Stops listening, takes the chrome away, and puts back a swipe or pinch under way. */
   close(): void
+}
+
+/** What reads and sets the page (`@liberation-data/desk/assist`): loaded the first time the host's assistant asks, and kept. */
+let assistModule: Promise<typeof import('../assist/index.js')> | null = null
+const loadAssist = () =>
+  (assistModule ??= import('../assist/index.js').catch((error: unknown) => {
+    // A load that failed (a chunk the network dropped) is tried again at the next ask, not given up for good.
+    assistModule = null
+    throw error
+  }))
+
+/**
+ * The app's answer to its host's assistant. A page with no document has no fields, and is off. One that can't load
+ * what reads it gives no answer to a list (the host gives up on it) and `failed` to a set or undo; a connection
+ * closed meanwhile, nothing, and does nothing it was asked.
+ */
+async function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null, closed: () => boolean): Promise<AppToHost | null> {
+  const { id } = message
+  if (!doc) return message.verb === 'list' ? { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: { fields: [], unlabelled: 0, off: true } } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason: 'off' }
+  try {
+    const assist = await loadAssist()
+    return closed() ? null : assist.answerAssist(message, doc)
+  } catch {
+    return message.verb === 'list' ? null : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason: 'failed' }
+  }
 }
 
 const EMPTY_CHROME: DeskChrome = { menus: [], dock: [], settings: [], about: null }
@@ -731,8 +789,40 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   /** Asset requests waiting for their answer, by id. */
   const waiting = new Map<number, (asset: HostAsset | null) => void>()
 
+  /** Stops watching the fields while the host watches them; and which watch request is the latest, as each waits for the module. */
+  let unwatch: (() => void) | null = null
+  let watchTurn = 0
+  /** Whether the host wants to hear of changes; a watch whose load failed is armed at the next ask. */
+  let watching = false
+  const watch = (turn: number) => {
+    if (!watching || !doc) return
+    void loadAssist().then(
+      fields => {
+        if (closed || turn !== watchTurn || !watching || unwatch) return
+        unwatch = fields.watchAssistFields(doc, () => !closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-changed' }))
+      },
+      () => {},
+    )
+  }
+  const doc = typeof document === 'undefined' ? null : document
+
   const stop = bridge.onMessage(message => {
     if (closed || !isHostToApp(message)) return
+    if (message.kind === 'assist') {
+      // A watch whose load failed is tried again with the next ask.
+      if (watching && !unwatch) watch(watchTurn)
+      void answerAssist(message, doc, () => closed).then(answer => {
+        if (answer && !closed) bridge.send(answer)
+      })
+      return
+    }
+    if (message.kind === 'assist-watch') {
+      unwatch?.()
+      unwatch = null
+      watching = message.on && doc !== null
+      watch(++watchTurn)
+      return
+    }
     if (message.kind === 'asset') {
       waiting.get(message.id)?.(message.asset)
       return
@@ -899,6 +989,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       for (const { publisher, topic } of subscriptions.values()) bridge.send({ desk: DESK_PROTOCOL, kind: 'unsubscribe', publisher, topic })
       closed = true
       stop()
+      unwatch?.()
+      unwatch = null
       if (assetSource === asset) assetSource = null
       for (const answer of [...waiting.values()]) answer(null)
       subscriptions.clear()

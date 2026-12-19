@@ -1,3 +1,4 @@
+import type { HostAssist } from './assist.js'
 import type { SlideMotion } from './slide.js'
 import { WorkspaceSwitcher, type SwitchOutcome, type WorkspaceViews } from './workspaces.js'
 
@@ -244,4 +245,108 @@ export function fakeViews(ids: readonly string[]): SpecViews {
     },
     close: () => placed.clear(),
   }
+}
+
+/*
+ * THE ASSISTANT'S SHARED SPECS: what a host's assistant reads and sets in an app's page, run over each host's
+ * transport (an Electron preload and its router, the browser host's frames), so a transport that loses or changes a
+ * message fails here.
+ */
+
+/** An app's page under test, opened with `ASSIST_SPEC_PAGE` in its body, as a host's assistant reaches it. */
+export interface SpecAssistApp {
+  /** The host's assistant (the router's `assist`), and the id the host registered the app under. */
+  readonly assist: HostAssist
+  readonly appId: string
+  /** What the control at `selector` in the app's page holds now: a checkbox's checked, any other's value. */
+  read(selector: string): unknown
+  close(): void | Promise<void>
+}
+
+/**
+ * The page the specs open: three labelled fields, one control with no name, and three that must never be listed
+ * (a password, a card number and a field in a `data-assist="off"` region), each with a value the host must never see.
+ */
+export const ASSIST_SPEC_PAGE = `
+<label for="spec-rider">Rider name</label><input id="spec-rider" value="Ada">
+<label>Tyre <select id="spec-tyre"><option value="road">Road</option><option value="gravel">Gravel</option></select></label>
+<label><input id="spec-guards" type="checkbox"> Mudguards</label>
+<label>Password <input id="spec-password" type="password" value="hunter2"></label>
+<label>Card <input id="spec-card" autocomplete="cc-number" data-assist-name="Card" data-assist-value value="4111111111111111"></label>
+<div data-assist="off"><label>Notes <input id="spec-notes" data-assist-value value="private notes"></label></div>
+<input id="spec-bare" value="unnamed">
+`
+
+/** The specs every host's assistant keeps. [open] opens an app showing `ASSIST_SPEC_PAGE`, connected to its host. */
+export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () => SpecAssistApp | Promise<SpecAssistApp>): void {
+  const fieldsOf = async (app: SpecAssistApp) => {
+    const answer = await app.assist.fields(app.appId)
+    if (!answer.ok) throw new Error(`No fields: ${answer.reason}`)
+    return answer
+  }
+  const idOf = async (app: SpecAssistApp, name: string) => {
+    const field = (await fieldsOf(app)).fields.find(f => f.name === name)
+    if (!field) throw new Error(`No field named ${name}`)
+    return field.id
+  }
+
+  suite.describe("the host's assistant: what an app lists", () => {
+    suite.it('lists the labelled fields, by name and kind, stamped with the app the host registered', async () => {
+      const app = await open()
+      const answer = await fieldsOf(app)
+      assert.equal(answer.app, app.appId)
+      assert.deepEqual(Object.fromEntries(answer.fields.map(f => [f.name, f.kind])), { 'Rider name': 'text', Tyre: 'choice', Mudguards: 'toggle' })
+      assert.deepEqual(answer.fields.find(f => f.name === 'Tyre')?.options, [{ value: 'road', label: 'Road' }, { value: 'gravel', label: 'Gravel' }])
+      assert.equal(answer.fields.every(f => f.undoable === true), true, 'a text field, a select and a checkbox are undoable')
+      assert.equal(answer.unlabelled, 1, 'the control with no name is counted, not listed')
+      await app.close()
+    })
+
+    suite.it('never sends a value, nor a password, a card number or anything in an off region', async () => {
+      const app = await open()
+      const answer = await fieldsOf(app)
+      const sent = JSON.stringify(answer)
+      for (const secret of ['Ada', 'hunter2', '4111111111111111', 'private notes', 'unnamed', 'Password', 'Card', 'Notes']) {
+        assert.equal(sent.includes(secret), false, `${secret} left the app`)
+      }
+      assert.equal(answer.fields.some(f => 'value' in f), false, 'no field shares what it holds, the choice made included')
+      await app.close()
+    })
+  })
+
+  suite.describe("the host's assistant: setting and undoing", () => {
+    suite.it('sets a text field, a choice and a checkbox in the page', async () => {
+      const app = await open()
+      for (const [name, value] of [['Rider name', 'Grace'], ['Tyre', 'gravel'], ['Mudguards', true]] as const) {
+        const outcome = await app.assist.set(app.appId, await idOf(app, name), value)
+        assert.deepEqual(outcome.ok, true, `${name}: ${JSON.stringify(outcome)}`)
+      }
+      assert.equal(await app.read('#spec-rider'), 'Grace')
+      assert.equal(await app.read('#spec-tyre'), 'gravel')
+      assert.equal(await app.read('#spec-guards'), true)
+      await app.close()
+    })
+
+    suite.it('refuses a value a field does not take, and an id it never listed, changing nothing', async () => {
+      const app = await open()
+      const tyre = await idOf(app, 'Tyre')
+      const refused = await app.assist.set(app.appId, tyre, 'unicycle')
+      assert.deepEqual(refused, { ok: false, app: app.appId, field: tyre, reason: 'not an option' })
+      assert.equal((await app.assist.set(app.appId, 'nope', 'x')).ok, false)
+      assert.equal(await app.read('#spec-tyre'), 'road')
+      assert.equal(await app.read('#spec-password'), 'hunter2')
+      assert.equal(await app.read('#spec-card'), '4111111111111111')
+      await app.close()
+    })
+
+    suite.it('undoes the last set, once', async () => {
+      const app = await open()
+      const rider = await idOf(app, 'Rider name')
+      await app.assist.set(app.appId, rider, 'Grace')
+      assert.deepEqual(await app.assist.undo(app.appId, rider), { ok: true, app: app.appId, field: rider })
+      assert.equal(await app.read('#spec-rider'), 'Ada')
+      assert.deepEqual(await app.assist.undo(app.appId, rider), { ok: false, app: app.appId, field: rider, reason: 'nothing to undo' })
+      await app.close()
+    })
+  })
 }

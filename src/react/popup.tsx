@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { useAssistField } from './assistField.js'
 import type { KeyboardEvent, ReactNode } from 'react'
 
 /*
@@ -57,6 +58,15 @@ export function PopUpButton<T extends string>({
     setActive(Math.max(0, start))
     setOpen(true)
   }
+
+  /*
+   * A host's assistant sees it as the choice it is (core/assist.ts): a button and a list are no form control Desk
+   * reads, so it registers itself, named by its label alone (the button's own name carries the value, which stays
+   * here). Not undoable: it may have nothing chosen, which no choice puts back.
+   */
+  useAssistField(button, { name: label, kind: 'choice', options: options.filter(o => !o.disabled).map(o => ({ value: o.value, label: o.label })) }, {
+    set: chosen => onChange(chosen as T),
+  })
 
   const close = (returnFocus = true) => {
     setOpen(false)

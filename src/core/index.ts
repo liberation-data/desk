@@ -50,9 +50,12 @@ export { applyTheme, applyThemeBasics, appliedTheme } from './theme.js'
 export { drawnTheme, THEME_CHANGE, watchThemeChanges } from './themeChange.js'
 export type { ThemeChange } from './themeChange.js'
 export type { AppTheme, DeskTheme, ThemeFont } from './theme.js'
+// Reading and setting a page is its own entry, `@liberation-data/desk/assist` (src/assist), loaded only when a host's assistant asks.
+export { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_REFUSALS, ASSIST_SETTLE_MS, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE, registerAssistField } from './assist.js'
+export type { AssistField, AssistFieldSpec, AssistFormat, AssistKind, AssistList, AssistOption, AssistRefusal, AssistValue } from './assist.js'
 export { hostLogs, MAX_LOG_BATCH, MAX_LOG_PAGE, MAX_LOG_SOURCE, MAX_LOG_SOURCE_ID, MAX_LOG_SOURCES, MAX_LOG_TEXT } from './hostLogs.js'
 export type { DeskHostLogs, DeskLogBatch, DeskLogLine, DeskLogPage, DeskLogSource } from './hostLogs.js'
-export { ABOUT_WORDMARK_WIDTH, ASSET_PREFIX, ASSET_WAIT_MS, assetName, connectHost, DESK_ICONS, DESK_PROTOCOL, findDeskHost, framedHost, HOST_ORIGINS_META, hostAsset, isAppGesture, isAppToHost, isAssetName, isDeskHostBridge, isHostAsset, isHostToApp, isHostWelcome, MAX_ABOUT_WORDMARK_WIDTH, MAX_TOPIC, MAX_WELCOME_BODY, MAX_WELCOME_LABEL, MAX_WELCOME_TITLE, serveAssets, THEME_TOPIC } from './hosted.js'
+export { ABOUT_WORDMARK_WIDTH, ASSET_PREFIX, ASSET_WAIT_MS, assetName, connectHost, DESK_ICONS, DESK_PROTOCOL, findDeskHost, framedHost, HOST_ORIGINS_META, hostAsset, isAppGesture, isAppToHost, isAssetName, isAssistFieldId, isDeskHostBridge, isHostAsset, isHostToApp, isHostWelcome, MAX_ABOUT_WORDMARK_WIDTH, MAX_TOPIC, MAX_WELCOME_BODY, MAX_WELCOME_LABEL, MAX_WELCOME_TITLE, serveAssets, THEME_TOPIC } from './hosted.js'
 export type {
   AppGesture,
   AppPinch,

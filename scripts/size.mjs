@@ -31,6 +31,14 @@
  * core 28 → 29.5, host 10.5 → 16: the browser host (#324): framedHost in core, an app's bridge to a framing page; and
  *   in host the workspaces' core both hosts share (WorkspaceSwitcher, slide) with the iframes' adapter
  *   (createFrameViews), and the shared specs; measured 28.2 and 14.7.
+ * host 16 → 19.5, react 87.5 → 89: assistant fields (#322): in host, the router's assistant (asking, checking what an
+ *   app lists, watching) and its shared specs; in react, Toggle, SegmentedControl and PopUpButton registering
+ *   themselves (useAssistField); measured 18.4 and 87.7. Core stays 29.5 (29.3 measured): it keeps only the types, the
+ *   registry and the messages, and what reads a page is the `assist` entry.
+ *
+ * `assist` (7, from 6.0 measured, #322) is what reads and sets a page for a host's assistant: the gate, the shapes,
+ *   names, set, undo and the live list. A hosted app loads it only when its host's assistant first asks (connectHost
+ *   imports it then), so it is no part of core.
  * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
  *   palette would take, focus rings that survive it, color-scheme for the dark scheme; measured 14.3.
  * css 15.5 → 17: filled destructive buttons (#250) and quiet buttons' hover and pressed tints (#251); measured 15.53.
@@ -92,7 +100,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 29.5, react: 87.5, css: 17, fx: 4, host: 16, shell: 22, backend: 3, themes: 7, editor: 9 }
+const BUDGETS = { core: 29.5, assist: 7, react: 89, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, themes: 7, editor: 9 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -106,6 +114,7 @@ const js = walk('dist').filter(path => path.endsWith('.js'))
 const parts = walk('dist/css').filter(path => path.endsWith('.css') && !/\/(shell|editor)\.css$/.test(path)).sort()
 const measured = {
   core: sizeOf(js.filter(path => path.includes('/core/'))),
+  assist: sizeOf(js.filter(path => path.includes('/assist/'))),
   react: sizeOf(js.filter(path => path.includes('/react/'))),
   fx: sizeOf(js.filter(path => path.includes('/fx/'))),
   host: sizeOf(js.filter(path => path.includes('/host/'))),
