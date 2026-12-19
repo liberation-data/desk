@@ -215,7 +215,7 @@
 }
 
 @media (forced-colors: active) {
-  .desk-composer-field:focus-visible { outline-color: Highlight; }
+  .desk-composer-field:focus-visible { outline: 2px solid Highlight; }
 }
 
 .desk-composer-field::placeholder {

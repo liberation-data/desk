@@ -530,7 +530,9 @@ describe('focus', () => {
     for (const rule of RULES) {
       if (inMedia(rule, FORCED) || !rule.selectors.some(s => s.includes(':focus-visible'))) continue
       const outline = rule.decls.get('outline')
-      if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain('var(--desk-accent)')
+      // A text field's is on its own edge, with an outline only for forced colours (test/react/fieldFocus.test.ts).
+      if (outline === '2px solid transparent') expect(rule.decls.get('border-color'), rule.selectors.join(', ')).toBe('var(--desk-accent)')
+      else if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain('var(--desk-accent)')
     }
   })
 })

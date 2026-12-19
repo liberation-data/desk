@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { contrast, hex, mix } from '../contrast.js'
 import { parse } from '../stylesheet.js'
 
 /*
@@ -17,13 +18,34 @@ describe("a text field's focus (#346)", () => {
     expect(plain[0]!.decls.get('border-color')).toBe('var(--desk-accent)')
     expect(plain[0]!.decls.get('box-shadow')).toMatch(/^0 0 0 3px color-mix\(in srgb, var\(--desk-accent\)/)
     expect(plain[0]!.decls.get('outline')).toBe('2px solid transparent')
-    expect(rules.find(rule => rule.at.some(at => at.includes('forced-colors')))?.decls.get('outline-color')).toBe('Highlight')
+    const forced = rules.find(rule => rule.at.some(at => at.includes('forced-colors')))?.decls
+    expect(forced?.get('outline') ?? forced?.get('outline-color')).toMatch(/Highlight$/)
   })
 
   it('on a field with an error, the edge stays the bad colour and grows heavier, so the focus still shows', () => {
     const rules = css('controls')
     expect(rules.find(rule => rule.selectors.includes('.desk-field[data-invalid] .desk-input'))?.decls.get('border-color')).toBe('var(--desk-bad)')
     expect(rules.find(rule => rule.selectors.includes('.desk-field[data-invalid] .desk-input:focus-visible'))?.decls.get('box-shadow')).toMatch(/^0 0 0 1px var\(--desk-bad\), /)
+  })
+
+  it('keeps the ring of a tour that points at the field', () => {
+    const ring = css('setup').find(rule => rule.selectors.includes(':root [data-desk-tour-pointed]:is(.desk-input, .desk-composer-field, .desk-editor)'))
+    expect(ring?.decls.get('outline-color')).toBe('var(--desk-accent)')
+  })
+
+  it.each([['light', false], ['dark', true]] as const)('holds 3:1 in %s by its edge alone: on what is round the field, and on the fill in it', (_, dark) => {
+    const token = (name: string) => css('tokens').filter(rule => rule.decls.has(name) && (dark || rule.selectors.includes(':root'))).at(-1)!.decls.get(name)!
+    const accent = hex(token('--desk-accent'))
+    const fill = (ground: ReturnType<typeof hex>) => dark ? mix([0, 0, 0], ground, 0.35) : hex(token('--desk-field-bg'))
+    if (dark) expect(token('--desk-field-bg')).toBe('rgb(0 0 0 / 35%)')
+    for (const name of ['--desk-surface', '--desk-titlebar', '--desk-ground']) {
+      const ground = hex(token(name))
+      expect(contrast(accent, ground), name).toBeGreaterThanOrEqual(3)
+      expect(contrast(accent, fill(ground)), `the fill on ${name}`).toBeGreaterThanOrEqual(3)
+    }
+    // On the dark page the accent is 2.8:1, as every ring in it is there; against the field's own fill it holds.
+    const page = mix(accent, hex(token('--desk-page')), parseFloat(token('--desk-page-tint')) / 100)
+    expect(contrast(accent, fill(page)), 'the fill on --desk-page').toBeGreaterThanOrEqual(3)
   })
 
   it('a bare editor, with no edge of its own, has neither', () => {
