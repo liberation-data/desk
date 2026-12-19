@@ -480,6 +480,33 @@ describe('assistant fields: undo', () => {
     expect([el('#n').value, el('#c').checked, el<HTMLSelectElement>('#s').value, el('#p').value]).toEqual(['Grace Hopper', false, 'Mud', '90'])
   })
 
+  it("keeps an edit the person makes before the app draws: it isn't what the set left", async () => {
+    page(`<label>Subject <input id="t" value="mine"></label>`)
+    const id = field('Subject').id
+    setAssistField(id, 'Hello')
+    el('#t').value = 'Hellox'
+    el('#t').dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(undoAssistField(id)).toBe('changed since')
+    expect(el('#t').value).toBe('Hellox')
+  })
+
+  it("compares options by value in another window's document too", () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const other = frame.contentDocument!
+    // Its own window's elements, laid out as this one's are.
+    const own = (other.defaultView as unknown as typeof globalThis).Element.prototype
+    vi.spyOn(own, 'getBoundingClientRect').mockImplementation(() => ({ x: 0, y: 0, top: 0, left: 0, right: 100, bottom: 20, width: 100, height: 20, toJSON: () => ({}) }) as DOMRect)
+    other.body.innerHTML = '<label>Tyre <select id="s"><option>a</option><option>b</option><option>c</option></select></label>'
+    const id = readAssistFields(other).fields.find(f => f.name === 'Tyre')!.id
+    expect(setAssistField(id, 'b', other)).toBeNull()
+    ;(other.getElementById('s') as HTMLSelectElement).value = 'c'
+    expect(undoAssistField(id, other)).toBe('changed since')
+    expect((other.getElementById('s') as HTMLSelectElement).value).toBe('c')
+    frame.remove()
+  })
+
   it('compares with what the field read back, so one that trims or clamps what it was given still undoes', () => {
     page(`<label>Code <input id="t" value="x"></label><label>Pressure <input id="p" type="number" value="60" step="10"></label>`)
     // An app that trims as it is given text, as a controlled field may.

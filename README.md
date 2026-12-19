@@ -1404,8 +1404,8 @@ const stop = registerAssistField({
 Desk checks the value against the kind, options and bounds before `set` runs, and never awaits it. The element must
 be in the document's own tree: one in a shadow root is never listed, as the gate can't see the regions around it. A
 `name` given is the only name (an empty one is unlabelled), so a widget whose own accessible name shows its value
-doesn't leak it. What `get` returns is kept as it is and given back to `set` by an undo, whatever the widget holds
-by then. An element in a disabled fieldset is disabled, as a form control there is. In React, register in an effect and return the stop. Registering again on the same
+doesn't leak it. What `get` returns is kept as it is and given back to `set` by an undo, unless the widget has
+changed since the set (`'changed since'`). An element in a disabled fieldset is disabled, as a form control there is. In React, register in an effect and return the stop. Registering again on the same
 element keeps its id.
 
 **Reading a page yourself.** What reads and sets a page is its own entry, `@liberation-data/desk/assist`, which a

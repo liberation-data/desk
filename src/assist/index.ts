@@ -643,10 +643,12 @@ function fits(d: Described, value: AssistValue): AssistRefusal | null {
  */
 const undos = new WeakMap<object, { readonly sig: string; readonly held: unknown; readonly left?: unknown[] }>()
 
-/** Whether two of a shape's reads are the same: an option by its value, a widget's value by its JSON. */
+/** Whether two of a shape's reads are the same: an option by its value, anything else by its JSON. */
 const same = (a: unknown, b: unknown): boolean => {
   if (a === b) return true
-  if (a instanceof Element || b instanceof Element) return a instanceof HTMLOptionElement && b instanceof HTMLOptionElement && a.value === b.value
+  // An option (from any window's document, so not by instanceof) by its value; no other element is ever a read.
+  const option = (x: unknown): x is HTMLOptionElement => (x as Node | null)?.nodeType === 1 && (x as Element).localName === 'option'
+  if (option(a) || option(b)) return option(a) && option(b) && a.value === b.value
   return attempt(() => JSON.stringify(a) === JSON.stringify(b), false)
 }
 
@@ -693,8 +695,20 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
       const left = [c.shape.snapshot!(c), value]
       const kept = { ...slot, left }
       undos.set(c.key, kept)
-      // And once the app has drawn it (a widget that trims what it was given on its next render).
-      setTimeout(() => undos.get(c.key) === kept && left.push(attempt(() => c.shape.snapshot!(c), undefined)), 0)
+      // And once the app has drawn it (a widget that trims what it was given on its next render), unless an edit came
+      // first: what the person typed meanwhile is theirs, not what the set left.
+      let edited = false
+      const heard = (event: Event) => {
+        const at = event.target as Node | null
+        if (at && (c.el.contains(at) || c.members.some(m => m.contains(at)))) edited = true
+      }
+      doc.addEventListener('input', heard, true)
+      doc.addEventListener('change', heard, true)
+      setTimeout(() => {
+        doc.removeEventListener('input', heard, true)
+        doc.removeEventListener('change', heard, true)
+        if (!edited && undos.get(c.key) === kept) left.push(attempt(() => c.shape.snapshot!(c), undefined))
+      }, 0)
     }
     return null
   } catch {
