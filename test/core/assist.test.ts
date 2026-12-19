@@ -532,6 +532,36 @@ describe('assistant fields: undo', () => {
     stop()
   })
 
+  it("refuses an undo when a widget edits its own array in place after the set, and keeps the person's pick", async () => {
+    page(`<div id="tags" aria-label="Toppings"></div>`)
+    let picked = ['ham']
+    const options = ['ham', 'olive', 'egg'].map(value => ({ value, label: value }))
+    const stop = registerAssistField({ kind: 'choice', multiple: true, options, element: el('#tags'), get: () => picked, set: v => (picked = v as string[]) })
+    const id = field('Toppings').id
+    expect(setAssistField(id, ['olive'])).toBeNull()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    picked.push('egg')
+    expect(undoAssistField(id)).toBe('changed since')
+    expect(picked).toEqual(['olive', 'egg'])
+    // And what it held is a copy: a set that edits the array in place still puts back the first.
+    stop()
+    picked = ['ham']
+    const edits = registerAssistField({ kind: 'choice', multiple: true, options, element: el('#tags'), get: () => picked, set: v => picked.splice(0, picked.length, ...(v as string[])) })
+    const again = field('Toppings').id
+    expect(setAssistField(again, ['egg'])).toBeNull()
+    expect(undoAssistField(again)).toBeNull()
+    expect(picked).toEqual(['ham'])
+    edits()
+    // A reactive store's list is a proxy, which structuredClone refuses: still kept as a copy.
+    const store = new Proxy(['ham'], {})
+    const reactive = registerAssistField({ kind: 'choice', multiple: true, options, element: el('#tags'), get: () => store, set: v => store.splice(0, store.length, ...(v as string[])) })
+    const third = field('Toppings').id
+    expect(setAssistField(third, ['olive'])).toBeNull()
+    expect(undoAssistField(third)).toBeNull()
+    expect([...store]).toEqual(['ham'])
+    reactive()
+  })
+
   it("compares options by value in another window's document too", () => {
     const frame = document.createElement('iframe')
     document.body.append(frame)

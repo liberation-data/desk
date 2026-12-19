@@ -1350,7 +1350,8 @@ workspace to ask is the host's to choose.
 Desk enforces this in the runtime: `data-assist-name`, `data-assist-value` and `data-assist="on"` can't bring one
 back, nor can a registered field drawn there or whose element holds a password or secret-`autocomplete`
 control or a `data-assist="off"` region (a field component wrapping a password; a hidden input a widget carries for
-its form doesn't count).
+its form doesn't count). The check looks inside the element's light tree only: a custom element registered on its host
+that keeps a password or card field in its own shadow root must mark itself `data-assist="off"`.
 A field that becomes one after it was listed is refused (`'excluded'`).
 `data-assist="off"` on the root (`<html>`) turns the whole app off: it lists nothing, says `off: true`, and refuses
 every set (`'off'`).
@@ -1391,7 +1392,8 @@ or gives each record its own element. Bind undo to a control the person uses
 ("Subject set · Undo" in a toast), not to a tool the model can call. Two limits: a mixed (indeterminate) checkbox is
 put back on or off, not mixed; and an app that applies a change only later (a transition, an async store) may apply
 a set after an undo sent before it drew, and one that draws a native field's change after a timer of its own may have
-its undo refused with `'changed since'`.
+its undo refused with `'changed since'`. A registered widget's pick made outside its element (a menu in a portal) in the
+moment before the app draws isn't seen as the person's edit, so an undo then may put back over it.
 
 **Registered fields.** A widget Desk doesn't find for itself registers itself, from the core entry:
 

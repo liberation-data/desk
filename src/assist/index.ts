@@ -640,18 +640,20 @@ function fits(d: Described, value: AssistValue): AssistRefusal | null {
 /**
  * Per control, the assistant's last set: what field it was (its signature), what it held before, and what the set
  * left: read back right after the write (a field that trims or clamps), a registered widget's value as written (one
- * that draws it later), and read back again once the app has drawn (one that does both). Only compared inside Desk, never sent.
+ * that draws it later), and read back again once the app has drawn (one that does both): each frozen as it is read,
+ * so a widget that edits its own array in place can't make them match. Only compared inside Desk, never sent.
  */
-const undos = new WeakMap<object, { readonly sig: string; readonly held: unknown; readonly left?: unknown[] }>()
+const undos = new WeakMap<object, { readonly sig: string; readonly held: unknown; readonly left?: (string | null)[] }>()
 
-/** Whether two of a shape's reads are the same: an option by its value, anything else by its JSON. */
-const same = (a: unknown, b: unknown): boolean => {
-  if (a === b) return true
-  // An option (from any window's document, so not by instanceof) by its value; no other element is ever a read.
-  const option = (x: unknown): x is HTMLOptionElement => (x as Node | null)?.nodeType === 1 && (x as Element).localName === 'option'
-  if (option(a) || option(b)) return option(a) && option(b) && a.value === b.value
-  return attempt(() => JSON.stringify(a) === JSON.stringify(b), false)
-}
+/** An option (from any window's document, so not by instanceof); no other element is ever a read. */
+const isOption = (x: unknown): x is HTMLOptionElement => (x as Node | null)?.nodeType === 1 && (x as Element).localName === 'option'
+/** A shape's read as it is now: an option by its value, anything else by its JSON; null when it has none, which matches nothing. */
+const freeze = (x: unknown): string | null => (isOption(x) ? `option ${x.value}` : attempt(() => `json ${JSON.stringify(x)}`, null))
+/**
+ * What a field held, kept apart from the widget's own: an option as itself, a list as a copy of it (a reactive store's
+ * proxy too, which `structuredClone` refuses), anything else a copy where one can be made.
+ */
+const keep = (x: unknown): unknown => (isOption(x) ? x : Array.isArray(x) ? [...x] : attempt(() => structuredClone(x), x))
 
 /**
  * What a field is, for an undo: its shape, element, input type, name, whether it shares its value, and a registered
@@ -688,14 +690,14 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
     const plan = c.shape.plan(c, value)
     if (typeof plan === 'string') return plan
     undos.delete(c.key)
-    const slot = c.shape.undoable(c) ? { sig: signature(c, name), held: c.shape.snapshot!(c) } : null
+    const slot = c.shape.undoable(c) ? { sig: signature(c, name), held: keep(c.shape.snapshot!(c)) } : null
     guarded(doc, () => c.shape.apply(c, plan.target))
     highlight(c.el)
     // Kept alike whatever the field held, a set that changed nothing too.
     if (slot) {
       // The value as written only for a registered widget: a native field that didn't take it (an app refused the
       // click) never held it, so a person's later edit to it is theirs.
-      const left = c.spec ? [c.shape.snapshot!(c), value] : [c.shape.snapshot!(c)]
+      const left = c.spec ? [freeze(c.shape.snapshot!(c)), freeze(value)] : [freeze(c.shape.snapshot!(c))]
       const kept = { ...slot, left }
       undos.set(c.key, kept)
       // And once the app has drawn it (a widget that trims what it was given on its next render), unless an edit came
@@ -710,7 +712,7 @@ export function setAssistField(id: string, value: AssistValue, doc: Document = d
       for (const kind of kinds) doc.addEventListener(kind, heard, true)
       setTimeout(() => {
         for (const kind of kinds) doc.removeEventListener(kind, heard, true)
-        if (!edited && undos.get(c.key) === kept) left.push(attempt(() => c.shape.snapshot!(c), undefined))
+        if (!edited && undos.get(c.key) === kept) left.push(attempt(() => freeze(c.shape.snapshot!(c)), null))
       }, 0)
     }
     return null
@@ -732,8 +734,8 @@ export function undoAssistField(id: string, doc: Document = document): AssistRef
     const slot = undos.get(c.key)
     undos.delete(c.key)
     if (!c.shape.undoable(c) || !slot || slot.sig !== signature(c, name)) return 'nothing to undo'
-    const now = c.shape.snapshot!(c)
-    if (!slot.left!.some(left => same(now, left))) return 'changed since'
+    const now = freeze(c.shape.snapshot!(c))
+    if (now === null || !slot.left!.includes(now)) return 'changed since'
     guarded(doc, () => c.shape.restore!(c, slot.held))
     highlight(c.el)
     return null
