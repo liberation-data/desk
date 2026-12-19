@@ -1375,8 +1375,10 @@ as a brief accent ring, wider and further out than the focus ring (fades only, u
 before the assistant's last set, and the host's `undo` puts it back through the same path, whatever the field holds
 now. One level per field. An undo answers `'nothing to undo'` when the field isn't undoable (a radio group may have
 none chosen, which no click puts back), when there is no assistant's set to undo, or when the field has since become
-another: its name, input type or shape changed, or whether it shares its value (an element an app reuses for the
-next record), so an undo never writes one record's text into another's. Bind undo to a control the person uses
+another: its name, input type or shape changed, whether it shares its value, or a registered field's kind. A field
+reused for the next record under the same name is taken as the same field, and an undo writes the first record's
+text into it: an app that reuses an element across records names it per record (`data-assist-name="Subject of …"`)
+or gives each record its own element. Bind undo to a control the person uses
 ("Subject set · Undo" in a toast), not to a tool the model can call. Two limits: a mixed (indeterminate) checkbox is
 put back on or off, not mixed; and an app that applies a change only later (a transition, an async store) may apply
 a set after an undo sent before it drew.

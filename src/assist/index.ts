@@ -159,16 +159,19 @@ const clean = (text: string, max = MAX_ASSIST_NAME): string => text.replace(NOT_
  * What shows a value: a control, an output or meter, an editable region, an ARIA widget that holds one. A name never
  * reads text under one, nor under a registered field's element.
  */
-const VALUE_BEARING =
-  'input, select, textarea, output, meter, progress, [contenteditable]:not([contenteditable="false" i]), ' +
-  ['textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'progressbar', 'meter', 'scrollbar', 'switch', 'checkbox', 'radio', 'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem']
-    .map(role => `[role="${role}" i]`)
-    .join(', ')
+const VALUE_BEARING = 'input, select, textarea, output, meter, progress, [contenteditable]:not([contenteditable="false" i])'
+/** ARIA roles that hold a value or a state (checked, selected) their words may show. */
+const VALUE_ROLES = new Set([
+  'textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'progressbar', 'meter', 'scrollbar',
+  'switch', 'checkbox', 'radio', 'menuitemcheckbox', 'menuitemradio', 'option', 'treeitem', 'tab', 'gridcell',
+])
+/** An element's ARIA role as a browser takes it: the first of the list it gives, in any case. */
+const roleOf = (el: Element) => (el.getAttribute('role') ?? '').trim().split(/\s+/)[0]!.toLowerCase()
 /** What isn't text a person reads. */
 const NOT_TEXT = 'script, style, template, [hidden]'
 
 /** What a name never reads: what shows a value, a registered widget, and an app's `data-assist="off"` region. */
-const bearsValue = (el: Element, ctx: NameContext) => el.matches(VALUE_BEARING) || ctx.registered.has(el) || el.matches(OFF)
+const bearsValue = (el: Element, ctx: NameContext) => el.matches(VALUE_BEARING) || VALUE_ROLES.has(roleOf(el)) || ctx.registered.has(el) || el.matches(OFF)
 
 /** The words inside `node`: images' alt too; never what is value-bearing, hidden or not text. */
 const wordsOf = (node: Node, ctx: NameContext): string => {
@@ -442,14 +445,17 @@ const customShape: Shape = {
     if (!KINDS.includes(spec.kind)) throw new Error(`No kind of field: ${String(spec.kind)}`)
     const number = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : undefined)
     const [min, max, step] = [number(spec.min), number(spec.max), number(spec.step)]
+    // Bounds only for a number, a format only for text: what the host's check takes, so the field isn't dropped there.
+    const numeric = spec.kind === 'number' || spec.kind === 'range'
+    const text = spec.kind === 'text' || spec.kind === 'search'
     return {
       kind: spec.kind,
-      ...(spec.format ? { format: spec.format } : {}),
+      ...(text && spec.format ? { format: spec.format } : {}),
       ...(spec.kind === 'choice' ? { options: (spec.options ?? []).filter(o => typeof o.value === 'string').map(o => ({ value: o.value, label: clean(String(o.label ?? '')) || clean(o.value) })) } : {}),
       ...(spec.kind === 'choice' && spec.multiple ? { multiple: true as const } : {}),
-      ...(min !== undefined ? { min } : {}),
-      ...(max !== undefined ? { max } : {}),
-      ...(step !== undefined ? { step } : {}),
+      ...(numeric && min !== undefined ? { min } : {}),
+      ...(numeric && max !== undefined ? { max } : {}),
+      ...(numeric && step !== undefined ? { step } : {}),
     }
   },
   share: c => c.spec!.get?.() ?? null,
@@ -632,9 +638,9 @@ function fits(d: Described, value: AssistValue): AssistRefusal | null {
 const undos = new WeakMap<object, { readonly sig: string; readonly held: unknown }>()
 
 /**
- * What a field is, for an undo: its shape, element, input type, name and whether it shares its value. A field that
- * has since become another (relabelled, retyped, an element reused for another record) has nothing to undo, so an
- * undo never writes one record's text into another's.
+ * What a field is, for an undo: its shape, element, input type, name, whether it shares its value, and a registered
+ * field's kind. A field that has since become another (relabelled, retyped) has nothing to undo. One reused for the
+ * next record with the same name is taken as the same field: an app that reuses elements so names each record's.
  */
 const signature = (c: Control, name: string) =>
   JSON.stringify([c.shape.id, c.el.localName, c.el.localName === 'input' ? (c.el as HTMLInputElement).type : null, name, shares(c), c.spec ? [c.spec.kind, c.spec.multiple === true, c.spec.format ?? null] : null])

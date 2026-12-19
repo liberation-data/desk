@@ -2,7 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readAssistFields, setAssistField, undoAssistField } from '../../src/assist/index.js'
+import { assistList, readAssistFields, setAssistField, undoAssistField } from '../../src/assist/index.js'
 import { connectHost, DESK_PROTOCOL, registerAssistField } from '../../src/core/index.js'
 import type { AssistField, AssistRefusal, AssistValue, HostToApp } from '../../src/core/index.js'
 import { PopUpButton, SegmentedControl, Toggle } from '../../src/react/index.js'
@@ -624,5 +624,32 @@ describe('assistant field properties: names never read an off region or a shown 
     expect(fieldOf('Value')!.id).toBe(id)
     expect(undoAssistField(id)).toBe('nothing to undo')
     expect(given).toEqual(['x'])
+  })
+})
+
+describe('assistant field properties: roles as a browser reads them', () => {
+  it('takes the first of a list of roles, padded or in capitals, as the widget it is', () => {
+    document.body.innerHTML = ['slider presentation', ' textbox', 'GRIDCELL', 'tab none']
+      .map((role, i) => `<label for="x${i}">Level <span role="${role}">SECRET${i}</span></label><input id="x${i}">`).join('')
+    expect(listed().map(f => f.name)).toEqual(Array(4).fill('Level'))
+  })
+})
+
+describe("assistant field properties: what a registered field lists, the host's check keeps", () => {
+  it('lists bounds only for a number and a format only for text, so no field is dropped by the host', async () => {
+    const { checkAssistList } = await import('../../src/host/index.js')
+    document.body.innerHTML = `<div id="a"></div><div id="b"></div><div id="c"></div>`
+    stops.push(
+      registerAssistField({ name: 'Bright', kind: 'toggle', element: $('#a'), min: 0, max: 1, step: 1, format: 'email', set: () => {} }),
+      registerAssistField({ name: 'Mode', kind: 'choice', element: $('#b'), options: [{ value: 'a', label: 'A' }], min: 0, format: 'url', set: () => {} }),
+      registerAssistField({ name: 'Mail', kind: 'text', element: $('#c'), format: 'email', min: 3, set: () => {} }),
+    )
+    const checked = checkAssistList(assistList())
+    expect(checked?.dropped).toBe(0)
+    expect(checked?.fields.map(({ id, ...f }) => f)).toEqual([
+      { name: 'Bright', kind: 'toggle' },
+      { name: 'Mode', kind: 'choice', options: [{ value: 'a', label: 'A' }] },
+      { name: 'Mail', kind: 'text', format: 'email' },
+    ])
   })
 })
