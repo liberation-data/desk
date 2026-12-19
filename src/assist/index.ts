@@ -1,26 +1,39 @@
-import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, assistRegistry, fitsAssistKind, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from './assist.js'
-import type { AssistField, AssistFieldSpec, AssistFormat, AssistKind, AssistList, AssistOption, AssistRefusal, AssistValue } from './assist.js'
+import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, assistRegistry, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
+import type { AssistField, AssistFieldSpec, AssistFormat, AssistKind, AssistList, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
+import { DESK_PROTOCOL } from '../core/hosted.js'
+import type { AppToHost, HostToApp } from '../core/hosted.js'
 
 /*
- * ASSISTANT FIELDS: READING AND SETTING A PAGE (the heavy half of assist.ts, loaded the first time a host asks).
+ * ASSISTANT FIELDS: READING AND SETTING A PAGE (`@liberation-data/desk/assist`: the heavy half of core/assist.ts,
+ * which a hosted app loads the first time its host's assistant asks).
  *
  * One pipeline, and a table of shapes. A shape knows one kind of control: how to find it, describe it, read it and
  * write it. Only the pipeline calls a shape, and every way in goes through the same steps:
  *
  * - list:  gate → describe, each control on its own, so one that throws costs it alone;
  * - set:   find → gate → check the value against what the field says it takes → plan (resolve the target, writing
- *          nothing) → apply, with the form's submit and reset blocked → highlight;
- * - undo:  find → gate → restore, for a shape that is undoable; 'nothing to undo' for one that isn't.
+ *          nothing) → keep what it held, for an undoable shape → apply, with the form's submit and reset blocked →
+ *          highlight;
+ * - undo:  find → gate → is the assistant's last set to this same field? → restore; else 'nothing to undo'.
+ *
+ * Answers are truthful and generic: done, a refusal, or 'failed' when a widget's own code threw, never its words.
  *
  * The gate alone decides what is excluded, disabled, hidden or unlabelled; the pipeline alone adds a field's name and
  * the value it shares. A shape writes only through three primitives: `setValue` (the native setter, then `input` and
  * `change`), `setSelected` (one option of a select) and `toggleNative` (a click on a native checkbox or radio).
  *
- * What the assistant learns never depends on what a field holds: whether a field is undoable is its shape's, never its
- * value's, and an undo answers alike whatever was there before the set, and puts it back whatever is there now: what
- * a field says after a set (an app that draws it later, a widget that trims) can't tell the assistant's change from
- * the person's, so an undo refused for some values would tell what the field held.
+ * Desk never reads a value into a listing or an answer (but the values an app shares): the listing reflects which
+ * controls are on screen. A name never reads text under a value-bearing element (a control, an output, an editor, a
+ * registered widget), whichever way it is reached.
  */
+
+/** Whether `value` is one a field of this kind could hold, by its type alone: what a set must be, and a shared value too. */
+export function fitsAssistKind(kind: AssistKind, value: AssistValue, multiple: boolean): boolean {
+  if (kind === 'toggle') return typeof value === 'boolean'
+  if (kind === 'number' || kind === 'range') return typeof value === 'number'
+  if (kind === 'choice') return multiple ? Array.isArray(value) : typeof value === 'string'
+  return typeof value === 'string'
+}
 
 /** A `data-assist="off"` region, the root's included: the word `off` among the attribute's, in any case. */
 const OFF = '[data-assist~="off" i]'
@@ -48,6 +61,13 @@ interface Control {
   readonly members: readonly Element[]
   /** A custom field's spec. */
   readonly spec?: AssistFieldSpec
+  /** What its name and its options' names are read against: built once per read. */
+  readonly ctx: NameContext
+}
+
+/** What names are read against: the registered fields' elements, whose own words may show what they hold. */
+interface NameContext {
+  readonly registered: ReadonlySet<Element>
 }
 
 /**
@@ -55,13 +75,15 @@ interface Control {
  * why not. `snapshot` and `restore` exist for an undoable shape.
  */
 interface Shape {
+  /** Its identity in an undo's signature. */
+  readonly id: string
   describe(c: Control): Described
   share(c: Control): AssistValue | null
   plan(c: Control, value: AssistValue): AssistRefusal | { readonly target: unknown }
-  apply(c: Control, target: unknown): AssistRefusal | void
+  apply(c: Control, target: unknown): void
   undoable(c: Control): boolean
   snapshot?(c: Control): unknown
-  restore?(c: Control, held: unknown): AssistRefusal | void
+  restore?(c: Control, held: unknown): void
 }
 
 /*
@@ -133,43 +155,53 @@ const NOT_PLAIN = /[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g
 /** One line of plain text, at most `max` characters. */
 const clean = (text: string, max = MAX_ASSIST_NAME): string => text.replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
 
-/** What a name never reads from: controls, what shows a value, and what isn't text. */
-const NOT_NAME =
+/**
+ * What shows a value: a control, an output or meter, an editable region, an ARIA widget that holds one. A name never
+ * reads text under one, nor under a registered field's element.
+ */
+const VALUE_BEARING =
   'input, select, textarea, output, meter, progress, [contenteditable]:not([contenteditable="false" i]), ' +
-  '[role="textbox" i], [role="combobox" i], [role="listbox" i], [role="slider" i], [role="spinbutton" i], [role="searchbox" i], ' +
-  'script, style, template, [hidden]'
+  ['textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'progressbar', 'meter', 'scrollbar'].map(role => `[role="${role}" i]`).join(', ')
+/** What isn't text a person reads. */
+const NOT_TEXT = 'script, style, template, [hidden]'
 
-/** Whether `el` is a registered field's element: a widget whose own words may show what it holds. */
-const isRegistered = (el: Element) => [...assistRegistry.fields].some(spec => attempt(() => spec.element, null) === el)
+const bearsValue = (el: Element, ctx: NameContext) => el.matches(VALUE_BEARING) || ctx.registered.has(el)
 
-/** The text inside `node` a label reads as: its words and images' alt, never a control's contents or what is hidden. */
-const textOf = (node: Node): string => {
+/** The words inside `node`: images' alt too; never what is value-bearing, hidden or not text. */
+const wordsOf = (node: Node, ctx: NameContext): string => {
   if (node.nodeType === 3) return node.textContent ?? ''
   if (node.nodeType !== 1) return ''
   const el = node as Element
-  // An output, a meter or another widget shows a value (a slider's, a pop-up's choice, an editor's text): in a name,
-  // it would carry what that field holds.
-  if (el.matches(NOT_NAME) || ariaTrue(el, 'aria-hidden') || isRegistered(el)) return ''
+  if (bearsValue(el, ctx) || el.matches(NOT_TEXT) || ariaTrue(el, 'aria-hidden')) return ''
   if (el.localName === 'img') return ` ${el.getAttribute('alt') ?? ''} `
   // Block-ish children run together otherwise: "Name<div>Help</div>" reads "Name Help", not "NameHelp".
-  return [...el.childNodes].map(child => ` ${textOf(child)} `).join('')
+  return [...el.childNodes].map(child => ` ${wordsOf(child, ctx)} `).join('')
+}
+
+/**
+ * The text a name reads from `root` (a label, a legend, an aria-labelledby target): nothing when it, or anything
+ * around it, is value-bearing (an id inside a pop-up button's value, a span in an output), else its words.
+ */
+const sourceText = (root: Element, ctx: NameContext): string => {
+  for (let at: Element | null = root; at; at = at.parentElement) if (bearsValue(at, ctx)) return ''
+  return wordsOf(root, ctx)
 }
 
 /** `el`'s accessible name, as the assistant reads it: `data-assist-name`, else aria-labelledby, aria-label, its labels, its legend, title. */
-const nameOf = (el: Element): string => {
+const nameOf = (el: Element, ctx: NameContext): string => {
   const own = clean(el.getAttribute('data-assist-name') ?? '')
   if (own) return own
   const doc = el.ownerDocument
   const by = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map(id => doc.getElementById(id))
-  const labelled = clean(by.map(node => (node ? textOf(node) : '')).join(' '))
+  const labelled = clean(by.map(node => (node ? sourceText(node, ctx) : '')).join(' '))
   if (labelled) return labelled
   const aria = clean(el.getAttribute('aria-label') ?? '')
   if (aria) return aria
   const labels = (el as HTMLInputElement).labels
-  const labelText = clean(labels ? [...labels].map(textOf).join(' ') : '')
+  const labelText = clean(labels ? [...labels].map(label => sourceText(label, ctx)).join(' ') : '')
   if (labelText) return labelText
   const legend = el.localName === 'fieldset' ? el.querySelector(':scope > legend') : null
-  return clean(legend ? textOf(legend) : '') || clean(el.getAttribute('title') ?? '')
+  return clean(legend ? sourceText(legend, ctx) : '') || clean(el.getAttribute('title') ?? '')
 }
 
 /** A widget's own code that throws costs it alone: `failed` is what it is taken as instead. */
@@ -191,7 +223,7 @@ function gate(c: Control): { readonly name: string } | { readonly refusal: 'excl
   // A registered field that names itself is named only so: its element's own name may carry what it holds (a pop-up
   // button's shows its choice), so an empty name is unlabelled, never the element's.
   const named = c.spec && typeof c.spec.name === 'string' ? clean(c.el.getAttribute('data-assist-name') ?? '') || clean(c.spec.name) : null
-  const name = named ?? (c.shape === radioShape ? (container ? nameOf(container) : '') : nameOf(c.el))
+  const name = named ?? (c.shape === radioShape ? (container ? nameOf(container, c.ctx) : '') : nameOf(c.el, c.ctx))
   return name ? { name } : { refusal: 'unlabelled' }
 }
 
@@ -217,19 +249,23 @@ const announce = (el: Element) => {
 
 type TextControl = HTMLInputElement | HTMLTextAreaElement
 
-/**
- * Writes `text` into a text, number or date field, as typing does. A browser empties a value its type doesn't take
- * (a date that isn't one), and may write one it takes in its own form (a time loses `:00` seconds): only text that
- * comes back empty is refused, and the old text put back.
- */
-function setValue(el: TextControl, text: string): AssistRefusal | void {
-  const before = el.value
+/** Writes `text` into a text, number or date field, as typing does. */
+function setValue(el: TextControl, text: string) {
   setNative(el, 'value', text)
-  if (text !== '' && el.value === '') {
-    setNative(el, 'value', before)
-    return 'not a valid value'
-  }
   announce(el)
+}
+
+/**
+ * Whether a field of `el`'s type takes `text`, asked of a detached input of the same type, never of the field itself:
+ * a browser empties a value its type doesn't take (a date that isn't one), and may keep one it takes in its own form
+ * (a time loses `:00` seconds), which is taken.
+ */
+function takes(el: TextControl, text: string): boolean {
+  if (el.localName !== 'input' || text === '') return true
+  const probe = el.ownerDocument.createElement('input')
+  probe.type = (el as HTMLInputElement).type
+  probe.value = text
+  return probe.value !== ''
 }
 
 /** Chooses `option` in `select`, or none (null), as a person's choice does. */
@@ -274,6 +310,7 @@ const TEXT_TYPES: Record<string, AssistFormat | null> = {
 
 /** A text field, of any format, or a text area. */
 const textShape: Shape = {
+  id: 'text',
   describe(c) {
     const el = c.el as TextControl
     const search = el.type === 'search' || el.getAttribute('role') === 'searchbox' || el.classList.contains('desk-search-field')
@@ -283,7 +320,8 @@ const textShape: Shape = {
   share: c => (c.el as TextControl).value,
   plan(c, value) {
     const el = c.el as TextControl
-    return el.maxLength >= 0 && (value as string).length > el.maxLength ? 'too long' : { target: value }
+    if (el.maxLength >= 0 && (value as string).length > el.maxLength) return 'too long'
+    return takes(el, value as string) ? { target: value } : 'not a valid value'
   },
   apply: (c, text) => setValue(c.el as TextControl, text as string),
   undoable: () => true,
@@ -293,6 +331,7 @@ const textShape: Shape = {
 
 /** A number or a range. Kept for undo as the raw text, so an empty one is put back empty. */
 const numberShape: Shape = {
+  id: 'number',
   describe(c) {
     const el = c.el as HTMLInputElement
     const bound = (attr: string): number | undefined => {
@@ -311,7 +350,7 @@ const numberShape: Shape = {
     const raw = (c.el as HTMLInputElement).value
     return raw === '' || !Number.isFinite(Number(raw)) ? null : Number(raw)
   },
-  plan: (c, value) => ({ target: String(value) }),
+  plan: (c, value) => (takes(c.el as HTMLInputElement, String(value)) ? { target: String(value) } : 'not a valid value'),
   apply: (c, text) => setValue(c.el as HTMLInputElement, text as string),
   undoable: () => true,
   snapshot: c => (c.el as HTMLInputElement).value,
@@ -320,6 +359,7 @@ const numberShape: Shape = {
 
 /** A native checkbox. */
 const checkboxShape: Shape = {
+  id: 'checkbox',
   describe: () => ({ kind: 'toggle' }),
   share: c => (c.el as HTMLInputElement).checked,
   plan: (c, value) => ({ target: value }),
@@ -340,6 +380,7 @@ const usable = (o: HTMLOptionElement) => !o.disabled && !(o.parentElement as HTM
 
 /** A select of one. Kept for undo as the option chosen, or none, so either is put back. */
 const selectShape: Shape = {
+  id: 'select',
   describe: c => ({
     kind: 'choice',
     options: [...(c.el as HTMLSelectElement).options].filter(usable).map(o => ({ value: o.value, label: clean(o.label || o.text) || clean(o.value) })),
@@ -372,9 +413,10 @@ const selectShape: Shape = {
  * none chosen, which no click puts back, and an undo that worked only when one was chosen would tell which.
  */
 const radioShape: Shape = {
+  id: 'radio',
   describe: c => ({
     kind: 'choice',
-    options: (c.members as HTMLInputElement[]).filter(r => !isDisabled(r) && isShown(r)).map(r => ({ value: r.value, label: nameOf(r) || clean(r.value) })),
+    options: (c.members as HTMLInputElement[]).filter(r => !isDisabled(r) && isShown(r)).map(r => ({ value: r.value, label: nameOf(r, c.ctx) || clean(r.value) })),
   }),
   share: c => (c.members as HTMLInputElement[]).find(r => r.checked)?.value ?? null,
   plan(c, value) {
@@ -391,6 +433,7 @@ const KINDS: readonly AssistKind[] = ['text', 'search', 'number', 'range', 'togg
 
 /** A field an app registered. Undoable when it can say what it holds (`get`); after a set, it holds what was asked. */
 const customShape: Shape = {
+  id: 'custom',
   describe(c) {
     const spec = c.spec!
     if (!KINDS.includes(spec.kind)) throw new Error(`No kind of field: ${String(spec.kind)}`)
@@ -438,7 +481,8 @@ function controlsOf(doc: Document): Control[] {
     const Element = doc.defaultView?.Element
     if (el && Element && el instanceof Element && attempt(() => el.getRootNode() === doc, false)) custom.set(el, spec)
   }
-  const found: Control[] = [...custom].map(([el, spec]) => ({ shape: customShape, key: el, el, members: [el], spec }))
+  const ctx: NameContext = { registered: new Set(custom.keys()) }
+  const found: Control[] = [...custom].map(([el, spec]) => ({ shape: customShape, key: el, el, members: [el], spec, ctx }))
   const groups = new Map<object, Map<string, HTMLInputElement[]>>()
   for (const el of doc.querySelectorAll<HTMLElement>('input, textarea, select')) {
     if (custom.has(el)) continue
@@ -453,18 +497,18 @@ function controlsOf(doc: Document): Control[] {
         continue
       }
       const shape = shapeOfInput(input)
-      if (shape) found.push({ shape, key: el, el, members: [el] })
+      if (shape) found.push({ shape, key: el, el, members: [el], ctx })
     } else if (el.localName === 'textarea') {
-      found.push({ shape: textShape, key: el, el, members: [el] })
+      found.push({ shape: textShape, key: el, el, members: [el], ctx })
     } else if (!(el as HTMLSelectElement).multiple) {
-      found.push({ shape: selectShape, key: el, el, members: [el] })
+      found.push({ shape: selectShape, key: el, el, members: [el], ctx })
     }
   }
   for (const members of [...groups.values()].flatMap(names => [...names.values()])) {
     // Named by the fieldset or radio group that holds them all, and only them, else two groups would share its name.
     const container = members[0]!.closest('fieldset, [role="radiogroup"]')
     const alone = container && members.every(m => container.contains(m)) && [...container.querySelectorAll<HTMLInputElement>('input[type="radio" i]')].every(r => members.includes(r) || !r.name)
-    found.push({ shape: radioShape, key: members[0]!, el: alone ? container : members[0]!, members })
+    found.push({ shape: radioShape, key: members[0]!, el: alone ? container : members[0]!, members, ctx })
   }
   return found.sort((a, b) => (a.el === b.el ? 0 : a.el.compareDocumentPosition(b.el) & FOLLOWING ? -1 : 1))
 }
@@ -557,13 +601,13 @@ export function assistList(doc: Document = document): AssistList {
 }
 
 /** The control `id` names now, through the gate: or why it can't be reached. */
-function reach(doc: Document, id: string): { readonly control: Control } | { readonly refusal: AssistRefusal } {
+function reach(doc: Document, id: string): { readonly control: Control; readonly name: string } | { readonly refusal: AssistRefusal } {
   if (isOff(doc)) return { refusal: 'off' }
   const key = byId.get(id)?.deref()
   const control = key ? controlsOf(doc).find(c => c.key === key) : undefined
   if (!control) return { refusal: 'no such field' }
   const gated = gate(control)
-  return 'refusal' in gated ? gated : { control }
+  return 'refusal' in gated ? gated : { control, name: gated.name }
 }
 
 /** Why `value` doesn't fit what the field says it takes, or null when it does. */
@@ -581,8 +625,16 @@ function fits(d: Described, value: AssistValue): AssistRefusal | null {
   return null
 }
 
-/** Per control, what the last set found, so `undoAssistField` can put it back. */
-const undos = new WeakMap<object, { readonly held: unknown }>()
+/** Per control, the assistant's last set: what field it was (its signature), and what it held before. */
+const undos = new WeakMap<object, { readonly sig: string; readonly held: unknown }>()
+
+/**
+ * What a field is, for an undo: its shape, element, input type, name and whether it shares its value. A field that
+ * has since become another (relabelled, retyped, an element reused for another record) has nothing to undo, so an
+ * undo never writes one record's text into another's.
+ */
+const signature = (c: Control, name: string) =>
+  JSON.stringify([c.shape.id, c.el.localName, c.el.localName === 'input' ? (c.el as HTMLInputElement).type : null, name, shares(c)])
 
 /** Highlights `el` for `ASSIST_HIGHLIGHT_MS`, starting afresh if it already is. */
 const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>()
@@ -599,42 +651,42 @@ function highlight(el: Element) {
  * Sets field `id` to `value`, as a person would, leaving focus where it is: refused, with why, for an id that names
  * no listed field now, an excluded, disabled or hidden one, or a value it doesn't take. A choice's value must be one
  * of its enabled options; a number's within its bounds. An undoable field can be put back with `undoAssistField`
- * until it changes again. Anything that throws (a widget's own code) answers `failed`.
+ * until the assistant's next set of it. A widget's own code that throws answers `failed`.
  */
 export function setAssistField(id: string, value: AssistValue, doc: Document = document): AssistRefusal | null {
   try {
     const reached = reach(doc, id)
     if ('refusal' in reached) return reached.refusal
-    const { control: c } = reached
+    const { control: c, name } = reached
     const wrong = fits(c.shape.describe(c), value)
     if (wrong) return wrong
     const plan = c.shape.plan(c, value)
     if (typeof plan === 'string') return plan
-    const undoable = c.shape.undoable(c)
-    const before = undoable ? { held: c.shape.snapshot!(c) } : null
-    const refused = guarded(doc, () => c.shape.apply(c, plan.target))
-    if (refused) return refused
+    undos.delete(c.key)
+    const slot = c.shape.undoable(c) ? { sig: signature(c, name), held: c.shape.snapshot!(c) } : null
+    guarded(doc, () => c.shape.apply(c, plan.target))
     highlight(c.el)
-    // Kept alike whatever the field held, a set that changed nothing too, so set then undo never tells what was there.
-    if (before) undos.set(c.key, before)
-    else undos.delete(c.key)
+    // Kept alike whatever the field held, a set that changed nothing too.
+    if (slot) undos.set(c.key, slot)
     return null
   } catch {
     return 'failed'
   }
 }
 
-/** Puts back what field `id` held before the assistant's last set, whatever it holds now; 'nothing to undo' for a field that isn't `undoable`. */
+/**
+ * Puts back what field `id` held before the assistant's last set, whatever it holds now; 'nothing to undo' for a
+ * field that isn't `undoable`, or has since become another (its name, type or shape changed). One level.
+ */
 export function undoAssistField(id: string, doc: Document = document): AssistRefusal | null {
   try {
     const reached = reach(doc, id)
     if ('refusal' in reached) return reached.refusal
-    const { control: c } = reached
-    const last = c.shape.undoable(c) ? undos.get(c.key) : undefined
-    if (!last) return 'nothing to undo'
+    const { control: c, name } = reached
+    const slot = undos.get(c.key)
     undos.delete(c.key)
-    const refused = guarded(doc, () => c.shape.restore!(c, last.held))
-    if (refused) return refused
+    if (!c.shape.undoable(c) || !slot || slot.sig !== signature(c, name)) return 'nothing to undo'
+    guarded(doc, () => c.shape.restore!(c, slot.held))
     highlight(c.el)
     return null
   } catch {
@@ -672,4 +724,15 @@ export function watchAssistFields(doc: Document, changed: () => void): () => voi
     doc.removeEventListener('change', settle, true)
     assistRegistry.changed.delete(settle)
   }
+}
+
+/**
+ * The app's answer to its host's assistant (connectHost loads this module and calls it): its fields from `doc`, or a
+ * set or undo done there.
+ */
+export function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document): AppToHost {
+  const { id } = message
+  if (message.verb === 'list') return { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: assistList(doc) }
+  const reason = message.verb === 'set' ? setAssistField(message.field, message.value, doc) : undoAssistField(message.field, doc)
+  return reason ? { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: true }
 }

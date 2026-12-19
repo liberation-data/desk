@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readAssistFields, setAssistField, undoAssistField } from '../../src/core/assistFields.js'
+import { readAssistFields, setAssistField, undoAssistField } from '../../src/assist/index.js'
 import type { AssistValue } from '../../src/core/index.js'
 import { Checkbox, ChoiceGroup, DeskProvider, PopUpButton, RadioGroup, SearchPalette, SegmentedControl, Slider, TextField, Toggle } from '../../src/react/index.js'
 import { laidOut } from '../laidOut.js'

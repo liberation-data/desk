@@ -2,7 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readAssistFields, setAssistField, undoAssistField } from '../../src/core/assistFields.js'
+import { readAssistFields, setAssistField, undoAssistField } from '../../src/assist/index.js'
 import { connectHost, DESK_PROTOCOL, registerAssistField } from '../../src/core/index.js'
 import type { AssistField, AssistRefusal, AssistValue, HostToApp } from '../../src/core/index.js'
 import { PopUpButton, SegmentedControl, Toggle } from '../../src/react/index.js'
@@ -507,5 +507,92 @@ describe('assistant field properties: apps that draw a change later, or drop an 
       runs.push(run)
     }
     expect(runs[1]).toEqual(runs[0])
+  })
+})
+
+describe('assistant field properties: names never read text under a value-bearing element', () => {
+  const SECRET = 'SECRET-7731'
+  /** Where a value is shown, holding `inner` (the sentinel, nested `depth` deep, the innermost with id `t`). */
+  const CONTAINERS: readonly [string, (inner: string) => string][] = [
+    ['an output', inner => `<output>${inner}</output>`],
+    ['a meter', inner => `<meter value="0.5">${inner}</meter>`],
+    ['a progress', inner => `<progress value="5" max="10">${inner}</progress>`],
+    ['an editable region', inner => `<div contenteditable="true">${inner}</div>`],
+    ['a slider', inner => `<div role="slider" aria-valuenow="3">${inner}</div>`],
+    ['a textbox', inner => `<div role="TEXTBOX">${inner}</div>`],
+    ['a combobox', inner => `<div role="combobox">${inner}</div>`],
+    ['a registered widget', inner => `<div id="registered">${inner}</div>`],
+  ]
+  const nest = (depth: number) => {
+    let inner = `<span id="t">${SECRET}</span>`
+    for (let d = 0; d < depth; d++) inner = `<span>${inner}</span>`
+    return inner
+  }
+  /** Ways a field's name reaches text: the label around the value, or an id inside it. */
+  const SOURCES: readonly [string, (shown: string) => string][] = [
+    ['a wrapping label', shown => `<label>Name ${shown} <input id="f"></label>`],
+    ['a label for it', shown => `<label for="f">Name ${shown}</label><input id="f">`],
+    ['aria-labelledby the row', shown => `<div id="row">Name ${shown}</div><input id="f" aria-labelledby="row">`],
+    ['aria-labelledby an id inside the value', shown => `${shown}<input id="f" aria-labelledby="t">`],
+    ['a legend', shown => `<fieldset><legend>Name ${shown}</legend><input type="radio" name="r" value="a" aria-label="A"></fieldset>`],
+  ]
+  for (const [source, sourced] of SOURCES) {
+    for (const [container, contain] of CONTAINERS) {
+      for (const depth of [0, 1, 2]) {
+        it(`${source}, through ${container}, ${depth} deep`, () => {
+          document.body.innerHTML = sourced(contain(nest(depth)))
+          const widget = document.getElementById('registered')
+          if (widget) stops.push(registerAssistField({ name: 'Widget', kind: 'text', element: widget, set: () => {} }))
+          const reading = readAssistFields()
+          expect(JSON.stringify(reading.fields)).not.toContain(SECRET)
+          // Named by the label's own words, or unlabelled when the value was all it had.
+          for (const f of reading.fields.filter(f => f.name !== 'Widget')) expect(f.name).toBe('Name')
+        })
+      }
+    }
+  }
+
+  it("a field labelled by a pop-up button's value is unlabelled", () => {
+    const into = document.createElement('div')
+    document.body.append(into)
+    react(into, <PopUp prior="2x" />)
+    const valueId = $('button').getAttribute('aria-labelledby')!.split(' ').find(id => id.endsWith('-value'))!
+    into.insertAdjacentHTML('beforeend', `<input id="f" aria-labelledby="${valueId}">`)
+    expect(listed().map(f => f.name)).toEqual(['Gears'])
+    expect(readAssistFields().unlabelled).toEqual([$('#f')])
+  })
+
+  it("every Desk control keeps its name whatever it holds", () => {
+    const names = FIXTURES.map(fixture =>
+      fixture.priors.map(prior => {
+        mount(fixture, prior)
+        return listed().map(f => f.name)
+      }),
+    )
+    for (const [i, perPrior] of names.entries()) for (const run of perPrior) expect(run, FIXTURES[i]!.shape).toEqual(perPrior[0])
+  })
+})
+
+describe('assistant field properties: undo only to the field that was set', () => {
+  it('an element reused for another record has nothing to undo, and is left as it is', () => {
+    document.body.innerHTML = `<label><span id="l">Subject of A</span> <input id="f" value="A's subject"></label>`
+    const id = fieldOf('Subject of A')!.id
+    expect(setAssistField(id, 'New subject')).toBeNull()
+    // The app reuses the element for record B.
+    $('#l').textContent = 'Subject of B'
+    ;($('#f') as HTMLInputElement).value = "B's subject"
+    expect(undoAssistField(id)).toBe('nothing to undo')
+    expect(($('#f') as HTMLInputElement).value).toBe("B's subject")
+  })
+
+  it('a field retyped since has nothing to undo, whatever it held', () => {
+    for (const prior of ['hello', '42']) {
+      document.body.innerHTML = `<label>F <input id="f" value="${prior}"></label>`
+      const id = fieldOf('F')!.id
+      expect(setAssistField(id, '7')).toBeNull()
+      $('#f').setAttribute('type', 'number')
+      expect(undoAssistField(id)).toBe('nothing to undo')
+      expect(($('#f') as HTMLInputElement).value).toBe('7')
+    }
   })
 })

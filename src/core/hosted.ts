@@ -660,33 +660,28 @@ export interface HostClient {
   close(): void
 }
 
-/** What reads and sets the page (assistFields.ts): loaded the first time the host's assistant asks, and kept. */
-let assistFields: Promise<typeof import('./assistFields.js')> | null = null
-const loadAssistFields = () =>
-  (assistFields ??= import('./assistFields.js').catch((error: unknown) => {
+/** What reads and sets the page (`@liberation-data/desk/assist`): loaded the first time the host's assistant asks, and kept. */
+let assistModule: Promise<typeof import('../assist/index.js')> | null = null
+const loadAssist = () =>
+  (assistModule ??= import('../assist/index.js').catch((error: unknown) => {
     // A load that failed (a chunk the network dropped) is tried again at the next ask, not given up for good.
-    assistFields = null
+    assistModule = null
     throw error
   }))
 
 /**
- * The app's answer to its host's assistant: its fields from `doc`, or a set or undo done there. A page with no
- * document has none, and is off. A list that can't be read is no answer (the host gives up on it); a set or undo
- * that throws is `failed`.
+ * The app's answer to its host's assistant. A page with no document has no fields, and is off. One that can't load
+ * what reads it gives no answer to a list (the host gives up on it) and `failed` to a set or undo; a connection
+ * closed meanwhile, nothing, and does nothing it was asked.
  */
 async function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null, closed: () => boolean): Promise<AppToHost | null> {
   const { id } = message
-  const result = (reason: AssistRefusal | null): AppToHost =>
-    reason ? { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: true }
-  if (!doc) return message.verb === 'list' ? { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: { fields: [], unlabelled: 0, off: true } } : result('off')
+  if (!doc) return message.verb === 'list' ? { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: { fields: [], unlabelled: 0, off: true } } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason: 'off' }
   try {
-    const fields = await loadAssistFields()
-    // A connection closed while the module loaded does nothing it was asked.
-    if (closed()) return null
-    if (message.verb === 'list') return { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: fields.assistList(doc) }
-    return result(message.verb === 'set' ? fields.setAssistField(message.field, message.value, doc) : fields.undoAssistField(message.field, doc))
+    const assist = await loadAssist()
+    return closed() ? null : assist.answerAssist(message, doc)
   } catch {
-    return message.verb === 'list' ? null : result('failed')
+    return message.verb === 'list' ? null : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason: 'failed' }
   }
 }
 
@@ -812,7 +807,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       unwatch?.()
       unwatch = null
       if (message.on && doc) {
-        void loadAssistFields().then(
+        void loadAssist().then(
           fields => {
             if (closed || turn !== watchTurn) return
             unwatch = fields.watchAssistFields(doc, () => !closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-changed' }))

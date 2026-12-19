@@ -1322,10 +1322,11 @@ kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? 
 
 - `id` is the app's own opaque token for the control (`f12`), stable while the control lives, never reused.
 - `name` is the accessible name: `data-assist-name`, else `aria-labelledby`, `aria-label`, the control's labels
-  (`label[for]` or a wrapping label), a fieldset's legend, or `title`. Never a placeholder, nor the text of an
-  `output`, `meter`, `progress`, editable region, ARIA value widget or registered field's element in its label. One
-  plain line, at most 200 characters. A name is the app's words: a label that shows the
-  value ("Volume: 42%") carries it to the assistant.
+  (`label[for]` or a wrapping label), a fieldset's legend, or `title`. Never a placeholder, and never text under a
+  value-bearing element, whichever way the name reaches it (around a label's words, or an `aria-labelledby` id
+  inside one): a control, an `output`, `meter` or `progress`, an editable region, an ARIA value widget (`textbox`,
+  `combobox`, `slider` and the like) or a registered field's element. One plain line, at most 200 characters. A name
+  is the app's words: a value an app writes into its own label ("Volume: 42%") is the app's leak.
 - `kind` is `text`, `search`, `number`, `range`, `toggle` or `choice`. A text field's `format` is its input type
   (`email`, `url`, `tel`, `date`, `time`, `datetime-local`; `month`, `week` and `color` for a registered field) or
   `multiline` for a text area. A
@@ -1349,8 +1350,10 @@ back, nor can a registered field drawn there. A field that becomes one after it 
 `data-assist="off"` on the root (`<html>`) turns the whole app off: it lists nothing, says `off: true`, and refuses
 every set (`'off'`).
 
-**Values stay in the app.** A field lists its name, kind and options, never what it holds: not a text field's text, a
-choice's current choice, a checkbox's or switch's state, or a slider's position. An app shares one with
+**Values stay in the app.** Desk never reads a value into a listing or an answer; the listing reflects which
+controls are on screen. A field lists its name, kind and options, never what it holds: not a text field's text, a
+choice's current choice, a checkbox's or switch's state, or a slider's position. Answers to a set or undo are done, a
+refusal, or `'failed'` when the app's own code threw, never its words. An app shares one with
 `data-assist-value` on the control (on a radio group's fieldset or container), for app state such as a filter.
 
 **Set fills; it never presses.** There is no press, click or submit verb. A set goes through the control's own path,
@@ -1369,13 +1372,13 @@ as a brief accent ring, wider and further out than the focus ring (fades only, u
 
 **Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps what each `undoable` field held
 before the assistant's last set, and the host's `undo` puts it back through the same path, whatever the field holds
-now: what a field says after a set (an app that draws a change later, a widget that trims or clamps, a select whose
-placeholder went) can't tell the assistant's change from the person's, and an undo refused for some values would
-tell what the field held. So a host shows what was set and offers undo straight away. One level per field; every
-set keeps an undo, one that changed nothing too, so set then undo answers alike whatever the field held. A field that
-isn't undoable answers `'nothing to undo'`, always: a radio group may have none chosen, which no click puts back.
-Two limits: a mixed (indeterminate) checkbox is put back on or off, not mixed; and an app that applies a change only
-later (a transition, an async store) may apply a set after an undo sent before it drew.
+now. One level per field. An undo answers `'nothing to undo'` when the field isn't undoable (a radio group may have
+none chosen, which no click puts back), when there is no assistant's set to undo, or when the field has since become
+another: its name, input type or shape changed, or whether it shares its value (an element an app reuses for the
+next record), so an undo never writes one record's text into another's. Bind undo to a control the person uses
+("Subject set · Undo" in a toast), not to a tool the model can call. Two limits: a mixed (indeterminate) checkbox is
+put back on or off, not mixed; and an app that applies a change only later (a transition, an async store) may apply
+a set after an undo sent before it drew.
 
 **Registered fields.** A widget Desk doesn't find for itself registers itself, from the core entry:
 
@@ -1436,7 +1439,9 @@ router.assist.watch(appId, () => …)      // → stop; called when the app says
   `undoable` only as `true`. A field that fails is dropped alone.
 - `reason`, besides the app's own refusals: `'unknown app'` (not registered, or unregistered while waiting), `'no
   answer'` (nothing within `ASSIST_WAIT_MS`, 5 s: an app on a Desk without assistant fields never answers; or its page
-  reloaded meanwhile) and `'malformed'`.
+  reloaded meanwhile) and `'malformed'`. A set or undo that got no answer may still have landed: a page reloading as
+  the request arrived can apply it after the host has given it up, so list the fields again before telling the
+  person nothing changed.
 - `watch` tells the app `assist-watch` `on` while anyone watches it, again after its page reloads, and `off` when
   the last stops. Changes are heard at most `ASSIST_CHANGED_RATE` (5 at once, then 2 a second), the last one never
   lost; an `assist-changed` from an app nobody watches is refused.

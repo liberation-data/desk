@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { assistList, readAssistFields, setAssistField, undoAssistField, watchAssistFields } from '../../src/core/assistFields.js'
+import { assistList, readAssistFields, setAssistField, undoAssistField, watchAssistFields } from '../../src/assist/index.js'
 import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, MAX_ASSIST_OPTIONS, registerAssistField } from '../../src/core/index.js'
 import type { AssistField } from '../../src/core/index.js'
 import { laidOut } from '../laidOut.js'

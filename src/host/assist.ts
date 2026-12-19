@@ -1,4 +1,5 @@
-import { ASSIST_REFUSALS, fitsAssistKind, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
+import { fitsAssistKind } from '../assist/index.js'
+import { ASSIST_REFUSALS, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistField, AssistFormat, AssistKind, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
 import { DESK_PROTOCOL, isAssistFieldId, isFiniteNumber as isNumber, isRecord, isText as isLine } from '../core/hosted.js'
 import type { AppToHost, HostToApp } from '../core/hosted.js'

@@ -23,7 +23,7 @@
  *   back where the field's shape allows (`undoable`), since a browser's own undo can't undo a value set from script.
  *
  * This module is the light half every app loads: the types, the bounds, and the registry of custom fields Desk's own
- * widgets join. What reads and sets a page (assistFields.ts) is loaded the first time a host's assistant asks.
+ * widgets join. What reads and sets a page (src/assist, `@liberation-data/desk/assist`) is loaded the first time a host's assistant asks.
  *
  * The app answers for its own document only: which app, window or workspace to ask is the host's to choose, and the
  * host names the app (by the id it registered), never the app itself.
@@ -121,14 +121,6 @@ export const isAssistValue = (value: unknown): value is AssistValue =>
   typeof value === 'boolean' ||
   (Array.isArray(value) && value.length <= MAX_ASSIST_OPTIONS && value.every(v => typeof v === 'string' && v.length <= MAX_ASSIST_VALUE))
 
-/** Whether `value` is one a field of this kind could hold, by its type alone: what a set must be, and a shared value too. */
-export function fitsAssistKind(kind: AssistKind, value: AssistValue, multiple: boolean): boolean {
-  if (kind === 'toggle') return typeof value === 'boolean'
-  if (kind === 'number' || kind === 'range') return typeof value === 'number'
-  if (kind === 'choice') return multiple ? Array.isArray(value) : typeof value === 'string'
-  return typeof value === 'string'
-}
-
 /*
  * CUSTOM FIELDS: A WIDGET THAT ISN'T A NATIVE FORM CONTROL.
  */
@@ -175,7 +167,7 @@ export interface AssistFieldSpec {
 }
 
 /**
- * The custom fields registered now, and who to tell when they change (assistFields.ts reads and watches them).
+ * The custom fields registered now, and who to tell when they change (src/assist reads and watches them).
  * Internal: an app registers with `registerAssistField`.
  */
 export const assistRegistry = {

@@ -50,7 +50,7 @@ export { applyTheme, applyThemeBasics, appliedTheme } from './theme.js'
 export { drawnTheme, THEME_CHANGE, watchThemeChanges } from './themeChange.js'
 export type { ThemeChange } from './themeChange.js'
 export type { AppTheme, DeskTheme, ThemeFont } from './theme.js'
-// Reading and setting a page is its own entry, `@liberation-data/desk/assist` (assistFields.ts), loaded only when a host's assistant asks.
+// Reading and setting a page is its own entry, `@liberation-data/desk/assist` (src/assist), loaded only when a host's assistant asks.
 export { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_REFUSALS, ASSIST_SETTLE_MS, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE, registerAssistField } from './assist.js'
 export type { AssistField, AssistFieldSpec, AssistFormat, AssistKind, AssistList, AssistOption, AssistRefusal, AssistValue } from './assist.js'
 export { hostLogs, MAX_LOG_BATCH, MAX_LOG_PAGE, MAX_LOG_SOURCE, MAX_LOG_SOURCE_ID, MAX_LOG_SOURCES, MAX_LOG_TEXT } from './hostLogs.js'

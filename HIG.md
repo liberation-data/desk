@@ -632,15 +632,17 @@ assistant too.
 - **Every control has a name a person would use.** The same label that makes a field accessible makes it drivable:
   a `label`, `aria-label` or a fieldset's legend. A placeholder is not a name. A control with none is counted as
   unlabelled and can't be set: treat that count as an accessibility bug.
-- **Keep the value out of the label.** A name travels to the assistant even when the value doesn't: a label that
-  reads "Volume: 42%" or "Balance $1,200" tells it what the field holds. Show the value beside the label, in an
-  `output` or a separate element, not in the label's own text.
+- **A label names; it never shows the value.** A name travels to the assistant even when the value doesn't: a
+  label that reads "Volume: 42%" or "Balance $1,200" tells it what the field holds. Show the value in an `output`
+  beside the label, or give the widget `aria-valuetext`; Desk never reads text under those into a name. A value an
+  app writes into its own label's words is the app's leak, which Desk can't tell from a name.
 - **Name the control, not its contents.** A label is the app's own words ("Reply", "Tyre pressure"), never the
   document's. A subject line or a web page's title in a label would carry text the person didn't write to the
   assistant, and text in an app can try to steer it.
 - **Use `data-assist-name` only where the screen-reader name is wrong for it**, such as an icon field whose name
   reads well aloud but is ambiguous out of context. It never replaces a missing label for people.
-- **Values stay in the app.** The assistant sees names, kinds and options, never what a field holds. Share one with
+- **Values stay in the app.** Desk never reads a value into a listing or an answer: the assistant sees which
+  controls are on screen, their names, kinds and options, never what a field holds. Share one with
   `data-assist-value` only when it is the app's state rather than the person's data: a list's filter, a view's
   zoom. Never a message, a note or anything typed about someone.
 - **Mark what changing can't undo.** A switch whose change takes effect at once is fine to set: the person sees it,
