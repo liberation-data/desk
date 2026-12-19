@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { contrast, hex, mix } from '../contrast.js'
@@ -33,6 +34,29 @@ describe('the window edge (#345)', () => {
     expect(at('windows', '.desk-window', '--desk-window-edge')).toBe('color-mix(in srgb, var(--desk-ink) var(--desk-window-edge-ink), var(--desk-rule))')
     expect(at('windows', '.desk-window', 'border')).toBe('1px solid var(--desk-window-edge)')
     expect(at('windows', '.desk-window[data-focused]', 'border-color')).toContain('var(--desk-window-edge)')
-    expect(at('looks', '[data-look="gnome"] .desk-window[data-focused]', 'border-color')).toBe('var(--desk-window-edge)')
+    expect(at('looks', ':where([data-look="gnome"]) .desk-window[data-focused]', 'border-color')).toBe('var(--desk-window-edge)')
+  })
+
+  it('is not drawn round a filled window, key or not, in any look', () => {
+    const style = document.createElement('style')
+    style.textContent = ['tokens', 'windows', 'looks'].map(part => readFileSync(`src/css/${part}.css`, 'utf8')).join('\n')
+    document.head.append(style)
+    const edge = (attributes: string) => {
+      document.body.innerHTML = `<section class="desk-window" ${attributes}></section>`
+      return getComputedStyle(document.body.firstElementChild!).borderTopColor
+    }
+    const clear = edge('style="border-color: transparent"')
+    try {
+      for (const look of ['mac', 'gnome', 'windows']) {
+        document.documentElement.dataset.look = look
+        expect(edge('data-mode="filled"'), look).toBe(clear)
+        expect(edge('data-mode="filled" data-focused'), look).toBe(clear)
+        expect(edge('data-mode="floating" data-focused'), look).not.toBe(clear)
+      }
+    } finally {
+      delete document.documentElement.dataset.look
+      document.body.innerHTML = ''
+      style.remove()
+    }
   })
 })

@@ -112,8 +112,9 @@
   stroke-width: 1.3;
 }
 
-/* The key window is told apart by its shadow and its title, not by an accent border. */
-[data-look="gnome"] .desk-window[data-focused] {
+/* The key window is told apart by its shadow and its title, not by an accent border. The look adds no weight, so a
+ * filled window, which has no edge (windows.css), still wins. */
+:where([data-look="gnome"]) .desk-window[data-focused] {
   border-color: var(--desk-window-edge);
 }
 
