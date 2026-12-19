@@ -31,12 +31,17 @@
 }
 
 .desk-editor:focus-within {
-  outline: 2px solid var(--desk-accent);
+  /* The field's own edge in the accent, and a soft halo of it close round (HIG.md §2, Accessibility). The outline is for
+   * forced colours, which drop the shadow. */
+  border-color: var(--desk-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-accent) 28%, transparent);
+  outline: 2px solid transparent;
   outline-offset: 2px;
 }
 
 /* Bare, it fills a body that has its own edge; the caret shows where the focus is. */
 .desk-editor[data-bare]:focus-within {
+  box-shadow: none;
   outline: 0;
 }
 

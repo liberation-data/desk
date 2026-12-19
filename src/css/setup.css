@@ -87,6 +87,15 @@
   animation: desk-tour-pulse 1.6s var(--desk-ease) 2;
 }
 
+/* A field's focus clears its outline (controls.css): pointed at, it keeps this one. */
+:root [data-desk-tour-pointed]:is(.desk-input, .desk-composer-field, .desk-editor) {
+  outline-color: var(--desk-accent);
+}
+
+@media (forced-colors: active) {
+  :root [data-desk-tour-pointed]:is(.desk-input, .desk-composer-field, .desk-editor) { outline: 2px solid Highlight; }
+}
+
 @keyframes desk-tour-pulse {
   0%, 100% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--desk-accent) 0%, transparent);

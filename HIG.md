@@ -184,7 +184,9 @@ The desk wears the chrome of a platform: **Mac**, **GNOME** or **Windows** (`loo
 ### Accessibility
 
 - Everything that can be done with a pointer can be done with a keyboard.
-- Every interactive element has a visible focus ring (`--desk-accent`, 2 px, offset 2 px).
+- Every interactive element has a visible focus ring (`--desk-accent`, 2 px, offset 2 px). A field that takes text
+  shows it on its own edge instead: the edge in the accent, with a soft 3 px halo of it close round, so a large field
+  isn't boxed twice. The accent holds 3:1 on the surface by itself; the halo is never the only sign.
 - Every control has an accessible name. An icon-only button carries `aria-label`.
 - Touch targets are at least **44 × 44 px**, even when the visible control is smaller.
 - Nothing depends on hover alone.
