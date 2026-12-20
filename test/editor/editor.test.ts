@@ -145,6 +145,21 @@ describe('mountEditor', () => {
     expect(paste('ab', 1, 'x\n\ny')).toBe('<p>ax</p><p>yb</p>')
   })
 
+  it('pastes HTML’s table cells apart and its raised numbers raised, and its own copy back as an open slice', () => {
+    const { editor, done } = mounted('ab\n\ncd')
+    const { view } = editor
+    const event = () => new Event('paste') as ClipboardEvent
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
+    // The editor's own copy of "b" and "c", across the paragraphs: it marks the slice open at both ends.
+    const copied = view.serializeForClipboard(view.state.doc.slice(2, 6)).dom.innerHTML
+    expect(copied).toContain('data-pm-slice')
+    view.pasteHTML(`<meta charset="utf-8">${copied}`, event())
+    expect(editor.html()).toBe('<p>ab</p><p>cb</p><p>cd</p>')
+    view.pasteHTML('<meta charset="utf-8"><table><tr><td>10</td><td>20</td></tr></table><p>x<sup>2</sup></p>', event())
+    expect(editor.html()).toBe('<p>ab</p><p>c10 20</p><p>x²b</p><p>cd</p>')
+    done()
+  })
+
   it('keeps Tab in a list, though its item can go no deeper: focus doesn’t jump to the next control', () => {
     const tab = (content: string) => {
       const { editor, done } = mounted(content)

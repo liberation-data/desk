@@ -99,13 +99,18 @@ const LOWERED: Readonly<Record<string, string>> = { 0: '₀', 1: '₁', 2: '₂'
 /**
  * A <sup> or <sub> of digits and signs as the characters that are raised or lowered themselves: the schema keeps no
  * position, and 10<sup>6</sup> read as 106 changes the number. Anything else (1<sup>st</sup>, a footnote's letter)
- * reads the same on the line and is left as it is.
+ * reads the same on the line and is left as it is. Its text changes where it is, so a link or bold around the number
+ * (a footnote's <sup><a>1</a></sup>) stays, and the spaces around it (<sup> 2 </sup>) go.
  */
 function shiftedDigits(element: Element): void {
   const map = element.nodeName === 'SUP' ? RAISED : LOWERED
-  const text = element.textContent ?? ''
-  const chars = [...text]
-  if (chars.length && chars.every(char => map[char])) element.replaceWith(chars.map(char => map[char]).join(''))
+  const chars = [...(element.textContent ?? '').trim()]
+  if (!chars.length || !chars.every(char => map[char])) return
+  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text
+    text.data = [...text.data].map(char => map[char] ?? '').join('')
+  }
 }
 
 /**

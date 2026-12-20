@@ -151,10 +151,14 @@ describe('fromHTML, with what the schema cannot hold', () => {
 
   it('reads a raised or lowered number as one, and leaves other raised text on the line', () => {
     expect(toPlainText(fromHTML('<p>10<sup>6</sup> rides, H<sub>2</sub>O, 10<sup>-3</sup>, the 1<sup>st</sup></p>'))).toBe('10⁶ rides, H₂O, 10⁻³, the 1st')
+    // A footnote's link and the bold around a number stay; the spaces inside the <sup> go.
+    expect(toHTML(fromHTML('<p>10<sup> 2 </sup> m<sup><a href="https://x.org">1</a></sup> <sub><b>3</b></sub></p>'))).toBe(
+      '<p>10² m<a href="https://x.org" rel="noopener noreferrer nofollow">¹</a> <strong>₃</strong></p>',
+    )
   })
 
   it('does the same for pasted HTML', () => {
     const pasted = readablePastedHTML('<meta charset="utf-8"><table><tr><td>10</td><td>20</td></tr></table><p>x<sup>2</sup></p>')
-    expect(pasted).toBe('<p>10\t20</p><p>x²</p>')
+    expect(pasted).toBe('<p>10\t20</p><p>x<sup>²</sup></p>')
   })
 })
