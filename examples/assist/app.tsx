@@ -116,7 +116,12 @@ function QueryTry() {
           options={[{ value: 'any', label: 'Any' }, { value: 'error', label: 'Error' }, { value: 'warn', label: 'Warning' }, { value: 'info', label: 'Info' }]}
         />
         <TextField label="Text" value={text} onChange={e => setText(e.target.value)} />
-        <TextField label="Since" value={since} onChange={e => setSince(e.target.value)} help="A duration, such as PT1H or P1D." />
+        <PopUpButton
+          label="Since"
+          value={since}
+          onChange={setSince}
+          options={[{ value: 'PT1H', label: 'Last hour' }, { value: 'P1D', label: 'Last day' }, { value: 'P7D', label: 'Last week' }]}
+        />
         <Button onClick={() => void run()}>Run query</Button>
       </div>
       <p role="status">{answer ? said(answer) : 'Not run yet.'}</p>

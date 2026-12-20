@@ -61,6 +61,9 @@ body {
   padding: var(--desk-space-3);
   max-height: 16em;
   overflow: auto;
+  /* A long line wraps rather than hiding past the edge. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   border: 1px solid var(--desk-rule);
   border-radius: var(--desk-radius);
   background: var(--desk-ground);
