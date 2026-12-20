@@ -18,6 +18,7 @@ import { Desktop, DeskProvider }         from '@liberation-data/desk/react'  // 
 import { createFx }                      from '@liberation-data/desk/fx'     // sounds; opt-in, no React
 import { NamedThemeRows, themeScript }   from '@liberation-data/desk/themes' // named themes; opt-in
 import { Editor, EditorCommands }        from '@liberation-data/desk/editor' // rich text; opt-in, peers: prosemirror-*
+import { settledAppMemory, checkMemoryBudget } from '@liberation-data/desk/memory' // an Electron app's PSS, Linux /proc; tests and nightly only
 import '@liberation-data/desk/desk.css'                                      // tokens and styles
 // or only the parts you draw: css/tokens.css (required) + windows|dock|menus|controls|overlays|
 // conversation|search|setup|apps.css, then looks.css last

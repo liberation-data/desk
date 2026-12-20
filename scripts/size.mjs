@@ -85,6 +85,9 @@
  * `core` went to 25 with shownMenus (#176): the menus a host's bar shows, moved out of the shell so a host's
  *   process without React can build its own key menu from the same list (23.7 measured).
  *
+ * `memory` is what an Electron app's tests and nightly load to measure its PSS and hold it to a budget (#302), and
+ * no app at run time (1.5 measured).
+ *
  * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
  * (1.8 measured), and no page.
  *
@@ -100,7 +103,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 29.5, assist: 7, react: 89, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, themes: 7, editor: 9 }
+const BUDGETS = { core: 29.5, assist: 7, react: 89, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, memory: 2, themes: 7, editor: 9 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -119,6 +122,7 @@ const measured = {
   fx: sizeOf(js.filter(path => path.includes('/fx/'))),
   host: sizeOf(js.filter(path => path.includes('/host/'))),
   backend: sizeOf(js.filter(path => path.includes('/backend/'))),
+  memory: sizeOf(js.filter(path => path.includes('/memory/'))),
   themes: sizeOf(js.filter(path => path.includes('/themes/'))),
   shell: sizeOf([...js.filter(path => path.includes('/shell/')), 'dist/css/shell.css']),
   editor: sizeOf([...js.filter(path => path.includes('/editor/')), 'dist/css/editor.css']),

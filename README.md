@@ -1661,6 +1661,35 @@ if (refusal === null) res.setHeader('Set-Cookie', sessionCookie('studio-session'
 `checkToken` says why it refused (`'bad mac'`, `'expired'`, `'replayed'` and so on), for the backend's log,
 never for the page.
 
+### An Electron app's memory budget
+
+`@liberation-data/desk/memory` measures an Electron app's memory the same way for every app built on Desk: the
+proportional set size (PSS) of its main process and every process under it (renderers, the GPU process, utilities,
+the zygotes), read from Linux's `/proc`. PSS shares each page among the processes that map it, so a library every
+renderer loads counts once across them; the total is what the app costs the machine. It has no dependency: hand it
+`readFile` and `readdir` from `node:fs/promises`.
+
+Measure in a test or the nightly, on Linux, against the running app: once it is idle after boot, and again after a
+scripted session. Hold each to a budget set a little above the numbers measured when the budget is first recorded,
+and raise one only with the reason, as the size budgets are.
+
+```ts
+import { readFile, readdir } from 'node:fs/promises'
+import { checkMemoryBudget, settledAppMemory } from '@liberation-data/desk/memory'
+
+const pid = electronApp.process().pid          // Playwright's ElectronApplication
+const idle = await settledAppMemory(pid, { readFile, readdir }, { sleep: ms => new Promise(done => setTimeout(done, ms)) })
+const verdict = checkMemoryBudget('idle', idle, 420)   // MiB
+console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (13 processes: browser 125.2, renderer 160.4, …)
+expect(verdict.within).toBe(true)
+```
+
+`settledAppMemory` takes five samples a second apart (`samples`, `intervalMs`) and keeps the median, so a garbage
+collection during the measurement neither passes nor fails a budget alone. `measureAppMemory` takes one. Each
+process carries its `kind` from Chromium's `--type` (`browser` for the main process). Both throw
+`MemoryUnmeasurable` when the main process has no `/proc` entry: macOS and Windows have none, and their own numbers
+(a footprint, a working set) are not PSS, so a budget is per Linux machine size, measured where the nightly runs.
+
 ### The host's logs
 
 A hosted app may show the logs of what its host runs: the host itself, a server it starts for the app, another
