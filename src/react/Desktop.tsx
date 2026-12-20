@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { addCommandHandler, addDeskCommands, DeskCommands, setDeskStage, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
@@ -146,7 +146,11 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => (stage.current ? setDeskStage(desk, stage.current) : undefined), [desk])
+  // Marked by the time any window's content runs its layout effects, as a Sheet open from the first render does; then
+  // by its element, which two React roots in one page, each with its own useId, can't mistake for another's.
+  const stageKey = useId()
+  useInsertionEffect(() => setDeskStage(desk, stageKey), [desk, stageKey])
+  useLayoutEffect(() => (stage.current ? setDeskStage(desk, stageKey, stage.current) : undefined), [desk, stageKey])
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
   // Read when asked, so the effects below that ask need not start again for a new function each render.
@@ -384,7 +388,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       ref={stage}
       className={['desk-stage', className].filter(Boolean).join(' ')}
       data-layout={mode}
-      {...{ [STAGE_ATTRIBUTE]: '' }}
+      {...{ [STAGE_ATTRIBUTE]: stageKey }}
     >
       {/* Still there with none to draw, so one taken away while it had the keyboard can hand it on. */}
       <Widgets widgets={mode === 'desktop' ? widgets : NO_WIDGETS} corner={widgetCorner} />

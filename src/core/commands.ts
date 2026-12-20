@@ -87,21 +87,29 @@ export interface ChainOptions {
   readonly document?: Document
 }
 
-// Each desk's drawn stage, so its chain starts in its own windows when a desk is drawn inside another's (desk#357).
-const stages = new WeakMap<Desk, Element>()
+// Each desk's drawn stage, so its chain starts in its own windows when a desk is drawn inside another's (desk#357): the
+// element once it is mounted, and before that the value of its STAGE_ATTRIBUTE, found in the page, so a Sheet open
+// from the first render, whose effects run before the stage's ref is attached, finds it too.
+const stages = new WeakMap<Desk, { readonly key: string; readonly element?: Element | undefined }>()
 
-/** Marks [stage] as where [desk] is drawn, until the returned function is called. `Desktop` does this. */
-export function setDeskStage(desk: Desk, stage: Element): () => void {
-  stages.set(desk, stage)
+/**
+ * Marks the stage whose STAGE_ATTRIBUTE is [key] as where [desk] is drawn, until the returned function is called; the
+ * stage's element is given once mounted. `Desktop` does this.
+ */
+export function setDeskStage(desk: Desk, key: string, element?: Element): () => void {
+  const drawn = { key, element }
+  stages.set(desk, drawn)
   return () => {
-    if (stages.get(desk) === stage) stages.delete(desk)
+    if (stages.get(desk) === drawn) stages.delete(desk)
   }
 }
 
 // Where [desk] is drawn in [doc], if it is.
 const stageIn = (desk: Desk | null, doc: Document): Element | null => {
   const drawn = desk && stages.get(desk)
-  return drawn && doc.contains(drawn) ? drawn : null
+  if (!drawn) return null
+  if (drawn.element) return doc.contains(drawn.element) ? drawn.element : null
+  return [...doc.querySelectorAll(`[${STAGE_ATTRIBUTE}]`)].find(el => el.getAttribute(STAGE_ATTRIBUTE) === drawn.key) ?? null
 }
 
 /** [desk]'s window of this id in [doc]: on its own stage when it is drawn, else the first in the page. */
@@ -128,7 +136,7 @@ export const windowElement = (root: ParentNode, id: string): Element | null =>
   [...root.querySelectorAll(`[${WINDOW_ATTRIBUTE}]`)].find(
     el =>
       el.getAttribute(WINDOW_ATTRIBUTE) === id &&
-      !(root instanceof Element && root.hasAttribute(STAGE_ATTRIBUTE) && el.parentElement?.closest(`[${STAGE_ATTRIBUTE}]`) !== root),
+      !((root as Element).hasAttribute?.(STAGE_ATTRIBUTE) && el.parentElement?.closest(`[${STAGE_ATTRIBUTE}]`) !== root),
   ) ?? null
 
 /** Sends a command along the chain. Returns whether anything handled it. */
