@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
+import { deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { Button, returnPerformsDefault } from './controls.js'
-import { useWindowId } from './context.js'
+import { useOptionalDesk, useWindowId } from './context.js'
 import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
@@ -233,6 +233,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
   const windowId = useWindowId()
+  const desk = useOptionalDesk()
   // A sheet blocks its own window and nothing else, so it lives inside that window. It is
   // found in the document rather than through a ref: a window's ref is attached after the
   // effects of the content it holds have already run.
@@ -242,9 +243,9 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       setHost(null)
       return
     }
-    const element = windowId ? windowElement(document, windowId) : null
+    const element = windowId ? deskWindow(desk, windowId) : null
     setHost(element instanceof HTMLElement ? element : document.body)
-  }, [open, windowId])
+  }, [open, windowId, desk])
   useLayer(id, open, onDismiss, host)
   useFocusTrap(panel, open && host !== null)
   // A destructive action is never the default (HIG.md §6), and Return on a focused button presses it: so where the
@@ -336,6 +337,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
   const panel = useRef<HTMLDivElement>(null)
   const narrow = useMediaQuery(NARROW_SHEET)
   const windowId = useWindowId()
+  const desk = useOptionalDesk()
   useLayer(id, open, onDismiss)
   useFocusTrap(panel, open)
 
@@ -359,7 +361,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
       const beside = !narrow && anchor?.current ? placePopover(anchor.current, element, 'below', 'start') : false
       element.dataset.mode = beside ? 'anchored' : 'bottom'
       // Without a control, the foot of the window it is drawn for, found as Sheet finds it.
-      if (!beside) footOfWindow(anchor?.current ?? (windowId ? windowElement(document, windowId) : null), element)
+      if (!beside) footOfWindow(anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), element)
       element.scrollTop = scrolled
     }
     return followAnchor(panel, place)

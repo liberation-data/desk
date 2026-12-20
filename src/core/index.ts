@@ -22,6 +22,7 @@ export {
   canPerform,
   chainStart,
   DeskCommands,
+  deskWindow,
   perform,
   STAGE_ATTRIBUTE,
   WINDOW_ATTRIBUTE,

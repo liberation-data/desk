@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { addCommandHandler, addDeskCommands, DeskCommands, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
+import { addCommandHandler, addDeskCommands, DeskCommands, setDeskStage, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskWindow, Frame, WindowId, WindowLimits } from '../core/types.js'
@@ -146,6 +146,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => (stage.current ? setDeskStage(desk, stage.current) : undefined), [desk])
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
   // Read when asked, so the effects below that ask need not start again for a new function each render.

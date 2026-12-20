@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createDesk, focusedId } from '../../src/core/index.js'
-import { Desktop, DeskProvider } from '../../src/react/index.js'
+import { createDesk, focusedId, perform } from '../../src/core/index.js'
+import { Desktop, DeskProvider, useCommand } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -23,6 +23,48 @@ function mount() {
 }
 
 describe('Desktop', () => {
+  // desk#357: a desk drawn in another's window, with a window id both use, each finds its own window of that id.
+  it('gives a desk its own window of an id an inner desk shares, for focus and for commands', () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    const ran: string[] = []
+    function Content({ name }: { readonly name: string }) {
+      useCommand('test.where', () => {
+        ran.push(name)
+      })
+      return <p>{name}</p>
+    }
+    render(
+      <DeskProvider desk={outer}>
+        <Desktop
+          title={id => TITLES[id]}
+          renderWindow={id =>
+            id === 'notes' ? (
+              <DeskProvider desk={inner}>
+                <Desktop title={id => TITLES[id]} renderWindow={id => <Content name={`inner ${id}`} />} />
+              </DeskProvider>
+            ) : (
+              <Content name={`outer ${id}`} />
+            )
+          }
+        />
+      </DeskProvider>,
+    )
+    // The inner clock is drawn inside the outer notes, ahead of the outer clock in the page.
+    act(() => outer.open('notes'))
+    act(() => inner.open('clock'))
+    act(() => outer.open('clock'))
+    act(() => outer.focus('notes'))
+    act(() => outer.focus('clock'))
+    const own = screen.getByText('outer clock').closest('[data-desk-window]')
+    expect(document.activeElement).toBe(own)
+    expect(perform(outer, 'test.where')).toBe(true)
+    expect(ran).toEqual(['outer clock'])
+    act(() => inner.focus('clock'))
+    expect(perform(inner, 'test.where')).toBe(true)
+    expect(ran).toEqual(['outer clock', 'inner clock'])
+  })
+
   it('shows the empty state until a window opens', () => {
     const desk = mount()
     expect(screen.getByText('Nothing open')).toBeTruthy()

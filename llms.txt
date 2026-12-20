@@ -178,7 +178,8 @@ canPerform(desk, command: string, options?: ChainOptions): boolean          // w
 addCommandHandler(element: EventTarget, command, handler, { enabled? }): () => void
 addDeskCommands(stage: EventTarget, desk): () => void
 chainStart(desk, options?): EventTarget
-windowElement(doc, id): Element | null
+windowElement(root, id): Element | null   // given a stage element, only that stage's own windows (not a desk's drawn inside one)
+deskWindow(desk, id, doc?): Element | null   // the desk's own window of that id, on the stage its Desktop draws; use it over windowElement(document, id) when desks nest
 DeskCommands = { closeWindow, minimizeWindow, zoomWindow, arrange, moveWindow, resizeWindow, snapWindowLeft, snapWindowRight, nextWindow, previousWindow }
 // moveWindow/resizeWindow/snapWindowLeft/snapWindowRight are answered by a mounted Desktop, for the key window, so a window can be placed without a pointer:
 // move/resize step it with the arrow keys (10 px, Shift 50), held to the desk as a drag is; Return keeps it, Escape puts it back (a filled one fills

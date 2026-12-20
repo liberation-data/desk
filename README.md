@@ -2442,7 +2442,8 @@ tree to keep in step. The first responder that implements a command decides — 
 command stops there. `mod` means ⌘ on Apple devices and Ctrl elsewhere, and `super` the Super (Windows) key
 off a Mac and ⌘ on one; a shortcut nothing handles leaves
 the browser's default alone. The desk answers `DeskCommands` (close, minimize, zoom, arrange, next and previous
-window) at the stage, and any window can override them.
+window) at the stage, and any window can override them. A desk drawn inside another's window starts its chain in
+its own windows, even where the two share a window id; to find a desk's window yourself, `deskWindow(desk, id)`.
 
 ## The core has no React in it
 
