@@ -1030,7 +1030,8 @@ button.desk-widget:hover {
 
 .desk-window[data-assisted] {
   outline: 2px solid var(--desk-assisted);
-  outline-offset: 0;
+  /* Inside the edge, so a window that fills the stage, whose edge is the stage's, shows it too. */
+  outline-offset: -2px;
 }
 
 .desk-assist-frame {
@@ -1066,6 +1067,9 @@ button.desk-widget:hover {
 .desk-assist-sign-text {
   overflow: hidden;
   text-overflow: ellipsis;
+  /* As tall as Stop beside it, so the row is even. */
+  line-height: calc(var(--desk-control-height-small) - 2px);
+  border: 1px solid transparent;
   padding: 0 var(--desk-space-2);
   border-radius: var(--desk-control-radius);
   background: var(--desk-assisted);
@@ -1114,6 +1118,6 @@ button.desk-widget:hover {
 @media (forced-colors: active) {
   .desk-window[data-assisted] { outline-color: Highlight; }
   .desk-assist-frame { border-color: Highlight; }
-  .desk-assist-sign-text { border: 1px solid Highlight; }
+  .desk-assist-sign-text { border-color: Highlight; }
   .desk-assist-sign-stop { border-color: ButtonText; color: ButtonText; }
 }
