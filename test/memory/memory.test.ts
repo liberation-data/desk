@@ -5,13 +5,16 @@ import { checkMemoryBudget, measureAppMemory, MemoryUnmeasurable, settledAppMemo
  * M1: The app's main process and every process under it are measured, grandchildren too (Chromium's zygote's
  *     renderers), each named by its --type; a process that is not the app's is left out.
  * M2: A command name with spaces and parentheses does not move the parent pid; a command line Chromium rewrote
- *     with spaces between its arguments still says its --type, and a child with none is other, not the browser.
+ *     with spaces between its arguments still says its --type, and a --type Desk does not name is other.
  * M3: A process that ends while it is read, or a zombie with an empty rollup, is left out; the main process gone, or
  *     its rollup without Pss (a kernel before 4.14), is MemoryUnmeasurable, never 0 MiB that passes any budget; the
  *     read's error is its cause, so ENOENT and EACCES tell apart.
  * M4: The settled measurement is the median of the samples, waiting between them; of an even count the higher middle
  *     one; at least one sample.
  * M6: Parents read while processes come and go may loop back to the main process: each process is counted once.
+ * M7: A program the app started (a JVM server, with a model mapped in) and everything under it, whatever its own
+ *     arguments, is apart from Electron's own: its own total, named by its command, said in the verdict's line and
+ *     counted in the budget only when asked.
  * M5: The verdict holds the total to the budget and says it in one line, by kind.
  */
 
@@ -76,12 +79,12 @@ describe('measureAppMemory', () => {
   })
 
   it('M2: a command name with spaces and parentheses keeps its parent', async () => {
-    const memory = await measureAppMemory(100, fakeProc({ 100: { parent: 1, pssKiB: 10 }, 101: { parent: 100, pssKiB: 5, name: 'My App (Helper) 2' } }))
+    const memory = await measureAppMemory(100, fakeProc({ 100: { parent: 1, pssKiB: 10 }, 101: { parent: 100, pssKiB: 5, name: 'My App (Helper) 2', argv: ['electron', '--type=renderer'] } }))
     expect(memory.processes.map(process => process.pid)).toEqual([100, 101])
   })
 
-  it('M2: a rewritten command line still says its kind; a child with none is not the browser', async () => {
-    const files = fakeProc({ 100: { parent: 1, pssKiB: 10 }, 101: { parent: 100, pssKiB: 5 }, 102: { parent: 100, pssKiB: 5 } })
+  it('M2: a rewritten command line still says its kind; a --type Desk does not name is other', async () => {
+    const files = fakeProc({ 100: { parent: 1, pssKiB: 10 }, 101: { parent: 100, pssKiB: 5 }, 102: { parent: 100, pssKiB: 5, argv: ['electron', '--type=broker'] } })
     const readFile = files.readFile
     files.readFile = async (path, encoding) =>
       path === '/proc/101/cmdline' ? '/opt/app/electron --type=renderer --enable-sandbox --lang=en-AU' : readFile(path, encoding)
@@ -107,7 +110,7 @@ describe('measureAppMemory', () => {
   })
 
   it('M6: parents that loop back to the main process count each process once', async () => {
-    const memory = await measureAppMemory(100, fakeProc({ 100: { parent: 102, pssKiB: 10 }, 101: { parent: 100, pssKiB: 5 }, 102: { parent: 101, pssKiB: 5 } }))
+    const memory = await measureAppMemory(100, fakeProc({ 100: { parent: 102, pssKiB: 10 }, 101: { parent: 100, pssKiB: 5, argv: ['electron', '--type=renderer'] }, 102: { parent: 101, pssKiB: 5, argv: ['electron', '--type=renderer'] } }))
     expect(memory.processes.map(process => process.pid)).toEqual([100, 101, 102])
     expect(memory.totalMiB).toBe(20 / 1024)
   })
@@ -150,5 +153,29 @@ describe('checkMemoryBudget', () => {
     const over = checkMemoryBudget('after session', memory, 200)
     expect(over.within).toBe(false)
     expect(over.line).toMatch(/^after session: 211\.0 MiB PSS of 200 — OVER by 11\.0 /)
+  })
+})
+
+describe('programs the app started', () => {
+  const SERVER: Record<number, FakeProcess> = {
+    100: { parent: 1, pssKiB: 102400 },
+    102: { parent: 100, pssKiB: 51200, argv: ['electron', '--type=renderer'] },
+    106: { parent: 100, pssKiB: 2_097_152, argv: ['/usr/lib/jvm/bin/java', '-Xmx4g', '-jar', 'server.jar'] },
+    107: { parent: 106, pssKiB: 1024, argv: ['/opt/fornax/fornax-runner', '--type=llm'] },
+    108: { parent: 100, pssKiB: 512, argv: ['cat'] },
+  }
+
+  it('M7: are apart from Electron\'s own, with their own total, and counted only when asked', async () => {
+    const memory = await measureAppMemory(100, fakeProc(SERVER))
+    expect(memory.processes.map(process => [process.pid, process.kind])).toEqual([[100, 'browser'], [102, 'renderer']])
+    expect(memory.totalMiB).toBe(150)
+    expect(memory.started.programs.map(program => [program.pid, program.command])).toEqual([[106, 'java'], [108, 'cat'], [107, 'fornax-runner']])
+    expect(memory.started.totalMiB).toBe((2_097_152 + 1024 + 512) / 1024)
+    const own = checkMemoryBudget('idle', memory, 200)
+    expect(own.within).toBe(true)
+    expect(own.line).toBe('idle: 150.0 MiB PSS of 200 — 50.0 spare (2 processes: browser 100.0, renderer 50.0); programs it started: 2049.5 MiB, not counted (java 2048.0, cat 0.5, fornax-runner 1.0)')
+    const all = checkMemoryBudget('idle', memory, 200, { withStarted: true })
+    expect(all.within).toBe(false)
+    expect(all.line).toMatch(/^idle: 2199\.5 MiB PSS of 200 — OVER by 1999\.5 .*programs it started: 2049\.5 MiB, counted /)
   })
 })

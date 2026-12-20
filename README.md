@@ -1669,6 +1669,12 @@ the zygotes), read from Linux's `/proc`. PSS shares each page among the processe
 renderer loads counts once across them; the total is what the app costs the machine. It has no dependency: hand it
 `readFile` and `readdir` from `node:fs/promises`.
 
+The budget holds Electron's own processes: the main one and those Chromium started for it, each with a `--type`.
+A program the app starts itself (a server, a JVM, a model runner) and everything under it is measured apart, in
+`started`, by its command: a desktop app's server with a model mapped in is not the app's own cost, and would hide
+what the app's own code does. The verdict's line says it, and the budget counts it only when the app asks
+(`checkMemoryBudget(phase, memory, budget, { withStarted: true })`).
+
 Measure in a test or the nightly, on Linux, against the running app: once it is idle after boot, and again after a
 scripted session. Hold each to a budget set a little above the numbers measured when the budget is first recorded,
 and raise one only with the reason, as the size budgets are.
@@ -1680,7 +1686,8 @@ import { checkMemoryBudget, settledAppMemory } from '@liberation-data/desk/memor
 const pid = electronApp.process().pid!         // Playwright's ElectronApplication
 const idle = await settledAppMemory(pid, { readFile, readdir }, { sleep: ms => new Promise(done => setTimeout(done, ms)) })
 const verdict = checkMemoryBudget('idle', idle, 420)   // MiB
-console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (13 processes: browser 125.2, renderer 160.4, …)
+console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (12 processes: browser 125.2, renderer 160.4, …);
+                           //   programs it started: 2310.4 MiB, not counted (java 2310.4)
 expect(verdict.within).toBe(true)
 ```
 

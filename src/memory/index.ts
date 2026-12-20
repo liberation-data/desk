@@ -30,11 +30,26 @@ export interface ProcessMemory {
   readonly pssKiB: number
 }
 
-/** The app's processes, its main process first, and their total. */
+/** A program the app started (a server, a JVM, a model runner), or one of that program's own children. */
+export interface StartedProgram {
+  readonly pid: number
+  /** Its command's name: the last part of its first argument (`java`, `fornax-server`). */
+  readonly command: string
+  /** Its proportional set size, in KiB. */
+  readonly pssKiB: number
+}
+
+/**
+ * The app's processes, its main process first, and their total: Electron's own, the main process and every process
+ * Chromium started for it (each with a `--type`). What the app started itself, and everything under that, is apart in
+ * [started], with its own total: a server a desktop app runs, with a model mapped in, is not the app's own cost, and a
+ * budget counts it only when asked (checkMemoryBudget's `withStarted`).
+ */
 export interface AppMemory {
-  /** The sum of every process's PSS, in MiB. */
+  /** The sum of Electron's own processes' PSS, in MiB. */
   readonly totalMiB: number
   readonly processes: readonly ProcessMemory[]
+  readonly started: { readonly totalMiB: number; readonly programs: readonly StartedProgram[] }
 }
 
 /**
@@ -58,14 +73,17 @@ const parentOf = (stat: string): number | null => {
 }
 
 /**
- * A child's kind, from its --type. Chromium rewrites a child's command line with spaces between its arguments in
- * place of NULs (its process title), so either separates them. A child with no --type is `other`: only the main
- * process is the browser.
+ * A child's --type, or null for a program the app started. Chromium rewrites a child's command line with spaces
+ * between its arguments in place of NULs (its process title), so either separates them.
  */
-const kindOf = (cmdline: string): ProcessKind => {
-  const type = cmdline.split(/[\0 ]/).find(arg => arg.startsWith('--type='))?.slice('--type='.length)
-  return KINDS.find(kind => kind === type) ?? 'other'
-}
+const typeOf = (cmdline: string): string | null =>
+  cmdline.split(/[\0 ]/).find(arg => arg.startsWith('--type='))?.slice('--type='.length) ?? null
+
+/** A Chromium child's kind, from its --type: one Desk does not name (a broker, say) is `other`. */
+const kindOf = (type: string): ProcessKind => KINDS.find(kind => kind === type) ?? 'other'
+
+/** The last part of a command line's first argument. */
+const commandOf = (cmdline: string): string => cmdline.split(/[\0 ]/)[0]?.split('/').pop() || '?'
 
 /** The Pss line of /proc/<pid>/smaps_rollup, in KiB; null when there is none (a zombie's rollup is empty). */
 const pssOf = (rollup: string): number | null => {
@@ -83,11 +101,18 @@ const readOrNull = async (files: ProcFiles, path: string): Promise<string | null
   }
 }
 
+/** A process under the main one, and whether the app started it (it, or a process above it, has no --type). */
+interface Descendant {
+  readonly pid: number
+  readonly started: boolean
+}
+
 /**
- * Every pid under [root] in the process tree, children after their parents, [root] not included. The stat files are
- * read one by one while processes come and go, so the parents they say may loop back to [root]: each pid is taken once.
+ * Every process under [root] in the process tree, children after their parents, [root] not included. The stat files
+ * are read one by one while processes come and go, so the parents they say may loop back to [root]: each pid is taken
+ * once. A process with no --type was started by the app, and so is everything under it, whatever its arguments say.
  */
-async function descendants(files: ProcFiles, proc: string, root: number): Promise<number[]> {
+async function descendants(files: ProcFiles, proc: string, root: number): Promise<{ pid: number; started: boolean; cmdline: string }[]> {
   const pids = (await files.readdir(proc)).filter(name => /^\d+$/.test(name)).map(Number)
   const stats = await Promise.all(pids.map(async pid => ({ pid, stat: await readOrNull(files, `${proc}/${pid}/stat`) })))
   const children = new Map<number, number[]>()
@@ -96,20 +121,23 @@ async function descendants(files: ProcFiles, proc: string, root: number): Promis
     if (parent !== null) children.set(parent, [...(children.get(parent) ?? []), pid])
   }
   const seen = new Set([root])
-  const queue = [...(children.get(root) ?? [])]
+  const found: { pid: number; started: boolean; cmdline: string }[] = []
+  const queue: Descendant[] = (children.get(root) ?? []).map(pid => ({ pid, started: false }))
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    if (seen.has(next)) continue
-    seen.add(next)
-    queue.push(...(children.get(next) ?? []))
+    if (seen.has(next.pid)) continue
+    seen.add(next.pid)
+    const cmdline = (await readOrNull(files, `${proc}/${next.pid}/cmdline`)) ?? ''
+    const started = next.started || typeOf(cmdline) === null
+    found.push({ pid: next.pid, started, cmdline })
+    queue.push(...(children.get(next.pid) ?? []).map(pid => ({ pid, started })))
   }
-  seen.delete(root)
-  return [...seen]
+  return found
 }
 
 /**
- * The PSS of the app whose main process is [pid], and of every process under it: renderers, the GPU process,
- * utilities and the zygotes. A process that ends while it is read is left out; the main process must be there.
- * [proc] is where /proc is, for a test.
+ * The PSS of the app whose main process is [pid], and of every process under it: Electron's own (renderers, the GPU
+ * process, utilities, the zygotes), and apart from them the programs the app started. A process that ends while it is
+ * read is left out; the main process must be there. [proc] is where /proc is, for a test.
  */
 export async function measureAppMemory(pid: number, files: ProcFiles, proc = '/proc'): Promise<AppMemory> {
   const main = await files.readFile(`${proc}/${pid}/smaps_rollup`, 'utf8').catch((cause: unknown) => {
@@ -118,16 +146,26 @@ export async function measureAppMemory(pid: number, files: ProcFiles, proc = '/p
   const mainPss = pssOf(main)
   if (mainPss === null) throw new MemoryUnmeasurable(pid)
   const first: ProcessMemory = { pid, kind: 'browser', pssKiB: mainPss }
-  const others = await Promise.all(
-    (await descendants(files, proc, pid)).map(async (child): Promise<ProcessMemory | null> => {
-      const [rollup, cmdline] = await Promise.all([readOrNull(files, `${proc}/${child}/smaps_rollup`), readOrNull(files, `${proc}/${child}/cmdline`)])
-      const pssKiB = rollup === null ? null : pssOf(rollup)
-      return pssKiB === null ? null : { pid: child, kind: kindOf(cmdline ?? ''), pssKiB }
+  const measured = await Promise.all(
+    (await descendants(files, proc, pid)).map(async child => {
+      const rollup = await readOrNull(files, `${proc}/${child.pid}/smaps_rollup`)
+      return { ...child, pssKiB: rollup === null ? null : pssOf(rollup) }
     }),
   )
-  const processes = [first, ...others.filter((process): process is ProcessMemory => process !== null)]
-  return { totalMiB: processes.reduce((total, process) => total + process.pssKiB, 0) / 1024, processes }
+  const live = measured.filter((child): child is typeof child & { pssKiB: number } => child.pssKiB !== null)
+  const processes: ProcessMemory[] = [
+    first,
+    ...live.filter(child => !child.started).map(child => ({ pid: child.pid, kind: kindOf(typeOf(child.cmdline) ?? ''), pssKiB: child.pssKiB })),
+  ]
+  const programs: StartedProgram[] = live.filter(child => child.started).map(child => ({ pid: child.pid, command: commandOf(child.cmdline), pssKiB: child.pssKiB }))
+  return {
+    totalMiB: sumMiB(processes),
+    processes,
+    started: { totalMiB: sumMiB(programs), programs },
+  }
 }
+
+const sumMiB = (processes: readonly { readonly pssKiB: number }[]): number => processes.reduce((total, process) => total + process.pssKiB, 0) / 1024
 
 /**
  * The app's memory once it has settled: [samples] measurements [intervalMs] apart (at least one), and the one whose
@@ -157,15 +195,26 @@ export interface MemoryVerdict {
   readonly line: string
 }
 
-/** Holds [measured] to [budgetMiB], named [phase] (`idle`, `after session`) in the line it says. */
-export function checkMemoryBudget(phase: string, measured: AppMemory, budgetMiB: number): MemoryVerdict {
-  const room = budgetMiB - measured.totalMiB
-  const kinds = new Map<ProcessKind, number>()
-  for (const process of measured.processes) kinds.set(process.kind, (kinds.get(process.kind) ?? 0) + process.pssKiB)
-  const parts = [...kinds].map(([kind, kib]) => `${kind} ${(kib / 1024).toFixed(1)}`).join(', ')
+/** Each name's KiB, summed, as `name 12.3, other 4.5` in MiB. */
+const byName = (entries: readonly (readonly [string, number])[]): string => {
+  const sums = new Map<string, number>()
+  for (const [name, kib] of entries) sums.set(name, (sums.get(name) ?? 0) + kib)
+  return [...sums].map(([name, kib]) => `${name} ${(kib / 1024).toFixed(1)}`).join(', ')
+}
+
+/**
+ * Holds [measured] to [budgetMiB], named [phase] (`idle`, `after session`) in the line it says. Electron's own processes
+ * count; the programs the app started are said in the line, and count only with [withStarted].
+ */
+export function checkMemoryBudget(phase: string, measured: AppMemory, budgetMiB: number, { withStarted = false }: { withStarted?: boolean } = {}): MemoryVerdict {
+  const { started } = measured
+  const total = measured.totalMiB + (withStarted ? started.totalMiB : 0)
+  const room = budgetMiB - total
   const verdict = room < 0 ? `OVER by ${(-room).toFixed(1)}` : `${room.toFixed(1)} spare`
-  return {
-    within: room >= 0,
-    line: `${phase}: ${measured.totalMiB.toFixed(1)} MiB PSS of ${budgetMiB} — ${verdict} (${measured.processes.length} processes: ${parts})`,
-  }
+  const own = `${measured.processes.length} processes: ${byName(measured.processes.map(process => [process.kind, process.pssKiB]))}`
+  const programs =
+    started.programs.length === 0
+      ? ''
+      : `; programs it started: ${started.totalMiB.toFixed(1)} MiB, ${withStarted ? 'counted' : 'not counted'} (${byName(started.programs.map(program => [program.command, program.pssKiB]))})`
+  return { within: room >= 0, line: `${phase}: ${total.toFixed(1)} MiB PSS of ${budgetMiB} — ${verdict} (${own})${programs}` }
 }
