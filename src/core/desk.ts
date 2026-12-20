@@ -143,21 +143,20 @@ export const instancesOf = (state: DeskState, type: string): readonly DeskWindow
 export const isOpen = (state: DeskState, id: WindowId): boolean => state.windows.some(w => w.id === id)
 
 /** The frame of a cascade step: down and right of the last by `step`, wrapping after `wrap`, fitted to the stage. */
-export function cascadeFrame(floatingCount: number, stage: Stage, options: CascadeOptions = DEFAULT_CASCADE): Frame {
-  const { top = 0 } = stage
+export function cascadeFrame(floatingCount: number, stage: Size, options: CascadeOptions = DEFAULT_CASCADE): Frame {
   const width = Math.max(0, Math.min(options.maxWidth, stage.width - options.margin * 2))
-  const height = Math.max(0, Math.min(options.maxHeight, stage.height - top - options.margin * 2))
+  const height = Math.max(0, Math.min(options.maxHeight, stage.height - options.margin * 2))
   const n = floatingCount % options.wrap
   return {
     x: Math.min(options.margin + n * options.step.x, Math.max(0, stage.width - width - options.margin)),
-    y: top + Math.min(options.margin + n * options.step.y, Math.max(0, stage.height - top - height - options.margin)),
+    y: Math.min(options.margin + n * options.step.y, Math.max(0, stage.height - height - options.margin)),
     width,
     height,
   }
 }
 
 /** Which cascade step a frame sits on, or -1 once it has been dragged off one. */
-export function cascadeSlot(frame: Frame, stage: Stage, options: CascadeOptions = DEFAULT_CASCADE): number {
+export function cascadeSlot(frame: Frame, stage: Size, options: CascadeOptions = DEFAULT_CASCADE): number {
   for (let slot = 0; slot < options.wrap; slot++) {
     const candidate = cascadeFrame(slot, stage, options)
     if (candidate.x === frame.x && candidate.y === frame.y) return slot
@@ -170,7 +169,7 @@ export function cascadeSlot(frame: Frame, stage: Stage, options: CascadeOptions 
  * window closed from the middle frees its step, and the count wraps — either way
  * a new window would open exactly on top of one already there, hiding it.
  */
-export function nextCascadeFrame(windows: readonly DeskWindow[], stage: Stage, options: CascadeOptions = DEFAULT_CASCADE): Frame {
+export function nextCascadeFrame(windows: readonly DeskWindow[], stage: Size, options: CascadeOptions = DEFAULT_CASCADE): Frame {
   const taken = new Set(
     windows.flatMap(w => (w.mode === 'floating' ? [cascadeSlot(w.frame, stage, options)] : [])),
   )
@@ -179,18 +178,17 @@ export function nextCascadeFrame(windows: readonly DeskWindow[], stage: Stage, o
 }
 
 /** A frame of this size in the middle of the stage, made smaller where the stage is, keeping a margin. */
-export function centredFrame(size: Size, stage: Stage, margin: number): Frame {
-  const { top = 0 } = stage
+export function centredFrame(size: Size, stage: Size, margin: number): Frame {
   // A stage not measured yet has no size to fit to: the size as asked, at the margin.
-  if (stage.width <= 0 || stage.height <= 0) return { x: margin, y: top + margin, ...size }
+  if (stage.width <= 0 || stage.height <= 0) return { x: margin, y: margin, ...size }
   const width = Math.max(0, Math.min(size.width, stage.width - margin * 2))
-  const height = Math.max(0, Math.min(size.height, stage.height - top - margin * 2))
-  return { x: Math.round((stage.width - width) / 2), y: Math.round((stage.height + top - height) / 2), width, height }
+  const height = Math.max(0, Math.min(size.height, stage.height - margin * 2))
+  return { x: Math.round((stage.width - width) / 2), y: Math.round((stage.height - height) / 2), width, height }
 }
 
 /** Is this frame wholly on a desk of this size? */
-const withinStage = (frame: Frame, stage: Stage) =>
-  frame.x >= 0 && frame.y >= (stage.top ?? 0) && frame.x + frame.width <= stage.width && frame.y + frame.height <= stage.height
+const withinStage = (frame: Frame, stage: Size) =>
+  frame.x >= 0 && frame.y >= 0 && frame.x + frame.width <= stage.width && frame.y + frame.height <= stage.height
 
 const sameFrame = (a: Frame, b: Frame) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 
@@ -308,8 +306,8 @@ export function createDesk(options: DeskOptions = {}): Desk {
   /** A remembered frame is only worth restoring while it still lands on this screen. */
   const fits = (frame: Frame | undefined) => {
     if (!frame) return undefined
-    const { width, height, top = 0 } = stage()
-    return frame.x + 40 <= width && frame.y + 20 <= height && frame.x >= 0 && frame.y >= top ? frame : undefined
+    const { width, height } = stage()
+    return frame.x + 40 <= width && frame.y + 20 <= height && frame.x >= 0 && frame.y >= 0 ? frame : undefined
   }
 
   /* Already in the mode being asked for, so nothing to change — except that it may be off the desk. */
@@ -340,10 +338,10 @@ export function createDesk(options: DeskOptions = {}): Desk {
   const spot = (s: DeskState, id: WindowId): Frame | null => {
     const wants = limitsOf(id)
     if (!prefers(wants) || !ready()) return null
-    const { width, height, top = 0, area = { x: 0, y: 0, width, height } } = stage()
+    const { width, height, area = { x: 0, y: 0, width, height } } = stage()
     const { margin, step } = cascade
     const x = Math.max(margin, area.x)
-    const y = Math.max(top + margin, area.y)
+    const y = Math.max(margin, area.y)
     const room = whole({
       x,
       y,
@@ -537,20 +535,15 @@ export function createDesk(options: DeskOptions = {}): Desk {
       beforeShrink.clear()
       const restored = normalise(next)
       const fresh = new Set<WindowId>()
-      const { top = 0 } = stage()
-      const windows = [...restored.windows]
-      restored.windows.forEach((w, i) => {
-        if (w.mode !== 'floating') return
+      const windows = restored.windows.map(w => {
+        if (w.mode === 'filled') return w
         const open = find(w.id)
         // Open and placed already, so where it is, or was before it filled the desk, is where it belongs.
         const placed = open && waiting.get(w.id) !== open && prefers(limitsOf(w.id))
         const was = placed ? (open.mode === 'floating' ? open.frame : fits(remembered.get(w.id))) : undefined
-        if (!was) fresh.add(w.id)
-        // A link's cascade knows nothing of the host window's controls: a step below them. One free already, as Back
-        // gives it, stays where it was put.
-        const frame = was ?? (top && w.frame.y < top && w !== open && nextCascadeFrame(windows, stage(), cascade))
-        // Not a step with no height, as on a desk not measured yet. Left alone it is the same window, so `free` still knows it.
-        if (frame && frame.height) windows[i] = { ...w, frame }
+        if (was) return { ...w, frame: was }
+        fresh.add(w.id)
+        return w
       })
       waiting.clear()
       if (!opts.place) return commit(restored)

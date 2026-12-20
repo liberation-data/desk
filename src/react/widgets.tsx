@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { FocusEvent, KeyboardEvent, ReactNode } from 'react'
+import { hostRow, stageOrigin } from './hostRow.js'
 import { STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId } from '../core/desk.js'
 import type { Frame } from '../core/types.js'
@@ -252,7 +253,7 @@ export function widgetsKeptClear(stage: HTMLElement, gap: number): Frame | null 
   const front = drawn('.desk-widget[data-front]')
   const behind = drawn('.desk-widget:not([data-front])')
   if (!box || !front.length) return null
-  const origin = stage.getBoundingClientRect()
+  const origin = stageOrigin(stage)
   const corner = box.dataset.corner ?? 'top-right'
   const left = Math.min(...front.map(r => r.left)) - origin.left - gap
   const right = Math.max(...front.map(r => r.right)) - origin.left + gap
@@ -264,6 +265,6 @@ export function widgetsKeptClear(stage: HTMLElement, gap: number): Frame | null 
   const x = horizontal === 'left' ? 0 : Math.max(0, left)
   const y = vertical === 'top' ? 0 : Math.max(0, top)
   const width = horizontal === 'left' ? right : stage.clientWidth - x
-  const height = vertical === 'top' ? bottom : stage.clientHeight - y
+  const height = vertical === 'top' ? bottom : stage.clientHeight - hostRow(stage) - y
   return { x, y, width, height }
 }

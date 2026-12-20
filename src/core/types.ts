@@ -18,8 +18,6 @@ export interface Size {
 export interface Stage extends Size {
   /** Default: all of it. */
   readonly area?: Frame
-  /** How much of its top the host window's own controls take: a window is placed below it. Default: none. */
-  readonly top?: number
   /** Nothing has been measured: a window that declares a preferred size waits to be placed. */
   readonly guess?: boolean
 }

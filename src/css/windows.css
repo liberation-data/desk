@@ -158,9 +158,11 @@
   .desk-window[data-mode="filled"][data-focused]:not([data-centred]) { border-color: Highlight; }
 }
 
+/* A free window's frame is from below a Mac's own window controls (hostRow.ts). */
 .desk-window[data-mode="floating"] {
   right: auto;
   bottom: auto;
+  margin-top: var(--desk-host-bar-height);
   box-shadow: var(--desk-shadow-floating);
 }
 

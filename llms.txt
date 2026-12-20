@@ -57,7 +57,7 @@ Rules that are easy to get wrong:
 ```ts
 createDesk(options?: DeskOptions): Desk
 interface DeskOptions { cascade?: Partial<CascadeOptions>; stage?: () => Stage; limits?: (id) => WindowLimits | null; initial?: DeskState; layouts?: LayoutStore; storageScope?: string }
-interface Stage extends Size { area?: Frame; top?: number; guess?: boolean }   // area: inside padding, clear of a dock; top: taken by the host window's own controls (Desktop frame), windows are placed below it; guess: not measured
+interface Stage extends Size { area?: Frame; guess?: boolean }   // area: inside padding, clear of a dock; guess: not measured
 // layouts: remembers each window type's last mode/frame (saved by float/fill/zoom, not placeAll or open frames);
 // open() without mode/frame restores it, fitted to the stage (fills if too small); more instances step +x,+y.
 localLayoutStore(key, scope?): LayoutStore   // localStorage 'desk.layouts.<key>' ('desk.<scope>.layouts.<key>')

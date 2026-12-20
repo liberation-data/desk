@@ -220,43 +220,6 @@ describe('float and fill', () => {
   })
 })
 
-describe('a stage whose top the host window’s controls take (#310)', () => {
-  it('opens a window of a preferred size below them, with no area given', () => {
-    const desk = createDesk({ stage: () => ({ width: 1000, height: 700, top: 36 }), limits: () => ({ preferredWidth: 500, preferredHeight: 630 }) })
-    desk.open('a')
-    expect(desk.getState().windows[0]).toMatchObject({ mode: 'floating', frame: { y: 53, height: 630 } })
-  })
-
-  it('opens a window of a given size below them before it is measured', () => {
-    const desk = createDesk({ stage: () => ({ width: 0, height: 0, top: 36 }) })
-    desk.open('a', { size: { width: 400, height: 300 } })
-    expect(desk.getState().windows[0]).toMatchObject({ frame: { x: 16, y: 52, width: 400, height: 300 } })
-  })
-
-  it('keeps the size of a window from a link when it is not measured yet', () => {
-    let stage = { width: 0, height: 0, top: 36 }
-    const desk = createDesk({ stage: () => stage })
-    const frame = { x: 16, y: 16, width: 400, height: 300 }
-    desk.restore({ windows: [{ id: 'a', mode: 'floating', frame }], stack: ['a'] }, { place: true })
-    stage = { ...stage, width: 1000, height: 700 }
-    desk.fitToStage()
-    expect(desk.getState().windows[0]).toMatchObject({ mode: 'floating', frame: { ...frame, y: 36 } })
-  })
-
-  it('fills with a free window when it is shorter than they are', () => {
-    let stage = { width: 1000, height: 700, top: 36 }
-    const desk = createDesk({ stage: () => stage })
-    const frame = { x: 20, y: 60, width: 400, height: 300 }
-    desk.open('a', { frame })
-    stage = { ...stage, height: 20 }
-    expect(desk.fitToStage().squeezed).toEqual(['a'])
-    expect(desk.getState().windows[0]!.mode).toBe('filled')
-    stage = { ...stage, height: 700 }
-    desk.fitToStage()
-    expect(desk.getState().windows[0]).toMatchObject({ mode: 'floating', frame })
-  })
-})
-
 describe('cascadeFrame', () => {
   it('steps each new window down and right, then wraps', () => {
     const stage = { width: 1600, height: 1000 }
