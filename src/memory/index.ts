@@ -114,8 +114,8 @@ const readOrNull = async (files: ProcFiles, path: string): Promise<string | null
 
 /**
  * A process under the main one, and whether the app started it (it, or a process above it, has no --type). A command
- * line that cannot be read says nothing, so its process stays Electron's own and counts: a budget is never passed by
- * what could not be read.
+ * line that cannot be read says nothing, so its process keeps its parent's side: under Electron's own it counts, and a
+ * budget is never passed by what could not be read.
  */
 interface Descendant {
   readonly pid: number
