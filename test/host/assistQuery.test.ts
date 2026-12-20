@@ -437,10 +437,12 @@ describe("the host's queries: time, and two at once", () => {
 
   it('answers no answer at ASSIST_WAIT_MS for an app on an older Desk, which hears no queries request, and frees its place', async () => {
     const { assist, clock, sent } = fakeApp()
-    const asked = Array.from({ length: ASSIST_QUERIES_IN_FLIGHT }, () => assist.query('logs', 'search', {}))
+    let done = 0
+    const asked = Array.from({ length: ASSIST_QUERIES_IN_FLIGHT }, () => assist.query('logs', 'search', {}).finally(() => done++))
     await settle()
     clock.advance(ASSIST_WAIT_MS - 1)
     await settle()
+    expect(done, 'still waiting just before ASSIST_WAIT_MS').toBe(0)
     clock.advance(1)
     expect((await Promise.all(asked)).map(reasonOf)).toEqual(Array(ASSIST_QUERIES_IN_FLIGHT).fill('no answer'))
     expect(sent.some(m => m.kind === 'assist' && m.verb === 'query'), 'never asked to run').toBe(false)
