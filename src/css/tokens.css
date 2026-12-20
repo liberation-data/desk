@@ -133,6 +133,9 @@
   --desk-widget-width: 200px;
   /* Room the stage leaves at the bottom for something of the app's own. An overlay dock makes its own. */
   --desk-inset-bottom: 0px;
+  /* The room a Mac's own window controls take over a bare window (Desktop's `frame`); none anywhere else. */
+  --desk-host-controls-width: 0px;
+  --desk-host-bar-height: 0px;
   /* An overview of workspaces: tiles over a radial haze from fog to its far edge, in the theme's own
      colours. The ground with a trace of the accent, moved toward mid grey so it reads as haze rather
      than as the desktop; the far edge darker; the tiles' shadow a tint, not a box-shadow. */
@@ -216,4 +219,24 @@
   --desk-code-key: #7cc4ff;
   --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 90%, #000);
   --desk-overview-shadow: rgb(0 0 0 / 0.55);
+}
+
+/*
+ * What is pressed or typed in keeps its clicks where the page drags a host window: in a menu bar that is its frame
+ * (menus.css), and under a stage's strip (windows.css; useHostFrameMark). Here, as either part may be used without the other; :where()
+ * keeps it as light as the menu bar's own rule. Not a bare window, nor a region focusable only to scroll (a labelled
+ * Pane): either would take the whole strip back.
+ */
+:is(.desk-menubar[data-frame], :where(:root[data-desk-host-frame])) :is(button, a, input, select, textarea, summary, iframe, [contenteditable], [tabindex]:where(:not([data-bare], [role="region"])), [popover], [role="menu"], .desk-menubar-search, .desk-menubar-trailing, .desk-menubar-window) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/*
+ * Under the strip alone, where the app's own content is: labels, what is dragged, and the windows and dialogs over it.
+ * A menu bar's labels are its empty space, and drag the window.
+ */
+:where(:root[data-desk-host-frame]) :is(label, [data-desk-draggable], [draggable="true"], [role="option"], dialog, [role="dialog"], .desk-window:where(:not([data-bare]))) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }

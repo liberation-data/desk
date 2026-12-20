@@ -4,6 +4,7 @@
   height: 100%;
   min-height: 0;
   padding: var(--desk-padding);
+  padding-top: calc(var(--desk-padding) + var(--desk-host-bar-height));
   padding-bottom: calc(var(--desk-padding) + var(--desk-inset-bottom));
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -52,7 +53,7 @@
 .desk-window {
   /* Windows are placed inside the stage's padding; filled ones, below, fill it to its edges, layered in the order they were used. */
   position: absolute;
-  top: var(--desk-padding);
+  top: calc(var(--desk-padding) + var(--desk-host-bar-height));
   right: var(--desk-padding);
   bottom: calc(var(--desk-padding) + var(--desk-inset-bottom));
   left: var(--desk-padding);
@@ -95,8 +96,8 @@
  * stage's padding stays for the windows that are arranged or free, and for a filled one that is capped and sits
  * in the middle of the room.
  */
-.desk-window[data-mode="filled"]:not([data-centred]) {
-  inset: 0 0 var(--desk-inset-bottom) 0;
+.desk-window[data-mode="filled"]:not([data-centred], [data-bare]) {
+  inset: var(--desk-host-bar-height) 0 var(--desk-inset-bottom) 0;
   border-color: transparent;
   border-radius: 0;
   box-shadow: none;
@@ -115,6 +116,40 @@
 }
 
 /*
+ * A stage under a Mac's own window controls (Desktop's `frame`): the room they take at its top, for a bare window's
+ * first row to keep clear of. Measured on macOS 27 in an Electron window with `titleBarStyle: 'hiddenInset'`: 84 by 36
+ * (78 by 32 with 'hidden'). An app that moves the controls, or has a taller first row, sets its own on its stage, which
+ * :where() lets win. The windows over it open, fill and arrange below that row, or a filled one's own controls would lie
+ * under the system's and no strip would be left to drag by; so what is in them has no room to leave.
+ */
+:where(.desk-stage[data-host-frame]) {
+  --desk-host-controls-width: 84px;
+  --desk-host-bar-height: 36px;
+}
+
+.desk-stage[data-host-frame] > .desk-window:not([data-bare]) > * {
+  --desk-host-controls-width: 0px;
+  --desk-host-bar-height: 0px;
+}
+
+/* One window at a time too, the bare one starts at the stage's top, under the controls, not below their row. */
+.desk-stage[data-host-frame] > .desk-window[data-bare] {
+  position: absolute;
+  grid-area: auto;
+  inset: 0 0 var(--desk-inset-bottom) 0;
+}
+
+/* The stage's top drags the host window, as a title bar does. It draws nothing and takes no click of the page's. */
+.desk-host-strip {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--desk-host-bar-height);
+  pointer-events: none;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+/*
  * A forced palette draws every border in one colour, a filled window's transparent one too, and the key window was
  * only its border's: the highlight.
  */
@@ -123,9 +158,11 @@
   .desk-window[data-mode="filled"][data-focused]:not([data-centred]) { border-color: Highlight; }
 }
 
+/* A free window's frame is from below a Mac's own window controls (hostRow.ts). */
 .desk-window[data-mode="floating"] {
   right: auto;
   bottom: auto;
+  margin-top: var(--desk-host-bar-height);
   box-shadow: var(--desk-shadow-floating);
 }
 
@@ -556,7 +593,7 @@
 .desk-stage[data-snap]::after {
   content: "";
   position: absolute;
-  top: var(--desk-padding);
+  top: calc(var(--desk-padding) + var(--desk-host-bar-height));
   bottom: calc(var(--desk-padding) + var(--desk-inset-bottom));
   width: calc(50% - var(--desk-padding) - var(--desk-gap) / 2);
   border: 2px solid var(--desk-accent);
@@ -576,11 +613,11 @@
 
 /* ── Widgets: glances in a corner of the stage, behind the windows unless the person keeps one in front ── */
 
-/* As big as the stage, to ask its size. No z-index, so each widget stands behind or in front on its own. */
+/* As big as the stage below a Mac's own window controls (Desktop's `frame`), to ask its size. No z-index, so each widget stands behind or in front on its own. */
 .desk-widgets {
   container: desk-widgets / size;
   position: absolute;
-  inset: 0;
+  inset: var(--desk-host-bar-height) 0 0;
   pointer-events: none;
 }
 

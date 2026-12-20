@@ -321,6 +321,10 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
                                                     // whatever its frame; aria-label from a string title (else the app's name, else 'Main window');
                                                     // move/resize/snap/zoom/minimize commands disabled while it is key; Arrange skips it and lays the others
                                                     // out over it; still focused, raised when pressed, in the stack. For the main window under <MenuBar frame>
+  frame?={HostWindow}                               // a Mac's window with a hidden title bar (Electron 'hiddenInset'): the system draws its controls over the bare window, Desk none. Linux/Windows: <MenuBar frame>
+                                                    // The stage's top (data-host-frame, .desk-host-strip) drags the window; controls and other windows there don't. Your own pressable non-controls: set app-region: no-drag
+                                                    // --desk-host-controls-width 84px, --desk-host-bar-height 36px: for the first row to keep clear; 0px without frame, in fullScreen and in framed windows. Override on .your-stage[data-host-frame]
+                                                    // Framed windows open, fill and arrange below that row, as widgets stand; a frame's y is from below it
 />
 ```
 

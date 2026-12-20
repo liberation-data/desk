@@ -21,6 +21,9 @@ import { nextKeyed } from './keyedWindow.js'
 import type { Keyed, KeyedEvent } from './keyedWindow.js'
 import { watchSwipes } from '../core/swipe.js'
 import { useHost } from './hosted.js'
+import type { HostWindow } from '../core/hostWindow.js'
+import { useHostFrameMark, useHostWindowState } from './hostWindowState.js'
+import { hostRow, stageOrigin } from './hostRow.js'
 import { TitleProgress } from './windowProgress.js'
 import { BAR_CONTROL, TitleActions, useTitleFold } from './titleActions.js'
 import { WindowControls } from './windowControls.js'
@@ -97,6 +100,13 @@ export interface DesktopProps {
    * comes forward when pressed as any other, and the app's other windows float over it.
    */
   readonly bare?: (id: WindowId) => boolean
+  /**
+   * The host window a `bare` window fills when the system draws its controls over the page: a Mac's, with a hidden
+   * title bar. The stage's top then drags the host window, and a bare window has the controls' room in
+   * `--desk-host-controls-width` and `--desk-host-bar-height`, for the app's first row to keep clear of; all of it
+   * goes in full screen, where the system hides them. Where the menu bar is the frame, `<MenuBar frame>` instead.
+   */
+  readonly frame?: HostWindow
 }
 
 const NO_WIDGETS: readonly Widget[] = []
@@ -116,7 +126,7 @@ const { width: MIN_WIDTH, height: MIN_HEIGHT } = MIN
 /** How close to the edge a dragged window has to get before it takes that half. */
 const SNAP_MARGIN = 56
 
-/** The part of the stage windows are arranged in: inside its padding, with its gap. */
+/** The part of the stage windows are arranged in: inside its padding, with its gap, from where frames are (hostRow.ts). */
 function arrangementArea(stage: HTMLElement) {
   const style = getComputedStyle(stage)
   const left = parseFloat(style.paddingLeft) || 0
@@ -124,7 +134,7 @@ function arrangementArea(stage: HTMLElement) {
   const top = parseFloat(style.paddingTop) || 0
   const bottom = parseFloat(style.paddingBottom) || 0
   const gap = parseFloat(style.columnGap) || 0
-  return { x: left, y: top, width: stage.clientWidth - left - right, height: stage.clientHeight - top - bottom, gap }
+  return { x: left, y: top - hostRow(stage), width: stage.clientWidth - left - right, height: stage.clientHeight - top - bottom, gap }
 }
 
 const systemLimits = (app: DeskApp | null, id: WindowId): WindowLimits | null => {
@@ -142,10 +152,13 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
  * The desk's windows, drawn: each in a titled, labelled region with its controls, layered by the desk's stack,
  * moved and resized by pointer, with keyboard focus following the key window. Inside a `DeskProvider`.
  */
-export function Desktop({ renderWindow, title, note, info, actions, limits, defaultLimits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className, bare }: DesktopProps) {
+export function Desktop({ renderWindow, title, note, info, actions, limits, defaultLimits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className, bare, frame }: DesktopProps) {
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
+  const hostWindow = useHostWindowState(frame)
+  const hostControls = hostWindow !== null && !hostWindow.fullScreen
+  useHostFrameMark(hostControls)
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
   // Read when asked, so the effects below that ask need not start again for a new function each render.
@@ -181,7 +194,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
     desk.setStage(() => {
       const element = stage.current
       if (!element) return { width: 1024, height: 768, guess: true }
-      return { width: element.clientWidth, height: element.clientHeight, area: arrangementArea(element) }
+      return { width: element.clientWidth, height: element.clientHeight - hostRow(element), area: arrangementArea(element) }
     })
   }, [desk])
 
@@ -291,7 +304,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
         say(`${gesture === 'move' ? 'Moving' : 'Resizing'} ${nameOf(id)}.`)
         return
       }
-      const box = element.getBoundingClientRect()
+      const box = stageOrigin(element)
       // As a drag starts: from the frame, or from where a filled or capped window is drawn.
       const origin: Frame = window.mode === 'floating' && !limitsOf(id) ? window.frame : { x: drawn.left - box.left, y: drawn.top - box.top, width: drawn.width, height: drawn.height }
       setKeyed({ id, gesture, origin, frame: origin, from: origin, was: window })
@@ -383,8 +396,11 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       ref={stage}
       className={['desk-stage', className].filter(Boolean).join(' ')}
       data-layout={mode}
+      data-host-frame={hostControls || undefined}
       {...{ [STAGE_ATTRIBUTE]: '' }}
     >
+      {/* First in the stage: what drags is worked out in document order, so all after it can take its own place back. */}
+      {hostControls && <div className="desk-host-strip" aria-hidden="true" />}
       {/* Still there with none to draw, so one taken away while it had the keyboard can hand it on. */}
       <Widgets widgets={mode === 'desktop' ? widgets : NO_WIDGETS} corner={widgetCorner} />
       {onDesk(state).length === 0 && empty}
@@ -409,6 +425,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
           actions={actions?.(window.id)}
           keyed={keyed?.id === window.id ? keyed.frame : null}
           bare={isBare(window.id)}
+          hostControls={hostControls && mode === 'desktop'}
         >
           {/* Memoised on the id and the render function: moving or focusing a window
               re-renders its chrome, never the app's content inside it. */}
@@ -452,6 +469,8 @@ interface WindowViewProps {
   readonly keyed?: Frame | null
   /** Drawn without a frame, filling the stage (`DesktopProps.bare`). */
   readonly bare?: boolean
+  /** Placed below the row of the host window's own controls (`DesktopProps.frame`); one at a time, the grid's room is without it already. */
+  readonly hostControls?: boolean
   readonly children: ReactNode
 }
 
@@ -505,7 +524,7 @@ function reshape(gesture: Gesture, origin: Frame, dx: number, dy: number, lowest
   }
 }
 
-function WindowView({ window, layout, hidden, minimized, depth, focused, title, note: givenNote, info: givenInfo, actions, limits: givenLimits, keyed, bare = false, children }: WindowViewProps) {
+function WindowView({ window, layout, hidden, minimized, depth, focused, title, note: givenNote, info: givenInfo, actions, limits: givenLimits, keyed, bare = false, hostControls = false, children }: WindowViewProps) {
   const desk = useDesk()
   const look = useLook()
   // While dragging, the frame lives here and commits once on release, so a drag
@@ -553,7 +572,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     // A popover from the bar (More, the (i)) is drawn elsewhere, but React passes its events up through the bar.
     if (!event.currentTarget.contains(event.target as Node)) return
     event.preventDefault()
-    const stageBox = event.currentTarget.closest<HTMLElement>(`[${STAGE_ATTRIBUTE}]`)?.getBoundingClientRect()
+    const stage = event.currentTarget.closest<HTMLElement>(`[${STAGE_ATTRIBUTE}]`)
+    const stageBox = stage && stageOrigin(stage)
     const windowBox = event.currentTarget.closest<HTMLElement>(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
     // A filled window is freed exactly where it already sits, so it does not jump under the pointer; a capped one
     // is pulled from the size it is drawn at, which may not be its frame's.
@@ -573,7 +593,6 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     const startY = event.clientY
     const handle = event.currentTarget
     handle.setPointerCapture?.(event.pointerId)
-    const stage = handle.closest<HTMLElement>(`[${STAGE_ATTRIBUTE}]`)
     // The bar stays on the desk, moved or its top edge pulled: let go of below it, past the browser even, it could never be dragged back.
     const area = stage && arrangementArea(stage)
     const lowest = area ? area.y + area.height - (bar.current?.offsetHeight ?? 0) : Infinity
@@ -641,7 +660,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     ...(limits?.maxHeight ? { maxHeight: limits.maxHeight } : {}),
     // Never wider or taller than the room: a phone is narrower than many windows' least.
     ...(limits?.minWidth ? { minWidth: `min(${limits.minWidth}px, 100%)` } : {}),
-    ...(limits?.minHeight ? { minHeight: `min(${limits.minHeight}px, 100%)` } : {}),
+    ...(limits?.minHeight ? { minHeight: `min(${limits.minHeight}px, 100%${hostControls ? ' - var(--desk-host-bar-height)' : ''})` } : {}),
     ...(centred ? { margin: 'auto' } : {}),
   }
   const style: CSSProperties | undefined =
