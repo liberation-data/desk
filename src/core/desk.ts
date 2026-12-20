@@ -548,7 +548,9 @@ export function createDesk(options: DeskOptions = {}): Desk {
         if (!was) fresh.add(w.id)
         // A link's cascade knows nothing of the host window's controls: a step below them. One free already, as Back
         // gives it, stays where it was put.
-        windows[i] = { ...w, frame: was ?? (top && w.frame.y < top && w !== open ? nextCascadeFrame(windows, stage(), cascade) : w.frame) }
+        const frame = was ?? (top && w.frame.y < top && w !== open && nextCascadeFrame(windows, stage(), cascade))
+        // Not a step with no height, as on a desk not measured yet. Left alone it is the same window, so `free` still knows it.
+        if (frame && frame.height) windows[i] = { ...w, frame }
       })
       waiting.clear()
       if (!opts.place) return commit(restored)

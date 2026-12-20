@@ -417,6 +417,16 @@ describe('a desk not yet measured', () => {
     expect(frameOf(desk, 'form')).toEqual(MIDDLE)
   })
 
+  it('nor when a state that holds it is restored before the desk is measured', () => {
+    const layouts = memory()
+    layouts.save('form', { mode: 'floating', frame: { x: 1400, y: 600, width: 480, height: 400 } })
+    const desk = createDesk({ limits, layouts })
+    desk.open('form', { mode: 'floating' })
+    desk.restore(desk.getState(), { place: true })
+    desk.setStage(() => STAGE)
+    expect(frameOf(desk, 'form')).toEqual(MIDDLE)
+  })
+
   it('leaves alone a window opened filling, or where it was told', () => {
     const desk = createDesk({ limits })
     desk.open('form', { mode: 'filled' })

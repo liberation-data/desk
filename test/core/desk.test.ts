@@ -233,6 +233,16 @@ describe('a stage whose top the host window’s controls take (#310)', () => {
     expect(desk.getState().windows[0]).toMatchObject({ frame: { x: 16, y: 52, width: 400, height: 300 } })
   })
 
+  it('keeps the size of a window from a link when it is not measured yet', () => {
+    let stage = { width: 0, height: 0, top: 36 }
+    const desk = createDesk({ stage: () => stage })
+    const frame = { x: 16, y: 16, width: 400, height: 300 }
+    desk.restore({ windows: [{ id: 'a', mode: 'floating', frame }], stack: ['a'] }, { place: true })
+    stage = { ...stage, width: 1000, height: 700 }
+    desk.fitToStage()
+    expect(desk.getState().windows[0]).toMatchObject({ mode: 'floating', frame: { ...frame, y: 36 } })
+  })
+
   it('fills with a free window when it is shorter than they are', () => {
     let stage = { width: 1000, height: 700, top: 36 }
     const desk = createDesk({ stage: () => stage })
