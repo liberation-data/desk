@@ -489,7 +489,8 @@ open.
   the window's name.
 - An unavailable command is **disabled**, not hidden, so people learn where it lives.
 - Group related items; separate groups with a rule. At most seven or so items per group.
-- Show the keyboard shortcut on the trailing side.
+- Show the keyboard shortcut on the trailing side. A shortcut shown is a shortcut that works: `MenuBar` binds
+  every item's, a command's and an action's alike.
 - Short of room, the menu bar's trailing text (a clock, a date) gives way first, to an ellipsis; menus,
   status menus and any control in the trailing area keep their width, since their menus open from the bar
   (in a host's bar, another app's status menus give way, below).

@@ -46,8 +46,8 @@ export interface HostMenuItem {
   readonly shortcut?: string
   /**
    * The page handles this item's shortcut itself, so a host draws it beside the item and gives it
-   * no key (Electron: `registerAccelerator: false`). Set on an action's shortcut, which the drawn
-   * bar only shows too: binding it as well would fire the action twice.
+   * no key (Electron: `registerAccelerator: false`). Set on an action's shortcut, which the page's
+   * `MenuBar` binds: the host binding it as well would fire the action twice.
    */
   readonly showOnly?: boolean
   /** Defaults to true. */

@@ -343,6 +343,39 @@ describe('MenuBar', () => {
     expect(mark).toHaveBeenCalledOnce()
   })
 
+  it('gives a key a command and an action share to the command while it can run, and binds actions in a menu built when opened', () => {
+    const action = vi.fn()
+    let off = false
+    let can = true
+    function Both({ shortcuts = true }: { readonly shortcuts?: boolean }) {
+      useCommand('rides.export', () => action('command'), { enabled: () => can })
+      const items = () => [menuCommand('Export', 'rides.export', { shortcut: 'mod+e' }), menuAction('Send', () => action('action'), { shortcut: 'mod+e' }), menuAction('Mark', () => action('mark'), { shortcut: 'mod+u', disabled: () => off })]
+      return <MenuBar shortcuts={shortcuts} menus={[{ id: 'file', label: 'File', items }]} />
+    }
+    const desk = createDesk()
+    const { rerender } = render(
+      <DeskProvider desk={desk}>
+        <Both />
+      </DeskProvider>,
+    )
+    fireEvent.keyDown(document.body, { key: 'e', ctrlKey: true })
+    can = false
+    fireEvent.keyDown(document.body, { key: 'e', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: 'u', ctrlKey: true })
+    off = true
+    fireEvent.keyDown(document.body, { key: 'u', ctrlKey: true })
+    off = false
+    fireEvent.keyDown(document.body, { key: 'u', ctrlKey: true, isComposing: true })
+    expect(action.mock.calls.flat()).toEqual(['command', 'action', 'mark'])
+    rerender(
+      <DeskProvider desk={desk}>
+        <Both shortcuts={false} />
+      </DeskProvider>,
+    )
+    fireEvent.keyDown(document.body, { key: 'u', ctrlKey: true })
+    expect(action).toHaveBeenCalledTimes(3)
+  })
+
   it('sends a command chosen from the keyboard back to where focus was before the bar, and gives it focus back', () => {
     const { desk } = mount()
     act(() => desk.open('notes'))

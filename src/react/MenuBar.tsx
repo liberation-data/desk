@@ -292,14 +292,20 @@ const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean 
 /**
  * The shortcuts of every item in [menus], read at each key press: a command's through `bindShortcuts`, an action's
  * here, so a key an item shows is a key that works (desk#355). An action's runs while it is enabled, never a bare key
- * typed into a field, and never one a command took first; `keep` leaves some out.
+ * typed into a field, and never one a command took first; `keep` leaves some out, `keepAction` some actions.
  */
-const bindMenuShortcuts = (desk: Desk | null, menus: () => readonly Menu[], apple: boolean, keep: (shortcut: string) => boolean = () => true): (() => void) => {
+const bindMenuShortcuts = (
+  desk: Desk | null,
+  menus: () => readonly Menu[],
+  apple: boolean,
+  keep: (shortcut: string) => boolean = () => true,
+  keepAction = keep,
+): (() => void) => {
   const stop = bindShortcuts(desk, () => menuKeymap(menus(), keep), { apple })
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || !event.key) return
     for (const item of menus().flatMap(m => (typeof m.items === 'function' ? m.items() : m.items))) {
-      if (item.type !== 'action' || !item.shortcut || !keep(item.shortcut)) continue
+      if (item.type !== 'action' || !item.shortcut || !keepAction(item.shortcut)) continue
       const shortcut = parseShortcut(item.shortcut)
       if (!matchesShortcut(event, shortcut, apple)) continue
       const plain = !shortcut.mod && !shortcut.ctrl && !shortcut.alt && !shortcut.super
@@ -422,7 +428,8 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
   useEffect(() => {
     if (!shortcuts) return undefined
     const owns = ownedBy(host)
-    return bindMenuShortcuts(desk, () => [...latest.current.menus, ...latest.current.status], apple, shortcut => !owns(shortcut))
+    // An action's shortcut crosses showOnly, so the host gives it no key: the page binds it, unless the host says it owns it.
+    return bindMenuShortcuts(desk, () => [...latest.current.menus, ...latest.current.status], apple, shortcut => !owns(shortcut), shortcut => !host.ownsShortcut?.(shortcut))
   }, [desk, host, shortcuts, apple])
 
   return null

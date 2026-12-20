@@ -419,7 +419,7 @@ Pins: the app stores kept items and passes them back as entries. A drop on the d
 interface MenuHost { publish(menus: HostMenu[]): void; onSelect(listener: (id: string) => void): () => void; ownsShortcut?(s: string): boolean }
 interface HostMenu { id; label; primary?; status?; icon?: DeskIcon; badge?: string; items: { type: 'item'|'separator'|'header'; id?; label?; detail?; shortcut?; showOnly?; enabled?; checked? }[] }
 // leading/trailing do not cross; a status menu crosses with its label, not its title. Default: host owns `mod` shortcuts.
-// An action's shortcut crosses showOnly: the host shows it, the app binds it, as with the drawn bar. shortcuts={false} stops the page binding, not the host.
+// An action's shortcut crosses showOnly: the host shows it, the page binds it (mod or not, unless ownsShortcut says the host owns it). shortcuts={false} stops the page binding, not the host.
 // Republished on render and focus move only; a choice is re-checked before it runs.
 hostMenuModel(menus, status, canPerform): { model: HostMenu[]; run: Map<id, MenuItem> }  // the same data, for a host built by hand
 hasModKey(shortcut): boolean  // the default ownsShortcut: has `mod` or `super` in it
