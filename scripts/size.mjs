@@ -35,7 +35,7 @@
  *   app lists, watching) and its shared specs; in react, Toggle, SegmentedControl and PopUpButton registering
  *   themselves (useAssistField); measured 18.4 and 87.7. Core stays 29.5 (29.3 measured): it keeps only the types, the
  *   registry and the messages, and what reads a page is the `assist` entry.
- * core 29.5 → 30.6: each desk its own windows when one is drawn inside another's (#357): setDeskStage, deskWindow, and
+ * core 29.5 → 30.7: each desk its own windows when one is drawn inside another's (#357): setDeskStage, deskWindow, and
  *   windowElement given a stage taking only its own; measured 29.7.
  *
  * `assist` (7, from 6.0 measured, #322) is what reads and sets a page for a host's assistant: the gate, the shapes,
@@ -50,6 +50,10 @@
  * react 86.5 → 87.5: the menu bar as a host window's frame and a bare main window (#303): the window's controls
  *   shared by title bar and menu bar, the host window's state followed, a bare window's refused commands, and the text
  *   size's segmented control (#306) beside it; measured 86.52.
+ * react 89 → 90.2: what the release with #352, #358, #361 and #362 adds together, each within 89 alone: the host
+ *   window's frame on a Mac (#352, +0.7), a press in a window's frame making it key (#358, +0.2), a key a context menu
+ *   doesn't use going on from its item, and a keyboard-opened menu enabled from where the keyboard was (#361, +0.4), and
+ *   a menu action's shortcut bound (#362, +0.2); measured 89.2.
  *
  * `editor` (9, from 7.9 measured, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
  *   only when it imports `@liberation-data/desk/editor`. ProseMirror isn't counted: it is the app's own dependency
@@ -87,6 +91,9 @@
  * `core` went to 25 with shownMenus (#176): the menus a host's bar shows, moved out of the shell so a host's
  *   process without React can build its own key menu from the same list (23.7 measured).
  *
+ * `memory` is what an Electron app's tests and nightly load to measure its PSS and hold it to a budget (#302), and
+ * no app at run time (2.0 measured, with the programs an app starts kept apart).
+ *
  * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
  * (1.8 measured), and no page.
  *
@@ -102,7 +109,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 30.6, assist: 7, react: 89, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, themes: 7, editor: 9 }
+const BUDGETS = { core: 30.7, assist: 7, react: 90.2, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, memory: 3, themes: 7, editor: 9 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -121,6 +128,7 @@ const measured = {
   fx: sizeOf(js.filter(path => path.includes('/fx/'))),
   host: sizeOf(js.filter(path => path.includes('/host/'))),
   backend: sizeOf(js.filter(path => path.includes('/backend/'))),
+  memory: sizeOf(js.filter(path => path.includes('/memory/'))),
   themes: sizeOf(js.filter(path => path.includes('/themes/'))),
   shell: sizeOf([...js.filter(path => path.includes('/shell/')), 'dist/css/shell.css']),
   editor: sizeOf([...js.filter(path => path.includes('/editor/')), 'dist/css/editor.css']),

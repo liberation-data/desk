@@ -263,7 +263,7 @@ export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string
           // An item with no id can't be asked for.
           disabled: item.enabled === false || item.id === undefined,
           ...(item.checked === undefined ? {} : { checked: item.checked }),
-          // Only shown: an action's shortcut is never bound, and the keys are the apps' or the host's.
+          // Only shown: the shell's bar binds no shortcuts (shortcuts={false}), as the keys are the apps' or the host's.
           ...(item.shortcut === undefined ? {} : { shortcut: item.shortcut }),
           ...(item.detail === undefined ? {} : { detail: item.detail }),
         }),

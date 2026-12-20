@@ -1,14 +1,14 @@
 import { Children, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from 'react'
-import { canPerform, perform } from '../core/commands.js'
+import { canPerform, perform, windowElement } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId, isMinimized } from '../core/desk.js'
-import { bindShortcuts, formatShortcut, isApplePlatform } from '../core/shortcuts.js'
+import { bindShortcuts, formatShortcut, isApplePlatform, isEditable, matchesShortcut, parseShortcut } from '../core/shortcuts.js'
 import type { Keymap } from '../core/shortcuts.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
 import type { DeskIcon } from '../core/hosted.js'
-import type { HostWindow, HostWindowState } from '../core/hostWindow.js'
+import type { HostWindow } from '../core/hostWindow.js'
 import { ABOUT_WINDOW, boundByDesk, hostOwnsShortcuts, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
 import { useDesk, useDeskState, useLook } from './context.js'
 import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
@@ -20,6 +20,7 @@ import { useHosted, useHostMenu } from './hosted.js'
 import { deskIcon } from './icons.js'
 import { joinFrontMenus, useFrontMenus } from './windowMenus.js'
 import { WindowControls } from './windowControls.js'
+import { useHostWindowState } from './hostWindowState.js'
 
 /*
  * A menu bar in the AppKit manner. Menus never take keyboard focus from the
@@ -73,7 +74,7 @@ export const menuCommand = (label: string, command: CommandId, options: Omit<Opt
   command,
   ...options,
 })
-/** An item that calls a function of its own; its shortcut is shown, not bound. */
+/** An item that calls a function of its own; its shortcut calls it too, while it is enabled. */
 export const menuAction = (label: string, onSelect: () => void, options: Omit<Options<Extract<MenuItem, { type: 'action' }>>, 'onSelect'> = {}): MenuItem => ({
   type: 'action',
   label,
@@ -135,7 +136,7 @@ export interface MenuBarProps {
    */
   readonly host?: MenuHost
   readonly label?: string
-  /** Bind the shortcuts of command items, in every menu. Default true. A `host` still gets every shortcut. */
+  /** Bind the shortcuts of command and action items, in every menu. Default true. A `host` still gets every shortcut. */
   readonly shortcuts?: boolean
   readonly className?: string
   /**
@@ -175,12 +176,15 @@ const read = (flag: Flag | undefined) => (typeof flag === 'function' ? flag() : 
 /** Can this item be moved to and chosen: an enabled command or action, not a separator or header. */
 export const selectable = (r: Resolved) => r.enabled && (r.item.type === 'command' || r.item.type === 'action')
 
-/** Items as they stand now: commands ask the responder chain whether anything would handle them. */
-export const resolveMenuItems = (desk: Desk | null, items: readonly MenuItem[]): Resolved[] =>
+/**
+ * Items as they stand now: commands ask the responder chain whether anything would handle them, from [from] when
+ * given (where the keyboard was before a menu took it: see `chainFrom`).
+ */
+export const resolveMenuItems = (desk: Desk | null, items: readonly MenuItem[], from?: Element): Resolved[] =>
   items.map(item => ({
     item,
     enabled:
-      item.type === 'command' ? canPerform(desk, item.command)
+      item.type === 'command' ? canPerform(desk, item.command, from ? { from } : {})
       : item.type === 'action' ? !read(item.disabled)
       : false,
     checked: item.type === 'command' || item.type === 'action' ? read(item.checked) : undefined,
@@ -193,6 +197,17 @@ export const stepMenu = (items: readonly Resolved[], from: number, delta: 1 | -1
     if (items[index] && selectable(items[index])) return index
   }
   return -1
+}
+
+/**
+ * Where a command chosen from a menu will start, for a menu that took the keyboard from [element]: the element, when
+ * it is in the key window, as the chain starts from the focus there once the menu gives it back; else where the
+ * chain starts anyway (undefined). So a menu enables its items as choosing them would act (desk#344).
+ */
+export const chainFrom = (desk: Desk | null, element: Element | null | undefined): Element | undefined => {
+  const key = desk ? focusedId(desk.getState()) : null
+  const window = key && element?.isConnected ? windowElement(element.ownerDocument, key) : null
+  return window && element && window.contains(element) ? element : undefined
 }
 
 /** Runs a chosen item: a command through the responder chain, an action its own function. */
@@ -288,6 +303,39 @@ const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean 
           : [],
       ),
   )
+
+/**
+ * The shortcuts of every item in [menus], read at each key press: a command's through `bindShortcuts`, an action's
+ * here, so a key an item shows is a key that works (desk#355). An action's runs while it is enabled, never a bare key
+ * typed into a field, and never one a command took first; `keep` leaves some out, `keepAction` some actions.
+ */
+const bindMenuShortcuts = (
+  desk: Desk | null,
+  menus: () => readonly Menu[],
+  apple: boolean,
+  keep: (shortcut: string) => boolean = () => true,
+  keepAction = keep,
+): (() => void) => {
+  const stop = bindShortcuts(desk, () => menuKeymap(menus(), keep), { apple })
+  const onKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || !event.key) return
+    for (const item of menus().flatMap(m => (typeof m.items === 'function' ? m.items() : m.items))) {
+      if (item.type !== 'action' || !item.shortcut || !keepAction(item.shortcut)) continue
+      const shortcut = parseShortcut(item.shortcut)
+      if (!matchesShortcut(event, shortcut, apple)) continue
+      const plain = !shortcut.mod && !shortcut.ctrl && !shortcut.alt && !shortcut.super
+      if ((plain && isEditable(event.target)) || read(item.disabled)) return
+      event.preventDefault()
+      item.onSelect()
+      return
+    }
+  }
+  addEventListener('keydown', onKey)
+  return () => {
+    stop()
+    removeEventListener('keydown', onKey)
+  }
+}
 
 /** Whether a host gives this shortcut a key of its own: those it says, or else every one with `mod` or `super` in it. */
 const ownedBy = (host: MenuHost) => (shortcut: string) => (host.ownsShortcut ? host.ownsShortcut(shortcut) : hasModKey(shortcut))
@@ -395,7 +443,8 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
   useEffect(() => {
     if (!shortcuts) return undefined
     const owns = ownedBy(host)
-    return bindShortcuts(desk, () => menuKeymap([...latest.current.menus, ...latest.current.status], shortcut => !owns(shortcut)), { apple })
+    // An action's shortcut crosses showOnly, so the host gives it no key: the page binds it, unless the host says it owns it.
+    return bindMenuShortcuts(desk, () => [...latest.current.menus, ...latest.current.status], apple, shortcut => !owns(shortcut), shortcut => !host.ownsShortcut?.(shortcut))
   }, [desk, host, shortcuts, apple])
 
   return null
@@ -490,13 +539,20 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     moving.current = false
   }
 
-  const resolve = (menu: Menu): Resolved[] => resolveMenuItems(desk, typeof menu.items === 'function' ? menu.items() : menu.items)
+  // Opened from the keyboard in the bar, items are enabled as from where it was before: a choice gives it back there
+  // first. A pointer's choice leaves the focus where it is, so its menu asks from there.
+  const resolve = (menu: Menu, via: OpenMenu['via']): Resolved[] =>
+    resolveMenuItems(
+      desk,
+      typeof menu.items === 'function' ? menu.items() : menu.items,
+      via === 'keyboard' && bar.current?.contains(document.activeElement) ? chainFrom(desk, opener.current !== undefined ? opener.current : returnTo.current) : undefined,
+    )
   const step = stepMenu
 
   const openMenu = (index: number, via: OpenMenu['via'], active: 'first' | 'last' | 'none' = 'first') => {
     const menu = all[(index + all.length) % all.length]
     if (!menu) return
-    const items = resolve(menu)
+    const items = resolve(menu, via)
     engaged.current = true
     setRoving(all.indexOf(menu))
     show({
@@ -630,11 +686,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
   useEffect(
     () =>
       shortcuts
-        ? bindShortcuts(
-            desk,
-            () => menuKeymap(menusNow.current),
-            { apple },
-          )
+        ? bindMenuShortcuts(desk, () => menusNow.current, apple)
         : undefined,
     [desk, shortcuts, apple],
   )
@@ -803,13 +855,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
  */
 function FrameControls({ frame }: { readonly frame: HostWindow }) {
   const look = useLook()
-  const [state, setState] = useState<HostWindowState>(() => frame.state())
-  useEffect(() => {
-    // A new frame, or a change between the first render and now: read again before listening.
-    setState(frame.state())
-    return frame.onState(setState)
-  }, [frame])
-  if (state.fullScreen) return null
+  const state = useHostWindowState(frame)
+  if (!state || state.fullScreen) return null
   return (
     <div className="desk-menubar-window" role="group" aria-label="Window" data-focused={state.focused || undefined}>
       <WindowControls

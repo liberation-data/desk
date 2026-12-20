@@ -18,6 +18,7 @@ import { Desktop, DeskProvider }         from '@liberation-data/desk/react'  // 
 import { createFx }                      from '@liberation-data/desk/fx'     // sounds; opt-in, no React
 import { NamedThemeRows, themeScript }   from '@liberation-data/desk/themes' // named themes; opt-in
 import { Editor, EditorCommands }        from '@liberation-data/desk/editor' // rich text; opt-in, peers: prosemirror-*
+import { settledAppMemory, checkMemoryBudget } from '@liberation-data/desk/memory' // an Electron app's PSS, Linux /proc; tests and nightly only
 import '@liberation-data/desk/desk.css'                                      // tokens and styles
 // or only the parts you draw: css/tokens.css (required) + windows|dock|menus|controls|overlays|
 // conversation|search|setup|apps.css, then looks.css last
@@ -207,6 +208,7 @@ deviceLook(): Look                                 // 'mac' | 'gnome' | 'windows
 lookFor(platform, userAgent): Look                 // the same, pure; the platform first, then the user agent; resolveLook('auto' | Look): Look
 COLOR_SCHEME_KEY; LOOK_KEY; COLOR_SCHEME_SCRIPT; colorSchemeScript(default?)  // Appearance's storage keys and <head> script; see Settings and About
 isInstalledApp(): boolean                          // gate ⌘W / ⌘` on this; never take ⌘T or ⌘N
+declareInstalledApp(installed? = true): void       // a desktop build (Electron, Tauri: display-mode reads browser) says so, once, at start
 titleCase('ride card'): string                    // 'Ride Card' — app and window names; a document keeps its own name
 isTitleCase(name): boolean                         // for a test over the names an app defines
 ```
@@ -322,6 +324,10 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
                                                     // whatever its frame; aria-label from a string title (else the app's name, else 'Main window');
                                                     // move/resize/snap/zoom/minimize commands disabled while it is key; Arrange skips it and lays the others
                                                     // out over it; still focused, raised when pressed, in the stack. For the main window under <MenuBar frame>
+  frame?={HostWindow}                               // a Mac's window with a hidden title bar (Electron 'hiddenInset'): the system draws its controls over the bare window, Desk none. Linux/Windows: <MenuBar frame>
+                                                    // The stage's top (data-host-frame, .desk-host-strip) drags the window; controls and other windows there don't. Your own pressable non-controls: set app-region: no-drag
+                                                    // --desk-host-controls-width 84px, --desk-host-bar-height 36px: for the first row to keep clear; 0px without frame, in fullScreen and in framed windows. Override on .your-stage[data-host-frame]
+                                                    // Framed windows open, fill and arrange below that row, as widgets stand; a frame's y is from below it
 />
 ```
 
@@ -420,10 +426,10 @@ Pins: the app stores kept items and passes them back as entries. A drop on the d
 interface MenuHost { publish(menus: HostMenu[]): void; onSelect(listener: (id: string) => void): () => void; ownsShortcut?(s: string): boolean }
 interface HostMenu { id; label; primary?; status?; icon?: DeskIcon; badge?: string; items: { type: 'item'|'separator'|'header'; id?; label?; detail?; shortcut?; showOnly?; enabled?; checked? }[] }
 // leading/trailing do not cross; a status menu crosses with its label, not its title. Default: host owns `mod` shortcuts.
-// An action's shortcut crosses showOnly: the host shows it, the app binds it, as with the drawn bar. shortcuts={false} stops the page binding, not the host.
+// An action's shortcut crosses showOnly: the host shows it, the page binds it (mod or not, unless ownsShortcut says the host owns it). shortcuts={false} stops the page binding, not the host.
 // Republished on render and focus move only; a choice is re-checked before it runs.
 hostMenuModel(menus, status, canPerform): { model: HostMenu[]; run: Map<id, MenuItem> }  // the same data, for a host built by hand
-hasModKey(shortcut): boolean  // the default ownsShortcut: has `mod` or `super` in it
+hasModKey(shortcut): boolean  // the default ownsShortcut, for commands (an action is bound unless ownsShortcut is given and says so): has `mod` or `super` in it
 useWindowMenus(menus: Menu[])  // inside a window: its menus join the bar while it is in front, after the app's own, before menus with ids 'window'/'help'; drawn bar and host alike
 // A window's item never takes the app's shortcut (or Desk's mod+comma): it keeps its label, loses the key, and the clash is warned once.
 // Hosted mode: a host draws one menu bar and dock for several Desk apps. Hosted when globalThis.deskHost is a DeskHostBridge, or <DeskProvider|DeskShell host={bridge}>.
@@ -452,6 +458,7 @@ hostDockModel(entries, state): { model: HostDockEntry[]; run: Map<id, DockItem> 
 // The browser host's adapter: createFrameViews({ container, workspaces: [{ id, title, url, allow? }], onMessage(id, message), window? }) → FrameViews (throws unless every url is http(s), resolved against the document's base) (WorkspaceViews + post(id, HostToApp) at the frame's origin only, focus(id), frame(id), placement(id), close()); hears a frame only from its own window at its own origin; a frame of another origin gets sandbox FRAME_SANDBOX ('allow-scripts allow-same-origin allow-forms allow-modals') and no referrer; FRAME_CAPABILITIES (capture, keysBeforePage, nativeMenus, gestures, backends, attestation false; openInTab true).
 // '@liberation-data/desk/host/specs': workspaceHostSpecs({ describe, it }, { equal, deepEqual }, make: ids → SpecViews | Promise<SpecViews>, SpecViews { views (an area with a width), placement(id) → x | null, close() → void | Promise }) — the one suite every host runs against its adapter; fakeViews(ids).
 // '@liberation-data/desk/backend' (a hosted app's server; README "A hosted app's backend" is the spec): requestAllowed({ method, host, origin }, ownOrigin, { localhost? }) first; then await answerChallenge(secret, req X-Desk-Challenge) → set X-Desk-Attestation before writing; await checkToken(token, { secret, workspace, origin, requestOrigin, seen: new SpentNonces(), now? }) → null | refusal; sessionCookie(name, value) (name 1-64 of [A-Za-z0-9_-], else TypeError: the marker's sessionCookie). The host gives each app its own cookie store, so one backend never gets another's cookie. CHALLENGE_HEADER, ATTESTATION_HEADER, TOKEN_LIFETIME_MS, MAX_TOKEN_LENGTH.
+// '@liberation-data/desk/memory' (tests and nightly only, Linux; README "An Electron app's memory budget"; no dependency): await settledAppMemory(pid, { readFile, readdir } from node:fs/promises, { samples? = 5, intervalMs? = 1000, sleep: ms => Promise, proc? = '/proc' }) → the median sample (of an even count the higher middle); measureAppMemory(pid, files, proc?) → one: AppMemory { totalMiB, processes: { pid, kind: 'browser' (the main process) | 'renderer' | 'gpu-process' | 'utility' | 'zygote' | 'other' (a --type Desk does not name), pssKiB }[], started: { totalMiB, programs: { pid, command, pssKiB }[] } }, the PSS from /proc/<pid>/smaps_rollup of the main process and every Chromium child under it (each has a --type), and apart, in started, every program the app started (no --type: a server, a JVM, a model runner) and everything under one; throws MemoryUnmeasurable (pid, cause: the read's error) when the main process has no /proc entry or no Pss (macOS, Windows, kernel before 4.14). checkMemoryBudget(phase, memory, budgetMiB, { withStarted? = false }) → { within, line } (one log line, by kind, then the started programs by command); the started programs count only with withStarted. Budget a little above what is first measured, idle after boot and after a scripted session; raised only with the reason.
 // Launching (README "Launching a hosted app", protocol 1): package.json "deskHost": { protocol: 1, cwd? = '.next/standalone', entry? = 'desk-server.cjs' (in cwd), icon? = 'build/icon.png' (PNG ≤ 256 KiB), sessionCookie? (^[A-Za-z0-9_-]{1,64}$; required if the backend sets a session cookie, as the launch line doesn't carry it), splash? { background? (hex), image? (PNG/WebP, icon's rules), title? (≤ 64 chars, MAX_SPLASH_TITLE; default productName, then name) } }, paths relative and inside the app. The host runs entry with its Node, no args, minimal env; writes one JSON line on fd 0: { schema: 1, deskSession: { secret, workspace, origin: 'http://127.0.0.1:<port>' }, listen: { host: '127.0.0.1', port }, dataDir, ...app's own fields }; stdin stays open as the lease (EOF → exit). Backend: line ≤ 64 KiB else exit 2; bind 127.0.0.1:port only; ready = answers a challenge on GET / (host waits ≥ 30 s); exit within 4 s of stdin EOF (then POSIX: group SIGTERM, SIGKILL; Windows: the process tree is ended), children in its process group; the port is kept across launches only while free, so local storage may start anew.
 // Splash (README "Launching a hosted app"): checkSplash(marker.splash) → { background?, image?, title? } | null (desk); the host reads image + icon as data: URLs and shows hostSplashPage({ title, background?, image?, icon? }) (desk/host: no script, CSP img-src data: only, still bar under reduced motion) until the app's page is ready; the app renders <Splash title background? image? icon? /> (desk/react) as its first screen until its desk is ready: same markup and style (SPLASH_CSS, splashMarkup), so no seam.
 // '@liberation-data/desk/shell' (the host's page only, with css/shell.css): <HostShell workspaces={{ id, title, accent?, icon?, primary?, state: 'live'|'suspended'|'discarded' }[]} current chrome={Record<appId, DeskChrome|null>} theme? snapshots? (deprecated, unused: give them to HostOverview) keys?={SwitchKeys|null} clickSwitch?={'zoom'|'slide'} dockSide? workspacesButton?={'dock'|'bottom-left'|'bottom-right' | { place?, style?: 'button' } | { place?: 'bottom-left'|'bottom-right', style: 'dots' }} switcher?={boolean, default true} onSwitch={(id, how) => …} onOverview?={(from?: { x, y, width, height }) => …} onCommand={(appId, 'dock'|'menu'|'settings', itemId) => …} onInsets?={({ top, right, bottom, left }) => …} menuBar?={false} hostMenus?={HostMenu[]} onHostMenu?={itemId => …} menuBarSearch?={ReactNode} onSwitchKey?={(action: 'previous'|'next'|'overview') => …} onMenuBarClose?={(reason: 'escape'|'choice'|'away') => …} onMenuBarOpenChange?={(open: boolean) => …} onDockStackOpenChange?={(open: boolean) => …} onDockHoverChange?={(hovered: boolean) => …} backdrop?={{ src, x, y, width, height } | null} drawsWallpaper?={false} dockWorkspaces?={boolean | { place?: boolean (default true: the front workspace's own items under its icon), inDock?: number (the rest in a Workspaces folder, ending with Overview, in place of a dock-placed Workspaces button) }} hostDock?={HostDockEntry[] (under the primary's icon while it is in front, before its own items)} onHostDock?={itemId => …} onAppSettings?={workspaceId => …} ref?={Ref<HostShellHandle { focusMenuBar() }>} />
@@ -487,7 +494,7 @@ interface Menu { id: string; label: string; title?: ReactNode; emphasis?: boolea
 // emphasis: the app's own menu, its name in bold, conventionally first
 // icon: a status menu's title as one of Desk's icons, DESK_ICONS = ['bell', 'gear', 'info', 'mic', 'mic-off'] (core entry); badge: ≤ 4 characters beside it ('99+'; '' a dot). label names it, so say the count there too. Both cross to a host (title doesn't); checkChrome drops an icon not in DESK_ICONS or a badge that isn't text ≤ 4 from the menu, keeping the menu.
 menuCommand(label, command, { shortcut?, checked?, detail?, args? })
-menuAction(label, onSelect, { disabled?, shortcut?, checked?, detail? })
+menuAction(label, onSelect, { disabled?, shortcut?, checked?, detail? })   // shortcut bound as a command's is: calls onSelect while enabled
 menuSeparator(); menuHeader(label)
 windowMenuItems(state, focus, title): MenuItem[]
 widgetMenuItems(widgets, scope?): MenuItem[]   // "Widgets in front" + a checkable item per widget; [] for none (see Widgets)
@@ -496,7 +503,7 @@ const { target, menu, open } = useContextMenu({ label, items: () => MenuItem[], 
 // spread `target` (onContextMenu, onKeyDown, onPointerDown, data-desk-context-menu) on the element; render `menu` anywhere (portal).
 // Right-click opens at the pointer, and so does a touch held 500 ms (moving as far as a drag starts, 5 px, lifting or cancelling first opens nothing;
 // the click lifting makes is swallowed; a browser's own contextmenu for the same press doesn't open it twice; iOS callout off via CSS).
-// Menu key / Shift+F10 at the element. Commands run from that element. Chain your own onPointerDown/onKeyDown through target's.
+// Menu key / Shift+F10 at the element. Commands run from that element. A key the open menu doesn't use (a shortcut; not a lone modifier, a dead key, Escape, or Left/Right, Backspace, Delete or a character without Ctrl, Alt or ⌘) closes it, focus back on the element, and goes on from there to the page's shortcuts (not to a keymap bound with useShortcuts' target round the element). Chain your own onPointerDown/onKeyDown through target's.
 
 <IconView label items={{id, label, icon, subtitle?, badge?, disabled?, draggable?}[]} onOpen={item => …}
   openOn?="double"|"single" selected? onSelectionChange? contextMenu?={item => MenuItem[]}
@@ -817,7 +824,7 @@ For a waiting step: `working: !tasks.failed, complete: tasks.done, onEnter: task
 
 Every value reads a `--desk-*` token; redefine tokens, never override selectors. Colour roles: `--desk-ground`,
 `--desk-surface`, `--desk-titlebar`, `--desk-ink`, `--desk-muted`, `--desk-rule`, `--desk-accent`,
-`--desk-ok|warn|bad`, `--desk-on-accent`, `--desk-bad-fill` and `--desk-on-bad-fill` (a destructive button's fill and words). Spacing `--desk-space-1..7` = 4, 8, 12, 16, 24, 32, 48 px. Also
+`--desk-ok|warn|bad`, `--desk-on-accent`, `--desk-bad-fill` and `--desk-on-bad-fill` (a destructive button's fill and words). Spacing `--desk-space-1..7` = 4, 8, 12, 16, 24, 32, 48 px. `--desk-scroll-room` (18px): how far a row's far end stays from the edge of a list that scrolls, clear of a Mac's overlay scroll bar (Desk's own lists do). Also
 `--desk-radius`, `--desk-control-height`, `--desk-control-radius`, `--desk-font`, `--desk-font-mono`,
 `--desk-ease`, `--desk-dock-size`, `--desk-dock-size-min`, `--desk-dock-glass`, `--desk-dock-offset`, `--desk-dock-room`,
 `--desk-widget-width`, `--desk-inset-bottom`, `--desk-wizard-height`, `--desk-field-gap`, `--desk-measure` (68ch, running
@@ -844,7 +851,7 @@ Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on t
 // Holds p, blockquote (nested), ul, ol (start), li, br, strong, em, a; anything else in HTML becomes its text; links only http(s)/mailto.
 // Return in a quote splits it (Apple Mail); ⌘B ⌘I ⌘Z ⇧⌘Z, ⌘' / ⌥⌘' quote level, Tab/⇧Tab in lists, ⇧Return line break; "> " "- " "1. " start blocks.
 EditorCommands.{ bold, italic, quoteMore, quoteLess, bulletList, numberedList, pasteAsQuotation, pasteAndMatchStyle, undo, redo }   // answered while it has focus
-toHTML(doc) (every character escaped), toPlainText(doc) ("> " quotes, "- "/"1. " lists, "text <href>" links), fromHTML(html) (needs a DOM; safe on any HTML, best-effort on other mail clients': quote a reply from its plain text), fromPlainText(text), isEmptyDoc(doc)
+toHTML(doc) (every character escaped), toPlainText(doc) ("> " quotes, "- "/"1. " lists, "text <href>" links), fromHTML(html) (needs a DOM; safe on any HTML, best-effort on other mail clients': quote a reply from its plain text; a table becomes a line a row, cells apart; <sup>/<sub> digits become ⁶ ₂; pasted HTML gets the same), fromPlainText(text), isEmptyDoc(doc)
 mountEditor(element, { label, content?, placeholder?, onChange?, editable? }): EditorHandle   // without React
 parsePlain(text): Block[] (paragraphs, quotes, lists, for drawing a plain-text message); quote(text) ("> " on each line)
 ```

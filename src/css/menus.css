@@ -211,8 +211,8 @@
 /*
  * The bar as a host window's frame (MenuBar's `frame`): the menus, then the window's controls, which are not menus and
  * so sit outside the menubar. The bar drags the window, as a title bar does (a double click zooms it, the system's
- * own), and everything in it that is pressed or typed in does not: the titles and their menus, the search, the
- * trailing area and the controls. The controls end the bar, flush to its corner on Windows.
+ * own), and everything in it that is pressed or typed in does not (tokens.css): the titles and their menus, the search,
+ * the trailing area and the controls. The controls end the bar, flush to its corner on Windows.
  */
 .desk-menubar[data-frame] {
   padding-inline-end: 0;
@@ -228,11 +228,6 @@
   align-items: center;
   gap: 2px;
   height: 100%;
-}
-
-.desk-menubar[data-frame] :is(button, a, input, select, textarea, summary, [tabindex], [popover], [role="menu"], .desk-menubar-search, .desk-menubar-trailing, .desk-menubar-window) {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
 }
 
 .desk-menubar-window {
@@ -327,6 +322,8 @@
   gap: 6px;
   min-height: 24px;
   padding: 2px 10px 2px 4px;
+  /* Less the menu's own padding, at its least (looks.css). */
+  padding-inline-end: calc(var(--desk-scroll-room) - 4px);
   border-radius: 5px;
   cursor: default;
 }
@@ -414,6 +411,7 @@
 
 .desk-menu-header {
   padding: 5px 10px 2px 24px;
+  padding-inline-end: calc(var(--desk-scroll-room) - 4px);
   font-size: var(--desk-text-caption);
   font-weight: 600;
   color: var(--desk-muted);

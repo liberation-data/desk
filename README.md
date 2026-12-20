@@ -113,7 +113,8 @@ what went wrong and offers Reload, which tries the import again rather than reme
 `<Desktop loading={…} failed={…}>` replaces the wording.
 
 `renderWindow` is called with a window's id. The desk never owns your content, and a window keeps its DOM
-when focus moves, so scroll positions, carets and iframes survive.
+when focus moves, so scroll positions, carets and iframes survive. A press inside a window's iframe makes
+that window key, as a press anywhere else in it does; so, unavoidably, does the frame's page focusing a field itself.
 
 ### How big a window may be
 
@@ -986,7 +987,8 @@ the primary's ordinary menus keep an `icon` or `badge`; another app's are drawn 
 
 A `menuCommand` is enabled when something in the responder chain can perform it right now, and chooses the
 same responder a shortcut would: opening a menu never takes focus from the window you were working in. Menus
-own their shortcuts, as in AppKit — a command item's `shortcut` is shown and bound. Keyboard: Tab reaches
+own their shortcuts, as in AppKit — an item's `shortcut` is shown and bound: a command's runs as choosing it does,
+an action's calls it while it is enabled. Keyboard: Tab reaches
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
 to an item, Enter chooses, Escape closes, and Escape again leaves the bar for where the keyboard was.
 
@@ -1041,8 +1043,8 @@ empty list when it unmounts. A status menu crosses with its `label`, since a nat
 `leading` and `trailing` do not cross at all, so anything the host should show is a menu. The host gives a
 shortcut with `mod` (or `super`) in it a key of its own and the page binds the rest, unless the host says otherwise with
 `ownsShortcut`; `shortcuts={false}` stops only the page's binding, as the host still gets every shortcut to show.
-An action item's shortcut crosses marked `showOnly`: as in the drawn bar, it is a label for a key the app binds
-itself, so the host shows it and gives it no key of its own.
+An action item's shortcut crosses marked `showOnly`: the host shows it and gives it no key of its own, and the page
+binds it, `mod` or not, unless `ownsShortcut` says the host owns it.
 Enablement is published on each render and focus move, so one that changes through app state alone shows
 stale in the host until the next; a stale item the host sends back is asked again and does nothing.
 
@@ -1083,7 +1085,29 @@ over it); it takes focus, answers commands and comes forward when pressed as any
 a message being written say, keep their frames and float over it. Its title bar's parts (a note, an (i),
 actions, a count, a way back) are not drawn, so the window shows what it needs in its own content.
 
-On a Mac, use the system's menu bar (`host`) instead: there `frame` is ignored, as with any `host`.
+On a Mac, use the system's menu bar (`host`) instead: there `frame` is ignored, as with any `host`. To have the app's
+first row share the window's controls' row, as Apple Mail's does, hide the title bar (Electron's `titleBarStyle:
+'hiddenInset'`) and give the same `HostWindow` to the desktop: `<Desktop bare={…} frame={frame}>`. The system goes on
+drawing its controls. The top of the stage drags the window, except by what is pressed or typed in there and by the
+app's other windows, which open, fill and arrange below the controls' row, where widgets stand too: a `y` of 0 in a
+window's frame is just below that row. Anything else of the app's own that is pressed there, a row with a click
+handler say, needs `-webkit-app-region: no-drag`. These say the room the controls
+take, for the first row to keep clear of:
+
+| Token | With `frame` | Without, and in full screen |
+|---|---|---|
+| `--desk-host-controls-width` | `84px` | `0px` |
+| `--desk-host-bar-height` | `36px` | `0px` |
+
+An app that moves the controls, or whose first row is taller, sets its own on its stage (`className`), only while it
+has the frame, so full screen still gives the room back:
+
+```css
+.mail-stage[data-host-frame] { --desk-host-bar-height: 52px; }
+.sidebar-head { padding-inline-start: max(var(--desk-space-2), var(--desk-host-controls-width)); }
+```
+
+The controls are taken to be at the left, where macOS has them unless the system's own language is right to left.
 
 ### Text on the wallpaper
 
@@ -1123,7 +1147,7 @@ Nothing else in the app changes:
 - `MenuBar` and `Dock` draw nothing, and send their contents to the host as data (`DeskChrome`). The host
   sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
   bar: the host gives those with `mod` or `super` a key, as a native menu's key equivalents work whichever app has
-  focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the host to
+  focus, and the app binds the rest, an action's included (it crosses `showOnly`). Give a dock item an `image` (a URL or `data:` URI) for the host to
   draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
 - The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
   About item, in its app menu or its Help menu. It sends what its `app` declares instead: its Settings
@@ -1661,6 +1685,44 @@ if (refusal === null) res.setHeader('Set-Cookie', sessionCookie('studio-session'
 `checkToken` says why it refused (`'bad mac'`, `'expired'`, `'replayed'` and so on), for the backend's log,
 never for the page.
 
+### An Electron app's memory budget
+
+`@liberation-data/desk/memory` measures an Electron app's memory the same way for every app built on Desk: the
+proportional set size (PSS) of its main process and every process under it (renderers, the GPU process, utilities,
+the zygotes), read from Linux's `/proc`. PSS shares each page among the processes that map it, so a library every
+renderer loads counts once across them; the totals are what the app costs the machine. It has no dependency: hand it
+`readFile` and `readdir` from `node:fs/promises`.
+
+The budget holds Electron's own processes: the main one and those Chromium started for it, each with a `--type`.
+A program the app starts itself (a server, a JVM, a model runner) and everything under it is measured apart, in
+`started`, by its command: a desktop app's server with a model mapped in is not the app's own cost, and would hide
+what the app's own code does. The verdict's line says it, and the budget counts it only when the app asks
+(`checkMemoryBudget(phase, memory, budget, { withStarted: true })`).
+
+Measure in a test or the nightly, on Linux, against the running app: once it is idle after boot, and again after a
+scripted session. Hold each to a budget set a little above the numbers measured when the budget is first recorded,
+and raise one only with the reason, as the size budgets are.
+
+```ts
+import { readFile, readdir } from 'node:fs/promises'
+import { checkMemoryBudget, settledAppMemory } from '@liberation-data/desk/memory'
+
+const pid = electronApp.process().pid!         // Playwright's ElectronApplication
+const idle = await settledAppMemory(pid, { readFile, readdir }, { sleep: ms => new Promise(done => setTimeout(done, ms)) })
+const verdict = checkMemoryBudget('idle', idle, 420)   // MiB
+console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (12 processes: browser 125.2, renderer 160.4, …);
+                           //   programs it started: 2310.4 MiB, not counted (java 2310.4)
+expect(verdict.within).toBe(true)
+```
+
+`settledAppMemory` takes five samples a second apart (`samples`, `intervalMs`) and keeps the median by Electron's
+own total (of an even count, the higher middle one), so a garbage collection during the measurement neither passes
+nor fails a budget alone. `measureAppMemory` takes one. Each process carries its `kind` from Chromium's `--type`
+(`browser` for the main process, `other` for a type Desk does not name), and each started program its `command`.
+Both throw `MemoryUnmeasurable` when the main process has no `/proc` entry, or no PSS in it (a kernel before 4.14):
+macOS and Windows have none, and their own numbers (a footprint, a working set) are not PSS,
+so a budget is per Linux machine size, measured where the nightly runs.
+
 ### The host's logs
 
 A hosted app may show the logs of what its host runs: the host itself, a server it starts for the app, another
@@ -2155,7 +2217,9 @@ that gives its own right-click for the press doesn't open it twice. The Menu key
 item, with the first item ready. `target` carries `onPointerDown` for the long press: chain your own through it,
 as with `onKeyDown`. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
-gives focus back. The HIG's rule stands: nothing lives only in a context menu.
+gives focus back; a shortcut pressed while it is open closes it too, and runs from that item (a character typed
+alone is the menu's, as typing is in a Mac's, and so are Backspace and Delete, which correct it). Only the page's shortcuts hear it: the menu is drawn outside the item,
+so a keymap bound on an element round it (`useShortcuts`' `target`) does not. The HIG's rule stands: nothing lives only in a context menu.
 
 ### Icon view
 
@@ -2435,7 +2499,9 @@ useShortcuts(KEYMAP)                // { 'mod+c': 'edit.copy', 'mod+shift+z': 'e
 ```
 
 `isInstalledApp()` says whether the app is running installed rather than in a tab. Only then may it take
-shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and never ⌘T or ⌘N at all.
+shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and never ⌘T or ⌘N at all. A browser
+says so for an app installed from the page (`display-mode: standalone`). Electron and Tauri say `browser`, as a
+tab does, so a desktop build says it itself, once, at start: `declareInstalledApp()`.
 
 The chain is the DOM: commands travel as events that bubble from the focused element, so there is no second
 tree to keep in step. The first responder that implements a command decides — if it is disabled, the
@@ -2649,7 +2715,8 @@ Return inside a quote splits it around a new unquoted line, as Apple Mail's does
 Italic, Quote Level, lists, Undo/Redo, Paste as Quotation and Paste and Match Style. Their keys (⌘B, ⌘I, ⌘' and ⌥⌘', ⌘Z and ⇧⌘Z) work
 without a menu; lists start by typing "- " or "1. ", and the two pastes need their menu items. `toHTML`,
 `toPlainText`, `fromHTML` and `fromPlainText` convert without an editor, and `mountEditor` puts one on an
-element without React.
+element without React. HTML opened or pasted keeps only what the editor holds, and says the same without the rest:
+a table reads a line a row with its cells apart, and a raised or lowered number (10⁶, H₂O) as the characters that are.
 
 ## Sounds
 

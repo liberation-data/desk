@@ -51,6 +51,12 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
   label with the field above it. `.desk-field` is 4 px inside, `.desk-fields` is `--desk-field-gap`
   (16 px) between — never set the outer gap per screen, or the same form reads differently in two
   places.
+- **Nothing a person reads or presses sits under a scroll bar.** On a Mac it is drawn over the content, 16 px wide
+  under the pointer, and takes no room. In a list that scrolls, what is at a row's far end (a time, a count, a
+  shortcut) ends at least `--desk-scroll-room` (18 px) from the list's edge, the list's own padding included. The
+  row's highlight may still run under it. Desk's lists, menus and tables do this; an app's own list uses the token.
+  The room is kept on every platform, so a list reads the same wherever it runs; under a scroll bar that takes its own
+  room it is a little extra margin.
 - Siblings are laid out with `gap`, not margins.
 - Running text is at most **68 characters** wide (`--desk-measure`), because a longer line loses the eye on its
   way back to the start of the next.
@@ -350,7 +356,11 @@ the stage.
   menu bar as its title bar: the bar drags the window, and the window's own minimize, maximize and close end it,
   in the look's order. The app's main window inside it then needs no title bar, border or shadow of its own, since
   a frame inside a frame is two of everything; it fills the window and the app's other windows float over it,
-  framed as ever. On a Mac the system's menu bar and the window's own controls are used.
+  framed as ever. On a Mac the system's menu bar and the window's own controls are used, and the main window's first
+  row may share the controls' row: it keeps clear of them, drags the window wherever nothing in it is pressed or typed
+  in, and takes their room back in full screen. Desk's controls and the page's own buttons, links and fields there keep
+  their clicks; a row or other plain element you made pressable needs `-webkit-app-region: no-drag`, or it drags. The app's other windows open and fill below that row. The host window
+  keeps a title, which Mission Control and the Window menu show.
 
 ### Opening and closing
 
@@ -489,7 +499,8 @@ open.
   the window's name.
 - An unavailable command is **disabled**, not hidden, so people learn where it lives.
 - Group related items; separate groups with a rule. At most seven or so items per group.
-- Show the keyboard shortcut on the trailing side.
+- Show the keyboard shortcut on the trailing side. A shortcut shown is a shortcut that works: `MenuBar` binds
+  every item's, a command's and an action's alike.
 - Short of room, the menu bar's trailing text (a clock, a date) gives way first, to an ellipsis; menus,
   status menus and any control in the trailing area keep their width, since their menus open from the bar
   (in a host's bar, another app's status menus give way, below).
@@ -537,7 +548,7 @@ Use the platform's modifier (⌘ on Apple devices, Ctrl elsewhere). Don't reassi
 in a tab, and taking them there breaks what people expect of every other tab. An app **installed** to the
 dock or home screen has the window to itself, and may take ⌘W for "close window" and ⌘\` for "next window".
 `isInstalledApp()` reports which case this is; bind those two only when it is true, and never take ⌘T or ⌘N
-at all.
+at all. An app in a desktop window of its own (Electron, Tauri) is installed: it says so with `declareInstalledApp()`.
 
 ---
 

@@ -229,6 +229,29 @@ describe('MenuBar with a host', () => {
     expect(got).toEqual([2, 2])
   })
 
+  // desk#355: an action's shortcut crosses showOnly, so the host gives it no key and the page must bind it, mod or not.
+  it('binds an action\'s shortcut, which the host only shows, unless the host says it owns it', () => {
+    const minimize = vi.fn()
+    const next = vi.fn()
+    const bar = (extra: Partial<MenuHost>) => (
+      <DeskProvider desk={createDesk()}>
+        <MenuBar
+          menus={[{ id: 'window', label: 'Window', items: [menuAction('Minimize', minimize, { shortcut: 'mod+m' }), menuAction('Next', next, { shortcut: 'alt+]' })] }]}
+          host={fakeHost(extra).host}
+        />
+      </DeskProvider>
+    )
+    const { unmount } = render(bar({}))
+    fireEvent.keyDown(document.body, { key: 'm', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: ']', code: 'BracketRight', altKey: true })
+    expect([minimize.mock.calls.length, next.mock.calls.length]).toEqual([1, 1])
+    unmount()
+    render(bar({ ownsShortcut: shortcut => shortcut === 'mod+m' }))
+    fireEvent.keyDown(document.body, { key: 'm', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: ']', code: 'BracketRight', altKey: true })
+    expect([minimize.mock.calls.length, next.mock.calls.length]).toEqual([1, 2])
+  })
+
   it('lets the host say which shortcuts it owns', () => {
     const fake = fakeHost({ ownsShortcut: () => true })
     const { desk } = mount(fake.host)

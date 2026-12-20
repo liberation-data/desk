@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canPerform, createDesk, DeskCommands, focusedId, isHostWindow, isMinimized, perform } from '../../src/core/index.js'
 import type { Desk, HostWindow, HostWindowState, Look } from '../../src/core/index.js'
-import { Desktop, DeskProvider, MenuBar, menuAction } from '../../src/react/index.js'
-import type { Menu, MenuHost } from '../../src/react/index.js'
+import { Alert, Desktop, DeskProvider, MenuBar, menuAction, Pane } from '../../src/react/index.js'
+import type { Menu, MenuHost, Widget } from '../../src/react/index.js'
+import { widgetsKeptClear } from '../../src/react/widgets.js'
 import { HostContext } from '../../src/react/hosted.js'
+import { parse } from '../stylesheet.js'
 
 /*
  * An app in a host window that draws no frame (#303): the menu bar is the frame, carrying the host window's
@@ -125,7 +127,8 @@ describe('a menu bar that is the host window’s frame', () => {
     // The drag is the stylesheet's: the bar drags, and what is pressed or typed in does not.
     const css = readFileSync('src/css/menus.css', 'utf8')
     expect(css).toMatch(/\.desk-menubar\[data-frame\] \{[^}]*app-region: drag/)
-    const noDrag = css.slice(css.indexOf('.desk-menubar[data-frame] :is('), css.indexOf('no-drag'))
+    const shared = readFileSync('src/css/tokens.css', 'utf8')
+    const noDrag = shared.slice(shared.indexOf(':is(.desk-menubar[data-frame]'), shared.indexOf('no-drag'))
     for (const part of ['button', '[role="menu"]', '.desk-menubar-search', '.desk-menubar-trailing', '.desk-menubar-window']) expect(noDrag).toContain(part)
   })
 
@@ -297,5 +300,327 @@ describe('a bare window', () => {
     expect(shown('inbox').dataset.mode).toBe('fullscreen')
     expect(shown('inbox').querySelector('.desk-titlebar')).toBeNull()
     expect(shown('compose').hasAttribute('data-hidden')).toBe(true)
+  })
+})
+
+/** The selectors of what does not drag, as tokens.css has them: everywhere, and under a stage's strip alone. */
+const noDragSelector = () =>
+  parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }]).filter(rule => rule.decls.get('app-region') === 'no-drag').flatMap(rule => rule.selectors).join(', ')
+
+describe('a bare window under a Mac’s own window controls (#310)', () => {
+  const tree = (desk: Desk, frame?: HostWindow) => (
+    <DeskProvider desk={desk} look="mac">
+      <Desktop title={id => id} bare={id => id === 'inbox'} renderWindow={id => <p>{id}</p>} {...(frame ? { frame } : {})} />
+    </DeskProvider>
+  )
+  const open = () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    desk.open('inbox')
+    return desk
+  }
+  const stage = () => document.querySelector<HTMLElement>('.desk-stage')!
+  const strip = () => document.querySelector('.desk-host-strip')
+
+  it('changes nothing without a frame', () => {
+    render(tree(open()))
+    expect(stage().hasAttribute('data-host-frame')).toBe(false)
+    expect(strip()).toBeNull()
+  })
+
+  it('drags the window by a strip before everything else in the stage, unseen by a screen reader, and draws no controls', () => {
+    render(tree(open(), hostWindow().frame))
+    expect(stage().hasAttribute('data-host-frame')).toBe(true)
+    expect(stage().firstElementChild).toBe(strip())
+    expect(strip()!.getAttribute('aria-hidden')).toBe('true')
+    expect(document.querySelector('.desk-controls')).toBeNull()
+  })
+
+  it('gives the room back in full screen, and takes it again after', () => {
+    const { frame, set } = hostWindow()
+    render(tree(open(), frame))
+    set({ fullScreen: true })
+    expect(stage().hasAttribute('data-host-frame')).toBe(false)
+    expect(strip()).toBeNull()
+    set({ fullScreen: false })
+    expect(stage().firstElementChild).toBe(strip())
+  })
+
+  it('marks the document while the controls are over any stage, for what is drawn outside one', () => {
+    const marked = () => document.documentElement.hasAttribute('data-desk-host-frame')
+    const none = render(tree(open()))
+    expect(marked()).toBe(false)
+    const { frame, set } = hostWindow()
+    const first = render(tree(open(), frame))
+    const second = render(tree(open(), hostWindow().frame))
+    expect(marked()).toBe(true)
+    // Either has the frame still: one in full screen, or gone, leaves the other's.
+    set({ fullScreen: true })
+    expect(marked()).toBe(true)
+    second.unmount()
+    expect(marked()).toBe(false)
+    set({ fullScreen: false })
+    expect(marked()).toBe(true)
+    none.unmount()
+    expect(marked()).toBe(true)
+    first.unmount()
+    expect(marked()).toBe(false)
+  })
+
+  it('follows a frame given later, and stops listening when it goes', () => {
+    const desk = open()
+    const { frame, listeners } = hostWindow()
+    const { rerender } = render(tree(desk))
+    rerender(tree(desk, frame))
+    expect(strip()).not.toBeNull()
+    rerender(tree(desk))
+    expect(strip()).toBeNull()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('drags by a bare window and what only scrolls in it, and keeps the clicks of what is pressed and of what is over it', () => {
+    const desk = open()
+    desk.open('compose')
+    const content = (id: string) =>
+      id === 'inbox' ? (
+        <Pane label="Messages">
+          <button>Reply</button>
+          <label>Unread</label>
+          <i data-desk-draggable="" />
+        </Pane>
+      ) : null
+    const at = (frame?: HostWindow) => (
+      <DeskProvider desk={desk} look="mac">
+        <Desktop title={id => id} bare={id => id === 'inbox'} renderWindow={content} {...(frame ? { frame } : {})} />
+        <Alert open title="Delete?" confirmLabel="Delete" onConfirm={() => {}} onCancel={() => {}} />
+      </DeskProvider>
+    )
+    const { rerender } = render(at(hostWindow().frame))
+    const kept = (selector: string) => document.querySelector(selector)!.matches(noDragSelector())
+    // Focusable by code and by the keyboard, each covers the strip whole: no-drag, it would leave nothing to drag by.
+    expect(kept('[data-desk-window="inbox"]')).toBe(false)
+    expect(kept('.desk-pane-body')).toBe(false)
+    const pressed = ['.desk-pane-body button', '.desk-pane-body label', '[data-desk-draggable]', '[data-desk-window="compose"]', '[role="alertdialog"]']
+    for (const part of pressed) expect(kept(part), part).toBe(true)
+    rerender(at())
+    for (const part of pressed) expect(kept(part), part).toBe(false)
+    expect(readFileSync('src/css/windows.css', 'utf8')).toMatch(/\.desk-host-strip \{[^}]*app-region: drag/)
+  })
+
+  it('leaves a menu bar that is the frame dragging by its labels and text, as ever', () => {
+    render(
+      <DeskProvider desk={createDesk()} look="gnome">
+        <MenuBar menus={MENUS} leading={<><label>Work</label><button>Go</button></>} frame={hostWindow().frame} />
+      </DeskProvider>,
+    )
+    const kept = (selector: string) => document.querySelector(`.desk-menubar ${selector}`)!.matches(noDragSelector())
+    expect(kept('label')).toBe(false)
+    expect(kept('button')).toBe(true)
+  })
+
+  it('gives a bare window the room, and puts the windows over it below', () => {
+    const style = document.createElement('style')
+    style.textContent = ['tokens', 'windows'].map(part => readFileSync(`src/css/${part}.css`, 'utf8')).join('\n')
+    // An app's own, one class on its stage, ahead of Desk's: still the app's that counts.
+    const own = document.createElement('style')
+    own.textContent = '.mine[data-host-frame] { --desk-host-bar-height: 52px; }'
+    document.head.append(own, style)
+    try {
+      const desk = open()
+      desk.open('compose')
+      const { frame, set } = hostWindow()
+      render(
+        <DeskProvider desk={desk} look="mac">
+          <Desktop className="mine" title={id => id} bare={id => id === 'inbox'} renderWindow={id => <p>{id}</p>} frame={frame} />
+        </DeskProvider>,
+      )
+      const height = (selector: string) => getComputedStyle(document.querySelector(selector)!).getPropertyValue('--desk-host-bar-height')
+      expect(height('[data-desk-window="inbox"] p')).toBe('52px')
+      expect(height('[data-desk-window="compose"] p')).toBe('0px')
+      // Where a window starts, read from the rules, as jsdom lays nothing out: a framed one, filled or placed, below the
+      // room, and the bare one, which is filled too, at the stage's top.
+      const rules = parse([{ part: 'windows', css: readFileSync('src/css/windows.css', 'utf8') }])
+      const said = (id: string, name: string) =>
+        rules.filter(rule => !rule.at.length && rule.decls.has(name) && document.querySelector(`[data-desk-window="${id}"]`)!.matches(rule.selectors.join(', '))).map(rule => rule.decls.get(name))
+      expect(said('compose', 'inset')).toEqual(['var(--desk-host-bar-height) 0 var(--desk-inset-bottom) 0'])
+      expect(said('compose', 'top')).toEqual(['calc(var(--desk-padding) + var(--desk-host-bar-height))'])
+      expect(new Set(said('inbox', 'inset'))).toEqual(new Set(['0 0 var(--desk-inset-bottom) 0']))
+      expect(rules.find(rule => rule.selectors.includes('.desk-stage'))!.decls.get('padding-top')).toContain('var(--desk-host-bar-height)')
+      set({ fullScreen: true })
+      expect(height('[data-desk-window="inbox"] p')).toBe('0px')
+    } finally {
+      own.remove()
+      style.remove()
+    }
+  })
+
+  /*
+   * Frames are from below the controls' row (hostRow.ts), so each place that makes one of a position on the screen is
+   * here with the strip over it. jsdom lays nothing out: the stage is 1000 by 700 at the page's corner with 12 of
+   * padding, the strip 36 tall, and a window is drawn where the stylesheet would put it.
+   */
+  describe('a window placed by Desk', () => {
+    const ROW = 36
+    const rect = (x: number, y: number, width: number, height: number) => ({ x, y, left: x, top: y, width, height, right: x + width, bottom: y + height, toJSON: () => ({}) }) as DOMRect
+    const row = () => (strip() ? ROW : 0)
+    const drawn = (id: string) => document.querySelector<HTMLElement>(`[data-desk-window="${id}"]`)!
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700)
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.matches('.desk-host-strip')) return rect(0, 0, 1000, ROW)
+        if (this.matches('.desk-widget')) return rect(780, row() + 12, 208, 100)
+        if (this.matches('[data-mode="floating"]')) {
+          const [x, y, width, height] = [this.style.left, this.style.top, this.style.width, this.style.height].map(parseFloat) as [number, number, number, number]
+          return rect(x, y + row(), width, height)
+        }
+        if (this.matches('[data-mode="filled"]:not([data-bare])')) return rect(0, row(), 1000, 700 - row())
+        return rect(0, 0, 1000, 700)
+      })
+      const real = getComputedStyle
+      vi.spyOn(globalThis, 'getComputedStyle').mockImplementation((element, pseudo) =>
+        element.matches('.desk-stage') ? ({ paddingLeft: '12px', paddingRight: '12px', paddingTop: `${12 + row()}px`, paddingBottom: '12px', columnGap: '12px' } as CSSStyleDeclaration) : real(element, pseudo),
+      )
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    const mounted = (frame?: HostWindow, widgets?: readonly Widget[]) => {
+      const desk = createDesk()
+      desk.open('inbox')
+      render(
+        <DeskProvider desk={desk} look="mac">
+          <Desktop title={id => id} bare={id => id === 'inbox'} renderWindow={id => <p>{id}</p>} {...(frame ? { frame } : {})} {...(widgets ? { widgets } : {})} />
+        </DeskProvider>,
+      )
+      return desk
+    }
+    const frameOf = (desk: Desk, id: string) => {
+      const window = desk.getState().windows.find(w => w.id === id)
+      return window?.mode === 'floating' ? window.frame : null
+    }
+    const drag = (target: Element, from: readonly [number, number], to: readonly [number, number]) => {
+      fireEvent.pointerDown(target, { button: 0, pointerId: 1, clientX: from[0], clientY: from[1] })
+      fireEvent.pointerMove(target, { pointerId: 1, clientX: to[0], clientY: to[1] })
+      fireEvent.pointerUp(target, { pointerId: 1, clientX: to[0], clientY: to[1] })
+    }
+    const bar = (id: string) => drawn(id).querySelector('.desk-titlebar')!
+
+    it('has a desk of the room below the controls, and all of it in full screen', () => {
+      const { frame, set } = hostWindow()
+      const desk = mounted(frame)
+      act(() => desk.open('tall', { size: { width: 400, height: 2000 } }))
+      expect(frameOf(desk, 'tall')).toMatchObject({ y: 16, height: 700 - ROW - 32 })
+      set({ fullScreen: true })
+      act(() => desk.open('taller', { size: { width: 400, height: 2000 } }))
+      expect(frameOf(desk, 'taller')).toMatchObject({ y: 16, height: 700 - 32 })
+    })
+
+    it.each([['with the controls', true], ['without', false]])('is never held taller than its room by its least height, %s', (_, controls) => {
+      const desk = createDesk()
+      desk.open('a')
+      render(
+        <DeskProvider desk={desk} look="mac">
+          <Desktop title={id => id} limits={() => ({ minHeight: 680 })} renderWindow={id => <p>{id}</p>} {...(controls ? { frame: hostWindow().frame } : {})} />
+        </DeskProvider>,
+      )
+      expect(drawn('a').getAttribute('style')).toContain(controls ? 'min-height: min(680px, 100% - var(--desk-host-bar-height))' : 'min-height: min(680px, 100%)')
+    })
+
+    it('is drawn lower by the row, and not without one', () => {
+      const rules = parse([{ part: 'windows', css: readFileSync('src/css/windows.css', 'utf8') }])
+      expect(rules.find(rule => rule.selectors.includes('.desk-window[data-mode="floating"]') && rule.decls.has('margin-top'))!.decls.get('margin-top')).toBe('var(--desk-host-bar-height)')
+      const tokens = parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }])
+      expect(tokens.find(rule => rule.decls.has('--desk-host-bar-height'))!.decls.get('--desk-host-bar-height')).toBe('0px')
+    })
+
+    it.each([['with the controls', true], ['without', false]])('dragged out of filling, goes as far as the pointer, %s', (_, controls) => {
+      const desk = mounted(controls ? hostWindow().frame : undefined)
+      act(() => desk.open('a'))
+      const top = drawn('a').getBoundingClientRect().top
+      drag(bar('a'), [500, top + 10], [530, top + 60])
+      expect(drawn('a').getBoundingClientRect()).toMatchObject({ left: 30, top: top + 50 })
+      expect(frameOf(desk, 'a')).toMatchObject({ x: 30, y: 50 })
+    })
+
+    it('can’t be dragged up under the controls, nor its top edge pulled there', () => {
+      const desk = mounted(hostWindow().frame)
+      act(() => desk.open('a', { frame: { x: 300, y: 100, width: 400, height: 300 } }))
+      drag(bar('a'), [500, 150], [500, 0])
+      expect(drawn('a').getBoundingClientRect().top).toBe(ROW)
+      act(() => desk.float('a', { x: 300, y: 100, width: 400, height: 300 }))
+      drag(drawn('a').querySelector('[data-edge="top"]')!, [500, 136], [500, 0])
+      expect(frameOf(desk, 'a')).toEqual({ x: 300, y: 0, width: 400, height: 400 })
+    })
+
+    it('keeps its bar on the desk, dragged to the bottom', () => {
+      const desk = mounted(hostWindow().frame)
+      act(() => desk.open('a', { frame: { x: 300, y: 100, width: 400, height: 300 } }))
+      drag(bar('a'), [500, 150], [500, 2000])
+      expect(drawn('a').getBoundingClientRect().top).toBe(700 - 12)
+    })
+
+    it('takes the half it is dropped or sent to, in the padding below the controls', () => {
+      const half = { x: 12, y: 12, width: 482, height: 700 - ROW - 24 }
+      const desk = mounted(hostWindow().frame)
+      act(() => desk.open('a', { frame: { x: 300, y: 100, width: 400, height: 300 } }))
+      drag(bar('a'), [500, 150], [5, 150])
+      expect(frameOf(desk, 'a')).toEqual(half)
+      act(() => void perform(desk, DeskCommands.snapWindowRight))
+      expect(frameOf(desk, 'a')).toEqual({ ...half, x: 506 })
+    })
+
+    it('moved from the keyboard, starts where it is drawn', () => {
+      const desk = mounted(hostWindow().frame)
+      act(() => desk.open('a'))
+      act(() => void perform(desk, DeskCommands.moveWindow))
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+      fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+      expect(frameOf(desk, 'a')!.y).toBe(0)
+      expect(frameOf(desk, 'a')!.x).toBeGreaterThan(0)
+    })
+
+    it('moved from the keyboard, stops at the controls’ row and keeps its bar on the desk', () => {
+      const desk = mounted(hostWindow().frame)
+      act(() => desk.open('a', { frame: { x: 300, y: 100, width: 400, height: 300 } }))
+      act(() => void perform(desk, DeskCommands.moveWindow))
+      const step = (key: string, times: number) => {
+        for (let i = 0; i < times; i++) fireEvent.keyDown(document.activeElement!, { key, shiftKey: true })
+      }
+      step('ArrowUp', 5)
+      expect(drawn('a').getBoundingClientRect().top).toBe(ROW)
+      step('ArrowDown', 20)
+      expect(drawn('a').getBoundingClientRect().top).toBe(700 - 12)
+    })
+
+    it('is arranged in the padding below the controls, and around a widget kept in front', () => {
+      const two = (desk: Desk) => act(() => {
+        desk.open('a')
+        desk.open('b')
+        perform(desk, DeskCommands.arrange)
+      })
+      const desk = mounted(hostWindow().frame)
+      two(desk)
+      for (const id of ['a', 'b']) expect(frameOf(desk, id)).toMatchObject({ y: 12, height: 700 - ROW - 24 })
+      cleanup()
+      // It stands from 12 below the row to 112, the windows from a gap beyond that: 124 in a frame's terms, not 160.
+      mounted(hostWindow().frame, [{ id: 'clock', label: 'Clock', content: 'noon' }])
+      document.querySelector('.desk-widget')!.setAttribute('data-front', '')
+      expect(widgetsKeptClear(stage(), 12)).toEqual({ x: 768, y: 0, width: 232, height: 124 })
+      document.querySelector<HTMLElement>('.desk-widgets')!.dataset.corner = 'bottom-right'
+      expect(widgetsKeptClear(stage(), 12)).toMatchObject({ y: 0, height: 700 - ROW })
+    })
+
+    it('is not dragged by a press on the strip, which is above every window', () => {
+      const desk = mounted(hostWindow().frame)
+      act(() => desk.open('a', { frame: { x: 300, y: 0, width: 400, height: 300 } }))
+      const before = desk.getState()
+      drag(strip()!, [500, 10], [560, 200])
+      drag(drawn('inbox'), [500, 10], [560, 200])
+      expect(desk.getState().windows).toEqual(before.windows)
+    })
+
+    it('leaves the row to the controls in a corner of widgets too', () => {
+      const rules = parse([{ part: 'windows', css: readFileSync('src/css/windows.css', 'utf8') }])
+      expect(rules.find(rule => rule.selectors.includes('.desk-widgets'))!.decls.get('inset')).toBe('var(--desk-host-bar-height) 0 0')
+    })
   })
 })
