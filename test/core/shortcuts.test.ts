@@ -143,23 +143,6 @@ describe('bindShortcuts', () => {
     expect(next).toHaveBeenCalledOnce()
   })
 
-  // desk#344: a context menu closing for a key gives the focus back to its field while the key still aims at the menu.
-  it('leaves a bare key to a text field that has the focus, wherever the key is aimed', () => {
-    const next = vi.fn()
-    removers.push(addCommandHandler(document, 'next', next))
-    removers.push(bindShortcuts(createDesk(), { j: 'next', 'mod+j': 'next' }, { target: document, apple: true }))
-    document.body.innerHTML = '<input id="field"><div id="panel"></div>'
-    const field = document.getElementById('field') as HTMLElement
-    field.focus()
-    press(document.getElementById('panel') as HTMLElement, { key: 'j' })
-    expect(next).not.toHaveBeenCalled()
-    press(document.getElementById('panel') as HTMLElement, { key: 'j', metaKey: true })
-    expect(next).toHaveBeenCalledOnce()
-    field.blur()
-    press(document.getElementById('panel') as HTMLElement, { key: 'j' })
-    expect(next).toHaveBeenCalledTimes(2)
-  })
-
   it('still performs a modified shortcut from a text field', () => {
     const search = vi.fn()
     removers.push(addCommandHandler(document, 'search', search))

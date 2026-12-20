@@ -145,10 +145,9 @@ export function bindShortcuts(desk: Desk | null, keymap: Keymap | (() => Keymap)
     const bindings = fixed ?? bind((keymap as () => Keymap)())
     const binding = bindings.find(b => matchesShortcut(key, b.shortcut, options.apple))
     if (!binding) return
-    // A bare key belongs to whatever is being typed into; a modified one can still be a command. Into what has the
-    // focus too: a context menu closing for this key has just given it back to a text field (desk#344).
+    // A bare key belongs to whatever is being typed into; a modified one can still be a command.
     const plain = !binding.shortcut.mod && !binding.shortcut.ctrl && !binding.shortcut.alt && !binding.shortcut.super
-    if (plain && (isEditable(key.target) || (typeof document !== 'undefined' && isEditable(document.activeElement)))) return
+    if (plain && isEditable(key.target)) return
     if (perform(desk, binding.command, binding.args)) key.preventDefault()
   }
 

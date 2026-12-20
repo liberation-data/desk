@@ -479,7 +479,7 @@ describe('useContextMenu', () => {
       useShortcuts(KEYS)
       return <Row />
     }
-    const KEYS = { delete: 'mail.trash', '/': 'mail.trash', 'shift+x': 'mail.trash', arrowright: 'mail.trash' }
+    const KEYS = { 'mod+backspace': 'mail.trash', delete: 'mail.trash', backspace: 'mail.trash', '/': 'mail.trash', 'shift+x': 'mail.trash', arrowright: 'mail.trash' }
     const desk = createDesk()
     render(
       <DeskProvider desk={desk}>
@@ -501,17 +501,20 @@ describe('useContextMenu', () => {
     fireEvent.keyDown(open, { key: 'X', shiftKey: true })
     fireEvent.keyDown(open, { key: '/' })
     fireEvent.keyDown(open, { key: 'ArrowRight' })
+    // Backspace and Delete alone correct what was typed: they never act on the item, a mail deleted for a typo.
+    fireEvent.keyDown(open, { key: 'Backspace' })
+    fireEvent.keyDown(open, { key: 'Delete' })
     expect(screen.getByRole('menu')).toBeTruthy()
     expect(fromRow).not.toHaveBeenCalled()
     expect(fromWindow).not.toHaveBeenCalled()
-    fireEvent.keyDown(open, { key: 'Delete' })
+    fireEvent.keyDown(open, { key: 'Backspace', ctrlKey: true })
     expect(screen.queryByRole('menu')).toBeNull()
     expect(document.activeElement).toBe(row)
     expect(fromRow).toHaveBeenCalledOnce()
     expect(fromWindow).not.toHaveBeenCalled()
   })
 
-  it('passes Left and Right with Ctrl on as a shortcut, and a bare key back to the text field it was opened on', () => {
+  it('passes Left and Right with Ctrl on as a shortcut, and keeps a bare Delete from the field it was opened on', () => {
     const trash = vi.fn()
     const back = vi.fn()
     function Field() {
@@ -538,11 +541,10 @@ describe('useContextMenu', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowLeft', ctrlKey: true })
     expect(screen.queryByRole('menu')).toBeNull()
     expect(back).toHaveBeenCalledOnce()
-    // Delete is the field's once the menu gives it back, as it is when no menu was open.
+    // A bare Delete is the menu's: it neither trashes anything nor reaches the field.
     fireEvent.contextMenu(field)
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Delete' })
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(document.activeElement).toBe(field)
+    expect(screen.getByRole('menu')).toBeTruthy()
     expect(trash).not.toHaveBeenCalled()
   })
 
