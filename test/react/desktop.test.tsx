@@ -181,4 +181,73 @@ describe('Desktop', () => {
       vi.useRealTimers()
     }
   })
+  // desk#343: a desk inside another's window, both using one id, a frame in neither's window, and the page taking the
+  // keys back, or losing the frame that had them.
+  it('raises each desk its own window around a frame, nothing for a frame outside them, and stops when the keys come back', () => {
+    vi.useFakeTimers()
+    try {
+      const outer = createDesk()
+      const inner = createDesk()
+      const { unmount } = render(
+        <DeskProvider desk={outer}>
+          <iframe title="Panel frame" />
+          <Desktop
+            title={id => TITLES[id]}
+            renderWindow={id =>
+              id === 'notes' ? (
+                <DeskProvider desk={inner}>
+                  <Desktop title={id => TITLES[id]} renderWindow={id => (id === 'clock' ? <iframe title="Inner frame" /> : <p>{`${TITLES[id]} inner`}</p>)} />
+                </DeskProvider>
+              ) : (
+                <iframe title={`${TITLES[id]} frame`} />
+              )
+            }
+          />
+        </DeskProvider>,
+      )
+      // The outer clock first, ahead of the inner one in the page, where the outer desk's own focus looks for it.
+      act(() => outer.open('clock'))
+      act(() => outer.open('notes'))
+      act(() => inner.open('clock'))
+      act(() => inner.open('inspector'))
+      act(() => outer.focus('clock'))
+      const active = vi.spyOn(document, 'activeElement', 'get')
+      const blur = () =>
+        act(() => {
+          dispatchEvent(new FocusEvent('blur'))
+          vi.runOnlyPendingTimers()
+        })
+      active.mockReturnValue(screen.getByTitle('Panel frame'))
+      blur()
+      expect([focusedId(outer.getState()), focusedId(inner.getState())]).toEqual(['clock', 'inspector'])
+      // The inner clock comes forward on its desk, and the outer desk's notes, not its own clock, on the outer one.
+      active.mockReturnValue(screen.getByTitle('Inner frame'))
+      act(() => vi.advanceTimersByTime(100))
+      expect([focusedId(outer.getState()), focusedId(inner.getState())]).toEqual(['notes', 'clock'])
+      // The frame with the keys taken away, then a press into another, which the page hears nothing of.
+      active.mockReturnValue(document.body)
+      act(() => vi.advanceTimersByTime(100))
+      active.mockReturnValue(screen.getByTitle('Clock frame'))
+      act(() => vi.advanceTimersByTime(100))
+      expect(focusedId(outer.getState())).toBe('clock')
+      // Back in the page: the watch stops, and a frame active without a blur raises nothing.
+      act(() => {
+        dispatchEvent(new FocusEvent('focus'))
+      })
+      active.mockReturnValue(screen.getByTitle('Inner frame'))
+      act(() => vi.advanceTimersByTime(500))
+      expect(focusedId(outer.getState())).toBe('clock')
+      // Gone mid-watch, even before the first read: nothing is left to raise.
+      act(() => outer.focus('notes'))
+      active.mockReturnValue(screen.getByTitle('Clock frame'))
+      dispatchEvent(new FocusEvent('blur'))
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
+      vi.advanceTimersByTime(500)
+      expect(focusedId(outer.getState())).toBe('notes')
+    } finally {
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
+  })
 })

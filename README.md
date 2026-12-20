@@ -113,7 +113,8 @@ what went wrong and offers Reload, which tries the import again rather than reme
 `<Desktop loading={…} failed={…}>` replaces the wording.
 
 `renderWindow` is called with a window's id. The desk never owns your content, and a window keeps its DOM
-when focus moves, so scroll positions, carets and iframes survive.
+when focus moves, so scroll positions, carets and iframes survive. A press inside a window's iframe makes
+that window key, as a press anywhere else in it does; so, unavoidably, does the frame's page focusing a field itself.
 
 ### How big a window may be
 

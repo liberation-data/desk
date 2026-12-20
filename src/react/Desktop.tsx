@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { addCommandHandler, addDeskCommands, DeskCommands, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
@@ -154,41 +154,48 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
  * active element, and a press from one frame into another sends the page nothing at all. So once the keys have left
  * the page for a frame, one watch for the whole desk reads the active element until they come back, and the window
  * holding a frame newly given them comes forward. A frame left active, as when the person switches apps or moves a
- * window forward from the keyboard, raises nothing again.
+ * window forward from the keyboard, raises nothing again. The watch is one read ten times a second. Focus that code
+ * moves into a frame (the frame's page focusing a field of its own) looks the same to the page, so it raises too.
  */
-function useFrameKeys(desk: ReturnType<typeof useDesk>): void {
+function useFrameKeys(desk: ReturnType<typeof useDesk>, stage: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     let watch: ReturnType<typeof setInterval> | undefined
+    let first: ReturnType<typeof setTimeout> | undefined
     let seen: Element | null = null
     const check = () => {
       const active = document.activeElement
-      if (!(active instanceof HTMLIFrameElement)) return clearInterval(watch)
+      // Not in a frame, as when the one with the keys is taken away: the next press into a frame tells the page nothing.
+      if (!(active instanceof HTMLIFrameElement)) return void (seen = null)
       if (active === seen) return
       seen = active
-      // The nearest window of this desk's around the frame: in a desk inside another's window, each raises its own.
-      for (let at = active.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`)) {
+      // The nearest window on this desk's stage around the frame: in a desk inside another's window, each raises its
+      // own, even where the two desks use the same window id.
+      for (let at: Element | null | undefined = active.closest(`[${WINDOW_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`)) {
+        if (at.closest(`[${STAGE_ATTRIBUTE}]`) !== stage.current) continue
         const id = at.getAttribute(WINDOW_ATTRIBUTE)
-        if (!desk.getState().windows.some(w => w.id === id)) continue
         if (id && focusedId(desk.getState()) !== id) desk.focus(id)
         return
       }
     }
+    const stop = () => {
+      clearInterval(watch)
+      clearTimeout(first)
+    }
     const onBlur = () => {
       seen = null
-      clearInterval(watch)
-      // Read once the blur is done: Firefox moves the active element after it.
+      stop()
       watch = setInterval(check, 100)
-      setTimeout(check)
+      // Read once the blur is done: Firefox moves the active element after it.
+      first = setTimeout(check)
     }
-    const onFocus = () => clearInterval(watch)
     addEventListener('blur', onBlur)
-    addEventListener('focus', onFocus)
+    addEventListener('focus', stop)
     return () => {
-      clearInterval(watch)
+      stop()
       removeEventListener('blur', onBlur)
-      removeEventListener('focus', onFocus)
+      removeEventListener('focus', stop)
     }
-  }, [desk])
+  }, [desk, stage])
 }
 
 /**
@@ -197,12 +204,12 @@ function useFrameKeys(desk: ReturnType<typeof useDesk>): void {
  */
 export function Desktop({ renderWindow, title, note, info, actions, limits, defaultLimits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className, bare, frame }: DesktopProps) {
   const desk = useDesk()
-  useFrameKeys(desk)
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
   const hostWindow = useHostWindowState(frame)
   const hostControls = hostWindow !== null && !hostWindow.fullScreen
   useHostFrameMark(hostControls)
+  useFrameKeys(desk, stage)
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
   // Read when asked, so the effects below that ask need not start again for a new function each render.
