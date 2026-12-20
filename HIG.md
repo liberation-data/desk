@@ -350,7 +350,10 @@ the stage.
   menu bar as its title bar: the bar drags the window, and the window's own minimize, maximize and close end it,
   in the look's order. The app's main window inside it then needs no title bar, border or shadow of its own, since
   a frame inside a frame is two of everything; it fills the window and the app's other windows float over it,
-  framed as ever. On a Mac the system's menu bar and the window's own controls are used.
+  framed as ever. On a Mac the system's menu bar and the window's own controls are used, and the main window's first
+  row may share the controls' row: it keeps clear of them, drags the window wherever nothing in it is pressed or typed
+  in, and takes their room back in full screen. The host window keeps a title, which Mission Control and the Window menu
+  show.
 
 ### Opening and closing
 

@@ -21,6 +21,8 @@ import { nextKeyed } from './keyedWindow.js'
 import type { Keyed, KeyedEvent } from './keyedWindow.js'
 import { watchSwipes } from '../core/swipe.js'
 import { useHost } from './hosted.js'
+import type { HostWindow } from '../core/hostWindow.js'
+import { useHostWindowState } from './hostWindowState.js'
 import { TitleProgress } from './windowProgress.js'
 import { BAR_CONTROL, TitleActions, useTitleFold } from './titleActions.js'
 import { WindowControls } from './windowControls.js'
@@ -97,6 +99,13 @@ export interface DesktopProps {
    * comes forward when pressed as any other, and the app's other windows float over it.
    */
   readonly bare?: (id: WindowId) => boolean
+  /**
+   * The host window a `bare` window fills when the system draws its controls over the page: a Mac's, with a hidden
+   * title bar. The stage's top then drags the host window, and a bare window has the controls' room in
+   * `--desk-host-controls-width` and `--desk-host-bar-height`, for the app's first row to keep clear of; all of it
+   * goes in full screen, where the system hides them. Where the menu bar is the frame, `<MenuBar frame>` instead.
+   */
+  readonly frame?: HostWindow
 }
 
 const NO_WIDGETS: readonly Widget[] = []
@@ -142,10 +151,12 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
  * The desk's windows, drawn: each in a titled, labelled region with its controls, layered by the desk's stack,
  * moved and resized by pointer, with keyboard focus following the key window. Inside a `DeskProvider`.
  */
-export function Desktop({ renderWindow, title, note, info, actions, limits, defaultLimits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className, bare }: DesktopProps) {
+export function Desktop({ renderWindow, title, note, info, actions, limits, defaultLimits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className, bare, frame }: DesktopProps) {
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
+  const hostWindow = useHostWindowState(frame)
+  const hostControls = hostWindow !== null && !hostWindow.fullScreen
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
   // Read when asked, so the effects below that ask need not start again for a new function each render.
@@ -383,8 +394,11 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       ref={stage}
       className={['desk-stage', className].filter(Boolean).join(' ')}
       data-layout={mode}
+      data-host-frame={hostControls || undefined}
       {...{ [STAGE_ATTRIBUTE]: '' }}
     >
+      {/* First in the stage: what drags is worked out in document order, so all after it can take its own place back. */}
+      {hostControls && <div className="desk-host-strip" aria-hidden="true" />}
       {/* Still there with none to draw, so one taken away while it had the keyboard can hand it on. */}
       <Widgets widgets={mode === 'desktop' ? widgets : NO_WIDGETS} corner={widgetCorner} />
       {onDesk(state).length === 0 && empty}

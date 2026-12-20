@@ -8,7 +8,7 @@ import type { Keymap } from '../core/shortcuts.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
 import type { DeskIcon } from '../core/hosted.js'
-import type { HostWindow, HostWindowState } from '../core/hostWindow.js'
+import type { HostWindow } from '../core/hostWindow.js'
 import { ABOUT_WINDOW, boundByDesk, hostOwnsShortcuts, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
 import { useDesk, useDeskState, useLook } from './context.js'
 import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
@@ -20,6 +20,7 @@ import { useHosted, useHostMenu } from './hosted.js'
 import { deskIcon } from './icons.js'
 import { joinFrontMenus, useFrontMenus } from './windowMenus.js'
 import { WindowControls } from './windowControls.js'
+import { useHostWindowState } from './hostWindowState.js'
 
 /*
  * A menu bar in the AppKit manner. Menus never take keyboard focus from the
@@ -803,13 +804,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
  */
 function FrameControls({ frame }: { readonly frame: HostWindow }) {
   const look = useLook()
-  const [state, setState] = useState<HostWindowState>(() => frame.state())
-  useEffect(() => {
-    // A new frame, or a change between the first render and now: read again before listening.
-    setState(frame.state())
-    return frame.onState(setState)
-  }, [frame])
-  if (state.fullScreen) return null
+  const state = useHostWindowState(frame)
+  if (!state || state.fullScreen) return null
   return (
     <div className="desk-menubar-window" role="group" aria-label="Window" data-focused={state.focused || undefined}>
       <WindowControls

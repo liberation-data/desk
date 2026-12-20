@@ -125,7 +125,8 @@ describe('a menu bar that is the host window’s frame', () => {
     // The drag is the stylesheet's: the bar drags, and what is pressed or typed in does not.
     const css = readFileSync('src/css/menus.css', 'utf8')
     expect(css).toMatch(/\.desk-menubar\[data-frame\] \{[^}]*app-region: drag/)
-    const noDrag = css.slice(css.indexOf('.desk-menubar[data-frame] :is('), css.indexOf('no-drag'))
+    const shared = readFileSync('src/css/tokens.css', 'utf8')
+    const noDrag = shared.slice(shared.indexOf(':is(.desk-menubar[data-frame]'), shared.indexOf('no-drag'))
     for (const part of ['button', '[role="menu"]', '.desk-menubar-search', '.desk-menubar-trailing', '.desk-menubar-window']) expect(noDrag).toContain(part)
   })
 
@@ -297,5 +298,62 @@ describe('a bare window', () => {
     expect(shown('inbox').dataset.mode).toBe('fullscreen')
     expect(shown('inbox').querySelector('.desk-titlebar')).toBeNull()
     expect(shown('compose').hasAttribute('data-hidden')).toBe(true)
+  })
+})
+
+describe('a bare window under a Mac’s own window controls (#310)', () => {
+  const tree = (desk: Desk, frame?: HostWindow) => (
+    <DeskProvider desk={desk} look="mac">
+      <Desktop title={id => id} bare={id => id === 'inbox'} renderWindow={id => <p>{id}</p>} {...(frame ? { frame } : {})} />
+    </DeskProvider>
+  )
+  const open = () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    desk.open('inbox')
+    return desk
+  }
+  const stage = () => document.querySelector<HTMLElement>('.desk-stage')!
+  const strip = () => document.querySelector('.desk-host-strip')
+
+  it('changes nothing without a frame', () => {
+    render(tree(open()))
+    expect(stage().hasAttribute('data-host-frame')).toBe(false)
+    expect(strip()).toBeNull()
+  })
+
+  it('drags the window by a strip before everything else in the stage, unseen by a screen reader, and draws no controls', () => {
+    render(tree(open(), hostWindow().frame))
+    expect(stage().hasAttribute('data-host-frame')).toBe(true)
+    expect(stage().firstElementChild).toBe(strip())
+    expect(strip()!.getAttribute('aria-hidden')).toBe('true')
+    expect(document.querySelector('.desk-controls')).toBeNull()
+  })
+
+  it('gives the room back in full screen, and takes it again after', () => {
+    const { frame, set } = hostWindow()
+    render(tree(open(), frame))
+    set({ fullScreen: true })
+    expect(stage().hasAttribute('data-host-frame')).toBe(false)
+    expect(strip()).toBeNull()
+    set({ fullScreen: false })
+    expect(stage().firstElementChild).toBe(strip())
+  })
+
+  it('follows a frame given later, and stops listening when it goes', () => {
+    const desk = open()
+    const { frame, listeners } = hostWindow()
+    const { rerender } = render(tree(desk))
+    rerender(tree(desk, frame))
+    expect(strip()).not.toBeNull()
+    rerender(tree(desk))
+    expect(strip()).toBeNull()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('keeps the clicks of what is pressed, and of the windows over it', () => {
+    const tokens = readFileSync('src/css/tokens.css', 'utf8')
+    const rule = tokens.slice(tokens.indexOf(':is(.desk-menubar[data-frame]'), tokens.indexOf('no-drag'))
+    for (const part of [':root:has(.desk-stage[data-host-frame])', 'button', 'input', 'dialog', '[popover]', '.desk-window:not([data-bare])']) expect(rule).toContain(part)
+    expect(readFileSync('src/css/windows.css', 'utf8')).toMatch(/\.desk-host-strip \{[^}]*app-region: drag/)
   })
 })

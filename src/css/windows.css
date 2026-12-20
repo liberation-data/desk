@@ -115,6 +115,32 @@
 }
 
 /*
+ * A stage under a Mac's own window controls (Desktop's `frame`): the room they take at its top, for a bare window's
+ * first row to keep clear of. Measured on macOS 27 in an Electron window with `titleBarStyle: 'hiddenInset'`: 84 by 36
+ * (78 by 32 with 'hidden'). An app that moves the controls, or has a taller first row, sets its own on its stage. The
+ * windows over it are clear of them, and have none.
+ */
+.desk-stage[data-host-frame] {
+  --desk-host-controls-width: 84px;
+  --desk-host-bar-height: 36px;
+}
+
+.desk-stage[data-host-frame] > .desk-window:not([data-bare]) {
+  --desk-host-controls-width: 0px;
+  --desk-host-bar-height: 0px;
+}
+
+/* The stage's top drags the host window, as a title bar does. It draws nothing and takes no click of the page's. */
+.desk-host-strip {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--desk-host-bar-height);
+  pointer-events: none;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+/*
  * A forced palette draws every border in one colour, a filled window's transparent one too, and the key window was
  * only its border's: the highlight.
  */
