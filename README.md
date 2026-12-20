@@ -2648,7 +2648,8 @@ Return inside a quote splits it around a new unquoted line, as Apple Mail's does
 Italic, Quote Level, lists, Undo/Redo, Paste as Quotation and Paste and Match Style. Their keys (⌘B, ⌘I, ⌘' and ⌥⌘', ⌘Z and ⇧⌘Z) work
 without a menu; lists start by typing "- " or "1. ", and the two pastes need their menu items. `toHTML`,
 `toPlainText`, `fromHTML` and `fromPlainText` convert without an editor, and `mountEditor` puts one on an
-element without React.
+element without React. HTML opened or pasted keeps only what the editor holds, and says the same without the rest:
+a table reads a line a row with its cells apart, and a raised or lowered number (10⁶, H₂O) as the characters that are.
 
 ## Sounds
 

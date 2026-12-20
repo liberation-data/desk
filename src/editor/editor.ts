@@ -8,7 +8,7 @@ import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirr
 import { EditorState, Plugin, TextSelection } from 'prosemirror-state'
 import type { Command } from 'prosemirror-state'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
-import { fromHTML, fromPlainText, isEmptyDoc, toHTML, toPlainText } from './convert.js'
+import { fromHTML, fromPlainText, isEmptyDoc, readablePastedHTML, toHTML, toPlainText } from './convert.js'
 import { schema } from './schema.js'
 
 /*
@@ -222,6 +222,8 @@ export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHan
       class: 'desk-editor-text',
       spellcheck: 'true',
     }),
+    // HTML pasted says what it said, as a draft opened from it does: a table's cells apart, 10⁶ not 106 (convert.ts).
+    transformPastedHTML: readablePastedHTML,
     // Plain text pasted reads as its writer laid it out: "> " lines a quote, "- " lines a list.
     // A paragraph at either end joins the line it's pasted into; a quote or a list stays whole.
     clipboardTextParser: text => {

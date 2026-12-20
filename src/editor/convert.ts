@@ -37,19 +37,75 @@ function inline(text: string): PMNode[] {
 
 /**
  * A document from HTML, keeping only what the schema holds (schema.ts): no scripts, styles, images or tables'
- * layout, and links only to the web and mail. Needs a DOM (a page, or jsdom in tests).
+ * layout, and links only to the web and mail. What it drops is rewritten so the text says the same (`readable`): a
+ * table's rows as lines, its cells apart; 10<sup>6</sup> as 10⁶. Needs a DOM (a page, or jsdom in tests).
  *
  * Safe on any HTML, faithful on most: every mail client writes its own (Gmail's wrapper divs, Outlook's <o:p>),
  * and an odd blank line can come through. To quote a received message in a reply, prefer its plain text through
  * `fromPlainText`, which every message has and reads exactly.
  */
 export function fromHTML(html: string): PMNode {
-  // An inert document: nothing in it runs or loads.
-  const body = new DOMParser().parseFromString(html, 'text/html').body
-  for (const pre of body.querySelectorAll('pre')) breakLines(pre)
+  const body = readable(html)
   for (const br of body.querySelectorAll('br')) if (endsBlock(br)) br.remove()
   const doc = PMDOMParser.fromSchema(schema).parse(body)
   return doc.childCount ? doc : schema.node('doc', null, [schema.node('paragraph')])
+}
+
+/**
+ * Pasted HTML, made to say what it said once the schema has dropped what it doesn't hold: the editor's paste reads
+ * it, as `fromHTML` reads a draft.
+ */
+export const readablePastedHTML = (html: string): string => readable(html).innerHTML
+
+/**
+ * HTML in an inert document (nothing in it runs or loads), with what the schema can't hold rewritten so the text
+ * still says the same: a <pre>'s lines as breaks, a table's rows as paragraphs, a raised or lowered number as one.
+ */
+function readable(html: string): HTMLElement {
+  const body = new DOMParser().parseFromString(html, 'text/html').body
+  for (const pre of body.querySelectorAll('pre')) breakLines(pre)
+  // The innermost first, so a table in a cell is rows before its own row is.
+  for (const table of [...body.querySelectorAll('table')].reverse()) flattenTable(table)
+  for (const raised of body.querySelectorAll('sup, sub')) shiftedDigits(raised)
+  return body
+}
+
+/**
+ * A table as a paragraph a row, a tab between its cells: the schema has no tables, and a cell's text run into the
+ * next one changes what it says (10 and 20 read 1020). Its caption goes first, a paragraph of its own.
+ */
+function flattenTable(table: Element): void {
+  const doc = table.ownerDocument
+  const lines = [...table.querySelectorAll('caption, tr')]
+    .filter(part => part.closest('table') === table)
+    .flatMap(part => {
+      const cells = part.nodeName === 'CAPTION' ? [part] : [...part.children].filter(cell => cell.nodeName === 'TD' || cell.nodeName === 'TH')
+      const content = cells.flatMap((cell, i) => [...(i ? ['\t'] : []), ...cell.childNodes])
+      // A row whose cells hold blocks (a list, a table made rows) is those blocks: a paragraph around them would
+      // leave an empty line before them.
+      if (cells.some(cell => cell.querySelector(BLOCKS))) return content
+      const p = doc.createElement('p')
+      p.append(...content)
+      return [p]
+    })
+  table.replaceWith(...lines)
+}
+
+const BLOCKS = 'p, div, ul, ol, li, blockquote, pre, h1, h2, h3, h4, h5, h6'
+
+const RAISED: Readonly<Record<string, string>> = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾' }
+const LOWERED: Readonly<Record<string, string>> = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎' }
+
+/**
+ * A <sup> or <sub> of digits and signs as the characters that are raised or lowered themselves: the schema keeps no
+ * position, and 10<sup>6</sup> read as 106 changes the number. Anything else (1<sup>st</sup>, a footnote's letter)
+ * reads the same on the line and is left as it is.
+ */
+function shiftedDigits(element: Element): void {
+  const map = element.nodeName === 'SUP' ? RAISED : LOWERED
+  const text = element.textContent ?? ''
+  const chars = [...text]
+  if (chars.length && chars.every(char => map[char])) element.replaceWith(chars.map(char => map[char]).join(''))
 }
 
 /**
