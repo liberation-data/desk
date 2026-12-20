@@ -848,10 +848,11 @@ Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on t
 // Optional peers: prosemirror-{commands,history,inputrules,keymap,model,schema-list,state,view}. Style: css/editor.css (not in desk.css).
 <Editor label placeholder? initial?={{ html } | { text }} onChange?={(e: EditorHandle) => …} editable? autoFocus? bare? className? ref?={Ref<EditorHandle>} />
 // Uncontrolled: initial is read once. EditorHandle { view, html(), text(), isEmpty(), setContent(content) (Undo stops there), run(command), focus(), destroy() }
-// Holds p, blockquote (nested), ul, ol (start), li, br, strong, em, a; anything else in HTML becomes its text; links only http(s)/mailto.
-// Return in a quote splits it (Apple Mail); ⌘B ⌘I ⌘Z ⇧⌘Z, ⌘' / ⌥⌘' quote level, Tab/⇧Tab in lists, ⇧Return line break; "> " "- " "1. " start blocks.
-EditorCommands.{ bold, italic, quoteMore, quoteLess, bulletList, numberedList, pasteAsQuotation, pasteAndMatchStyle, undo, redo }   // answered while it has focus
-toHTML(doc) (every character escaped), toPlainText(doc) ("> " quotes, "- "/"1. " lists, "text <href>" links), fromHTML(html) (needs a DOM; safe on any HTML, best-effort on other mail clients': quote a reply from its plain text; a table becomes a line a row, cells apart; <sup>/<sub> digits become ⁶ ₂; pasted HTML gets the same), fromPlainText(text), isEmptyDoc(doc)
+// Holds p, blockquote (nested), ul, ol (start), li, br, strong, em, s, a; anything else in HTML becomes its text; links only http(s)/mailto.
+// Struck: <s> <del> <strike> and line-through come in struck (a tracked-change <del> too: there are no tracked changes), out as <s>; plain text ~~text~~ both ways.
+// Return in a quote splits it (Apple Mail); ⌘B ⌘I, ⇧⌘X strike, ⌘Z ⇧⌘Z, ⌘' / ⌥⌘' quote level, Tab/⇧Tab in lists, ⇧Return line break; "> " "- " "1. " start blocks; typed ~~text~~ strikes it.
+EditorCommands.{ bold, italic, strikethrough, quoteMore, quoteLess, bulletList, numberedList, pasteAsQuotation, pasteAndMatchStyle, undo, redo }   // answered while it has focus
+toHTML(doc) (every character escaped), toPlainText(doc) ("> " quotes, "- "/"1. " lists, "text <href>" links, ~~struck~~), fromHTML(html) (needs a DOM; safe on any HTML, best-effort on other mail clients': quote a reply from its plain text; a table becomes a line a row, cells apart; <sup>/<sub> digits become ⁶ ₂; pasted HTML gets the same), fromPlainText(text), isEmptyDoc(doc)
 mountEditor(element, { label, content?, placeholder?, onChange?, editable? }): EditorHandle   // without React
 parsePlain(text): Block[] (paragraphs, quotes, lists, for drawing a plain-text message); quote(text) ("> " on each line)
 ```

@@ -1,6 +1,6 @@
 import { baseKeymap, chainCommands, toggleMark } from 'prosemirror-commands'
 import { history, redo, undo } from 'prosemirror-history'
-import { inputRules, wrappingInputRule } from 'prosemirror-inputrules'
+import { InputRule, inputRules, wrappingInputRule } from 'prosemirror-inputrules'
 import { keymap } from 'prosemirror-keymap'
 import { Fragment, NodeRange, Slice } from 'prosemirror-model'
 import type { Node as PMNode, NodeType } from 'prosemirror-model'
@@ -15,9 +15,10 @@ import { schema } from './schema.js'
  * THE EDITOR WITHOUT REACT: its state, its keys, and a view on an element. `<Editor>` (EditorView.tsx) mounts one of
  * these; a page without React can call `mountEditor` itself.
  *
- * KEYS ARE THE ONES MAC APPS USE: ⌘B and ⌘I, ⌘Z and ⇧⌘Z, ⌘' and ⌥⌘' for a quote's level as Apple Mail has them,
+ * KEYS ARE THE ONES MAC APPS USE: ⌘B and ⌘I, ⇧⌘X to strike through (Google Docs', Gmail's and Slack's), ⌘Z and ⇧⌘Z, ⌘' and ⌥⌘' for a quote's level as Apple Mail has them,
  * Tab and ⇧Tab to indent a list item (and only in a list: elsewhere Tab moves focus on, as a text field's does),
- * ⇧Return for a line break. Typing "> ", "- " or "1. " at the start of a line starts a quote or a list.
+ * ⇧Return for a line break. Typing "> ", "- " or "1. " at the start of a line starts a quote or a list, and
+ * ~~text~~ strikes the text through, as Markdown writes it.
  *
  * RETURN INSIDE A QUOTE SPLITS IT, as Apple Mail's does: the quote above, a new unquoted line, the rest of the
  * quote below. That is how a reply is written between the lines it answers.
@@ -119,6 +120,16 @@ export const toggleList =
 
 export const toggleBold: Command = toggleMark(schema.marks.strong)
 export const toggleItalic: Command = toggleMark(schema.marks.em)
+export const toggleStrikethrough: Command = toggleMark(schema.marks.strike)
+
+/** "~~text~~" typed: the text struck through, the tildes gone. Not "~~~", and not with a space just inside. */
+const strikeTyped = new InputRule(/(?:^|[^~])(~~(?!\s)([^~]*[^~\s])~~)$/, (state, match, start, end) => {
+  const text = match[2]!
+  const from = start + match[0].length - match[1]!.length
+  const marks = state.doc.resolve(from).marks().filter(m => m.type !== schema.marks.strike)
+  // The typed tildes and the text become the text alone, struck; what is typed next isn't.
+  return state.tr.replaceWith(from, end, schema.text(text, [...marks, schema.marks.strike.create()])).removeStoredMark(schema.marks.strike)
+})
 
 /** Text as a quote where the selection is: Paste as Quotation. Its own "> " lines quote further in. */
 export const insertQuotation =
@@ -132,6 +143,7 @@ export const insertQuotation =
 /** "> " starts a quote, "- " "* " "• " a bulleted list, "1. " a numbered one, at the start of a line. */
 const typing = inputRules({
   rules: [
+    strikeTyped,
     wrappingInputRule(/^\s*>\s$/, schema.nodes.blockquote),
     wrappingInputRule(/^\s*([-*•])\s$/, schema.nodes.bullet_list),
     wrappingInputRule(
@@ -149,6 +161,7 @@ const keys = keymap({
   'Mod-y': redo,
   'Mod-b': toggleBold,
   'Mod-i': toggleItalic,
+  'Shift-Mod-x': toggleStrikethrough,
   "Mod-'": quoteMore,
   "Mod-Alt-'": quoteLess,
   'Shift-Enter': (state, dispatch) => {

@@ -5,7 +5,7 @@ import { EditorState, TextSelection } from 'prosemirror-state'
 import type { Command } from 'prosemirror-state'
 import { fromPlainText, toPlainText } from '../../src/editor/convert.js'
 import { undo } from 'prosemirror-history'
-import { editorState, insertQuotation, mountEditor, quoteLess, quoteMore, splitQuote, toggleBold, toggleList } from '../../src/editor/editor.js'
+import { editorState, insertQuotation, mountEditor, quoteLess, quoteMore, splitQuote, toggleBold, toggleList, toggleStrikethrough } from '../../src/editor/editor.js'
 import { schema } from '../../src/editor/schema.js'
 
 /** A state from plain text, with the caret where the `|` was. */
@@ -111,6 +111,14 @@ describe('lists and marks', () => {
     const bold = run(all, toggleBold)
     expect(bold.doc.firstChild!.firstChild!.marks.map(m => m.type.name)).toEqual(['strong'])
   })
+
+  it('strikes the selection through, and back', () => {
+    const state = at('ab|')
+    const all = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 1, 3)))
+    const struck = run(all, toggleStrikethrough)
+    expect(struck.doc.firstChild!.firstChild!.marks.map(m => m.type.name)).toEqual(['strike'])
+    expect(run(struck, toggleStrikethrough).doc.firstChild!.firstChild!.marks).toEqual([])
+  })
 })
 
 describe('mountEditor', () => {
@@ -158,6 +166,31 @@ describe('mountEditor', () => {
     view.pasteHTML('<meta charset="utf-8"><table><tr><td>10</td><td>20</td></tr></table><p>x<sup>2</sup></p>', event())
     expect(editor.html()).toBe('<p>ab</p><p>c10 20</p><p>x²b</p><p>cd</p>')
     done()
+  })
+
+  // desk#359: ⇧⌘X (Ctrl+Shift+X off a Mac) and typed ~~text~~ strike through.
+  it('strikes the selection with Shift and Mod and X, and strikes typed ~~text~~, its tildes gone', () => {
+    const { editor, done } = mounted('ab')
+    const { view } = editor
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 3)))
+    const key = new KeyboardEvent('keydown', { key: 'X', keyCode: 88, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })
+    view.dom.dispatchEvent(key)
+    expect(key.defaultPrevented).toBe(true)
+    expect(editor.html()).toBe('<p><s>ab</s></p>')
+    done()
+    const typed = mounted('')
+    const type = (text: string) => {
+      for (const ch of text) {
+        const { from, to } = typed.editor.view.state.selection
+        const handled = typed.editor.view.someProp('handleTextInput', f => f(typed.editor.view, from, to, ch, () => typed.editor.view.state.tr.insertText(ch, from, to)))
+        if (!handled) typed.editor.view.dispatch(typed.editor.view.state.tr.insertText(ch, from, to))
+      }
+    }
+    type('is ~~Monday~~ Tuesday')
+    expect(typed.editor.html()).toBe('<p>is <s>Monday</s> Tuesday</p>')
+    type(' ~~~ and ~~ x~~')
+    expect(typed.editor.html()).toBe('<p>is <s>Monday</s> Tuesday ~~~ and ~~ x~~</p>')
+    typed.done()
   })
 
   it('keeps Tab in a list, though its item can go no deeper: focus doesn’t jump to the next control', () => {

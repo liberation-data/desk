@@ -2689,7 +2689,7 @@ off a Mac.
 ## Rich text editor
 
 `@liberation-data/desk/editor` is a rich text field for writing more than a line: a message, a note, a comment.
-It holds paragraphs, quotes (nested), bulleted and numbered lists, line breaks, bold, italic and links, and
+It holds paragraphs, quotes (nested), bulleted and numbered lists, line breaks, bold, italic, struck-through text and links, and
 nothing else: HTML coming in, pasted or given as `initial`, keeps only those, and links only to `http(s):` and
 `mailto:`. It is built on ProseMirror, an optional peer dependency, so an app that doesn't import it installs
 and loads none of it. Its style sheet is separate too, not in desk.css:
@@ -2712,8 +2712,17 @@ menuCommand('Bold', EditorCommands.bold, { shortcut: 'mod+b' })   // enabled whi
 ```
 
 Return inside a quote splits it around a new unquoted line, as Apple Mail's does. `EditorCommands` covers Bold,
-Italic, Quote Level, lists, Undo/Redo, Paste as Quotation and Paste and Match Style. Their keys (⌘B, ⌘I, ⌘' and ⌥⌘', ⌘Z and ⇧⌘Z) work
-without a menu; lists start by typing "- " or "1. ", and the two pastes need their menu items. `toHTML`,
+Italic, Strikethrough, Quote Level, lists, Undo/Redo, Paste as Quotation and Paste and Match Style. Their keys (⌘B, ⌘I,
+⇧⌘X, ⌘' and ⌥⌘', ⌘Z and ⇧⌘Z) work without a menu; lists start by typing "- " or "1. ", ~~text~~ typed is struck through,
+and the two pastes need their menu items.
+
+Struck-through text says what changed ("the meeting is ~~Monday~~ Tuesday"), so it is never dropped: `<s>`, `<del>`,
+`<strike>` and a `line-through` style come in struck, the HTML writes `<s>`, and the plain text writes it as Markdown
+does, `~~Monday~~`, which reads back struck. A `<del>` that marks a tracked change (with an `<ins>` beside it) is read
+as plain strikethrough: the editor has no tracked changes, and the `<ins>` is ordinary text. ⇧⌘X is Google Docs',
+Gmail's and Slack's key (Ctrl+Shift+X off a Mac, which in Firefox would otherwise switch the text's direction). The
+editor writes `<s>`, which browsers tell assistive technology is a deletion; whether a screen reader says so depends on
+the reader and its settings for reading formatting. `toHTML`,
 `toPlainText`, `fromHTML` and `fromPlainText` convert without an editor, and `mountEditor` puts one on an
 element without React. HTML opened or pasted keeps only what the editor holds, and says the same without the rest:
 a table reads a line a row with its cells apart, and a raised or lowered number (10⁶, H₂O) as the characters that are.
