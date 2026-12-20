@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { connectHost } from '../../src/core/index.js'
+import { connectHost, registerAssistField } from '../../src/core/index.js'
 import { ASSIST_SHARING_OFF, createMemoryHost } from '../../src/host/index.js'
 import type { AssistFieldsAnswer, AssistSharing, HostAssistField, MemoryHost } from '../../src/host/index.js'
 import { laidOut } from '../laidOut.js'
@@ -111,6 +111,29 @@ describe('sharing field values with the host’s assistant', () => {
     const only = ['Sort']
     host.router.assist.setSharing('garage', { values: 'on', only })
     only.push('Filter')
+    expect(byName(listed(await host.router.assist.fields('garage'))).Filter?.value).toBeUndefined()
+  })
+
+  it('holds a checkbox and a registered field to the choice too, a false value included', async () => {
+    const host = app()
+    document.body.insertAdjacentHTML('beforeend', '<label><input type="checkbox" id="guards" data-assist-value> Mudguards</label><div id="dial"></div>')
+    const element = document.getElementById('dial')!
+    closing.push(registerAssistField({ name: 'Gear', kind: 'number', element, get: () => 7, shareValue: true, set: () => {} }))
+    expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Mudguards: { offers: true, value: undefined }, Gear: { offers: true, value: undefined } })
+    host.router.assist.setSharing('garage', { values: 'on' })
+    expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Mudguards: { offers: true, value: false }, Gear: { offers: true, value: 7 } })
+  })
+
+  it('takes a frozen policy, and gives back one that a host can’t change', async () => {
+    const host = app()
+    host.router.assist.setSharing('garage', Object.freeze({ values: 'on', only: Object.freeze(['Sort']) }))
+    const kept = host.router.assist.sharing('garage')
+    expect(kept).toEqual({ values: 'on', only: ['Sort'] })
+    expect(Object.isFrozen(kept) && Object.isFrozen(kept.only)).toBe(true)
+    const fields = listed(await host.router.assist.fields('garage'))
+    expect(Object.isFrozen(ASSIST_SHARING_OFF)).toBe(true)
+    // Changing one answer changes neither the choice nor the next answer.
+    ;(fields.find(f => f.name === 'Filter') as { value?: unknown }).value = 'leaked'
     expect(byName(listed(await host.router.assist.fields('garage'))).Filter?.value).toBeUndefined()
   })
 })

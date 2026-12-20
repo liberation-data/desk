@@ -57,7 +57,7 @@ export type AssistUnanswered = 'unknown app' | 'no answer' | 'malformed'
  */
 export interface AssistSharing {
   readonly values: 'off' | 'on'
-  /** With `on`: only the fields of these names share. */
+  /** With `on`: only the fields of these names share (every marked field of a name, where two have one). */
   readonly only?: readonly string[]
 }
 
@@ -185,7 +185,8 @@ export interface AssistListCheck {
 /**
  * An app's list of fields, checked, or null when it isn't one. The app is not trusted: each field is copied with only
  * what a field may hold, its name and options' labels one line of plain text, its options and the list bounded; a
- * field that fails, or repeats an id, is dropped alone.
+ * field that fails, or repeats an id, is dropped alone. It keeps the value of a field the app marks: the router's
+ * `fields` then applies the person's `AssistSharing`, so a host that uses this without the router must too.
  */
 export function checkAssistList(list: unknown): AssistListCheck | null {
   if (!isRecord(list) || !Array.isArray(list.fields)) return null
