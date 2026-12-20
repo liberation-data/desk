@@ -142,6 +142,41 @@ describe("the assistant's sign", () => {
     expect(stops).toEqual([])
   })
 
+  it("ends only the named app's run at a stop, and every app's with none named", () => {
+    const { host } = app()
+    host.connect({ id: 'rides', origin: 'http://127.0.0.1:5191' })
+    host.router.assist.opened('garage')
+    host.router.assist.opened('rides')
+    host.router.assist.stop('rides')
+    expect(host.router.assist.drivingOf('rides')).toBeNull()
+    expect(host.router.assist.drivingOf('garage')).not.toBeNull()
+    host.router.assist.opened('rides')
+    host.router.assist.stop()
+    expect(host.router.assist.drivingOf('garage')).toBeNull()
+    expect(host.router.assist.drivingOf('rides')).toBeNull()
+  })
+
+  it('starts no run in an app the host has not registered', async () => {
+    const { host } = app()
+    const heard: string[] = []
+    host.router.assist.watchDriving(appId => heard.push(appId))
+    host.router.assist.opened('nobody')
+    expect(await host.router.assist.set('nobody', 'f1', 'Grace')).toMatchObject({ ok: false, reason: 'unknown app' })
+    expect(host.router.assist.drivingOf('nobody')).toBeNull()
+    expect(heard).toEqual([])
+  })
+
+  it('tells every watcher when one throws', () => {
+    const { host } = app()
+    host.router.assist.watchDriving(() => {
+      throw new Error('broken')
+    })
+    const heard: (AssistDriving | null)[] = []
+    host.router.assist.watchDriving((_, driving) => heard.push(driving))
+    host.router.assist.opened('garage')
+    expect(heard).toEqual([{ name: 'Assistant', opened: true }])
+  })
+
   it('refuses a Stop from an app nobody is driving', () => {
     const { host } = app()
     expect(host.router.receive('garage', { desk: 1, kind: 'assist-stop' })).toBe('not granted')

@@ -1503,7 +1503,7 @@ router.assist.watch(appId, () => …)      // → stop; called when the app says
 While the host's assistant is driving an app, the app shows it: the window holding the control the assistant last set
 gets a border in the assisted colour (`--desk-assisted`), and its title bar says "Moon is using this window", with
 **Stop**. When the host opened the window for the assistant, the label says so ("Moon opened this window and is using
-it"). A page with no Desk windows, or a bare window, is framed whole instead, its label at the top. Screen readers hear
+it"). A page with no Desk windows, a bare window, or one off the screen (minimized), is framed whole instead, its label at the top. Screen readers hear
 the label once a run, politely. Nothing for the app to write: `connectHost` and `Desktop` draw it.
 
 The host keeps the run, on its router:

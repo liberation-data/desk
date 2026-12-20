@@ -761,7 +761,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     </button>
   )
   const windowNote = note != null && note !== false && <p className="desk-window-note">{note}</p>
-  const assisted = useAssistSign(element, !bare)
+  // A window off the screen (minimized, or behind a full-screen one) leaves the sign to the page frame, so it stays seen.
+  const assisted = useAssistSign(element, !bare && !hidden)
   const assistLabel = assisted && <AssistSignLabel sign={assisted} />
   // A narrow bar folds the actions behind More, then is crowded: the count's words and the note go (titleActions.tsx).
   const hasActions = actions != null && actions !== false

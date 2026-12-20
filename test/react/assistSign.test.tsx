@@ -67,6 +67,19 @@ describe("a window's assistant sign", () => {
     expect(document.querySelector('[data-desk-assist-frame] .desk-assist-sign-text')?.textContent).toBe('Moon is using this window')
   })
 
+  it('hands the sign to the page frame while its window is minimized, and takes it back after', () => {
+    const page = mount()
+    act(() => showAssistDriving({ name: 'Moon', opened: false }, () => {}))
+    act(() => assistTouched(page.querySelector('input')))
+    const id = page.desk.getState().windows[0]!.id
+    act(() => page.desk.minimize(id))
+    expect(page.querySelector('.desk-window')?.hasAttribute('data-assisted')).toBe(false)
+    expect(document.querySelector('[data-desk-assist-frame] .desk-assist-sign-text')?.textContent).toBe('Moon is using this window')
+    act(() => page.desk.focus(id))
+    expect(page.querySelector('.desk-window')?.hasAttribute('data-assisted')).toBe(true)
+    expect(document.querySelector('[data-desk-assist-frame]')).toBeNull()
+  })
+
   it('leaves a bare window to the page frame', () => {
     const page = mount(true)
     act(() => showAssistDriving({ name: 'Moon', opened: false }, () => {}))
