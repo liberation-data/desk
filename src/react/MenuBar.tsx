@@ -3,7 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import { canPerform, perform, windowElement } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId, isMinimized } from '../core/desk.js'
-import { bindShortcuts, formatShortcut, isApplePlatform } from '../core/shortcuts.js'
+import { bindShortcuts, formatShortcut, isApplePlatform, isEditable, matchesShortcut, parseShortcut } from '../core/shortcuts.js'
 import type { Keymap } from '../core/shortcuts.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskState, WindowId } from '../core/types.js'
@@ -74,7 +74,7 @@ export const menuCommand = (label: string, command: CommandId, options: Omit<Opt
   command,
   ...options,
 })
-/** An item that calls a function of its own; its shortcut is shown, not bound. */
+/** An item that calls a function of its own; its shortcut calls it too, while it is enabled. */
 export const menuAction = (label: string, onSelect: () => void, options: Omit<Options<Extract<MenuItem, { type: 'action' }>>, 'onSelect'> = {}): MenuItem => ({
   type: 'action',
   label,
@@ -136,7 +136,7 @@ export interface MenuBarProps {
    */
   readonly host?: MenuHost
   readonly label?: string
-  /** Bind the shortcuts of command items, in every menu. Default true. A `host` still gets every shortcut. */
+  /** Bind the shortcuts of command and action items, in every menu. Default true. A `host` still gets every shortcut. */
   readonly shortcuts?: boolean
   readonly className?: string
   /**
@@ -304,6 +304,39 @@ const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean 
       ),
   )
 
+/**
+ * The shortcuts of every item in [menus], read at each key press: a command's through `bindShortcuts`, an action's
+ * here, so a key an item shows is a key that works (desk#355). An action's runs while it is enabled, never a bare key
+ * typed into a field, and never one a command took first; `keep` leaves some out, `keepAction` some actions.
+ */
+const bindMenuShortcuts = (
+  desk: Desk | null,
+  menus: () => readonly Menu[],
+  apple: boolean,
+  keep: (shortcut: string) => boolean = () => true,
+  keepAction = keep,
+): (() => void) => {
+  const stop = bindShortcuts(desk, () => menuKeymap(menus(), keep), { apple })
+  const onKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || !event.key) return
+    for (const item of menus().flatMap(m => (typeof m.items === 'function' ? m.items() : m.items))) {
+      if (item.type !== 'action' || !item.shortcut || !keepAction(item.shortcut)) continue
+      const shortcut = parseShortcut(item.shortcut)
+      if (!matchesShortcut(event, shortcut, apple)) continue
+      const plain = !shortcut.mod && !shortcut.ctrl && !shortcut.alt && !shortcut.super
+      if ((plain && isEditable(event.target)) || read(item.disabled)) return
+      event.preventDefault()
+      item.onSelect()
+      return
+    }
+  }
+  addEventListener('keydown', onKey)
+  return () => {
+    stop()
+    removeEventListener('keydown', onKey)
+  }
+}
+
 /** Whether a host gives this shortcut a key of its own: those it says, or else every one with `mod` or `super` in it. */
 const ownedBy = (host: MenuHost) => (shortcut: string) => (host.ownsShortcut ? host.ownsShortcut(shortcut) : hasModKey(shortcut))
 
@@ -410,7 +443,8 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
   useEffect(() => {
     if (!shortcuts) return undefined
     const owns = ownedBy(host)
-    return bindShortcuts(desk, () => menuKeymap([...latest.current.menus, ...latest.current.status], shortcut => !owns(shortcut)), { apple })
+    // An action's shortcut crosses showOnly, so the host gives it no key: the page binds it, unless the host says it owns it.
+    return bindMenuShortcuts(desk, () => [...latest.current.menus, ...latest.current.status], apple, shortcut => !owns(shortcut), shortcut => !host.ownsShortcut?.(shortcut))
   }, [desk, host, shortcuts, apple])
 
   return null
@@ -652,11 +686,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
   useEffect(
     () =>
       shortcuts
-        ? bindShortcuts(
-            desk,
-            () => menuKeymap(menusNow.current),
-            { apple },
-          )
+        ? bindMenuShortcuts(desk, () => menusNow.current, apple)
         : undefined,
     [desk, shortcuts, apple],
   )

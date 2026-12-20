@@ -987,7 +987,8 @@ the primary's ordinary menus keep an `icon` or `badge`; another app's are drawn 
 
 A `menuCommand` is enabled when something in the responder chain can perform it right now, and chooses the
 same responder a shortcut would: opening a menu never takes focus from the window you were working in. Menus
-own their shortcuts, as in AppKit — a command item's `shortcut` is shown and bound. Keyboard: Tab reaches
+own their shortcuts, as in AppKit — an item's `shortcut` is shown and bound: a command's runs as choosing it does,
+an action's calls it while it is enabled. Keyboard: Tab reaches
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
 to an item, Enter chooses, Escape closes, and Escape again leaves the bar for where the keyboard was.
 
@@ -1042,8 +1043,8 @@ empty list when it unmounts. A status menu crosses with its `label`, since a nat
 `leading` and `trailing` do not cross at all, so anything the host should show is a menu. The host gives a
 shortcut with `mod` (or `super`) in it a key of its own and the page binds the rest, unless the host says otherwise with
 `ownsShortcut`; `shortcuts={false}` stops only the page's binding, as the host still gets every shortcut to show.
-An action item's shortcut crosses marked `showOnly`: as in the drawn bar, it is a label for a key the app binds
-itself, so the host shows it and gives it no key of its own.
+An action item's shortcut crosses marked `showOnly`: the host shows it and gives it no key of its own, and the page
+binds it, `mod` or not, unless `ownsShortcut` says the host owns it.
 Enablement is published on each render and focus move, so one that changes through app state alone shows
 stale in the host until the next; a stale item the host sends back is asked again and does nothing.
 
@@ -1146,7 +1147,7 @@ Nothing else in the app changes:
 - `MenuBar` and `Dock` draw nothing, and send their contents to the host as data (`DeskChrome`). The host
   sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
   bar: the host gives those with `mod` or `super` a key, as a native menu's key equivalents work whichever app has
-  focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the host to
+  focus, and the app binds the rest, an action's included (it crosses `showOnly`). Give a dock item an `image` (a URL or `data:` URI) for the host to
   draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
 - The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
   About item, in its app menu or its Help menu. It sends what its `app` declares instead: its Settings

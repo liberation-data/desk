@@ -23,7 +23,8 @@ export interface MenuHost {
   /**
    * Whether the host gives this shortcut a key of its own, so the page must not bind it too, or it
    * would fire twice. Without it, the host owns every shortcut with `mod` (or `super`) in it, the ones a native
-   * menu bar's key equivalents carry; the page keeps binding the rest, like `alt+]`.
+   * menu bar's key equivalents carry; the page keeps binding the rest, like `alt+]`. An action's shortcut crosses
+   * `showOnly`, so the page binds it, `mod` or not, unless this is given and says the host owns it.
    */
   ownsShortcut?(shortcut: string): boolean
 }
