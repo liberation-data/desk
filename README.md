@@ -2713,7 +2713,7 @@ menuCommand('Bold', EditorCommands.bold, { shortcut: 'mod+b' })   // enabled whi
 
 Return inside a quote splits it around a new unquoted line, as Apple Mail's does. `EditorCommands` covers Bold,
 Italic, Strikethrough, Quote Level, lists, Undo/Redo, Paste as Quotation and Paste and Match Style. Their keys (⌘B, ⌘I,
-⇧⌘X, ⌘' and ⌥⌘', ⌘Z and ⇧⌘Z) work without a menu; lists start by typing "- " or "1. ", ~~text~~ typed is struck through,
+⇧⌘X, ⌘' and ⌥⌘', ⌘Z and ⇧⌘Z) work without a menu; lists start by typing "- " or "1. ", `~~text~~` typed is struck through,
 and the two pastes need their menu items.
 
 Struck-through text says what changed ("the meeting is ~~Monday~~ Tuesday"), so it is never dropped: `<s>`, `<del>`,

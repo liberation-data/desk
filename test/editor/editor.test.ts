@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Slice } from 'prosemirror-model'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import type { Command } from 'prosemirror-state'
+import type { EditorView } from 'prosemirror-view'
 import { fromPlainText, toPlainText } from '../../src/editor/convert.js'
 import { undo } from 'prosemirror-history'
 import { editorState, insertQuotation, mountEditor, quoteLess, quoteMore, splitQuote, toggleBold, toggleList, toggleStrikethrough } from '../../src/editor/editor.js'
@@ -135,6 +136,15 @@ describe('mountEditor', () => {
     return { editor, done: () => (editor.destroy(), element.remove()) }
   }
 
+  /** Types text a character at a time, as the keyboard does, so the input rules see it. */
+  function type(view: EditorView, text: string): void {
+    for (const ch of text) {
+      const { from, to } = view.state.selection
+      const handled = view.someProp('handleTextInput', f => f(view, from, to, ch, () => view.state.tr.insertText(ch, from, to)))
+      if (!handled) view.dispatch(view.state.tr.insertText(ch, from, to))
+    }
+  }
+
   /** Pastes plain text with the caret after `offset` characters of the first line. */
   function paste(content: string, offset: number, text: string): string {
     const { editor, done } = mounted(content)
@@ -179,16 +189,9 @@ describe('mountEditor', () => {
     expect(editor.html()).toBe('<p><s>ab</s></p>')
     done()
     const typed = mounted('')
-    const type = (text: string) => {
-      for (const ch of text) {
-        const { from, to } = typed.editor.view.state.selection
-        const handled = typed.editor.view.someProp('handleTextInput', f => f(typed.editor.view, from, to, ch, () => typed.editor.view.state.tr.insertText(ch, from, to)))
-        if (!handled) typed.editor.view.dispatch(typed.editor.view.state.tr.insertText(ch, from, to))
-      }
-    }
-    type('is ~~Monday~~ Tuesday')
+    type(typed.editor.view, 'is ~~Monday~~ Tuesday')
     expect(typed.editor.html()).toBe('<p>is <s>Monday</s> Tuesday</p>')
-    type(' ~~~ and ~~ x~~')
+    type(typed.editor.view, ' ~~~ and ~~ x~~')
     expect(typed.editor.html()).toBe('<p>is <s>Monday</s> Tuesday ~~~ and ~~ x~~</p>')
     typed.done()
   })
@@ -196,21 +199,14 @@ describe('mountEditor', () => {
   it('keeps the marks of typed ~~text~~ (bold after plain text stays bold), and strikes no line break', () => {
     const { editor, done } = mounted('x')
     const { view } = editor
-    const type = (text: string) => {
-      for (const ch of text) {
-        const { from, to } = view.state.selection
-        const handled = view.someProp('handleTextInput', f => f(view, from, to, ch, () => view.state.tr.insertText(ch, from, to)))
-        if (!handled) view.dispatch(view.state.tr.insertText(ch, from, to))
-      }
-    }
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
-    type(' ')
+    type(view, ' ')
     editor.run(toggleBold)
-    type('~~a~~')
+    type(view, '~~a~~')
     expect(editor.html()).toBe('<p>x <strong><s>a</s></strong></p>')
     editor.setContent({ text: '~~a\nb~' })
     view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
-    type('~')
+    type(view, '~')
     expect(editor.html()).toBe('<p>~~a<br>b~~</p>')
     done()
   })
