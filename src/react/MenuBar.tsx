@@ -1,6 +1,6 @@
 import { Children, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from 'react'
-import { canPerform, perform } from '../core/commands.js'
+import { canPerform, perform, windowElement } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId, isMinimized } from '../core/desk.js'
 import { bindShortcuts, formatShortcut, isApplePlatform } from '../core/shortcuts.js'
@@ -176,12 +176,15 @@ const read = (flag: Flag | undefined) => (typeof flag === 'function' ? flag() : 
 /** Can this item be moved to and chosen: an enabled command or action, not a separator or header. */
 export const selectable = (r: Resolved) => r.enabled && (r.item.type === 'command' || r.item.type === 'action')
 
-/** Items as they stand now: commands ask the responder chain whether anything would handle them. */
-export const resolveMenuItems = (desk: Desk | null, items: readonly MenuItem[]): Resolved[] =>
+/**
+ * Items as they stand now: commands ask the responder chain whether anything would handle them, from [from] when
+ * given (where the keyboard was before a menu took it: see `chainFrom`).
+ */
+export const resolveMenuItems = (desk: Desk | null, items: readonly MenuItem[], from?: Element): Resolved[] =>
   items.map(item => ({
     item,
     enabled:
-      item.type === 'command' ? canPerform(desk, item.command)
+      item.type === 'command' ? canPerform(desk, item.command, from ? { from } : {})
       : item.type === 'action' ? !read(item.disabled)
       : false,
     checked: item.type === 'command' || item.type === 'action' ? read(item.checked) : undefined,
@@ -194,6 +197,17 @@ export const stepMenu = (items: readonly Resolved[], from: number, delta: 1 | -1
     if (items[index] && selectable(items[index])) return index
   }
   return -1
+}
+
+/**
+ * Where a command chosen from a menu will start, for a menu that took the keyboard from [element]: the element, when
+ * it is in the key window, as the chain starts from the focus there once the menu gives it back; else where the
+ * chain starts anyway (undefined). So a menu enables its items as choosing them would act (desk#344).
+ */
+export const chainFrom = (desk: Desk | null, element: Element | null | undefined): Element | undefined => {
+  const key = desk ? focusedId(desk.getState()) : null
+  const window = key && element?.isConnected ? windowElement(element.ownerDocument, key) : null
+  return window && element && window.contains(element) ? element : undefined
 }
 
 /** Runs a chosen item: a command through the responder chain, an action its own function. */
@@ -491,13 +505,20 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     moving.current = false
   }
 
-  const resolve = (menu: Menu): Resolved[] => resolveMenuItems(desk, typeof menu.items === 'function' ? menu.items() : menu.items)
+  // Opened from the keyboard in the bar, items are enabled as from where it was before: a choice gives it back there
+  // first. A pointer's choice leaves the focus where it is, so its menu asks from there.
+  const resolve = (menu: Menu, via: OpenMenu['via']): Resolved[] =>
+    resolveMenuItems(
+      desk,
+      typeof menu.items === 'function' ? menu.items() : menu.items,
+      via === 'keyboard' && bar.current?.contains(document.activeElement) ? chainFrom(desk, opener.current !== undefined ? opener.current : returnTo.current) : undefined,
+    )
   const step = stepMenu
 
   const openMenu = (index: number, via: OpenMenu['via'], active: 'first' | 'last' | 'none' = 'first') => {
     const menu = all[(index + all.length) % all.length]
     if (!menu) return
-    const items = resolve(menu)
+    const items = resolve(menu, via)
     engaged.current = true
     setRoving(all.indexOf(menu))
     show({

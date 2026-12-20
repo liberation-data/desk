@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, Popover, useCommand, useContextMenu } from '../../src/react/index.js'
+import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, Popover, useCommand, useContextMenu, useShortcuts } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -457,6 +457,95 @@ describe('useContextMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Print' }).getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(screen.getByRole('menuitem', { name: 'Export' }))
     expect(screen.getByText('rides exported 1')).toBeTruthy()
+  })
+
+  // desk#344: the menu sits outside the window, so a shortcut pressed while it is open started from the window.
+  it('closes for a key it does not use, which then goes on from the item it was opened on', () => {
+    const fromRow = vi.fn()
+    const fromWindow = vi.fn()
+    function Row() {
+      const row = useRef<HTMLButtonElement>(null)
+      useCommand('mail.trash', fromRow, { at: row })
+      const { target, menu: element } = useContextMenu({ label: 'Actions for Invoice', items: () => [menuCommand('Move to Trash', 'mail.trash')] })
+      return (
+        <>
+          <button type="button" ref={row} {...target}>Invoice</button>
+          {element}
+        </>
+      )
+    }
+    function Inbox() {
+      useCommand('mail.trash', fromWindow)
+      useShortcuts(KEYS)
+      return <Row />
+    }
+    const KEYS = { 'mod+backspace': 'mail.trash', delete: 'mail.trash', backspace: 'mail.trash', '/': 'mail.trash', 'shift+x': 'mail.trash', arrowright: 'mail.trash' }
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <Inbox />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('inbox'))
+    const row = screen.getByRole('button', { name: 'Invoice' })
+    fireEvent.contextMenu(row)
+    const open = screen.getByRole('menu', { name: 'Actions for Invoice' })
+    // A modifier alone may be the start of a shortcut: the menu stays.
+    fireEvent.keyDown(open, { key: 'Meta', metaKey: true })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    // As do a dead key, the start of a letter, and a letter that matches no item: typing is the menu's.
+    fireEvent.keyDown(open, { key: 'Dead' })
+    fireEvent.keyDown(open, { key: 'x' })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    // Any character typed alone, with Shift or bound bare, is too; Left and Right have no menu to move to.
+    fireEvent.keyDown(open, { key: 'X', shiftKey: true })
+    fireEvent.keyDown(open, { key: '/' })
+    fireEvent.keyDown(open, { key: 'ArrowRight' })
+    // Backspace and Delete alone correct what was typed: they never act on the item, a mail deleted for a typo.
+    fireEvent.keyDown(open, { key: 'Backspace' })
+    fireEvent.keyDown(open, { key: 'Delete' })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(fromRow).not.toHaveBeenCalled()
+    expect(fromWindow).not.toHaveBeenCalled()
+    fireEvent.keyDown(open, { key: 'Backspace', ctrlKey: true })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(row)
+    expect(fromRow).toHaveBeenCalledOnce()
+    expect(fromWindow).not.toHaveBeenCalled()
+  })
+
+  it('passes Left and Right with Ctrl on as a shortcut, and keeps a bare Delete from the field it was opened on', () => {
+    const trash = vi.fn()
+    const back = vi.fn()
+    function Field() {
+      useCommand('mail.trash', trash)
+      useCommand('mail.back', back)
+      useShortcuts({ delete: 'mail.trash', 'ctrl+arrowleft': 'mail.back' })
+      const { target, menu: element } = useContextMenu({ label: 'Actions for Subject', items: () => [menuCommand('Move to Trash', 'mail.trash')] })
+      return (
+        <>
+          <input aria-label="Subject" {...target} />
+          {element}
+        </>
+      )
+    }
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <Field />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('inbox'))
+    const field = screen.getByRole('textbox', { name: 'Subject' })
+    fireEvent.contextMenu(field)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowLeft', ctrlKey: true })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(back).toHaveBeenCalledOnce()
+    // A bare Delete is the menu's: it neither trashes anything nor reaches the field.
+    fireEvent.contextMenu(field)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Delete' })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(trash).not.toHaveBeenCalled()
   })
 
   it('opens nothing, and leaves the browser its own menu, when disabled or with no items', () => {
