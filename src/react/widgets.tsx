@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { FocusEvent, KeyboardEvent, ReactNode } from 'react'
 import { hostRow, stageOrigin } from './hostRow.js'
-import { STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
+import { deskWindow, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { focusedId } from '../core/desk.js'
 import type { Frame } from '../core/types.js'
 import { deskStorageKey } from '../core/storageKey.js'
@@ -116,7 +116,7 @@ export function Widgets({ widgets, corner }: WidgetsProps) {
 
   const focusWindow = () => {
     const key = focusedId(desk.getState())
-    const window = key === null ? null : windowElement(document, key)
+    const window = key === null ? null : deskWindow(desk, key)
     if (window instanceof HTMLElement) window.focus({ preventScroll: true })
   }
   const buttons = () => [...(list.current?.querySelectorAll<HTMLButtonElement>(':scope > button:not([inert])') ?? [])]

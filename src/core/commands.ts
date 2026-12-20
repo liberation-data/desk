@@ -87,20 +87,65 @@ export interface ChainOptions {
   readonly document?: Document
 }
 
+// Each desk's drawn stage, so its chain starts in its own windows when a desk is drawn inside another's (desk#357): the
+// element once it is mounted, and before that the value of its STAGE_ATTRIBUTE, found in the page, so a Sheet open
+// from the first render, whose effects run before the stage's ref is attached, finds it too.
+const stages = new WeakMap<Desk, { readonly key: string; element?: Element | undefined }>()
+
+/**
+ * Marks the stage whose STAGE_ATTRIBUTE is [key] as where [desk] is drawn, until the returned function is called; the
+ * stage's element is given once mounted, and taken back leaves the key, as StrictMode's second layout effects need.
+ * `Desktop` does this.
+ */
+export function setDeskStage(desk: Desk, key: string, element?: Element): () => void {
+  const marked = stages.get(desk)
+  if (element && marked?.key === key) {
+    marked.element = element
+    return () => {
+      if (marked.element === element) marked.element = undefined
+    }
+  }
+  const drawn = { key, element }
+  stages.set(desk, drawn)
+  return () => {
+    if (stages.get(desk) === drawn) stages.delete(desk)
+  }
+}
+
+// Where [desk] is drawn in [doc], if it is.
+const stageIn = (desk: Desk | null, doc: Document): Element | null => {
+  const drawn = desk && stages.get(desk)
+  if (!drawn) return null
+  if (drawn.element) return doc.contains(drawn.element) ? drawn.element : null
+  return [...doc.querySelectorAll(`[${STAGE_ATTRIBUTE}]`)].find(el => el.getAttribute(STAGE_ATTRIBUTE) === drawn.key) ?? null
+}
+
+/** [desk]'s window of this id in [doc]: on its own stage when it is drawn, else the first in the page. */
+export const deskWindow = (desk: Desk | null, id: string, doc: Document = globalThis.document): Element | null =>
+  windowElement(stageIn(desk, doc) ?? doc, id)
+
 /** Where a command starts: focus inside the key window, else the key window, else the stage, else the document. */
 export function chainStart(desk: Desk | null, options: ChainOptions = {}): EventTarget {
   if (options.from) return options.from
   const doc = options.document ?? globalThis.document
+  const stage = stageIn(desk, doc)
   const key = desk ? focusedId(desk.getState()) : null
-  const window = key ? windowElement(doc, key) : null
+  const window = key ? windowElement(stage ?? doc, key) : null
   const active = doc.activeElement
   if (window && active && window.contains(active)) return active
-  return window ?? doc.querySelector(`[${STAGE_ATTRIBUTE}]`) ?? doc
+  return window ?? stage ?? doc.querySelector(`[${STAGE_ATTRIBUTE}]`) ?? doc
 }
 
-/** A window's element by its id, compared as text: an id can hold quotes or brackets a selector would trip on. */
-export const windowElement = (doc: ParentNode, id: string): Element | null =>
-  [...doc.querySelectorAll(`[${WINDOW_ATTRIBUTE}]`)].find(el => el.getAttribute(WINDOW_ATTRIBUTE) === id) ?? null
+/**
+ * A window's element by its id, compared as text: an id can hold quotes or brackets a selector would trip on. Given a
+ * stage, only that stage's own windows: not one of a desk drawn inside one of them, which can share an id (desk#357).
+ */
+export const windowElement = (root: ParentNode, id: string): Element | null =>
+  [...root.querySelectorAll(`[${WINDOW_ATTRIBUTE}]`)].find(
+    el =>
+      el.getAttribute(WINDOW_ATTRIBUTE) === id &&
+      !((root as Element).hasAttribute?.(STAGE_ATTRIBUTE) && el.parentElement?.closest(`[${STAGE_ATTRIBUTE}]`) !== root),
+  ) ?? null
 
 /** Sends a command along the chain. Returns whether anything handled it. */
 export function perform<Args = unknown>(desk: Desk | null, command: CommandId, args?: Args, options: ChainOptions = {}): boolean {

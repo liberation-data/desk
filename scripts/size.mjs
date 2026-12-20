@@ -35,6 +35,8 @@
  *   app lists, watching) and its shared specs; in react, Toggle, SegmentedControl and PopUpButton registering
  *   themselves (useAssistField); measured 18.4 and 87.7. Core stays 29.5 (29.3 measured): it keeps only the types, the
  *   registry and the messages, and what reads a page is the `assist` entry.
+ * core 29.5 → 30.7: each desk its own windows when one is drawn inside another's (#357): setDeskStage, deskWindow, and
+ *   windowElement given a stage taking only its own; measured 29.7.
  *
  * `assist` (7, from 6.0 measured, #322) is what reads and sets a page for a host's assistant: the gate, the shapes,
  *   names, set, undo and the live list. A hosted app loads it only when its host's assistant first asks (connectHost
@@ -107,7 +109,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 29.5, assist: 7, react: 90.2, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, memory: 3, themes: 7, editor: 9 }
+const BUDGETS = { core: 30.7, assist: 7, react: 90.2, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, memory: 3, themes: 7, editor: 9 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

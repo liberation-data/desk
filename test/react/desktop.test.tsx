@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
+import { Activity, StrictMode } from 'react'
+import { hydrateRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk, focusedId } from '../../src/core/index.js'
-import { Desktop, DeskProvider } from '../../src/react/index.js'
+import { chainStart, createDesk, deskWindow, focusedId, perform, windowElement } from '../../src/core/index.js'
+import type { Desk } from '../../src/core/index.js'
+import { Desktop, DeskProvider, Sheet, useCommand } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -23,6 +28,208 @@ function mount() {
 }
 
 describe('Desktop', () => {
+  // desk#357: a desk drawn in another's window, with a window id both use, each finds its own window of that id.
+  // Two desks side by side, each in its own React root, with a window id both use: each finds its own, not the first in
+  // the page. (Hydrated roots can share a useId; once mounted, a desk's stage is known by its element.)
+  it('keeps each desk its own windows with two React roots in one page', () => {
+    const first = createDesk()
+    const second = createDesk()
+    const ran: string[] = []
+    function Content({ name }: { readonly name: string }) {
+      useCommand('test.where', () => {
+        ran.push(name)
+      })
+      return <p>{name}</p>
+    }
+    const app = (desk: ReturnType<typeof createDesk>, name: string) => (
+      <DeskProvider desk={desk}>
+        <Desktop title={id => TITLES[id]} renderWindow={id => <Content name={`${name} ${id}`} />} />
+      </DeskProvider>
+    )
+    render(app(first, 'first'))
+    render(app(second, 'second'))
+    act(() => first.open('clock'))
+    act(() => second.open('clock'))
+    expect(perform(second, 'test.where')).toBe(true)
+    expect(perform(first, 'test.where')).toBe(true)
+    expect(ran).toEqual(['second clock', 'first clock'])
+  })
+
+  it('gives a desk its own window of an id an inner desk shares, for focus and for commands', () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    const ran: string[] = []
+    function Content({ name }: { readonly name: string }) {
+      useCommand('test.where', () => {
+        ran.push(name)
+      })
+      return <p>{name}</p>
+    }
+    render(
+      <DeskProvider desk={outer}>
+        <Desktop
+          title={id => TITLES[id]}
+          renderWindow={id =>
+            id === 'notes' ? (
+              <DeskProvider desk={inner}>
+                <Desktop title={id => TITLES[id]} renderWindow={id => <Content name={`inner ${id}`} />} />
+              </DeskProvider>
+            ) : (
+              <Content name={`outer ${id}`} />
+            )
+          }
+        />
+      </DeskProvider>,
+    )
+    // The inner clock is drawn inside the outer notes, ahead of the outer clock in the page.
+    act(() => outer.open('notes'))
+    act(() => inner.open('clock'))
+    act(() => outer.open('clock'))
+    act(() => outer.focus('notes'))
+    act(() => outer.focus('clock'))
+    const own = screen.getByText('outer clock').closest('[data-desk-window]')
+    expect(document.activeElement).toBe(own)
+    expect(perform(outer, 'test.where')).toBe(true)
+    expect(ran).toEqual(['outer clock'])
+    act(() => inner.focus('clock'))
+    expect(perform(inner, 'test.where')).toBe(true)
+    expect(ran).toEqual(['outer clock', 'inner clock'])
+  })
+
+  // desk#357: the outer desk's notes holds the inner desk; each has a clock, the inner one first in the page.
+  function Nested({ outer, inner, sheet }: { readonly outer: Desk; readonly inner: Desk; readonly sheet: (name: string) => boolean }) {
+    const body = (name: string) => (
+      <>
+        <p>{name}</p>
+        <Sheet open={sheet(name)} onDismiss={() => {}} title={`${name} sheet`} />
+      </>
+    )
+    return (
+      <DeskProvider desk={outer}>
+        <Desktop
+          title={id => TITLES[id]}
+          renderWindow={id =>
+            id === 'notes' ? (
+              <DeskProvider desk={inner}>
+                <Desktop title={id => TITLES[id]} renderWindow={id => body(`inner ${id}`)} />
+              </DeskProvider>
+            ) : (
+              body(`outer ${id}`)
+            )
+          }
+        />
+      </DeskProvider>
+    )
+  }
+  const windowOf = (text: string) => screen.getByText(text).closest('[data-desk-window]')
+
+  it('hangs a sheet from its own desk\'s window of an id an inner desk shares, open from the first render too', () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    outer.open('notes')
+    inner.open('clock')
+    outer.open('clock')
+    // Both desks drawn at once with the sheets already open: neither Desktop has been seen yet when they look.
+    render(<Nested outer={outer} inner={inner} sheet={() => true} />)
+    expect(screen.getByRole('dialog', { name: 'outer clock sheet' }).closest('[data-desk-window]')).toBe(windowOf('outer clock'))
+    expect(screen.getByRole('dialog', { name: 'inner clock sheet' }).closest('[data-desk-window]')).toBe(windowOf('inner clock'))
+  })
+
+  // StrictMode runs layout effects again, the sheet's before its Desktop's: it still finds the stage by its value.
+  it('hangs a first-render sheet from its own desk\'s window under StrictMode too', () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    outer.open('notes')
+    inner.open('clock')
+    outer.open('clock')
+    render(<StrictMode><Nested outer={outer} inner={inner} sheet={() => true} /></StrictMode>)
+    expect(screen.getByRole('dialog', { name: 'outer clock sheet' }).closest('[data-desk-window]')).toBe(windowOf('outer clock'))
+    expect(deskWindow(outer, 'clock')).toBe(windowOf('outer clock'))
+  })
+
+  // StrictMode's second layout effects, and a hidden Activity shown again, give the element back to the same keyed entry:
+  // the stage is still known by its element once its value no longer finds it (as when another root's stage shares it).
+  it('keeps a desk\'s stage by its element through StrictMode and a hidden Activity', () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    outer.open('notes')
+    inner.open('clock')
+    outer.open('clock')
+    const page = (mode: 'visible' | 'hidden') => (
+      <StrictMode><Activity mode={mode}><Nested outer={outer} inner={inner} sheet={() => false} /></Activity></StrictMode>
+    )
+    const { rerender } = render(page('visible'))
+    rerender(page('hidden'))
+    rerender(page('visible'))
+    windowOf('outer clock')?.closest('[data-desk-stage]')?.setAttribute('data-desk-stage', 'elsewhere')
+    expect(deskWindow(outer, 'clock')).toBe(windowOf('outer clock'))
+  })
+
+  // The stage's STAGE_ATTRIBUTE is its useId now, so the server's must be the one the client hydrates with.
+  it('hydrates a nested desk\'s stages without a mismatch, each desk its own windows', async () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    outer.open('notes')
+    inner.open('clock')
+    outer.open('clock')
+    const page = document.createElement('div')
+    page.innerHTML = renderToString(<Nested outer={outer} inner={inner} sheet={() => false} />)
+    document.body.append(page)
+    // An attribute that differs is only logged, not recovered from.
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const errors: unknown[] = []
+    let root: Root | undefined
+    await act(async () => {
+      root = hydrateRoot(page, <Nested outer={outer} inner={inner} sheet={() => false} />, { onRecoverableError: error => void errors.push(error) })
+    })
+    expect(errors).toEqual([])
+    expect(logged).not.toHaveBeenCalled()
+    logged.mockRestore()
+    expect(deskWindow(outer, 'clock')).toBe(windowOf('outer clock'))
+    expect(deskWindow(inner, 'clock')).toBe(windowOf('inner clock'))
+    act(() => root?.unmount())
+    page.remove()
+  })
+
+  it('finds a desk\'s own window, falls back to the page for one not drawn, and looks only in the document given', () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    render(<Nested outer={outer} inner={inner} sheet={() => false} />)
+    act(() => outer.open('notes'))
+    act(() => inner.open('clock'))
+    act(() => outer.open('clock'))
+    expect(deskWindow(outer, 'clock')).toBe(windowOf('outer clock'))
+    expect(deskWindow(inner, 'clock')).toBe(windowOf('inner clock'))
+    expect(deskWindow(createDesk(), 'clock')).toBe(windowOf('inner clock'))
+    const other = document.implementation.createHTMLDocument('')
+    other.body.innerHTML = '<div data-desk-stage><section data-desk-window="clock"></section></div>'
+    expect(deskWindow(outer, 'clock', other)).toBe(other.querySelector('section'))
+    expect(chainStart(outer, { document: other })).toBe(other.querySelector('section'))
+  })
+
+  it('keeps a desk\'s own windows across its Desktop drawn again', () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    const { unmount } = render(<Nested outer={outer} inner={inner} sheet={() => false} />)
+    act(() => outer.open('notes'))
+    act(() => inner.open('clock'))
+    act(() => outer.open('clock'))
+    unmount()
+    expect(deskWindow(outer, 'clock')).toBeNull()
+    render(<Nested outer={outer} inner={inner} sheet={() => false} />)
+    expect(deskWindow(outer, 'clock')).toBe(windowOf('outer clock'))
+  })
+
+  it('takes only a stage\'s own windows in another frame\'s document too', () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    const doc = frame.contentDocument!
+    doc.body.innerHTML =
+      '<div data-desk-stage id="outer"><section data-desk-window="notes"><div data-desk-stage><section data-desk-window="clock" id="inner"></section></div></section><section data-desk-window="clock" id="own"></section></div>'
+    expect(windowElement(doc.getElementById('outer')!, 'clock')).toBe(doc.getElementById('own'))
+    frame.remove()
+  })
+
   it('shows the empty state until a window opens', () => {
     const desk = mount()
     expect(screen.getByText('Nothing open')).toBeTruthy()

@@ -1,6 +1,6 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
-import { addCommandHandler, addDeskCommands, DeskCommands, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
+import { addCommandHandler, addDeskCommands, DeskCommands, setDeskStage, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskWindow, Frame, WindowId, WindowLimits } from '../core/types.js'
@@ -207,6 +207,11 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   const desk = useDesk()
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
+  // Marked by the time any window's content runs its layout effects, as a Sheet open from the first render does; then
+  // by its element, which two React roots in one page, each with its own useId, can't mistake for another's.
+  const stageKey = useId()
+  useInsertionEffect(() => setDeskStage(desk, stageKey), [desk, stageKey])
+  useLayoutEffect(() => (stage.current ? setDeskStage(desk, stageKey, stage.current) : undefined), [desk, stageKey])
   const hostWindow = useHostWindowState(frame)
   const hostControls = hostWindow !== null && !hostWindow.fullScreen
   useHostFrameMark(hostControls)
@@ -449,7 +454,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
       className={['desk-stage', className].filter(Boolean).join(' ')}
       data-layout={mode}
       data-host-frame={hostControls || undefined}
-      {...{ [STAGE_ATTRIBUTE]: '' }}
+      {...{ [STAGE_ATTRIBUTE]: stageKey }}
     >
       {/* First in the stage: what drags is worked out in document order, so all after it can take its own place back. */}
       {hostControls && <div className="desk-host-strip" aria-hidden="true" />}
