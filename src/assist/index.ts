@@ -1,5 +1,6 @@
 import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, assistRegistry, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistField, AssistFieldSpec, AssistFormat, AssistKind, AssistList, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
+import { assistTouched } from '../core/assistSign.js'
 import { DESK_PROTOCOL } from '../core/hosted.js'
 import { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from './kinds.js'
 import type { AppToHost, HostToApp } from '../core/hosted.js'
@@ -666,6 +667,8 @@ const signature = (c: Control, name: string) =>
 /** Highlights `el` for `ASSIST_HIGHLIGHT_MS`, starting afresh if it already is. */
 const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>()
 function highlight(el: Element) {
+  // The assistant's sign moves to the window round what it just changed (core/assistSign.ts).
+  assistTouched(el)
   clearTimeout(timers.get(el))
   el.removeAttribute(ASSIST_HIGHLIGHT)
   // Read between, so the animation starts again rather than carrying on.

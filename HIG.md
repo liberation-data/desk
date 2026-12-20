@@ -675,6 +675,12 @@ assistant too.
   it a `get` when the widget always holds a value, so the host can undo a set.
 - **A set is visible.** The control the assistant set shows a brief ring in the accent, wider and further out than the focus ring, and
   focus stays where the person left it. Never move focus or scroll in response to a set.
+- **The window says who is using it.** While the host's assistant drives an app, the window it works in wears a
+  border in the assisted colour (`--desk-assisted`, never the accent, so it doesn't read as focus) and its title bar
+  says "Moon is using this window", with Stop; "Moon opened this window and is using it" when the host opened it for
+  the assistant. It lasts from the first set until a few seconds after the last, so a run of changes is one sign,
+  not a flicker. The words carry it, never the colour alone; it is announced once a run, politely, and only fades.
+  Stop always works, from the sign or from the host's own control. Don't hide or restyle the sign in an app.
 
 ---
 

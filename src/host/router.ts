@@ -858,6 +858,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         case 'assist-result':
         case 'assist-changed':
           return assist.receive(appId, message)
+        case 'assist-stop':
+          return assist.stopped(appId)
       }
     },
 

@@ -431,6 +431,8 @@ describe('a forced palette', () => {
       '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow',
       // The wallpaper under the apps' own picture, which forced colours leave under the opaque menus and panels.
       '.desk-shell[data-draws-wallpaper] .desk-shell-backdrop',
+      // The assistant's sign over a page with no Desk window: its label and Stop on the surface, the frame round them.
+      '.desk-assist-frame > .desk-assist-sign',
     ],
     'glass only outside a forced palette, which keeps the opaque surface (its rule sits in (forced-colors: none))': [
       '.desk-shell[data-frost] :is(.desk-menu, .desk-stack)',

@@ -1,5 +1,6 @@
-import { isAssistValue } from './assist.js'
+import { isAssistValue, MAX_ASSIST_NAME } from './assist.js'
 import type { AssistList, AssistRefusal, AssistValue } from './assist.js'
+import { showAssistDriving } from './assistSign.js'
 import { tellEach, topicMatches } from './events.js'
 import type { DeskHostLogs } from './hostLogs.js'
 
@@ -279,6 +280,8 @@ export type AppToHost =
   | { readonly desk: 1; readonly kind: 'assist-result'; readonly id: number; readonly ok: false; readonly reason: AssistRefusal }
   /** While the host watches (`assist-watch`): the app's fields changed, and the host may ask for them again. */
   | { readonly desk: 1; readonly kind: 'assist-changed' }
+  /** The person pressed Stop on the assistant's sign (desk#372): the host ends its run in this app. */
+  | { readonly desk: 1; readonly kind: 'assist-stop' }
 
 /** What a host sends an app: a choice from the chrome it draws, or another app's broadcast, stamped. */
 export type HostToApp =
@@ -303,6 +306,11 @@ export type HostToApp =
   | { readonly desk: 1; readonly kind: 'assist'; readonly id: number; readonly verb: 'undo'; readonly field: string }
   /** Whether the host wants `assist-changed` when the app's fields change. Off until it says on. */
   | { readonly desk: 1; readonly kind: 'assist-watch'; readonly on: boolean }
+  /**
+   * Whether the host's assistant is driving this app now (desk#372), and what its sign says: its name, and whether
+   * the host opened the window for it. null when the run has ended. The app draws the sign; the host keeps the run.
+   */
+  | { readonly desk: 1; readonly kind: 'assist-driving'; readonly driving: { readonly name: string; readonly opened: boolean } | null }
 
 /*
  * THE HOST'S OWN ASSETS.
@@ -527,6 +535,7 @@ export function isAppToHost(value: unknown): value is AppToHost {
       return Number.isSafeInteger(value.id) && isAssetName(value.name)
     case 'welcome-action':
     case 'assist-changed':
+    case 'assist-stop':
       return true
     case 'assist-fields':
       return Number.isSafeInteger(value.id) && isRecord(value.list)
@@ -572,6 +581,11 @@ export function isHostToApp(value: unknown): value is HostToApp {
       return value.verb === 'set' && isAssistFieldId(value.field) && isAssistValue(value.value)
     case 'assist-watch':
       return typeof value.on === 'boolean'
+    case 'assist-driving':
+      return (
+        value.driving === null ||
+        (isRecord(value.driving) && isString(value.driving.name) && value.driving.name.length > 0 && value.driving.name.length <= MAX_ASSIST_NAME && typeof value.driving.opened === 'boolean')
+      )
     default:
       return false
   }
@@ -816,6 +830,10 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       })
       return
     }
+    if (message.kind === 'assist-driving') {
+      showAssistDriving(message.driving, () => !closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-stop' }))
+      return
+    }
     if (message.kind === 'assist-watch') {
       unwatch?.()
       unwatch = null
@@ -991,6 +1009,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       stop()
       unwatch?.()
       unwatch = null
+      // No host to keep a run any more: its sign goes.
+      showAssistDriving(null, null)
       if (assetSource === asset) assetSource = null
       for (const answer of [...waiting.values()]) answer(null)
       subscriptions.clear()

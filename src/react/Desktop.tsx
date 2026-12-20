@@ -25,6 +25,7 @@ import type { HostWindow } from '../core/hostWindow.js'
 import { useHostFrameMark, useHostWindowState } from './hostWindowState.js'
 import { hostRow, stageOrigin } from './hostRow.js'
 import { TitleProgress } from './windowProgress.js'
+import { AssistSignLabel, useAssistSign } from './assistSign.js'
 import { BAR_CONTROL, TitleActions, useTitleFold } from './titleActions.js'
 import { WindowControls } from './windowControls.js'
 import type { WindowProgress } from './windowProgress.js'
@@ -760,6 +761,8 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     </button>
   )
   const windowNote = note != null && note !== false && <p className="desk-window-note">{note}</p>
+  const assisted = useAssistSign(element, !bare)
+  const assistLabel = assisted && <AssistSignLabel sign={assisted} />
   // A narrow bar folds the actions behind More, then is crowded: the count's words and the note go (titleActions.tsx).
   const hasActions = actions != null && actions !== false
   // What the bar holds besides the actions, title and note (read from the bar), and the look that lays it out:
@@ -801,6 +804,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
         data-minimized={minimized || undefined}
         inert={hidden || undefined}
         data-focused={focused || undefined}
+        data-assisted={assisted ? true : undefined}
         data-dragging={live ? true : undefined}
         // Bare, there is no heading to name it: its title does, as a string, or the app's name.
         aria-labelledby={bare ? undefined : titleId}
@@ -839,6 +843,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
                   {windowNote}
                 </div>
                 <div className="desk-titlebar-end">
+                  {assistLabel}
                   {progress && <TitleProgress progress={progress} />}
                   {windowActions}
                   {controls}
@@ -851,6 +856,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
                 {heading}
                 {progress && <TitleProgress progress={progress} />}
                 {windowNote}
+                {assistLabel}
                 {windowActions}
                 {look === 'mac' ? windowInfo : controls}
               </>

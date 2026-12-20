@@ -98,6 +98,10 @@
   --desk-code-number: #a34400;
   --desk-code-key: #0b5cad;
   --desk-on-accent: #ffffff;
+  /* The assistant's sign (desk#372): a window it is driving, and its label. Not the accent, so it never reads as focus;
+     3:1 or more on the ground, surface and title bar, and its text 4.5:1 or more on it, light and dark. */
+  --desk-assisted: #b42375;
+  --desk-on-assisted: #ffffff;
   --desk-ease: cubic-bezier(.32, .72, 0, 1);
   --desk-dock-size: 48px;
   /* The least a dock's buttons grow before its foldable entries go into More (desk#274). The size itself by default,
@@ -163,6 +167,8 @@
     --desk-link: color-mix(in oklab, var(--desk-accent) 55%, white);
     --desk-warn: #fbbf24;
     --desk-bad: #f87171;
+    --desk-assisted: #f472b6;
+    --desk-on-assisted: #1a0612;
     --desk-led-green: #3ecf8e;
     --desk-led-amber: #fbbf24;
     --desk-led-red: #f87171;
@@ -204,6 +210,8 @@
   --desk-link: color-mix(in oklab, var(--desk-accent) 55%, white);
   --desk-warn: #fbbf24;
   --desk-bad: #f87171;
+  --desk-assisted: #f472b6;
+  --desk-on-assisted: #1a0612;
   --desk-led-green: #3ecf8e;
   --desk-led-amber: #fbbf24;
   --desk-led-red: #f87171;

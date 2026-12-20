@@ -1498,6 +1498,39 @@ router.assist.watch(appId, () => …)      // → stop; called when the app says
   `ASSIST_SPEC_PAGE`) hold a host's transport to all of this: Desk runs them over a host in memory and the browser
   host's frames, and a host built on Desk runs them over its own.
 
+#### The assistant's sign: who is using the window
+
+While the host's assistant is driving an app, the app shows it: the window holding the control the assistant last set
+gets a border in the assisted colour (`--desk-assisted`), and its title bar says "Moon is using this window", with
+**Stop**. When the host opened the window for the assistant, the label says so ("Moon opened this window and is using
+it"). A page with no Desk windows, or a bare window, is framed whole instead, its label at the top. Screen readers hear
+the label once a run, politely. Nothing for the app to write: `connectHost` and `Desktop` draw it.
+
+The host keeps the run, on its router:
+
+```ts
+router.assist.setName('Moon')               // the sign's name; "Assistant" without one
+router.assist.opened(appId)                 // the host opened the window for its assistant: the run starts now
+router.assist.drivingOf(appId)              // { name, opened } while it drives the app, else null
+router.assist.watchDriving((appId, driving) => …) // each start, change and end: show it in the host's own chrome
+router.assist.stop(appId?)                  // the host's own Stop: ends the run (every app's, with none named)
+router.assist.onStop(appId => …)            // the person pressed Stop on the sign: stop the assistant
+```
+
+- A run starts at the assistant's first `set` or `undo` in the app (listing alone doesn't start one) or at `opened`,
+  and ends `ASSIST_QUIET_MS` (4 s) after the answer to its last call, at a `stop`, at the sign's Stop, or when the
+  app is unregistered. A call still waiting keeps it going.
+- The host's state never waits on the app's frame: a page that is busy, reloading or draws nothing leaves
+  `drivingOf` and `watchDriving` right, and a page that reloads mid-run is told again.
+- The sign's Stop is a shortcut to the host's own: the app sends `assist-stop`, the run ends and `onStop` is called.
+  What the host does then (stopping its assistant's turn) is its own. `stop()` ends the run without calling `onStop`.
+  What was set stays, and stays undoable.
+- The app drawing the sign is enough because apps are trusted: it is there so the person sees what the assistant
+  does, not to hold off a hostile app. A host that wants its own mark too draws it from `watchDriving`.
+- Protocol 1: host→app `{ kind: 'assist-driving', driving: { name, opened } | null }`; app→host `{ kind: 'assist-stop' }`.
+- In the page: `assistSign()` and `watchAssistSign(listener)` read the sign, `stopAssistSign()` presses Stop, and
+  `drawAssistSignIn(element)` makes a window of the app's own draw it as Desk's windows do (`data-desk-window` on it).
+
 ### Launching a hosted app
 
 How a host finds an installed Desk app, starts its backend and tells it its session (launch protocol 1). The
