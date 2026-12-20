@@ -166,7 +166,8 @@ function useFrameKeys(desk: ReturnType<typeof useDesk>, stage: RefObject<HTMLEle
     const check = () => {
       const active = document.activeElement
       // Not in a frame, as when the one with the keys is taken away: the next press into a frame tells the page nothing.
-      if (!(active instanceof HTMLIFrameElement)) return void (seen = null)
+      // Told by its tag, as the focus handler below does: a test's DOM may lack the HTMLIFrameElement global (desk#367).
+      if (active?.tagName !== 'IFRAME') return void (seen = null)
       if (active === seen) return
       seen = active
       // The nearest window on this desk's stage around the frame: in a desk inside another's window, each raises its
