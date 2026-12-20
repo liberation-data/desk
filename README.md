@@ -1386,8 +1386,27 @@ every set (`'off'`).
 **Values stay in the app.** Desk never reads a value into a listing or an answer; the listing reflects which
 controls are on screen. A field lists its name, kind and options, never what it holds: not a text field's text, a
 choice's current choice, a checkbox's or switch's state, or a slider's position. Answers to a set or undo are done, a
-refusal, or `'failed'` when the app's own code threw, never its words. An app shares one with
+refusal, or `'failed'` when the app's own code threw, never its words. An app marks one that could share with
 `data-assist-value` on the control (on a radio group's fieldset or container), for app state such as a filter.
+
+**The app marks what could share; the person decides whether it does.** The host's router passes a marked field's
+value to its assistant only where the person's choice for that app lets it, and the choice is off until they turn it
+on:
+
+```ts
+router.assist.sharing(appId)                                // { values: 'off' } until set
+router.assist.setSharing(appId, { values: 'on' })           // every field the app marks shares its value
+router.assist.setSharing(appId, { values: 'on', only: ['Sort'] }) // only those, by the name each field lists
+router.assist.setSharing(appId, { values: 'off' })          // none again
+```
+
+- Each field the app marks says `offers: true` in `fields`, whatever the choice, so the host can show the person what
+  the app could share before they decide. Its `value` is there only when the choice lets it.
+- The choice is enforced in the router, not in the app's page, so an app can't get past it. The router keeps it until
+  it is set again, an app unregistered and registered again included; the host stores it between runs and sets it at
+  start. Setting it calls the app's watchers.
+- Passwords, card fields, one-time codes, hidden fields and `data-assist="off"` regions are never listed, so no choice
+  shares them. The same choice covers what an app's queries return.
 
 **Set fills; it never presses.** There is no press, click or submit verb. A set goes through the control's own path,
 so a framework sees a normal edit: a text, number, range or date field's native value setter (past React's value

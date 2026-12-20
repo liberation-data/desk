@@ -656,9 +656,12 @@ assistant too.
 - **Use `data-assist-name` only where the screen-reader name is wrong for it**, such as an icon field whose name
   reads well aloud but is ambiguous out of context. It never replaces a missing label for people.
 - **Values stay in the app.** Desk never reads a value into a listing or an answer: the assistant sees which
-  controls are on screen, their names, kinds and options, never what a field holds. Share one with
+  controls are on screen, their names, kinds and options, never what a field holds. Mark one that could share with
   `data-assist-value` only when it is the app's state rather than the person's data: a list's filter, a view's
   zoom. Never a message, a note or anything typed about someone.
+- **The app marks; the person decides.** A marked field shares nothing until the person turns sharing on for the app,
+  in the host's Settings, for all its marked fields or only some. Show them which fields those are, by name, before
+  they choose, and keep the choice off until they do.
 - **Mark what changing can't undo.** A switch whose change takes effect at once is fine to set: the person sees it,
   and the host can undo it. One whose change can't be taken back (sends something, deletes, grants access) carries
   `data-assist="off"`, and so does any region the assistant has no business in. The assistant never presses a

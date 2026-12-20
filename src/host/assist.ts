@@ -48,9 +48,31 @@ export const ASSIST_DEFAULT_NAME = 'Assistant'
 /** Why the host has no answer from an app, as well as the app's own refusals. */
 export type AssistUnanswered = 'unknown app' | 'no answer' | 'malformed'
 
+/**
+ * Whether an app's fields share what they hold with the host's assistant: the person's choice, per app (desk#370).
+ * The app marks which fields could share (`data-assist-value`); this decides whether they do. `off` (the default):
+ * no value is passed on, whatever the app marks. `on`: every field the app marks shares, or only those named in
+ * `only` (by the name the field lists). Passwords, card fields, one-time codes and hidden fields are never listed at
+ * all, so no policy shares them.
+ */
+export interface AssistSharing {
+  readonly values: 'off' | 'on'
+  /** With `on`: only the fields of these names share. */
+  readonly only?: readonly string[]
+}
+
+/** The policy of an app the person hasn't chosen for: share nothing. */
+export const ASSIST_SHARING_OFF: AssistSharing = Object.freeze({ values: 'off' })
+
+/** A field as the host's assistant reads it: `offers` when the app marks it as one that could share its value. */
+export interface HostAssistField extends AssistField {
+  /** The app marks this field as one that could share its value; `value` is there only when the policy lets it. */
+  readonly offers?: true
+}
+
 /** An app's fields, as the host's assistant reads them: stamped with the app's id as the host registered it. */
 export type AssistFieldsAnswer =
-  | { readonly ok: true; readonly app: string; readonly fields: readonly AssistField[]; readonly unlabelled: number; readonly off: boolean }
+  | { readonly ok: true; readonly app: string; readonly fields: readonly HostAssistField[]; readonly unlabelled: number; readonly off: boolean }
   | { readonly ok: false; readonly app: string; readonly reason: AssistUnanswered }
 
 /** How a set or undo went. */
@@ -60,8 +82,19 @@ export type AssistOutcome =
 
 /** The host's side of assistant fields, on its router: see `BroadcastRouter.assist`. */
 export interface HostAssist {
-  /** The fields an app's view lists now. */
+  /**
+   * The fields an app's view lists now. A field the app marks as sharing its value says `offers`, and carries its
+   * `value` only where the app's `sharing` policy lets it: none by default.
+   */
   fields(appId: string): Promise<AssistFieldsAnswer>
+  /** The person's choice for an app: `ASSIST_SHARING_OFF` until the host sets one. */
+  sharing(appId: string): AssistSharing
+  /**
+   * Sets the person's choice for an app, kept by the router until it is set again (an app unregistered and registered
+   * again keeps it); the host stores it between runs and sets it again at start. Watchers of the app are called, since
+   * what its fields say has changed. A policy that isn't one is taken as off.
+   */
+  setSharing(appId: string, sharing: AssistSharing): void
   /** Sets one of an app's fields, by the id it listed, as a person would: focus stays where it is, and the control is highlighted. */
   set(appId: string, field: string, value: AssistValue): Promise<AssistOutcome>
   /** Puts back what that field held before the last set, where the field is `undoable`; 'changed since' when the person changed it since. */
@@ -167,6 +200,24 @@ export function checkAssistList(list: unknown): AssistListCheck | null {
   return { fields: off ? [] : fields, unlabelled: off ? 0 : unlabelled, off, dropped: off ? 0 : list.fields.length - fields.length }
 }
 
+/** A copy of `raw` as a policy: anything that isn't one is off. */
+function checkSharing(raw: unknown): AssistSharing {
+  if (!isRecord(raw) || raw.values !== 'on') return ASSIST_SHARING_OFF
+  if (raw.only === undefined) return Object.freeze({ values: 'on' })
+  if (!Array.isArray(raw.only)) return ASSIST_SHARING_OFF
+  return Object.freeze({ values: 'on', only: Object.freeze(raw.only.filter((name): name is string => typeof name === 'string')) })
+}
+
+/** The fields as the policy lets the assistant see them: each the app marks says `offers`, and keeps its value only where allowed. */
+function applySharing(fields: readonly AssistField[], policy: AssistSharing): HostAssistField[] {
+  return fields.map(field => {
+    if (field.value === undefined) return field
+    const { value, ...rest } = field
+    const shared = policy.values === 'on' && (policy.only === undefined || policy.only.includes(field.name))
+    return shared ? { ...rest, offers: true, value } : { ...rest, offers: true }
+  })
+}
+
 /** What the assistant needs of its router. */
 export interface AssistRouting {
   readonly deliver: (appId: string, message: HostToApp) => void
@@ -195,6 +246,8 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
   /** Requests waiting for their app's answer, by id. */
   const waiting = new Map<number, { readonly appId: string; readonly verb: 'list' | 'set' | 'undo'; readonly answer: (message: AppToHost | AssistUnanswered) => void }>()
   const watchers = new Map<string, Set<() => void>>()
+  /** The person's choice per app; an app with none shares nothing. */
+  const policies = new Map<string, AssistSharing>()
   /** Per app, its changed-rate bucket, and whether one more call is owed when it refills. */
   const buckets = new Map<string, { tokens: number; at: number; readonly rate: Rate; owed?: () => void }>()
   /** The assistant's run in each app it is driving: what its sign says, its calls still waiting, and its quiet timer. */
@@ -339,8 +392,15 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
           if (typeof message === 'string') return { ok: false, app: appId, reason: message }
           const checked = message.kind === 'assist-fields' ? checkAssistList(message.list) : null
           if (!checked) return { ok: false, app: appId, reason: 'malformed' }
-          return { ok: true, app: appId, fields: checked.fields, unlabelled: checked.unlabelled, off: checked.off }
+          return { ok: true, app: appId, fields: applySharing(checked.fields, policies.get(appId) ?? ASSIST_SHARING_OFF), unlabelled: checked.unlabelled, off: checked.off }
         }),
+      sharing: appId => policies.get(appId) ?? ASSIST_SHARING_OFF,
+      setSharing(appId, given) {
+        const policy = checkSharing(given)
+        if (policy.values === 'off') policies.delete(appId)
+        else policies.set(appId, policy)
+        changed(appId)
+      },
       set: (appId, field, value) => {
         if (!isAssistFieldId(field) || !isAssistValue(value)) {
           // The same answer the app gives a string past the cap, which the protocol never carries to it.
