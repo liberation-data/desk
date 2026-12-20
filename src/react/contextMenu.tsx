@@ -18,7 +18,8 @@ import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
  * is enabled exactly as a menu-bar command does, and runs from the item that was right-clicked.
  */
 
-const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'Super', 'Hyper', 'Fn', 'CapsLock'])
+// Keys that leave an open menu as it is: a modifier alone is the start of a shortcut, a dead key or an IME's the start of a letter.
+const KEEPS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'Super', 'Hyper', 'Fn', 'CapsLock', 'Dead', 'Process'])
 
 /** What `useContextMenu` is given. */
 export interface ContextMenuOptions {
@@ -228,10 +229,11 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
         const index = menuMove(state.items, state.active, event)
         if (index === undefined) {
           // A key the menu doesn't use, a shortcut say: the menu closes and the key goes on from the item it was
-          // opened on, as on a Mac, so the responder there answers it, not the window's (desk#344). A modifier alone
-          // is the start of one; Escape is the menu's layer's.
+          // opened on, as on a Mac, so the responder there answers it, not the window's (desk#344). Escape is the
+          // menu's layer's; a letter that matches no item is the menu's still, as a Mac's typing is, and goes no further.
           // Focus moves now, not as the state next settles: the shortcut's own handler hears this same key next.
-          if (MODIFIERS.has(event.key) || event.key === 'Escape') return
+          if (KEEPS.has(event.key) || event.key === 'Escape') return
+          if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) break
           setState(null)
           if (state.opener.isConnected) state.opener.focus({ preventScroll: true })
           return

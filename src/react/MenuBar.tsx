@@ -504,19 +504,20 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     moving.current = false
   }
 
-  // With the keyboard in the bar, items are enabled as from where it was before: a choice gives it back there first.
-  const resolve = (menu: Menu): Resolved[] =>
+  // Opened from the keyboard in the bar, items are enabled as from where it was before: a choice gives it back there
+  // first. A pointer's choice leaves the focus where it is, so its menu asks from there.
+  const resolve = (menu: Menu, via: OpenMenu['via']): Resolved[] =>
     resolveMenuItems(
       desk,
       typeof menu.items === 'function' ? menu.items() : menu.items,
-      bar.current?.contains(document.activeElement) ? chainFrom(desk, opener.current !== undefined ? opener.current : returnTo.current) : undefined,
+      via === 'keyboard' && bar.current?.contains(document.activeElement) ? chainFrom(desk, opener.current !== undefined ? opener.current : returnTo.current) : undefined,
     )
   const step = stepMenu
 
   const openMenu = (index: number, via: OpenMenu['via'], active: 'first' | 'last' | 'none' = 'first') => {
     const menu = all[(index + all.length) % all.length]
     if (!menu) return
-    const items = resolve(menu)
+    const items = resolve(menu, via)
     engaged.current = true
     setRoving(all.indexOf(menu))
     show({

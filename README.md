@@ -2155,7 +2155,7 @@ that gives its own right-click for the press doesn't open it twice. The Menu key
 item, with the first item ready. `target` carries `onPointerDown` for the long press: chain your own through it,
 as with `onKeyDown`. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
-gives focus back. The HIG's rule stands: nothing lives only in a context menu.
+gives focus back; a shortcut pressed while it is open closes it too, and runs from that item. The HIG's rule stands: nothing lives only in a context menu.
 
 ### Icon view
 

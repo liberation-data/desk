@@ -330,6 +330,10 @@ describe('MenuBar', () => {
     act(() => title('Format').focus())
     key('ArrowDown')
     expect(item('Bold').getAttribute('aria-disabled')).not.toBe('true')
+    // Opened with the pointer, a choice runs from where the focus is, the title: the item asks from there too.
+    key('Escape')
+    fireEvent.click(title('Format'))
+    expect(item('Bold').getAttribute('aria-disabled')).toBe('true')
   })
 
   it('still sends a command back to where focus was after the window lost the focus and got it back', () => {

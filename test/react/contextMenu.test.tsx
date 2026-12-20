@@ -493,6 +493,10 @@ describe('useContextMenu', () => {
     // A modifier alone may be the start of a shortcut: the menu stays.
     fireEvent.keyDown(open, { key: 'Meta', metaKey: true })
     expect(screen.getByRole('menu')).toBeTruthy()
+    // As do a dead key, the start of a letter, and a letter that matches no item: typing is the menu's.
+    fireEvent.keyDown(open, { key: 'Dead' })
+    fireEvent.keyDown(open, { key: 'x' })
+    expect(screen.getByRole('menu')).toBeTruthy()
     fireEvent.keyDown(open, { key: 'Delete' })
     expect(screen.queryByRole('menu')).toBeNull()
     expect(document.activeElement).toBe(row)
