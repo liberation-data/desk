@@ -69,6 +69,11 @@
       "import": "./dist/backend/index.js",
       "default": "./dist/backend/index.js"
     },
+    "./memory": {
+      "types": "./dist/memory/index.d.ts",
+      "import": "./dist/memory/index.js",
+      "default": "./dist/memory/index.js"
+    },
     "./fx": {
       "types": "./dist/fx/index.d.ts",
       "import": "./dist/fx/index.js",

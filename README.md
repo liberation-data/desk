@@ -1683,6 +1683,44 @@ if (refusal === null) res.setHeader('Set-Cookie', sessionCookie('studio-session'
 `checkToken` says why it refused (`'bad mac'`, `'expired'`, `'replayed'` and so on), for the backend's log,
 never for the page.
 
+### An Electron app's memory budget
+
+`@liberation-data/desk/memory` measures an Electron app's memory the same way for every app built on Desk: the
+proportional set size (PSS) of its main process and every process under it (renderers, the GPU process, utilities,
+the zygotes), read from Linux's `/proc`. PSS shares each page among the processes that map it, so a library every
+renderer loads counts once across them; the totals are what the app costs the machine. It has no dependency: hand it
+`readFile` and `readdir` from `node:fs/promises`.
+
+The budget holds Electron's own processes: the main one and those Chromium started for it, each with a `--type`.
+A program the app starts itself (a server, a JVM, a model runner) and everything under it is measured apart, in
+`started`, by its command: a desktop app's server with a model mapped in is not the app's own cost, and would hide
+what the app's own code does. The verdict's line says it, and the budget counts it only when the app asks
+(`checkMemoryBudget(phase, memory, budget, { withStarted: true })`).
+
+Measure in a test or the nightly, on Linux, against the running app: once it is idle after boot, and again after a
+scripted session. Hold each to a budget set a little above the numbers measured when the budget is first recorded,
+and raise one only with the reason, as the size budgets are.
+
+```ts
+import { readFile, readdir } from 'node:fs/promises'
+import { checkMemoryBudget, settledAppMemory } from '@liberation-data/desk/memory'
+
+const pid = electronApp.process().pid!         // Playwright's ElectronApplication
+const idle = await settledAppMemory(pid, { readFile, readdir }, { sleep: ms => new Promise(done => setTimeout(done, ms)) })
+const verdict = checkMemoryBudget('idle', idle, 420)   // MiB
+console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (12 processes: browser 125.2, renderer 160.4, …);
+                           //   programs it started: 2310.4 MiB, not counted (java 2310.4)
+expect(verdict.within).toBe(true)
+```
+
+`settledAppMemory` takes five samples a second apart (`samples`, `intervalMs`) and keeps the median by Electron's
+own total (of an even count, the higher middle one), so a garbage collection during the measurement neither passes
+nor fails a budget alone. `measureAppMemory` takes one. Each process carries its `kind` from Chromium's `--type`
+(`browser` for the main process, `other` for a type Desk does not name), and each started program its `command`.
+Both throw `MemoryUnmeasurable` when the main process has no `/proc` entry, or no PSS in it (a kernel before 4.14):
+macOS and Windows have none, and their own numbers (a footprint, a working set) are not PSS,
+so a budget is per Linux machine size, measured where the nightly runs.
+
 ### The host's logs
 
 A hosted app may show the logs of what its host runs: the host itself, a server it starts for the app, another
