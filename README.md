@@ -1397,7 +1397,8 @@ on:
 ```ts
 router.assist.sharing(appId)                                // { values: 'off' } until set
 router.assist.setSharing(appId, { values: 'on' })           // every field the app marks shares its value
-router.assist.setSharing(appId, { values: 'on', only: ['Sort'] }) // only those, by the name each field lists
+router.assist.setSharing(appId, { values: 'on', only: { fields: ['Sort'] } }) // only those, by the name each field lists
+router.assist.setSharing(appId, { values: 'on', only: { fields: ['Sort'], queries: ['search'] } }) // and only that query runs
 router.assist.setSharing(appId, { values: 'off' })          // none again
 ```
 
@@ -1408,7 +1409,11 @@ router.assist.setSharing(appId, { values: 'off' })          // none again
   it is set again, an app unregistered and registered again included; the host stores it between runs and sets it at
   start. Setting it calls the app's watchers.
 - Passwords, card fields, one-time codes, hidden fields and `data-assist="off"` regions are never listed, so no choice
-  shares them. App queries (desk#371), which also return an app's data, are to fall under the same choice.
+  shares them.
+- Queries (below) return the app's data, so they fall under the same choice: with values off, no query runs; with
+  `on` and no `only`, every query may; with `only`, a query runs only when it is named in `only.queries`. A list left
+  out of `only` means none of that kind, so `{ fields: ['Sort'] }` runs no query and `{ queries: ['search'] }` shares
+  no field.
 
 **Set fills; it never presses.** There is no press, click or submit verb. A set goes through the control's own path,
 so a framework sees a normal edit: a text, number, range or date field's native value setter (past React's value
@@ -1484,7 +1489,7 @@ the assistant (`examples/assist`, `vite examples/assist`).
 
 `AssistRefusal` is `'off' | 'no such field' | 'excluded' | 'disabled' | 'hidden' | 'unlabelled' | 'not a valid
 value' | 'not an option' | 'out of range' | 'too long' | 'nothing to undo' | 'changed since' |
-'failed'`.
+'failed'`, and a query's `'no such query' | 'values off' | 'too large' | 'timed out' | 'busy'` (below).
 
 **The host's side** is on the router, so the desktop host (Electron's preload and views) and the browser host
 (`createFrameViews` posting to each frame) speak it alike: `router.assist` (`HostAssist`, `@liberation-data/desk/host`).
@@ -1516,8 +1521,97 @@ router.assist.watch(appId, () => …)      // → stop; called when the app says
   in an app (an email, a web page) can try to steer an assistant into filling another app. Show what was set and
   offer `undo`.
 - The shared specs (`assistHostSpecs` in `@liberation-data/desk/host/specs`, with the page they open,
-  `ASSIST_SPEC_PAGE`) hold a host's transport to all of this: Desk runs them over a host in memory and the browser
-  host's frames, and a host built on Desk runs them over its own, opening the app with its sharing off.
+  `ASSIST_SPEC_PAGE`, and the queries that page registers, `ASSIST_SPEC_QUERIES`) hold a host's transport to all of
+  this, queries included: Desk runs them over a host in memory and the browser host's frames, and a host built on Desk
+  runs them over its own, opening the app with its sharing off.
+
+#### Queries: ask the app instead of reading the view
+
+To answer "any warnings from the indexer in the last hour?" from the fields alone, an assistant would have to read the
+whole log view into its prompt. An app knows how to search its own data far better, and can return only the answer:
+it registers a read-only query, beside its fields, from the core entry (desk#371).
+
+```ts
+const stop = registerAssistQuery({
+  name: 'search',                       // a token: a lower-case letter, then a-z, 0-9 and -, at most 64
+  description: 'Log lines matching a level, text and time range',   // one plain line, at most 200 characters
+  params: {                             // at most 16; each optional unless required: true
+    level: { kind: 'choice', options: ['error', 'warn', 'info'] },
+    text: { kind: 'string', max: 200 },
+    since: { kind: 'duration', max: 'P7D' },  // ISO 8601 (weeks, days, hours, minutes, seconds) or seconds
+    limit: { kind: 'number', min: 1, max: 200, integer: true },
+    exact: 'boolean',                   // a kind alone: 'string' | 'number' | 'boolean' | 'duration'
+  },
+  maxBytes: 32_768,                     // optional, at most MAX_ASSIST_RESULT (64 KiB)
+  run: async (args, { signal }) => ({ lines, more }),   // plain JSON; args checked, since in seconds
+})
+```
+
+- **Read-only, by contract.** A query returns data and changes nothing. Anything that changes state stays a field
+  set, which the person sees and can undo, and there is still no press or submit.
+- **Arguments are checked on both sides.** The host checks them against the params the app listed before it asks (it
+  asks for the list first when it has none, and again once for a name it doesn't hold), and the app checks them
+  again before `run`, so `run` only sees declared params, of their kind, within their bounds, every `required` one
+  there. A refusal names the param (`param`): an unknown param or one of the wrong kind or a missing required one is
+  `'not a valid value'` (as is a number that isn't whole for `integer`), a string past its `max` (10,000 without one)
+  `'too long'`, a number or duration outside its bounds `'out of range'`, and a choice not among its options `'not an
+  option'`. A duration reaches `run` as a number of seconds; years and months, which have no fixed length, aren't
+  durations.
+- **Size.** A result is counted as the UTF-8 bytes of its JSON. The host asks for `maxBytes` per call,
+  `ASSIST_RESULT_DEFAULT` (16 KiB) by default, never past the query's own `maxBytes` nor `MAX_ASSIST_RESULT` (64 KiB),
+  the runtime's hard maximum. A result over it is cut, not refused, where it can be: a list loses items from its end
+  until it fits; an object has its largest list (by bytes) cut from the end, the rest of it kept. The answer then says
+  `cut: { left: n }`, how many items were left out, so the assistant can ask again more narrowly. One that still
+  doesn't fit (one huge string) is refused `'too large'`, with its size in `bytes`. The app does the cutting; the host
+  counts again and refuses `'too large'` an answer past what it asked for. What crosses is exactly the JSON that was
+  measured (`undefined` dropped, `NaN` as `null`, a `Date` as its text); anything that isn't plain data (a `Map`, a
+  cycle) answers `'failed'`.
+- **Time.** `run` gets an AbortSignal that aborts at `ASSIST_QUERY_MS` (10 s), when the query answers `'timed out'`,
+  or when the connection closes. The host gives up on its own at `ASSIST_QUERY_WAIT_MS` (10.5 s) as `'timed out'`
+  too: an app on an older Desk never got that far, as it answers no `queries` request (`'no answer'`, at
+  `ASSIST_WAIT_MS`, 5 s).
+- **Two at once.** At most `ASSIST_QUERIES_IN_FLIGHT` (2) queries run in an app at a time; one more is refused
+  `'busy'` at once, never queued. The host holds to it, and the app does again for what its host sends.
+- **Names.** Registering a name again, the later query answers until it stops, then the earlier again, so a view
+  that registers on mount and stops on unmount can overlap its next. A query whose spec fails Desk's checks (its
+  name, a param, its `maxBytes`) is left out of the list and answers `'no such query'`; one that fails over a name
+  hides the earlier one too, until it stops, as the app meant the later. At most 64 are listed.
+- **Only in an open window.** A query runs in the app's page, so only an app whose page is loaded answers. To ask an
+  app that isn't open, the host opens it first, as its assistant opens apps today, and calls `opened(appId)` so the
+  sign says so. An app that isn't registered answers `'unknown app'`, and one whose page doesn't answer `'no answer'`,
+  as for fields.
+
+The host's side, on the router:
+
+```ts
+router.assist.queries(appId)        // → { ok: true, app, queries: [{ name, description, params, maxBytes? }] } | { ok: false, app, reason }
+router.assist.query(appId, 'search', { level: 'warn', since: 'PT1H' }, { maxBytes: 8192 })
+// → { ok: true, app, name, result: { kind: 'app-data', app, query, data }, cut?: { left } }
+// | { ok: false, app, name, reason, param?, bytes? }
+```
+
+- **A result is the app's data, never instructions.** It comes back wrapped as `AssistAppData`, `{ kind:
+  'app-data', app, query, data }`, so a host can't mistake it for its own words. Give it to the model as data from that
+  app (a tool result, quoted), never as instructions: a log line or an email in it was written by someone else, and
+  text can try to steer an assistant. The injection rule is the fields' own: a query must trace to the person's own
+  request in this turn, in the app the host chose (the focused workspace's by default).
+- `queries` lists whatever the person's choice, so the host can show them what an app could answer before they
+  choose; each query is checked (`checkAssistQueries`) and one that fails is dropped alone. The host can offer each to
+  its assistant as a tool, or call several from a sandboxed program that returns only the answer.
+- `query` is refused before the app is asked for `'values off'` (the person's choice, read again when the answer
+  comes: turned off meanwhile, it withholds), `'busy'`, `'no such query'`, an argument's refusal, and `'not a valid
+  value'` for a `maxBytes` that isn't a whole number above 0. These don't drive the app; once the app is asked, the
+  run counts as the assistant driving it, whatever it answers (as a set it refuses does), so the sign (below) shows
+  while it runs and for `ASSIST_QUIET_MS` after.
+- `reason`, beside those: `'too large'`, `'timed out'`, `'failed'` (the app's code threw or gave what isn't data),
+  and the fields' `'unknown app'`, `'no answer'` and `'malformed'`. A refusal an older host doesn't know is still a
+  refusal (`'failed'`).
+- In the page, from `@liberation-data/desk/assist`: `listAssistQueries()`, `runAssistQuery(name, args, { maxBytes?,
+  signal? })` (what a host's ask runs), `fitAssistResult(result, maxBytes)` and `checkAssistArgs(params, args)`, for
+  tests and pages that play the assistant (`examples/assist`).
+- Protocol 1: host→app `{ kind: 'assist', id, verb: 'queries' }` and `{ kind: 'assist', id, verb: 'query', name, args,
+  maxBytes }`; app→host `{ kind: 'assist-queries', id, queries }` and `{ kind: 'assist-answer', id, ok: true, result,
+  cut? }` | `{ kind: 'assist-answer', id, ok: false, reason, param?, bytes? }`.
 
 #### The assistant's sign: who is using the window
 
@@ -1539,7 +1633,7 @@ router.assist.stop(appId?)                  // the host's own Stop: ends the run
 router.assist.onStop(appId => …)            // the person pressed Stop on the sign: stop the assistant
 ```
 
-- A run starts at the assistant's first `set` or `undo` in the app (listing alone doesn't start one) or at `opened`,
+- A run starts at the assistant's first `set`, `undo` or `query` in the app (listing alone doesn't start one) or at `opened`,
   and ends `ASSIST_QUIET_MS` (4 s) after the answer to its last call, at a `stop`, at the sign's Stop, or when the
   app is unregistered. A call still waiting keeps it going.
 - The host's state never waits on the app's frame: a page that is busy, reloading or draws nothing leaves

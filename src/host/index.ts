@@ -2,8 +2,8 @@
  * The host's side of hosted mode: what a native or web shell uses to run several Desk apps under one
  * menu bar and dock. Apps never load it; they use `connectHost`, through `DeskProvider`, from core.
  */
-export { ASSIST_CHANGED_RATE, ASSIST_DEFAULT_NAME, ASSIST_QUIET_MS, ASSIST_SHARING_OFF, ASSIST_WAIT_MS, checkAssistList } from './assist.js'
-export type { AssistDriving, AssistFieldsAnswer, AssistSharing, HostAssistField, AssistListCheck, AssistOutcome, AssistUnanswered, HostAssist } from './assist.js'
+export { ASSIST_CHANGED_RATE, ASSIST_DEFAULT_NAME, ASSIST_QUERY_WAIT_MS, ASSIST_QUIET_MS, ASSIST_SHARING_OFF, ASSIST_WAIT_MS, checkAssistList, checkAssistQueries } from './assist.js'
+export type { AssistAppData, AssistDriving, AssistFieldsAnswer, AssistQueriesAnswer, AssistQueriesCheck, AssistQueryOutcome, AssistSharing, HostAssistField, AssistListCheck, AssistOutcome, AssistUnanswered, HostAssist } from './assist.js'
 export { checkChrome } from './checkChrome.js'
 export type { ChromeCheck } from './checkChrome.js'
 export { checkTheme, isPlainValue } from './checkTheme.js'

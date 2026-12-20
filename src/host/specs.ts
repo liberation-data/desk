@@ -1,3 +1,4 @@
+import type { AssistQuerySpec } from '../core/assist.js'
 import type { HostAssist } from './assist.js'
 import type { SlideMotion } from './slide.js'
 import { WorkspaceSwitcher, type SwitchOutcome, type WorkspaceViews } from './workspaces.js'
@@ -253,7 +254,10 @@ export function fakeViews(ids: readonly string[]): SpecViews {
  * message fails here.
  */
 
-/** An app's page under test, opened with `ASSIST_SPEC_PAGE` in its body, as a host's assistant reaches it. */
+/**
+ * An app's page under test, opened with `ASSIST_SPEC_PAGE` in its body and each of `ASSIST_SPEC_QUERIES` registered
+ * (`registerAssistQuery`, stopped as it closes), as a host's assistant reaches it.
+ */
 export interface SpecAssistApp {
   /** The host's assistant (the router's `assist`), and the id the host registered the app under. */
   readonly assist: HostAssist
@@ -279,9 +283,34 @@ export const ASSIST_SPEC_PAGE = `
 <input id="spec-bare" value="unnamed">
 `
 
+/** The rides the spec query answers from: forty, alternately on road and gravel tyres, one a day back from today. */
+const SPEC_RIDES = Array.from({ length: 40 }, (_, i) => ({ ride: i + 1, tyre: i % 2 ? 'gravel' : 'road', km: 20 + i, daysAgo: i }))
+
 /**
- * The specs every host's assistant keeps. [open] opens an app showing `ASSIST_SPEC_PAGE`, connected to its host, with
- * the person's choice of what it shares at Desk's default (`ASSIST_SHARING_OFF`); a spec that changes it puts it back.
+ * The queries the specs ask (desk#371), which the app's page registers beside `ASSIST_SPEC_PAGE`, each with its own
+ * `registerAssistQuery`: `rides`, the rides on a tyre within a time, newest first, at most `limit`. Its answer is
+ * `{ rides, total }`, so a cut leaves out rides from the end.
+ */
+export const ASSIST_SPEC_QUERIES: readonly AssistQuerySpec[] = [
+  {
+    name: 'rides',
+    description: 'Rides on a tyre within a time, newest first',
+    params: {
+      tyre: { kind: 'choice', options: ['road', 'gravel'] },
+      since: { kind: 'duration', max: 'P30D' },
+      limit: { kind: 'number', min: 1, max: 40, integer: true },
+    },
+    run: args => {
+      const rides = SPEC_RIDES.filter(r => (args.tyre === undefined || r.tyre === args.tyre) && (args.since === undefined || r.daysAgo * 86_400 <= (args.since as number)))
+      return { rides: rides.slice(0, (args.limit as number | undefined) ?? rides.length), total: rides.length }
+    },
+  },
+]
+
+/**
+ * The specs every host's assistant keeps. [open] opens an app showing `ASSIST_SPEC_PAGE`, with `ASSIST_SPEC_QUERIES`
+ * registered, connected to its host, with the person's choice of what it shares at Desk's default
+ * (`ASSIST_SHARING_OFF`); a spec that changes it puts it back.
  */
 export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () => SpecAssistApp | Promise<SpecAssistApp>): void {
   const fieldsOf = async (app: SpecAssistApp) => {
@@ -370,6 +399,91 @@ export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () =
       assert.deepEqual(await app.assist.undo(app.appId, rider), { ok: true, app: app.appId, field: rider })
       assert.equal(await app.read('#spec-rider'), 'Ada')
       assert.deepEqual(await app.assist.undo(app.appId, rider), { ok: false, app: app.appId, field: rider, reason: 'nothing to undo' })
+      await app.close()
+    })
+  })
+
+  /** Runs `body` with the app's values on (or `policy`), putting the person's choice back after. */
+  const sharing = async (app: SpecAssistApp, body: () => Promise<void>, policy: Parameters<HostAssist['setSharing']>[1] = { values: 'on' }) => {
+    const kept = app.assist.sharing(app.appId)
+    try {
+      app.assist.setSharing(app.appId, policy)
+      await body()
+    } finally {
+      app.assist.setSharing(app.appId, kept)
+    }
+  }
+
+  suite.describe("the host's assistant: an app's queries", () => {
+    suite.it('lists the queries the app registered, with their params, whatever the choice', async () => {
+      const app = await open()
+      const answer = await app.assist.queries(app.appId)
+      assert.deepEqual(answer, {
+        ok: true,
+        app: app.appId,
+        queries: [
+          {
+            name: 'rides',
+            description: 'Rides on a tyre within a time, newest first',
+            params: { tyre: { kind: 'choice', options: ['road', 'gravel'] }, since: { kind: 'duration', max: 2_592_000 }, limit: { kind: 'number', min: 1, max: 40, integer: true } },
+          },
+        ],
+      })
+      await app.close()
+    })
+
+    suite.it("runs a query, its result marked as the app's data", async () => {
+      const app = await open()
+      await sharing(app, async () => {
+        const outcome = await app.assist.query(app.appId, 'rides', { tyre: 'gravel', since: 'P5D', limit: 2 })
+        assert.deepEqual(outcome, {
+          ok: true,
+          app: app.appId,
+          name: 'rides',
+          result: { kind: 'app-data', app: app.appId, query: 'rides', data: { rides: [{ ride: 2, tyre: 'gravel', km: 21, daysAgo: 1 }, { ride: 4, tyre: 'gravel', km: 23, daysAgo: 3 }], total: 3 } },
+        })
+      })
+      await app.close()
+    })
+
+    suite.it('refuses arguments its params do not take, naming the param', async () => {
+      const app = await open()
+      await sharing(app, async () => {
+        const refused = async (args: Record<string, unknown>) => {
+          const outcome = await app.assist.query(app.appId, 'rides', args)
+          return outcome.ok ? 'ran' : [outcome.reason, outcome.param]
+        }
+        assert.deepEqual(await refused({ tyre: 'unicycle' }), ['not an option', 'tyre'])
+        assert.deepEqual(await refused({ limit: 41 }), ['out of range', 'limit'])
+        assert.deepEqual(await refused({ limit: 1.5 }), ['not a valid value', 'limit'])
+        assert.deepEqual(await refused({ since: 'P1Y' }), ['not a valid value', 'since'])
+        assert.deepEqual(await refused({ since: 'P31D' }), ['out of range', 'since'])
+        assert.deepEqual(await refused({ speed: 30 }), ['not a valid value', 'speed'])
+        const unknown = await app.assist.query(app.appId, 'nope', {})
+        assert.deepEqual(unknown, { ok: false, app: app.appId, name: 'nope', reason: 'no such query' })
+      })
+      await app.close()
+    })
+
+    suite.it('runs no query with values off, and only those the person names with only', async () => {
+      const app = await open()
+      assert.deepEqual(await app.assist.query(app.appId, 'rides', {}), { ok: false, app: app.appId, name: 'rides', reason: 'values off' })
+      await sharing(app, async () => assert.deepEqual(await app.assist.query(app.appId, 'rides', {}), { ok: false, app: app.appId, name: 'rides', reason: 'values off' }), { values: 'on', only: { fields: ['Sort'] } })
+      await sharing(app, async () => assert.equal((await app.assist.query(app.appId, 'rides', {})).ok, true), { values: 'on', only: { queries: ['rides'] } })
+      await app.close()
+    })
+
+    suite.it('cuts a result to the bytes asked, saying how many it left out', async () => {
+      const app = await open()
+      await sharing(app, async () => {
+        const outcome = await app.assist.query(app.appId, 'rides', {}, { maxBytes: 400 })
+        if (!outcome.ok) throw new Error(`Refused: ${outcome.reason}`)
+        const data = outcome.result.data as { rides: unknown[]; total: number }
+        assert.equal(new TextEncoder().encode(JSON.stringify(data)).length <= 400, true, 'within the bytes asked')
+        assert.equal(data.total, 40)
+        assert.equal(data.rides.length > 0 && data.rides.length < 40, true, 'some rides kept, some left out')
+        assert.deepEqual(outcome.cut, { left: 40 - data.rides.length })
+      })
       await app.close()
     })
   })
