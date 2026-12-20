@@ -6,8 +6,11 @@ import { checkMemoryBudget, measureAppMemory, MemoryUnmeasurable, settledAppMemo
  *     renderers), each named by its --type; a process that is not the app's is left out.
  * M2: A command name with spaces and parentheses does not move the parent pid; a command line Chromium rewrote
  *     with spaces between its arguments still says its --type, and a child with none is other, not the browser.
- * M3: A process that ends while it is read is left out; the main process gone is MemoryUnmeasurable.
- * M4: The settled measurement is the median of the samples, waiting between them.
+ * M3: A process that ends while it is read, or a zombie with an empty rollup, is left out; the main process gone, or
+ *     its rollup without Pss (a kernel before 4.14), is MemoryUnmeasurable, never 0 MiB that passes any budget.
+ * M4: The settled measurement is the median of the samples, waiting between them; of an even count the higher middle
+ *     one; at least one sample.
+ * M6: Parents read while processes come and go may loop back to the main process: each process is counted once.
  * M5: The verdict holds the total to the budget and says it in one line, by kind.
  */
 
@@ -80,6 +83,21 @@ describe('measureAppMemory', () => {
     expect(gone.processes.map(process => process.pid)).toEqual([100])
     await expect(measureAppMemory(7, fakeProc(APP))).rejects.toBeInstanceOf(MemoryUnmeasurable)
   })
+
+  it('M3: a zombie child is left out; a main process whose rollup has no Pss cannot be measured', async () => {
+    const files = fakeProc({ 100: { parent: 1, pssKiB: 10 }, 101: { parent: 100, pssKiB: 5 } })
+    const readFile = files.readFile
+    files.readFile = async (path, encoding) => (path === '/proc/101/smaps_rollup' ? '' : readFile(path, encoding))
+    expect((await measureAppMemory(100, files)).processes.map(process => process.pid)).toEqual([100])
+    files.readFile = async (path, encoding) => (path === '/proc/100/smaps_rollup' ? 'Rss:  20 kB\n' : readFile(path, encoding))
+    await expect(measureAppMemory(100, files)).rejects.toBeInstanceOf(MemoryUnmeasurable)
+  })
+
+  it('M6: parents that loop back to the main process count each process once', async () => {
+    const memory = await measureAppMemory(100, fakeProc({ 100: { parent: 102, pssKiB: 10 }, 101: { parent: 100, pssKiB: 5 }, 102: { parent: 101, pssKiB: 5 } }))
+    expect(memory.processes.map(process => process.pid)).toEqual([100, 101, 102])
+    expect(memory.totalMiB).toBe(20 / 1024)
+  })
 })
 
 describe('settledAppMemory', () => {
@@ -97,6 +115,16 @@ describe('settledAppMemory', () => {
     const memory = await settledAppMemory(100, files, { samples: 5, intervalMs: 250, sleep: async ms => void waits.push(ms) })
     expect(memory.totalMiB).toBe(300)
     expect(waits).toEqual([250, 250, 250, 250])
+  })
+
+  it('M4: of an even count is the higher middle one; fewer than one sample is one', async () => {
+    const run = async (totals: number[], samples: number) => {
+      let call = 0
+      const files: ProcFiles = { readFile: async path => (path.endsWith('/smaps_rollup') ? `Pss: ${(totals[call++] ?? 0) * 1024} kB\n` : ''), readdir: async () => ['100'] }
+      return (await settledAppMemory(100, files, { samples, sleep: async () => {} })).totalMiB
+    }
+    expect(await run([100, 400, 200, 300], 4)).toBe(300)
+    expect(await run([100, 400], 0)).toBe(100)
   })
 })
 

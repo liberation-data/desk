@@ -37,11 +37,14 @@ export interface AppMemory {
   readonly processes: readonly ProcessMemory[]
 }
 
-/** /proc could not be read for the app's main process: not Linux, or no such process. */
+/**
+ * /proc could not be read for the app's main process: not Linux, no such process, or a kernel before 4.14 (no
+ * smaps_rollup, or no Pss in it).
+ */
 export class MemoryUnmeasurable extends Error {
   override readonly name = 'MemoryUnmeasurable'
   constructor(readonly pid: number, options?: { cause?: unknown }) {
-    super(`The memory of process ${pid} cannot be measured: Linux's /proc has no such process.`, options)
+    super(`The memory of process ${pid} cannot be measured: Linux's /proc has no such process, or no PSS for it.`, options)
   }
 }
 
@@ -64,11 +67,11 @@ const kindOf = (cmdline: string): ProcessKind => {
   return KINDS.find(kind => kind === type) ?? 'other'
 }
 
-/** The Pss line of /proc/<pid>/smaps_rollup, in KiB. */
-const pssOf = (rollup: string): number => {
+/** The Pss line of /proc/<pid>/smaps_rollup, in KiB; null when there is none (a zombie's rollup is empty). */
+const pssOf = (rollup: string): number | null => {
   const line = rollup.split('\n').find(text => text.startsWith('Pss:'))
   const kib = Number(line?.split(/\s+/)[1])
-  return Number.isFinite(kib) ? kib : 0
+  return line !== undefined && Number.isFinite(kib) ? kib : null
 }
 
 /** Reads a file of a process that may end while it is read: null then. */
@@ -80,7 +83,10 @@ const readOrNull = async (files: ProcFiles, path: string): Promise<string | null
   }
 }
 
-/** Every pid under [root] in the process tree, children after their parents, [root] not included. */
+/**
+ * Every pid under [root] in the process tree, children after their parents, [root] not included. The stat files are
+ * read one by one while processes come and go, so the parents they say may loop back to [root]: each pid is taken once.
+ */
 async function descendants(files: ProcFiles, proc: string, root: number): Promise<number[]> {
   const pids = (await files.readdir(proc)).filter(name => /^\d+$/.test(name)).map(Number)
   const stats = await Promise.all(pids.map(async pid => ({ pid, stat: await readOrNull(files, `${proc}/${pid}/stat`) })))
@@ -89,13 +95,15 @@ async function descendants(files: ProcFiles, proc: string, root: number): Promis
     const parent = stat === null ? null : parentOf(stat)
     if (parent !== null) children.set(parent, [...(children.get(parent) ?? []), pid])
   }
-  const found: number[] = []
+  const seen = new Set([root])
   const queue = [...(children.get(root) ?? [])]
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    found.push(next)
+    if (seen.has(next)) continue
+    seen.add(next)
     queue.push(...(children.get(next) ?? []))
   }
-  return found
+  seen.delete(root)
+  return [...seen]
 }
 
 /**
@@ -105,12 +113,14 @@ async function descendants(files: ProcFiles, proc: string, root: number): Promis
  */
 export async function measureAppMemory(pid: number, files: ProcFiles, proc = '/proc'): Promise<AppMemory> {
   const main = await readOrNull(files, `${proc}/${pid}/smaps_rollup`)
-  if (main === null) throw new MemoryUnmeasurable(pid)
-  const first: ProcessMemory = { pid, kind: 'browser', pssKiB: pssOf(main) }
+  const mainPss = main === null ? null : pssOf(main)
+  if (mainPss === null) throw new MemoryUnmeasurable(pid)
+  const first: ProcessMemory = { pid, kind: 'browser', pssKiB: mainPss }
   const others = await Promise.all(
     (await descendants(files, proc, pid)).map(async (child): Promise<ProcessMemory | null> => {
       const [rollup, cmdline] = await Promise.all([readOrNull(files, `${proc}/${child}/smaps_rollup`), readOrNull(files, `${proc}/${child}/cmdline`)])
-      return rollup === null ? null : { pid: child, kind: kindOf(cmdline ?? ''), pssKiB: pssOf(rollup) }
+      const pssKiB = rollup === null ? null : pssOf(rollup)
+      return pssKiB === null ? null : { pid: child, kind: kindOf(cmdline ?? ''), pssKiB }
     }),
   )
   const processes = [first, ...others.filter((process): process is ProcessMemory => process !== null)]
@@ -118,8 +128,9 @@ export async function measureAppMemory(pid: number, files: ProcFiles, proc = '/p
 }
 
 /**
- * The app's memory once it has settled: [samples] measurements [intervalMs] apart, and the one whose total is the
- * median, so a garbage collection mid-measurement neither passes nor fails a budget by itself. [sleep] waits.
+ * The app's memory once it has settled: [samples] measurements [intervalMs] apart (at least one), and the one whose
+ * total is the median, the higher middle one of an even count, so a garbage collection mid-measurement neither passes
+ * nor fails a budget by itself. [sleep] waits.
  */
 export async function settledAppMemory(
   pid: number,
@@ -132,7 +143,7 @@ export async function settledAppMemory(
     taken.push(await measureAppMemory(pid, files, proc))
   }
   const sorted = [...taken].sort((a, b) => a.totalMiB - b.totalMiB)
-  const median = sorted[Math.floor((sorted.length - 1) / 2)]
+  const median = sorted[Math.floor(sorted.length / 2)]
   if (median === undefined) throw new MemoryUnmeasurable(pid)
   return median
 }

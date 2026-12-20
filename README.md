@@ -1684,11 +1684,12 @@ console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (13 proc
 expect(verdict.within).toBe(true)
 ```
 
-`settledAppMemory` takes five samples a second apart (`samples`, `intervalMs`) and keeps the median, so a garbage
-collection during the measurement neither passes nor fails a budget alone. `measureAppMemory` takes one. Each
-process carries its `kind` from Chromium's `--type` (`browser` for the main process). Both throw
-`MemoryUnmeasurable` when the main process has no `/proc` entry: macOS and Windows have none, and their own numbers
-(a footprint, a working set) are not PSS, so a budget is per Linux machine size, measured where the nightly runs.
+`settledAppMemory` takes five samples a second apart (`samples`, `intervalMs`) and keeps the median (of an even
+count, the higher middle one), so a garbage collection during the measurement neither passes nor fails a budget
+alone. `measureAppMemory` takes one. Each process carries its `kind` from Chromium's `--type` (`browser` for the
+main process). Both throw `MemoryUnmeasurable` when the main process has no `/proc` entry, or no PSS in it (a
+kernel before 4.14): macOS and Windows have none, and their own numbers (a footprint, a working set) are not PSS,
+so a budget is per Linux machine size, measured where the nightly runs.
 
 ### The host's logs
 
