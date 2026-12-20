@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { answerAssist, fitAssistResult, listAssistQueries, parseAssistDuration, runAssistQuery } from '../../src/assist/index.js'
 import {
+  ASSIST_QUERIES_IN_FLIGHT,
   ASSIST_QUERY_MS,
   ASSIST_REFUSALS,
   ASSIST_RESULT_DEFAULT,
@@ -114,6 +115,16 @@ describe('queries: what an app lists', () => {
     expect(listAssistQueries().map(q => q.description)).toEqual(['Second'])
     expect(await runAssistQuery('who', {})).toEqual({ ok: true, result: 'second' })
     stop()
+    expect(await runAssistQuery('who', {})).toEqual({ ok: true, result: 'first' })
+  })
+
+  it('hides an earlier query behind a later one of its name that fails the checks, until the later stops', async () => {
+    register({ name: 'who', description: 'First', run: () => 'first' })
+    const stop = registerAssistQuery({ name: 'who', description: 'Broken', params: { a: 'date' as never }, run: () => 'broken' })
+    expect(listAssistQueries()).toEqual([])
+    expect(await runAssistQuery('who', {})).toEqual({ ok: false, reason: 'no such query' })
+    stop()
+    expect(listAssistQueries().map(q => q.description)).toEqual(['First'])
     expect(await runAssistQuery('who', {})).toEqual({ ok: true, result: 'first' })
   })
 
@@ -263,6 +274,21 @@ describe('queries: the result, held to the bytes asked', () => {
     expect(await keptBytes('small', 10_000)).toBeLessThanOrEqual(500)
   })
 
+  it('measures only the items of a long list it keeps, not every one it cuts', () => {
+    const many = rows(100_000)
+    const stringify = vi.spyOn(JSON, 'stringify')
+    try {
+      const answer = fitAssistResult({ lines: many }, 1000)
+      if (!answer.ok) throw new Error(answer.reason)
+      expect(answer.cut!.left).toBe(100_000 - (answer.result as { lines: unknown[] }).lines.length)
+      expect(answer.cut!.left).toBeGreaterThan(99_900)
+      // The whole result a few times over, and each item kept or the one past it: never the 100,000.
+      expect(stringify.mock.calls.length).toBeLessThan(50)
+    } finally {
+      stringify.mockRestore()
+    }
+  })
+
   it('answers a run that throws as failed, never its words', async () => {
     register({ name: 'throws', description: 'Throws', run: () => { throw new Error('secret path /home/ada') } })
     register({ name: 'rejects', description: 'Rejects', run: () => Promise.reject(new Error('secret')) })
@@ -282,6 +308,16 @@ describe('queries: time', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(await answer).toEqual({ ok: false, reason: 'timed out' })
     expect(signal!.aborted).toBe(true)
+  })
+
+  it('answers timed out for a run that ignores its signal, and drops what it gives later', async () => {
+    vi.useFakeTimers()
+    register({ name: 'deaf', description: 'Deaf', run: () => new Promise(resolve => setTimeout(() => resolve('late'), ASSIST_QUERY_MS * 2)) })
+    const answer = runAssistQuery('deaf', {})
+    await vi.advanceTimersByTimeAsync(ASSIST_QUERY_MS)
+    expect(await answer).toEqual({ ok: false, reason: 'timed out' })
+    await vi.advanceTimersByTimeAsync(ASSIST_QUERY_MS)
+    expect(await answer).toEqual({ ok: false, reason: 'timed out' })
   })
 
   it('answers a run that ends in time', async () => {
@@ -324,6 +360,8 @@ describe('queries: over the connection', () => {
     say({ desk: DESK_PROTOCOL, kind: 'assist', id: 1, verb: 'queries' })
     say({ desk: DESK_PROTOCOL, kind: 'assist', id: 2, verb: 'query', name: 'search', args: { level: 'error' }, maxBytes: 1000 })
     say({ desk: DESK_PROTOCOL, kind: 'assist', id: 3, verb: 'query', name: 'search', args: { level: 'debug' }, maxBytes: 1000 })
+    // Two at once, as a host keeps to (a third would be busy).
+    await settle()
     say({ desk: DESK_PROTOCOL, kind: 'assist', id: 4, verb: 'query', name: 'search', args: {}, maxBytes: 30 })
     await settle()
     sent.sort((a, b) => (a as { id: number }).id - (b as { id: number }).id)
@@ -347,6 +385,34 @@ describe('queries: over the connection', () => {
     await settle()
     expect(signal!.aborted).toBe(true)
     expect(sent.filter(m => m.kind === 'assist-answer')).toEqual([])
+  })
+
+  it(`refuses a query past ${ASSIST_QUERIES_IN_FLIGHT} at once as busy, whatever the host sent, and frees its place as one ends`, async () => {
+    const ends: (() => void)[] = []
+    register({ name: 'slow', description: 'Slow', run: () => new Promise<string>(resolve => ends.push(() => resolve('done'))) })
+    const { sent, say } = connected()
+    const ask = (id: number) => say({ desk: DESK_PROTOCOL, kind: 'assist', id, verb: 'query', name: 'slow', args: {}, maxBytes: 1000 })
+    for (let id = 1; id <= ASSIST_QUERIES_IN_FLIGHT + 1; id++) ask(id)
+    await settle()
+    expect(ends).toHaveLength(ASSIST_QUERIES_IN_FLIGHT)
+    expect(sent).toEqual([{ desk: DESK_PROTOCOL, kind: 'assist-answer', id: ASSIST_QUERIES_IN_FLIGHT + 1, ok: false, reason: 'busy' }])
+    ends[0]!()
+    await settle()
+    ask(10)
+    await settle()
+    expect(ends).toHaveLength(ASSIST_QUERIES_IN_FLIGHT + 1)
+    for (const end of ends) end()
+    await settle()
+    expect(sent.filter(m => m.kind === 'assist-answer' && m.ok).map(m => (m as { id: number }).id).sort((a, b) => a - b)).toEqual([1, 2, 10])
+  })
+
+  it('sends one answer, timed out, for a run that ignores its signal and gives a result later', async () => {
+    vi.useFakeTimers()
+    register({ name: 'deaf', description: 'Deaf', run: () => new Promise(resolve => setTimeout(() => resolve('late'), ASSIST_QUERY_MS * 2)) })
+    const { sent, say } = connected()
+    say({ desk: DESK_PROTOCOL, kind: 'assist', id: 1, verb: 'query', name: 'deaf', args: {}, maxBytes: 1000 })
+    await vi.advanceTimersByTimeAsync(ASSIST_QUERY_MS * 3)
+    expect(sent.filter(m => m.kind === 'assist-answer')).toEqual([{ desk: DESK_PROTOCOL, kind: 'assist-answer', id: 1, ok: false, reason: 'timed out' }])
   })
 
   it('answers queries in a page without a document: they read the app’s data, not its page', async () => {

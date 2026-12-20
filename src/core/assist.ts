@@ -309,7 +309,8 @@ export const assistQueries = new Set<AssistQuerySpec>()
  * Registers a read-only query the host's assistant may ask (see `AssistQuerySpec`). Registering a name again, the
  * later one answers until it stops, then the earlier again, so a view that registers on mount and stops on unmount
  * can overlap its next. A query whose spec fails Desk's checks (its name, a param, its `maxBytes`) is left out of the
- * list and answers `'no such query'`. Returns an unregister.
+ * list and answers `'no such query'`; registered over a name, it hides the earlier one until it stops, as the app
+ * meant the later. Returns an unregister.
  */
 export function registerAssistQuery(spec: AssistQuerySpec): () => void {
   // A copy, so the same spec registered twice is two registrations, each stopped once.

@@ -1,4 +1,4 @@
-import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, assistRegistry, cleanAssistLine, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
+import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_QUERIES_IN_FLIGHT, ASSIST_SETTLE_MS, assistRegistry, cleanAssistLine, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistField, AssistFieldSpec, AssistFormat, AssistKind, AssistList, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
 import { assistTouched } from '../core/assistSign.js'
 import { DESK_PROTOCOL } from '../core/hosted.js'
@@ -784,16 +784,24 @@ export function watchAssistFields(doc: Document, changed: () => void): () => voi
   }
 }
 
+/** How many of its host's queries the page is running: the app holds to `ASSIST_QUERIES_IN_FLIGHT` too, never taking the host's word. */
+let running = 0
+
 /**
  * The app's answer to its host's assistant (connectHost loads this module and calls it): its fields from `doc`, or a
  * set or undo done there; or its queries, or one run (desk#371), which read the app's data rather than `doc`, so
- * answer in a page without one. `signal` aborts a query running when the host goes.
+ * answer in a page without one; one past `ASSIST_QUERIES_IN_FLIGHT` is `'busy'`. `signal` aborts a query running
+ * when the host goes.
  */
 export function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null, signal?: AbortSignal): AppToHost | Promise<AppToHost> {
   const { id } = message
   if (message.verb === 'queries') return { desk: DESK_PROTOCOL, kind: 'assist-queries', id, queries: listAssistQueries() }
   if (message.verb === 'query') {
-    return runAssistQuery(message.name, message.args, { maxBytes: message.maxBytes, ...(signal ? { signal } : {}) }).then((answer): AppToHost => ({ desk: DESK_PROTOCOL, kind: 'assist-answer', id, ...answer }))
+    if (running >= ASSIST_QUERIES_IN_FLIGHT) return { desk: DESK_PROTOCOL, kind: 'assist-answer', id, ok: false, reason: 'busy' }
+    running++
+    return runAssistQuery(message.name, message.args, { maxBytes: message.maxBytes, ...(signal ? { signal } : {}) })
+      .finally(() => running--)
+      .then((answer): AppToHost => ({ desk: DESK_PROTOCOL, kind: 'assist-answer', id, ...answer }))
   }
   if (!doc) return message.verb === 'list' ? { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: { fields: [], unlabelled: 0, off: true } } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason: 'off' }
   if (message.verb === 'list') return { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: assistList(doc) }

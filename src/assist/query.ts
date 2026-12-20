@@ -53,14 +53,17 @@ function live(): Map<string, { readonly spec: AssistQuerySpec; readonly info: As
 /** The queries the app answers now, as its host's assistant sees them: at most `MAX_ASSIST_QUERIES`. */
 export const listAssistQueries = (): AssistQueryInfo[] => [...live().values()].map(q => q.info)
 
-/** The largest `k` items of `sizes` that fit `room` bytes as a JSON array's contents, with their commas. */
-function fitting(sizes: readonly number[], room: number): number {
-  let used = 0
-  for (let k = 0; k < sizes.length; k++) {
-    used += sizes[k]! + (k > 0 ? 1 : 0)
+/**
+ * The largest `k` first items of `list` that fit `room` bytes as a JSON array's contents, with their commas: each
+ * measured as it is reached, so a long list costs what is kept, not what is cut.
+ */
+function fitting(list: readonly unknown[], room: number): number {
+  let used = -1
+  for (let k = 0; k < list.length; k++) {
+    used += utf8Bytes(JSON.stringify(list[k])) + 1
     if (used > room) return k
   }
-  return sizes.length
+  return list.length
 }
 
 /**
@@ -81,10 +84,8 @@ export function fitAssistResult(result: unknown, max: number): AssistQueryAnswer
   const whole = utf8Bytes(json)
   if (whole <= max) return { ok: true, result: data }
   const tooLarge: AssistQueryAnswer = { ok: false, reason: 'too large', bytes: whole }
-  const sizesOf = (list: readonly unknown[]) => list.map(item => utf8Bytes(JSON.stringify(item)))
   if (Array.isArray(data)) {
-    const sizes = sizesOf(data)
-    const kept = fitting(sizes, max - 2)
+    const kept = fitting(data, max - 2)
     return max < 2 ? tooLarge : { ok: true, result: data.slice(0, kept), cut: { left: data.length - kept } }
   }
   if (!isRecord(data)) return tooLarge
@@ -100,7 +101,7 @@ export function fitAssistResult(result: unknown, max: number): AssistQueryAnswer
   const list = data[key] as unknown[]
   const room = max - (whole - listBytes) - 2
   if (room < 0) return tooLarge
-  const kept = fitting(sizesOf(list), room)
+  const kept = fitting(list, room)
   return { ok: true, result: { ...data, [key]: list.slice(0, kept) }, cut: { left: list.length - kept } }
 }
 

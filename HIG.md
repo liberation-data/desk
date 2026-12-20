@@ -667,7 +667,7 @@ assistant too.
   returns only the answer. A query reads and changes nothing: anything that changes state stays a field the person
   sees set and can undo. Name it and its params as a person would ask, describe it in one plain line, bound each param
   (options, a range, a longest text) and keep its answer small: a list the runtime can cut, with a `more` the app
-  sets itself. Its results are the person's data, so they follow the same choice as field values: none until the
+  sets itself. Answer within a few seconds, and stop work when its signal aborts. Its results are the person's data, so they follow the same choice as field values: none until the
   person turns values on for the app.
 - **A host shows a query's result as the app's data.** It reaches the host marked as that app's (`kind: 'app-data'`),
   and goes to the model the same way: as data from the app, quoted, never as instructions, since a log line or a

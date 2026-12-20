@@ -1570,10 +1570,11 @@ const stop = registerAssistQuery({
   or when the connection closes. The host gives up on its own at `ASSIST_QUERY_WAIT_MS` (10.5 s) as `'timed out'`
   too: an app on an older Desk never got that far, as it answers no `queries` request (`'no answer'`).
 - **Two at once.** At most `ASSIST_QUERIES_IN_FLIGHT` (2) queries run in an app at a time; one more is refused
-  `'busy'` at once, never queued.
+  `'busy'` at once, never queued. The host holds to it, and the app does again for what its host sends.
 - **Names.** Registering a name again, the later query answers until it stops, then the earlier again, so a view
   that registers on mount and stops on unmount can overlap its next. A query whose spec fails Desk's checks (its
-  name, a param, its `maxBytes`) is left out of the list and answers `'no such query'`. At most 64 are listed.
+  name, a param, its `maxBytes`) is left out of the list and answers `'no such query'`; one that fails over a name
+  hides the earlier one too, until it stops, as the app meant the later. At most 64 are listed.
 - **Only in an open window.** A query runs in the app's page, so only an app whose page is loaded answers. To ask an
   app that isn't open, the host opens it first, as its assistant opens apps today, and calls `opened(appId)` so the
   sign says so. An app that isn't registered answers `'unknown app'`, and one whose page doesn't answer `'no answer'`,
