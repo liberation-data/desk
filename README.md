@@ -986,7 +986,8 @@ the primary's ordinary menus keep an `icon` or `badge`; another app's are drawn 
 
 A `menuCommand` is enabled when something in the responder chain can perform it right now, and chooses the
 same responder a shortcut would: opening a menu never takes focus from the window you were working in. Menus
-own their shortcuts, as in AppKit — a command item's `shortcut` is shown and bound. Keyboard: Tab reaches
+own their shortcuts, as in AppKit — an item's `shortcut` is shown and bound: a command's runs as choosing it does,
+an action's calls it while it is enabled. Keyboard: Tab reaches
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
 to an item, Enter chooses, Escape closes, and Escape again leaves the bar for where the keyboard was.
 

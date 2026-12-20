@@ -119,7 +119,7 @@ export function formatShortcut(text: string, apple = isApplePlatform(), windows 
 }
 
 /* Any editable text: `contenteditable` is `true`, empty, `plaintext-only`, in any case; only `false` is not. */
-const isEditable = (target: EventTarget | null) =>
+export const isEditable = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false" i])') !== null
 
 /** Where `bindShortcuts` listens, and which keyboard it reads. */
