@@ -328,6 +328,10 @@ describe('MenuBar', () => {
     )
     expect(fireEvent.keyDown(document.body, { key: 'm', ctrlKey: true })).toBe(false)
     expect(minimize).toHaveBeenCalledOnce()
+    // A held key repeats it, as a command's does and as a Mac's menus do (held ⌘Z keeps undoing).
+    fireEvent.keyDown(document.body, { key: 'm', ctrlKey: true, repeat: true })
+    expect(minimize).toHaveBeenCalledTimes(2)
+    minimize.mockClear()
     fireEvent.keyDown(document.body, { key: 'l', ctrlKey: true })
     expect(later).not.toHaveBeenCalled()
     rerender(

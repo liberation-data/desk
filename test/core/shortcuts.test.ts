@@ -107,6 +107,9 @@ describe('bindShortcuts', () => {
     const event = press(document.body, { key: 'k', metaKey: true })
     expect(search).toHaveBeenCalledOnce()
     expect(event.defaultPrevented).toBe(true)
+    // A held key repeats the command, as a Mac's menus do: held ⌘Z keeps undoing.
+    press(document.body, { key: 'k', metaKey: true, repeat: true })
+    expect(search).toHaveBeenCalledTimes(2)
   })
 
   it('performs a bound command with its arguments, and a plain one with none', () => {
