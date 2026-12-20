@@ -642,6 +642,27 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     if (!focused) desk.focus(window.id)
   }
 
+  // A click inside a frame this window hosts: Chromium sends the frame element no focus for it, only a blur to this
+  // page, with the frame then its active element. So the window behind comes forward, as for a click anywhere else
+  // in it, and keys go to it, not to the window left in front (desk#343).
+  const raise = useRef(bringForward)
+  raise.current = bringForward
+  useEffect(() => {
+    let later: ReturnType<typeof setTimeout> | undefined
+    const onBlur = () => {
+      // Firefox moves the active element after the blur, so it is read once the blur is done.
+      later = setTimeout(() => {
+        const active = document.activeElement
+        if (active instanceof HTMLIFrameElement && element.current?.contains(active)) raise.current()
+      })
+    }
+    addEventListener('blur', onBlur)
+    return () => {
+      clearTimeout(later)
+      removeEventListener('blur', onBlur)
+    }
+  }, [])
+
   // Double-clicking a title bar, or the zoom control, fills the desk with the window and back.
   const zoom = () => {
     if (layout === 'desktop' && !bare) desk.toggleMode(window.id)

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import { Desktop, DeskProvider } from '../../src/react/index.js'
 
@@ -131,5 +131,39 @@ describe('Desktop', () => {
       </DeskProvider>,
     )
     expect(document.querySelector('[data-desk-stage]')?.className).toBe('desk-stage garage-desk')
+  })
+
+  // desk#343: Chromium sends a frame no focus for a click inside it; the page blurs, with the frame then active.
+  it('brings forward the window whose frame was clicked inside, and no other', () => {
+    vi.useFakeTimers()
+    try {
+      const desk = createDesk()
+      render(
+        <DeskProvider desk={desk}>
+          <Desktop title={id => TITLES[id]} renderWindow={id => (id === 'notes' ? <iframe title="Message" /> : <p>{`${TITLES[id]} body`}</p>)} />
+        </DeskProvider>,
+      )
+      act(() => desk.open('notes'))
+      act(() => desk.open('clock'))
+      expect(focusedId(desk.getState())).toBe('clock')
+      const frame = screen.getByTitle('Message')
+      vi.spyOn(document, 'activeElement', 'get').mockReturnValue(frame)
+      act(() => {
+        dispatchEvent(new FocusEvent('blur'))
+        vi.runAllTimers()
+      })
+      expect(focusedId(desk.getState())).toBe('notes')
+      // Away to another app with nothing in a frame active: the windows stay as they are.
+      vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body)
+      act(() => desk.focus('clock'))
+      act(() => {
+        dispatchEvent(new FocusEvent('blur'))
+        vi.runAllTimers()
+      })
+      expect(focusedId(desk.getState())).toBe('clock')
+    } finally {
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
   })
 })
