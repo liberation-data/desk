@@ -116,6 +116,33 @@ describe("the assistant's sign", () => {
     expect(host.router.assist.drivingOf('garage')?.opened, 'a set keeps what the run said').toBe(true)
   })
 
+  it('says when the host opens the window for a run already under way', async () => {
+    const { host, field } = app()
+    const heard: (AssistDriving | null)[] = []
+    host.router.assist.watchDriving((_, driving) => heard.push(driving))
+    await host.router.assist.set('garage', await field(), 'Grace')
+    host.router.assist.opened('garage')
+    expect(host.router.assist.drivingOf('garage')).toEqual({ name: 'Assistant', opened: true })
+    expect(frameText()).toBe('Assistant opened this window and is using it')
+    host.router.assist.opened('garage')
+    expect(heard, 'told once for the change, not again').toEqual([
+      { name: 'Assistant', opened: false },
+      { name: 'Assistant', opened: true },
+    ])
+  })
+
+  it('says the sign again for the next run', async () => {
+    const { host, clock, field } = app()
+    const id = await field()
+    await host.router.assist.set('garage', id, 'Grace')
+    await vi.waitFor(() => expect(said()).toBe('Assistant is using this window'))
+    clock.advance(ASSIST_QUIET_MS)
+    expect(said()).toBe('')
+    host.router.assist.setName('Moon')
+    await host.router.assist.set('garage', id, 'Hopper')
+    await vi.waitFor(() => expect(said()).toBe('Moon is using this window'))
+  })
+
   it("ends at the sign's Stop, and tells the host", async () => {
     const { host, field } = app()
     const stops: string[] = []
