@@ -104,6 +104,13 @@ export const ASSIST_REFUSALS: readonly AssistRefusal[] = ['off', 'no such field'
 export const MAX_ASSIST_FIELDS = 500
 /** The longest name, in characters; a longer one is cut. */
 export const MAX_ASSIST_NAME = 200
+// eslint-disable-next-line no-control-regex
+const NOT_PLAIN = /[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g
+/**
+ * One line of plain text, at most `max` characters: control, line-break and direction-override characters become
+ * spaces, and runs of space one. What a name shows, from an app's labels or a host's assistant's name.
+ */
+export const cleanAssistLine = (text: string, max = MAX_ASSIST_NAME): string => text.replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
 /** The most options a choice lists (`more` says it has others). */
 export const MAX_ASSIST_OPTIONS = 200
 /** The longest text a field is set to or shares, in characters; an option's value as well. */

@@ -1,6 +1,6 @@
 import { isAssistValue, MAX_ASSIST_NAME } from './assist.js'
 import type { AssistList, AssistRefusal, AssistValue } from './assist.js'
-import { showAssistDriving } from './assistSign.js'
+import { dropAssistDriving, showAssistDriving } from './assistSign.js'
 import { tellEach, topicMatches } from './events.js'
 import type { DeskHostLogs } from './hostLogs.js'
 
@@ -584,7 +584,7 @@ export function isHostToApp(value: unknown): value is HostToApp {
     case 'assist-driving':
       return (
         value.driving === null ||
-        (isRecord(value.driving) && isString(value.driving.name) && value.driving.name.length > 0 && value.driving.name.length <= MAX_ASSIST_NAME && typeof value.driving.opened === 'boolean')
+        (isRecord(value.driving) && isText(value.driving.name, MAX_ASSIST_NAME) && typeof value.driving.opened === 'boolean')
       )
     default:
       return false
@@ -783,6 +783,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   let chrome = EMPTY_CHROME
   let queued = false
   let closed = false
+  /** The assistant's sign's Stop, through this bridge: also what marks the sign as this bridge's (core/assistSign.ts). */
+  const stopSign = () => void (!closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-stop' }))
   const commands: Record<CommandTarget, Set<(id: string) => void>> = { menu: new Set(), dock: new Set(), settings: new Set() }
   type Handler = (broadcast: Broadcast<never>) => void
   /**
@@ -831,7 +833,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       return
     }
     if (message.kind === 'assist-driving') {
-      showAssistDriving(message.driving, () => !closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-stop' }))
+      showAssistDriving(message.driving, stopSign)
       return
     }
     if (message.kind === 'assist-watch') {
@@ -1010,7 +1012,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       unwatch?.()
       unwatch = null
       // No host to keep a run any more: its sign goes.
-      showAssistDriving(null, null)
+      dropAssistDriving(stopSign)
       if (assetSource === asset) assetSource = null
       for (const answer of [...waiting.values()]) answer(null)
       subscriptions.clear()

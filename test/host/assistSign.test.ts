@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { assistSign, connectHost, drawAssistSignIn, isAppToHost, isHostToApp, WINDOW_ATTRIBUTE } from '../../src/core/index.js'
 import type { HostClient } from '../../src/core/index.js'
 import { ASSIST_QUIET_MS, ASSIST_WAIT_MS, createMemoryHost } from '../../src/host/index.js'
@@ -41,11 +41,15 @@ function manualClock() {
 
 const PAGE = `<label for="rider">Rider name</label><input id="rider" value="Ada">`
 
+const bridges = new WeakMap<MemoryHost, ReturnType<MemoryHost['connect']>>()
+const bridgeOf = (host: MemoryHost) => bridges.get(host)!
+
 function app(page = PAGE): { host: MemoryHost; client: HostClient; clock: ReturnType<typeof manualClock>; field: () => Promise<string> } {
   document.body.innerHTML = page
   const clock = manualClock()
   const host = createMemoryHost({ clock })
   const bridge = host.connect({ id: 'garage', origin: 'http://127.0.0.1:5190' })
+  bridges.set(host, bridge)
   const client = connectHost(bridge)
   closing.push(() => client.close())
   const field = async () => {
@@ -71,10 +75,19 @@ describe("the assistant's sign", () => {
     expect(host.router.assist.drivingOf('garage')).toEqual({ name: 'Assistant', opened: false })
     expect(frameText()).toBe('Assistant is using this window')
     expect(document.querySelector('[data-desk-assist-frame] button')?.getAttribute('aria-label')).toBe('Stop Assistant')
-    expect(said()).toBe('Assistant is using this window')
+    expect(said(), 'the region is added empty, so a screen reader hears it fill').toBe('')
+    await vi.waitFor(() => expect(said()).toBe('Assistant is using this window'))
 
     await host.router.assist.set('garage', id, 'Hopper')
     expect(heard, 'a second call in the run is the same run').toEqual([{ name: 'Assistant', opened: false }])
+  })
+
+  it('says nothing for a run stopped before its words were due', async () => {
+    const { host, field } = app()
+    await host.router.assist.set('garage', await field(), 'Grace')
+    host.router.assist.stop()
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(said()).toBe('')
   })
 
   it('ends a quiet period after the last answer, not the first', async () => {
@@ -159,11 +172,80 @@ describe("the assistant's sign", () => {
     expect(frameText(), 'no page frame while a window draws it').toBeNull()
   })
 
+  it('lets a run opened for the assistant end quietly when no call comes', () => {
+    const { host, clock } = app()
+    host.router.assist.opened('garage')
+    clock.advance(ASSIST_QUIET_MS - 1)
+    expect(host.router.assist.drivingOf('garage')).not.toBeNull()
+    clock.advance(1)
+    expect(host.router.assist.drivingOf('garage')).toBeNull()
+    expect(frameText()).toBeNull()
+  })
+
+  it('stays stopped when a call the stop overtook answers after it', async () => {
+    const { host, client, clock, field } = app()
+    const id = await field()
+    client.close()
+    const set = host.router.assist.set('garage', id, 'Grace')
+    host.router.assist.stop('garage')
+    const heard: (AssistDriving | null)[] = []
+    host.router.assist.watchDriving((_, driving) => heard.push(driving))
+    clock.advance(ASSIST_WAIT_MS)
+    await set
+    clock.advance(ASSIST_QUIET_MS)
+    expect(host.router.assist.drivingOf('garage')).toBeNull()
+    expect(heard, 'nothing started again, nothing ended twice').toEqual([])
+  })
+
+  it('ends the run when the app goes with a call still waiting', async () => {
+    const { host, client, field } = app()
+    const id = await field()
+    client.close()
+    const set = host.router.assist.set('garage', id, 'Grace')
+    host.router.unregister('garage')
+    expect(host.router.assist.drivingOf('garage')).toBeNull()
+    expect(await set).toMatchObject({ ok: false, reason: 'unknown app' })
+  })
+
+  it('takes the sign away when the client closes, and draws it again when the page connects afresh', async () => {
+    const { host, client, field } = app()
+    await host.router.assist.set('garage', await field(), 'Grace')
+    client.close()
+    expect(assistSign()).toBeNull()
+    expect(frameText()).toBeNull()
+    expect(host.router.assist.drivingOf('garage'), "the host's run goes on").not.toBeNull()
+    const again = connectHost(bridgeOf(host))
+    closing.push(() => again.close())
+    expect(frameText(), 'told again at its hello').toBe('Assistant is using this window')
+  })
+
+  it("leaves one connection's sign when another in the page closes", async () => {
+    const { host, field } = app()
+    const other = connectHost(host.connect({ id: 'rides', origin: 'http://127.0.0.1:5191' }))
+    await host.router.assist.set('garage', await field(), 'Grace')
+    other.close()
+    expect(frameText()).toBe('Assistant is using this window')
+  })
+
+  it('draws the page frame again after the app rewrites its body', async () => {
+    const { host, field } = app()
+    const id = await field()
+    await host.router.assist.set('garage', id, 'Grace')
+    document.body.innerHTML = PAGE
+    expect(frameText()).toBeNull()
+    await host.router.assist.set('garage', await field(), 'Hopper')
+    expect(frameText()).toBe('Assistant is using this window')
+  })
+
   it('carries the messages both ways', () => {
     expect(isHostToApp({ desk: 1, kind: 'assist-driving', driving: { name: 'Moon', opened: false } })).toBe(true)
     expect(isHostToApp({ desk: 1, kind: 'assist-driving', driving: null })).toBe(true)
     expect(isHostToApp({ desk: 1, kind: 'assist-driving', driving: { name: '', opened: false } })).toBe(false)
     expect(isHostToApp({ desk: 1, kind: 'assist-driving', driving: { name: 'x'.repeat(201), opened: false } })).toBe(false)
+    expect(isHostToApp({ desk: 1, kind: 'assist-driving', driving: { name: '   ', opened: false } }), 'no blank name').toBe(false)
+    expect(isHostToApp({ desk: 1, kind: 'assist-driving', driving: { name: 'Moon\nis done', opened: false } }), 'one line').toBe(false)
+    expect(isHostToApp({ desk: 1, kind: 'assist-driving', driving: { name: 'Moon\u202e', opened: false } }), 'plain').toBe(false)
+    expect(isHostToApp({ desk: 1, kind: 'assist-driving', driving: { name: 'Moon' } })).toBe(false)
     expect(isAppToHost({ desk: 1, kind: 'assist-stop' })).toBe(true)
   })
 })

@@ -1,4 +1,5 @@
 import { WINDOW_ATTRIBUTE } from './commands.js'
+import { tellEach } from './events.js'
 
 /*
  * THE ASSISTANT'S SIGN: WHILE THE HOST'S ASSISTANT IS DRIVING THIS APP, THE WINDOW IT WORKS IN SAYS SO (desk#372).
@@ -81,6 +82,14 @@ export function showAssistDriving(next: { readonly name: string; readonly opened
   if (!next) say('')
 }
 
+/**
+ * The bridge's half, as it closes: the sign goes, if it is this bridge's (`stop` the one it gave), so one connection
+ * closing leaves another's run drawn.
+ */
+export function dropAssistDriving(stop: () => void): void {
+  if (stopper === stop) showAssistDriving(null, null)
+}
+
 /** The bridge's half: the assistant set (or undid) this control, so the sign moves to the window round it. */
 export function assistTouched(el: Element | null): void {
   touched = el ? new WeakRef(el) : null
@@ -98,16 +107,17 @@ function drawingWindow(): Element | null {
 function update(): void {
   const next: AssistSign | null = driving ? { name: driving.name, opened: driving.opened, window: drawingWindow() } : null
   const same = next === sign || (next && sign && next.name === sign.name && next.opened === sign.opened && next.window === sign.window)
+  // Drawn again even when the sign is the same: an app that rewrote the page's body took the frame with it.
+  frame(next && !next.window ? next : null)
   if (same) return
   sign = next
-  frame(next && !next.window ? next : null)
-  for (const listener of [...listeners]) {
+  tellEach(listeners, listener => {
     try {
       listener()
     } catch {
       // One listener's failure is its own: the rest still hear.
     }
-  }
+  })
 }
 
 /** The page frame, drawn while the sign is the page's: null takes it away. */
@@ -141,10 +151,19 @@ function frame(shown: AssistSign | null): void {
   pageFrame.root.querySelector('button')?.setAttribute('aria-label', `Stop ${shown.name}`)
 }
 
+/**
+ * How long a live region that was just added waits before it is given its words: a screen reader may skip a region
+ * that arrives already holding text, so it is added empty and filled after.
+ */
+const SAY_DELAY_MS = 150
+
 /** The live region that says the sign once a run, politely. */
 let region: HTMLElement | null = null
+let pending: ReturnType<typeof setTimeout> | undefined
 function say(text: string): void {
   if (typeof document === 'undefined' || !document.body) return
+  clearTimeout(pending)
+  pending = undefined
   if (!region || !region.isConnected) {
     if (!text) return
     region = document.createElement('div')
@@ -152,6 +171,13 @@ function say(text: string): void {
     region.setAttribute('role', 'status')
     region.setAttribute('aria-live', 'polite')
     document.body.append(region)
+    const added = region
+    // A stop meanwhile clears this, and says nothing.
+    pending = setTimeout(() => {
+      pending = undefined
+      if (added.isConnected) added.textContent = text
+    }, SAY_DELAY_MS)
+    return
   }
   region.textContent = text
 }

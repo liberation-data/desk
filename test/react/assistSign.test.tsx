@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { assistTouched, showAssistDriving } from '../../src/core/assistSign.js'
 import { createDesk } from '../../src/core/index.js'
@@ -12,15 +13,16 @@ afterEach(() => {
   cleanup()
 })
 
-function mount(bare = false) {
+function mount(bare = false, strict = false) {
   const desk = createDesk()
-  const view = render(
+  const tree = (
     <DeskProvider desk={desk}>
       <Desktop title={() => 'Garage'} bare={() => bare} renderWindow={() => <input aria-label="Rider name" />} />
-    </DeskProvider>,
+    </DeskProvider>
   )
+  const view = render(strict ? <StrictMode>{tree}</StrictMode> : tree)
   act(() => desk.open('garage'))
-  return view.container
+  return Object.assign(view.container, { desk })
 }
 
 describe("a window's assistant sign", () => {
@@ -45,6 +47,24 @@ describe("a window's assistant sign", () => {
     expect(document.querySelector('[data-desk-assist-frame]')).not.toBeNull()
     act(() => assistTouched(page.querySelector('input')))
     expect(document.querySelector('[data-desk-assist-frame]')).toBeNull()
+  })
+
+  it('draws in its window under StrictMode, whose effects run twice', () => {
+    const page = mount(false, true)
+    act(() => showAssistDriving({ name: 'Moon', opened: false }, () => {}))
+    act(() => assistTouched(page.querySelector('input')))
+    expect(page.querySelector('.desk-window')?.hasAttribute('data-assisted')).toBe(true)
+    expect(document.querySelector('[data-desk-assist-frame]')).toBeNull()
+  })
+
+  it('hands the sign to the page frame when its window closes', () => {
+    const page = mount()
+    act(() => showAssistDriving({ name: 'Moon', opened: false }, () => {}))
+    act(() => assistTouched(page.querySelector('input')))
+    const id = page.desk.getState().windows[0]!.id
+    act(() => page.desk.close(id))
+    expect(page.querySelector('.desk-window')).toBeNull()
+    expect(document.querySelector('[data-desk-assist-frame] .desk-assist-sign-text')?.textContent).toBe('Moon is using this window')
   })
 
   it('leaves a bare window to the page frame', () => {
