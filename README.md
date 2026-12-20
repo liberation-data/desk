@@ -1361,8 +1361,8 @@ kind, format?, options?, more?, multiple?, min?, max?, step?, offers?, value?, u
   `multiline` for a text area. A
   choice lists its enabled `options` as `{ value, label }`, at most 200 (`more: true` past that, and any may still be
   set); `multiple: true` takes a list of values. A number or range gives its `min`, `max` and `step`.
-- `offers: true` when the app marks the field as one that could share (below), whatever it holds; its `value` only
-  when the person's choice lets it.
+- `offers: true` when the app marks the field as one that could share (below), whatever it holds, and its `value`
+  when it holds one. The host's router passes that `value` on only when the person's choice lets it.
 - `undoable: true` when `undo` can put a set back. It is the field's shape, never its value: a text, number, range
   or date field, a checkbox, a select of one, and a registered field with a `get`. A radio group never is.
 
@@ -1408,7 +1408,7 @@ router.assist.setSharing(appId, { values: 'off' })          // none again
   it is set again, an app unregistered and registered again included; the host stores it between runs and sets it at
   start. Setting it calls the app's watchers.
 - Passwords, card fields, one-time codes, hidden fields and `data-assist="off"` regions are never listed, so no choice
-  shares them. The same choice covers what an app's queries return.
+  shares them. App queries (desk#371), which also return an app's data, are to fall under the same choice.
 
 **Set fills; it never presses.** There is no press, click or submit verb. A set goes through the control's own path,
 so a framework sees a normal edit: a text, number, range or date field's native value setter (past React's value
