@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { fromHTML, fromPlainText, isEmptyDoc, toHTML, toPlainText } from '../../src/editor/convert.js'
+import { fromHTML, fromPlainText, isEmptyDoc, readablePastedHTML, toHTML, toPlainText } from '../../src/editor/convert.js'
 import { schema } from '../../src/editor/schema.js'
 
 const p = (...content: Parameters<typeof schema.node>[2][]) => schema.node('paragraph', null, content.flat() as never)
@@ -136,5 +136,35 @@ describe('HTML', () => {
 
   it('makes an empty document of empty HTML', () => {
     expect(isEmptyDoc(fromHTML(''))).toBe(true)
+  })
+})
+
+// desk#341: the schema has no tables and no raised text, and dropping them changed what a message said.
+describe('fromHTML, with what the schema cannot hold', () => {
+  it('reads a table as a line a row, its cells apart, its caption first, a table in a cell included', () => {
+    const html = `<table><caption>Q3</caption><thead><tr><th>Month</th><th>Rides</th></tr></thead>
+      <tbody><tr><td>July</td><td><b>10</b></td></tr><tr><td>August</td><td>20</td></tr>
+      <tr><td><table><tr><td>a</td><td>b</td></tr></table></td><td>c</td></tr></tbody></table><p>After</p>`
+    expect(toPlainText(fromHTML(html))).toBe('Q3\n\nMonth Rides\n\nJuly 10\n\nAugust 20\n\na b\n\nc\n\nAfter')
+    expect(toHTML(fromHTML('<table><tr><td>10</td><td>20</td></tr></table>'))).toBe('<p>10 20</p>')
+    // A raised number in a cell is raised once its row is a line.
+    expect(toPlainText(fromHTML('<table><tr><td>10<sup>6</sup></td><td>H<sub>2</sub>O</td></tr></table>'))).toBe('10⁶ H₂O')
+  })
+
+  it('reads a raised or lowered number as one, and leaves other raised text on the line', () => {
+    expect(toPlainText(fromHTML('<p>10<sup>6</sup> rides, H<sub>2</sub>O, 10<sup>-3</sup>, the 1<sup>st</sup></p>'))).toBe('10⁶ rides, H₂O, 10⁻³, the 1st')
+    // Every digit and sign, raised and lowered.
+    expect(toPlainText(fromHTML('<p><sup>0123456789+-=()</sup> <sub>0123456789+-=()</sub></p>'))).toBe('⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎')
+    // The minus sign, the hyphen, and the en dash a word processor writes for one: 10–3 would read as a range.
+    expect(toPlainText(fromHTML('<p>10<sup>−3</sup> 10<sup>‐3</sup> 10<sup>–3</sup> x<sub>n–1</sub> x<sub>–1</sub></p>'))).toBe('10⁻³ 10⁻³ 10⁻³ xn–1 x₋₁')
+    // A footnote's link and the bold around a number stay; the spaces inside the <sup> go.
+    expect(toHTML(fromHTML('<p>10<sup> 2 </sup> m<sup><a href="https://x.org">1</a></sup> <sub><b>3</b></sub></p>'))).toBe(
+      '<p>10² m<a href="https://x.org" rel="noopener noreferrer nofollow">¹</a> <strong>₃</strong></p>',
+    )
+  })
+
+  it('does the same for pasted HTML', () => {
+    const pasted = readablePastedHTML('<meta charset="utf-8"><table><tr><td>10</td><td>20</td></tr></table><p>x<sup>2</sup></p>')
+    expect(pasted).toBe('<p>10\t20</p><p>x<sup>²</sup></p>')
   })
 })
