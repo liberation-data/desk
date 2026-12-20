@@ -48,6 +48,10 @@
  * react 86.5 → 87.5: the menu bar as a host window's frame and a bare main window (#303): the window's controls
  *   shared by title bar and menu bar, the host window's state followed, a bare window's refused commands, and the text
  *   size's segmented control (#306) beside it; measured 86.52.
+ * react 89 → 90.2: what the release with #352, #358, #361 and #362 adds together, each within 89 alone: the host
+ *   window's frame on a Mac (#352, +0.7), a press in a window's frame making it key (#358, +0.2), a key a context menu
+ *   doesn't use going on from its item, and a keyboard-opened menu enabled from where the keyboard was (#361, +0.4), and
+ *   a menu action's shortcut bound (#362, +0.2); measured 89.2.
  *
  * `editor` (9, from 7.9 measured, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
  *   only when it imports `@liberation-data/desk/editor`. ProseMirror isn't counted: it is the app's own dependency
@@ -103,7 +107,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 29.5, assist: 7, react: 89, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, memory: 3, themes: 7, editor: 9 }
+const BUDGETS = { core: 29.5, assist: 7, react: 90.2, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, memory: 3, themes: 7, editor: 9 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
