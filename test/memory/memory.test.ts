@@ -23,12 +23,12 @@ interface FakeProcess {
 }
 
 /** A /proc of these processes: stat, cmdline and smaps_rollup each, as Linux writes them. */
-function fakeProc(processes: Record<number, FakeProcess>): ProcFiles {
+function fakeProc(processes: Record<number, FakeProcess>, proc = '/proc'): ProcFiles {
   const files = new Map<string, string>()
   for (const [pid, process] of Object.entries(processes)) {
-    files.set(`/proc/${pid}/stat`, `${pid} (${process.name ?? 'electron'}) S ${process.parent} 1 1 0 -1`)
-    files.set(`/proc/${pid}/cmdline`, [...(process.argv ?? ['electron'])].join('\0') + '\0')
-    if (process.pssKiB !== undefined) files.set(`/proc/${pid}/smaps_rollup`, `00400000-7fff [rollup]\nRss:  ${process.pssKiB * 2} kB\nPss:  ${process.pssKiB} kB\n`)
+    files.set(`${proc}/${pid}/stat`, `${pid} (${process.name ?? 'electron'}) S ${process.parent} 1 1 0 -1`)
+    files.set(`${proc}/${pid}/cmdline`, [...(process.argv ?? ['electron'])].join('\0') + '\0')
+    if (process.pssKiB !== undefined) files.set(`${proc}/${pid}/smaps_rollup`, `00400000-7fff [rollup]\nRss:  ${process.pssKiB * 2} kB\nPss:  ${process.pssKiB} kB\n`)
   }
   return {
     readFile: async path => {
@@ -36,7 +36,10 @@ function fakeProc(processes: Record<number, FakeProcess>): ProcFiles {
       if (text === undefined) throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
       return text
     },
-    readdir: async () => [...Object.keys(processes), 'self', 'meminfo'],
+    readdir: async path => {
+      if (path !== proc) throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
+      return [...Object.keys(processes), 'self', 'meminfo']
+    },
   }
 }
 
@@ -63,6 +66,13 @@ describe('measureAppMemory', () => {
       [102, 'renderer', 51200],
     ])
     expect(memory.totalMiB).toBe((102400 + 20480 + 51200 + 30720 + 10240 + 1024) / 1024)
+  })
+
+  it('M1: reads the /proc it is given, one sample or settled', async () => {
+    const files = fakeProc(APP, '/host/proc')
+    expect((await measureAppMemory(100, files, '/host/proc')).processes).toHaveLength(6)
+    expect((await settledAppMemory(100, files, { samples: 1, sleep: async () => {}, proc: '/host/proc' })).processes).toHaveLength(6)
+    await expect(measureAppMemory(100, files)).rejects.toBeInstanceOf(MemoryUnmeasurable)
   })
 
   it('M2: a command name with spaces and parentheses keeps its parent', async () => {
