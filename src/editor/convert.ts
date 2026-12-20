@@ -93,7 +93,8 @@ function flattenTable(table: Element): void {
 
 const BLOCKS = 'p, div, ul, ol, li, blockquote, pre, h1, h2, h3, h4, h5, h6'
 
-// Digits and signs, three minus signs among them (- − ‐) and the en dash a word processor puts for one (10<sup>–3</sup>).
+// Digits and signs: minus as the hyphen-minus, the minus sign and the hyphen (- − ‐), and as the en dash a word
+// processor puts for one (10<sup>–3</sup>).
 const SIGNS = '0123456789+-−‐–=()'
 const shifted = (to: string): Readonly<Record<string, string>> => Object.fromEntries([...SIGNS].map((char, i) => [char, to.charAt(i)]))
 const RAISED = shifted('⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁻⁻⁼⁽⁾')
