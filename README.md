@@ -2718,7 +2718,8 @@ and the two pastes need their menu items.
 
 Struck-through text says what changed ("the meeting is ~~Monday~~ Tuesday"), so it is never dropped: `<s>`, `<del>`,
 `<strike>` and a `line-through` style come in struck, the HTML writes `<s>`, and the plain text (and a copy's) writes it as
-Markdown does, `~~Monday~~`, which reads back struck. A `<del>` that marks a tracked change (with an `<ins>` beside it) is read
+Markdown does, `~~Monday~~`, which reads back struck. A copy's plain text is the same form, so a quote copied keeps its "> " and
+list items their "- ", but words from inside one paragraph are just those words, and a link is its text alone. A `<del>` that marks a tracked change (with an `<ins>` beside it) is read
 as plain strikethrough: the editor has no tracked changes, and the `<ins>` is ordinary text. ⇧⌘X is Google Docs',
 Gmail's and Slack's key (Ctrl+Shift+X off a Mac, which in Firefox would otherwise switch the text's direction). The
 editor writes `<s>`, which browsers tell assistive technology is a deletion; whether a screen reader says so depends on

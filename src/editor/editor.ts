@@ -252,11 +252,13 @@ export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHan
     },
     // Copied as plain text, it is the plain text the editor sends (toPlainText): struck text as ~~text~~, a quote's
     // lines with "> ". Words copied from inside one paragraph are its text alone, without the quote or list around it.
+    // A link is its text alone, as a browser copies it: its address would go into the text pasted back.
     clipboardTextSerializer: slice => {
       let node = schema.topNodeType.create(null, slice.content)
       for (let depth = Math.min(slice.openStart, slice.openEnd); depth > 0 && node.childCount === 1 && !node.isTextblock; depth--)
         node = node.firstChild!
-      return toPlainText(node.isTextblock ? schema.topNodeType.create(null, schema.nodes.paragraph.create(null, node.content)) : schema.topNodeType.create(null, slice.content))
+      const doc = node.isTextblock ? schema.topNodeType.create(null, schema.nodes.paragraph.create(null, node.content)) : schema.topNodeType.create(null, slice.content)
+      return toPlainText(EditorState.create({ doc }).tr.removeMark(0, doc.content.size, schema.marks.link).doc)
     },
     // ProseMirror opens a parsed slice all the way down, which would pour a pasted quote or list into the line:
     // the text's slice goes in as made above. It is parsed and transformed in one call, so this is that slice.

@@ -232,6 +232,26 @@ describe('mountEditor', () => {
     done()
   })
 
+  // A copy's plain text is what ProseMirror's was but for struck text, quotes, lists and line breaks: a link's
+  // address isn't added (a browser's copy hasn't it, and Paste and Match Style would put it in the text).
+  it('copies a link as its text alone, and items and line breaks as the plain text has them', () => {
+    const { editor, done } = mounted('')
+    const { view } = editor
+    const copy = (html: string, from: number, to: number) => {
+      editor.setContent({ html })
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+      return view.serializeForClipboard(view.state.selection.content()).text
+    }
+    expect(copy('<p>see <a href="https://x.org/">the docs</a> now</p>', 6, 9)).toBe('he ')
+    expect(copy('<p>see <a href="https://x.org/">the <s>docs</s></a> now</p>', 1, 17)).toBe('see the ~~docs~~ now')
+    expect(copy('<ul><li><p>alpha</p></li><li><p>beta</p></li></ul>', 4, 7)).toBe('lph')
+    expect(copy('<ul><li><p>alpha</p></li><li><p>beta</p></li></ul>', 4, 13)).toBe('- lpha\n- b')
+    expect(copy('<blockquote><p>quoted</p></blockquote><p>after</p>', 3, 13)).toBe('> uoted\n\naf')
+    expect(copy('<p>a<br>b</p>', 1, 4)).toBe('a\nb')
+    expect(copy('<p>one</p><p>two</p>', 2, 7)).toBe('ne\n\nt')
+    done()
+  })
+
   it('keeps Tab in a list, though its item can go no deeper: focus doesn’t jump to the next control', () => {
     const tab = (content: string) => {
       const { editor, done } = mounted(content)
