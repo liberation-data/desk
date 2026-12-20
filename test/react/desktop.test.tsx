@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { StrictMode } from 'react'
+import { Activity, StrictMode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
@@ -144,6 +144,24 @@ describe('Desktop', () => {
     outer.open('clock')
     render(<StrictMode><Nested outer={outer} inner={inner} sheet={() => true} /></StrictMode>)
     expect(screen.getByRole('dialog', { name: 'outer clock sheet' }).closest('[data-desk-window]')).toBe(windowOf('outer clock'))
+    expect(deskWindow(outer, 'clock')).toBe(windowOf('outer clock'))
+  })
+
+  // StrictMode's second layout effects, and a hidden Activity shown again, give the element back to the same keyed entry:
+  // the stage is still known by its element once its value no longer finds it (as when another root's stage shares it).
+  it('keeps a desk\'s stage by its element through StrictMode and a hidden Activity', () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    outer.open('notes')
+    inner.open('clock')
+    outer.open('clock')
+    const page = (mode: 'visible' | 'hidden') => (
+      <StrictMode><Activity mode={mode}><Nested outer={outer} inner={inner} sheet={() => false} /></Activity></StrictMode>
+    )
+    const { rerender } = render(page('visible'))
+    rerender(page('hidden'))
+    rerender(page('visible'))
+    windowOf('outer clock')?.closest('[data-desk-stage]')?.setAttribute('data-desk-stage', 'elsewhere')
     expect(deskWindow(outer, 'clock')).toBe(windowOf('outer clock'))
   })
 
