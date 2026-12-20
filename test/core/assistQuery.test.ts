@@ -406,6 +406,49 @@ describe('queries: over the connection', () => {
     expect(sent.filter(m => m.kind === 'assist-answer' && m.ok).map(m => (m as { id: number }).id).sort((a, b) => a - b)).toEqual([1, 2, 10])
   })
 
+  it('frees its place before it sends the answer, so a host that asks again on hearing it is never busy', async () => {
+    const ends: (() => void)[] = []
+    register({ name: 'slow', description: 'Slow', run: () => new Promise<string>(resolve => ends.push(() => resolve('done'))) })
+    const query = (id: number) => ({ desk: DESK_PROTOCOL, kind: 'assist', id, verb: 'query', name: 'slow', args: {}, maxBytes: 1000 }) as const
+    const again: (AppToHost | Promise<AppToHost>)[] = []
+    let say: (message: HostToApp) => void = () => {}
+    const client = connectHost({
+      version: DESK_PROTOCOL,
+      // The host's answer to an answer, at once: asked in the same turn as the send.
+      send: m => void (m.kind === 'assist-answer' && m.id === 1 && again.push(answerAssist(query(3), null))),
+      onMessage: l => ((say = l), () => {}),
+    })
+    closing.push(() => client.close())
+    say(query(1))
+    say(query(2))
+    await settle()
+    expect(ends).toHaveLength(ASSIST_QUERIES_IN_FLIGHT)
+    ends[0]!()
+    await settle()
+    expect(again).toHaveLength(1)
+    expect(again[0]).toBeInstanceOf(Promise)
+    for (const end of ends) end()
+    expect(await again[0]).toMatchObject({ id: 3, ok: true })
+  })
+
+  it('frees its place for a query refused before it runs, and one whose run throws', async () => {
+    register({
+      name: 'boom',
+      description: 'Boom',
+      run: () => {
+        throw new Error('no')
+      },
+    })
+    register(search())
+    const ask = (id: number, name: string, args: Record<string, string>) => answerAssist({ desk: DESK_PROTOCOL, kind: 'assist', id, verb: 'query', name, args, maxBytes: 1000 }, null)
+    for (let i = 0; i < ASSIST_QUERIES_IN_FLIGHT + 1; i++) {
+      expect(await ask(i, 'nothing', {})).toMatchObject({ ok: false, reason: 'no such query' })
+      expect(await ask(i, 'search', { level: 'debug' })).toMatchObject({ ok: false, reason: 'not an option' })
+      expect(await ask(i, 'boom', {})).toMatchObject({ ok: false, reason: 'failed' })
+    }
+    expect(await ask(9, 'search', {})).toMatchObject({ ok: true })
+  })
+
   it('sends one answer, timed out, for a run that ignores its signal and gives a result later', async () => {
     vi.useFakeTimers()
     register({ name: 'deaf', description: 'Deaf', run: () => new Promise(resolve => setTimeout(() => resolve('late'), ASSIST_QUERY_MS * 2)) })

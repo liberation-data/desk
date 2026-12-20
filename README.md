@@ -1568,7 +1568,8 @@ const stop = registerAssistQuery({
   cycle) answers `'failed'`.
 - **Time.** `run` gets an AbortSignal that aborts at `ASSIST_QUERY_MS` (10 s), when the query answers `'timed out'`,
   or when the connection closes. The host gives up on its own at `ASSIST_QUERY_WAIT_MS` (10.5 s) as `'timed out'`
-  too: an app on an older Desk never got that far, as it answers no `queries` request (`'no answer'`).
+  too: an app on an older Desk never got that far, as it answers no `queries` request (`'no answer'`, at
+  `ASSIST_WAIT_MS`, 5 s).
 - **Two at once.** At most `ASSIST_QUERIES_IN_FLIGHT` (2) queries run in an app at a time; one more is refused
   `'busy'` at once, never queued. The host holds to it, and the app does again for what its host sends.
 - **Names.** Registering a name again, the later query answers until it stops, then the earlier again, so a view
@@ -1598,10 +1599,13 @@ router.assist.query(appId, 'search', { level: 'warn', since: 'PT1H' }, { maxByte
   choose; each query is checked (`checkAssistQueries`) and one that fails is dropped alone. The host can offer each to
   its assistant as a tool, or call several from a sandboxed program that returns only the answer.
 - `query` is refused before the app is asked for `'values off'` (the person's choice, read again when the answer
-  comes: turned off meanwhile, it withholds), `'busy'`, `'no such query'` and an argument's refusal. A run counts as
-  the assistant driving the app, so the sign (below) shows while it runs and for `ASSIST_QUIET_MS` after.
-- `reason`, beside those: `'too large'`, `'timed out'`, `'failed'` (the app's code threw), and the fields'
-  `'unknown app'`, `'no answer'` and `'malformed'`. A refusal an older host doesn't know is still a refusal (`'failed'`).
+  comes: turned off meanwhile, it withholds), `'busy'`, `'no such query'`, an argument's refusal, and `'not a valid
+  value'` for a `maxBytes` that isn't a whole number above 0. These don't drive the app; once the app is asked, the
+  run counts as the assistant driving it, whatever it answers (as a set it refuses does), so the sign (below) shows
+  while it runs and for `ASSIST_QUIET_MS` after.
+- `reason`, beside those: `'too large'`, `'timed out'`, `'failed'` (the app's code threw or gave what isn't data),
+  and the fields' `'unknown app'`, `'no answer'` and `'malformed'`. A refusal an older host doesn't know is still a
+  refusal (`'failed'`).
 - In the page, from `@liberation-data/desk/assist`: `listAssistQueries()`, `runAssistQuery(name, args, { maxBytes?,
   signal? })` (what a host's ask runs), `fitAssistResult(result, maxBytes)` and `checkAssistArgs(params, args)`, for
   tests and pages that play the assistant (`examples/assist`).

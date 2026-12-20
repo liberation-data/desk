@@ -435,6 +435,22 @@ describe("the host's queries: time, and two at once", () => {
     expect(asked()).toEqual(['queries', 'query'])
   })
 
+  it('answers no answer at ASSIST_WAIT_MS for an app on an older Desk, which hears no queries request, and frees its place', async () => {
+    const { assist, clock, sent } = fakeApp()
+    const asked = Array.from({ length: ASSIST_QUERIES_IN_FLIGHT }, () => assist.query('logs', 'search', {}))
+    await settle()
+    clock.advance(ASSIST_WAIT_MS - 1)
+    await settle()
+    clock.advance(1)
+    expect((await Promise.all(asked)).map(reasonOf)).toEqual(Array(ASSIST_QUERIES_IN_FLIGHT).fill('no answer'))
+    expect(sent.some(m => m.kind === 'assist' && m.verb === 'query'), 'never asked to run').toBe(false)
+    const again = assist.query('logs', 'search', {})
+    await settle()
+    expect(sent.filter(m => m.kind === 'assist' && m.verb === 'queries')).toHaveLength(ASSIST_QUERIES_IN_FLIGHT + 1)
+    clock.advance(ASSIST_WAIT_MS)
+    expect(reasonOf(await again)).toBe('no answer')
+  })
+
   it('frees its place when the query is refused before it is asked', async () => {
     const { assist } = app()
     for (let i = 0; i < ASSIST_QUERIES_IN_FLIGHT + 1; i++) expect(reasonOf(await assist.query('logs', 'search', { level: 'nope' }))).toBe('not an option')
@@ -459,6 +475,16 @@ describe("the host's queries: the assistant's sign", () => {
     expect(assist.drivingOf('logs')).not.toBeNull()
     clock.advance(1)
     expect(assist.drivingOf('logs')).toBeNull()
+  })
+
+  it('drives an app for a query the app itself refuses, busy included, as for a set it refuses', async () => {
+    const { assist, listing, answer } = fakeApp()
+    const asked = assist.query('logs', 'search', {})
+    await listing()
+    expect(assist.drivingOf('logs')).not.toBeNull()
+    answer({ ok: false, reason: 'busy' })
+    expect(reasonOf(await asked)).toBe('busy')
+    expect(assist.drivingOf('logs'), 'held for the quiet after its answer').not.toBeNull()
   })
 
   it('does not drive an app for a query refused before it is asked', async () => {

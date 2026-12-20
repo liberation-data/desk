@@ -138,7 +138,8 @@ export interface HostAssist {
    * person's choice lets the query run, `'busy'` with `ASSIST_QUERIES_IN_FLIGHT` already running in the app, and
    * `'no such query'` or an argument's refusal (`checkAssistArgs`, against the params the app last listed: asked for
    * first when the host has none) before the app is asked; the app checks again. The answer is held to `maxBytes`
-   * (`ASSIST_RESULT_DEFAULT`, never past the query's own or `MAX_ASSIST_RESULT`): one over is refused `'too large'`.
+   * (`ASSIST_RESULT_DEFAULT`, never past the query's own or `MAX_ASSIST_RESULT`; one that isn't a whole number above 0
+   * is `'not a valid value'`): one over is refused `'too large'`.
    * Given up as `'timed out'` at `ASSIST_QUERY_WAIT_MS`. It drives the app (the assistant's sign shows) while it runs.
    */
   query(appId: string, name: string, args: Readonly<Record<string, unknown>>, options?: { readonly maxBytes?: number }): Promise<AssistQueryOutcome>
