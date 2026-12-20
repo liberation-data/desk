@@ -359,9 +359,17 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
     }
   }
 
+  /** Calls an app's watchers; one that throws is its own failure, so the rest still hear and the caller (a set of the policy, a change the app told of) goes on. */
   const changed = (appId: string) => {
     const set = watchers.get(appId)
-    if (set) for (const listener of [...set]) listener()
+    if (!set) return
+    tellEach(set, listener => {
+      try {
+        listener()
+      } catch {
+        // As above.
+      }
+    })
   }
 
   /** Calls an app's watchers for a change it told of (or a reload), at most at `ASSIST_CHANGED_RATE`. */

@@ -324,8 +324,8 @@ export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () =
       assert.deepEqual(before.fields.filter(f => f.offers === true).map(f => f.name), ['Sort'], 'only the marked field offers')
       assert.equal(before.fields.some(f => 'value' in f), false, 'nothing shares until the person chooses')
       const kept = app.assist.sharing(app.appId)
-      app.assist.setSharing(app.appId, { values: 'on' })
       try {
+        app.assist.setSharing(app.appId, { values: 'on' })
         const after = await fieldsOf(app)
         assert.deepEqual(after.fields.filter(f => 'value' in f).map(f => [f.name, f.value]), [['Sort', 'new']], 'the marked field alone shares')
         for (const secret of ['Ada', 'hunter2', '4111111111111111', 'private notes', 'unnamed']) {

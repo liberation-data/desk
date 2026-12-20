@@ -172,4 +172,14 @@ describe('sharing field values with the host’s assistant', () => {
     ;(fields.find(f => f.name === 'Filter') as { value?: unknown }).value = 'leaked'
     expect(byName(listed(await host.router.assist.fields('garage'))).Filter?.value).toBeUndefined()
   })
+
+  it('sets the policy and tells every other watcher when one watcher throws', () => {
+    const host = app()
+    let heard = 0
+    closing.push(host.router.assist.watch('garage', () => { throw new Error('watcher broke') }))
+    closing.push(host.router.assist.watch('garage', () => heard++))
+    expect(() => host.router.assist.setSharing('garage', { values: 'on' })).not.toThrow()
+    expect(host.router.assist.sharing('garage')).toEqual({ values: 'on' })
+    expect(heard).toBe(1)
+  })
 })
