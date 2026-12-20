@@ -555,7 +555,8 @@ function fieldOf(c: Control, name: string): AssistField {
   const d = c.shape.describe(c)
   // An option with no words to it can't be named to the assistant, nor one too long to set: it can still be set, by its value.
   const options = d.options?.filter(o => o.label && o.value.length <= MAX_ASSIST_VALUE)
-  const held = shares(c) ? attempt(() => c.shape.share(c), null) : null
+  const offers = shares(c)
+  const held = offers ? attempt(() => c.shape.share(c), null) : null
   const value = held !== null && isAssistValue(held) && fitsAssistKind(d.kind, held, d.multiple === true) ? held : null
   return {
     id: idOf(c.key),
@@ -568,6 +569,7 @@ function fieldOf(c: Control, name: string): AssistField {
     ...(d.min !== undefined ? { min: d.min } : {}),
     ...(d.max !== undefined ? { max: d.max } : {}),
     ...(d.step !== undefined ? { step: d.step } : {}),
+    ...(offers ? { offers: true as const } : {}),
     ...(value !== null ? { value: Array.isArray(value) ? [...value] : value } : {}),
     ...(c.shape.undoable(c) ? { undoable: true as const } : {}),
   }

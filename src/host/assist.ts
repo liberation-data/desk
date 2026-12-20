@@ -64,11 +64,8 @@ export interface AssistSharing {
 /** The policy of an app the person hasn't chosen for: share nothing. */
 export const ASSIST_SHARING_OFF: AssistSharing = Object.freeze({ values: 'off' })
 
-/** A field as the host's assistant reads it: `offers` when the app marks it as one that could share its value. */
-export interface HostAssistField extends AssistField {
-  /** The app marks this field as one that could share its value; `value` is there only when the policy lets it. */
-  readonly offers?: true
-}
+/** A field as the host's assistant reads it: `offers` when the app marks it as one that could share, `value` only when the policy lets it. */
+export type HostAssistField = AssistField
 
 /** An app's fields, as the host's assistant reads them: stamped with the app's id as the host registered it. */
 export type AssistFieldsAnswer =
@@ -84,7 +81,8 @@ export type AssistOutcome =
 export interface HostAssist {
   /**
    * The fields an app's view lists now. A field the app marks as sharing its value says `offers`, and carries its
-   * `value` only where the app's `sharing` policy lets it: none by default.
+   * `value` only where the app's `sharing` policy lets it: none by default. The policy is read when the app answers,
+   * so one turned off while this waits withholds.
    */
   fields(appId: string): Promise<AssistFieldsAnswer>
   /** The person's choice for an app: `ASSIST_SHARING_OFF` until the host sets one. */
@@ -168,6 +166,8 @@ function checkField(raw: unknown): AssistField | null {
     ...(numeric && isNumber(raw.min) ? { min: raw.min } : {}),
     ...(numeric && isNumber(raw.max) ? { max: raw.max } : {}),
     ...(numeric && isNumber(raw.step) ? { step: raw.step } : {}),
+    // An older Desk sends a marked field's value without saying it offers.
+    ...(raw.offers === true || value !== undefined ? { offers: true as const } : {}),
     ...(value !== undefined ? { value: Array.isArray(value) ? [...value] : value } : {}),
     ...(raw.undoable === true ? { undoable: true as const } : {}),
   }
@@ -209,13 +209,13 @@ function checkSharing(raw: unknown): AssistSharing {
   return Object.freeze({ values: 'on', only: Object.freeze(raw.only.filter((name): name is string => typeof name === 'string')) })
 }
 
-/** The fields as the policy lets the assistant see them: each the app marks says `offers`, and keeps its value only where allowed. */
+/** The fields as the policy lets the assistant see them: each the app marks keeps its value only where allowed. */
 function applySharing(fields: readonly AssistField[], policy: AssistSharing): HostAssistField[] {
   return fields.map(field => {
-    if (field.value === undefined) return field
-    const { value, ...rest } = field
     const shared = policy.values === 'on' && (policy.only === undefined || policy.only.includes(field.name))
-    return shared ? { ...rest, offers: true, value } : { ...rest, offers: true }
+    if (field.value === undefined || shared) return field
+    const { value: _withheld, ...rest } = field
+    return rest
   })
 }
 

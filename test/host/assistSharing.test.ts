@@ -124,6 +124,42 @@ describe('sharing field values with the host’s assistant', () => {
     expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Mudguards: { offers: true, value: false }, Gear: { offers: true, value: 7 } })
   })
 
+  it('says a marked field offers while it holds nothing, so the person sees it and nothing about it leaks', async () => {
+    const host = app()
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<label>Wheels <input type="number" data-assist-value></label><fieldset data-assist-value><legend>Size</legend><label><input type="radio" name="size" value="s"> Small</label><label><input type="radio" name="size" value="l"> Large</label></fieldset><div id="dial"></div>',
+    )
+    closing.push(registerAssistField({ name: 'Gear', kind: 'number', element: document.getElementById('dial')!, shareValue: true, set: () => {} }))
+    const empty = { offers: true, value: undefined }
+    expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Wheels: empty, Size: empty, Gear: empty })
+    host.router.assist.setSharing('garage', { values: 'on' })
+    expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Wheels: empty, Size: empty, Gear: empty })
+  })
+
+  it('applies a choice made before the app registers', async () => {
+    document.body.innerHTML = PAGE
+    const host = createMemoryHost()
+    host.router.assist.setSharing('garage', { values: 'on', only: ['Filter'] })
+    const client = connectHost(host.connect({ id: 'garage', origin: 'http://127.0.0.1:5190' }))
+    closing.push(() => client.close())
+    expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Filter: { offers: true, value: 'road' }, Sort: { offers: true, value: undefined } })
+  })
+
+  it('shares nothing with an empty only', async () => {
+    const host = app()
+    host.router.assist.setSharing('garage', { values: 'on', only: [] })
+    expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Filter: { offers: true, value: undefined }, Sort: { offers: true, value: undefined } })
+  })
+
+  it('answers by the choice as it stands when the answer comes, so turning it off mid-ask withholds', async () => {
+    const host = app()
+    host.router.assist.setSharing('garage', { values: 'on' })
+    const asked = host.router.assist.fields('garage')
+    host.router.assist.setSharing('garage', { values: 'off' })
+    expect(byName(listed(await asked)).Filter).toEqual({ offers: true, value: undefined })
+  })
+
   it('takes a frozen policy, and gives back one that a host can’t change', async () => {
     const host = app()
     host.router.assist.setSharing('garage', Object.freeze({ values: 'on', only: Object.freeze(['Sort']) }))

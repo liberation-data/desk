@@ -64,6 +64,11 @@ export interface AssistField {
   readonly min?: number
   readonly max?: number
   readonly step?: number
+  /**
+   * The app marks this field as one that could share what it holds (`data-assist-value`, or `shareValue`), whether
+   * or not it holds anything now: so a host can show the person every such field, and an empty one tells nothing.
+   */
+  readonly offers?: true
   /** What it holds, only when the app marks this field (`data-assist-value`); the host passes it on only where the person's choice lets it. */
   readonly value?: AssistValue
   /**

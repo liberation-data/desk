@@ -1345,7 +1345,7 @@ the fieldset or `role=radiogroup` that holds that group alone. Desk's search pal
 is listed only when the app registers it (`registerAssistField`, below): every ARIA role widget (a switch, a radio
 group drawn as buttons, a slider, a combobox that isn't an input), a select of several, and colour, month and week
 inputs. Desk's own `Toggle`, `SegmentedControl` and `PopUpButton` register themselves. Each field is `{ id, name,
-kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? }`:
+kind, format?, options?, more?, multiple?, min?, max?, step?, offers?, value?, undoable? }`:
 
 - `id` is the app's own opaque token for the control (`fk3q9-12`), stable while the control lives, never reused, not
   even across a reload: an id from before one answers `'no such field'`.
@@ -1361,7 +1361,8 @@ kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? 
   `multiline` for a text area. A
   choice lists its enabled `options` as `{ value, label }`, at most 200 (`more: true` past that, and any may still be
   set); `multiple: true` takes a list of values. A number or range gives its `min`, `max` and `step`.
-- `value` only when the app opts the field in (below).
+- `offers: true` when the app marks the field as one that could share (below), whatever it holds; its `value` only
+  when the person's choice lets it.
 - `undoable: true` when `undo` can put a set back. It is the field's shape, never its value: a text, number, range
   or date field, a checkbox, a select of one, and a registered field with a `get`. A radio group never is.
 
@@ -1400,8 +1401,9 @@ router.assist.setSharing(appId, { values: 'on', only: ['Sort'] }) // only those,
 router.assist.setSharing(appId, { values: 'off' })          // none again
 ```
 
-- Each field the app marks says `offers: true` in `fields`, whatever the choice, so the host can show the person what
-  the app could share before they decide. Its `value` is there only when the choice lets it.
+- Each field the app marks says `offers: true` in `fields`, whatever the choice and whether or not it holds anything,
+  so the host can show the person what the app could share before they decide. Its `value` is there only when the
+  choice lets it, as the choice stands when the app answers: turned off while a `fields` call waits, it withholds.
 - The choice is enforced in the router, not in the app's page, so an app can't get past it. The router keeps it until
   it is set again, an app unregistered and registered again included; the host stores it between runs and sets it at
   start. Setting it calls the app's watchers.

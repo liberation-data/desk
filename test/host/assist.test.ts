@@ -144,7 +144,7 @@ describe('the protocol', () => {
     expect(checked).toEqual({
       fields: [
         { id: 'f1', name: 'Tyre', kind: 'choice', options: [{ value: 'road', label: 'Road' }] },
-        { id: 'f9', name: 'Fine', kind: 'range', min: 0, max: 10, step: 1, value: 3, undoable: true },
+        { id: 'f9', name: 'Fine', kind: 'range', min: 0, max: 10, step: 1, offers: true, value: 3, undoable: true },
         { id: 'f10', name: 'Undo', kind: 'text' },
       ],
       unlabelled: 2,
