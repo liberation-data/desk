@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { addCommandHandler, addDeskCommands, DeskCommands, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
@@ -149,6 +149,57 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
 }
 
 /**
+ * A press inside a frame a window hosts makes that window key, as a press anywhere else in it does (desk#343). The page
+ * hears little of it: Chromium sends the frame element no focus, only a blur to the page, with the frame then its
+ * active element, and a press from one frame into another sends the page nothing at all. So once the keys have left
+ * the page, for a frame or another app, one watch for the whole desk reads the active element until they come back,
+ * and the window holding a frame newly given them comes forward. A frame left active, as when the person switches apps
+ * or moves a window forward from the keyboard, raises nothing again. The watch is one read ten times a second, for as
+ * long as the page is without the keys. Focus that code moves into a frame (the frame's page focusing a field of its
+ * own) looks the same to the page, so it raises too.
+ */
+function useFrameKeys(desk: ReturnType<typeof useDesk>, stage: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    let watch: ReturnType<typeof setInterval> | undefined
+    let first: ReturnType<typeof setTimeout> | undefined
+    let seen: Element | null = null
+    const check = () => {
+      const active = document.activeElement
+      // Not in a frame, as when the one with the keys is taken away: the next press into a frame tells the page nothing.
+      if (!(active instanceof HTMLIFrameElement)) return void (seen = null)
+      if (active === seen) return
+      seen = active
+      // The nearest window on this desk's stage around the frame: in a desk inside another's window, each raises its
+      // own, even where the two desks use the same window id.
+      for (let at: Element | null | undefined = active.closest(`[${WINDOW_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`)) {
+        if (at.closest(`[${STAGE_ATTRIBUTE}]`) !== stage.current) continue
+        const id = at.getAttribute(WINDOW_ATTRIBUTE)
+        if (id && focusedId(desk.getState()) !== id) desk.focus(id)
+        return
+      }
+    }
+    const stop = () => {
+      clearInterval(watch)
+      clearTimeout(first)
+    }
+    const onBlur = () => {
+      seen = null
+      stop()
+      watch = setInterval(check, 100)
+      // Read once the blur is done: Firefox moves the active element after it.
+      first = setTimeout(check)
+    }
+    addEventListener('blur', onBlur)
+    addEventListener('focus', stop)
+    return () => {
+      stop()
+      removeEventListener('blur', onBlur)
+      removeEventListener('focus', stop)
+    }
+  }, [desk, stage])
+}
+
+/**
  * The desk's windows, drawn: each in a titled, labelled region with its controls, layered by the desk's stack,
  * moved and resized by pointer, with keyboard focus following the key window. Inside a `DeskProvider`.
  */
@@ -159,6 +210,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   const hostWindow = useHostWindowState(frame)
   const hostControls = hostWindow !== null && !hostWindow.fullScreen
   useHostFrameMark(hostControls)
+  useFrameKeys(desk, stage)
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
   // Read when asked, so the effects below that ask need not start again for a new function each render.
