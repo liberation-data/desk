@@ -479,7 +479,7 @@ describe('useContextMenu', () => {
       useShortcuts(KEYS)
       return <Row />
     }
-    const KEYS = { delete: 'mail.trash' }
+    const KEYS = { delete: 'mail.trash', '/': 'mail.trash', 'shift+x': 'mail.trash', arrowright: 'mail.trash' }
     const desk = createDesk()
     render(
       <DeskProvider desk={desk}>
@@ -497,6 +497,13 @@ describe('useContextMenu', () => {
     fireEvent.keyDown(open, { key: 'Dead' })
     fireEvent.keyDown(open, { key: 'x' })
     expect(screen.getByRole('menu')).toBeTruthy()
+    // Any character typed alone, with Shift or bound bare, is too; Left and Right have no menu to move to.
+    fireEvent.keyDown(open, { key: 'X', shiftKey: true })
+    fireEvent.keyDown(open, { key: '/' })
+    fireEvent.keyDown(open, { key: 'ArrowRight' })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(fromRow).not.toHaveBeenCalled()
+    expect(fromWindow).not.toHaveBeenCalled()
     fireEvent.keyDown(open, { key: 'Delete' })
     expect(screen.queryByRole('menu')).toBeNull()
     expect(document.activeElement).toBe(row)

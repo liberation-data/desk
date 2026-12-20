@@ -316,12 +316,18 @@ describe('MenuBar', () => {
     function Draft() {
       const field = useRef<HTMLTextAreaElement>(null)
       useCommand('edit.bold', () => {}, { at: field })
+      useCommand('edit.italic', () => {}, { at: field })
       return <textarea ref={field} aria-label="Draft" />
     }
     const desk = createDesk()
     render(
       <DeskProvider desk={desk}>
-        <MenuBar menus={[{ id: 'format', label: 'Format', items: [menuCommand('Bold', 'edit.bold')] }]} />
+        <MenuBar
+          menus={[
+            { id: 'format', label: 'Format', items: [menuCommand('Bold', 'edit.bold')] },
+            { id: 'style', label: 'Style', items: [menuCommand('Italic', 'edit.italic')] },
+          ]}
+        />
         <Desktop title={id => id} renderWindow={() => <Draft />} />
       </DeskProvider>,
     )
@@ -330,6 +336,10 @@ describe('MenuBar', () => {
     act(() => title('Format').focus())
     key('ArrowDown')
     expect(item('Bold').getAttribute('aria-disabled')).not.toBe('true')
+    // Moving to the next menu from the keyboard still asks from there.
+    key('ArrowRight')
+    expect(item('Italic').getAttribute('aria-disabled')).not.toBe('true')
+    key('ArrowLeft')
     // Opened with the pointer, a choice runs from where the focus is, the title: the item asks from there too.
     key('Escape')
     fireEvent.click(title('Format'))

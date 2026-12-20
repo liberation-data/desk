@@ -230,10 +230,11 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
         if (index === undefined) {
           // A key the menu doesn't use, a shortcut say: the menu closes and the key goes on from the item it was
           // opened on, as on a Mac, so the responder there answers it, not the window's (desk#344). Escape is the
-          // menu's layer's; a letter that matches no item is the menu's still, as a Mac's typing is, and goes no further.
+          // menu's layer's; a character typed alone that matches no item is the menu's still, as a Mac's typing is, and
+          // goes no further, as do Left and Right, which move between menus in the bar and here have none to move to.
           // Focus moves now, not as the state next settles: the shortcut's own handler hears this same key next.
           if (KEEPS.has(event.key) || event.key === 'Escape') return
-          if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) break
+          if ((event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) || event.key === 'ArrowLeft' || event.key === 'ArrowRight') break
           setState(null)
           if (state.opener.isConnected) state.opener.focus({ preventScroll: true })
           return
