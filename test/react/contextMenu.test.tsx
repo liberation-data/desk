@@ -511,6 +511,41 @@ describe('useContextMenu', () => {
     expect(fromWindow).not.toHaveBeenCalled()
   })
 
+  it('passes Left and Right with Ctrl on as a shortcut, and a bare key back to the text field it was opened on', () => {
+    const trash = vi.fn()
+    const back = vi.fn()
+    function Field() {
+      useCommand('mail.trash', trash)
+      useCommand('mail.back', back)
+      useShortcuts({ delete: 'mail.trash', 'ctrl+arrowleft': 'mail.back' })
+      const { target, menu: element } = useContextMenu({ label: 'Actions for Subject', items: () => [menuCommand('Move to Trash', 'mail.trash')] })
+      return (
+        <>
+          <input aria-label="Subject" {...target} />
+          {element}
+        </>
+      )
+    }
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <Field />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('inbox'))
+    const field = screen.getByRole('textbox', { name: 'Subject' })
+    fireEvent.contextMenu(field)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowLeft', ctrlKey: true })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(back).toHaveBeenCalledOnce()
+    // Delete is the field's once the menu gives it back, as it is when no menu was open.
+    fireEvent.contextMenu(field)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Delete' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(field)
+    expect(trash).not.toHaveBeenCalled()
+  })
+
   it('opens nothing, and leaves the browser its own menu, when disabled or with no items', () => {
     function Plain({ disabled, items }: { readonly disabled?: boolean; readonly items: () => ReturnType<typeof menuSeparator>[] }) {
       const { target, menu: element } = useContextMenu({ label: 'Actions for Plain', items, ...(disabled ? { disabled } : {}) })
