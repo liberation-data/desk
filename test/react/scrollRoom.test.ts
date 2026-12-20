@@ -30,13 +30,16 @@ describe('room for the scroll bar (#351)', () => {
     ['controls', '.desk-popup-list', '.desk-popup-option'],
     ['controls', '.desk-outline', '.desk-outline-row'],
     ['controls', '.desk-sidebar', '.desk-sidebar-item'],
+    ['controls', '.desk-sidebar', '.desk-sidebar-heading'],
+    ['controls', '.desk-sidebar', '.desk-sidebar-footer'],
   ])('%s: %s leaves it after %s', (part, list, row) => {
     expect(declared(part, list, 'overflow-y')).toBe('auto')
     expect(px(declared(part, list, 'padding')) + px(end(part, row))).toBe(px(token('--desk-scroll-room')))
   })
 
   it.each([['menus', '.desk-menu'], ['looks', '[data-look="gnome"] .desk-menu'], ['looks', '[data-look="windows"] .desk-menu']])('a menu leaves it in every look: %s, %s', (part, menu) => {
-    expect(px(declared(part, menu, 'padding')) + px(end('menus', '.desk-menu-item'))).toBeGreaterThanOrEqual(px(token('--desk-scroll-room')))
+    for (const row of ['.desk-menu-item', '.desk-menu-header'])
+      expect(px(declared(part, menu, 'padding')) + px(end('menus', row)), row).toBeGreaterThanOrEqual(px(token('--desk-scroll-room')))
   })
 
   it('a table’s last column leaves it, as its wrap has no padding', () => {
