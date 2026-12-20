@@ -15,7 +15,8 @@ import { checkMemoryBudget, measureAppMemory, MemoryUnmeasurable, settledAppMemo
  * M7: A program the app started (a JVM server, with a model mapped in) and everything under it, whatever its own
  *     arguments, is apart from Electron's own: its own total, named by its command, said in the verdict's line and
  *     counted in the budget only when asked; its command is its first argument's last part, a path with spaces
- *     whole; a process whose command line cannot be read stays Electron's own and counts.
+ *     whole, a title padded with NULs to its first option; a process whose command line cannot be read keeps its
+ *     parent's side: under Electron's own it counts, under a started program it is started.
  * M5: The verdict holds the total to the budget and says it in one line, by kind.
  */
 
@@ -187,22 +188,25 @@ describe('programs the app started', () => {
       107: { parent: 100, pssKiB: 5, argv: ['/opt/Fornax4j Studio/fornax-server'] },
       108: { parent: 100, pssKiB: 5, argv: ['fornax-runner --model qwen'] },
       109: { parent: 100, pssKiB: 5, argv: [''] },
+      110: { parent: 100, pssKiB: 5, argv: ['/opt/fornax/fornax-worker --threads 4', '', ''] },
     })
     const memory = await measureAppMemory(100, files)
-    expect(memory.started.programs.map(program => program.command)).toEqual(['java', 'fornax-server', 'fornax-runner', '?'])
+    expect(memory.started.programs.map(program => program.command)).toEqual(['java', 'fornax-server', 'fornax-runner', '?', 'fornax-worker'])
   })
 
-  it('M7: a child whose command line cannot be read stays Electron\'s own, and so do its children', async () => {
+  it('M7: a child whose command line cannot be read keeps its parent\'s side, and so do its children', async () => {
     const files = fakeProc({
       100: { parent: 1, pssKiB: 10 },
       101: { parent: 100, pssKiB: 20, argv: ['electron', '--type=zygote'] },
       102: { parent: 101, pssKiB: 50, argv: ['electron', '--type=renderer'] },
+      106: { parent: 100, pssKiB: 30, argv: ['java', '-jar', 'server.jar'] },
+      107: { parent: 106, pssKiB: 40, argv: ['electron', '--type=renderer'] },
     })
     const readFile = files.readFile
     files.readFile = async (path, encoding) =>
-      path === '/proc/101/cmdline' ? Promise.reject(Object.assign(new Error('EACCES'), { code: 'EACCES' })) : readFile(path, encoding)
+      path === '/proc/101/cmdline' || path === '/proc/107/cmdline' ? Promise.reject(Object.assign(new Error('EACCES'), { code: 'EACCES' })) : readFile(path, encoding)
     const memory = await measureAppMemory(100, files)
     expect(memory.processes.map(process => [process.pid, process.kind])).toEqual([[100, 'browser'], [101, 'other'], [102, 'renderer']])
-    expect(memory.started.programs).toEqual([])
+    expect(memory.started.programs.map(program => [program.pid, program.command])).toEqual([[106, 'java'], [107, '?']])
   })
 })
