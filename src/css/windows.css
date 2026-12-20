@@ -1014,3 +1014,110 @@ button.desk-widget:hover {
   align-items: center;
   gap: var(--desk-space-2);
 }
+
+/* ── The assistant's sign (desk#372) ──
+   While the host's assistant is driving the app, the window it works in wears a border in the assisted colour, and its
+   title bar says who is using it, in a label filled with that colour, beside a Stop button (react/assistSign.tsx). A
+   page with no Desk window to draw it, or a bare one, is framed whole instead, its label and Stop at the top on the
+   surface (core/assistSign.ts). The words carry it, never the colour alone. It fades in over 180 ms, 120 ms under
+   reduced motion; nothing moves. Under forced colours the border, the frame and the label's edge are the system's
+   highlight. */
+
+@keyframes desk-assist-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.desk-window[data-assisted] {
+  outline: 2px solid var(--desk-assisted);
+  /* Inside the edge, so a window that fills the stage, whose edge is the stage's, shows it too. */
+  outline-offset: -2px;
+}
+
+.desk-assist-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  border: 3px solid var(--desk-assisted);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  animation: desk-assist-in 180ms var(--desk-ease);
+}
+
+.desk-assist-sign {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--desk-space-2);
+  min-width: 0;
+  font: var(--desk-weight-title) var(--desk-text-caption) / 1.4 var(--desk-font);
+  white-space: nowrap;
+  animation: desk-assist-in 180ms var(--desk-ease);
+}
+
+.desk-assist-frame > .desk-assist-sign {
+  pointer-events: auto;
+  padding: var(--desk-space-1) var(--desk-space-2);
+  border-radius: 0 0 var(--desk-control-radius) var(--desk-control-radius);
+  background: var(--desk-surface);
+  color: var(--desk-ink);
+}
+
+.desk-assist-sign-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* As tall as Stop beside it, so the row is even. */
+  line-height: calc(var(--desk-control-height-small) - 2px);
+  border: 1px solid transparent;
+  padding: 0 var(--desk-space-2);
+  border-radius: var(--desk-control-radius);
+  background: var(--desk-assisted);
+  color: var(--desk-on-assisted);
+}
+
+.desk-assist-sign-stop {
+  flex: none;
+  min-height: var(--desk-control-height-small);
+  padding: 0 var(--desk-space-2);
+  border: 1px solid var(--desk-assisted);
+  border-radius: var(--desk-control-radius);
+  background: transparent;
+  color: var(--desk-assisted);
+  font: inherit;
+  cursor: default;
+}
+
+.desk-assist-sign-stop:hover {
+  background: color-mix(in srgb, var(--desk-assisted) 12%, transparent);
+}
+
+.desk-assist-sign-stop:focus-visible {
+  outline: 2px solid var(--desk-accent);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .desk-assist-sign-stop { min-height: 44px; min-width: 44px; }
+}
+
+.desk-assist-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-assist-frame,
+  .desk-assist-sign { animation: desk-assist-in 120ms linear; }
+}
+
+@media (forced-colors: active) {
+  .desk-window[data-assisted] { outline-color: Highlight; }
+  .desk-assist-frame { border-color: Highlight; }
+  .desk-assist-sign-text { border-color: Highlight; }
+  .desk-assist-sign-stop { border-color: ButtonText; color: ButtonText; }
+}

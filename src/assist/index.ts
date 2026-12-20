@@ -1,5 +1,6 @@
-import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, assistRegistry, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
+import { ASSIST_HIGHLIGHT, ASSIST_HIGHLIGHT_MS, ASSIST_SETTLE_MS, assistRegistry, cleanAssistLine, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistField, AssistFieldSpec, AssistFormat, AssistKind, AssistList, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
+import { assistTouched } from '../core/assistSign.js'
 import { DESK_PROTOCOL } from '../core/hosted.js'
 import { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from './kinds.js'
 import type { AppToHost, HostToApp } from '../core/hosted.js'
@@ -145,10 +146,8 @@ const isShown = (el: Element): boolean => {
   return box.width > 0 && box.height > 0
 }
 
-// eslint-disable-next-line no-control-regex
-const NOT_PLAIN = /[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g
-/** One line of plain text, at most `max` characters. */
-const clean = (text: string, max = MAX_ASSIST_NAME): string => text.replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim()
+/** One line of plain text, at most `max` characters (core/assist.ts). */
+const clean = cleanAssistLine
 
 /**
  * What shows a value: a control, an output or meter, an editable region, an ARIA widget that holds one. A name never
@@ -666,6 +665,8 @@ const signature = (c: Control, name: string) =>
 /** Highlights `el` for `ASSIST_HIGHLIGHT_MS`, starting afresh if it already is. */
 const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>()
 function highlight(el: Element) {
+  // The assistant's sign moves to the window round what it just changed (core/assistSign.ts).
+  assistTouched(el)
   clearTimeout(timers.get(el))
   el.removeAttribute(ASSIST_HIGHLIGHT)
   // Read between, so the animation starts again rather than carrying on.

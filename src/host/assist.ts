@@ -1,8 +1,9 @@
 import { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from '../assist/kinds.js'
-import { ASSIST_REFUSALS, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
+import { ASSIST_REFUSALS, cleanAssistLine, isAssistValue, MAX_ASSIST_FIELDS, MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistField, AssistFormat, AssistKind, AssistOption, AssistRefusal, AssistValue } from '../core/assist.js'
 import { DESK_PROTOCOL, isAssistFieldId, isFiniteNumber as isNumber, isRecord, isText as isLine } from '../core/hosted.js'
 import type { AppToHost, HostToApp } from '../core/hosted.js'
+import { tellEach } from '../core/events.js'
 import type { Rate } from './router.js'
 
 /*
@@ -25,6 +26,24 @@ export const ASSIST_WAIT_MS = 5000
 
 /** How often an app may say its fields changed while watched: past it, one more call follows when the rate allows. */
 export const ASSIST_CHANGED_RATE: Rate = { burst: 5, perSecond: 2 }
+
+/**
+ * How long a run of the assistant's calls in an app lasts after its last one: a run is one sign in the app's window,
+ * from the first set (or the app opened for the assistant) to this long after the last, so a run of calls doesn't
+ * flicker it on and off (desk#372).
+ */
+export const ASSIST_QUIET_MS = 4000
+
+/** What the assistant's sign in an app says, while it is driving the app (`HostAssist.drivingOf`). */
+export interface AssistDriving {
+  /** The assistant's name, as the host gave it (`setName`), or "Assistant". */
+  readonly name: string
+  /** The host opened the app's window for the assistant this run (`opened`). */
+  readonly opened: boolean
+}
+
+/** The name the sign gives an assistant the host hasn't named. */
+export const ASSIST_DEFAULT_NAME = 'Assistant'
 
 /** Why the host has no answer from an app, as well as the app's own refusals. */
 export type AssistUnanswered = 'unknown app' | 'no answer' | 'malformed'
@@ -52,6 +71,34 @@ export interface HostAssist {
    * While any listener watches an app, the app watches its page for changes, again after it reloads. Returns a stop.
    */
   watch(appId: string, listener: () => void): () => void
+  /**
+   * The assistant's name, for the sign an app shows while it is driving it ("Moon is using this window"). Without
+   * one, or with an empty one, the sign says "Assistant". Kept to one plain line of at most `MAX_ASSIST_NAME`.
+   */
+  setName(name: string | null): void
+  /**
+   * The host opened the app's window for its assistant to work in: the run starts now, and the sign says so from the
+   * start ("Moon opened this window and is using it"). An app not registered is ignored.
+   */
+  opened(appId: string): void
+  /**
+   * Whether the assistant is driving an app now, and what its sign says: from its first set (or `opened`) until
+   * `ASSIST_QUIET_MS` after its last call, or a stop. The host keeps this, not the app's frame: it holds whatever the
+   * app draws, so a host's own chrome can show it too.
+   */
+  drivingOf(appId: string): AssistDriving | null
+  /** Calls `listener` whenever an app's run starts, changes or ends (`driving` null). Returns a stop. */
+  watchDriving(listener: (appId: string, driving: AssistDriving | null) => void): () => void
+  /**
+   * Ends the assistant's run in an app now, or in every app with none named, and takes its sign away: for the
+   * host's own Stop. What it set stays, and stays undoable. `onStop` listeners are not called: the host stopped it.
+   */
+  stop(appId?: string): void
+  /**
+   * Calls `listener` when the person presses Stop on the assistant's sign in an app. The run has ended by then and
+   * the sign is gone; what stopping the assistant means is the host's. Returns a stop.
+   */
+  onStop(listener: (appId: string) => void): () => void
 }
 
 /** What the host asks of an app, before the message's own fields. */
@@ -138,6 +185,8 @@ export interface AssistPart {
   hello(appId: string): void
   /** The app was unregistered. */
   gone(appId: string): void
+  /** The person pressed Stop on the assistant's sign: 'not granted' when the assistant isn't driving the app. */
+  stopped(appId: string): 'not granted' | null
 }
 
 /** The assistant's part of a router (router.ts builds it in). */
@@ -148,6 +197,75 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
   const watchers = new Map<string, Set<() => void>>()
   /** Per app, its changed-rate bucket, and whether one more call is owed when it refills. */
   const buckets = new Map<string, { tokens: number; at: number; readonly rate: Rate; owed?: () => void }>()
+  /** The assistant's run in each app it is driving: what its sign says, its calls still waiting, and its quiet timer. */
+  const runs = new Map<string, { driving: AssistDriving; pending: number; quiet?: () => void }>()
+  const drivingWatchers = new Set<(appId: string, driving: AssistDriving | null) => void>()
+  const stopListeners = new Set<(appId: string) => void>()
+  let name = ASSIST_DEFAULT_NAME
+
+  /** Tells an app what its sign says now. */
+  const tellApp = (appId: string, driving: AssistDriving | null) => {
+    try {
+      deliver(appId, { desk: DESK_PROTOCOL, kind: 'assist-driving', driving })
+    } catch {
+      // Gone, or not yet there: it is told again when it says hello.
+    }
+  }
+
+  /** Tells an app, unless it has gone, and the host's watchers, what its sign says now. */
+  const tellDriving = (appId: string, driving: AssistDriving | null, app = true) => {
+    if (app) tellApp(appId, driving)
+    tellEach(drivingWatchers, listener => {
+      try {
+        listener(appId, driving)
+      } catch {
+        // One watcher's failure is its own: the rest still hear, and the run goes on.
+      }
+    })
+  }
+
+  /** Ends an app's run: its sign goes (the app is told unless it has gone). */
+  const end = (appId: string, app = true): boolean => {
+    const run = runs.get(appId)
+    if (!run) return false
+    run.quiet?.()
+    runs.delete(appId)
+    tellDriving(appId, null, app)
+    return true
+  }
+
+  /** Waits out the quiet period, unless a call is still waiting for its answer. */
+  const rest = (appId: string) => {
+    const run = runs.get(appId)
+    if (!run) return
+    run.quiet?.()
+    delete run.quiet
+    if (run.pending === 0) run.quiet = clock.later(() => runs.get(appId) === run && end(appId), ASSIST_QUIET_MS)
+  }
+
+  /** A call that drives the app starts its run, or keeps it going: the quiet period counts from its answer. */
+  const drive = (appId: string, opened = false): (() => void) => {
+    let run = runs.get(appId)
+    if (!run) {
+      run = { driving: { name, opened }, pending: 0 }
+      runs.set(appId, run)
+      tellDriving(appId, run.driving)
+    } else if (opened && !run.driving.opened) {
+      run.driving = { ...run.driving, opened: true }
+      tellDriving(appId, run.driving)
+    }
+    run.quiet?.()
+    delete run.quiet
+    run.pending++
+    const own = run
+    let settled = false
+    return () => {
+      if (settled || runs.get(appId) !== own) return
+      settled = true
+      own.pending--
+      rest(appId)
+    }
+  }
 
   const ask = <T>(appId: string, request: Request, settle: (message: AppToHost | AssistUnanswered) => T): Promise<T> =>
     new Promise<T>(resolve => {
@@ -230,11 +348,15 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
           const reason = isAssistFieldId(field) && (long(value) || (Array.isArray(value) && value.some(long))) ? 'too long' : 'not a valid value'
           return Promise.resolve({ ok: false, app: appId, field, reason })
         }
-        return change(appId, field, { verb: 'set', field, value })
+        if (!known(appId)) return change(appId, field, { verb: 'set', field, value })
+        const settled = drive(appId)
+        return change(appId, field, { verb: 'set', field, value }).finally(settled)
       },
       undo: (appId, field) => {
         if (!isAssistFieldId(field)) return Promise.resolve({ ok: false, app: appId, field, reason: 'no such field' })
-        return change(appId, field, { verb: 'undo', field })
+        if (!known(appId)) return change(appId, field, { verb: 'undo', field })
+        const settled = drive(appId)
+        return change(appId, field, { verb: 'undo', field }).finally(settled)
       },
       watch(appId, listener) {
         const set = watchers.get(appId) ?? new Set()
@@ -249,6 +371,47 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
           if (known(appId)) tellWatch(appId, false)
         }
       },
+      setName(given) {
+        const next = (typeof given === 'string' && cleanAssistLine(given)) || ASSIST_DEFAULT_NAME
+        if (next === name) return
+        name = next
+        // A run under way says the new name at once.
+        for (const [appId, run] of runs) {
+          run.driving = { ...run.driving, name }
+          tellDriving(appId, run.driving)
+        }
+      },
+      opened(appId) {
+        if (!known(appId)) return
+        drive(appId, true)()
+      },
+      drivingOf: appId => runs.get(appId)?.driving ?? null,
+      watchDriving(listener) {
+        const own = (appId: string, driving: AssistDriving | null) => listener(appId, driving)
+        drivingWatchers.add(own)
+        return () => void drivingWatchers.delete(own)
+      },
+      stop(appId) {
+        if (appId === undefined) for (const id of [...runs.keys()]) end(id)
+        else end(appId)
+      },
+      onStop(listener) {
+        const own = (appId: string) => listener(appId)
+        stopListeners.add(own)
+        return () => void stopListeners.delete(own)
+      },
+    },
+
+    stopped(appId) {
+      if (!end(appId)) return 'not granted'
+      tellEach(stopListeners, listener => {
+        try {
+          listener(appId)
+        } catch {
+          // One listener's failure is its own: the rest still hear.
+        }
+      })
+      return null
     },
 
     receive(appId, message) {
@@ -262,6 +425,9 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
 
     hello(appId) {
       for (const request of [...waiting.values()]) if (request.appId === appId) request.answer('no answer')
+      // A reload: it draws the sign again for a run under way.
+      const run = runs.get(appId)
+      if (run) tellApp(appId, run.driving)
       // A reload: its page may hold other fields, so watchers list it again.
       if (watchers.has(appId)) {
         tellWatch(appId, true)
@@ -273,6 +439,8 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
       for (const request of [...waiting.values()]) if (request.appId === appId) request.answer('unknown app')
       buckets.get(appId)?.owed?.()
       buckets.delete(appId)
+      // Its run ends with it; the host's watchers hear so.
+      end(appId, false)
     },
   }
 }
