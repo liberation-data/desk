@@ -38,8 +38,8 @@ export interface AppMemory {
 }
 
 /**
- * /proc could not be read for the app's main process: not Linux, no such process, or a kernel before 4.14 (no
- * smaps_rollup, or no Pss in it).
+ * /proc could not be read for the app's main process: not Linux, no such process, one of another user's (EACCES), or
+ * a kernel before 4.14 (no smaps_rollup, or no Pss in it). The read's own error, when there was one, is its cause.
  */
 export class MemoryUnmeasurable extends Error {
   override readonly name = 'MemoryUnmeasurable'
@@ -112,8 +112,10 @@ async function descendants(files: ProcFiles, proc: string, root: number): Promis
  * [proc] is where /proc is, for a test.
  */
 export async function measureAppMemory(pid: number, files: ProcFiles, proc = '/proc'): Promise<AppMemory> {
-  const main = await readOrNull(files, `${proc}/${pid}/smaps_rollup`)
-  const mainPss = main === null ? null : pssOf(main)
+  const main = await files.readFile(`${proc}/${pid}/smaps_rollup`, 'utf8').catch((cause: unknown) => {
+    throw new MemoryUnmeasurable(pid, { cause })
+  })
+  const mainPss = pssOf(main)
   if (mainPss === null) throw new MemoryUnmeasurable(pid)
   const first: ProcessMemory = { pid, kind: 'browser', pssKiB: mainPss }
   const others = await Promise.all(

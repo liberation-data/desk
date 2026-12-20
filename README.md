@@ -1677,7 +1677,7 @@ and raise one only with the reason, as the size budgets are.
 import { readFile, readdir } from 'node:fs/promises'
 import { checkMemoryBudget, settledAppMemory } from '@liberation-data/desk/memory'
 
-const pid = electronApp.process().pid          // Playwright's ElectronApplication
+const pid = electronApp.process().pid!         // Playwright's ElectronApplication
 const idle = await settledAppMemory(pid, { readFile, readdir }, { sleep: ms => new Promise(done => setTimeout(done, ms)) })
 const verdict = checkMemoryBudget('idle', idle, 420)   // MiB
 console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (13 processes: browser 125.2, renderer 160.4, …)

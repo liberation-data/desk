@@ -7,7 +7,8 @@ import { checkMemoryBudget, measureAppMemory, MemoryUnmeasurable, settledAppMemo
  * M2: A command name with spaces and parentheses does not move the parent pid; a command line Chromium rewrote
  *     with spaces between its arguments still says its --type, and a child with none is other, not the browser.
  * M3: A process that ends while it is read, or a zombie with an empty rollup, is left out; the main process gone, or
- *     its rollup without Pss (a kernel before 4.14), is MemoryUnmeasurable, never 0 MiB that passes any budget.
+ *     its rollup without Pss (a kernel before 4.14), is MemoryUnmeasurable, never 0 MiB that passes any budget; the
+ *     read's error is its cause, so ENOENT and EACCES tell apart.
  * M4: The settled measurement is the median of the samples, waiting between them; of an even count the higher middle
  *     one; at least one sample.
  * M6: Parents read while processes come and go may loop back to the main process: each process is counted once.
@@ -81,7 +82,9 @@ describe('measureAppMemory', () => {
   it('M3: a process gone while read is left out; the main process gone cannot be measured', async () => {
     const gone = await measureAppMemory(100, fakeProc({ 100: { parent: 1, pssKiB: 10 }, 101: { parent: 100 } }))
     expect(gone.processes.map(process => process.pid)).toEqual([100])
-    await expect(measureAppMemory(7, fakeProc(APP))).rejects.toBeInstanceOf(MemoryUnmeasurable)
+    const error = await measureAppMemory(7, fakeProc(APP)).catch((thrown: unknown) => thrown)
+    expect(error).toBeInstanceOf(MemoryUnmeasurable)
+    expect((error as MemoryUnmeasurable).cause).toMatchObject({ code: 'ENOENT' })
   })
 
   it('M3: a zombie child is left out; a main process whose rollup has no Pss cannot be measured', async () => {
