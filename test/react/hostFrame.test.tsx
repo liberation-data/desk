@@ -4,9 +4,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { canPerform, createDesk, DeskCommands, focusedId, isHostWindow, isMinimized, perform } from '../../src/core/index.js'
 import type { Desk, HostWindow, HostWindowState, Look } from '../../src/core/index.js'
-import { Desktop, DeskProvider, MenuBar, menuAction } from '../../src/react/index.js'
+import { Alert, Desktop, DeskProvider, MenuBar, menuAction, Pane } from '../../src/react/index.js'
 import type { Menu, MenuHost } from '../../src/react/index.js'
 import { HostContext } from '../../src/react/hosted.js'
+import { parse } from '../stylesheet.js'
 
 /*
  * An app in a host window that draws no frame (#303): the menu bar is the frame, carrying the host window's
@@ -301,6 +302,10 @@ describe('a bare window', () => {
   })
 })
 
+/** The selector of what does not drag, as tokens.css has it. */
+const noDragSelector = () =>
+  parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }]).find(rule => rule.decls.get('app-region') === 'no-drag')!.selectors.join(', ')
+
 describe('a bare window under a Mac’s own window controls (#310)', () => {
   const tree = (desk: Desk, frame?: HostWindow) => (
     <DeskProvider desk={desk} look="mac">
@@ -350,10 +355,68 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
     expect(listeners.size).toBe(0)
   })
 
-  it('keeps the clicks of what is pressed, and of the windows over it', () => {
-    const tokens = readFileSync('src/css/tokens.css', 'utf8')
-    const rule = tokens.slice(tokens.indexOf(':is(.desk-menubar[data-frame]'), tokens.indexOf('no-drag'))
-    for (const part of [':root:has(.desk-stage[data-host-frame])', 'button', 'input', 'dialog', '[popover]', '.desk-window:not([data-bare])']) expect(rule).toContain(part)
+  it('drags by a bare window and what only scrolls in it, and keeps the clicks of what is pressed and of what is over it', () => {
+    const desk = open()
+    desk.open('compose')
+    const content = (id: string) =>
+      id === 'inbox' ? (
+        <Pane label="Messages">
+          <button>Reply</button>
+          <label>Unread</label>
+          <i data-desk-draggable="" />
+        </Pane>
+      ) : null
+    const at = (frame?: HostWindow) => (
+      <DeskProvider desk={desk} look="mac">
+        <Desktop title={id => id} bare={id => id === 'inbox'} renderWindow={content} {...(frame ? { frame } : {})} />
+        <Alert open title="Delete?" confirmLabel="Delete" onConfirm={() => {}} onCancel={() => {}} />
+      </DeskProvider>
+    )
+    const { rerender } = render(at(hostWindow().frame))
+    const kept = (selector: string) => document.querySelector(selector)!.matches(noDragSelector())
+    // Focusable by code and by the keyboard, each covers the strip whole: no-drag, it would leave nothing to drag by.
+    expect(kept('[data-desk-window="inbox"]')).toBe(false)
+    expect(kept('.desk-pane-body')).toBe(false)
+    const pressed = ['.desk-pane-body button', '.desk-pane-body label', '[data-desk-draggable]', '[data-desk-window="compose"]', '[role="alertdialog"]']
+    for (const part of pressed) expect(kept(part), part).toBe(true)
+    rerender(at())
+    for (const part of pressed) expect(kept(part), part).toBe(false)
     expect(readFileSync('src/css/windows.css', 'utf8')).toMatch(/\.desk-host-strip \{[^}]*app-region: drag/)
+  })
+
+  it('gives a bare window the room, and puts the windows over it below', () => {
+    const style = document.createElement('style')
+    style.textContent = ['tokens', 'windows'].map(part => readFileSync(`src/css/${part}.css`, 'utf8')).join('\n')
+    // An app's own, one class on its stage, ahead of Desk's: still the app's that counts.
+    const own = document.createElement('style')
+    own.textContent = '.mine[data-host-frame] { --desk-host-bar-height: 52px; }'
+    document.head.append(own, style)
+    try {
+      const desk = open()
+      desk.open('compose')
+      const { frame, set } = hostWindow()
+      render(
+        <DeskProvider desk={desk} look="mac">
+          <Desktop className="mine" title={id => id} bare={id => id === 'inbox'} renderWindow={id => <p>{id}</p>} frame={frame} />
+        </DeskProvider>,
+      )
+      const height = (selector: string) => getComputedStyle(document.querySelector(selector)!).getPropertyValue('--desk-host-bar-height')
+      expect(height('[data-desk-window="inbox"] p')).toBe('52px')
+      expect(height('[data-desk-window="compose"] p')).toBe('0px')
+      // Where a window starts, read from the rules, as jsdom lays nothing out: a framed one, filled or placed, below the
+      // room, and the bare one, which is filled too, at the stage's top.
+      const rules = parse([{ part: 'windows', css: readFileSync('src/css/windows.css', 'utf8') }])
+      const said = (id: string, name: string) =>
+        rules.filter(rule => !rule.at.length && rule.decls.has(name) && document.querySelector(`[data-desk-window="${id}"]`)!.matches(rule.selectors.join(', '))).map(rule => rule.decls.get(name))
+      expect(said('compose', 'inset')).toEqual(['var(--desk-host-bar-height) 0 var(--desk-inset-bottom) 0'])
+      expect(said('compose', 'top')).toEqual(['calc(var(--desk-padding) + var(--desk-host-bar-height))'])
+      expect(new Set(said('inbox', 'inset'))).toEqual(new Set(['0 0 var(--desk-inset-bottom) 0']))
+      expect(rules.find(rule => rule.selectors.includes('.desk-stage'))!.decls.get('padding-top')).toContain('var(--desk-host-bar-height)')
+      set({ fullScreen: true })
+      expect(height('[data-desk-window="inbox"] p')).toBe('0px')
+    } finally {
+      own.remove()
+      style.remove()
+    }
   })
 })

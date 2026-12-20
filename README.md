@@ -1087,16 +1087,20 @@ On a Mac, use the system's menu bar (`host`) instead: there `frame` is ignored, 
 first row share the window's controls' row, as Apple Mail's does, hide the title bar (Electron's `titleBarStyle:
 'hiddenInset'`) and give the same `HostWindow` to the desktop: `<Desktop bare={…} frame={frame}>`. The system goes on
 drawing its controls. The top of the stage drags the window, except by what is pressed or typed in there and by the
-app's other windows, and these say the room the controls take, for the first row to keep clear of:
+app's other windows, which open, fill and arrange below the controls' row. Anything else of the app's own that is
+pressed there, a row with a click handler say, needs `-webkit-app-region: no-drag`. These say the room the controls
+take, for the first row to keep clear of:
 
 | Token | With `frame` | Without, and in full screen |
 |---|---|---|
 | `--desk-host-controls-width` | `84px` | `0px` |
 | `--desk-host-bar-height` | `36px` | `0px` |
 
-An app that moves the controls, or whose first row is taller, sets its own on its stage (`className`):
+An app that moves the controls, or whose first row is taller, sets its own on its stage (`className`), only while it
+has the frame, so full screen still gives the room back:
 
 ```css
+.mail-stage[data-host-frame] { --desk-host-bar-height: 52px; }
 .sidebar-head { padding-inline-start: max(var(--desk-space-2), var(--desk-host-controls-width)); }
 ```
 
