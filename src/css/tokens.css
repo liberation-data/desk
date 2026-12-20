@@ -41,6 +41,10 @@
   --desk-space-6: 32px;
   --desk-space-7: 48px;
 
+  /* How far a scrolling list's content ends from its edge (HIG.md §2). A Mac's scroll bar is drawn over the content,
+   * 16px wide under the pointer, and takes no room of its own, so nothing else keeps it off the words there. */
+  --desk-scroll-room: 18px;
+
   /* The type scale (HIG.md §2). Nothing between these sizes. Each is multiplied by the text size the person
    * chose in Appearance (`--desk-text-scale`, 1 unless chosen), and so are the rows and controls that hold
    * text at a fixed height, so a larger size never crops a label. */

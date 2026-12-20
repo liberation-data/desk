@@ -51,6 +51,12 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
   label with the field above it. `.desk-field` is 4 px inside, `.desk-fields` is `--desk-field-gap`
   (16 px) between — never set the outer gap per screen, or the same form reads differently in two
   places.
+- **Nothing a person reads or presses sits under a scroll bar.** On a Mac it is drawn over the content, 16 px wide
+  under the pointer, and takes no room. In a list that scrolls, what is at a row's far end (a time, a count, a
+  shortcut) ends at least `--desk-scroll-room` (18 px) from the list's edge, the list's own padding included. The
+  row's highlight may still run under it. Desk's lists, menus and tables do this; an app's own list uses the token.
+  The room is kept on every platform, so a list reads the same wherever it runs; under a scroll bar that takes its own
+  room it is a little extra margin.
 - Siblings are laid out with `gap`, not margins.
 - Running text is at most **68 characters** wide (`--desk-measure`), because a longer line loses the eye on its
   way back to the start of the next.

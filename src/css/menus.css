@@ -327,6 +327,8 @@
   gap: 6px;
   min-height: 24px;
   padding: 2px 10px 2px 4px;
+  /* Less the menu's own padding, at its least (looks.css). */
+  padding-inline-end: calc(var(--desk-scroll-room) - 4px);
   border-radius: 5px;
   cursor: default;
 }
@@ -414,6 +416,7 @@
 
 .desk-menu-header {
   padding: 5px 10px 2px 24px;
+  padding-inline-end: calc(var(--desk-scroll-room) - 4px);
   font-size: var(--desk-text-caption);
   font-weight: 600;
   color: var(--desk-muted);
