@@ -152,10 +152,11 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
  * A press inside a frame a window hosts makes that window key, as a press anywhere else in it does (desk#343). The page
  * hears little of it: Chromium sends the frame element no focus, only a blur to the page, with the frame then its
  * active element, and a press from one frame into another sends the page nothing at all. So once the keys have left
- * the page for a frame, one watch for the whole desk reads the active element until they come back, and the window
- * holding a frame newly given them comes forward. A frame left active, as when the person switches apps or moves a
- * window forward from the keyboard, raises nothing again. The watch is one read ten times a second. Focus that code
- * moves into a frame (the frame's page focusing a field of its own) looks the same to the page, so it raises too.
+ * the page, for a frame or another app, one watch for the whole desk reads the active element until they come back,
+ * and the window holding a frame newly given them comes forward. A frame left active, as when the person switches apps
+ * or moves a window forward from the keyboard, raises nothing again. The watch is one read ten times a second, for as
+ * long as the page is without the keys. Focus that code moves into a frame (the frame's page focusing a field of its
+ * own) looks the same to the page, so it raises too.
  */
 function useFrameKeys(desk: ReturnType<typeof useDesk>, stage: RefObject<HTMLElement | null>): void {
   useEffect(() => {
