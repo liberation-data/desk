@@ -2435,7 +2435,9 @@ useShortcuts(KEYMAP)                // { 'mod+c': 'edit.copy', 'mod+shift+z': 'e
 ```
 
 `isInstalledApp()` says whether the app is running installed rather than in a tab. Only then may it take
-shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and never ⌘T or ⌘N at all.
+shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and never ⌘T or ⌘N at all. A browser
+says so for an app installed from the page (`display-mode: standalone`). Electron and Tauri say `browser`, as a
+tab does, so a desktop build says it itself, once, at start: `declareInstalledApp()`.
 
 The chain is the DOM: commands travel as events that bubble from the focused element, so there is no second
 tree to keep in step. The first responder that implements a command decides — if it is disabled, the

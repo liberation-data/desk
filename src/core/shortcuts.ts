@@ -51,12 +51,24 @@ export function parseShortcut(text: string): Shortcut {
   }
 }
 
+let declared = false
+
 /**
- * Whether the app is running installed, rather than in a browser tab. Only then
- * may it take shortcuts the browser normally owns, such as ⌘W (HIG.md §5).
+ * The app says it runs installed: a window of its own in Electron or Tauri, which report `display-mode: browser` as a
+ * tab does. Call it once, at start, from the desktop build; `false` takes it back (a test).
+ */
+export const declareInstalledApp = (installed = true): void => {
+  declared = installed
+}
+
+/**
+ * Whether the app is running installed, rather than in a browser tab: it said so (`declareInstalledApp`), or the
+ * browser says it was installed from the page (a PWA). Only then may it take shortcuts the browser normally owns,
+ * such as ⌘W (HIG.md §5).
  */
 export const isInstalledApp = (): boolean =>
-  typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)
+  declared ||
+  (typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches))
 
 /** Whether `mod` means ⌘: the keyboard, read from the device, never from the look (a Mac in the GNOME look still presses ⌘). */
 export const isApplePlatform = (): boolean =>

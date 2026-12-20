@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addCommandHandler, bindShortcuts, createDesk, formatShortcut, isApplePlatform, isInstalledApp, isWindowsPlatform, matchesShortcut, parseShortcut } from '../../src/core/index.js'
+import { addCommandHandler, bindShortcuts, createDesk, declareInstalledApp, formatShortcut, isApplePlatform, isInstalledApp, isWindowsPlatform, matchesShortcut, parseShortcut } from '../../src/core/index.js'
 
 const key = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey', boolean>> = {}) => ({
   key,
@@ -230,6 +230,21 @@ describe('the platform', () => {
       expect(installed('browser')).toBe(false)
       expect(installed(null)).toBe(false)
     } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  // desk#342: Electron reports display-mode browser, as a tab does, so a desktop app says what it is.
+  it('is installed once the app declares it, in a window that says browser, until it takes that back', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(display-mode: browser)' }))
+    try {
+      expect(isInstalledApp()).toBe(false)
+      declareInstalledApp()
+      expect(isInstalledApp()).toBe(true)
+      declareInstalledApp(false)
+      expect(isInstalledApp()).toBe(false)
+    } finally {
+      declareInstalledApp(false)
       vi.unstubAllGlobals()
     }
   })

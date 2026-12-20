@@ -206,6 +206,7 @@ deviceLook(): Look                                 // 'mac' | 'gnome' | 'windows
 lookFor(platform, userAgent): Look                 // the same, pure; the platform first, then the user agent; resolveLook('auto' | Look): Look
 COLOR_SCHEME_KEY; LOOK_KEY; COLOR_SCHEME_SCRIPT; colorSchemeScript(default?)  // Appearance's storage keys and <head> script; see Settings and About
 isInstalledApp(): boolean                          // gate ⌘W / ⌘` on this; never take ⌘T or ⌘N
+declareInstalledApp(installed? = true): void       // a desktop build (Electron, Tauri: display-mode reads browser) says so, once, at start
 titleCase('ride card'): string                    // 'Ride Card' — app and window names; a document keeps its own name
 isTitleCase(name): boolean                         // for a test over the names an app defines
 ```
