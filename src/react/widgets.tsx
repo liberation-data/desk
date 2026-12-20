@@ -243,8 +243,8 @@ export function Widgets({ widgets, corner }: WidgetsProps) {
 }
 
 /**
- * The corner of the stage that Arrange leaves to the widgets kept in front, in stage coordinates: from the
- * stage's corner to the far side of the last one, and a gap beyond. `null` when none is in front, or shown.
+ * The corner of the stage that Arrange leaves to the widgets kept in front, as a frame is (hostRow.ts): from the
+ * stage's corner, below any controls' row, to the far side of the last one, and a gap beyond. `null` when none is in front, or shown.
  */
 export function widgetsKeptClear(stage: HTMLElement, gap: number): Frame | null {
   const box = stage.querySelector<HTMLElement>(':scope > .desk-widgets')

@@ -493,6 +493,17 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       expect(frameOf(desk, 'taller')).toMatchObject({ y: 16, height: 700 - 32 })
     })
 
+    it.each([['with the controls', true], ['without', false]])('is never held taller than its room by its least height, %s', (_, controls) => {
+      const desk = createDesk()
+      desk.open('a')
+      render(
+        <DeskProvider desk={desk} look="mac">
+          <Desktop title={id => id} limits={() => ({ minHeight: 680 })} renderWindow={id => <p>{id}</p>} {...(controls ? { frame: hostWindow().frame } : {})} />
+        </DeskProvider>,
+      )
+      expect(drawn('a').getAttribute('style')).toContain(controls ? 'min-height: min(680px, 100% - var(--desk-host-bar-height))' : 'min-height: min(680px, 100%)')
+    })
+
     it('is drawn lower by the row, and not without one', () => {
       const rules = parse([{ part: 'windows', css: readFileSync('src/css/windows.css', 'utf8') }])
       expect(rules.find(rule => rule.selectors.includes('.desk-window[data-mode="floating"]') && rule.decls.has('margin-top'))!.decls.get('margin-top')).toBe('var(--desk-host-bar-height)')
@@ -544,6 +555,19 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
       expect(frameOf(desk, 'a')!.y).toBe(0)
       expect(frameOf(desk, 'a')!.x).toBeGreaterThan(0)
+    })
+
+    it('moved from the keyboard, stops at the controls’ row and keeps its bar on the desk', () => {
+      const desk = mounted(hostWindow().frame)
+      act(() => desk.open('a', { frame: { x: 300, y: 100, width: 400, height: 300 } }))
+      act(() => void perform(desk, DeskCommands.moveWindow))
+      const step = (key: string, times: number) => {
+        for (let i = 0; i < times; i++) fireEvent.keyDown(document.activeElement!, { key, shiftKey: true })
+      }
+      step('ArrowUp', 5)
+      expect(drawn('a').getBoundingClientRect().top).toBe(ROW)
+      step('ArrowDown', 20)
+      expect(drawn('a').getBoundingClientRect().top).toBe(700 - 12)
     })
 
     it('is arranged in the padding below the controls, and around a widget kept in front', () => {

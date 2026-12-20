@@ -323,7 +323,7 @@ useWindowBack({ label, title, onBack } | null): boolean  // a view one step in: 
                                                     // out over it; still focused, raised when pressed, in the stack. For the main window under <MenuBar frame>
   frame?={HostWindow}                               // a Mac's window with a hidden title bar (Electron 'hiddenInset'), its controls drawn by the system over the bare window: the stage (data-host-frame)
                                                     // gets .desk-host-strip, app-region: drag, with controls and other windows no-drag (your own pressable non-controls there: set it yourself); --desk-host-controls-width 84px and --desk-host-bar-height 36px
-                                                    // for the first row to keep clear (0px without frame, in fullScreen and in framed windows, which open, fill and arrange below that row, as widgets stand); override on .your-stage[data-host-frame]. Draws no controls. Linux/Windows: <MenuBar frame>
+                                                    // for the first row to keep clear (0px without frame, in fullScreen and in framed windows, which open, fill and arrange below that row, as widgets stand; a frame's y is from below it); override on .your-stage[data-host-frame]. Draws no controls. Linux/Windows: <MenuBar frame>
 />
 ```
 

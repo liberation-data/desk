@@ -424,6 +424,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
           actions={actions?.(window.id)}
           keyed={keyed?.id === window.id ? keyed.frame : null}
           bare={isBare(window.id)}
+          hostControls={hostControls && mode === 'desktop'}
         >
           {/* Memoised on the id and the render function: moving or focusing a window
               re-renders its chrome, never the app's content inside it. */}
@@ -467,6 +468,8 @@ interface WindowViewProps {
   readonly keyed?: Frame | null
   /** Drawn without a frame, filling the stage (`DesktopProps.bare`). */
   readonly bare?: boolean
+  /** Placed below the row of the host window's own controls (`DesktopProps.frame`); one at a time, the grid's room is without it already. */
+  readonly hostControls?: boolean
   readonly children: ReactNode
 }
 
@@ -520,7 +523,7 @@ function reshape(gesture: Gesture, origin: Frame, dx: number, dy: number, lowest
   }
 }
 
-function WindowView({ window, layout, hidden, minimized, depth, focused, title, note: givenNote, info: givenInfo, actions, limits: givenLimits, keyed, bare = false, children }: WindowViewProps) {
+function WindowView({ window, layout, hidden, minimized, depth, focused, title, note: givenNote, info: givenInfo, actions, limits: givenLimits, keyed, bare = false, hostControls = false, children }: WindowViewProps) {
   const desk = useDesk()
   const look = useLook()
   // While dragging, the frame lives here and commits once on release, so a drag
@@ -656,7 +659,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
     ...(limits?.maxHeight ? { maxHeight: limits.maxHeight } : {}),
     // Never wider or taller than the room: a phone is narrower than many windows' least.
     ...(limits?.minWidth ? { minWidth: `min(${limits.minWidth}px, 100%)` } : {}),
-    ...(limits?.minHeight ? { minHeight: `min(${limits.minHeight}px, 100%)` } : {}),
+    ...(limits?.minHeight ? { minHeight: `min(${limits.minHeight}px, 100%${hostControls ? ' - var(--desk-host-bar-height)' : ''})` } : {}),
     ...(centred ? { margin: 'auto' } : {}),
   }
   const style: CSSProperties | undefined =
