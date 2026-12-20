@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { ASSIST_QUERIES_IN_FLIGHT, ASSIST_RESULT_DEFAULT, connectHost, DESK_PROTOCOL, MAX_ASSIST_QUERIES, MAX_ASSIST_RESULT, registerAssistQuery } from '../../src/core/index.js'
-import type { AssistQueryInfo, AssistQuerySpec, HostToApp } from '../../src/core/index.js'
+import type { AssistParamSpec, AssistQueryInfo, AssistQuerySpec, HostToApp } from '../../src/core/index.js'
 import { ASSIST_QUERY_WAIT_MS, ASSIST_QUIET_MS, ASSIST_WAIT_MS, checkAssistQueries, createBroadcastRouter, createMemoryHost } from '../../src/host/index.js'
 import type { AssistQueryOutcome, AssistSharing, MemoryHost } from '../../src/host/index.js'
 
@@ -362,6 +362,77 @@ describe("the host's queries: time, and two at once", () => {
     await settle()
     router.receive('other', { desk: DESK_PROTOCOL, kind: 'assist-answer', id: last('query').id, ok: true, result: 'theirs' })
     expect(reasonOf(await other), 'another app is not busy').toBe('ran')
+  })
+
+  it('frees its place when a query times out, and takes no late answer as the answer to a later one', async () => {
+    const { assist, clock, listing, last, router, sent } = fakeApp()
+    const first = assist.query('logs', 'search', {})
+    await listing()
+    const lateId = last('query').id
+    void assist.query('logs', 'search', {})
+    await settle()
+    clock.advance(ASSIST_QUERY_WAIT_MS)
+    expect(reasonOf(await first)).toBe('timed out')
+    const later = assist.query('logs', 'search', {})
+    void assist.query('logs', 'search', {})
+    await settle()
+    expect(sent.filter(m => m.kind === 'assist' && m.verb === 'query'), 'both timed out: two may run again').toHaveLength(4)
+    expect(router.receive('logs', { desk: DESK_PROTOCOL, kind: 'assist-answer', id: lateId, ok: true, result: 'stale' })).toBe('not granted')
+    let done = false
+    void later.then(() => (done = true))
+    await settle()
+    expect(done, 'the later query still waits for its own answer').toBe(false)
+  })
+
+  it('frees its place when the page reloads, the app goes, or the answer is malformed', async () => {
+    const ends: [string, (f: ReturnType<typeof fakeApp>) => void][] = [
+      ['no answer', f => f.router.receive('logs', { desk: DESK_PROTOCOL, kind: 'hello' })],
+      ['unknown app', f => f.router.unregister('logs')],
+      ['malformed', f => f.sent.forEach(m => m.kind === 'assist' && m.verb === 'query' && f.router.receive('logs', { desk: DESK_PROTOCOL, kind: 'assist-answer', id: m.id, ok: true, result: new Map() }))],
+    ]
+    for (const [reason, end] of ends) {
+      const f = fakeApp()
+      const asked = [f.assist.query('logs', 'search', {})]
+      await f.listing()
+      asked.push(f.assist.query('logs', 'search', {}))
+      await settle()
+      expect(reasonOf(await f.assist.query('logs', 'search', {}))).toBe('busy')
+      end(f)
+      expect((await Promise.all(asked)).map(reasonOf), reason).toEqual([reason, reason])
+      if (reason === 'unknown app') f.router.register({ id: 'logs', origin: 'http://127.0.0.1:5190' })
+      const next = f.assist.query('logs', 'search', {})
+      await f.listing()
+      f.answer({ ok: true, result: 'fresh' })
+      expect(reasonOf(await next), `free again after ${reason}`).toBe('ran')
+    }
+  })
+
+  it("settles a query whose answer breaks the host's own checks as malformed, freeing its place and the sign", async () => {
+    const { assist, clock, listing, answer } = fakeApp()
+    const asked = assist.query('logs', 'search', {})
+    await listing()
+    // Data that reads differently the second time (an in-process bridge passes the app's own object).
+    let reads = 0
+    const result = {
+      get x() {
+        if (reads++) throw new Error('read twice')
+        return 1
+      },
+    }
+    answer({ ok: true, result })
+    expect(reasonOf(await asked)).toBe('malformed')
+    clock.advance(ASSIST_QUIET_MS)
+    expect(assist.drivingOf('logs'), 'the run ends').toBeNull()
+  })
+
+  it('refuses arguments named for what every object holds, and takes a param of that name', async () => {
+    const { assist, asked } = app({ specs: [{ ...SEARCH, params: { constructor: 'string' } as Record<string, AssistParamSpec> }] })
+    for (const args of [JSON.parse('{"__proto__": {"polluted": true}}') as Record<string, unknown>, { toString: 'x' }, { hasOwnProperty: 'x' }]) {
+      expect(reasonOf(await assist.query('logs', 'search', args)), Object.keys(args)[0]).toBe('not a valid value')
+    }
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    expect(reasonOf(await assist.query('logs', 'search', { constructor: 'warn' }))).toBe('ran')
+    expect(asked()).toEqual(['queries', 'query'])
   })
 
   it('frees its place when the query is refused before it is asked', async () => {

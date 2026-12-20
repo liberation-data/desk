@@ -254,7 +254,10 @@ export function fakeViews(ids: readonly string[]): SpecViews {
  * message fails here.
  */
 
-/** An app's page under test, opened with `ASSIST_SPEC_PAGE` in its body, as a host's assistant reaches it. */
+/**
+ * An app's page under test, opened with `ASSIST_SPEC_PAGE` in its body and each of `ASSIST_SPEC_QUERIES` registered
+ * (`registerAssistQuery`, stopped as it closes), as a host's assistant reaches it.
+ */
 export interface SpecAssistApp {
   /** The host's assistant (the router's `assist`), and the id the host registered the app under. */
   readonly assist: HostAssist
@@ -465,7 +468,7 @@ export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () =
     suite.it('runs no query with values off, and only those the person names with only', async () => {
       const app = await open()
       assert.deepEqual(await app.assist.query(app.appId, 'rides', {}), { ok: false, app: app.appId, name: 'rides', reason: 'values off' })
-      await sharing(app, async () => assert.equal((await app.assist.query(app.appId, 'rides', {})).ok, false), { values: 'on', only: { fields: ['Sort'] } })
+      await sharing(app, async () => assert.deepEqual(await app.assist.query(app.appId, 'rides', {}), { ok: false, app: app.appId, name: 'rides', reason: 'values off' }), { values: 'on', only: { fields: ['Sort'] } })
       await sharing(app, async () => assert.equal((await app.assist.query(app.appId, 'rides', {})).ok, true), { values: 'on', only: { queries: ['rides'] } })
       await app.close()
     })

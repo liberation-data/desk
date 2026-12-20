@@ -432,7 +432,13 @@ export function createAssistPart({ deliver, known, clock, refill }: AssistRoutin
       const finish = (outcome: () => T) => {
         if (!waiting.delete(id)) return
         cancel()
-        resolve(outcome())
+        // An answer that breaks the host's own checks (data that reads differently twice) still settles: a call
+        // left waiting would hold its query's place and the assistant's sign for good.
+        try {
+          resolve(outcome())
+        } catch {
+          resolve(settle('malformed'))
+        }
       }
       const answer = (message: AppToHost | AssistUnanswered) => finish(() => settle(message))
       const cancel = clock.later(() => (late ? finish(late) : answer('no answer')), wait)

@@ -1,14 +1,12 @@
 import { MAX_ASSIST_NAME, MAX_ASSIST_OPTIONS, MAX_ASSIST_PARAMS, MAX_ASSIST_RESULT, MAX_ASSIST_VALUE } from '../core/assist.js'
 import type { AssistArgs, AssistParam, AssistParamSpec, AssistQueryInfo, AssistRefusal } from '../core/assist.js'
-import { isAssistParamName, isAssistQueryName, isFiniteNumber, isRecord, isText } from '../core/hosted.js'
+import { isAssistParamName, isAssistQueryName, isCount, isFiniteNumber, isRecord, isText } from '../core/hosted.js'
 
 /*
  * What a query and its arguments may be (desk#371), shared by the app's runner (query.ts) and the host's check
  * (host/assist.ts), without the runner's weight: the host checks what an app lists, and the arguments it sends, by
  * the same rules the app checks them by again before `run`.
  */
-
-const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
 
 /** ISO 8601 weeks, days, hours, minutes and seconds (`P1W`, `P7D`, `PT1H30M`, `PT0.5S`): never years or months, which have no fixed length. */
 const DURATION = /^P(?!$)(?:(\d+(?:\.\d+)?)W)?(?:(\d+(?:\.\d+)?)D)?(?:T(?=\d)(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i

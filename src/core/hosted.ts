@@ -574,7 +574,8 @@ export function isAppToHost(value: unknown): value is AppToHost {
   }
 }
 
-const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
+/** Whether `value` is a count of at least one: a whole number of bytes, items or the like. */
+export const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
 
 /** A field id as an app lists it: a short token of word characters and hyphens. */
 export const isAssistFieldId = (value: unknown): value is string => isString(value) && /^[\w-]{1,64}$/.test(value)
