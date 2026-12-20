@@ -547,7 +547,7 @@ Use the platform's modifier (⌘ on Apple devices, Ctrl elsewhere). Don't reassi
 in a tab, and taking them there breaks what people expect of every other tab. An app **installed** to the
 dock or home screen has the window to itself, and may take ⌘W for "close window" and ⌘\` for "next window".
 `isInstalledApp()` reports which case this is; bind those two only when it is true, and never take ⌘T or ⌘N
-at all.
+at all. An app in a desktop window of its own (Electron, Tauri) is installed: it says so with `declareInstalledApp()`.
 
 ---
 
