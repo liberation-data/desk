@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ASSIST_SETTLE_MS, connectHost, DESK_PROTOCOL, framedHost, isAppToHost, isHostToApp, registerAssistField } from '../../src/core/index.js'
+import { ASSIST_SETTLE_MS, connectHost, DESK_PROTOCOL, framedHost, isAppToHost, isHostToApp, registerAssistField, registerAssistQuery } from '../../src/core/index.js'
 import type { DeskHostBridge, FramedWindow, HostClient, HostToApp } from '../../src/core/index.js'
 import { ASSIST_WAIT_MS, checkAssistList, createBroadcastRouter, createFrameViews, createMemoryHost } from '../../src/host/index.js'
 import type { AssistFieldsAnswer, BroadcastRouter } from '../../src/host/index.js'
-import { ASSIST_SPEC_PAGE, assistHostSpecs } from '../../src/host/specs.js'
+import { ASSIST_SPEC_PAGE, ASSIST_SPEC_QUERIES, assistHostSpecs } from '../../src/host/specs.js'
 import type { SpecAssert, SpecAssistApp } from '../../src/host/specs.js'
 import { laidOut } from '../laidOut.js'
 
@@ -20,6 +20,11 @@ const assert: SpecAssert = {
   deepEqual: (actual, expected, message) => expect(actual, message).toEqual(expected),
 }
 
+/** The spec queries registered, as the app's page registers them, until the test ends. */
+const specQueries = () => {
+  for (const spec of ASSIST_SPEC_QUERIES) closing.push(registerAssistQuery(spec))
+}
+
 /** What the specs read back of the page: a checkbox's checked, any other control's value. */
 const read = (selector: string) => {
   const el = document.querySelector(selector) as HTMLInputElement
@@ -29,6 +34,7 @@ const read = (selector: string) => {
 /** An app in this page, connected to a host in memory: every message copied each way, as a preload's would be. */
 function memoryApp(): SpecAssistApp & { readonly router: BroadcastRouter; readonly client: HostClient; readonly bridge: DeskHostBridge } {
   document.body.innerHTML = ASSIST_SPEC_PAGE
+  specQueries()
   const host = createMemoryHost()
   const bridge = host.connect({ id: 'garage', origin: 'http://127.0.0.1:5190' })
   const client = connectHost(bridge)
@@ -55,6 +61,7 @@ function framedApp(): SpecAssistApp {
   const appPage = document.createElement('div')
   appPage.innerHTML = ASSIST_SPEC_PAGE
   document.body.append(appPage)
+  specQueries()
   let router: BroadcastRouter | null = null
   const views = createFrameViews({
     container,

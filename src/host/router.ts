@@ -257,8 +257,9 @@ export interface BroadcastRouter {
   /** How many of an app's broadcasts and chromes were held and replaced by a newer one, or refused for its rate; and its asset requests and welcome actions refused for theirs. */
   limited(appId: string): number
   /**
-   * The host's assistant: an app's fields, read from its view, and setting one (host/assist.ts). Each answer names
-   * the app by the id the host registered. Which app to ask, and whether the person asked for a set, are the host's.
+   * The host's assistant: an app's fields, read from its view, and setting one; and the app's queries, asking one
+   * (host/assist.ts). Each answer names the app by the id the host registered. Which app to ask, and whether the person
+   * asked for a set or a query, are the host's.
    */
   readonly assist: HostAssist
 }
@@ -857,6 +858,8 @@ export function createBroadcastRouter(options: BroadcastRouterOptions): Broadcas
         case 'assist-fields':
         case 'assist-result':
         case 'assist-changed':
+        case 'assist-queries':
+        case 'assist-answer':
           return assist.receive(appId, message)
         case 'assist-stop':
           return assist.stopped(appId)

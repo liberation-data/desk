@@ -67,7 +67,7 @@ describe('sharing field values with the host’s assistant', () => {
 
   it('shares only the named fields when the person picks them', async () => {
     const host = app()
-    host.router.assist.setSharing('garage', { values: 'on', only: ['Sort'] })
+    host.router.assist.setSharing('garage', { values: 'on', only: { fields: ['Sort'] } })
     expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Filter: { offers: true, value: undefined }, Sort: { offers: true, value: 'old' } })
   })
 
@@ -89,13 +89,13 @@ describe('sharing field values with the host’s assistant', () => {
 
   it('takes a policy that is not one as off', () => {
     const host = app()
-    for (const bad of [null, { values: 'yes' }, { values: 'on', only: 'Filter' }, 'on'] as unknown as AssistSharing[]) {
+    for (const bad of [null, { values: 'yes' }, { values: 'on', only: 'Filter' }, { values: 'on', only: ['Filter'] }, { values: 'on', only: { fields: 'Filter' } }, { values: 'on', only: { queries: 'search' } }, 'on'] as unknown as AssistSharing[]) {
       host.router.assist.setSharing('garage', { values: 'on' })
       host.router.assist.setSharing('garage', bad)
       expect(host.router.assist.sharing('garage'), JSON.stringify(bad)).toEqual(ASSIST_SHARING_OFF)
     }
-    host.router.assist.setSharing('garage', { values: 'on', only: ['Sort', 3] } as unknown as AssistSharing)
-    expect(host.router.assist.sharing('garage')).toEqual({ values: 'on', only: ['Sort'] })
+    host.router.assist.setSharing('garage', { values: 'on', only: { fields: ['Sort', 3], queries: [null, 'search'] } } as unknown as AssistSharing)
+    expect(host.router.assist.sharing('garage')).toEqual({ values: 'on', only: { fields: ['Sort'], queries: ['search'] } })
   })
 
   it('tells the app’s watchers when the choice changes', () => {
@@ -108,9 +108,11 @@ describe('sharing field values with the host’s assistant', () => {
 
   it('does not let a later change to the policy object change the choice', async () => {
     const host = app()
-    const only = ['Sort']
+    const fields = ['Sort']
+    const only = { fields }
     host.router.assist.setSharing('garage', { values: 'on', only })
-    only.push('Filter')
+    fields.push('Filter')
+    ;(only as { fields: string[] }).fields = ['Filter']
     expect(byName(listed(await host.router.assist.fields('garage'))).Filter?.value).toBeUndefined()
   })
 
@@ -140,16 +142,18 @@ describe('sharing field values with the host’s assistant', () => {
   it('applies a choice made before the app registers', async () => {
     document.body.innerHTML = PAGE
     const host = createMemoryHost()
-    host.router.assist.setSharing('garage', { values: 'on', only: ['Filter'] })
+    host.router.assist.setSharing('garage', { values: 'on', only: { fields: ['Filter'] } })
     const client = connectHost(host.connect({ id: 'garage', origin: 'http://127.0.0.1:5190' }))
     closing.push(() => client.close())
     expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Filter: { offers: true, value: 'road' }, Sort: { offers: true, value: undefined } })
   })
 
-  it('shares nothing with an empty only', async () => {
+  it('shares nothing with an empty only, nor with only a list of queries', async () => {
     const host = app()
-    host.router.assist.setSharing('garage', { values: 'on', only: [] })
-    expect(byName(listed(await host.router.assist.fields('garage')))).toMatchObject({ Filter: { offers: true, value: undefined }, Sort: { offers: true, value: undefined } })
+    for (const only of [{}, { fields: [] }, { queries: ['search'] }]) {
+      host.router.assist.setSharing('garage', { values: 'on', only })
+      expect(byName(listed(await host.router.assist.fields('garage'))), JSON.stringify(only)).toMatchObject({ Filter: { offers: true, value: undefined }, Sort: { offers: true, value: undefined } })
+    }
   })
 
   it('answers by the choice as it stands when the answer comes, so turning it off mid-ask withholds', async () => {
@@ -162,10 +166,10 @@ describe('sharing field values with the host’s assistant', () => {
 
   it('takes a frozen policy, and gives back one that a host can’t change', async () => {
     const host = app()
-    host.router.assist.setSharing('garage', Object.freeze({ values: 'on', only: Object.freeze(['Sort']) }))
+    host.router.assist.setSharing('garage', Object.freeze({ values: 'on', only: Object.freeze({ fields: Object.freeze(['Sort']) }) }))
     const kept = host.router.assist.sharing('garage')
-    expect(kept).toEqual({ values: 'on', only: ['Sort'] })
-    expect(Object.isFrozen(kept) && Object.isFrozen(kept.only)).toBe(true)
+    expect(kept).toEqual({ values: 'on', only: { fields: ['Sort'] } })
+    expect(Object.isFrozen(kept) && Object.isFrozen(kept.only) && Object.isFrozen(kept.only?.fields)).toBe(true)
     const fields = listed(await host.router.assist.fields('garage'))
     expect(Object.isFrozen(ASSIST_SHARING_OFF)).toBe(true)
     // Changing one answer changes neither the choice nor the next answer.

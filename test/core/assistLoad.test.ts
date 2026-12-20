@@ -40,17 +40,26 @@ it('tries the page reader again at the next ask after a load that failed, and ar
   listener({ desk: DESK_PROTOCOL, kind: 'assist-watch', on: true })
   listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 1, verb: 'list' })
   listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 2, verb: 'set', field: 'f1', value: 'x' })
+  // And a query's: no list of queries (the host gives up on it), and a query that failed, as its own kind of answer.
+  listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 5, verb: 'queries' })
+  listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 6, verb: 'query', name: 'search', args: {}, maxBytes: 100 })
   await settle()
-  expect(sent).toEqual([{ desk: DESK_PROTOCOL, kind: 'assist-result', id: 2, ok: false, reason: 'failed' }])
+  expect(sent).toEqual([
+    { desk: DESK_PROTOCOL, kind: 'assist-result', id: 2, ok: false, reason: 'failed' },
+    { desk: DESK_PROTOCOL, kind: 'assist-answer', id: 6, ok: false, reason: 'failed' },
+  ])
+  sent.length = 1
   expect(armed).not.toHaveBeenCalled()
   // The next ask loads it again: answered, and the waiting watch armed, once however many asks follow.
   listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 3, verb: 'list' })
   listener({ desk: DESK_PROTOCOL, kind: 'assist', id: 4, verb: 'list' })
-  await settle()
-  expect(sent.slice(1).map(m => [m.kind, m.id])).toEqual([
-    ['assist-fields', 3],
-    ['assist-fields', 4],
-  ])
+  // Its first real load transforms the module and what it imports, which takes longer than a few ticks.
+  await vi.waitFor(() =>
+    expect(sent.slice(1).map(m => [m.kind, m.id])).toEqual([
+      ['assist-fields', 3],
+      ['assist-fields', 4],
+    ]),
+  )
   expect(armed).toHaveBeenCalledTimes(1)
   client.close()
 })

@@ -102,9 +102,15 @@ export type AssistRefusal =
   | 'nothing to undo'
   | 'changed since'
   | 'failed'
+  /** A query's refusals (desk#371): no query of that name now; the person's choice withholds it; its result can't be cut to fit; it ran past `ASSIST_QUERY_MS`; the app has `ASSIST_QUERIES_IN_FLIGHT` running already. */
+  | 'no such query'
+  | 'values off'
+  | 'too large'
+  | 'timed out'
+  | 'busy'
 
 /** Every refusal, so a host can tell one it knows from a newer Desk's (which it takes as `failed`). */
-export const ASSIST_REFUSALS: readonly AssistRefusal[] = ['off', 'no such field', 'excluded', 'disabled', 'hidden', 'unlabelled', 'not a valid value', 'not an option', 'out of range', 'too long', 'nothing to undo', 'changed since', 'failed']
+export const ASSIST_REFUSALS: readonly AssistRefusal[] = ['off', 'no such field', 'excluded', 'disabled', 'hidden', 'unlabelled', 'not a valid value', 'not an option', 'out of range', 'too long', 'nothing to undo', 'changed since', 'failed', 'no such query', 'values off', 'too large', 'timed out', 'busy']
 
 /** The most fields an app lists; past it, the rest are left out. */
 export const MAX_ASSIST_FIELDS = 500
@@ -201,4 +207,113 @@ export function registerAssistField(spec: AssistFieldSpec): () => void {
   return () => {
     if (assistRegistry.fields.delete(spec)) assistRegistry.changed.forEach(tell => tell())
   }
+}
+
+/*
+ * QUERIES: WHAT AN APP CAN ANSWER, SO THE ASSISTANT ASKS INSTEAD OF READING THE VIEW (desk#371).
+ *
+ * To answer "any warnings from the indexer in the last hour?" from the fields alone, an assistant would have to read
+ * the whole log view into its prompt. An app knows how to search its own data far better, and can return only the
+ * answer: it registers a query, with its params, and the host's assistant asks it by name.
+ *
+ * - **Read-only, by contract.** A query returns data and changes nothing. Anything that changes state stays a field
+ *   set, which the person sees and can undo; there is still no press and no submit.
+ * - **Checked on both sides.** The host checks the arguments against the params the app listed before it asks, and the
+ *   app checks them again before `run`: neither trusts the other's word, and `run` only ever sees declared params, of
+ *   their kind, within their bounds. A duration reaches `run` as a number of seconds.
+ * - **Bounded.** A result is plain JSON of at most the host's `maxBytes`, never past the app's own or
+ *   `MAX_ASSIST_RESULT`: one over is cut (`AssistQueryCut`), or refused when it can't be. `run` gets an AbortSignal
+ *   that aborts at `ASSIST_QUERY_MS`, when the query answers `'timed out'`.
+ * - **The person's choice.** A result is the app's data, so it follows the same per-app choice as field values
+ *   (`AssistSharing` in host/assist.ts): with values off, no query runs.
+ *
+ * This is the registry and the types alone; what lists, checks, runs and cuts is in src/assist, loaded on the first ask.
+ */
+
+/** What kind of argument a query's param takes. A `duration` is ISO 8601 (`PT1H`, `P7D`) or a number of seconds. */
+export type AssistParamKind = 'string' | 'number' | 'boolean' | 'duration' | 'choice'
+
+/**
+ * One param of a query, as the app lists it and the host checks against: each optional unless `required`. A
+ * duration's `max` is in seconds here, however the app wrote it.
+ */
+export type AssistParam =
+  | { readonly kind: 'string'; readonly max?: number; readonly required?: true }
+  | { readonly kind: 'number'; readonly min?: number; readonly max?: number; readonly integer?: true; readonly required?: true }
+  | { readonly kind: 'boolean'; readonly required?: true }
+  | { readonly kind: 'duration'; readonly max?: number; readonly required?: true }
+  | { readonly kind: 'choice'; readonly options: readonly string[]; readonly required?: true }
+
+/**
+ * One param as an app writes it: a kind alone for one with no bounds (`'string'`), or the kind and its bounds. A
+ * string's `max` is in characters (at most `MAX_ASSIST_VALUE`, and that without one); a duration's `max` ISO 8601 or
+ * seconds; a choice's `options` at most `MAX_ASSIST_OPTIONS`, each one plain line.
+ */
+export type AssistParamSpec =
+  | 'string'
+  | 'number'
+  | 'boolean'
+  | 'duration'
+  | { readonly kind: 'string'; readonly max?: number; readonly required?: boolean }
+  | { readonly kind: 'number'; readonly min?: number; readonly max?: number; readonly integer?: boolean; readonly required?: boolean }
+  | { readonly kind: 'boolean'; readonly required?: boolean }
+  | { readonly kind: 'duration'; readonly max?: string | number; readonly required?: boolean }
+  | { readonly kind: 'choice'; readonly options: readonly string[]; readonly required?: boolean }
+
+/** The arguments `run` is called with, checked: only declared params, a duration in seconds. */
+export type AssistArgs = Readonly<Record<string, string | number | boolean>>
+
+/** A query as the host's assistant sees it: what to offer its model as a tool. */
+export interface AssistQueryInfo {
+  /** A token: a lower-case letter, then lower-case letters, digits and hyphens, at most 64 (`isAssistQueryName`). */
+  readonly name: string
+  /** One plain line, at most `MAX_ASSIST_NAME`: what it answers, for the model to choose by. */
+  readonly description: string
+  readonly params: Readonly<Record<string, AssistParam>>
+  /** The most the app answers with, in bytes, when it set one below `MAX_ASSIST_RESULT`. */
+  readonly maxBytes?: number
+}
+
+/** A query an app registers (`registerAssistQuery`). */
+export interface AssistQuerySpec {
+  readonly name: string
+  readonly description: string
+  /** At most `MAX_ASSIST_PARAMS`, by name: a letter, then letters, digits, `_` and `-`, at most 64. */
+  readonly params?: Readonly<Record<string, AssistParamSpec>>
+  /** The most it answers with, in bytes of JSON (UTF-8), at most `MAX_ASSIST_RESULT`; the host may ask for less. */
+  readonly maxBytes?: number
+  /**
+   * Answers it, from the app's own data, changing nothing: plain JSON (objects, arrays, strings, numbers, booleans,
+   * null), or a promise of it. `signal` aborts at `ASSIST_QUERY_MS`, or when the host goes; stop work then. A throw,
+   * or anything that isn't plain data, answers `failed`, never its words.
+   */
+  readonly run: (args: AssistArgs, context: { readonly signal: AbortSignal }) => unknown
+}
+
+/** The most queries an app lists; the most params a query takes. */
+export const MAX_ASSIST_QUERIES = 64
+export const MAX_ASSIST_PARAMS = 16
+/** The runtime's hard maximum for a query's result, in bytes of JSON (UTF-8): 64 KiB. */
+export const MAX_ASSIST_RESULT = 64 * 1024
+/** What the host asks for when it says nothing: 16 KiB. */
+export const ASSIST_RESULT_DEFAULT = 16 * 1024
+/** How long a query may run, in milliseconds, before it answers `'timed out'`. */
+export const ASSIST_QUERY_MS = 10_000
+/** How many queries may run at once in one app: one more is refused `'busy'`, never queued. */
+export const ASSIST_QUERIES_IN_FLIGHT = 2
+
+/** The queries registered now, in order: of two with one name, the later answers until it stops (src/assist reads them). */
+export const assistQueries = new Set<AssistQuerySpec>()
+
+/**
+ * Registers a read-only query the host's assistant may ask (see `AssistQuerySpec`). Registering a name again, the
+ * later one answers until it stops, then the earlier again, so a view that registers on mount and stops on unmount
+ * can overlap its next. A query whose spec fails Desk's checks (its name, a param, its `maxBytes`) is left out of the
+ * list and answers `'no such query'`. Returns an unregister.
+ */
+export function registerAssistQuery(spec: AssistQuerySpec): () => void {
+  // A copy, so the same spec registered twice is two registrations, each stopped once.
+  const own = { ...spec }
+  assistQueries.add(own)
+  return () => void assistQueries.delete(own)
 }

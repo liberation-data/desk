@@ -1,5 +1,5 @@
-import { isAssistValue, MAX_ASSIST_NAME } from './assist.js'
-import type { AssistList, AssistRefusal, AssistValue } from './assist.js'
+import { isAssistValue, MAX_ASSIST_NAME, MAX_ASSIST_PARAMS, MAX_ASSIST_RESULT, MAX_ASSIST_VALUE } from './assist.js'
+import type { AssistList, AssistQueryInfo, AssistRefusal, AssistValue } from './assist.js'
 import { dropAssistDriving, showAssistDriving } from './assistSign.js'
 import { tellEach, topicMatches } from './events.js'
 import type { DeskHostLogs } from './hostLogs.js'
@@ -282,6 +282,15 @@ export type AppToHost =
   | { readonly desk: 1; readonly kind: 'assist-changed' }
   /** The person pressed Stop on the assistant's sign (desk#372): the host ends its run in this app. */
   | { readonly desk: 1; readonly kind: 'assist-stop' }
+  /** The answer to the host's `assist` queries (desk#371): what the app can answer, with the request's `id`. */
+  | { readonly desk: 1; readonly kind: 'assist-queries'; readonly id: number; readonly queries: readonly AssistQueryInfo[] }
+  /**
+   * The answer to the host's `assist` query, with the request's `id`: its result, plain JSON within the bytes asked,
+   * and `cut` when items were left out to fit; or refused and why, with the param at fault (`param`) for an argument
+   * and the result's size (`bytes`) for one too large to cut.
+   */
+  | { readonly desk: 1; readonly kind: 'assist-answer'; readonly id: number; readonly ok: true; readonly result: unknown; readonly cut?: { readonly left: number } }
+  | { readonly desk: 1; readonly kind: 'assist-answer'; readonly id: number; readonly ok: false; readonly reason: AssistRefusal; readonly param?: string; readonly bytes?: number }
 
 /** What a host sends an app: a choice from the chrome it draws, or another app's broadcast, stamped. */
 export type HostToApp =
@@ -304,6 +313,12 @@ export type HostToApp =
   | { readonly desk: 1; readonly kind: 'assist'; readonly id: number; readonly verb: 'list' }
   | { readonly desk: 1; readonly kind: 'assist'; readonly id: number; readonly verb: 'set'; readonly field: string; readonly value: AssistValue }
   | { readonly desk: 1; readonly kind: 'assist'; readonly id: number; readonly verb: 'undo'; readonly field: string }
+  /**
+   * The host's assistant asks what queries the app answers (`queries`), or runs one (`query`) by name, with arguments
+   * checked against its params and the most bytes it wants back (desk#371).
+   */
+  | { readonly desk: 1; readonly kind: 'assist'; readonly id: number; readonly verb: 'queries' }
+  | { readonly desk: 1; readonly kind: 'assist'; readonly id: number; readonly verb: 'query'; readonly name: string; readonly args: Readonly<Record<string, string | number | boolean>>; readonly maxBytes: number }
   /** Whether the host wants `assist-changed` when the app's fields change. Off until it says on. */
   | { readonly desk: 1; readonly kind: 'assist-watch'; readonly on: boolean }
   /**
@@ -541,13 +556,38 @@ export function isAppToHost(value: unknown): value is AppToHost {
       return Number.isSafeInteger(value.id) && isRecord(value.list)
     case 'assist-result':
       return Number.isSafeInteger(value.id) && (value.ok === true || (value.ok === false && isString(value.reason) && value.reason.length <= 64))
+    case 'assist-queries':
+      // Each query is checked by the host (checkAssistQueries), dropped alone when it fails.
+      return Number.isSafeInteger(value.id) && isList(value.queries)
+    case 'assist-answer':
+      if (!Number.isSafeInteger(value.id)) return false
+      if (value.ok === true) return 'result' in value && (value.cut === undefined || (isRecord(value.cut) && isCount(value.cut.left)))
+      return (
+        value.ok === false &&
+        isString(value.reason) &&
+        value.reason.length <= 64 &&
+        (value.param === undefined || isAssistParamName(value.param)) &&
+        (value.bytes === undefined || isCount(value.bytes))
+      )
     default:
       return false
   }
 }
 
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
+
 /** A field id as an app lists it: a short token of word characters and hyphens. */
 export const isAssistFieldId = (value: unknown): value is string => isString(value) && /^[\w-]{1,64}$/.test(value)
+/** A query's name (desk#371): a lower-case letter, then lower-case letters, digits and hyphens, at most 64 in all. */
+export const isAssistQueryName = (value: unknown): value is string => isString(value) && /^[a-z][a-z0-9-]{0,63}$/.test(value)
+/** A query param's name: a letter, then letters, digits, `_` and `-`, at most 64 in all; a key no object holds of its own. */
+export const isAssistParamName = (value: unknown): value is string => isString(value) && /^[A-Za-z][\w-]{0,63}$/.test(value)
+/** Whether `value` is arguments a query may be sent: at most `MAX_ASSIST_PARAMS`, by param name, each text, a finite number, or on or off. */
+const isAssistArgs = (value: unknown): boolean =>
+  isRecord(value) &&
+  !isList(value) &&
+  Object.keys(value).length <= MAX_ASSIST_PARAMS &&
+  Object.entries(value).every(([key, v]) => isAssistParamName(key) && ((isString(v) && v.length <= MAX_ASSIST_VALUE) || isFiniteNumber(v) || typeof v === 'boolean'))
 
 const PHASES: readonly unknown[] = ['begin', 'move', 'end', 'cancel']
 export const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -576,7 +616,8 @@ export function isHostToApp(value: unknown): value is HostToApp {
       return Number.isSafeInteger(value.id) && (value.asset === null || isHostAsset(value.asset))
     case 'assist':
       if (!Number.isSafeInteger(value.id)) return false
-      if (value.verb === 'list') return true
+      if (value.verb === 'list' || value.verb === 'queries') return true
+      if (value.verb === 'query') return isAssistQueryName(value.name) && isAssistArgs(value.args) && isCount(value.maxBytes) && (value.maxBytes as number) <= MAX_ASSIST_RESULT
       if (value.verb === 'undo') return isAssistFieldId(value.field)
       return value.verb === 'set' && isAssistFieldId(value.field) && isAssistValue(value.value)
     case 'assist-watch':
@@ -684,18 +725,23 @@ const loadAssist = () =>
   }))
 
 /**
- * The app's answer to its host's assistant. A page with no document has no fields, and is off. One that can't load
- * what reads it gives no answer to a list (the host gives up on it) and `failed` to a set or undo; a connection
- * closed meanwhile, nothing, and does nothing it was asked.
+ * The app's answer to its host's assistant. A page with no document has no fields, and is off; its queries still
+ * answer, as they read the app's data, not its page. One that can't load what reads it gives no answer to a list of
+ * fields or queries (the host gives up on it) and `failed` to a set, undo or query; a connection closed meanwhile,
+ * nothing, and does nothing it was asked (a query running then is aborted through `signal`).
  */
-async function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null, closed: () => boolean): Promise<AppToHost | null> {
-  const { id } = message
-  if (!doc) return message.verb === 'list' ? { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: { fields: [], unlabelled: 0, off: true } } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason: 'off' }
+async function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null, closed: () => boolean, signal: AbortSignal): Promise<AppToHost | null> {
+  const { id, verb } = message
+  const query = verb === 'queries' || verb === 'query'
+  if (!doc && !query) return verb === 'list' ? { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: { fields: [], unlabelled: 0, off: true } } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason: 'off' }
   try {
     const assist = await loadAssist()
-    return closed() ? null : assist.answerAssist(message, doc)
+    if (closed()) return null
+    const answer = await assist.answerAssist(message, doc, signal)
+    return closed() ? null : answer
   } catch {
-    return message.verb === 'list' ? null : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason: 'failed' }
+    if (verb === 'list' || verb === 'queries') return null
+    return { desk: DESK_PROTOCOL, kind: query ? 'assist-answer' : 'assist-result', id, ok: false, reason: 'failed' }
   }
 }
 
@@ -785,6 +831,8 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
   let closed = false
   /** The assistant's sign's Stop, through this bridge: also what marks the sign as this bridge's (core/assistSign.ts). */
   const stopSign = () => void (!closed && bridge.send({ desk: DESK_PROTOCOL, kind: 'assist-stop' }))
+  /** Aborts the queries running for this connection's host when it closes: nobody is left to hear them. */
+  const queries = new AbortController()
   const commands: Record<CommandTarget, Set<(id: string) => void>> = { menu: new Set(), dock: new Set(), settings: new Set() }
   type Handler = (broadcast: Broadcast<never>) => void
   /**
@@ -827,7 +875,7 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
     if (message.kind === 'assist') {
       // A watch whose load failed is tried again with the next ask.
       if (watching && !unwatch) watch(watchTurn)
-      void answerAssist(message, doc, () => closed).then(answer => {
+      void answerAssist(message, doc, () => closed, queries.signal).then(answer => {
         if (answer && !closed) bridge.send(answer)
       })
       return
@@ -1011,8 +1059,9 @@ export function connectHost(bridge: DeskHostBridge): HostClient {
       stop()
       unwatch?.()
       unwatch = null
-      // No host to keep a run any more: its sign goes.
+      // No host to keep a run any more: its sign goes, and what it asked stops.
       dropAssistDriving(stopSign)
+      queries.abort()
       if (assetSource === asset) assetSource = null
       for (const answer of [...waiting.values()]) answer(null)
       subscriptions.clear()

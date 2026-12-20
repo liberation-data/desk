@@ -4,8 +4,13 @@ import { assistTouched } from '../core/assistSign.js'
 import { DESK_PROTOCOL } from '../core/hosted.js'
 import { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from './kinds.js'
 import type { AppToHost, HostToApp } from '../core/hosted.js'
+import { listAssistQueries, runAssistQuery } from './query.js'
 
 export { ASSIST_FORMATS, ASSIST_KINDS, fitsAssistKind } from './kinds.js'
+export { checkAssistArgs, checkAssistParam, checkAssistQueryInfo, normalizeAssistParam, parseAssistDuration } from './params.js'
+export type { AssistArgsRefusal } from './params.js'
+export { fitAssistResult, listAssistQueries, runAssistQuery } from './query.js'
+export type { AssistQueryAnswer } from './query.js'
 
 /*
  * ASSISTANT FIELDS: READING AND SETTING A PAGE (`@liberation-data/desk/assist`: the heavy half of core/assist.ts,
@@ -781,10 +786,16 @@ export function watchAssistFields(doc: Document, changed: () => void): () => voi
 
 /**
  * The app's answer to its host's assistant (connectHost loads this module and calls it): its fields from `doc`, or a
- * set or undo done there.
+ * set or undo done there; or its queries, or one run (desk#371), which read the app's data rather than `doc`, so
+ * answer in a page without one. `signal` aborts a query running when the host goes.
  */
-export function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document): AppToHost {
+export function answerAssist(message: Extract<HostToApp, { kind: 'assist' }>, doc: Document | null, signal?: AbortSignal): AppToHost | Promise<AppToHost> {
   const { id } = message
+  if (message.verb === 'queries') return { desk: DESK_PROTOCOL, kind: 'assist-queries', id, queries: listAssistQueries() }
+  if (message.verb === 'query') {
+    return runAssistQuery(message.name, message.args, { maxBytes: message.maxBytes, ...(signal ? { signal } : {}) }).then((answer): AppToHost => ({ desk: DESK_PROTOCOL, kind: 'assist-answer', id, ...answer }))
+  }
+  if (!doc) return message.verb === 'list' ? { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: { fields: [], unlabelled: 0, off: true } } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason: 'off' }
   if (message.verb === 'list') return { desk: DESK_PROTOCOL, kind: 'assist-fields', id, list: assistList(doc) }
   const reason = message.verb === 'set' ? setAssistField(message.field, message.value, doc) : undoAssistField(message.field, doc)
   return reason ? { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: false, reason } : { desk: DESK_PROTOCOL, kind: 'assist-result', id, ok: true }

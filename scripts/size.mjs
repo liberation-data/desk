@@ -41,8 +41,12 @@
  *   every hosted app loads (core/assistSign.ts), and the border, label and Stop styles; measured 30.9 and 17.2.
  * host 19.5 → 20.8: the person's choice of what an app's fields share (#370): the router's per-app policy, applied to
  *   what an app lists, and its shared spec over each transport; measured 19.8.
+ * assist 7 → 11.1, host 20.8 → 23.1: app queries (#371). In assist, the runner (listing, the argument checks, the
+ *   time limit, cutting a result to its bytes) and the param checks it shares with the host (assist/params.js, which a
+ *   host's page loads too); in host, asking, the busy and size checks, the person's choice for queries, and the shared
+ *   query specs; measured 10.1 and 22.1. Core stays 31.9 (31.8 measured): only the registry, the types and the messages.
  *
- * `assist` (7, from 6.0 measured, #322) is what reads and sets a page for a host's assistant: the gate, the shapes,
+ * `assist` (7, from 6.0 measured, #322; 11.1 with queries, #371) is what reads and sets a page for a host's assistant: the gate, the shapes,
  *   names, set, undo and the live list. A hosted app loads it only when its host's assistant first asks (connectHost
  *   imports it then), so it is no part of core.
  * css 14 → 15.5: the CSS review (#83): reduced motion reaching every moving part, system colours for parts a forced
@@ -114,7 +118,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 31.9, assist: 7, react: 90.2, css: 18.2, fx: 4, host: 20.8, shell: 22, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 31.9, assist: 11.1, react: 90.2, css: 18.2, fx: 4, host: 23.1, shell: 22, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

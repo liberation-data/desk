@@ -56,6 +56,18 @@ body {
   gap: var(--desk-space-2);
 }
 
+.assist-example-result {
+  margin: 0;
+  padding: var(--desk-space-3);
+  max-height: 16em;
+  overflow: auto;
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-radius);
+  background: var(--desk-ground);
+  font-family: var(--desk-font-mono);
+  font-size: var(--desk-text-small);
+}
+
 @media (max-width: 760px) {
   .assist-example {
     grid-template-columns: 1fr;

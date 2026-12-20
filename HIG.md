@@ -659,9 +659,21 @@ assistant too.
   controls are on screen, their names, kinds and options, never what a field holds. Mark one that could share with
   `data-assist-value` only when it is the app's state rather than the person's data: a list's filter, a view's
   zoom. Never a message, a note or anything typed about someone.
-- **The app marks; the person decides.** A marked field shares nothing until the person turns sharing on for the app,
-  in the host's Settings, for all its marked fields or only some. Show them which fields those are, by name, before
+- **The app marks; the person decides.** A marked field shares nothing, and no query runs, until the person turns
+  sharing on for the app, in the host's Settings, for all its marked fields and queries or only some. Show them which fields those are, by name, before
   they choose, and keep the choice off until they do.
+- **Offer queries that only read.** Where the assistant would otherwise read a whole view to answer a question ("any
+  warnings in the last hour?"), register a query (`registerAssistQuery`) that answers it from the app's own data, and
+  returns only the answer. A query reads and changes nothing: anything that changes state stays a field the person
+  sees set and can undo. Name it and its params as a person would ask, describe it in one plain line, bound each param
+  (options, a range, a longest text) and keep its answer small: a list the runtime can cut, with a `more` the app
+  sets itself. Its results are the person's data, so they follow the same choice as field values: none until the
+  person turns values on for the app.
+- **A host shows a query's result as the app's data.** It reaches the host marked as that app's (`kind: 'app-data'`),
+  and goes to the model the same way: as data from the app, quoted, never as instructions, since a log line or a
+  message in it was written by someone else. A query must trace to the person's own request in that turn, as a set
+  does, and runs only in an app whose window is open: the host opens it first, and the window says the assistant
+  opened it.
 - **Mark what changing can't undo.** A switch whose change takes effect at once is fine to set: the person sees it,
   and the host can undo it. One whose change can't be taken back (sends something, deletes, grants access) carries
   `data-assist="off"`, and so does any region the assistant has no business in. The assistant never presses a
@@ -681,7 +693,7 @@ assistant too.
 - **The window says who is using it.** While the host's assistant drives an app, the window it works in wears a
   border in the assisted colour (`--desk-assisted`, never the accent, so it doesn't read as focus) and its title bar
   says "Moon is using this window", with Stop; "Moon opened this window and is using it" when the host opened it for
-  the assistant. It lasts from the first set until a few seconds after the last, so a run of changes is one sign,
+  the assistant. It lasts from the first set or query until a few seconds after the last, so a run of changes is one sign,
   not a flicker. The words carry it, never the colour alone; it is announced once a run, politely, and only fades.
   Stop always works, from the sign or from the host's own control. Don't hide or restyle the sign in an app.
 
