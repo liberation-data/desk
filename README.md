@@ -1517,7 +1517,7 @@ router.assist.watch(appId, () => …)      // → stop; called when the app says
   offer `undo`.
 - The shared specs (`assistHostSpecs` in `@liberation-data/desk/host/specs`, with the page they open,
   `ASSIST_SPEC_PAGE`) hold a host's transport to all of this: Desk runs them over a host in memory and the browser
-  host's frames, and a host built on Desk runs them over its own.
+  host's frames, and a host built on Desk runs them over its own, opening the app with its sharing off.
 
 #### The assistant's sign: who is using the window
 

@@ -279,7 +279,10 @@ export const ASSIST_SPEC_PAGE = `
 <input id="spec-bare" value="unnamed">
 `
 
-/** The specs every host's assistant keeps. [open] opens an app showing `ASSIST_SPEC_PAGE`, connected to its host. */
+/**
+ * The specs every host's assistant keeps. [open] opens an app showing `ASSIST_SPEC_PAGE`, connected to its host, with
+ * the person's choice of what it shares at Desk's default (`ASSIST_SHARING_OFF`); a spec that changes it puts it back.
+ */
 export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () => SpecAssistApp | Promise<SpecAssistApp>): void {
   const fieldsOf = async (app: SpecAssistApp) => {
     const answer = await app.assist.fields(app.appId)
@@ -320,13 +323,17 @@ export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () =
       const before = await fieldsOf(app)
       assert.deepEqual(before.fields.filter(f => f.offers === true).map(f => f.name), ['Sort'], 'only the marked field offers')
       assert.equal(before.fields.some(f => 'value' in f), false, 'nothing shares until the person chooses')
+      const kept = app.assist.sharing(app.appId)
       app.assist.setSharing(app.appId, { values: 'on' })
-      const after = await fieldsOf(app)
-      assert.deepEqual(after.fields.filter(f => 'value' in f).map(f => [f.name, f.value]), [['Sort', 'new']], 'the marked field alone shares')
-      for (const secret of ['Ada', 'hunter2', '4111111111111111', 'private notes', 'unnamed']) {
-        assert.equal(JSON.stringify(after).includes(secret), false, `${secret} left the app with sharing on`)
+      try {
+        const after = await fieldsOf(app)
+        assert.deepEqual(after.fields.filter(f => 'value' in f).map(f => [f.name, f.value]), [['Sort', 'new']], 'the marked field alone shares')
+        for (const secret of ['Ada', 'hunter2', '4111111111111111', 'private notes', 'unnamed']) {
+          assert.equal(JSON.stringify(after).includes(secret), false, `${secret} left the app with sharing on`)
+        }
+      } finally {
+        app.assist.setSharing(app.appId, kept)
       }
-      app.assist.setSharing(app.appId, { values: 'off' })
       await app.close()
     })
   })
