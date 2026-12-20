@@ -6,6 +6,7 @@ import { canPerform, createDesk, perform } from '../../src/core/index.js'
 import { DeskProvider } from '../../src/react/index.js'
 import { Editor, EditorCommands, quoteMore } from '../../src/editor/index.js'
 import type { EditorHandle } from '../../src/editor/index.js'
+import { TextSelection } from 'prosemirror-state'
 
 afterEach(() => {
   cleanup()
@@ -71,6 +72,16 @@ describe('<Editor>', () => {
     expect(canPerform(desk, EditorCommands.quoteMore, here())).toBe(true)
     act(() => void perform(desk, EditorCommands.quoteMore, undefined, here()))
     expect(field.querySelector('blockquote')).toBeTruthy()
+  })
+
+  it('strikes through with EditorCommands.strikethrough, answered while it has focus', () => {
+    const { desk, editor, field } = mount({ initial: { text: 'a' } })
+    expect(canPerform(desk, EditorCommands.strikethrough, here())).toBe(false)
+    act(() => field.focus())
+    act(() => editor.view.dispatch(editor.view.state.tr.setSelection(TextSelection.create(editor.view.state.doc, 1, 2))))
+    expect(canPerform(desk, EditorCommands.strikethrough, here())).toBe(true)
+    act(() => void perform(desk, EditorCommands.strikethrough, undefined, here()))
+    expect(editor.html()).toBe('<p><s>a</s></p>')
   })
 
   it('shows its label above it, or keeps it for assistive technology only, and choosing it puts the caret in', () => {

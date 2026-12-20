@@ -193,6 +193,45 @@ describe('mountEditor', () => {
     typed.done()
   })
 
+  it('keeps the marks of typed ~~text~~ (bold after plain text stays bold), and strikes no line break', () => {
+    const { editor, done } = mounted('x')
+    const { view } = editor
+    const type = (text: string) => {
+      for (const ch of text) {
+        const { from, to } = view.state.selection
+        const handled = view.someProp('handleTextInput', f => f(view, from, to, ch, () => view.state.tr.insertText(ch, from, to)))
+        if (!handled) view.dispatch(view.state.tr.insertText(ch, from, to))
+      }
+    }
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
+    type(' ')
+    editor.run(toggleBold)
+    type('~~a~~')
+    expect(editor.html()).toBe('<p>x <strong><s>a</s></strong></p>')
+    editor.setContent({ text: '~~a\nb~' })
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+    type('~')
+    expect(editor.html()).toBe('<p>~~a<br>b~~</p>')
+    done()
+  })
+
+  it('pastes ~~text~~ and <del> struck, and copies struck text as ~~text~~ in its plain text', () => {
+    expect(paste('ab', 1, 'is ~~Monday~~')).toBe('<p>ais <s>Monday</s>b</p>')
+    const { editor, done } = mounted('ab')
+    const { view } = editor
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
+    view.pasteHTML('<meta charset="utf-8"><p>x<del>y</del></p>', new Event('paste') as ClipboardEvent)
+    expect(editor.html()).toBe('<p>ax<s>y</s>b</p>')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 5)))
+    expect(view.serializeForClipboard(view.state.selection.content()).text).toBe('ax~~y~~b')
+    editor.setContent({ html: '<blockquote><p>one <s>two</s></p><p>three</p></blockquote>' })
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 5, 8)))
+    expect(view.serializeForClipboard(view.state.selection.content()).text).toBe(' ~~tw~~')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2, 13)))
+    expect(view.serializeForClipboard(view.state.selection.content()).text).toBe('> one ~~two~~\n>\n> th')
+    done()
+  })
+
   it('keeps Tab in a list, though its item can go no deeper: focus doesn’t jump to the next control', () => {
     const tab = (content: string) => {
       const { editor, done } = mounted(content)
