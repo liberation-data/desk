@@ -311,6 +311,27 @@ describe('MenuBar', () => {
     expect(document.activeElement).toBe(field)
   })
 
+  // desk#344: with the keyboard on a title, items were enabled as the window answered, not as where it had been.
+  it('opened from the keyboard, enables an item as the place focus came from would answer it', () => {
+    function Draft() {
+      const field = useRef<HTMLTextAreaElement>(null)
+      useCommand('edit.bold', () => {}, { at: field })
+      return <textarea ref={field} aria-label="Draft" />
+    }
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk}>
+        <MenuBar menus={[{ id: 'format', label: 'Format', items: [menuCommand('Bold', 'edit.bold')] }]} />
+        <Desktop title={id => id} renderWindow={() => <Draft />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('draft'))
+    act(() => screen.getByRole('textbox', { name: 'Draft' }).focus())
+    act(() => title('Format').focus())
+    key('ArrowDown')
+    expect(item('Bold').getAttribute('aria-disabled')).not.toBe('true')
+  })
+
   it('still sends a command back to where focus was after the window lost the focus and got it back', () => {
     const { desk } = mount()
     act(() => desk.open('notes'))

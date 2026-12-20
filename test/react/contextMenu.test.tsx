@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, Popover, useCommand, useContextMenu } from '../../src/react/index.js'
+import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, Popover, useCommand, useContextMenu, useShortcuts } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -457,6 +457,47 @@ describe('useContextMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Print' }).getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(screen.getByRole('menuitem', { name: 'Export' }))
     expect(screen.getByText('rides exported 1')).toBeTruthy()
+  })
+
+  // desk#344: the menu sits outside the window, so a shortcut pressed while it is open started from the window.
+  it('closes for a key it does not use, which then goes on from the item it was opened on', () => {
+    const fromRow = vi.fn()
+    const fromWindow = vi.fn()
+    function Row() {
+      const row = useRef<HTMLButtonElement>(null)
+      useCommand('mail.trash', fromRow, { at: row })
+      const { target, menu: element } = useContextMenu({ label: 'Actions for Invoice', items: () => [menuCommand('Move to Trash', 'mail.trash')] })
+      return (
+        <>
+          <button type="button" ref={row} {...target}>Invoice</button>
+          {element}
+        </>
+      )
+    }
+    function Inbox() {
+      useCommand('mail.trash', fromWindow)
+      useShortcuts(KEYS)
+      return <Row />
+    }
+    const KEYS = { delete: 'mail.trash' }
+    const desk = createDesk()
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <Inbox />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('inbox'))
+    const row = screen.getByRole('button', { name: 'Invoice' })
+    fireEvent.contextMenu(row)
+    const open = screen.getByRole('menu', { name: 'Actions for Invoice' })
+    // A modifier alone may be the start of a shortcut: the menu stays.
+    fireEvent.keyDown(open, { key: 'Meta', metaKey: true })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.keyDown(open, { key: 'Delete' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(row)
+    expect(fromRow).toHaveBeenCalledOnce()
+    expect(fromWindow).not.toHaveBeenCalled()
   })
 
   it('opens nothing, and leaves the browser its own menu, when disabled or with no items', () => {

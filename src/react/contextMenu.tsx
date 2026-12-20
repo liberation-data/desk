@@ -18,6 +18,8 @@ import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
  * is enabled exactly as a menu-bar command does, and runs from the item that was right-clicked.
  */
 
+const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'Super', 'Hyper', 'Fn', 'CapsLock'])
+
 /** What `useContextMenu` is given. */
 export interface ContextMenuOptions {
   /** The items, built as the menu opens: what is possible can depend on the item right now. */
@@ -224,7 +226,16 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
       case 'Tab': close(true); break
       default: {
         const index = menuMove(state.items, state.active, event)
-        if (index === undefined) return
+        if (index === undefined) {
+          // A key the menu doesn't use, a shortcut say: the menu closes and the key goes on from the item it was
+          // opened on, as on a Mac, so the responder there answers it, not the window's (desk#344). A modifier alone
+          // is the start of one; Escape is the menu's layer's.
+          // Focus moves now, not as the state next settles: the shortcut's own handler hears this same key next.
+          if (MODIFIERS.has(event.key) || event.key === 'Escape') return
+          setState(null)
+          if (state.opener.isConnected) state.opener.focus({ preventScroll: true })
+          return
+        }
         move(index)
       }
     }
