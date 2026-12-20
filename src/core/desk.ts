@@ -538,16 +538,17 @@ export function createDesk(options: DeskOptions = {}): Desk {
       const restored = normalise(next)
       const fresh = new Set<WindowId>()
       const { top = 0 } = stage()
-      const windows = restored.windows.map(w => {
-        if (w.mode === 'filled') return w
+      const windows = [...restored.windows]
+      restored.windows.forEach((w, i) => {
+        if (w.mode !== 'floating') return
         const open = find(w.id)
         // Open and placed already, so where it is, or was before it filled the desk, is where it belongs.
         const placed = open && waiting.get(w.id) !== open && prefers(limitsOf(w.id))
         const was = placed ? (open.mode === 'floating' ? open.frame : fits(remembered.get(w.id))) : undefined
-        if (was) return { ...w, frame: was }
-        fresh.add(w.id)
-        // A link's cascade knows nothing of the host window's controls. One free already stays where it was put.
-        return top && w.frame.y < top && open?.mode !== 'floating' ? { ...w, frame: fitFrame(w.frame, stage()) ?? w.frame } : w
+        if (!was) fresh.add(w.id)
+        // A link's cascade knows nothing of the host window's controls: a step below them. One free already, as Back
+        // gives it, stays where it was put.
+        windows[i] = { ...w, frame: was ?? (top && w.frame.y < top && w !== open ? nextCascadeFrame(windows, stage(), cascade) : w.frame) }
       })
       waiting.clear()
       if (!opts.place) return commit(restored)

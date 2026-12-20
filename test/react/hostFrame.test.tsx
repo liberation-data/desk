@@ -508,8 +508,33 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       env.location.hash = '#w=inbox,a~,b~&f=b'
       act(() => env.pop())
       expect(frameOf(desk, 'a')).toEqual(byHand)
-      expect(frameOf(desk, 'b')).toMatchObject({ x: 16, y: 36 })
+      expect(frameOf(desk, 'b')).toMatchObject({ x: 16, y: 52 })
+      // The next entry's window is not put exactly over that one.
+      env.location.hash = '#w=inbox,a~,b~,c~&f=c'
+      act(() => env.pop())
+      expect(frameOf(desk, 'b')).toMatchObject({ x: 16, y: 52 })
+      expect(frameOf(desk, 'c')).not.toEqual(frameOf(desk, 'b'))
       stop()
+    })
+
+    it('leaves a restored frame off the desk’s top alone where there are no controls', () => {
+      const desk = mounted()
+      const frame = { x: 10, y: -5, width: 400, height: 300 }
+      act(() => desk.restore({ windows: [{ id: 'a', mode: 'floating', frame }], stack: ['a'] }, { place: true }))
+      expect(frameOf(desk, 'a')).toEqual(frame)
+    })
+
+    it('opens from a link below it, though the app had it free already', () => {
+      const desk = mounted(hostWindow().frame)
+      act(() => desk.open('a', { mode: 'floating' }))
+      const env = {
+        location: { hash: '#w=inbox,a~&f=a' },
+        history: { pushState: () => {}, replaceState: () => {} },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }
+      act(() => syncWithLocation(desk, () => ({ width: 1000, height: 700 }), { isKnown: () => true }, env)())
+      expect(frameOf(desk, 'a')!.y).toBeGreaterThanOrEqual(36)
     })
 
     it('leaves the row to the controls in a corner of widgets too', () => {
