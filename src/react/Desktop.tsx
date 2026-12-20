@@ -22,7 +22,7 @@ import type { Keyed, KeyedEvent } from './keyedWindow.js'
 import { watchSwipes } from '../core/swipe.js'
 import { useHost } from './hosted.js'
 import type { HostWindow } from '../core/hostWindow.js'
-import { useHostWindowState } from './hostWindowState.js'
+import { useHostFrameMark, useHostWindowState } from './hostWindowState.js'
 import { hostRow, stageOrigin } from './hostRow.js'
 import { TitleProgress } from './windowProgress.js'
 import { BAR_CONTROL, TitleActions, useTitleFold } from './titleActions.js'
@@ -158,6 +158,7 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   const stage = useRef<HTMLDivElement>(null)
   const hostWindow = useHostWindowState(frame)
   const hostControls = hostWindow !== null && !hostWindow.fullScreen
+  useHostFrameMark(hostControls)
   const touch = useMediaQuery(TOUCH)
   const mode: DeskLayout = layout === 'auto' ? (touch ? 'fullscreen' : 'desktop') : layout
   // Read when asked, so the effects below that ask need not start again for a new function each render.

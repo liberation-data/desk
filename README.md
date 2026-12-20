@@ -1088,8 +1088,8 @@ first row share the window's controls' row, as Apple Mail's does, hide the title
 'hiddenInset'`) and give the same `HostWindow` to the desktop: `<Desktop bare={…} frame={frame}>`. The system goes on
 drawing its controls. The top of the stage drags the window, except by what is pressed or typed in there and by the
 app's other windows, which open, fill and arrange below the controls' row, where widgets stand too: a `y` of 0 in a
-window's frame is just below that row. Anything else of the app's own that is
-pressed there, a row with a click handler say, needs `-webkit-app-region: no-drag`. These say the room the controls
+window's frame is just below that row. Anything else of the app's own that is pressed there, a row with a click
+handler say, needs `-webkit-app-region: no-drag`. These say the room the controls
 take, for the first row to keep clear of:
 
 | Token | With `frame` | Without, and in full screen |

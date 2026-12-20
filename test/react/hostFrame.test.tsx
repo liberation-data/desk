@@ -345,6 +345,27 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
     expect(stage().firstElementChild).toBe(strip())
   })
 
+  it('marks the document while the controls are over any stage, for what is drawn outside one', () => {
+    const marked = () => document.documentElement.hasAttribute('data-desk-host-frame')
+    const none = render(tree(open()))
+    expect(marked()).toBe(false)
+    const { frame, set } = hostWindow()
+    const first = render(tree(open(), frame))
+    const second = render(tree(open(), hostWindow().frame))
+    expect(marked()).toBe(true)
+    // Either has the frame still: one in full screen, or gone, leaves the other's.
+    set({ fullScreen: true })
+    expect(marked()).toBe(true)
+    second.unmount()
+    expect(marked()).toBe(false)
+    set({ fullScreen: false })
+    expect(marked()).toBe(true)
+    none.unmount()
+    expect(marked()).toBe(true)
+    first.unmount()
+    expect(marked()).toBe(false)
+  })
+
   it('follows a frame given later, and stops listening when it goes', () => {
     const desk = open()
     const { frame, listeners } = hostWindow()
