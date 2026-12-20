@@ -3,7 +3,7 @@ import type { ForwardedRef } from 'react'
 import type { Command } from 'prosemirror-state'
 import { undo, redo } from 'prosemirror-history'
 import { useCommand } from '../react/commands.js'
-import { insertQuotation, mountEditor, quoteLess, quoteMore, toggleBold, toggleItalic, toggleList } from './editor.js'
+import { insertQuotation, mountEditor, quoteLess, quoteMore, toggleBold, toggleItalic, toggleList, toggleStrikethrough } from './editor.js'
 import type { EditorContent, EditorHandle } from './editor.js'
 import { schema } from './schema.js'
 
@@ -23,6 +23,8 @@ import { schema } from './schema.js'
 export const EditorCommands = {
   bold: 'desk.text.bold',
   italic: 'desk.text.italic',
+  /** Format ▸ Strikethrough (⇧⌘X, as Google Docs, Gmail and Slack have it). */
+  strikethrough: 'desk.text.strikethrough',
   /** Format ▸ Quote Level ▸ Increase (⌘' in Apple Mail). */
   quoteMore: 'desk.text.quote.more',
   /** Format ▸ Quote Level ▸ Decrease (⌥⌘'). */
@@ -97,6 +99,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
     useCommand(id, () => void editor.current?.run(command), { at: host, enabled: can(command) })
   on(EditorCommands.bold, toggleBold)
   on(EditorCommands.italic, toggleItalic)
+  on(EditorCommands.strikethrough, toggleStrikethrough)
   on(EditorCommands.quoteMore, quoteMore)
   on(EditorCommands.quoteLess, quoteLess)
   on(EditorCommands.bulletList, toggleList(schema.nodes.bullet_list))

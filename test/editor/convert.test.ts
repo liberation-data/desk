@@ -6,6 +6,49 @@ import { schema } from '../../src/editor/schema.js'
 const p = (...content: Parameters<typeof schema.node>[2][]) => schema.node('paragraph', null, content.flat() as never)
 const t = (text: string, ...marks: string[]) => schema.text(text, marks.map(m => schema.marks[m]!.create()))
 
+// desk#359: struck text keeps its meaning, in HTML and in plain text.
+describe('struck through', () => {
+  it('reads <s>, <del>, <strike> and a line-through style as struck, and writes <s> inside italic and bold', () => {
+    const html = '<p><s>a</s><del>b</del><strike>c</strike><span style="text-decoration: underline line-through">d</span>' +
+      '<span style="text-decoration-line: line-through">e</span><span style="text-decoration: underline">f</span></p>'
+    expect(toHTML(fromHTML(html))).toBe('<p><s>abcde</s>f</p>')
+    expect(toHTML(schema.node('doc', null, [p([t('x', 'strike', 'strong', 'em')])]))).toBe('<p><strong><em><s>x</s></em></strong></p>')
+  })
+
+  it('writes struck text in plain text between ~~, its spaces outside, as one run though part of it is bold', () => {
+    const doc = schema.node('doc', null, [p([t('the meeting is'), t(' Monday', 'strike'), t(' and', 'strike', 'strong'), t(' Tuesday')])])
+    expect(toPlainText(doc)).toBe('the meeting is ~~Monday and~~ Tuesday')
+    expect(toPlainText(schema.node('doc', null, [p([t('a'), t('  ', 'strike'), t('b')])]))).toBe('a  b')
+  })
+
+  it('puts a struck link\'s address after the tildes', () => {
+    const link = schema.marks.link!.create({ href: 'https://x.org' })
+    const doc = schema.node('doc', null, [p([t('see '), schema.text('old', [link, schema.marks.strike!.create()]), t(' docs')])])
+    expect(toPlainText(doc)).toBe('see ~~old~~ <https://x.org> docs')
+  })
+
+  it('ends a struck run at a line break, so each line reads back struck', () => {
+    const doc = schema.node('doc', null, [p([t('a', 'strike'), schema.node('hard_break', null, undefined, [schema.marks.strike!.create()]), t('b', 'strike')])])
+    expect(toPlainText(doc)).toBe('~~a~~\n~~b~~')
+    expect(toHTML(fromPlainText(toPlainText(doc)))).toBe('<p><s>a</s><br><s>b</s></p>')
+  })
+
+  it('reads nested <s><del> as struck once, and a raised number inside <s> raised', () => {
+    expect(toHTML(fromHTML('<p><s>a<del>b</del></s> 10<s><sup>6</sup></s></p>'))).toBe('<p><s>ab</s> 10<s>⁶</s></p>')
+  })
+
+  it('reads ~~ runs Markdown\'s way: ~~~~ and a lone ~ as they are, ~~a~~b~~c~~ as two', () => {
+    expect(toHTML(fromPlainText('~~~~ and a~b'))).toBe('<p>~~~~ and a~b</p>')
+    expect(toHTML(fromPlainText('~~a~~b~~c~~'))).toBe('<p><s>a</s>b<s>c</s></p>')
+  })
+
+  it('reads ~~text~~ in plain text as struck, and back the same, but not ~~ with a space just inside', () => {
+    const doc = fromPlainText('the meeting is ~~Monday~~ Tuesday\n~~a b~~ and ~~ no~~ and ~~no ~~')
+    expect(toHTML(doc)).toBe('<p>the meeting is <s>Monday</s> Tuesday<br><s>a b</s> and ~~ no~~ and ~~no ~~</p>')
+    expect(toPlainText(doc)).toBe('the meeting is ~~Monday~~ Tuesday\n~~a b~~ and ~~ no~~ and ~~no ~~')
+  })
+})
+
 describe('plain text in', () => {
   it('reads quotes, lists and line breaks into the schema', () => {
     const doc = fromPlainText('Hi,\nthere\n\nOn Monday, Sam wrote:\n> Two things:\n> - tea\n> - cake\n\n3. third\n4. fourth')

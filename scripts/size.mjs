@@ -55,7 +55,8 @@
  *   doesn't use going on from its item, and a keyboard-opened menu enabled from where the keyboard was (#361, +0.4), and
  *   a menu action's shortcut bound (#362, +0.2); measured 89.2.
  *
- * `editor` (9, from 7.9 measured, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
+ * `editor` (10.3, from 9.5 measured with struck-through text, desk#359: its mark, ⇧⌘X, typed ~~text~~, the plain
+ *   text's ~~ and a copy's plain text; 9 from 7.9 before it, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
  *   only when it imports `@liberation-data/desk/editor`. ProseMirror isn't counted: it is the app's own dependency
  *   (an optional peer), about 35 KiB more for an app that uses the editor.
  *
@@ -109,7 +110,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 30.7, assist: 7, react: 90.2, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, memory: 3, themes: 7, editor: 9 }
+const BUDGETS = { core: 30.7, assist: 7, react: 90.2, css: 17, fx: 4, host: 19.5, shell: 22, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

@@ -27,12 +27,24 @@ function toNodes(blocks: readonly Block[]): PMNode[] {
   })
 }
 
-/** A paragraph's text, its line breaks as breaks. */
+/** A paragraph's text, its line breaks as breaks, and ~~text~~ struck through (desk#359). */
 function inline(text: string): PMNode[] {
-  return text.split('\n').flatMap((line, i) => [
-    ...(i > 0 ? [schema.node('hard_break')] : []),
-    ...(line ? [schema.text(line)] : []),
-  ])
+  return text.split('\n').flatMap((line, i) => [...(i > 0 ? [schema.node('hard_break')] : []), ...struck(line)])
+}
+
+// Markdown's strikethrough, as the plain text writes it (toPlainText): two tildes each side, no space just inside.
+const STRUCK = /~~(?=\S)(.*?\S)~~/g
+
+function struck(line: string): PMNode[] {
+  const out: PMNode[] = []
+  let at = 0
+  for (const match of line.matchAll(STRUCK)) {
+    if (match.index > at) out.push(schema.text(line.slice(at, match.index)))
+    out.push(schema.text(match[1]!, [schema.marks.strike.create()]))
+    at = match.index + match[0].length
+  }
+  if (at < line.length) out.push(schema.text(line.slice(at)))
+  return out
 }
 
 /**
@@ -138,9 +150,12 @@ function breakLines(pre: Element): void {
  */
 const endsBlock = (br: Element): boolean => !br.nextSibling && !!br.parentNode && !INLINE.test(br.parentNode.nodeName)
 
-const INLINE = /^(a|abbr|b|cite|code|em|i|q|s|small|span|strong|sub|sup|u)$/i
+const INLINE = /^(a|abbr|b|cite|code|del|em|i|q|s|small|span|strike|strong|sub|sup|u)$/i
 
-/** The document as plain text, as Apple Mail sends it: "> " quotes, "- " and "1. " lists, a link's address after it. */
+/**
+ * The document as plain text, as Apple Mail sends it: "> " quotes, "- " and "1. " lists, a link's address after it,
+ * and struck text between ~~, as Markdown writes it, so the plain form still says what was struck out.
+ */
 export function toPlainText(doc: PMNode): string {
   return blocksText(doc.content)
 }
@@ -174,6 +189,14 @@ function blockText(node: PMNode): string {
 
 function inlineText(node: PMNode): string {
   let text = ''
+  // A struck run, between ~~ with its own spaces outside them, as Markdown needs to read it back.
+  let run: string | undefined
+  const endRun = () => {
+    if (run === undefined) return
+    const [, before, core, after] = /^(\s*)(.*?)(\s*)$/s.exec(run)!
+    text += core ? `${before}~~${core}~~${after}` : run
+    run = undefined
+  }
   // A link's address goes once after all its text, though part of that text is bold: "the <b>new</b> docs <…>".
   let href: string | undefined
   let shown = ''
@@ -184,12 +207,16 @@ function inlineText(node: PMNode): string {
   }
   node.forEach(child => {
     const next = linkOf(child)
+    const strike = child.isText && child.marks.some(m => m.type.name === 'strike')
+    if (!strike || next !== href) endRun()
     if (next !== href) endLink()
     href = next
     const part = child.type.name === 'hard_break' ? '\n' : child.isText ? (child.text ?? '') : ''
-    text += part
+    if (strike) run = (run ?? '') + part
+    else text += part
     if (href) shown += part
   })
+  endRun()
   endLink()
   return text
 }
@@ -200,7 +227,7 @@ function linkOf(node: PMNode): string | undefined {
   return href && safeHref(href) ? href : undefined
 }
 
-/** The document as HTML: p, blockquote, ul, ol, li, br, strong, em and a, every character escaped. */
+/** The document as HTML: p, blockquote, ul, ol, li, br, strong, em, s and a, every character escaped. */
 export function toHTML(doc: PMNode): string {
   return htmlOf(doc.content)
 }
@@ -239,9 +266,10 @@ function nodeHTML(node: PMNode): string {
   return `<${tag}>${htmlOf(node.content)}${end}</${tag}>`
 }
 
-/** Text inside its marks: bold, then italic, so the same text always makes the same HTML. A link is outermost (htmlOf). */
+/** Text inside its marks: bold, italic, then struck, so the same text always makes the same HTML. A link is outermost (htmlOf). */
 function marked(marks: readonly Mark[], html: string): string {
   let out = html
+  if (marks.some(m => m.type.name === 'strike')) out = `<s>${out}</s>`
   if (marks.some(m => m.type.name === 'em')) out = `<em>${out}</em>`
   if (marks.some(m => m.type.name === 'strong')) out = `<strong>${out}</strong>`
   return out

@@ -1,6 +1,6 @@
 import { baseKeymap, chainCommands, toggleMark } from 'prosemirror-commands'
 import { history, redo, undo } from 'prosemirror-history'
-import { inputRules, wrappingInputRule } from 'prosemirror-inputrules'
+import { InputRule, inputRules, wrappingInputRule } from 'prosemirror-inputrules'
 import { keymap } from 'prosemirror-keymap'
 import { Fragment, NodeRange, Slice } from 'prosemirror-model'
 import type { Node as PMNode, NodeType } from 'prosemirror-model'
@@ -15,9 +15,10 @@ import { schema } from './schema.js'
  * THE EDITOR WITHOUT REACT: its state, its keys, and a view on an element. `<Editor>` (EditorView.tsx) mounts one of
  * these; a page without React can call `mountEditor` itself.
  *
- * KEYS ARE THE ONES MAC APPS USE: ⌘B and ⌘I, ⌘Z and ⇧⌘Z, ⌘' and ⌥⌘' for a quote's level as Apple Mail has them,
+ * KEYS ARE THE ONES MAC APPS USE: ⌘B and ⌘I, ⇧⌘X to strike through (Google Docs', Gmail's and Slack's), ⌘Z and ⇧⌘Z, ⌘' and ⌥⌘' for a quote's level as Apple Mail has them,
  * Tab and ⇧Tab to indent a list item (and only in a list: elsewhere Tab moves focus on, as a text field's does),
- * ⇧Return for a line break. Typing "> ", "- " or "1. " at the start of a line starts a quote or a list.
+ * ⇧Return for a line break. Typing "> ", "- " or "1. " at the start of a line starts a quote or a list, and
+ * ~~text~~ strikes the text through, as Markdown writes it.
  *
  * RETURN INSIDE A QUOTE SPLITS IT, as Apple Mail's does: the quote above, a new unquoted line, the rest of the
  * quote below. That is how a reply is written between the lines it answers.
@@ -119,6 +120,22 @@ export const toggleList =
 
 export const toggleBold: Command = toggleMark(schema.marks.strong)
 export const toggleItalic: Command = toggleMark(schema.marks.em)
+export const toggleStrikethrough: Command = toggleMark(schema.marks.strike)
+
+/**
+ * "~~text~~" typed: the text struck through, the tildes gone. Not "~~~", not with a space just inside, and not across
+ * a line break (\ufffc, as the rule reads one).
+ */
+const strikeTyped = new InputRule(/(?:^|[^~])(~~(?!\s)[^~\ufffc]*[^~\s\ufffc]~~)$/, (state, match, start, end) => {
+  const from = start + match[0].length - match[1]!.length
+  // The text keeps its own marks (bold, a link) and gains the strike; the tildes go, the last one never typed. What is
+  // typed next isn't struck.
+  return state.tr
+    .addMark(from + 2, end - 1, schema.marks.strike.create())
+    .delete(end - 1, end)
+    .delete(from, from + 2)
+    .removeStoredMark(schema.marks.strike)
+})
 
 /** Text as a quote where the selection is: Paste as Quotation. Its own "> " lines quote further in. */
 export const insertQuotation =
@@ -132,6 +149,7 @@ export const insertQuotation =
 /** "> " starts a quote, "- " "* " "• " a bulleted list, "1. " a numbered one, at the start of a line. */
 const typing = inputRules({
   rules: [
+    strikeTyped,
     wrappingInputRule(/^\s*>\s$/, schema.nodes.blockquote),
     wrappingInputRule(/^\s*([-*•])\s$/, schema.nodes.bullet_list),
     wrappingInputRule(
@@ -149,6 +167,7 @@ const keys = keymap({
   'Mod-y': redo,
   'Mod-b': toggleBold,
   'Mod-i': toggleItalic,
+  'Shift-Mod-x': toggleStrikethrough,
   "Mod-'": quoteMore,
   "Mod-Alt-'": quoteLess,
   'Shift-Enter': (state, dispatch) => {
@@ -190,9 +209,9 @@ export interface MountOptions {
 /** An editor, to read, fill and drive. */
 export interface EditorHandle {
   readonly view: EditorView
-  /** The text as HTML: p, blockquote, ul, ol, li, br, strong, em and a. */
+  /** The text as HTML: p, blockquote, ul, ol, li, br, strong, em, s and a. */
   html(): string
-  /** The text as plain text, with "> " quotes and "- " lists. */
+  /** The text as plain text, with "> " quotes, "- " lists and ~~struck~~ text. */
   text(): string
   isEmpty(): boolean
   /** Replaces everything, as a new start: Undo doesn't go back past it. */
@@ -230,6 +249,16 @@ export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHan
       const { content } = fromPlainText(text)
       const open = (node: PMNode | null) => (node?.type === schema.nodes.paragraph ? 1 : 0)
       return (pastedText = new Slice(content, open(content.firstChild), open(content.lastChild)))
+    },
+    // Copied as plain text, it is the plain text the editor sends (toPlainText): struck text as ~~text~~, a quote's
+    // lines with "> ". Words copied from inside one paragraph are its text alone, without the quote or list around it.
+    // A link is its text alone, as a browser copies it: its address would go into the text pasted back.
+    clipboardTextSerializer: slice => {
+      let node = schema.topNodeType.create(null, slice.content)
+      for (let depth = Math.min(slice.openStart, slice.openEnd); depth > 0 && node.childCount === 1 && !node.isTextblock; depth--)
+        node = node.firstChild!
+      const doc = node.isTextblock ? schema.topNodeType.create(null, schema.nodes.paragraph.create(null, node.content)) : schema.topNodeType.create(null, slice.content)
+      return toPlainText(EditorState.create({ doc }).tr.removeMark(0, doc.content.size, schema.marks.link).doc)
     },
     // ProseMirror opens a parsed slice all the way down, which would pour a pasted quote or list into the line:
     // the text's slice goes in as made above. It is parsed and transformed in one call, so this is that slice.

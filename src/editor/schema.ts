@@ -3,7 +3,7 @@ import type { Mark, Node as PMNode } from 'prosemirror-model'
 
 /*
  * WHAT A DESK EDITOR HOLDS, AND NOTHING ELSE: paragraphs, quotes (nested), bulleted and numbered lists, line
- * breaks, and text that is bold, italic or a link. That is what mail and notes are written in, and each part has
+ * breaks, and text that is bold, italic, struck through or a link. That is what mail and notes are written in, and each part has
  * a plain-text form (plain.ts), so nothing typed here is lost when it is sent as plain text.
  *
  * The schema is also the paste filter. HTML coming in (pasted, or a message being replied to) is read through
@@ -98,6 +98,19 @@ export const schema = new Schema({
         { style: 'font-weight', getAttrs: value => /^(bold(er)?|[5-9]\d{2,})$/.test(value as string) && null },
       ],
       toDOM: () => ['strong', 0],
+    },
+    // Struck through, as an edit that shows what changed: "the meeting is ~~Monday~~ Tuesday". Dropped, the sentence
+    // would say the opposite (desk#359). <del> marking a tracked change is read as struck too: there are no changes.
+    strike: {
+      parseDOM: [
+        { tag: 's' },
+        { tag: 'del' },
+        { tag: 'strike' },
+        { style: 'text-decoration', getAttrs: value => /\bline-through\b/.test(value as string) && null },
+        { style: 'text-decoration-line', getAttrs: value => /\bline-through\b/.test(value as string) && null },
+      ],
+      // <s>, which assistive technology is told is a deletion, so a screen reader can say so where it reads formatting.
+      toDOM: () => ['s', 0],
     },
   },
 })

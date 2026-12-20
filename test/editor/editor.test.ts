@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { Slice } from 'prosemirror-model'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import type { Command } from 'prosemirror-state'
+import type { EditorView } from 'prosemirror-view'
 import { fromPlainText, toPlainText } from '../../src/editor/convert.js'
 import { undo } from 'prosemirror-history'
-import { editorState, insertQuotation, mountEditor, quoteLess, quoteMore, splitQuote, toggleBold, toggleList } from '../../src/editor/editor.js'
+import { editorState, insertQuotation, mountEditor, quoteLess, quoteMore, splitQuote, toggleBold, toggleList, toggleStrikethrough } from '../../src/editor/editor.js'
 import { schema } from '../../src/editor/schema.js'
 
 /** A state from plain text, with the caret where the `|` was. */
@@ -111,6 +112,14 @@ describe('lists and marks', () => {
     const bold = run(all, toggleBold)
     expect(bold.doc.firstChild!.firstChild!.marks.map(m => m.type.name)).toEqual(['strong'])
   })
+
+  it('strikes the selection through, and back', () => {
+    const state = at('ab|')
+    const all = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 1, 3)))
+    const struck = run(all, toggleStrikethrough)
+    expect(struck.doc.firstChild!.firstChild!.marks.map(m => m.type.name)).toEqual(['strike'])
+    expect(run(struck, toggleStrikethrough).doc.firstChild!.firstChild!.marks).toEqual([])
+  })
 })
 
 describe('mountEditor', () => {
@@ -125,6 +134,15 @@ describe('mountEditor', () => {
     document.body.append(element)
     const editor = mountEditor(element, { label: 'Message', content: { text: content } })
     return { editor, done: () => (editor.destroy(), element.remove()) }
+  }
+
+  /** Types text a character at a time, as the keyboard does, so the input rules see it. */
+  function type(view: EditorView, text: string): void {
+    for (const ch of text) {
+      const { from, to } = view.state.selection
+      const handled = view.someProp('handleTextInput', f => f(view, from, to, ch, () => view.state.tr.insertText(ch, from, to)))
+      if (!handled) view.dispatch(view.state.tr.insertText(ch, from, to))
+    }
   }
 
   /** Pastes plain text with the caret after `offset` characters of the first line. */
@@ -157,6 +175,76 @@ describe('mountEditor', () => {
     expect(editor.html()).toBe('<p>ab</p><p>cb</p><p>cd</p>')
     view.pasteHTML('<meta charset="utf-8"><table><tr><td>10</td><td>20</td></tr></table><p>x<sup>2</sup></p>', event())
     expect(editor.html()).toBe('<p>ab</p><p>c10 20</p><p>x²b</p><p>cd</p>')
+    done()
+  })
+
+  // desk#359: ⇧⌘X (Ctrl+Shift+X off a Mac) and typed ~~text~~ strike through.
+  it('strikes the selection with Shift and Mod and X, and strikes typed ~~text~~, its tildes gone', () => {
+    const { editor, done } = mounted('ab')
+    const { view } = editor
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 3)))
+    const key = new KeyboardEvent('keydown', { key: 'X', keyCode: 88, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })
+    view.dom.dispatchEvent(key)
+    expect(key.defaultPrevented).toBe(true)
+    expect(editor.html()).toBe('<p><s>ab</s></p>')
+    done()
+    const typed = mounted('')
+    type(typed.editor.view, 'is ~~Monday~~ Tuesday')
+    expect(typed.editor.html()).toBe('<p>is <s>Monday</s> Tuesday</p>')
+    type(typed.editor.view, ' ~~~ and ~~ x~~')
+    expect(typed.editor.html()).toBe('<p>is <s>Monday</s> Tuesday ~~~ and ~~ x~~</p>')
+    typed.done()
+  })
+
+  it('keeps the marks of typed ~~text~~ (bold after plain text stays bold), and strikes no line break', () => {
+    const { editor, done } = mounted('x')
+    const { view } = editor
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
+    type(view, ' ')
+    editor.run(toggleBold)
+    type(view, '~~a~~')
+    expect(editor.html()).toBe('<p>x <strong><s>a</s></strong></p>')
+    editor.setContent({ text: '~~a\nb~' })
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+    type(view, '~')
+    expect(editor.html()).toBe('<p>~~a<br>b~~</p>')
+    done()
+  })
+
+  it('pastes ~~text~~ and <del> struck, and copies struck text as ~~text~~ in its plain text', () => {
+    expect(paste('ab', 1, 'is ~~Monday~~')).toBe('<p>ais <s>Monday</s>b</p>')
+    const { editor, done } = mounted('ab')
+    const { view } = editor
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)))
+    view.pasteHTML('<meta charset="utf-8"><p>x<del>y</del></p>', new Event('paste') as ClipboardEvent)
+    expect(editor.html()).toBe('<p>ax<s>y</s>b</p>')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 5)))
+    expect(view.serializeForClipboard(view.state.selection.content()).text).toBe('ax~~y~~b')
+    editor.setContent({ html: '<blockquote><p>one <s>two</s></p><p>three</p></blockquote>' })
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 5, 8)))
+    expect(view.serializeForClipboard(view.state.selection.content()).text).toBe(' ~~tw~~')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2, 13)))
+    expect(view.serializeForClipboard(view.state.selection.content()).text).toBe('> one ~~two~~\n>\n> th')
+    done()
+  })
+
+  // A copy's plain text is what ProseMirror's was but for struck text, quotes, lists and line breaks: a link's
+  // address isn't added (a browser's copy hasn't it, and Paste and Match Style would put it in the text).
+  it('copies a link as its text alone, and items and line breaks as the plain text has them', () => {
+    const { editor, done } = mounted('')
+    const { view } = editor
+    const copy = (html: string, from: number, to: number) => {
+      editor.setContent({ html })
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+      return view.serializeForClipboard(view.state.selection.content()).text
+    }
+    expect(copy('<p>see <a href="https://x.org/">the docs</a> now</p>', 6, 9)).toBe('he ')
+    expect(copy('<p>see <a href="https://x.org/">the <s>docs</s></a> now</p>', 1, 17)).toBe('see the ~~docs~~ now')
+    expect(copy('<ul><li><p>alpha</p></li><li><p>beta</p></li></ul>', 4, 7)).toBe('lph')
+    expect(copy('<ul><li><p>alpha</p></li><li><p>beta</p></li></ul>', 4, 13)).toBe('- lpha\n- b')
+    expect(copy('<blockquote><p>quoted</p></blockquote><p>after</p>', 3, 13)).toBe('> uoted\n\naf')
+    expect(copy('<p>a<br>b</p>', 1, 4)).toBe('a\nb')
+    expect(copy('<p>one</p><p>two</p>', 2, 7)).toBe('ne\n\nt')
     done()
   })
 

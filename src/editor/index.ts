@@ -16,6 +16,7 @@ export {
   splitQuote,
   toggleBold,
   toggleItalic,
+  toggleStrikethrough,
   toggleList,
 } from './editor.js'
 export type { EditorContent, EditorHandle, MountOptions } from './editor.js'
