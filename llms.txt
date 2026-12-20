@@ -494,7 +494,7 @@ interface Menu { id: string; label: string; title?: ReactNode; emphasis?: boolea
 // emphasis: the app's own menu, its name in bold, conventionally first
 // icon: a status menu's title as one of Desk's icons, DESK_ICONS = ['bell', 'gear', 'info', 'mic', 'mic-off'] (core entry); badge: ≤ 4 characters beside it ('99+'; '' a dot). label names it, so say the count there too. Both cross to a host (title doesn't); checkChrome drops an icon not in DESK_ICONS or a badge that isn't text ≤ 4 from the menu, keeping the menu.
 menuCommand(label, command, { shortcut?, checked?, detail?, args? })
-menuAction(label, onSelect, { disabled?, shortcut?, checked?, detail? })   // shortcut bound as a command's is: calls onSelect while enabled
+menuAction(label, onSelect, { disabled?, shortcut?, checked?, detail? })   // shortcut bound as a command's is: calls onSelect while enabled. Drop the app's own handler for that key (or it acts twice); an app keeping its own handler shows the key as detail: formatShortcut(…), not shortcut
 menuSeparator(); menuHeader(label)
 windowMenuItems(state, focus, title): MenuItem[]
 widgetMenuItems(widgets, scope?): MenuItem[]   // "Widgets in front" + a checkable item per widget; [] for none (see Widgets)
