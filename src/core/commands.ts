@@ -90,13 +90,21 @@ export interface ChainOptions {
 // Each desk's drawn stage, so its chain starts in its own windows when a desk is drawn inside another's (desk#357): the
 // element once it is mounted, and before that the value of its STAGE_ATTRIBUTE, found in the page, so a Sheet open
 // from the first render, whose effects run before the stage's ref is attached, finds it too.
-const stages = new WeakMap<Desk, { readonly key: string; readonly element?: Element | undefined }>()
+const stages = new WeakMap<Desk, { readonly key: string; element?: Element | undefined }>()
 
 /**
  * Marks the stage whose STAGE_ATTRIBUTE is [key] as where [desk] is drawn, until the returned function is called; the
- * stage's element is given once mounted. `Desktop` does this.
+ * stage's element is given once mounted, and taken back leaves the key, as StrictMode's second layout effects need.
+ * `Desktop` does this.
  */
 export function setDeskStage(desk: Desk, key: string, element?: Element): () => void {
+  const marked = stages.get(desk)
+  if (element && marked?.key === key) {
+    marked.element = element
+    return () => {
+      if (marked.element === element) marked.element = undefined
+    }
+  }
   const drawn = { key, element }
   stages.set(desk, drawn)
   return () => {

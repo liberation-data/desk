@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react'
+import { hydrateRoot } from 'react-dom/client'
+import type { Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { chainStart, createDesk, deskWindow, focusedId, perform, windowElement } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 import { Desktop, DeskProvider, Sheet, useCommand } from '../../src/react/index.js'
@@ -129,6 +133,44 @@ describe('Desktop', () => {
     render(<Nested outer={outer} inner={inner} sheet={() => true} />)
     expect(screen.getByRole('dialog', { name: 'outer clock sheet' }).closest('[data-desk-window]')).toBe(windowOf('outer clock'))
     expect(screen.getByRole('dialog', { name: 'inner clock sheet' }).closest('[data-desk-window]')).toBe(windowOf('inner clock'))
+  })
+
+  // StrictMode runs layout effects again, the sheet's before its Desktop's: it still finds the stage by its value.
+  it('hangs a first-render sheet from its own desk\'s window under StrictMode too', () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    outer.open('notes')
+    inner.open('clock')
+    outer.open('clock')
+    render(<StrictMode><Nested outer={outer} inner={inner} sheet={() => true} /></StrictMode>)
+    expect(screen.getByRole('dialog', { name: 'outer clock sheet' }).closest('[data-desk-window]')).toBe(windowOf('outer clock'))
+    expect(deskWindow(outer, 'clock')).toBe(windowOf('outer clock'))
+  })
+
+  // The stage's STAGE_ATTRIBUTE is its useId now, so the server's must be the one the client hydrates with.
+  it('hydrates a nested desk\'s stages without a mismatch, each desk its own windows', async () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    outer.open('notes')
+    inner.open('clock')
+    outer.open('clock')
+    const page = document.createElement('div')
+    page.innerHTML = renderToString(<Nested outer={outer} inner={inner} sheet={() => false} />)
+    document.body.append(page)
+    // An attribute that differs is only logged, not recovered from.
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const errors: unknown[] = []
+    let root: Root | undefined
+    await act(async () => {
+      root = hydrateRoot(page, <Nested outer={outer} inner={inner} sheet={() => false} />, { onRecoverableError: error => void errors.push(error) })
+    })
+    expect(errors).toEqual([])
+    expect(logged).not.toHaveBeenCalled()
+    logged.mockRestore()
+    expect(deskWindow(outer, 'clock')).toBe(windowOf('outer clock'))
+    expect(deskWindow(inner, 'clock')).toBe(windowOf('inner clock'))
+    act(() => root?.unmount())
+    page.remove()
   })
 
   it('finds a desk\'s own window, falls back to the page for one not drawn, and looks only in the document given', () => {
