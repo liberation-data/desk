@@ -988,7 +988,10 @@ the primary's ordinary menus keep an `icon` or `badge`; another app's are drawn 
 A `menuCommand` is enabled when something in the responder chain can perform it right now, and chooses the
 same responder a shortcut would: opening a menu never takes focus from the window you were working in. Menus
 own their shortcuts, as in AppKit — an item's `shortcut` is shown and bound: a command's runs as choosing it does,
-an action's calls it while it is enabled. Keyboard: Tab reaches
+an action's calls it while it is enabled. So an action given a `shortcut` needs no key handler of the app's own: remove
+yours for that key, or it acts twice (a toggle opens and closes again). Where the app must keep its own handler for
+the key, show the key in the item's `detail` (`formatShortcut('alt+space')`)
+rather than its `shortcut`, and Desk binds nothing for it. Keyboard: Tab reaches
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
 to an item, Enter chooses, Escape closes, and Escape again leaves the bar for where the keyboard was.
 

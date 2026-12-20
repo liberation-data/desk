@@ -388,6 +388,34 @@ describe('Desktop', () => {
       vi.useRealTimers()
     }
   })
+  // desk#367: an app's test DOM may copy only some of a browser's classes onto the global, or another DOM's; the watch
+  // needs none of them. (Deleting the global here would break React itself, which reads it from this one window.)
+  it('raises the window around a frame whose class is not the global HTMLIFrameElement', () => {
+    vi.useFakeTimers()
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'HTMLIFrameElement')
+    try {
+      const desk = createDesk()
+      render(
+        <DeskProvider desk={desk}>
+          <Desktop title={id => TITLES[id]} renderWindow={id => (id === 'notes' ? <iframe title="Message" /> : <p>{`${TITLES[id]} body`}</p>)} />
+        </DeskProvider>,
+      )
+      act(() => desk.open('notes'))
+      act(() => desk.open('clock'))
+      vi.spyOn(document, 'activeElement', 'get').mockReturnValue(screen.getByTitle('Message'))
+      Object.defineProperty(globalThis, 'HTMLIFrameElement', { value: class {}, configurable: true, writable: true })
+      act(() => {
+        dispatchEvent(new FocusEvent('blur'))
+        vi.runOnlyPendingTimers()
+      })
+      expect(focusedId(desk.getState())).toBe('notes')
+    } finally {
+      if (had) Object.defineProperty(globalThis, 'HTMLIFrameElement', had)
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
+  })
+
   // desk#343: a desk inside another's window, both using one id, a frame in neither's window, and the page taking the
   // keys back, or losing the frame that had them.
   it('raises each desk its own window around a frame, nothing for a frame outside them, and stops when the keys come back', () => {
