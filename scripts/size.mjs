@@ -86,7 +86,7 @@
  *   process without React can build its own key menu from the same list (23.7 measured).
  *
  * `memory` is what an Electron app's tests and nightly load to measure its PSS and hold it to a budget (#302), and
- * no app at run time (1.9 measured, with the programs an app starts kept apart).
+ * no app at run time (2.0 measured, with the programs an app starts kept apart).
  *
  * `backend` is what a hosted app's server loads to attest its responses and check the host's login token
  * (1.8 measured), and no page.

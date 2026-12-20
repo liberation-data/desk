@@ -14,7 +14,8 @@ import { checkMemoryBudget, measureAppMemory, MemoryUnmeasurable, settledAppMemo
  * M6: Parents read while processes come and go may loop back to the main process: each process is counted once.
  * M7: A program the app started (a JVM server, with a model mapped in) and everything under it, whatever its own
  *     arguments, is apart from Electron's own: its own total, named by its command, said in the verdict's line and
- *     counted in the budget only when asked.
+ *     counted in the budget only when asked; its command is its first argument's last part, a path with spaces
+ *     whole; a process whose command line cannot be read stays Electron's own and counts.
  * M5: The verdict holds the total to the budget and says it in one line, by kind.
  */
 
@@ -177,5 +178,31 @@ describe('programs the app started', () => {
     const all = checkMemoryBudget('idle', memory, 200, { withStarted: true })
     expect(all.within).toBe(false)
     expect(all.line).toMatch(/^idle: 2199\.5 MiB PSS of 200 — OVER by 1999\.5 .*programs it started: 2049\.5 MiB, counted /)
+  })
+
+  it('M7: a command is its first argument\'s last part, a path with spaces whole, a title to its first option', async () => {
+    const files = fakeProc({
+      100: { parent: 1, pssKiB: 10 },
+      106: { parent: 100, pssKiB: 5, argv: ['/opt/Fornax4j Studio/jre/bin/java', '-jar', 'server.jar'] },
+      107: { parent: 100, pssKiB: 5, argv: ['/opt/Fornax4j Studio/fornax-server'] },
+      108: { parent: 100, pssKiB: 5, argv: ['fornax-runner --model qwen'] },
+      109: { parent: 100, pssKiB: 5, argv: [''] },
+    })
+    const memory = await measureAppMemory(100, files)
+    expect(memory.started.programs.map(program => program.command)).toEqual(['java', 'fornax-server', 'fornax-runner', '?'])
+  })
+
+  it('M7: a child whose command line cannot be read stays Electron\'s own, and so do its children', async () => {
+    const files = fakeProc({
+      100: { parent: 1, pssKiB: 10 },
+      101: { parent: 100, pssKiB: 20, argv: ['electron', '--type=zygote'] },
+      102: { parent: 101, pssKiB: 50, argv: ['electron', '--type=renderer'] },
+    })
+    const readFile = files.readFile
+    files.readFile = async (path, encoding) =>
+      path === '/proc/101/cmdline' ? Promise.reject(Object.assign(new Error('EACCES'), { code: 'EACCES' })) : readFile(path, encoding)
+    const memory = await measureAppMemory(100, files)
+    expect(memory.processes.map(process => [process.pid, process.kind])).toEqual([[100, 'browser'], [101, 'other'], [102, 'renderer']])
+    expect(memory.started.programs).toEqual([])
   })
 })

@@ -2,7 +2,8 @@
  * An Electron app's memory, measured the same way for every app built on Desk (#302): the proportional set size
  * (PSS) of the app's main process and every process under it, read from Linux's /proc. PSS shares each page among
  * the processes that map it, so a library loaded by every renderer counts once across them, not once each, and
- * the total is what the app really costs the machine. RSS would count it in every process.
+ * the totals are what the app really costs the machine. RSS would count it in every process. The programs the app
+ * starts itself (a server, a JVM) are measured apart from Electron's own, with their own total.
  *
  * Run from a test or a nightly against a running app (Playwright's `electronApp.process().pid`): measure once the
  * app is idle after boot, and again after a scripted session, and hold each to its budget. A budget is set a little
@@ -19,10 +20,13 @@ export interface ProcFiles {
   readdir(path: string): Promise<string[]>
 }
 
-/** What Chromium started a process as: `browser` is the main process, which has no `--type`. */
+/**
+ * What Chromium started a process as, from its `--type`: `browser` is the main process, which has none; `other` is a
+ * type Desk does not name (a broker, say).
+ */
 export type ProcessKind = 'browser' | 'renderer' | 'gpu-process' | 'utility' | 'zygote' | 'other'
 
-/** One process of the app. */
+/** One of Electron's own processes: the main one, or one Chromium started for it. */
 export interface ProcessMemory {
   readonly pid: number
   readonly kind: ProcessKind
@@ -82,8 +86,15 @@ const typeOf = (cmdline: string): string | null =>
 /** A Chromium child's kind, from its --type: one Desk does not name (a broker, say) is `other`. */
 const kindOf = (type: string): ProcessKind => KINDS.find(kind => kind === type) ?? 'other'
 
-/** The last part of a command line's first argument. */
-const commandOf = (cmdline: string): string => cmdline.split(/[\0 ]/)[0]?.split('/').pop() || '?'
+/**
+ * The last part of a command line's first argument. Its arguments are split at NULs when it has more than one (a path
+ * may hold spaces: /opt/My App/bin/java), and at its first ` -` when it is one string (a process title, as Chromium's,
+ * or a path with no arguments).
+ */
+const commandOf = (cmdline: string): string => {
+  const args = cmdline.replace(/\0+$/, '')
+  return (args.includes('\0') ? args.split('\0')[0] : args.split(' -')[0])?.split('/').pop() || '?'
+}
 
 /** The Pss line of /proc/<pid>/smaps_rollup, in KiB; null when there is none (a zombie's rollup is empty). */
 const pssOf = (rollup: string): number | null => {
@@ -101,7 +112,11 @@ const readOrNull = async (files: ProcFiles, path: string): Promise<string | null
   }
 }
 
-/** A process under the main one, and whether the app started it (it, or a process above it, has no --type). */
+/**
+ * A process under the main one, and whether the app started it (it, or a process above it, has no --type). A command
+ * line that cannot be read says nothing, so its process stays Electron's own and counts: a budget is never passed by
+ * what could not be read.
+ */
 interface Descendant {
   readonly pid: number
   readonly started: boolean
@@ -112,7 +127,7 @@ interface Descendant {
  * are read one by one while processes come and go, so the parents they say may loop back to [root]: each pid is taken
  * once. A process with no --type was started by the app, and so is everything under it, whatever its arguments say.
  */
-async function descendants(files: ProcFiles, proc: string, root: number): Promise<{ pid: number; started: boolean; cmdline: string }[]> {
+async function descendants(files: ProcFiles, proc: string, root: number): Promise<(Descendant & { readonly cmdline: string })[]> {
   const pids = (await files.readdir(proc)).filter(name => /^\d+$/.test(name)).map(Number)
   const stats = await Promise.all(pids.map(async pid => ({ pid, stat: await readOrNull(files, `${proc}/${pid}/stat`) })))
   const children = new Map<number, number[]>()
@@ -121,14 +136,14 @@ async function descendants(files: ProcFiles, proc: string, root: number): Promis
     if (parent !== null) children.set(parent, [...(children.get(parent) ?? []), pid])
   }
   const seen = new Set([root])
-  const found: { pid: number; started: boolean; cmdline: string }[] = []
+  const found: (Descendant & { readonly cmdline: string })[] = []
   const queue: Descendant[] = (children.get(root) ?? []).map(pid => ({ pid, started: false }))
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
     if (seen.has(next.pid)) continue
     seen.add(next.pid)
-    const cmdline = (await readOrNull(files, `${proc}/${next.pid}/cmdline`)) ?? ''
-    const started = next.started || typeOf(cmdline) === null
-    found.push({ pid: next.pid, started, cmdline })
+    const cmdline = await readOrNull(files, `${proc}/${next.pid}/cmdline`)
+    const started = next.started || (cmdline !== null && typeOf(cmdline) === null)
+    found.push({ pid: next.pid, started, cmdline: cmdline ?? '' })
     queue.push(...(children.get(next.pid) ?? []).map(pid => ({ pid, started })))
   }
   return found
@@ -169,8 +184,8 @@ const sumMiB = (processes: readonly { readonly pssKiB: number }[]): number => pr
 
 /**
  * The app's memory once it has settled: [samples] measurements [intervalMs] apart (at least one), and the one whose
- * total is the median, the higher middle one of an even count, so a garbage collection mid-measurement neither passes
- * nor fails a budget by itself. [sleep] waits.
+ * total (Electron's own) is the median, the higher middle one of an even count, so a garbage collection
+ * mid-measurement neither passes nor fails a budget by itself. [sleep] waits.
  */
 export async function settledAppMemory(
   pid: number,

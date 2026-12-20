@@ -1666,7 +1666,7 @@ never for the page.
 `@liberation-data/desk/memory` measures an Electron app's memory the same way for every app built on Desk: the
 proportional set size (PSS) of its main process and every process under it (renderers, the GPU process, utilities,
 the zygotes), read from Linux's `/proc`. PSS shares each page among the processes that map it, so a library every
-renderer loads counts once across them; the total is what the app costs the machine. It has no dependency: hand it
+renderer loads counts once across them; the totals are what the app costs the machine. It has no dependency: hand it
 `readFile` and `readdir` from `node:fs/promises`.
 
 The budget holds Electron's own processes: the main one and those Chromium started for it, each with a `--type`.
@@ -1691,11 +1691,12 @@ console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (12 proc
 expect(verdict.within).toBe(true)
 ```
 
-`settledAppMemory` takes five samples a second apart (`samples`, `intervalMs`) and keeps the median (of an even
-count, the higher middle one), so a garbage collection during the measurement neither passes nor fails a budget
-alone. `measureAppMemory` takes one. Each process carries its `kind` from Chromium's `--type` (`browser` for the
-main process). Both throw `MemoryUnmeasurable` when the main process has no `/proc` entry, or no PSS in it (a
-kernel before 4.14): macOS and Windows have none, and their own numbers (a footprint, a working set) are not PSS,
+`settledAppMemory` takes five samples a second apart (`samples`, `intervalMs`) and keeps the median by Electron's
+own total (of an even count, the higher middle one), so a garbage collection during the measurement neither passes
+nor fails a budget alone. `measureAppMemory` takes one. Each process carries its `kind` from Chromium's `--type`
+(`browser` for the main process, `other` for a type Desk does not name), and each started program its `command`.
+Both throw `MemoryUnmeasurable` when the main process has no `/proc` entry, or no PSS in it (a kernel before 4.14):
+macOS and Windows have none, and their own numbers (a footprint, a working set) are not PSS,
 so a budget is per Linux machine size, measured where the nightly runs.
 
 ### The host's logs
