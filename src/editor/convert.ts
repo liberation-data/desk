@@ -93,8 +93,11 @@ function flattenTable(table: Element): void {
 
 const BLOCKS = 'p, div, ul, ol, li, blockquote, pre, h1, h2, h3, h4, h5, h6'
 
-const RAISED: Readonly<Record<string, string>> = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾' }
-const LOWERED: Readonly<Record<string, string>> = { 0: '₀', 1: '₁', 2: '₂', 3: '₃', 4: '₄', 5: '₅', 6: '₆', 7: '₇', 8: '₈', 9: '₉', '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎' }
+// Digits and signs, three minus signs among them (- − ‐) and the en dash a word processor puts for one (10<sup>–3</sup>).
+const SIGNS = '0123456789+-−‐–=()'
+const shifted = (to: string): Readonly<Record<string, string>> => Object.fromEntries([...SIGNS].map((char, i) => [char, to.charAt(i)]))
+const RAISED = shifted('⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁻⁻⁼⁽⁾')
+const LOWERED = shifted('₀₁₂₃₄₅₆₇₈₉₊₋₋₋₋₌₍₎')
 
 /**
  * A <sup> or <sub> of digits and signs as the characters that are raised or lowered themselves: the schema keeps no
