@@ -1345,7 +1345,7 @@ the fieldset or `role=radiogroup` that holds that group alone. Desk's search pal
 is listed only when the app registers it (`registerAssistField`, below): every ARIA role widget (a switch, a radio
 group drawn as buttons, a slider, a combobox that isn't an input), a select of several, and colour, month and week
 inputs. Desk's own `Toggle`, `SegmentedControl` and `PopUpButton` register themselves. Each field is `{ id, name,
-kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? }`:
+kind, format?, options?, more?, multiple?, min?, max?, step?, offers?, value?, undoable? }`:
 
 - `id` is the app's own opaque token for the control (`fk3q9-12`), stable while the control lives, never reused, not
   even across a reload: an id from before one answers `'no such field'`.
@@ -1361,7 +1361,8 @@ kind, format?, options?, more?, multiple?, min?, max?, step?, value?, undoable? 
   `multiline` for a text area. A
   choice lists its enabled `options` as `{ value, label }`, at most 200 (`more: true` past that, and any may still be
   set); `multiple: true` takes a list of values. A number or range gives its `min`, `max` and `step`.
-- `value` only when the app opts the field in (below).
+- `offers: true` when the app marks the field as one that could share (below), whatever it holds, and its `value`
+  when it holds one. The host's router passes that `value` on only when the person's choice lets it.
 - `undoable: true` when `undo` can put a set back. It is the field's shape, never its value: a text, number, range
   or date field, a checkbox, a select of one, and a registered field with a `get`. A radio group never is.
 
@@ -1386,8 +1387,28 @@ every set (`'off'`).
 **Values stay in the app.** Desk never reads a value into a listing or an answer; the listing reflects which
 controls are on screen. A field lists its name, kind and options, never what it holds: not a text field's text, a
 choice's current choice, a checkbox's or switch's state, or a slider's position. Answers to a set or undo are done, a
-refusal, or `'failed'` when the app's own code threw, never its words. An app shares one with
+refusal, or `'failed'` when the app's own code threw, never its words. An app marks one that could share with
 `data-assist-value` on the control (on a radio group's fieldset or container), for app state such as a filter.
+
+**The app marks what could share; the person decides whether it does.** The host's router passes a marked field's
+value to its assistant only where the person's choice for that app lets it, and the choice is off until they turn it
+on:
+
+```ts
+router.assist.sharing(appId)                                // { values: 'off' } until set
+router.assist.setSharing(appId, { values: 'on' })           // every field the app marks shares its value
+router.assist.setSharing(appId, { values: 'on', only: ['Sort'] }) // only those, by the name each field lists
+router.assist.setSharing(appId, { values: 'off' })          // none again
+```
+
+- Each field the app marks says `offers: true` in `fields`, whatever the choice and whether or not it holds anything,
+  so the host can show the person what the app could share before they decide. Its `value` is there only when the
+  choice lets it, as the choice stands when the app answers: turned off while a `fields` call waits, it withholds.
+- The choice is enforced in the router, not in the app's page, so an app can't get past it. The router keeps it until
+  it is set again, an app unregistered and registered again included; the host stores it between runs and sets it at
+  start. Setting it calls the app's watchers.
+- Passwords, card fields, one-time codes, hidden fields and `data-assist="off"` regions are never listed, so no choice
+  shares them. App queries (desk#371), which also return an app's data, are to fall under the same choice.
 
 **Set fills; it never presses.** There is no press, click or submit verb. A set goes through the control's own path,
 so a framework sees a normal edit: a text, number, range or date field's native value setter (past React's value
@@ -1496,7 +1517,7 @@ router.assist.watch(appId, () => …)      // → stop; called when the app says
   offer `undo`.
 - The shared specs (`assistHostSpecs` in `@liberation-data/desk/host/specs`, with the page they open,
   `ASSIST_SPEC_PAGE`) hold a host's transport to all of this: Desk runs them over a host in memory and the browser
-  host's frames, and a host built on Desk runs them over its own.
+  host's frames, and a host built on Desk runs them over its own, opening the app with its sharing off.
 
 #### The assistant's sign: who is using the window
 

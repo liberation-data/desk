@@ -144,7 +144,7 @@ describe('the protocol', () => {
     expect(checked).toEqual({
       fields: [
         { id: 'f1', name: 'Tyre', kind: 'choice', options: [{ value: 'road', label: 'Road' }] },
-        { id: 'f9', name: 'Fine', kind: 'range', min: 0, max: 10, step: 1, value: 3, undoable: true },
+        { id: 'f9', name: 'Fine', kind: 'range', min: 0, max: 10, step: 1, offers: true, value: 3, undoable: true },
         { id: 'f10', name: 'Undo', kind: 'text' },
       ],
       unlabelled: 2,
@@ -249,6 +249,21 @@ describe("the router's assistant", () => {
     router.unregister('a')
     tick(1000)
     expect(listener).toHaveBeenCalledTimes(5)
+  })
+
+  it('a watcher that throws is no failure of the app that told of a change, and its owed call still comes', () => {
+    const { router, tick } = manual()
+    const listener = vi.fn()
+    router.assist.watch('a', () => { throw new Error('watcher broke') })
+    router.assist.watch('a', listener)
+    for (let i = 0; i < 5; i++) expect(router.receive('a', { desk: 1, kind: 'assist-changed' })).toBeNull()
+    expect(router.receive('a', { desk: 1, kind: 'assist-changed' })).toBe('rate limited')
+    expect(listener).toHaveBeenCalledTimes(5)
+    expect(() => tick(1000)).not.toThrow()
+    expect(listener).toHaveBeenCalledTimes(6)
+    tick(1000)
+    expect(router.receive('a', { desk: 1, kind: 'assist-changed' })).toBeNull()
+    expect(listener).toHaveBeenCalledTimes(7)
   })
 
   it('an app answers failed when setting a field throws, and changes nothing else', async () => {

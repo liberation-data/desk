@@ -699,7 +699,7 @@ describe('assistant fields: a widget that throws', () => {
       registerAssistField({ name: 'Broken', kind: 'text', element: el('#a'), disabled: fail, set: () => {} }),
       registerAssistField({ name: 'Unread', kind: 'text', element: el('#b'), shareValue: true, get: fail, set: () => {} }),
     ]
-    expect(fields().map(({ id, ...f }) => f)).toEqual([{ name: 'Name', kind: 'text', undoable: true }, { name: 'Unread', kind: 'text', undoable: true }])
+    expect(fields().map(({ id, ...f }) => f)).toEqual([{ name: 'Name', kind: 'text', undoable: true }, { name: 'Unread', kind: 'text', offers: true, undoable: true }])
     // Its get throwing as a set keeps what it held: the set fails, and changes nothing.
     expect(setAssistField(field('Unread').id, 'x')).toBe('failed')
     stops.forEach(stop => stop())

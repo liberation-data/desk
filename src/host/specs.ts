@@ -264,20 +264,25 @@ export interface SpecAssistApp {
 }
 
 /**
- * The page the specs open: three labelled fields, one control with no name, and three that must never be listed
- * (a password, a card number and a field in a `data-assist="off"` region), each with a value the host must never see.
+ * The page the specs open: three labelled fields, one more the app marks as one that could share (`data-assist-value`),
+ * one control with no name, and three that must never be listed (a password, a card number and a field in a
+ * `data-assist="off"` region), each with a value the host must never see.
  */
 export const ASSIST_SPEC_PAGE = `
 <label for="spec-rider">Rider name</label><input id="spec-rider" value="Ada">
 <label>Tyre <select id="spec-tyre"><option value="road">Road</option><option value="gravel">Gravel</option></select></label>
 <label><input id="spec-guards" type="checkbox"> Mudguards</label>
+<label>Sort <select id="spec-sort" data-assist-value><option value="new">Newest</option><option value="old">Oldest</option></select></label>
 <label>Password <input id="spec-password" type="password" value="hunter2"></label>
 <label>Card <input id="spec-card" autocomplete="cc-number" data-assist-name="Card" data-assist-value value="4111111111111111"></label>
 <div data-assist="off"><label>Notes <input id="spec-notes" data-assist-value value="private notes"></label></div>
 <input id="spec-bare" value="unnamed">
 `
 
-/** The specs every host's assistant keeps. [open] opens an app showing `ASSIST_SPEC_PAGE`, connected to its host. */
+/**
+ * The specs every host's assistant keeps. [open] opens an app showing `ASSIST_SPEC_PAGE`, connected to its host, with
+ * the person's choice of what it shares at Desk's default (`ASSIST_SHARING_OFF`); a spec that changes it puts it back.
+ */
 export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () => SpecAssistApp | Promise<SpecAssistApp>): void {
   const fieldsOf = async (app: SpecAssistApp) => {
     const answer = await app.assist.fields(app.appId)
@@ -295,7 +300,7 @@ export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () =
       const app = await open()
       const answer = await fieldsOf(app)
       assert.equal(answer.app, app.appId)
-      assert.deepEqual(Object.fromEntries(answer.fields.map(f => [f.name, f.kind])), { 'Rider name': 'text', Tyre: 'choice', Mudguards: 'toggle' })
+      assert.deepEqual(Object.fromEntries(answer.fields.map(f => [f.name, f.kind])), { 'Rider name': 'text', Tyre: 'choice', Mudguards: 'toggle', Sort: 'choice' })
       assert.deepEqual(answer.fields.find(f => f.name === 'Tyre')?.options, [{ value: 'road', label: 'Road' }, { value: 'gravel', label: 'Gravel' }])
       assert.equal(answer.fields.every(f => f.undoable === true), true, 'a text field, a select and a checkbox are undoable')
       assert.equal(answer.unlabelled, 1, 'the control with no name is counted, not listed')
@@ -310,6 +315,25 @@ export function assistHostSpecs(suite: SpecSuite, assert: SpecAssert, open: () =
         assert.equal(sent.includes(secret), false, `${secret} left the app`)
       }
       assert.equal(answer.fields.some(f => 'value' in f), false, 'no field shares what it holds, the choice made included')
+      await app.close()
+    })
+
+    suite.it('says a marked field offers, and passes its value on only once the person turns sharing on', async () => {
+      const app = await open()
+      const before = await fieldsOf(app)
+      assert.deepEqual(before.fields.filter(f => f.offers === true).map(f => f.name), ['Sort'], 'only the marked field offers')
+      assert.equal(before.fields.some(f => 'value' in f), false, 'nothing shares until the person chooses')
+      const kept = app.assist.sharing(app.appId)
+      try {
+        app.assist.setSharing(app.appId, { values: 'on' })
+        const after = await fieldsOf(app)
+        assert.deepEqual(after.fields.filter(f => 'value' in f).map(f => [f.name, f.value]), [['Sort', 'new']], 'the marked field alone shares')
+        for (const secret of ['Ada', 'hunter2', '4111111111111111', 'private notes', 'unnamed']) {
+          assert.equal(JSON.stringify(after).includes(secret), false, `${secret} left the app with sharing on`)
+        }
+      } finally {
+        app.assist.setSharing(app.appId, kept)
+      }
       await app.close()
     })
   })

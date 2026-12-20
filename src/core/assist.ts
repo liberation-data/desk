@@ -9,8 +9,9 @@
  *
  * The person's data is guarded against the model, and against text in an app that tries to steer it:
  * - **Values never leave by default.** A field lists its name, kind and options, never what it holds: not a text
- *   field's text, a choice's current choice, a checkbox's state or a slider's position. An app opts one field in
- *   with `data-assist-value` (a search filter, say).
+ *   field's text, a choice's current choice, a checkbox's state or a slider's position. An app marks a field that
+ *   could share with `data-assist-value` (a search filter, say), and the host passes its value on only where the
+ *   person's choice for the app lets it (`AssistSharing` in host/assist.ts: off until they turn it on).
  * - **Never listed, never set, whatever the app says:** `type=password` and `type=hidden`; an `autocomplete` of
  *   `cc-*`, `one-time-code`, `current-password` or `new-password`; anything in a `data-assist="off"` subtree.
  *   `data-assist-name` and `data-assist-value` can't bring one back. `data-assist="off"` on the root turns the whole
@@ -63,7 +64,12 @@ export interface AssistField {
   readonly min?: number
   readonly max?: number
   readonly step?: number
-  /** What it holds, only when the app opts this field in (`data-assist-value`). */
+  /**
+   * The app marks this field as one that could share what it holds (`data-assist-value`, or `shareValue`), whether
+   * or not it holds anything now: so a host can show the person every such field, and an empty one tells nothing.
+   */
+  readonly offers?: true
+  /** What it holds, only when the app marks this field (`data-assist-value`); the host passes it on only where the person's choice lets it. */
   readonly value?: AssistValue
   /**
    * `undoAssistField` can put back what a set changed. Decided by the field's shape alone, never by what it holds: a
