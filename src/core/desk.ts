@@ -182,7 +182,7 @@ export function nextCascadeFrame(windows: readonly DeskWindow[], stage: Stage, o
 export function centredFrame(size: Size, stage: Stage, margin: number): Frame {
   const { top = 0 } = stage
   // A stage not measured yet has no size to fit to: the size as asked, at the margin.
-  if (stage.width <= 0 || stage.height <= 0) return { x: margin, y: margin, ...size }
+  if (stage.width <= 0 || stage.height <= 0) return { x: margin, y: top + margin, ...size }
   const width = Math.max(0, Math.min(size.width, stage.width - margin * 2))
   const height = Math.max(0, Math.min(size.height, stage.height - top - margin * 2))
   return { x: Math.round((stage.width - width) / 2), y: Math.round((stage.height + top - height) / 2), width, height }
@@ -340,10 +340,10 @@ export function createDesk(options: DeskOptions = {}): Desk {
   const spot = (s: DeskState, id: WindowId): Frame | null => {
     const wants = limitsOf(id)
     if (!prefers(wants) || !ready()) return null
-    const { width, height, area = { x: 0, y: 0, width, height } } = stage()
+    const { width, height, top = 0, area = { x: 0, y: 0, width, height } } = stage()
     const { margin, step } = cascade
     const x = Math.max(margin, area.x)
-    const y = Math.max(margin, area.y)
+    const y = Math.max(top + margin, area.y)
     const room = whole({
       x,
       y,
@@ -537,6 +537,7 @@ export function createDesk(options: DeskOptions = {}): Desk {
       beforeShrink.clear()
       const restored = normalise(next)
       const fresh = new Set<WindowId>()
+      const { top = 0 } = stage()
       const windows = restored.windows.map(w => {
         if (w.mode === 'filled') return w
         const open = find(w.id)
@@ -545,7 +546,8 @@ export function createDesk(options: DeskOptions = {}): Desk {
         const was = placed ? (open.mode === 'floating' ? open.frame : fits(remembered.get(w.id))) : undefined
         if (was) return { ...w, frame: was }
         fresh.add(w.id)
-        return w
+        // A link's cascade knows nothing of the host window's controls. One free already stays where it was put.
+        return top && w.frame.y < top && open?.mode !== 'floating' ? { ...w, frame: fitFrame(w.frame, stage()) ?? w.frame } : w
       })
       waiting.clear()
       if (!opts.place) return commit(restored)

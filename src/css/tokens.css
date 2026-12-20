@@ -219,11 +219,20 @@
 
 /*
  * What is pressed or typed in keeps its clicks where the page drags a host window: in a menu bar that is its frame
- * (menus.css), and under a stage's strip (windows.css), where the windows, dialogs and menus over it do too. Not a
- * bare window, nor a region focusable only to scroll (a labelled Pane): either would take the whole strip back. Here, as
- * either part may be used without the other; :where() keeps it as light as the menu bar's own rule.
+ * (menus.css), and under a stage's strip (windows.css). Here, as either part may be used without the other; :where()
+ * keeps it as light as the menu bar's own rule. Not a bare window, nor a region focusable only to scroll (a labelled
+ * Pane): either would take the whole strip back.
  */
-:is(.desk-menubar[data-frame], :where(:root:has(.desk-stage[data-host-frame]))) :is(button, a, input, select, textarea, summary, label, iframe, [contenteditable], [tabindex]:where(:not([data-bare], [role="region"])), [data-desk-draggable], [draggable="true"], [role="option"], [popover], dialog, [role="dialog"], [role="menu"], .desk-window:where(:not([data-bare])), .desk-menubar-search, .desk-menubar-trailing, .desk-menubar-window) {
+:is(.desk-menubar[data-frame], :where(:root:has(.desk-stage[data-host-frame]))) :is(button, a, input, select, textarea, summary, iframe, [contenteditable], [tabindex]:where(:not([data-bare], [role="region"])), [popover], [role="menu"], .desk-menubar-search, .desk-menubar-trailing, .desk-menubar-window) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/*
+ * Under the strip alone, where the app's own content is: labels, what is dragged, and the windows and dialogs over it.
+ * A menu bar's labels are its empty space, and drag the window.
+ */
+:where(:root:has(.desk-stage[data-host-frame])) :is(label, [data-desk-draggable], [draggable="true"], [role="option"], dialog, [role="dialog"], .desk-window:where(:not([data-bare]))) {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }

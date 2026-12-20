@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { canPerform, createDesk, DeskCommands, focusedId, isHostWindow, isMinimized, perform } from '../../src/core/index.js'
+import { canPerform, createDesk, DeskCommands, focusedId, isHostWindow, isMinimized, perform, syncWithLocation } from '../../src/core/index.js'
 import type { Desk, HostWindow, HostWindowState, LayoutStore, Look } from '../../src/core/index.js'
 import { Alert, Desktop, DeskProvider, MenuBar, menuAction, Pane } from '../../src/react/index.js'
 import type { Menu, MenuHost } from '../../src/react/index.js'
@@ -302,9 +302,9 @@ describe('a bare window', () => {
   })
 })
 
-/** The selector of what does not drag, as tokens.css has it. */
+/** The selectors of what does not drag, as tokens.css has them: everywhere, and under a stage's strip alone. */
 const noDragSelector = () =>
-  parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }]).find(rule => rule.decls.get('app-region') === 'no-drag')!.selectors.join(', ')
+  parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }]).filter(rule => rule.decls.get('app-region') === 'no-drag').flatMap(rule => rule.selectors).join(', ')
 
 describe('a bare window under a Mac’s own window controls (#310)', () => {
   const tree = (desk: Desk, frame?: HostWindow) => (
@@ -382,6 +382,17 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
     rerender(at())
     for (const part of pressed) expect(kept(part), part).toBe(false)
     expect(readFileSync('src/css/windows.css', 'utf8')).toMatch(/\.desk-host-strip \{[^}]*app-region: drag/)
+  })
+
+  it('leaves a menu bar that is the frame dragging by its labels and text, as ever', () => {
+    render(
+      <DeskProvider desk={createDesk()} look="gnome">
+        <MenuBar menus={MENUS} leading={<><label>Work</label><button>Go</button></>} frame={hostWindow().frame} />
+      </DeskProvider>,
+    )
+    const kept = (selector: string) => document.querySelector(`.desk-menubar ${selector}`)!.matches(noDragSelector())
+    expect(kept('label')).toBe(false)
+    expect(kept('button')).toBe(true)
   })
 
   it('gives a bare window the room, and puts the windows over it below', () => {
@@ -479,6 +490,26 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       set({ fullScreen: true })
       act(() => void desk.fitToStage())
       expect(frameOf(desk, 'compose')).toEqual(placed)
+    })
+
+    it('comes back from the address bar below it, and one left up there by hand stays', () => {
+      const desk = mounted(hostWindow().frame)
+      const env = {
+        location: { hash: '' },
+        history: { pushState: (_: unknown, __: string, url: string) => void (env.location.hash = url), replaceState: (_: unknown, __: string, url: string) => void (env.location.hash = url) },
+        pop: () => {},
+        addEventListener: (_: 'popstate', listener: () => void) => void (env.pop = listener),
+        removeEventListener: () => {},
+      }
+      // The app's own size, which says nothing of the controls.
+      const stop = syncWithLocation(desk, () => ({ width: 1000, height: 700 }), { isKnown: () => true }, env)
+      const byHand = { x: 300, y: 5, width: 400, height: 300 }
+      act(() => desk.open('a', { frame: byHand }))
+      env.location.hash = '#w=inbox,a~,b~&f=b'
+      act(() => env.pop())
+      expect(frameOf(desk, 'a')).toEqual(byHand)
+      expect(frameOf(desk, 'b')).toMatchObject({ x: 16, y: 36 })
+      stop()
     })
 
     it('leaves the row to the controls in a corner of widgets too', () => {
