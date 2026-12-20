@@ -611,11 +611,11 @@
 
 /* ── Widgets: glances in a corner of the stage, behind the windows unless the person keeps one in front ── */
 
-/* As big as the stage, to ask its size. No z-index, so each widget stands behind or in front on its own. */
+/* As big as the stage below a Mac's own window controls (Desktop's `frame`), to ask its size. No z-index, so each widget stands behind or in front on its own. */
 .desk-widgets {
   container: desk-widgets / size;
   position: absolute;
-  inset: 0;
+  inset: var(--desk-host-bar-height) 0 0;
   pointer-events: none;
 }
 

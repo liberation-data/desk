@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canPerform, createDesk, DeskCommands, focusedId, isHostWindow, isMinimized, perform } from '../../src/core/index.js'
-import type { Desk, HostWindow, HostWindowState, Look } from '../../src/core/index.js'
+import type { Desk, HostWindow, HostWindowState, LayoutStore, Look } from '../../src/core/index.js'
 import { Alert, Desktop, DeskProvider, MenuBar, menuAction, Pane } from '../../src/react/index.js'
 import type { Menu, MenuHost } from '../../src/react/index.js'
 import { HostContext } from '../../src/react/hosted.js'
@@ -418,5 +418,72 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       own.remove()
       style.remove()
     }
+  })
+
+  describe('a window placed by Desk', () => {
+    // jsdom lays nothing out: the stage is 1000 by 700, and the strip 36 tall while it is there.
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700)
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.matches('.desk-host-strip') ? 36 : 0
+      })
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    const mounted = (frame?: HostWindow, layouts?: LayoutStore) => {
+      const desk = createDesk(layouts ? { layouts } : {})
+      desk.open('inbox')
+      render(tree(desk, frame))
+      return desk
+    }
+    const frameOf = (desk: Desk, id: string) => {
+      const window = desk.getState().windows.find(w => w.id === id)
+      return window?.mode === 'floating' ? window.frame : null
+    }
+
+    it('is freed, cascaded and centred below the controls’ row, and where it always was without a frame', () => {
+      for (const [frame, top] of [[undefined, 0], [hostWindow().frame, 36]] as const) {
+        const desk = mounted(frame)
+        act(() => {
+          desk.open('a')
+          desk.toggleMode('a')
+          desk.open('b', { mode: 'floating' })
+          desk.open('c', { size: { width: 400, height: 2000 } })
+        })
+        expect(frameOf(desk, 'a')).toMatchObject({ x: 16, y: top + 16 })
+        expect(frameOf(desk, 'b')).toMatchObject({ x: 48, y: top + 44 })
+        expect(frameOf(desk, 'c')).toMatchObject({ y: top + 16, height: 700 - top - 32 })
+        cleanup()
+      }
+    })
+
+    it('opens below it where it was left above, and so does a second of its kind', () => {
+      const desk = mounted(hostWindow().frame, { load: () => ({ mode: 'floating', frame: { x: 12, y: 12, width: 480, height: 676 } }), save: () => {} })
+      act(() => {
+        desk.open('note')
+        desk.open('note#2')
+      })
+      expect(frameOf(desk, 'note')).toEqual({ x: 12, y: 36, width: 480, height: 664 })
+      expect(frameOf(desk, 'note#2')!.y).toBeGreaterThanOrEqual(36)
+    })
+
+    it('comes down from under the controls as full screen ends, and goes back with it', () => {
+      const { frame, set } = hostWindow({ fullScreen: true })
+      const desk = mounted(frame)
+      const placed = { x: 12, y: 12, width: 480, height: 400 }
+      act(() => desk.open('compose', { frame: placed }))
+      set({ fullScreen: false })
+      act(() => void desk.fitToStage())
+      expect(frameOf(desk, 'compose')).toEqual({ ...placed, y: 36 })
+      set({ fullScreen: true })
+      act(() => void desk.fitToStage())
+      expect(frameOf(desk, 'compose')).toEqual(placed)
+    })
+
+    it('leaves the row to the controls in a corner of widgets too', () => {
+      const rules = parse([{ part: 'windows', css: readFileSync('src/css/windows.css', 'utf8') }])
+      expect(rules.find(rule => rule.selectors.includes('.desk-widgets'))!.decls.get('inset')).toBe('var(--desk-host-bar-height) 0 0')
+    })
   })
 })

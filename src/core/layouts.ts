@@ -1,4 +1,4 @@
-import type { Frame, Size, WindowLimits } from './types.js'
+import type { Frame, Size, Stage, WindowLimits } from './types.js'
 import { deskStorageKey } from './storageKey.js'
 
 /*
@@ -63,13 +63,14 @@ export function validLayout(layout: unknown): SavedLayout | undefined {
  * A remembered frame on today's desk: on screen, no bigger than the desk, or null if shrinking it would make it
  * too small to use. A window opened smaller than `min` (a clock at its own size) stays that size while it fits.
  */
-export function fitFrame(frame: Frame, stage: Size, min: Size = MIN): Frame | null {
+export function fitFrame(frame: Frame, stage: Stage, min: Size = MIN): Frame | null {
+  const { top = 0 } = stage
   const width = Math.min(frame.width, stage.width)
-  const height = Math.min(frame.height, stage.height)
+  const height = Math.min(frame.height, stage.height - top)
   if (width < Math.min(min.width, Math.max(1, frame.width)) || height < Math.min(min.height, Math.max(1, frame.height))) return null
   return {
     x: Math.max(0, Math.min(frame.x, stage.width - width)),
-    y: Math.max(0, Math.min(frame.y, stage.height - height)),
+    y: Math.max(top, Math.min(frame.y, stage.height - height)),
     width,
     height,
   }
@@ -80,11 +81,12 @@ export function fitFrame(frame: Frame, stage: Size, min: Size = MIN): Frame | nu
  * of the one in front, back to the top-left when that would run off the desk, and never exactly on
  * top of one already there.
  */
-export function stepFrom(frame: Frame, open: readonly Frame[], stage: Size, step: { x: number; y: number }, margin: number): Frame {
+export function stepFrom(frame: Frame, open: readonly Frame[], stage: Stage, step: { x: number; y: number }, margin: number): Frame {
   const front = open.at(-1)
   const { width, height } = frame
+  const { top = 0 } = stage
   // The step a window with a preferred size takes when there is no unused space: whole on the desk, however full.
-  const room = { x: margin, y: margin, width: stage.width - margin, height: stage.height - margin }
+  const room = { x: margin, y: top + margin, width: stage.width - margin, height: stage.height - top - margin }
   return front ? stepped({ room, size: { width, height }, windows: open, focused: front, gap: 0, step }) : frame
 }
 

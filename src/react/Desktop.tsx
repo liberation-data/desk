@@ -192,7 +192,9 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
     desk.setStage(() => {
       const element = stage.current
       if (!element) return { width: 1024, height: 768, guess: true }
-      return { width: element.clientWidth, height: element.clientHeight, area: arrangementArea(element) }
+      // Measured, not read from the token, which an app may give in any unit.
+      const top = element.querySelector<HTMLElement>(':scope > .desk-host-strip')?.offsetHeight ?? 0
+      return { width: element.clientWidth, height: element.clientHeight, area: arrangementArea(element), top }
     })
   }, [desk])
 
