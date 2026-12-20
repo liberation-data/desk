@@ -149,11 +149,55 @@ const halfFrame = (stage: HTMLElement, side: 'start' | 'end'): Frame => {
 }
 
 /**
+ * A press inside a frame a window hosts makes that window key, as a press anywhere else in it does (desk#343). The page
+ * hears little of it: Chromium sends the frame element no focus, only a blur to the page, with the frame then its
+ * active element, and a press from one frame into another sends the page nothing at all. So once the keys have left
+ * the page for a frame, one watch for the whole desk reads the active element until they come back, and the window
+ * holding a frame newly given them comes forward. A frame left active, as when the person switches apps or moves a
+ * window forward from the keyboard, raises nothing again.
+ */
+function useFrameKeys(desk: ReturnType<typeof useDesk>): void {
+  useEffect(() => {
+    let watch: ReturnType<typeof setInterval> | undefined
+    let seen: Element | null = null
+    const check = () => {
+      const active = document.activeElement
+      if (!(active instanceof HTMLIFrameElement)) return clearInterval(watch)
+      if (active === seen) return
+      seen = active
+      // The nearest window of this desk's around the frame: in a desk inside another's window, each raises its own.
+      for (let at = active.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`)) {
+        const id = at.getAttribute(WINDOW_ATTRIBUTE)
+        if (!desk.getState().windows.some(w => w.id === id)) continue
+        if (id && focusedId(desk.getState()) !== id) desk.focus(id)
+        return
+      }
+    }
+    const onBlur = () => {
+      seen = null
+      clearInterval(watch)
+      // Read once the blur is done: Firefox moves the active element after it.
+      watch = setInterval(check, 100)
+      setTimeout(check)
+    }
+    const onFocus = () => clearInterval(watch)
+    addEventListener('blur', onBlur)
+    addEventListener('focus', onFocus)
+    return () => {
+      clearInterval(watch)
+      removeEventListener('blur', onBlur)
+      removeEventListener('focus', onFocus)
+    }
+  }, [desk])
+}
+
+/**
  * The desk's windows, drawn: each in a titled, labelled region with its controls, layered by the desk's stack,
  * moved and resized by pointer, with keyboard focus following the key window. Inside a `DeskProvider`.
  */
 export function Desktop({ renderWindow, title, note, info, actions, limits, defaultLimits, empty, loading, failed, layout = 'auto', widgets = NO_WIDGETS, widgetCorner = 'top-right', className, bare, frame }: DesktopProps) {
   const desk = useDesk()
+  useFrameKeys(desk)
   const state = useDeskState()
   const stage = useRef<HTMLDivElement>(null)
   const hostWindow = useHostWindowState(frame)
@@ -641,27 +685,6 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   const bringForward = () => {
     if (!focused) desk.focus(window.id)
   }
-
-  // A click inside a frame this window hosts: Chromium sends the frame element no focus for it, only a blur to this
-  // page, with the frame then its active element. So the window behind comes forward, as for a click anywhere else
-  // in it, and keys go to it, not to the window left in front (desk#343).
-  const raise = useRef(bringForward)
-  raise.current = bringForward
-  useEffect(() => {
-    let later: ReturnType<typeof setTimeout> | undefined
-    const onBlur = () => {
-      // Firefox moves the active element after the blur, so it is read once the blur is done.
-      later = setTimeout(() => {
-        const active = document.activeElement
-        if (active instanceof HTMLIFrameElement && element.current?.contains(active)) raise.current()
-      })
-    }
-    addEventListener('blur', onBlur)
-    return () => {
-      clearTimeout(later)
-      removeEventListener('blur', onBlur)
-    }
-  }, [])
 
   // Double-clicking a title bar, or the zoom control, fills the desk with the window and back.
   const zoom = () => {

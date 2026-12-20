@@ -140,7 +140,7 @@ describe('Desktop', () => {
       const desk = createDesk()
       render(
         <DeskProvider desk={desk}>
-          <Desktop title={id => TITLES[id]} renderWindow={id => (id === 'notes' ? <iframe title="Message" /> : <p>{`${TITLES[id]} body`}</p>)} />
+          <Desktop title={id => TITLES[id]} renderWindow={id => (id === 'notes' ? <iframe title="Message" /> : id === 'inspector' ? <iframe title="Inspector frame" /> : <p>{`${TITLES[id]} body`}</p>)} />
         </DeskProvider>,
       )
       act(() => desk.open('notes'))
@@ -150,7 +150,7 @@ describe('Desktop', () => {
       vi.spyOn(document, 'activeElement', 'get').mockReturnValue(frame)
       act(() => {
         dispatchEvent(new FocusEvent('blur'))
-        vi.runAllTimers()
+        vi.runOnlyPendingTimers()
       })
       expect(focusedId(desk.getState())).toBe('notes')
       // Away to another app with nothing in a frame active: the windows stay as they are.
@@ -158,8 +158,23 @@ describe('Desktop', () => {
       act(() => desk.focus('clock'))
       act(() => {
         dispatchEvent(new FocusEvent('blur'))
-        vi.runAllTimers()
+        vi.runOnlyPendingTimers()
       })
+      expect(focusedId(desk.getState())).toBe('clock')
+      // From a frame in the window in front straight into one behind, which this page hears nothing of.
+      act(() => desk.open('inspector'))
+      vi.spyOn(document, 'activeElement', 'get').mockReturnValue(screen.getByTitle('Inspector frame'))
+      act(() => {
+        dispatchEvent(new FocusEvent('blur'))
+        vi.runOnlyPendingTimers()
+      })
+      expect(focusedId(desk.getState())).toBe('inspector')
+      vi.spyOn(document, 'activeElement', 'get').mockReturnValue(frame)
+      act(() => vi.advanceTimersByTime(100))
+      expect(focusedId(desk.getState())).toBe('notes')
+      // A frame left with the keys raises nothing again: the window the person moved in front stays there.
+      act(() => desk.focus('clock'))
+      act(() => vi.advanceTimersByTime(500))
       expect(focusedId(desk.getState())).toBe('clock')
     } finally {
       vi.restoreAllMocks()
