@@ -694,3 +694,96 @@ describe('the switching keys in the open overview', () => {
     expect(onArrive).not.toHaveBeenCalled()
   })
 })
+
+/*
+ * An Escape right after it opens (#379): the layer takes the focus as it shows, so its keys reach it from the first
+ * frame, and Escape during the move in goes back to the workspace it opened over, as it does once open.
+ */
+describe('Escape as the overview opens', () => {
+  const layerOf = () => screen.getByRole('dialog', { name: 'Overview' })
+  const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+
+  it('goes back straight after the open request, before the move ends, arriving once on the workspace it opened over', async () => {
+    vi.useFakeTimers()
+    const { onArrive, onCover, rerender } = mount({ kind: 'open' }, { current: 'garage' })
+    escape()
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage')
+    // Nothing covered yet (the capture still awaited): the live views were never hidden.
+    expect(onCover).not.toHaveBeenCalled()
+    // A second Escape, before the host has cleared it, does nothing more.
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_SLIDE_MS + 100))
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    act(() => rerender({ request: null }))
+    escape()
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back mid-zoom, once covered, zooming back in rather than finishing the open', async () => {
+    vi.useFakeTimers()
+    const { onArrive, onCover } = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    expect(onCover).toHaveBeenCalledTimes(1)
+    expect(onArrive).not.toHaveBeenCalled()
+    escape()
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + ZOOM_SLIDE_MS + 100))
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    expect(onCover).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(tilesOf().every(t => t.hasAttribute('disabled'))).toBe(true)
+  })
+
+  it('goes back at once under reduced motion', async () => {
+    vi.useFakeTimers()
+    const { onArrive } = mount({ kind: 'open' }, { reducedMotion: true })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 20))
+    escape()
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  it('leaves other keys alone while it opens, and an Escape during a switch', async () => {
+    const { onArrive } = mount({ kind: 'open' })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+    await isOpen()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Notes')
+    expect(onArrive).not.toHaveBeenCalled()
+    cleanup()
+    const switching = mount({ kind: 'switch', to: 'garage' })
+    escape()
+    await waitFor(() => expect(switching.onArrive).toHaveBeenCalledExactlyOnceWith('garage'), { timeout: 2000 })
+  })
+
+  it('has the focus on the layer from its first render, and gives it back on closing', () => {
+    const before = document.createElement('button')
+    document.body.append(before)
+    try {
+      before.focus()
+      const { onArrive, rerender } = mount({ kind: 'open' })
+      expect(document.activeElement).toBe(layerOf())
+      expect(layerOf().tabIndex).toBe(-1)
+      escape()
+      expect(onArrive).toHaveBeenCalledTimes(1)
+      act(() => rerender({ request: null }))
+      expect(document.activeElement).toBe(before)
+    } finally {
+      before.remove()
+    }
+  })
+
+  it('still goes back on Escape once open, with the focus on the layer itself', async () => {
+    const { onArrive } = mount({ kind: 'open' })
+    await isOpen()
+    layerOf().focus()
+    escape()
+    escape()
+    await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes'), { timeout: 2000 })
+    await wait(400)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+})
