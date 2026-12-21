@@ -776,6 +776,31 @@ describe('Escape as the overview opens', () => {
     }
   })
 
+  it('keeps the focus through a Tab while it opens, so an Escape after it still goes back', () => {
+    const { onArrive } = mount({ kind: 'open' })
+    const tab = fireEvent.keyDown(layerOf(), { key: 'Tab' })
+    // Not cancelled, the browser would move the focus past the layer, to the page beneath.
+    expect(tab).toBe(false)
+    escape()
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+  })
+
+  it('gives the focus back to the app’s frame it was opened from', () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    try {
+      frame.focus()
+      expect(document.activeElement).toBe(frame)
+      const { rerender } = mount({ kind: 'open' })
+      expect(document.activeElement).toBe(layerOf())
+      escape()
+      act(() => rerender({ request: null }))
+      expect(document.activeElement).toBe(frame)
+    } finally {
+      frame.remove()
+    }
+  })
+
   it('still goes back on Escape once open, with the focus on the layer itself', async () => {
     const { onArrive } = mount({ kind: 'open' })
     await isOpen()

@@ -654,10 +654,11 @@ export function HostOverview(props: HostOverviewProps) {
   }, [open, keys])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // Still opening: Escape goes back; any other key waits for it to be open.
-    if (!open && event.key === 'Escape' && backMidOpen.current) {
+    // Still opening: Escape goes back; any other key waits for it to be open, Tab too, so the focus stays for an Escape.
+    if (!open && backMidOpen.current && (event.key === 'Escape' || event.key === 'Tab')) {
       event.preventDefault()
-      return backMidOpen.current()
+      if (event.key === 'Escape') backMidOpen.current()
+      return
     }
     if (!open) return
     const index = tiles.current.indexOf(document.activeElement as HTMLButtonElement)

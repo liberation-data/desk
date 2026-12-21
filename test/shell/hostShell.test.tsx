@@ -1148,6 +1148,19 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       expect(onOverview).toHaveBeenCalledTimes(1)
     })
 
+    it('goes back on an Escape pressed as it opens, the focus on the control again and aria-expanded false (#379)', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      control().focus()
+      await user.keyboard('{Enter}')
+      expect(control().getAttribute('aria-expanded')).toBe('true')
+      expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'Overview' }))
+      await user.keyboard('{Escape}')
+      await arrived('Notes')
+      expect(document.activeElement).toBe(control())
+      expect(control().getAttribute('aria-expanded')).toBe('false')
+    })
+
     it('leaves the focus on the control once back', async () => {
       const user = userEvent.setup()
       render(<Host />)
