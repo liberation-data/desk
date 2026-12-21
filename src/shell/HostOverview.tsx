@@ -537,7 +537,7 @@ export function HostOverview(props: HostOverviewProps) {
       })
     /*
      * Escape while it opens goes back, as it does once open (#379): the move in stops where it is and turns back to
-     * the workspace it opened over. Covered, the picture zooms back in; not yet (the capture still awaited, or under
+     * the workspace it opened over. Covered, the picture zooms (or fades) back in; not yet (the capture still awaited, or under
      * reduced motion), the live views are still there, so it goes at once.
      */
     if (request.kind === 'open') {
@@ -554,7 +554,7 @@ export function HostOverview(props: HostOverviewProps) {
         const at = Math.max(0, now.findIndex(w => w.id === id))
         const arrive = () => latest.current.onArrive(id)
         if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: at, opacity: 0 }), arrive())
-        void move({ zoom: 0, centre: at, fog: 1, opacity: 1 }, false).then(how => how !== 'stopped' && arrive())
+        void move({ zoom: 0, centre: at, fog: 1, opacity: 1 }, reduced).then(how => how !== 'stopped' && arrive())
       }
     }
     return () => {

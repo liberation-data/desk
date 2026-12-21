@@ -883,6 +883,23 @@ describe('Escape as the overview opens, racing the rest', () => {
     expect(notes.style.transform).toBe(`translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`)
   })
 
+  it('fades back under reduced motion when an open comes over views already covered, as a choice does', async () => {
+    vi.useFakeTimers()
+    const view = mount({ kind: 'switch', to: 'notes' }, { reducedMotion: true })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 200))
+    expect(view.onCover).toHaveBeenCalledTimes(1)
+    act(() => view.rerender({ request: { kind: 'open' } }))
+    await act(() => vi.advanceTimersByTimeAsync(30))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(20))
+    // A fade in place: the row is back at the desktop's size at once, nothing zooms.
+    const place = overviewTiles(3, { zoom: 0, centre: 0, fog: 1, opacity: 1 }, 1)[0]!
+    expect(tilesOf()[0]!.style.transform).toBe(`translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`)
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(view.onArrive).toHaveBeenLastCalledWith('notes')
+    expect(view.onArrive).toHaveBeenCalledTimes(2)
+  })
+
   it('goes back once under StrictMode, straight away and mid-zoom', async () => {
     vi.useFakeTimers()
     const strict = (onArrive: () => void, onCover: () => void) =>
