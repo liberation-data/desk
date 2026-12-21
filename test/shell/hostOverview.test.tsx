@@ -781,6 +781,7 @@ describe('Escape as the overview opens', () => {
     const tab = fireEvent.keyDown(layerOf(), { key: 'Tab' })
     // Not cancelled, the browser would move the focus past the layer, to the page beneath.
     expect(tab).toBe(false)
+    expect(fireEvent.keyDown(layerOf(), { key: 'Tab', shiftKey: true })).toBe(false)
     escape()
     expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes')
   })
@@ -866,5 +867,47 @@ describe('Escape as the overview opens, racing the rest', () => {
     second.unmount()
     await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + 100))
     expect(second.onArrive).not.toHaveBeenCalled()
+  })
+  it('zooms back in on the workspace it opened over when one has come before it on the way', async () => {
+    vi.useFakeTimers()
+    const first = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    const more = [{ id: 'inbox', title: 'Inbox', state: 'live' as const }, ...WORKSPACES]
+    act(() => first.rerender({ workspaces: more }))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + ZOOM_SLIDE_MS + 100))
+    expect(first.onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    const notes = tilesOf()[1]!
+    expect(notes.getAttribute('aria-label')).toBe('Notes')
+    const place = overviewTiles(4, { zoom: 0, centre: 1, fog: 1, opacity: 1 }, 1)[1]!
+    expect(notes.style.transform).toBe(`translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`)
+  })
+
+  it('goes back once under StrictMode, straight away and mid-zoom', async () => {
+    vi.useFakeTimers()
+    const strict = (onArrive: () => void, onCover: () => void) =>
+      render(
+        <StrictMode>
+          <HostOverview workspaces={WORKSPACES} current="notes" snapshots={SNAPSHOTS} request={{ kind: 'open' }} reducedMotion={false} onCover={onCover} onArrive={onArrive} />
+        </StrictMode>,
+      )
+    const early = vi.fn()
+    const earlyCover = vi.fn()
+    strict(early, earlyCover)
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'Overview' }))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_IN_MS + 100))
+    expect(early).toHaveBeenCalledExactlyOnceWith('notes')
+    expect(earlyCover).not.toHaveBeenCalled()
+    cleanup()
+    const late = vi.fn()
+    const lateCover = vi.fn()
+    strict(late, lateCover)
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + ZOOM_SLIDE_MS + 100))
+    expect(late).toHaveBeenCalledExactlyOnceWith('notes')
+    expect(lateCover).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('')
   })
 })

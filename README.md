@@ -2202,8 +2202,8 @@ and does what the overlay says:
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
   click beside the tiles goes back to the current workspace. Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
-  pressed while it is still opening goes back too, from where the move has got to (#379); other keys wait for it to
-  be open. The switching keys keep working while it is open (#276),
+  pressed while it is still opening goes back too, from where the move has got to (#379); other keys do nothing till
+  it is open, and Tab (with Shift too) keeps the focus there for that Escape. The switching keys keep working while it is open (#276),
   with their modifiers still held: ← and → move the focus as the plain arrows do, and letting go of the modifiers
   goes to the one focused (not if the window lost the focus first, as to alt-tab); ↑ again goes there too, a toggle, or back where
   it was opened if the person didn't move (pressed again: ↑ held from opening it doesn't close it).

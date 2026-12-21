@@ -549,9 +549,12 @@ export function HostOverview(props: HostOverviewProps) {
         setSaid('')
         haze?.stop()
         asked?.stop()
-        const arrive = () => latest.current.onArrive(current)
-        if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: here, opacity: 0 }), arrive())
-        void move({ zoom: 0, centre: here, fog: 1, opacity: 1 }, false).then(how => how !== 'stopped' && arrive())
+        // The workspaces as they are now: one may have come or gone since the open began.
+        const { current: id, workspaces: now } = latest.current
+        const at = Math.max(0, now.findIndex(w => w.id === id))
+        const arrive = () => latest.current.onArrive(id)
+        if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: at, opacity: 0 }), arrive())
+        void move({ zoom: 0, centre: at, fog: 1, opacity: 1 }, false).then(how => how !== 'stopped' && arrive())
       }
     }
     return () => {
