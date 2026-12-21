@@ -21,8 +21,8 @@ export interface ProcFiles {
 }
 
 /**
- * What Chromium started a process as, from its `--type`: `browser` is the main process, which has none; `other` is a
- * type Desk does not name (a broker, say).
+ * What Chromium started a process as, from its `--type` (or, given `metrics`, the type Electron lists it as): `browser` is
+ * the main process, which has none; `other` is a type Desk does not name (a broker, say).
  */
 export type ProcessKind = 'browser' | 'renderer' | 'gpu-process' | 'utility' | 'zygote' | 'other'
 
@@ -45,8 +45,8 @@ export interface StartedProgram {
 
 /**
  * The app's processes, its main process first, and their total: Electron's own, the main process and every process
- * Chromium started for it (each with a `--type`). What the app started itself, and everything under that, is apart in
- * [started], with its own total: a server a desktop app runs, with a model mapped in, is not the app's own cost, and a
+ * Chromium started for it (each with a `--type`, or listed by Electron when `metrics` are given). What the app started
+ * itself, and everything under that, is apart in [started], with its own total: a server a desktop app runs, with a model mapped in, is not the app's own cost, and a
  * budget counts it only when asked (checkMemoryBudget's `withStarted`).
  */
 export interface AppMemory {
@@ -67,7 +67,24 @@ export class MemoryUnmeasurable extends Error {
   }
 }
 
+/**
+ * A process Electron lists as its own, from the running app's `app.getAppMetrics()` (`{ pid, type }` of each
+ * ProcessMetric): `Browser`, `Tab`, `GPU`, `Utility`, `Zygote` and the rest. Passed in as `metrics`, it classes a
+ * child by what Electron knows it to be, whatever its command line says: a utility process whose program renames its
+ * title (a Next.js server's `next-server (v…)`) has no `--type` left, and is Electron's all the same (#374).
+ */
+export interface ElectronProcess {
+  readonly pid: number
+  readonly type: string
+}
+
+/** Electron's processes: a list, or a call for one, which a settled measurement makes for each sample. */
+export type ElectronProcesses = readonly ElectronProcess[] | (() => readonly ElectronProcess[] | Promise<readonly ElectronProcess[]>)
+
 const KINDS: readonly ProcessKind[] = ['renderer', 'gpu-process', 'utility', 'zygote']
+
+/** The kind of a process Electron lists, by its metric type; one Desk does not name is `other`. */
+const METRIC_KINDS: Readonly<Record<string, ProcessKind>> = { Tab: 'renderer', GPU: 'gpu-process', Utility: 'utility', Zygote: 'zygote' }
 
 /** The parent pid in /proc/<pid>/stat: the field after the command name, which may itself hold spaces and parentheses. */
 const parentOf = (stat: string): number | null => {
@@ -127,7 +144,7 @@ interface Descendant {
  * are read one by one while processes come and go, so the parents they say may loop back to [root]: each pid is taken
  * once. A process with no --type was started by the app, and so is everything under it, whatever its arguments say.
  */
-async function descendants(files: ProcFiles, proc: string, root: number): Promise<(Descendant & { readonly cmdline: string })[]> {
+async function descendants(files: ProcFiles, proc: string, root: number, electron: ReadonlyMap<number, string>): Promise<(Descendant & { readonly cmdline: string })[]> {
   const pids = (await files.readdir(proc)).filter(name => /^\d+$/.test(name)).map(Number)
   const stats = await Promise.all(pids.map(async pid => ({ pid, stat: await readOrNull(files, `${proc}/${pid}/stat`) })))
   const children = new Map<number, number[]>()
@@ -142,7 +159,8 @@ async function descendants(files: ProcFiles, proc: string, root: number): Promis
     if (seen.has(next.pid)) continue
     seen.add(next.pid)
     const cmdline = await readOrNull(files, `${proc}/${next.pid}/cmdline`)
-    const started = next.started || (cmdline !== null && typeOf(cmdline) === null)
+    // One Electron lists is its own whatever its command line says; any other is classed by its --type, as before.
+    const started = !electron.has(next.pid) && (next.started || (cmdline !== null && typeOf(cmdline) === null))
     found.push({ pid: next.pid, started, cmdline: cmdline ?? '' })
     queue.push(...(children.get(next.pid) ?? []).map(pid => ({ pid, started })))
   }
@@ -152,9 +170,19 @@ async function descendants(files: ProcFiles, proc: string, root: number): Promis
 /**
  * The PSS of the app whose main process is [pid], and of every process under it: Electron's own (renderers, the GPU
  * process, utilities, the zygotes), and apart from them the programs the app started. A process that ends while it is
- * read is left out; the main process must be there. [proc] is where /proc is, for a test.
+ * read is left out; the main process must be there. [proc] is where /proc is, for a test (a string alone is it, as
+ * before). [metrics] are the processes Electron lists (`app.getAppMetrics()`): each is Electron's own, of the kind its
+ * type says. Without them, every child is classed by its command line's --type. A metrics call that throws fails the
+ * measurement: classed by command lines alone, a renamed utility would leave the budget unseen.
  */
-export async function measureAppMemory(pid: number, files: ProcFiles, proc = '/proc'): Promise<AppMemory> {
+export async function measureAppMemory(
+  pid: number,
+  files: ProcFiles,
+  options: string | { readonly proc?: string; readonly metrics?: ElectronProcesses } = {},
+): Promise<AppMemory> {
+  const { proc = '/proc', metrics } = typeof options === 'string' ? { proc: options } : options
+  const listed = typeof metrics === 'function' ? await metrics() : metrics ?? []
+  const electron = new Map(listed.filter(process => process.pid !== pid).map(process => [process.pid, process.type]))
   const main = await files.readFile(`${proc}/${pid}/smaps_rollup`, 'utf8').catch((cause: unknown) => {
     throw new MemoryUnmeasurable(pid, { cause })
   })
@@ -162,7 +190,7 @@ export async function measureAppMemory(pid: number, files: ProcFiles, proc = '/p
   if (mainPss === null) throw new MemoryUnmeasurable(pid)
   const first: ProcessMemory = { pid, kind: 'browser', pssKiB: mainPss }
   const measured = await Promise.all(
-    (await descendants(files, proc, pid)).map(async child => {
+    (await descendants(files, proc, pid, electron)).map(async child => {
       const rollup = await readOrNull(files, `${proc}/${child.pid}/smaps_rollup`)
       return { ...child, pssKiB: rollup === null ? null : pssOf(rollup) }
     }),
@@ -170,7 +198,10 @@ export async function measureAppMemory(pid: number, files: ProcFiles, proc = '/p
   const live = measured.filter((child): child is typeof child & { pssKiB: number } => child.pssKiB !== null)
   const processes: ProcessMemory[] = [
     first,
-    ...live.filter(child => !child.started).map(child => ({ pid: child.pid, kind: kindOf(typeOf(child.cmdline) ?? ''), pssKiB: child.pssKiB })),
+    ...live.filter(child => !child.started).map(child => {
+      const type = electron.get(child.pid)
+      return { pid: child.pid, kind: type === undefined ? kindOf(typeOf(child.cmdline) ?? '') : (METRIC_KINDS[type] ?? 'other'), pssKiB: child.pssKiB }
+    }),
   ]
   const programs: StartedProgram[] = live.filter(child => child.started).map(child => ({ pid: child.pid, command: commandOf(child.cmdline), pssKiB: child.pssKiB }))
   return {
@@ -185,17 +216,23 @@ const sumMiB = (processes: readonly { readonly pssKiB: number }[]): number => pr
 /**
  * The app's memory once it has settled: [samples] measurements [intervalMs] apart (at least one), and the one whose
  * total (Electron's own) is the median, the higher middle one of an even count, so a garbage collection
- * mid-measurement neither passes nor fails a budget by itself. [sleep] waits.
+ * mid-measurement neither passes nor fails a budget by itself. [sleep] waits; [metrics], a call, is read again for each sample.
  */
 export async function settledAppMemory(
   pid: number,
   files: ProcFiles,
-  { samples = 5, intervalMs = 1000, sleep, proc = '/proc' }: { samples?: number; intervalMs?: number; sleep: (ms: number) => Promise<void>; proc?: string },
+  {
+    samples = 5,
+    intervalMs = 1000,
+    sleep,
+    proc = '/proc',
+    metrics,
+  }: { samples?: number; intervalMs?: number; sleep: (ms: number) => Promise<void>; proc?: string; metrics?: ElectronProcesses },
 ): Promise<AppMemory> {
   const taken: AppMemory[] = []
   for (let index = 0; index < Math.max(1, samples); index++) {
     if (index > 0) await sleep(intervalMs)
-    taken.push(await measureAppMemory(pid, files, proc))
+    taken.push(await measureAppMemory(pid, files, { proc, ...(metrics ? { metrics } : {}) }))
   }
   const sorted = [...taken].sort((a, b) => a.totalMiB - b.totalMiB)
   const median = sorted[Math.floor(sorted.length / 2)]

@@ -1860,7 +1860,9 @@ import { readFile, readdir } from 'node:fs/promises'
 import { checkMemoryBudget, settledAppMemory } from '@liberation-data/desk/memory'
 
 const pid = electronApp.process().pid!         // Playwright's ElectronApplication
-const idle = await settledAppMemory(pid, { readFile, readdir }, { sleep: ms => new Promise(done => setTimeout(done, ms)) })
+// Electron's own processes by pid, read for each sample: a utility whose program renames its title stays Electron's.
+const metrics = () => electronApp.evaluate(({ app }) => app.getAppMetrics().map(({ pid, type }) => ({ pid, type })))
+const idle = await settledAppMemory(pid, { readFile, readdir }, { sleep: ms => new Promise(done => setTimeout(done, ms)), metrics })
 const verdict = checkMemoryBudget('idle', idle, 420)   // MiB
 console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (12 processes: browser 125.2, renderer 160.4, …);
                            //   programs it started: 2310.4 MiB, not counted (java 2310.4)
@@ -1869,8 +1871,12 @@ expect(verdict.within).toBe(true)
 
 `settledAppMemory` takes five samples a second apart (`samples`, `intervalMs`) and keeps the median by Electron's
 own total (of an even count, the higher middle one), so a garbage collection during the measurement neither passes
-nor fails a budget alone. `measureAppMemory` takes one. Each process carries its `kind` from Chromium's `--type`
-(`browser` for the main process, `other` for a type Desk does not name), and each started program its `command`.
+nor fails a budget alone. `measureAppMemory` takes one (`{ proc, metrics }`, or `proc` alone as before). Each process
+carries its `kind` from Chromium's `--type` (`browser` for the main process, `other` for a type Desk does not name), and
+each started program its `command`. Given `metrics` (Electron's `app.getAppMetrics()`, as `{ pid, type }`), a process
+Electron lists is its own, of the kind its type says, whatever its command line: a utility process whose program
+renamed its title (`next-server (v…)`) has no `--type` left, and still counts (#374). A process it doesn't list is
+classed by its command line as before; everything under a program the app started stays started, whatever its arguments.
 Both throw `MemoryUnmeasurable` when the main process has no `/proc` entry, or no PSS in it (a kernel before 4.14):
 macOS and Windows have none, and their own numbers (a footprint, a working set) are not PSS,
 so a budget is per Linux machine size, measured where the nightly runs.
