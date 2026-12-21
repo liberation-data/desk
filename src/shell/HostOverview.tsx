@@ -669,6 +669,11 @@ export function HostOverview(props: HostOverviewProps) {
       event.preventDefault()
       return choose(indexOf(current))
     }
+    // Modal (#380): Tab and Shift+Tab stay in the overview, on the tile highlighted, its one Tab stop, as in a dialog.
+    if (event.key === 'Tab') {
+      event.preventDefault()
+      return void tiles.current[highlighted()]?.focus()
+    }
     // An arrow with a modifier is a switching key's, taken above or passed on by HostShell: not a step too.
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
     const next =
