@@ -90,6 +90,8 @@
  *   XDG_CURRENT_DESKTOP, its keys, and naming a key for a host's tooltip or Settings (19.1 measured with the wallpaper).
  * `shell` went to 22 on 2026-12-14 with one dock for every workspace (#252): the host's items, the workspaces with
  *   their menus, the Workspaces folder and its mark (20.8 measured).
+ * `shell` went to 23 on 2026-12-21 with an Escape as the overview opens (#379): an open's layer taking the focus, and
+ *   going back from mid-move (21.97 measured).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -118,7 +120,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 31.9, assist: 11.1, react: 90.2, css: 18.2, fx: 4, host: 23.1, shell: 22, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 31.9, assist: 11.1, react: 90.2, css: 18.2, fx: 4, host: 23.1, shell: 23, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

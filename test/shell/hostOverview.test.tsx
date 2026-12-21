@@ -787,3 +787,59 @@ describe('Escape as the overview opens', () => {
     expect(onArrive).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('the focus during a move that opens nothing', () => {
+  it('stays where the person was typing through a switch', async () => {
+    vi.useFakeTimers()
+    const typing = document.createElement('input')
+    document.body.append(typing)
+    try {
+      typing.focus()
+      const { onArrive } = mount({ kind: 'switch', to: 'garage' })
+      expect(document.activeElement).toBe(typing)
+      await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_ACROSS_MS + ZOOM_IN_MS + 100))
+      expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage')
+      expect(document.activeElement).toBe(typing)
+    } finally {
+      typing.remove()
+    }
+  })
+})
+
+describe('Escape as the overview opens, racing the rest', () => {
+  const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+
+  it('covers nothing and opens nothing when the capture it was waiting for comes after', async () => {
+    vi.useFakeTimers()
+    let give: (url: string) => void = () => {}
+    const onWantCapture = vi.fn(() => new Promise<string>(resolve => (give = resolve)))
+    const onCover = vi.fn()
+    const { onArrive } = mount({ kind: 'open' }, { onWantCapture, onCover })
+    escape()
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    await act(async () => give('data:image/png;base64,LATE'))
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_IN_MS + 100))
+    expect(onCover).not.toHaveBeenCalled()
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(tilesOf().every(t => t.hasAttribute('disabled'))).toBe(true)
+  })
+
+  it('arrives nowhere when cleared or unmounted while it zooms back', async () => {
+    vi.useFakeTimers()
+    const first = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    escape()
+    act(() => first.rerender({ request: { kind: 'switch', to: 'mail' } }))
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_ACROSS_MS + ZOOM_IN_MS + 100))
+    // The new request's arrival alone, not the Escape's.
+    expect(first.onArrive).toHaveBeenCalledExactlyOnceWith('mail')
+    cleanup()
+    const second = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    escape()
+    second.unmount()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + 100))
+    expect(second.onArrive).not.toHaveBeenCalled()
+  })
+})

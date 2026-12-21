@@ -456,8 +456,9 @@ export function HostOverview(props: HostOverviewProps) {
       return
     }
     returnTo.current ??= document.activeElement as HTMLElement | null
-    // The layer takes the focus as it shows, so its keys reach it from the first frame (#379): Escape among them.
-    if (!layer.current?.contains(document.activeElement)) layer.current?.focus({ preventScroll: true })
+    // An open's layer takes the focus as it shows, so its keys reach it from the first frame (#379): Escape among them.
+    // A switch or a pinch takes none: no key of theirs, and the person may be typing.
+    if (request.kind === 'open' && !layer.current?.contains(document.activeElement)) layer.current?.focus({ preventScroll: true })
     // A move asked for while the overview is open: the tiles take no clicks on the way.
     setOpen(false)
     let cancelled = false
