@@ -132,7 +132,10 @@ export function useDragSource<T>({ type, disabled }: DragSourceOptions): DragSou
       // The browser took the pointer (a touch became a scroll): called off, as Escape does.
       const onCancel = () => finish(false)
       const onKey = (key: KeyboardEvent) => {
-        if (key.key === 'Escape') finish(false)
+        if (key.key !== 'Escape') return
+        // The key is the drag's alone while one is carried: nothing after it, an overview behind it say, takes it too.
+        if (started) key.preventDefault()
+        finish(false)
       }
 
       document.addEventListener('pointermove', onMove)

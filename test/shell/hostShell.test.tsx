@@ -1097,6 +1097,15 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       await arrived('Mail')
     })
 
+    it('chooses through it from the switcher while it is open (#382): it zooms into that workspace', async () => {
+      const user = userEvent.setup()
+      render(<Host />)
+      await user.click(control())
+      await isOpen()
+      await user.click(within(document.querySelector<HTMLElement>('.desk-shell-bar')!).getByRole('button', { name: /Garage/ }))
+      await arrived('Garage')
+    })
+
     it('is a toggle (#199): a click while it is open goes back to where you were, as Escape does, and says so in aria-expanded', async () => {
       const user = userEvent.setup()
       render(<Host />)
