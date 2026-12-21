@@ -182,9 +182,10 @@ export function HostOverview(props: HostOverviewProps) {
     if (theme) applyTheme(theme)
   }, [theme])
 
-  const indexOf = (id: string) => Math.max(0, workspaces.findIndex(w => w.id === id))
   const latest = useRef(props)
   latest.current = props
+  // In the workspaces as they are now: a key or the end of a move started earlier reads them as they are by then.
+  const indexOf = (id: string) => Math.max(0, latest.current.workspaces.findIndex(w => w.id === id))
 
   const layer = useRef<HTMLDivElement>(null)
   const fog = useRef<HTMLDivElement>(null)
@@ -198,6 +199,8 @@ export function HostOverview(props: HostOverviewProps) {
   const covered = useRef(false)
   // Where the focus was before the overlay, to give it back when it clears.
   const returnTo = useRef<HTMLElement | null>(null)
+  // How Escape goes back while an open is still moving in (#379): set while it moves, null once open or gone.
+  const backMidOpen = useRef<(() => void) | null>(null)
   // The button it was opened from, in the layer's own pixels, and how far the fog must reach from it.
   const origin = useRef<{ readonly x: number; readonly y: number; readonly reach: number } | null>(null)
 
@@ -454,6 +457,9 @@ export function HostOverview(props: HostOverviewProps) {
       return
     }
     returnTo.current ??= document.activeElement as HTMLElement | null
+    // An open's layer takes the focus as it shows, so its keys reach it from the first frame (#379): Escape among them.
+    // A switch or a pinch takes none: no key of theirs, and the person may be typing.
+    if (request.kind === 'open' && !layer.current?.contains(document.activeElement)) layer.current?.focus({ preventScroll: true })
     // A move asked for while the overview is open: the tiles take no clicks on the way.
     setOpen(false)
     let cancelled = false
@@ -530,7 +536,28 @@ export function HostOverview(props: HostOverviewProps) {
         if (cancelled) return
         opened()
       })
+    /*
+     * Escape while it opens goes back, as it does once open (#379): the move in stops where it is and turns back to
+     * the workspace it opened over. Covered, the picture zooms (or fades) back in; not yet (the capture still awaited, or under
+     * reduced motion), the live views are still there, so it goes at once.
+     */
+    if (request.kind === 'open') {
+      backMidOpen.current = () => {
+        backMidOpen.current = null
+        cancelled = true
+        // Opened in the same breath, not yet drawn so: not open after all.
+        setOpen(false)
+        setSaid('')
+        haze?.stop()
+        asked?.stop()
+        const { current: id } = latest.current
+        if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: indexOf(id), opacity: 0 }), latest.current.onArrive(id))
+        // Covered, it goes back the way a close goes, from where it stands.
+        land(indexOf(id))
+      }
+    }
     return () => {
+      backMidOpen.current = null
       cancelled = true
       haze?.stop()
       running.current?.stop()
@@ -539,19 +566,23 @@ export function HostOverview(props: HostOverviewProps) {
     // A new request object is a new move; the rest is read when it starts.
   }, [request, Boolean(props.pose)])
 
-  // Once the tiles can take it, the focus goes to the current one.
-  useEffect(() => {
-    if (open) tiles.current[indexOf(latest.current.current)]?.focus()
+  // Once the tiles can take it, the focus goes to the current one: in the same commit, before any key can come.
+  // Open now, drawn so: Escape goes back as open's does from here on.
+  useLayoutEffect(() => {
+    if (!open) return
+    backMidOpen.current = null
+    tiles.current[indexOf(latest.current.current)]?.focus()
   }, [open])
 
   const reduced = () => latest.current.reducedMotion ?? prefersLessMotion()
-  const choose = (i: number) => {
-    if (!open) return
+  /** To full size at tile `i` from where things stand, then there: a choice, a close, and an open turned back (#379). */
+  const land = (i: number) => {
     setOpen(false)
-    const id = workspaces[i]!.id
+    const id = latest.current.workspaces[i]!.id
     // Cleared or replaced on the way (the move stopped): the host has moved on, so no arrival.
     void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && latest.current.onArrive(id))
   }
+  const choose = (i: number) => void (open && land(i))
 
   // Back to where the person was, as Esc and a click beside the tiles go: also from HostShell's control (closeOverview).
   const back = useRef(() => {})
@@ -626,6 +657,12 @@ export function HostOverview(props: HostOverviewProps) {
   }, [open, keys])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Still opening: Escape goes back; any other key waits for it to be open, Tab too, so the focus stays for an Escape.
+    if (!open && backMidOpen.current && (event.key === 'Escape' || event.key === 'Tab')) {
+      event.preventDefault()
+      if (event.key === 'Escape') backMidOpen.current()
+      return
+    }
     if (!open) return
     const index = tiles.current.indexOf(document.activeElement as HTMLButtonElement)
     if (event.key === 'Escape') {
@@ -649,6 +686,7 @@ export function HostOverview(props: HostOverviewProps) {
   return (
     <div
       ref={layer}
+      tabIndex={-1}
       className="desk-overview"
       style={{
         top: insets.top,

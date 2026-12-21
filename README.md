@@ -2093,7 +2093,7 @@ const shell = useRef<HostShellHandle>(null)
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
   It is a toggle: while an overview on this page is open, a click on it (or Enter or Space) goes back to
   where you were, as Escape does, and asks for no new overview; in a corner, `aria-expanded` says which. One still
-  moving takes no click, as it takes no Escape; but during a pinch toward it the click calls `onOverview` as
+  moving takes no click; but during a pinch toward it the click calls `onOverview` as
   usual, so the person can overrule a pinch that never ends. An overview
   the host draws on another page doesn't reach it, so there the host decides what a second `onOverview` does.
   It is host chrome, always there, with no setting to hide it; it hides only with one workspace, on a
@@ -2201,7 +2201,9 @@ and does what the overlay says:
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
-  click beside the tiles goes back to the current workspace. The switching keys keep working while it is open (#276),
+  click beside the tiles goes back to the current workspace. Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
+  pressed while it is still opening goes back too, from where the move has got to (#379); other keys do nothing till
+  it is open, and Tab (with Shift too) keeps the focus there for that Escape. The switching keys keep working while it is open (#276),
   with their modifiers still held: ← and → move the focus as the plain arrows do, and letting go of the modifiers
   goes to the one focused (not if the window lost the focus first, as to alt-tab); ↑ again goes there too, a toggle, or back where
   it was opened if the person didn't move (pressed again: ↑ held from opening it doesn't close it).

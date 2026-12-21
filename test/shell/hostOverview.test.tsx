@@ -694,3 +694,259 @@ describe('the switching keys in the open overview', () => {
     expect(onArrive).not.toHaveBeenCalled()
   })
 })
+
+/*
+ * An Escape right after it opens (#379): the layer takes the focus as it shows, so its keys reach it from the first
+ * frame, and Escape during the move in goes back to the workspace it opened over, as it does once open.
+ */
+describe('Escape as the overview opens', () => {
+  const layerOf = () => screen.getByRole('dialog', { name: 'Overview' })
+  const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+
+  it('goes back straight after the open request, before the move ends, arriving once on the workspace it opened over', async () => {
+    vi.useFakeTimers()
+    const { onArrive, onCover, rerender } = mount({ kind: 'open' }, { current: 'garage' })
+    escape()
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage')
+    // Nothing covered yet (the capture still awaited): the live views were never hidden.
+    expect(onCover).not.toHaveBeenCalled()
+    // A second Escape, before the host has cleared it, does nothing more.
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_SLIDE_MS + 100))
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    act(() => rerender({ request: null }))
+    escape()
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back mid-zoom, once covered, zooming back in rather than finishing the open', async () => {
+    vi.useFakeTimers()
+    const { onArrive, onCover } = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    expect(onCover).toHaveBeenCalledTimes(1)
+    expect(onArrive).not.toHaveBeenCalled()
+    escape()
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + ZOOM_SLIDE_MS + 100))
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    expect(onCover).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(tilesOf().every(t => t.hasAttribute('disabled'))).toBe(true)
+  })
+
+  it('goes back at once under reduced motion', async () => {
+    vi.useFakeTimers()
+    const { onArrive } = mount({ kind: 'open' }, { reducedMotion: true })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 20))
+    escape()
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  it('leaves other keys alone while it opens, and an Escape during a switch', async () => {
+    const { onArrive } = mount({ kind: 'open' })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+    await isOpen()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Notes')
+    expect(onArrive).not.toHaveBeenCalled()
+    cleanup()
+    const switching = mount({ kind: 'switch', to: 'garage' })
+    escape()
+    await waitFor(() => expect(switching.onArrive).toHaveBeenCalledExactlyOnceWith('garage'), { timeout: 2000 })
+  })
+
+  it('has the focus on the layer from its first render, and gives it back on closing', () => {
+    const before = document.createElement('button')
+    document.body.append(before)
+    try {
+      before.focus()
+      const { onArrive, rerender } = mount({ kind: 'open' })
+      expect(document.activeElement).toBe(layerOf())
+      expect(layerOf().tabIndex).toBe(-1)
+      escape()
+      expect(onArrive).toHaveBeenCalledTimes(1)
+      act(() => rerender({ request: null }))
+      expect(document.activeElement).toBe(before)
+    } finally {
+      before.remove()
+    }
+  })
+
+  it('keeps the focus through a Tab while it opens, so an Escape after it still goes back', () => {
+    const { onArrive } = mount({ kind: 'open' })
+    const tab = fireEvent.keyDown(layerOf(), { key: 'Tab' })
+    // Not cancelled, the browser would move the focus past the layer, to the page beneath.
+    expect(tab).toBe(false)
+    expect(fireEvent.keyDown(layerOf(), { key: 'Tab', shiftKey: true })).toBe(false)
+    escape()
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+  })
+
+  it('gives the focus back to the app’s frame it was opened from', () => {
+    const frame = document.createElement('iframe')
+    document.body.append(frame)
+    try {
+      frame.focus()
+      expect(document.activeElement).toBe(frame)
+      const { rerender } = mount({ kind: 'open' })
+      expect(document.activeElement).toBe(layerOf())
+      escape()
+      act(() => rerender({ request: null }))
+      expect(document.activeElement).toBe(frame)
+    } finally {
+      frame.remove()
+    }
+  })
+
+  it('still goes back on Escape once open, with the focus on the layer itself', async () => {
+    const { onArrive } = mount({ kind: 'open' })
+    await isOpen()
+    layerOf().focus()
+    escape()
+    escape()
+    await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes'), { timeout: 2000 })
+    await wait(400)
+    expect(onArrive).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the focus during a move that opens nothing', () => {
+  it('stays where the person was typing through a switch', async () => {
+    vi.useFakeTimers()
+    const typing = document.createElement('input')
+    document.body.append(typing)
+    try {
+      typing.focus()
+      const { onArrive } = mount({ kind: 'switch', to: 'garage' })
+      expect(document.activeElement).toBe(typing)
+      await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_ACROSS_MS + ZOOM_IN_MS + 100))
+      expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage')
+      expect(document.activeElement).toBe(typing)
+    } finally {
+      typing.remove()
+    }
+  })
+})
+
+describe('Escape as the overview opens, racing the rest', () => {
+  const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+
+  it('covers nothing and opens nothing when the capture it was waiting for comes after', async () => {
+    vi.useFakeTimers()
+    let give: (url: string) => void = () => {}
+    const onWantCapture = vi.fn(() => new Promise<string>(resolve => (give = resolve)))
+    const onCover = vi.fn()
+    const { onArrive } = mount({ kind: 'open' }, { onWantCapture, onCover })
+    escape()
+    expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    await act(async () => give('data:image/png;base64,LATE'))
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_IN_MS + 100))
+    expect(onCover).not.toHaveBeenCalled()
+    expect(onArrive).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(tilesOf().every(t => t.hasAttribute('disabled'))).toBe(true)
+  })
+
+  it('arrives nowhere when cleared or unmounted while it zooms back', async () => {
+    vi.useFakeTimers()
+    const first = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    escape()
+    act(() => first.rerender({ request: { kind: 'switch', to: 'mail' } }))
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_ACROSS_MS + ZOOM_IN_MS + 100))
+    // The new request's arrival alone, not the Escape's.
+    expect(first.onArrive).toHaveBeenCalledExactlyOnceWith('mail')
+    cleanup()
+    const second = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    escape()
+    second.unmount()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + 100))
+    expect(second.onArrive).not.toHaveBeenCalled()
+  })
+  it('zooms back in on the workspace it opened over when one has come before it on the way', async () => {
+    vi.useFakeTimers()
+    const first = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    const more = [{ id: 'inbox', title: 'Inbox', state: 'live' as const }, ...WORKSPACES]
+    act(() => first.rerender({ workspaces: more }))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + ZOOM_SLIDE_MS + 100))
+    expect(first.onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    const notes = tilesOf()[1]!
+    expect(notes.getAttribute('aria-label')).toBe('Notes')
+    const place = overviewTiles(4, { zoom: 0, centre: 1, fog: 1, opacity: 1 }, 1)[1]!
+    expect(notes.style.transform).toBe(`translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`)
+  })
+
+  it('fades back under reduced motion when an open comes over views already covered, as a choice does', async () => {
+    vi.useFakeTimers()
+    const view = mount({ kind: 'switch', to: 'notes' }, { reducedMotion: true })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 200))
+    expect(view.onCover).toHaveBeenCalledTimes(1)
+    act(() => view.rerender({ request: { kind: 'open' } }))
+    await act(() => vi.advanceTimersByTimeAsync(30))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(20))
+    // A fade in place: the row is back at the desktop's size at once, nothing zooms.
+    const place = overviewTiles(3, { zoom: 0, centre: 0, fog: 1, opacity: 1 }, 1)[0]!
+    expect(tilesOf()[0]!.style.transform).toBe(`translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`)
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(view.onArrive).toHaveBeenLastCalledWith('notes')
+    expect(view.onArrive).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes back as a close does from there: reduced motion as it is at the Escape, and arriving at the tile it shows', async () => {
+    vi.useFakeTimers()
+    const view = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    // Less motion asked for on the way: the way back fades, as a choice made now would.
+    act(() => view.rerender({ reducedMotion: true }))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(20))
+    const place = overviewTiles(3, { zoom: 0, centre: 0, fog: 1, opacity: 1 }, 1)[0]!
+    expect(tilesOf()[0]!.style.transform).toBe(`translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`)
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(view.onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    cleanup()
+    // The workspace it opened over gone on the way: back at the first, whose picture comes to full size, as a close goes.
+    const gone = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    act(() => gone.rerender({ workspaces: WORKSPACES.slice(1) }))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + ZOOM_SLIDE_MS + 100))
+    expect(gone.onArrive).toHaveBeenCalledExactlyOnceWith('garage')
+  })
+
+  it('goes back once under StrictMode, straight away and mid-zoom', async () => {
+    vi.useFakeTimers()
+    const strict = (onArrive: () => void, onCover: () => void) =>
+      render(
+        <StrictMode>
+          <HostOverview workspaces={WORKSPACES} current="notes" snapshots={SNAPSHOTS} request={{ kind: 'open' }} reducedMotion={false} onCover={onCover} onArrive={onArrive} />
+        </StrictMode>,
+      )
+    const early = vi.fn()
+    const earlyCover = vi.fn()
+    strict(early, earlyCover)
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'Overview' }))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + ZOOM_OUT_MS + ZOOM_IN_MS + 100))
+    expect(early).toHaveBeenCalledExactlyOnceWith('notes')
+    expect(earlyCover).not.toHaveBeenCalled()
+    cleanup()
+    const late = vi.fn()
+    const lateCover = vi.fn()
+    strict(late, lateCover)
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + ZOOM_SLIDE_MS + 100))
+    expect(late).toHaveBeenCalledExactlyOnceWith('notes')
+    expect(lateCover).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+})

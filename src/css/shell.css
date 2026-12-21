@@ -432,6 +432,11 @@
   color: var(--desk-ink);
 }
 
+/* Focused only so its keys reach it as it opens; the tiles carry the ring. */
+.desk-overview:focus {
+  outline: none;
+}
+
 .desk-overview-fog {
   position: absolute;
   inset: 0;
