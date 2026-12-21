@@ -5,7 +5,7 @@ import { StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome } from '../../src/core/index.js'
 import { createPinchFeed, HostOverview, HostShell, switchKeys } from '../../src/shell/index.js'
-import { closeOverview } from '../../src/shell/HostOverview.js'
+import { openOverview, overviewPhase } from '../../src/shell/HostOverview.js'
 import { fakeDockLayout } from '../dockLayout.js'
 import type { HostShellProps, OverviewRequest, ShellWorkspace, SwitchKeys } from '../../src/shell/index.js'
 
@@ -467,24 +467,27 @@ describe('folding a full host dock into More (desk#274)', () => {
 })
 
 describe('the dock while the overview is open (#382): as in Mission Control, every click goes through it', () => {
-  function Host(props: { readonly start: string; readonly spies: ReturnType<typeof spies>; readonly request?: OverviewRequest; readonly keys?: SwitchKeys }) {
+  function Host(props: { readonly start: string; readonly spies: ReturnType<typeof spies>; readonly request?: OverviewRequest; readonly keys?: SwitchKeys; readonly inDock?: number; readonly plain?: boolean; readonly still?: boolean }) {
     const [current, setCurrent] = useState(props.start)
     const [request, setRequest] = useState<OverviewRequest | null>(props.request ?? { kind: 'open' })
     const { onSwitch, onCommand, onHostDock, onAppSettings, onArrive } = props.spies
     return (
       <>
         <HostShell
-          workspaces={WORKSPACES} current={current} chrome={CHROME} dockWorkspaces onOverview={() => setRequest({ kind: 'open' })}
+          workspaces={WORKSPACES} current={current} chrome={CHROME} dockWorkspaces={props.inDock === undefined ? true : { inDock: props.inDock }} workspacesButton="dock"
+          onOverview={() => setRequest({ kind: 'open' })}
           onSwitch={onSwitch} onCommand={onCommand} onAppSettings={onAppSettings} hostDock={[item('home', 'Home')]} onHostDock={onHostDock}
         />
-        <HostOverview workspaces={WORKSPACES} current={current} request={request} {...(props.keys ? { keys: props.keys } : {})} reducedMotion onArrive={id => (onArrive(id), setCurrent(id), setRequest(null))} />
+        <HostOverview workspaces={WORKSPACES} current={current} request={props.plain ? null : request} {...(props.keys ? { keys: props.keys } : {})} reducedMotion
+          // Still: it opens at once, with no capture waited for or move drawn, for a test that opens it many times.
+          {...(props.still ? { visible: false, onWantCapture: () => Promise.resolve() } : {})} onArrive={id => (onArrive(id), setCurrent(id), setRequest(null))} />
       </>
     )
   }
   const spies = () => ({ onSwitch: vi.fn(), onCommand: vi.fn(), onHostDock: vi.fn(), onAppSettings: vi.fn(), onArrive: vi.fn() })
-  const open = async (start = 'studio') => {
+  const open = async (start = 'studio', inDock?: number, still = false) => {
     const s = spies()
-    render(<Host start={start} spies={s} />)
+    render(<Host start={start} spies={s} still={still} {...(inDock === undefined ? {} : { inDock })} />)
     const title = WORKSPACES.find(w => w.id === start)?.title
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe(title), { timeout: 2000 })
     return s
@@ -552,6 +555,63 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
     expect(s.onArrive.mock.calls).toEqual([['drivine']])
   })
 
+  /*
+   * Every way a dock acts, walked (#385): each item, each member of a stack (the Workspaces folder's too), and each
+   * action of each item's menu, chosen with the overview open, either chooses through it or closes it first, then
+   * acts; never switches under it. A callback added to the dock that forgets the overview fails here.
+   */
+  it('routes every entry of the dock through the overview: each chooses through it, or closes it before it acts', async () => {
+    type Step = { readonly item: number; readonly member?: number; readonly action?: number; readonly name: string }
+    const items = () => [...dock().querySelectorAll<HTMLButtonElement>('.desk-dock-item')].filter(b => !b.closest('.desk-stack'))
+    const stackOf = (b: HTMLElement) => (b.getAttribute('aria-haspopup') === 'dialog' ? screen.queryByRole('dialog', { name: b.getAttribute('aria-label') ?? '' }) : null)
+    const membersOf = (panel: HTMLElement) => [...panel.querySelectorAll<HTMLButtonElement>('.desk-stack-item:not(:disabled)')]
+    const actionsOf = () => [...(screen.queryByRole('menu')?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])') ?? [])]
+    const walked: string[] = []
+    for (const config of [{ start: 'worlds' }, { start: 'studio', inDock: 1 }]) {
+      // What there is, in a dock with no overview.
+      render(<Host {...config} spies={spies()} plain />)
+      const steps: Step[] = []
+      items().forEach((b, item) => {
+        const name = b.getAttribute('aria-label') ?? ''
+        fireEvent.click(b)
+        const panel = stackOf(b)
+        if (panel) {
+          membersOf(panel).forEach((m, member) => steps.push({ item, member, name: `${name} › ${m.querySelector('.desk-stack-label')?.textContent}` }))
+          fireEvent.keyDown(b, { key: 'Escape' })
+        } else steps.push({ item, name })
+        fireEvent.contextMenu(items()[item]!)
+        actionsOf().forEach((m, action) => steps.push({ item, action, name: `${name} menu › ${m.textContent}` }))
+        if (screen.queryByRole('menu')) fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+      })
+      cleanup()
+      walked.push(...steps.map(s => s.name))
+
+      for (const step of steps) {
+        const s = await open(config.start, config.inDock, true)
+        const through = openOverview()!
+        const choose = vi.spyOn(through, 'choose')
+        const close = vi.spyOn(through, 'close')
+        const b = items()[step.item]!
+        if (step.member !== undefined) {
+          fireEvent.click(b)
+          fireEvent.click(membersOf(stackOf(b)!)[step.member]!)
+        } else if (step.action !== undefined) {
+          fireEvent.contextMenu(b)
+          fireEvent.click(actionsOf()[step.action]!)
+        } else fireEvent.click(b)
+        const routed = [...choose.mock.invocationCallOrder, ...close.mock.invocationCallOrder]
+        expect(routed, step.name).toHaveLength(1)
+        // Whatever the host is asked for comes after it.
+        for (const spy of [s.onCommand, s.onHostDock, s.onAppSettings]) for (const at of spy.mock.invocationCallOrder) expect(at, step.name).toBeGreaterThan(routed[0]!)
+        expect(s.onSwitch, step.name).not.toHaveBeenCalled()
+        cleanup()
+      }
+    }
+    // Each kind of entry was there to walk.
+    expect(walked).toEqual(expect.arrayContaining(['Home', 'Chat', 'Logs', 'Runs › Run: Qwen3-VL 4B', 'Workspaces › Overview', 'Workspaces › Later', 'Drivine Studio', 'Worlds menu › Home', 'Fornax4j Studio menu › Fornax4j Studio Settings…']))
+    expect(walked.some(name => /^Workspaces: /.test(name))).toBe(true)
+  })
+
   it('goes back on Escape from the dock, as on the tiles, and only once a menu open there has folded', async () => {
     const s = await open('drivine')
     const studio = within(dock()).getByRole('button', { name: 'Fornax4j Studio' })
@@ -575,6 +635,22 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
     expect(screen.queryByRole('dialog', { name: 'Runs' })).toBeNull()
     expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
     expect(s.onArrive).not.toHaveBeenCalled()
+  })
+
+  it('goes back on Escape from the dock while it still opens, once a stack open there has folded (#379, #385)', () => {
+    const s = spies()
+    render(<Host start="studio" spies={s} />)
+    expect(overviewPhase()).toBe('moving')
+    const runs = within(dock()).getByRole('button', { name: 'Runs' })
+    fireEvent.click(runs)
+    fireEvent.keyDown(runs, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Runs' })).toBeNull()
+    expect(s.onArrive).not.toHaveBeenCalled()
+    // A Tab from the dock while it opens moves nothing: the focus stays for the Escape.
+    expect(fireEvent.keyDown(runs, { key: 'Tab' })).toBe(false)
+    fireEvent.keyDown(runs, { key: 'Escape' })
+    expect(s.onArrive).toHaveBeenCalledExactlyOnceWith('studio')
+    expect(s.onSwitch).not.toHaveBeenCalled()
   })
 
   it('brings a Tab from the dock into the overview, to the tile highlighted, either way', async () => {
@@ -623,6 +699,21 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
     expect(s.onCommand).toHaveBeenCalledExactlyOnceWith('studio', 'dock', 'logs')
   })
 
+  it('leaves clicks as they were under a pose held by hand, which is a pinch (#386)', () => {
+    const onSwitch = vi.fn()
+    const onCommand = vi.fn()
+    render(
+      <>
+        <HostShell workspaces={WORKSPACES} current="studio" chrome={CHROME} dockWorkspaces onOverview={() => {}} onSwitch={onSwitch} onCommand={onCommand} />
+        <HostOverview workspaces={WORKSPACES} current="studio" request={null} pose={{ zoom: 0.5, centre: 1, fog: 0.5, opacity: 1 }} onArrive={vi.fn()} />
+      </>,
+    )
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    expect(onSwitch).toHaveBeenCalledExactlyOnceWith('drivine', 'slide')
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Logs' }))
+    expect(onCommand).toHaveBeenCalledExactlyOnceWith('studio', 'dock', 'logs')
+  })
+
   it('closes a menu open in the dock on a Tab, and brings the focus into the overview after it', async () => {
     await open()
     const user = userEvent.setup()
@@ -640,7 +731,7 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
     const menu = screen.getByRole('menu')
     menu.focus()
     fireEvent.keyDown(menu, { key: 'Tab' })
-    act(() => void closeOverview())
+    act(() => openOverview()?.close())
     const went = within(dock()).getByRole('button', { name: 'Logs' })
     went.focus()
     await act(() => new Promise(resolve => setTimeout(resolve, 10)))

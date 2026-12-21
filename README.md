@@ -2093,9 +2093,9 @@ const shell = useRef<HostShellHandle>(null)
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
   It is a toggle: while an overview on this page is open, a click on it (or Enter or Space) goes back to
   where you were, as Escape does, and asks for no new overview; in a corner, `aria-expanded` says which. One still
-  moving takes no click; but during a pinch toward it the click calls `onOverview` as
-  usual, so the person can overrule a pinch that never ends. An overview
-  the host draws on another page doesn't reach it, so there the host decides what a second `onOverview` does.
+  moving takes no click; but during a pinch toward it, or under a `pose` held by hand, the click calls `onOverview` as
+  usual, so the person can overrule a gesture that never ends. An overview
+  the host draws on another page doesn't reach it, so there the host decides what a second `onOverview` does. Draw one HostOverview to a page: HostShell follows only one.
   It is host chrome, always there, with no setting to hide it; it hides only with one workspace, on a
   touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,
   after a rule, as a dash's Show Apps button, so it moves and hides with the dock. In a corner, a dock on
@@ -2205,7 +2205,7 @@ and does what the overlay says:
   it is on, never the page beneath (#380), and a Tab from outside it, the dock's, comes to the tile highlighted. As in
   Mission Control, the dock and switcher still take clicks (#382): a workspace chosen there is chosen through the
   overview, which zooms in to it; any other item closes the overview first, then acts. While it is still opening or closing, a click there does
-  nothing; during a pinch, clicks act as they always do. A dock menu open on a Tab closes first, then the tile takes the focus; an Escape
+  nothing; during a pinch, or under a `pose` held by hand (a gesture's), clicks and the switching keys act as they always do (#214, #386). A dock menu open on a Tab closes first, then the tile takes the focus; an Escape
   in the dock goes back too, once a menu or stack open there has folded. The rest of the page is hidden
   from assistive tech while it is open (`aria-modal`). Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
   pressed while it is still opening goes back too, from where the move has got to (#379); other keys do nothing till
@@ -2231,7 +2231,8 @@ and does what the overlay says:
 - The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion, count)` gives the
   phases between two poses (`{ zoom, centre, fog, opacity, slide? }`, `slide` how far a row that fits has slid its centred workspace to the middle), `poseAt(plan, ms)` where they stand, and
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
-  gesture that drives the overview by hand or a still.
+  gesture that drives the overview by hand or a still; held, it counts as a pinch, so HostShell's dock, switcher,
+  switching keys and Workspaces control act as during one (#386).
 
 Switching workspaces takes **Alt + a two-finger swipe** (Option, ⌥, on a Mac). A plain two-finger swipe is
 never taken: it stays the page's, its sideways scrolling and the browser's back and forward. Ctrl would be a pinch
