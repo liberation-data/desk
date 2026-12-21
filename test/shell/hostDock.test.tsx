@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome } from '../../src/core/index.js'
-import { HostShell, switchKeys } from '../../src/shell/index.js'
+import { createPinchFeed, HostOverview, HostShell, switchKeys } from '../../src/shell/index.js'
+import { closeOverview } from '../../src/shell/HostOverview.js'
 import { fakeDockLayout } from '../dockLayout.js'
-import type { HostShellProps, ShellWorkspace } from '../../src/shell/index.js'
+import type { HostShellProps, OverviewRequest, ShellWorkspace, SwitchKeys } from '../../src/shell/index.js'
 
 /*
  * One dock for every workspace (#252, worlds#5069): an icon for each, the primary's too, in the switcher's order, and
@@ -461,5 +463,197 @@ describe('folding a full host dock into More (desk#274)', () => {
     rerender({ chrome: { ...CHROME, drivine: three }, current: 'drivine' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio', 'More, 3 items', '|', 'Later'])
+  })
+})
+
+describe('the dock while the overview is open (#382): as in Mission Control, every click goes through it', () => {
+  function Host(props: { readonly start: string; readonly spies: ReturnType<typeof spies>; readonly request?: OverviewRequest; readonly keys?: SwitchKeys }) {
+    const [current, setCurrent] = useState(props.start)
+    const [request, setRequest] = useState<OverviewRequest | null>(props.request ?? { kind: 'open' })
+    const { onSwitch, onCommand, onHostDock, onAppSettings, onArrive } = props.spies
+    return (
+      <>
+        <HostShell
+          workspaces={WORKSPACES} current={current} chrome={CHROME} dockWorkspaces onOverview={() => setRequest({ kind: 'open' })}
+          onSwitch={onSwitch} onCommand={onCommand} onAppSettings={onAppSettings} hostDock={[item('home', 'Home')]} onHostDock={onHostDock}
+        />
+        <HostOverview workspaces={WORKSPACES} current={current} request={request} {...(props.keys ? { keys: props.keys } : {})} reducedMotion onArrive={id => (onArrive(id), setCurrent(id), setRequest(null))} />
+      </>
+    )
+  }
+  const spies = () => ({ onSwitch: vi.fn(), onCommand: vi.fn(), onHostDock: vi.fn(), onAppSettings: vi.fn(), onArrive: vi.fn() })
+  const open = async (start = 'studio') => {
+    const s = spies()
+    render(<Host start={start} spies={s} />)
+    const title = WORKSPACES.find(w => w.id === start)?.title
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe(title), { timeout: 2000 })
+    return s
+  }
+  const gone = () => waitFor(() => expect(screen.queryByRole('dialog', { name: 'Overview' })).toBeNull(), { timeout: 2000 })
+
+  it('chooses a workspace through the overview: it zooms in there once, and the one in front never shows between', async () => {
+    const s = await open()
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    await gone()
+    expect(s.onArrive.mock.calls).toEqual([['drivine']])
+    expect(s.onSwitch).not.toHaveBeenCalled()
+  })
+
+  it('goes back to the workspace in front on a click on its own icon', async () => {
+    const s = await open()
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
+    await gone()
+    expect(s.onArrive.mock.calls).toEqual([['studio']])
+    expect(s.onSwitch).not.toHaveBeenCalled()
+  })
+
+  it("closes it, back where you were, then asks for the front workspace's item", async () => {
+    const s = await open()
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Logs' }))
+    expect(s.onCommand).toHaveBeenCalledExactlyOnceWith('studio', 'dock', 'logs')
+    await gone()
+    expect(s.onArrive.mock.calls).toEqual([['studio']])
+    expect(s.onSwitch).not.toHaveBeenCalled()
+  })
+
+  it("closes it, then asks for an item in one of the front workspace's stacks", async () => {
+    const s = await open()
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Runs' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Run: Qwen3-VL 4B' }))
+    expect(s.onCommand).toHaveBeenCalledExactlyOnceWith('studio', 'dock', 'run1')
+    await gone()
+    expect(s.onArrive.mock.calls).toEqual([['studio']])
+  })
+
+  it("closes it, then asks the host for its own item, with the primary in front", async () => {
+    const s = await open('worlds')
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Home' }))
+    expect(s.onHostDock).toHaveBeenCalledExactlyOnceWith('home')
+    await gone()
+    expect(s.onArrive.mock.calls).toEqual([['worlds']])
+  })
+
+  it("chooses the workspace through it for a window from another workspace's menu, then asks for the window", async () => {
+    const s = await open('drivine')
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
+    fireEvent.click(within(screen.getByRole('menu')).getByText('Logs'))
+    expect(s.onCommand).toHaveBeenCalledExactlyOnceWith('studio', 'dock', 'logs')
+    await gone()
+    expect(s.onArrive.mock.calls).toEqual([['studio']])
+    expect(s.onSwitch).not.toHaveBeenCalled()
+  })
+
+  it("closes it, then opens a workspace's Settings from its menu", async () => {
+    const s = await open('drivine')
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
+    fireEvent.click(within(screen.getByRole('menu')).getByText('Fornax4j Studio Settings…'))
+    expect(s.onAppSettings).toHaveBeenCalledExactlyOnceWith('studio')
+    await gone()
+    expect(s.onArrive.mock.calls).toEqual([['drivine']])
+  })
+
+  it('goes back on Escape from the dock, as on the tiles, and only once a menu open there has folded', async () => {
+    const s = await open('drivine')
+    const studio = within(dock()).getByRole('button', { name: 'Fornax4j Studio' })
+    fireEvent.contextMenu(studio)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+    studio.focus()
+    fireEvent.keyDown(studio, { key: 'Escape' })
+    await gone()
+    expect(s.onArrive.mock.calls).toEqual([['drivine']])
+    expect(s.onSwitch).not.toHaveBeenCalled()
+  })
+
+  it('leaves Escape to a stack open in the dock: it folds, and the overview stays', async () => {
+    const s = await open()
+    const runs = within(dock()).getByRole('button', { name: 'Runs' })
+    fireEvent.click(runs)
+    expect(screen.getByRole('dialog', { name: 'Runs' })).toBeTruthy()
+    fireEvent.keyDown(runs, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Runs' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+    expect(s.onArrive).not.toHaveBeenCalled()
+  })
+
+  it('brings a Tab from the dock into the overview, to the tile highlighted, either way', async () => {
+    await open()
+    const user = userEvent.setup()
+    for (const shift of [false, true]) {
+      within(dock()).getByRole('button', { name: 'Logs' }).focus()
+      await user.keyboard(shift ? '{Shift>}{Tab}{/Shift}' : '{Tab}')
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Fornax4j Studio')
+      expect(document.activeElement?.closest('[role="dialog"]')).toBeTruthy()
+    }
+  })
+
+  it("leaves the dock's own arrows to the dock: they move along it, not the overview's highlight", async () => {
+    await open()
+    const user = userEvent.setup()
+    within(dock()).getByRole('button', { name: 'Logs' }).focus()
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(within(dock()).getByRole('button', { name: 'Help' }))
+    await user.keyboard('{Tab}')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Fornax4j Studio')
+  })
+
+  it("takes no click while it is still opening: no workspace, no item, no window from another workspace's menu", async () => {
+    const s = spies()
+    render(<Host start="studio" spies={s} />)
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Logs' }))
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.click(within(screen.getByRole('menu')).getByText('Graph'))
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Fornax4j Studio'), { timeout: 2000 })
+    expect(s.onSwitch).not.toHaveBeenCalled()
+    expect(s.onCommand).not.toHaveBeenCalled()
+    expect(s.onArrive).not.toHaveBeenCalled()
+  })
+
+  it('leaves clicks as they were during a pinch toward it', () => {
+    const feed = createPinchFeed()
+    feed.push({ type: 'pinch', phase: 'begin', scale: 1 })
+    feed.push({ type: 'pinch', phase: 'move', scale: 0.85 })
+    const s = spies()
+    render(<Host start="studio" spies={s} request={{ kind: 'pinch', feed }} />)
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    expect(s.onSwitch).toHaveBeenCalledExactlyOnceWith('drivine', 'slide')
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Logs' }))
+    expect(s.onCommand).toHaveBeenCalledExactlyOnceWith('studio', 'dock', 'logs')
+  })
+
+  it('closes a menu open in the dock on a Tab, and brings the focus into the overview after it', async () => {
+    await open()
+    const user = userEvent.setup()
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    screen.getByRole('menu').focus()
+    await user.keyboard('{Tab}')
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Fornax4j Studio'))
+    expect(document.activeElement?.closest('[role="dialog"]')).toBeTruthy()
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('leaves the focus where it went when the overview closes before the menu has', async () => {
+    await open()
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    const menu = screen.getByRole('menu')
+    menu.focus()
+    fireEvent.keyDown(menu, { key: 'Tab' })
+    act(() => void closeOverview())
+    const went = within(dock()).getByRole('button', { name: 'Logs' })
+    went.focus()
+    await act(() => new Promise(resolve => setTimeout(resolve, 10)))
+    expect(document.activeElement).toBe(went)
+  })
+
+  it('leaves a switching key that is a Tab to switch from the dock', async () => {
+    const keys: SwitchKeys = { previous: { key: 'Tab', ctrl: true, shift: true }, next: { key: 'Tab', ctrl: true }, overview: { key: 'ArrowUp', ctrl: true } }
+    const s = spies()
+    render(<Host start="studio" spies={s} keys={keys} />)
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Fornax4j Studio'), { timeout: 2000 })
+    within(dock()).getByRole('button', { name: 'Logs' }).focus()
+    await userEvent.setup().keyboard('{Control>}{Tab}')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Drivine Studio')
   })
 })

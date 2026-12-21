@@ -61,6 +61,18 @@ export const closeOverview = (): boolean => {
   return open.length > 0
 }
 
+/** The open overviews' choices, as a click on a tile: HostShell's dock and switcher choose through one (#382). */
+const choosers = new Set<(id: string) => void>()
+/**
+ * Chooses workspace `id` in every open overview on this page, as a click on its tile does (#382): it zooms in there, so
+ * the workspace in front never shows between. False if none was open.
+ */
+export const chooseInOverview = (id: string): boolean => {
+  const open = [...choosers]
+  open.forEach(choose => choose(id))
+  return open.length > 0
+}
+
 /** The open overviews' switching keys: HostShell passes on the ones it hears, with the chord pressed. */
 const keyTakers = new Set<(action: 'previous' | 'next' | 'overview', key: SwitchKey) => void>()
 /** Keys an overview's own listener took, which HostShell's, hearing them after it, then passes on no more. */
@@ -587,11 +599,23 @@ export function HostOverview(props: HostOverviewProps) {
   // Back to where the person was, as Esc and a click beside the tiles go: also from HostShell's control (closeOverview).
   const back = useRef(() => {})
   back.current = () => choose(indexOf(current))
+  // A workspace chosen from outside, in HostShell's dock or switcher (chooseInOverview); one it doesn't show goes back.
+  const chooseId = useRef((_id: string) => {})
+  chooseId.current = id => {
+    const i = latest.current.workspaces.findIndex(w => w.id === id)
+    if (i < 0) back.current()
+    else choose(i)
+  }
   useEffect(() => {
     if (!open) return
     const close = () => back.current()
+    const chooseHere = (id: string) => chooseId.current(id)
     closers.add(close)
-    return () => void closers.delete(close)
+    choosers.add(chooseHere)
+    return () => {
+      closers.delete(close)
+      choosers.delete(chooseHere)
+    }
   }, [open])
 
   /** Moves the highlight, the focus, to a tile. */
@@ -631,13 +655,29 @@ export function HostOverview(props: HostOverviewProps) {
     if (!open) return
     const take = (action: 'previous' | 'next' | 'overview', key: SwitchKey) => takeKey.current(action, key)
     keyTakers.add(take)
+    // The Tab's move after a dock menu closes: none once it closes or goes, or it would take the focus from where it went.
+    let later: ReturnType<typeof setTimeout> | undefined
     const down = (event: globalThis.KeyboardEvent) => {
       const action = keys && switchKeyAction(event, keys)
+      // Modal (#382): a Tab from outside, the dock's focus after a click there, comes into the overview, to the tile
+      // highlighted. A menu open there closes on it, giving the focus back to its opener: the tile takes it after that.
+      if (!action && event.key === 'Tab' && !(event.target instanceof Node && layer.current?.contains(event.target))) {
+        event.preventDefault()
+        const into = () => tiles.current[highlighted()]?.focus()
+        return void (event.target instanceof Element && event.target.closest('[role="menu"]') ? (later = setTimeout(into)) : into())
+      }
       if (!action) return
       event.preventDefault()
       taken.add(event)
       // ↑ held from opening it repeats: a toggle only on a press of its own.
       if (!(action === 'overview' && event.repeat)) take(action, keys[action])
+    }
+    // Escape from outside, the dock's, goes back as it does on the tiles (#382). Heard as it bubbles, so a menu or
+    // stack open in the dock, a layer that takes it on the way down, folds first and keeps the overview.
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || (event.target instanceof Node && layer.current?.contains(event.target))) return
+      event.preventDefault()
+      back.current()
     }
     const up = (event: globalThis.KeyboardEvent) => {
       if (chord.current && !holding(event, chord.current)) takeKey.current('overview', chord.current)
@@ -646,11 +686,14 @@ export function HostOverview(props: HostOverviewProps) {
     const blur = () => void (chord.current = null)
     // Capturing, so it hears a key before HostShell's listener on the same page does.
     window.addEventListener('keydown', down, true)
+    window.addEventListener('keydown', escape)
     window.addEventListener('keyup', up, true)
     window.addEventListener('blur', blur)
     return () => {
+      clearTimeout(later)
       keyTakers.delete(take)
       window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keydown', escape)
       window.removeEventListener('keyup', up, true)
       window.removeEventListener('blur', blur)
     }

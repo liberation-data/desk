@@ -147,10 +147,12 @@ describe('dragging between windows', () => {
     pointAt(screen.getByTestId('map'))
     pickUp(screen.getByTestId('ride'))
     moveTo(200, 200)
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      document.dispatchEvent(escape)
     })
     expect(document.querySelector('.desk-drag-preview')).toBeNull()
+    expect(escape.defaultPrevented).toBe(true)
     release(200, 200)
     expect(screen.getByText('map: nothing')).toBeTruthy()
   })

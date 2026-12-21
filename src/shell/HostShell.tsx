@@ -12,7 +12,7 @@ import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
 import type { Menu, MenuBarClose, MenuBarHandle, MenuItem } from '../react/MenuBar.js'
-import { closeOverview, overviewKey, overviewPinching, overviewShowing, overviewTook, watchOverview } from './HostOverview.js'
+import { chooseInOverview, closeOverview, overviewKey, overviewPinching, overviewShowing, overviewTook, watchOverview } from './HostOverview.js'
 import { neighbour, pagePlatform, switchKeyAction, switchKeys, switchKeysHint, workspaceMenuAction } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
@@ -273,6 +273,28 @@ export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string
 
 const defaultKeys = (): SwitchKeys => switchKeys(pagePlatform())
 
+/*
+ * A click in the dock or the switcher while an overview shows goes one way (#382), as in Mission Control: a workspace
+ * is chosen through the overview, which zooms in there, so the one in front never shows between; anything else
+ * closes it first, then acts. One still settling takes no click, as the Workspaces control's toggle takes none; a
+ * pinch, which drives one that isn't open yet, leaves clicks as they are.
+ */
+const throughOverview = (): boolean => overviewShowing() && !overviewPinching()
+/**
+ * Goes to workspace `id`: through the overview while one shows, else by `onSwitch` unless it is in front already. False
+ * if an overview still settling took no click.
+ */
+const toWorkspace = (id: string, current: string, onSwitch: (id: string, how: SwitchHow) => void, how: SwitchHow): boolean => {
+  if (throughOverview()) return chooseInOverview(id)
+  if (id !== current) onSwitch(id, how)
+  return true
+}
+/** `act`, after closing the overview while one shows. */
+const closingOverview = (act: () => void) => {
+  if (throughOverview() && !closeOverview()) return
+  act()
+}
+
 export function HostShell(props: HostShellProps) {
   // Its own desk, never hosted: this page is the host's, drawing for the apps.
   return (
@@ -332,7 +354,7 @@ function Shell(props: HostShellProps) {
     // With one dock for all, its items too: the host's and an app's could share an id. The host's are under null and a
     // workspace's own item under its id alone, so no app's id, whatever it is, makes either.
     const keyed = (owner: string | null, list: DockEntry[]) => list.map(e => (together || e.type === 'stack' ? { ...e, id: JSON.stringify([owner, e.id]) } : e))
-    const ownOf = (id: string) => keyed(id, dockFromHost(chrome[id]?.dock ?? [], itemId => onCommand(id, 'dock', itemId)))
+    const ownOf = (id: string) => keyed(id, dockFromHost(chrome[id]?.dock ?? [], itemId => closingOverview(() => onCommand(id, 'dock', itemId))))
     const own = ownOf(current)
     // At the foot of the dock, as a dash's Show Apps button: one of its items, so it moves and hides with it.
     const overview = (from: () => Element | null | undefined): DockItem | null =>
@@ -351,20 +373,19 @@ function Shell(props: HostShellProps) {
     const primary = workspaces.find(w => w.primary)
     // The primary's items are the host's where it has its own (`hostDock`), with the primary app's after them.
     const itemsOf = (w: ShellWorkspace): DockEntry[] =>
-      w.primary && props.hostDock ? [...keyed(null, dockFromHost(props.hostDock, itemId => props.onHostDock?.(itemId))), ...ownOf(w.id)] : ownOf(w.id)
+      w.primary && props.hostDock ? [...keyed(null, dockFromHost(props.hostDock, itemId => closingOverview(() => props.onHostDock?.(itemId)))), ...ownOf(w.id)] : ownOf(w.id)
     const others = workspaces.filter(w => !w.primary)
     const kept = Number.isFinite(inDock) ? Math.max(0, Math.floor(inDock)) : others.length
     const workspaceItem = (w: ShellWorkspace): DockItem => {
       const switchFirst = (then: () => void) => {
-        if (w.id !== current) onSwitch(w.id, 'slide')
-        then()
+        if (toWorkspace(w.id, current, onSwitch, 'slide')) then()
       }
       const hostItems = w.primary && props.hostDock ? props.hostDock : []
       const hostWindows = new Set(hostItems.flatMap(e => (e.type === 'item' ? [e] : e.type === 'stack' ? e.items : [])))
       const menu = workspaceMenu(
         w,
         { dock: [...hostItems, ...(chrome[w.id]?.dock ?? [])], settings: chrome[w.id]?.settings ?? [] },
-        props.onAppSettings,
+        props.onAppSettings && (id => closingOverview(() => props.onAppSettings?.(id))),
         // A host's item from another workspace switches to the primary and then opens or raises it there. Told from the
         // app's by where it came from, not its id, which the two may share; a stack's members included.
         chosen => switchFirst(() => (hostWindows.has(chosen) ? props.onHostDock?.(chosen.id) : onCommand(w.id, 'dock', chosen.id))),
@@ -375,7 +396,7 @@ function Shell(props: HostShellProps) {
         icon: imageIcon(w.title, w.icon),
         appIcon: true,
         status: { running: w.state !== 'discarded', focused: w.id === current, minimized: w.state === 'suspended' },
-        onSelect: () => w.id !== current && onSwitch(w.id, 'slide'),
+        onSelect: () => void toWorkspace(w.id, current, onSwitch, 'slide'),
         ...(menu ? { contextMenu: menu } : {}),
       }
     }
@@ -404,7 +425,7 @@ function Shell(props: HostShellProps) {
     // `button` is rebuilt each render; its label says all that changes about it.
   }, [chrome, current, onCommand, onSwitch, button?.label, place, onOverview, together, placeShown, inDock, workspaces, props.hostDock, props.onHostDock, props.onAppSettings])
 
-  const choose = (id: string) => id !== current && onSwitch(id, clickSwitch)
+  const choose = (id: string) => void toWorkspace(id, current, onSwitch, clickSwitch)
 
   /*
    * A switch while the focus is on one of the front workspace's own dock items (#276): the item goes with its

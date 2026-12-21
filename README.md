@@ -2202,7 +2202,12 @@ and does what the overlay says:
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
   click beside the tiles goes back to the current workspace. It is modal: Tab and Shift+Tab keep the focus on the tile
-  it is on, never the page beneath (#380). Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
+  it is on, never the page beneath (#380), and a Tab from outside it, the dock's, comes to the tile highlighted. As in
+  Mission Control, the dock and switcher still take clicks (#382): a workspace chosen there is chosen through the
+  overview, which zooms in to it; any other item closes the overview first, then acts. While it is still opening or closing, a click there does
+  nothing; during a pinch, clicks act as they always do. A dock menu open on a Tab closes first, then the tile takes the focus; an Escape
+  in the dock goes back too, once a menu or stack open there has folded. The rest of the page is hidden
+  from assistive tech while it is open (`aria-modal`). Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
   pressed while it is still opening goes back too, from where the move has got to (#379); other keys do nothing till
   it is open, and Tab (with Shift too) keeps the focus there for that Escape. The switching keys keep working while it is open (#276),
   with their modifiers still held: ← and → move the focus as the plain arrows do, and letting go of the modifiers
