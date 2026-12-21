@@ -2874,8 +2874,11 @@ Markdown does, `~~Monday~~`, which reads back struck. A copy's plain text is the
 list items their "- ", but words from inside one paragraph are just those words, and a link is its text alone. A `<del>` that marks a tracked change (with an `<ins>` beside it) is read
 as plain strikethrough: the editor has no tracked changes, and the `<ins>` is ordinary text. ⇧⌘X is Google Docs',
 Gmail's and Slack's key (Ctrl+Shift+X off a Mac, which in Firefox would otherwise switch the text's direction). The
-editor writes `<s>`, which browsers tell assistive technology is a deletion; whether a screen reader says so depends on
-the reader and its settings for reading formatting. `toHTML`,
+editor writes `<s>`, which browsers tell assistive technology is a deletion. Orca (51, in Firefox and Chrome, in the
+editor and in sent HTML) says "deletion start" and "deletion end" around struck words when it reads a line, at its
+default settings, though not when it moves a word or a letter at a time in an editor; Chrome with Orca's text attributes on also says
+"strike through" when it reads a line. So the editor adds no words of its own, which a reader would say twice; other readers follow their
+settings for formatting. `toHTML`,
 `toPlainText`, `fromHTML` and `fromPlainText` convert without an editor, and `mountEditor` puts one on an
 element without React. HTML opened or pasted keeps only what the editor holds, and says the same without the rest:
 a table reads a line a row with its cells apart, and a raised or lowered number (10⁶, H₂O) as the characters that are.
