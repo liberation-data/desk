@@ -34,60 +34,52 @@ import type { OverviewPose } from './zoom.js'
  * used, and only the current workspace is captured, waited for at most CAPTURE_WAIT_MS.
  */
 
-/** How many overviews on this page show now, open or moving, and who is told when that changes: HostShell's menu bar is inert under one. */
-let showing = 0
+/**
+ * The overview on this page, as HostShell reads it: a page has one. Its phase says who acts on the shell's clicks and keys:
+ *
+ *   closed    none shows: the shell, as ever
+ *   pinching  a pinch drives one, or a pose is held by hand (#386), until it settles open or ends: the shell still, as
+ *             ever, so a gesture that never ends traps no one (#214)
+ *   moving    one opens, closes or switches through: no one, as its tiles take no click on the way
+ *   open      one is open: the shell's clicks and keys go through its handle (#382, #276)
+ *
+ * Showing (any phase but closed), HostShell's menu bar is inert.
+ */
+export type OverviewPhase = 'closed' | 'pinching' | 'moving' | 'open'
+/** What the open overview does for HostShell: chooses a workspace as a click on its tile does, goes back as Esc does, and takes a switching key. */
+export interface OverviewHandle {
+  /** Chooses workspace `id`, which it zooms in to, so the one in front never shows between (#382); one it doesn't show goes back. */
+  choose(id: string): void
+  /** Goes back to where the person was, as Esc does. */
+  close(): void
+  /** A switching key HostShell heard (#276): ← and → move the highlight, ↑ goes to the highlighted one, as its own keys do. */
+  key(action: 'previous' | 'next' | 'overview', key: SwitchKey): void
+}
+let phase: OverviewPhase = 'closed'
+let handle: OverviewHandle | null = null
+let owner: OverviewHandle | null = null
 const watchers = new Set<() => void>()
-export const overviewShowing = (): boolean => showing > 0
+export const overviewPhase = (): OverviewPhase => phase
+/** The open overview's handle: null in any phase but open. */
+export const openOverview = (): OverviewHandle | null => handle
 export const watchOverview = (watcher: () => void): (() => void) => {
   watchers.add(watcher)
   return () => void watchers.delete(watcher)
 }
-const tell = (by: number) => {
-  showing += by
+/** An overview's phase now, `by` its handle; closed by one that is no longer the page's (gone as another came) changes nothing. */
+const publish = (by: OverviewHandle, now: OverviewPhase) => {
+  if (now === 'closed' && owner !== by) return
+  owner = now === 'closed' ? null : by
+  handle = now === 'open' ? by : null
+  if (phase === now) return
+  phase = now
   watchers.forEach(watcher => watcher())
 }
 
-/** How many pinches toward an overview are under way on this page: HostShell's control still opens over one (#214). */
-let pinches = 0
-/** True while a pinch drives an overview here, until it settles open or ends: the person's click on the control still opens. */
-export const overviewPinching = (): boolean => pinches > 0
-
-/** The open overviews' way back, as Esc's: HostShell's Workspaces control is a toggle with it. */
-const closers = new Set<() => void>()
-/** Goes back from every open overview on this page to where the person was, as Esc does; false if none was open. */
-export const closeOverview = (): boolean => {
-  const open = [...closers]
-  open.forEach(close => close())
-  return open.length > 0
-}
-
-/** The open overviews' choices, as a click on a tile: HostShell's dock and switcher choose through one (#382). */
-const choosers = new Set<(id: string) => void>()
-/**
- * Chooses workspace `id` in every open overview on this page, as a click on its tile does (#382): it zooms in there, so
- * the workspace in front never shows between. False if none was open.
- */
-export const chooseInOverview = (id: string): boolean => {
-  const open = [...choosers]
-  open.forEach(choose => choose(id))
-  return open.length > 0
-}
-
-/** The open overviews' switching keys: HostShell passes on the ones it hears, with the chord pressed. */
-const keyTakers = new Set<(action: 'previous' | 'next' | 'overview', key: SwitchKey) => void>()
 /** Keys an overview's own listener took, which HostShell's, hearing them after it, then passes on no more. */
 const taken = new WeakSet<Event>()
 /** Whether an overview on this page took this key itself. */
 export const overviewTook = (event: Event): boolean => taken.has(event)
-/**
- * Gives a switching key to every open overview on this page (#276): ← and → move the highlight, ↑ closes it on the
- * highlighted workspace, as its own keys do. False if none was open.
- */
-export const overviewKey = (action: 'previous' | 'next' | 'overview', key: SwitchKey): boolean => {
-  const open = [...keyTakers]
-  open.forEach(take => take(action, key))
-  return open.length > 0
-}
 
 /** Whether a chord's modifiers are all still held, at a key event. */
 const holding = (event: globalThis.KeyboardEvent, key: SwitchKey) =>
@@ -127,7 +119,8 @@ export interface HostOverviewProps {
   readonly reducedMotion?: boolean
   /**
    * A pose to hold instead of moving: what a gesture that drives the overview by hand draws each frame,
-   * or a still for a picture. `request` is ignored while it is set.
+   * or a still for a picture. `request` is ignored while it is set. Held, it is a pinch to HostShell (#386): its dock,
+   * switching keys and Workspaces control act as during one, so a gesture that never ends traps no one.
    */
   readonly pose?: OverviewPose
   /**
@@ -213,6 +206,8 @@ export function HostOverview(props: HostOverviewProps) {
   const returnTo = useRef<HTMLElement | null>(null)
   // How Escape goes back while an open is still moving in (#379): set while it moves, null once open or gone.
   const backMidOpen = useRef<(() => void) | null>(null)
+  // True while a pinch drives it, until it settles open or its request goes: the phase is 'pinching' meanwhile.
+  const driven = useRef(false)
   // The button it was opened from, in the layer's own pixels, and how far the fog must reach from it.
   const origin = useRef<{ readonly x: number; readonly y: number; readonly reach: number } | null>(null)
 
@@ -439,11 +434,6 @@ export function HostOverview(props: HostOverviewProps) {
 
   // While the overlay shows, a ctrl+wheel on it is never the host page's zoom.
   const shown = Boolean(request || props.pose)
-  useLayoutEffect(() => {
-    if (!shown) return
-    tell(1)
-    return () => tell(-1)
-  }, [shown])
   useEffect(() => {
     const surface = layer.current
     if (!shown || !surface) return
@@ -497,15 +487,10 @@ export function HostOverview(props: HostOverviewProps) {
     // them, even when the host asks for this one in the same batch and the overlay never saw it clear.
     if (request.kind === 'pinch') {
       covered.current = false
-      let counted = true
-      const settle = () => {
-        if (counted) pinches--
-        counted = false
-      }
-      pinches++
-      const stop = pinch(request.feed, { here, reduced, jump, cover, opened: () => (settle(), opened()), isCancelled: () => cancelled, cancel: () => void (cancelled = true) })
+      driven.current = true
+      const stop = pinch(request.feed, { here, reduced, jump, cover, opened: () => ((driven.current = false), opened()), isCancelled: () => cancelled, cancel: () => void (cancelled = true) })
       return () => {
-        settle()
+        driven.current = false
         stop()
       }
     }
@@ -596,27 +581,16 @@ export function HostOverview(props: HostOverviewProps) {
   }
   const choose = (i: number) => void (open && land(i))
 
-  // Back to where the person was, as Esc and a click beside the tiles go: also from HostShell's control (closeOverview).
+  // Back to where the person was, as Esc and a click beside the tiles go: also from HostShell's control (its handle's close).
   const back = useRef(() => {})
   back.current = () => choose(indexOf(current))
-  // A workspace chosen from outside, in HostShell's dock or switcher (chooseInOverview); one it doesn't show goes back.
+  // A workspace chosen from outside, in HostShell's dock or switcher (its handle's choose); one it doesn't show goes back.
   const chooseId = useRef((_id: string) => {})
   chooseId.current = id => {
     const i = latest.current.workspaces.findIndex(w => w.id === id)
     if (i < 0) back.current()
     else choose(i)
   }
-  useEffect(() => {
-    if (!open) return
-    const close = () => back.current()
-    const chooseHere = (id: string) => chooseId.current(id)
-    closers.add(close)
-    choosers.add(chooseHere)
-    return () => {
-      closers.delete(close)
-      choosers.delete(chooseHere)
-    }
-  }, [open])
 
   /** Moves the highlight, the focus, to a tile. */
   const highlight = (next: number) => {
@@ -651,72 +625,72 @@ export function HostOverview(props: HostOverviewProps) {
   const keys = useMemo(() => (props.keys === undefined ? switchKeys(pagePlatform()) : props.keys), [JSON.stringify(props.keys)])
   // A chord held from before it opened, or into the next time, is not this one's.
   useEffect(() => void (chord.current = null), [open])
+  /*
+   * Its keys from outside as from in, from the start of an open (#379), not only once open. Tab, capturing: modal
+   * (#380, #382), it brings the focus to the tile highlighted, from the tiles or the dock alike; while it still opens,
+   * the focus stays on the layer for an Escape. Escape, bubbling: it goes back, from where the move has got to while it
+   * opens; heard as it bubbles, and only if no one took it on the way, so a menu or stack open in the dock (a layer,
+   * which takes it on the way down) or a drag carried (on the document) folds first, and the overview stays the bottom
+   * layer. The switching keys, capturing so it hears them before HostShell does, are taken once it is open.
+   */
+  const live = !props.pose && (open || request?.kind === 'open')
   useEffect(() => {
-    if (!open) return
-    const take = (action: 'previous' | 'next' | 'overview', key: SwitchKey) => takeKey.current(action, key)
-    keyTakers.add(take)
-    // The Tab's move after a dock menu closes: none once it closes or goes, or it would take the focus from where it went.
-    let later: ReturnType<typeof setTimeout> | undefined
+    if (!live) return
+    /*
+     * A Tab from a dock menu waits for the menu to close: the menu closes on it, giving the focus back to its opener, and
+     * the tile takes it after that. None once the overview closes or goes, or it would take the focus from where it went.
+     */
+    let afterMenu: ReturnType<typeof setTimeout> | undefined
     const down = (event: globalThis.KeyboardEvent) => {
-      const action = keys && switchKeyAction(event, keys)
-      // Modal (#382): a Tab from outside, the dock's focus after a click there, comes into the overview, to the tile
-      // highlighted. A menu open there closes on it, giving the focus back to its opener: the tile takes it after that.
-      if (!action && event.key === 'Tab' && !(event.target instanceof Node && layer.current?.contains(event.target))) {
+      const action = open && keys ? switchKeyAction(event, keys) : null
+      // A switching key, a Tab among them, switches.
+      if (action) {
         event.preventDefault()
-        const into = () => tiles.current[highlighted()]?.focus()
-        return void (event.target instanceof Element && event.target.closest('[role="menu"]') ? (later = setTimeout(into)) : into())
+        taken.add(event)
+        // ↑ held from opening it repeats: a toggle only on a press of its own.
+        if (!(action === 'overview' && event.repeat)) takeKey.current(action, keys![action])
+        return
       }
-      if (!action) return
+      if (event.key !== 'Tab' || !(open || backMidOpen.current)) return
       event.preventDefault()
-      taken.add(event)
-      // ↑ held from opening it repeats: a toggle only on a press of its own.
-      if (!(action === 'overview' && event.repeat)) take(action, keys[action])
+      if (!open) return
+      const into = () => tiles.current[highlighted()]?.focus()
+      if (event.target instanceof Element && event.target.closest('[role="menu"]')) afterMenu = setTimeout(into)
+      else into()
     }
-    // Escape from outside, the dock's, goes back as it does on the tiles (#382). Heard as it bubbles, so a menu or
-    // stack open in the dock, a layer that takes it on the way down, folds first and keeps the overview.
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || (event.target instanceof Node && layer.current?.contains(event.target))) return
+      const go = open ? back.current : backMidOpen.current
+      if (event.key !== 'Escape' || event.defaultPrevented || !go) return
       event.preventDefault()
-      back.current()
+      go()
     }
     const up = (event: globalThis.KeyboardEvent) => {
       if (chord.current && !holding(event, chord.current)) takeKey.current('overview', chord.current)
     }
     // The window left mid-chord (alt-tab): the release goes elsewhere, so no later key counts as it.
     const blur = () => void (chord.current = null)
-    // Capturing, so it hears a key before HostShell's listener on the same page does.
     window.addEventListener('keydown', down, true)
     window.addEventListener('keydown', escape)
     window.addEventListener('keyup', up, true)
     window.addEventListener('blur', blur)
     return () => {
-      clearTimeout(later)
-      keyTakers.delete(take)
+      clearTimeout(afterMenu)
       window.removeEventListener('keydown', down, true)
       window.removeEventListener('keydown', escape)
       window.removeEventListener('keyup', up, true)
       window.removeEventListener('blur', blur)
     }
-  }, [open, keys])
+  }, [live, open, keys])
+
+  // Its phase for HostShell, after every commit, once the effects above have said whether a pinch drives it.
+  const [self] = useState<OverviewHandle>(() => ({ choose: id => chooseId.current(id), close: () => back.current(), key: (action, key) => takeKey.current(action, key) }))
+  useLayoutEffect(() => publish(self, !shown ? 'closed' : props.pose || driven.current ? 'pinching' : open ? 'open' : 'moving'))
+  useLayoutEffect(() => () => publish(self, 'closed'), [])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // Still opening: Escape goes back; any other key waits for it to be open, Tab too, so the focus stays for an Escape.
-    if (!open && backMidOpen.current && (event.key === 'Escape' || event.key === 'Tab')) {
-      event.preventDefault()
-      if (event.key === 'Escape') backMidOpen.current()
-      return
-    }
+    // Escape and Tab are the window's listeners' (above); the other keys wait for it to be open.
     if (!open) return
     const index = tiles.current.indexOf(document.activeElement as HTMLButtonElement)
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      return choose(indexOf(current))
-    }
-    // Modal (#380): Tab and Shift+Tab stay in the overview, on the tile highlighted, its one Tab stop, as in a dialog.
-    if (event.key === 'Tab') {
-      event.preventDefault()
-      return void tiles.current[highlighted()]?.focus()
-    }
     // An arrow with a modifier is a switching key's, taken above or passed on by HostShell: not a step too.
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
     const next =

@@ -6,7 +6,7 @@ import { createRef, StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys, workspaceMenuItems } from '../../src/shell/index.js'
-import { closeOverview, overviewPinching } from '../../src/shell/HostOverview.js'
+import { openOverview, overviewPhase } from '../../src/shell/HostOverview.js'
 import { createPinchFeed } from '../../src/shell/pinch.js'
 import type { HostShellHandle, HostShellProps, OverviewRequest, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
 
@@ -672,16 +672,34 @@ describe('the switching keys with the overview open', () => {
   it('switch nothing and ask for nothing while it is still moving', () => {
     const onSwitch = vi.fn()
     const onOverview = vi.fn()
+    // An open asked for, still on its way in: its capture is waited for first.
+    render(
+      <>
+        <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} keys={switchKeys('linux')} onSwitch={onSwitch} onCommand={vi.fn()} onOverview={onOverview} />
+        <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'open' }} reducedMotion={false} onArrive={vi.fn()} />
+      </>,
+    )
+    expect(overviewPhase()).toBe('moving')
+    fireEvent.keyDown(window, { key: 'ArrowRight', ...chord })
+    fireEvent.keyDown(window, { key: 'ArrowUp', ...chord })
+    expect(onSwitch).not.toHaveBeenCalled()
+    expect(onOverview).not.toHaveBeenCalled()
+  })
+
+  it('still switch, and still ask for it, under a pose held by hand, which is a pinch (#386)', () => {
+    const onSwitch = vi.fn()
+    const onOverview = vi.fn()
     render(
       <>
         <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} keys={switchKeys('linux')} onSwitch={onSwitch} onCommand={vi.fn()} onOverview={onOverview} />
         <HostOverview workspaces={WORKSPACES} current="notes" request={null} pose={{ zoom: 0.5, centre: 0, fog: 0.5, opacity: 1 }} onArrive={vi.fn()} />
       </>,
     )
+    expect(overviewPhase()).toBe('pinching')
     fireEvent.keyDown(window, { key: 'ArrowRight', ...chord })
+    expect(onSwitch).toHaveBeenCalledExactlyOnceWith('garage', 'slide')
     fireEvent.keyDown(window, { key: 'ArrowUp', ...chord })
-    expect(onSwitch).not.toHaveBeenCalled()
-    expect(onOverview).not.toHaveBeenCalled()
+    expect(onOverview).toHaveBeenCalledTimes(1)
   })
 
   it('still switch during a pinch toward it, so the person can overrule one that never ends (#214)', () => {
@@ -695,7 +713,7 @@ describe('the switching keys with the overview open', () => {
         <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'pinch', feed }} reducedMotion={false} onArrive={vi.fn()} />
       </>,
     )
-    expect(overviewPinching()).toBe(true)
+    expect(overviewPhase()).toBe('pinching')
     fireEvent.keyDown(window, { key: 'ArrowRight', ...chord })
     expect(onSwitch).toHaveBeenCalledExactlyOnceWith('garage', 'slide')
   })
@@ -1180,10 +1198,27 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       expect(document.activeElement).toBe(control())
     })
 
-    it('takes no click while one is still moving, as Escape takes none, and asks for no new one', async () => {
+    it('takes no click while one is still moving, and asks for no new one', () => {
+      const onOverview = vi.fn()
+      const onArrive = vi.fn()
+      // An open asked for, still on its way in: showing, not open yet.
+      render(
+        <>
+          <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={onOverview} />
+          <HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'open' }} reducedMotion={false} onArrive={onArrive} />
+        </>,
+      )
+      expect(overviewPhase()).toBe('moving')
+      expect(control().getAttribute('aria-expanded')).toBe('true')
+      fireEvent.click(control())
+      expect(onOverview).not.toHaveBeenCalled()
+      expect(onArrive).not.toHaveBeenCalled()
+      expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+    })
+
+    it('asks the host to open under a pose held by hand, which is a pinch (#386)', async () => {
       const user = userEvent.setup()
       const onOverview = vi.fn()
-      // A pose held by hand: showing, never open.
       render(
         <>
           <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} workspacesButton={{ style: 'dots' }} onOverview={onOverview} />
@@ -1192,8 +1227,7 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       )
       expect(control().getAttribute('aria-expanded')).toBe('true')
       await user.click(control())
-      expect(onOverview).not.toHaveBeenCalled()
-      expect(screen.getByRole('dialog', { name: 'Overview' })).toBeTruthy()
+      expect(onOverview).toHaveBeenCalledTimes(1)
     })
 
     it('asks the host to open while a pinch is under way, so the person overrules a pinch that never ends (#214)', async () => {
@@ -1238,17 +1272,18 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       const feed = createPinchFeed()
       const overlay = (request: OverviewRequest | null) => <HostOverview workspaces={WORKSPACES} current="notes" request={request} onArrive={vi.fn()} reducedMotion={false} />
       const view = render(overlay({ kind: 'pinch', feed }))
-      expect(overviewPinching()).toBe(true)
+      expect(overviewPhase()).toBe('pinching')
       view.rerender(overlay({ kind: 'pinch', feed: createPinchFeed() }))
-      expect(overviewPinching()).toBe(true)
+      expect(overviewPhase()).toBe('pinching')
       view.rerender(overlay(null))
-      expect(overviewPinching()).toBe(false)
+      expect(overviewPhase()).toBe('closed')
       view.rerender(overlay({ kind: 'pinch', feed }))
+      // The pinch's cleanup runs before the phase is published in the same commit: an open on its way in, no pinch.
       view.rerender(overlay({ kind: 'open' }))
-      expect(overviewPinching()).toBe(false)
+      expect(overviewPhase()).toBe('moving')
       view.rerender(overlay({ kind: 'pinch', feed }))
       view.unmount()
-      expect(overviewPinching()).toBe(false)
+      expect(overviewPhase()).toBe('closed')
     })
 
     it('asks the host to open from the dock item during a pinch too (#214)', async () => {
@@ -1274,7 +1309,7 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       feed.push({ type: 'pinch', phase: 'end', scale: 0.7, velocity: 0 })
       render(<HostOverview workspaces={WORKSPACES} current="notes" request={{ kind: 'pinch', feed }} onArrive={vi.fn()} reducedMotion />)
       await isOpen()
-      expect(overviewPinching()).toBe(false)
+      expect(overviewPhase()).toBe('open')
     })
 
     it('opens it again once an open overview has gone from the page', async () => {
@@ -1297,7 +1332,7 @@ describe('the Workspaces control as dots (#193: one control)', () => {
       await user.click(screen.getByRole('button', { name: 'Unmount' }))
       expect(control().getAttribute('aria-expanded')).toBe('false')
       // Nothing left to go back from: the way back went with it.
-      expect(closeOverview()).toBe(false)
+      expect(openOverview()).toBeNull()
       await user.click(control())
       expect(onOverview).toHaveBeenCalledTimes(1)
     })

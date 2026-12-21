@@ -12,7 +12,8 @@ import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
 import type { Menu, MenuBarClose, MenuBarHandle, MenuItem } from '../react/MenuBar.js'
-import { chooseInOverview, closeOverview, overviewKey, overviewPinching, overviewShowing, overviewTook, watchOverview } from './HostOverview.js'
+import { openOverview, overviewPhase, overviewTook, watchOverview } from './HostOverview.js'
+import type { OverviewHandle } from './HostOverview.js'
 import { neighbour, pagePlatform, switchKeyAction, switchKeys, switchKeysHint, workspaceMenuAction } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
@@ -274,24 +275,36 @@ export function menuFromHost(menu: HostMenu, id: string, choose: (itemId: string
 const defaultKeys = (): SwitchKeys => switchKeys(pagePlatform())
 
 /*
- * A click in the dock or the switcher while an overview shows goes one way (#382), as in Mission Control: a workspace
- * is chosen through the overview, which zooms in there, so the one in front never shows between; anything else
- * closes it first, then acts. One still settling takes no click, as the Workspaces control's toggle takes none; a
- * pinch, which drives one that isn't open yet, leaves clicks as they are.
+ * Who acts on a click or a key in the shell (the dock, the switcher, the Workspaces control, the switching keys), by
+ * the overview's phase, the one decision all of them make. Open, the overview does (#382, as in Mission Control): a
+ * workspace is chosen through it, which zooms in there, so the one in front never shows between, and anything else
+ * closes it first, then acts. Moving (opening, closing), no one: its tiles take no click on the way. Closed, or
+ * pinching (a pinch, or a pose held by hand, driving one that isn't open), the shell acts as ever, so the person can
+ * overrule a gesture that never ends (#214, #386).
  */
-const throughOverview = (): boolean => overviewShowing() && !overviewPinching()
+const throughOverview = (): OverviewHandle | 'wait' | null => {
+  switch (overviewPhase()) {
+    case 'open': return openOverview()
+    case 'moving': return 'wait'
+    default: return null
+  }
+}
 /**
- * Goes to workspace `id`: through the overview while one shows, else by `onSwitch` unless it is in front already. False
- * if an overview still settling took no click.
+ * Goes to workspace `id`: through the overview while one is open, else by `onSwitch` unless it is in front already.
+ * False if an overview still moving took no click.
  */
 const toWorkspace = (id: string, current: string, onSwitch: (id: string, how: SwitchHow) => void, how: SwitchHow): boolean => {
-  if (throughOverview()) return chooseInOverview(id)
-  if (id !== current) onSwitch(id, how)
+  const through = throughOverview()
+  if (through === 'wait') return false
+  if (through) through.choose(id)
+  else if (id !== current) onSwitch(id, how)
   return true
 }
-/** `act`, after closing the overview while one shows. */
+/** `act`, after closing the overview while one is open; nothing while one is still moving. */
 const closingOverview = (act: () => void) => {
-  if (throughOverview() && !closeOverview()) return
+  const through = throughOverview()
+  if (through === 'wait') return
+  through?.close()
   act()
 }
 
@@ -337,11 +350,12 @@ function Shell(props: HostShellProps) {
       ? { label: `Workspaces: ${workspaces[index]?.title ?? 'none'} (${index + 1} of ${workspaces.length})`, icon: <WorkspaceDots count={workspaces.length} current={index} /> }
       : null
   const root = useRef<HTMLDivElement>(null)
-  // A toggle: open, the overview goes back to where the person was, as Esc does; one still settling takes no click.
+  // A toggle: open, the overview goes back to where the person was, as Esc does; one still moving takes no click.
   // A pinch under way is the person's to overrule: the click opens, as with none showing (#214).
   const openFrom = (element: Element | null | undefined) => {
-    if (overviewShowing() && (closeOverview() || !overviewPinching())) return
-    onOverview?.(rectOf(element))
+    const through = throughOverview()
+    if (through === null) onOverview?.(rectOf(element))
+    else if (through !== 'wait') through.close()
   }
 
   // A boolean, not the object given: one written inline is new each render, and would rebuild the dock each time.
@@ -480,10 +494,13 @@ function Shell(props: HostShellProps) {
       onSwitchKey.current?.(action)
       // ↑ held repeats: it opens or closes the overview on a press of its own, never back and forth.
       if (action === 'overview' && event.repeat) return
-      // An open overview on this page takes the key (#276), and one still moving takes none, as it takes no click; but
-      // during a pinch toward it the key does what it always does, so the person can overrule a pinch that never ends (#214).
-      if (overviewTook(event) || overviewKey(action, bound[action]) || (overviewShowing() && !overviewPinching())) return
-      latestStep.current(action)
+      // An open overview on this page takes the key (#276), its own listener first, and one still moving takes none, as
+      // it takes no click; but during a pinch toward it the key does what it always does (#214).
+      if (overviewTook(event)) return
+      const through = throughOverview()
+      if (through === 'wait') return
+      if (through) through.key(action, bound[action])
+      else latestStep.current(action)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -500,7 +517,8 @@ function Shell(props: HostShellProps) {
    */
   const bar = useRef<MenuBarHandle>(null)
   useImperativeHandle(props.ref, () => ({ focusMenuBar: () => bar.current?.focus() }))
-  const overview = useSyncExternalStore(watchOverview, overviewShowing, () => false)
+  // Shows, open or moving or pinching: the menu bar is inert under it, and the Workspaces control expanded.
+  const overview = useSyncExternalStore(watchOverview, overviewPhase, () => 'closed') !== 'closed'
   // A menu shows: the ground clears over the apps' area (shell.css), so a host that lifts this page above them only lifts it.
   const [menuOpen, setMenuOpen] = useState(false)
   const [stackOpen, setStackOpen] = useState(false)

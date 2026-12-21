@@ -5,6 +5,8 @@ import { WINDOW_ATTRIBUTE } from '../core/commands.js'
 /*
  * What every overlay needs: a shared stack so Escape dismisses the topmost one
  * rather than all of them, and a focus trap that gives focus back on the way out.
+ * A base layer under all of these (HostOverview) is no layer here: it hears Escape as it bubbles, and only if not
+ * defaultPrevented, so every layer above it, opened before it or after, takes the key first.
  */
 
 const layers: string[] = []

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, switchKeys, ZOOM_ACROSS_MS, ZOOM_IN_MS, ZOOM_OUT_MS, ZOOM_SLIDE_MS } from '../../src/shell/index.js'
+import { overviewPhase } from '../../src/shell/HostOverview.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
 afterEach(() => {
@@ -32,6 +33,21 @@ const wait = (ms: number) => act(() => new Promise(resolve => setTimeout(resolve
 const isOpen = () => waitFor(() => expect(screen.getByRole('status').textContent).toBe('Overview, 3 workspaces'), { timeout: 2000 })
 
 describe('the overview overlay', () => {
+  it('keeps the page phase of the one showing when another mounts or goes (one to a page)', () => {
+    const pose = { zoom: 1, centre: 0, fog: 1, opacity: 1 }
+    const first = mount(null, { pose })
+    expect(overviewPhase()).toBe('pinching')
+    // A second that shows nothing, mounting and going while the first shows, changes nothing.
+    mount(null).unmount()
+    expect(overviewPhase()).toBe('pinching')
+    // The first going while a second shows: the second's phase stays.
+    const second = mount(null, { pose })
+    first.unmount()
+    expect(overviewPhase()).toBe('pinching')
+    second.unmount()
+    expect(overviewPhase()).toBe('closed')
+  })
+
   it('draws nothing with no request', () => {
     mount(null)
     expect(screen.queryByRole('dialog')).toBeNull()
