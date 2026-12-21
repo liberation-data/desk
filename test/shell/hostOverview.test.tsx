@@ -900,6 +900,28 @@ describe('Escape as the overview opens, racing the rest', () => {
     expect(view.onArrive).toHaveBeenCalledTimes(2)
   })
 
+  it('goes back as a close does from there: reduced motion as it is at the Escape, and arriving at the tile it shows', async () => {
+    vi.useFakeTimers()
+    const view = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    // Less motion asked for on the way: the way back fades, as a choice made now would.
+    act(() => view.rerender({ reducedMotion: true }))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(20))
+    const place = overviewTiles(3, { zoom: 0, centre: 0, fog: 1, opacity: 1 }, 1)[0]!
+    expect(tilesOf()[0]!.style.transform).toBe(`translate3d(${place.x}px, 0, ${place.z}px) scale(${place.scale})`)
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    expect(view.onArrive).toHaveBeenCalledExactlyOnceWith('notes')
+    cleanup()
+    // The workspace it opened over gone on the way: back at the first, whose picture comes to full size, as a close goes.
+    const gone = mount({ kind: 'open' })
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + 60))
+    act(() => gone.rerender({ workspaces: WORKSPACES.slice(1) }))
+    escape()
+    await act(() => vi.advanceTimersByTimeAsync(ZOOM_OUT_MS + ZOOM_IN_MS + ZOOM_SLIDE_MS + 100))
+    expect(gone.onArrive).toHaveBeenCalledExactlyOnceWith('garage')
+  })
+
   it('goes back once under StrictMode, straight away and mid-zoom', async () => {
     vi.useFakeTimers()
     const strict = (onArrive: () => void, onCover: () => void) =>

@@ -182,9 +182,10 @@ export function HostOverview(props: HostOverviewProps) {
     if (theme) applyTheme(theme)
   }, [theme])
 
-  const indexOf = (id: string) => Math.max(0, workspaces.findIndex(w => w.id === id))
   const latest = useRef(props)
   latest.current = props
+  // In the workspaces as they are now: a key or the end of a move started earlier reads them as they are by then.
+  const indexOf = (id: string) => Math.max(0, latest.current.workspaces.findIndex(w => w.id === id))
 
   const layer = useRef<HTMLDivElement>(null)
   const fog = useRef<HTMLDivElement>(null)
@@ -549,12 +550,10 @@ export function HostOverview(props: HostOverviewProps) {
         setSaid('')
         haze?.stop()
         asked?.stop()
-        // The workspaces as they are now: one may have come or gone since the open began.
-        const { current: id, workspaces: now } = latest.current
-        const at = Math.max(0, now.findIndex(w => w.id === id))
-        const arrive = () => latest.current.onArrive(id)
-        if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: at, opacity: 0 }), arrive())
-        void move({ zoom: 0, centre: at, fog: 1, opacity: 1 }, reduced).then(how => how !== 'stopped' && arrive())
+        const { current: id } = latest.current
+        if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: indexOf(id), opacity: 0 }), latest.current.onArrive(id))
+        // Covered, it goes back the way a close goes, from where it stands.
+        land(indexOf(id))
       }
     }
     return () => {
@@ -576,13 +575,14 @@ export function HostOverview(props: HostOverviewProps) {
   }, [open])
 
   const reduced = () => latest.current.reducedMotion ?? prefersLessMotion()
-  const choose = (i: number) => {
-    if (!open) return
+  /** To full size at tile `i` from where things stand, then there: a choice, a close, and an open turned back (#379). */
+  const land = (i: number) => {
     setOpen(false)
-    const id = workspaces[i]!.id
+    const id = latest.current.workspaces[i]!.id
     // Cleared or replaced on the way (the move stopped): the host has moved on, so no arrival.
     void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && latest.current.onArrive(id))
   }
+  const choose = (i: number) => void (open && land(i))
 
   // Back to where the person was, as Esc and a click beside the tiles go: also from HostShell's control (closeOverview).
   const back = useRef(() => {})
