@@ -2201,7 +2201,8 @@ and does what the overlay says:
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
-  click beside the tiles goes back to the current workspace. Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
+  click beside the tiles goes back to the current workspace. It is modal: Tab and Shift+Tab keep the focus on the tile
+  it is on, never the page beneath (#380). Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
   pressed while it is still opening goes back too, from where the move has got to (#379); other keys do nothing till
   it is open, and Tab (with Shift too) keeps the focus there for that Escape. The switching keys keep working while it is open (#276),
   with their modifiers still held: ← and → move the focus as the plain arrows do, and letting go of the modifiers

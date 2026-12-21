@@ -776,6 +776,30 @@ describe('Escape as the overview opens', () => {
     }
   })
 
+  it('keeps Tab and Shift+Tab inside once open: the focus stays on the tile highlighted (#380)', async () => {
+    mount({ kind: 'open' })
+    await isOpen()
+    for (const shiftKey of [false, true]) {
+      const on = document.activeElement
+      expect(on?.classList.contains('desk-overview-tile')).toBe(true)
+      // Not cancelled, the browser would move the focus out of the modal overview, to the page beneath.
+      expect(fireEvent.keyDown(on as Element, { key: 'Tab', shiftKey })).toBe(false)
+      expect(document.activeElement).toBe(on)
+    }
+    // With the focus on the layer itself, Tab brings it to the tile highlighted.
+    layerOf().focus()
+    expect(fireEvent.keyDown(layerOf(), { key: 'Tab' })).toBe(false)
+    expect(document.activeElement?.classList.contains('desk-overview-tile')).toBe(true)
+    // Moved off the current one, Tab keeps it on the tile moved to, not the current workspace's.
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowRight' })
+    const moved = tilesOf()[1]
+    expect(document.activeElement).toBe(moved)
+    for (const shiftKey of [false, true]) {
+      expect(fireEvent.keyDown(moved as Element, { key: 'Tab', shiftKey })).toBe(false)
+      expect(document.activeElement).toBe(moved)
+    }
+  })
+
   it('keeps the focus through a Tab while it opens, so an Escape after it still goes back', () => {
     const { onArrive } = mount({ kind: 'open' })
     const tab = fireEvent.keyDown(layerOf(), { key: 'Tab' })
