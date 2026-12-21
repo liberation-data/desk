@@ -18,6 +18,11 @@ import { checkMemoryBudget, measureAppMemory, MemoryUnmeasurable, settledAppMemo
  *     whole, a title padded with NULs to its first option; a process whose command line cannot be read keeps its
  *     parent's side: under Electron's own it counts, under a started program it is started.
  * M5: The verdict holds the total to the budget and says it in one line, by kind.
+ * M8: Given the processes Electron lists (app.getAppMetrics()), a child is Electron's own by its pid, of the kind its
+ *     type says, whatever its command line: a utility whose program renamed its title stays in the budget (#374);
+ *     what it starts itself stays started, and a process Electron doesn't list is classed by its command line as before; the
+ *     main process is the browser whatever its row says; a settled measurement asks for them again each sample;
+ *     a call for them that fails fails the measurement; with none, the result is today's.
  */
 
 interface FakeProcess {
@@ -208,5 +213,56 @@ describe('programs the app started', () => {
     const memory = await measureAppMemory(100, files)
     expect(memory.processes.map(process => [process.pid, process.kind])).toEqual([[100, 'browser'], [101, 'other'], [102, 'renderer']])
     expect(memory.started.programs.map(program => [program.pid, program.command])).toEqual([[106, 'java'], [107, '?']])
+  })
+})
+
+describe('the processes Electron lists (M8, #374)', () => {
+  // A utility process forked for a Next.js server, which renamed its title once it started: no --type is left.
+  const RENAMED: Record<number, FakeProcess> = {
+    ...APP,
+    106: { parent: 100, pssKiB: 40960, argv: ['next-server (v15.1.0)'] },
+    107: { parent: 106, pssKiB: 8192, argv: ['/usr/bin/java', '-jar', 'model.jar'] },
+  }
+  const METRICS = [
+    { pid: 100, type: 'Tab' },
+    { pid: 102, type: 'Tab' },
+    { pid: 103, type: 'GPU' },
+    { pid: 104, type: 'Utility' },
+    { pid: 106, type: 'Utility' },
+  ]
+
+  it('M8: counts a utility that renamed its title as a utility, in the budget, and what it starts as a started program', async () => {
+    const memory = await measureAppMemory(100, fakeProc(RENAMED), { metrics: METRICS })
+    expect(memory.processes.find(process => process.pid === 106)?.kind).toBe('utility')
+    expect(memory.processes.find(process => process.pid === 100)?.kind).toBe('browser')
+    expect(memory.started.programs.map(program => [program.pid, program.command])).toEqual([[107, 'java']])
+    expect(memory.totalMiB).toBe((102400 + 20480 + 51200 + 30720 + 10240 + 1024 + 40960) / 1024)
+    // The utility counts: 245 MiB holds Electron's own without it (211) but not with it (251).
+    expect(checkMemoryBudget('idle', memory, 245).within).toBe(false)
+  })
+
+  it('M8: classes a process Electron does not list by its command line, as before, and without metrics gives today\'s result', async () => {
+    const memory = await measureAppMemory(100, fakeProc(RENAMED), { metrics: METRICS })
+    // The zygote and the broker are not in the list: their --type still says what they are.
+    expect(memory.processes.find(process => process.pid === 101)?.kind).toBe('zygote')
+    expect(memory.processes.find(process => process.pid === 105)?.kind).toBe('other')
+    const without = await measureAppMemory(100, fakeProc(RENAMED))
+    expect(without.started.programs.map(program => program.pid)).toEqual([106, 107])
+    expect(await measureAppMemory(100, fakeProc(RENAMED), '/proc')).toEqual(without)
+  })
+
+  it('M8: names a type Desk does not know other, and asks again for each settled sample', async () => {
+    const odd = await measureAppMemory(100, fakeProc(RENAMED), { metrics: [{ pid: 106, type: 'Pepper Plugin' }] })
+    expect(odd.processes.find(process => process.pid === 106)?.kind).toBe('other')
+    let asked = 0
+    const metrics = async () => (asked++, METRICS)
+    const settled = await settledAppMemory(100, fakeProc(RENAMED), { samples: 3, intervalMs: 0, sleep: async () => {}, metrics })
+    expect(asked).toBe(3)
+    expect(settled.processes.find(process => process.pid === 106)?.kind).toBe('utility')
+  })
+
+  it('M8: fails the measurement when the call for them fails, rather than leave a renamed utility out of the budget', async () => {
+    const gone = new Error('the app has closed')
+    await expect(measureAppMemory(100, fakeProc(RENAMED), { metrics: async () => { throw gone } })).rejects.toBe(gone)
   })
 })
