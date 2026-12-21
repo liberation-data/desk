@@ -3,7 +3,7 @@ import { history, redo, undo } from 'prosemirror-history'
 import { InputRule, inputRules, wrappingInputRule } from 'prosemirror-inputrules'
 import { keymap } from 'prosemirror-keymap'
 import { Fragment, NodeRange, Slice } from 'prosemirror-model'
-import type { Node as PMNode, NodeType } from 'prosemirror-model'
+import type { Node as PMNode, NodeType, ResolvedPos } from 'prosemirror-model'
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list'
 import { EditorState, Plugin, TextSelection } from 'prosemirror-state'
 import type { Command } from 'prosemirror-state'
@@ -224,6 +224,19 @@ export interface EditorHandle {
   destroy(): void
 }
 
+/**
+ * The open left edge's numbered lists numbered from the first item copied, not from where the list starts (desk#365):
+ * a copy is the selection's content, parents and all, so a list cut from item 2 still says it starts at 1. Each list
+ * on the edge, nested ones too, numbers from its own first copied item; one copied whole is left as it is.
+ */
+function renumbered(content: Fragment, $from: ResolvedPos, depth: number, open: number): Fragment {
+  const first = content.firstChild
+  if (!first || depth > open) return content
+  const inner = renumbered(first.content, $from, depth + 1, open)
+  const attrs = first.type === schema.nodes.ordered_list ? { ...first.attrs, order: (first.attrs.order as number) + $from.index(depth) } : first.attrs
+  return content.replaceChild(0, first.type.create(attrs, inner, first.marks))
+}
+
 /** Puts an editor in `element`. The caller removes it with `destroy()`. */
 export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHandle {
   let handle: EditorHandle
@@ -249,6 +262,12 @@ export function mountEditor(element: HTMLElement, opts: MountOptions): EditorHan
       const { content } = fromPlainText(text)
       const open = (node: PMNode | null) => (node?.type === schema.nodes.paragraph ? 1 : 0)
       return (pastedText = new Slice(content, open(content.firstChild), open(content.lastChild)))
+    },
+    // A copy (or drag) of later items of a numbered list numbers them from where they are in it, in its HTML and its
+    // plain text alike (desk#365). Only the selection's own content is renumbered: its parents are what $from walks.
+    transformCopied: (slice, view) => {
+      const { selection } = view.state
+      return slice.eq(selection.content()) ? new Slice(renumbered(slice.content, selection.$from, 1, slice.openStart), slice.openStart, slice.openEnd) : slice
     },
     // Copied as plain text, it is the plain text the editor sends (toPlainText): struck text as ~~text~~, a quote's
     // lines with "> ". Words copied from inside one paragraph are its text alone, without the quote or list around it.

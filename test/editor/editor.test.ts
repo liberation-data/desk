@@ -178,6 +178,66 @@ describe('mountEditor', () => {
     done()
   })
 
+  // desk#365: a copy of later items of a numbered list numbers them from where they are in it, not from its start.
+  describe('copying items of a numbered list', () => {
+    /** Copies from the start of the text `from` to the end of the text `to`, as HTML and as plain text. */
+    function copy(html: string, from: string, to: string, backward = false) {
+      const element = document.createElement('div')
+      document.body.append(element)
+      const editor = mountEditor(element, { label: 'Message', content: { html } })
+      const { view } = editor
+      const find = (word: string, end: boolean) => {
+        let at = -1
+        view.state.doc.descendants((node, p) => {
+          if (at < 0 && node.isText && node.text === word) at = p + (end ? word.length : 0)
+        })
+        expect(at).toBeGreaterThan(-1)
+        return at
+      }
+      const [anchor, head] = backward ? [find(to, true), find(from, false)] : [find(from, false), find(to, true)]
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, anchor, head)))
+      const { dom, text } = view.serializeForClipboard(view.state.selection.content())
+      const out = { html: dom.innerHTML, text }
+      editor.destroy()
+      element.remove()
+      return out
+    }
+
+    it('numbers items 2 and 3 from 2, in the plain text and the HTML', () => {
+      const { html, text } = copy('<ol><li><p>a</p></li><li><p>b</p></li><li><p>c</p></li></ol>', 'b', 'c')
+      expect(text).toBe('2. b\n3. c')
+      expect(html).toMatch(/<ol start="2"/)
+    })
+
+    it('numbers from where they are in a list that starts at 5', () => {
+      const { html, text } = copy('<ol start="5"><li><p>a</p></li><li><p>b</p></li><li><p>c</p></li></ol>', 'b', 'c')
+      expect(text).toBe('6. b\n7. c')
+      expect(html).toMatch(/<ol start="6"/)
+    })
+
+    it('numbers each list from its own first item copied, nested ones too', () => {
+      const nested = '<ol><li><p>a</p></li><li><p>b</p><ol start="3"><li><p>x</p></li><li><p>y</p></li></ol></li><li><p>c</p></li></ol>'
+      const { html } = copy(nested, 'y', 'c')
+      // The outer list from its second item, the inner one from its second, which is 4.
+      expect(html).toMatch(/<ol start="2"[^>]*>.*<ol start="4"/)
+    })
+
+    it('numbers a list inside a quote or a bullet item, and a selection made backwards', () => {
+      const quoted = '<blockquote><ol><li><p>a</p></li><li><p>b</p></li><li><p>c</p></li></ol></blockquote>'
+      expect(copy(quoted, 'b', 'c').html).toMatch(/<ol start="2"/)
+      expect(copy(quoted, 'a', 'b', true).html).not.toMatch(/start=/)
+      const inBullet = '<ul><li><p>p</p><ol><li><p>a</p></li><li><p>b</p></li><li><p>c</p></li></ol></li></ul>'
+      expect(copy(inBullet, 'b', 'c', true).text).toBe('- 2. b\n  3. c')
+    })
+
+    it('leaves the numbers of a copy from the first item, and of a list copied whole, as they are', () => {
+      expect(copy('<ol start="5"><li><p>a</p></li><li><p>b</p></li></ol>', 'a', 'b').text).toBe('5. a\n6. b')
+      const whole = copy('<p>p</p><ol start="5"><li><p>a</p></li><li><p>b</p></li></ol><p>q</p>', 'p', 'q')
+      expect(whole.text).toContain('5. a\n6. b')
+      expect(whole.html).toMatch(/<ol start="5"/)
+    })
+  })
+
   // desk#359: ⇧⌘X (Ctrl+Shift+X off a Mac) and typed ~~text~~ strike through.
   it('strikes the selection with Shift and Mod and X, and strikes typed ~~text~~, its tildes gone', () => {
     const { editor, done } = mounted('ab')
