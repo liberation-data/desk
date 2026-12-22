@@ -270,6 +270,15 @@ describe('other words on the new grounds (desk#391)', () => {
     const [l, c, h] = oklch(hex(light('--desk-accent')))
     expect(contrast(mix(white, fromOklch(Math.min(l, 0.53), c, h), 0.8), fromOklch(Math.min(l, 0.53), c, h))).toBeLessThan(4.5)
   })
+
+  it('draws the GNOME bar\'s own words (its clock) in ink, as muted is under 4.5:1 on its frost over a light desk', () => {
+    const white = hex('#ffffff')
+    // The frost where relative colour is (looks.css): light's glass held at the bar's lightness cap, at its alpha, over white.
+    const frost = mix(fromOklch(Number(light('--desk-menubar-lightness-max')), 0, 0), white, Number(light('--desk-menubar-alpha')))
+    expect(contrast(white, frost)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(mix(white, frost, 0.68), frost)).toBeLessThan(4.5)
+    expect(all.filter(rule => rule.selectors.includes('[data-look="gnome"] .desk-menubar-trailing')).at(-1)?.decls.get('color')).toBe('var(--desk-ink)')
+  })
 })
 
 /** color-mix(in oklab, a share%, b). */
