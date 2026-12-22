@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { appliedTheme, applyTheme } from '../../src/core/index.js'
 import { DERIVED_TOKENS, THEME_INPUTS } from '../../src/core/theme.js'
+import { checkTheme } from '../../src/host/index.js'
 
 const root = () => document.documentElement
 const wallpaper = () => root().style.getPropertyValue('--desk-wallpaper')
@@ -77,6 +78,41 @@ describe('appliedTheme, with Desk’s stylesheet on the page', () => {
     applyTheme(passed)
     expect(root().style.getPropertyValue('--desk-accent')).toBe('#ff2d55')
     for (const name of DERIVED_TOKENS) expect(root().style.getPropertyValue(name)).toBe('')
+  })
+
+  it('sends inputs the host’s check passes on whole, and wears them on the receiver’s root (#411)', () => {
+    const desk = page('--desk-accent-fill: #a01030; --desk-segment-thumb: #f4e1e5')
+    const check = checkTheme(appliedTheme(desk), 'http://127.0.0.1:5173')
+    expect(check.ok && check.theme.tokens).toMatchObject({ '--desk-accent-fill': '#a01030', '--desk-segment-thumb': '#f4e1e5' })
+    if (check.ok) applyTheme(check.theme)
+    expect(root().style.getPropertyValue('--desk-accent-fill')).toBe('#a01030')
+  })
+
+  it('leaves out a derived token even when the app sets it on its root itself (#412)', () => {
+    page('')
+    root().style.setProperty('--desk-link', '#123456')
+    try {
+      expect(appliedTheme().tokens).not.toHaveProperty('--desk-link')
+    } finally {
+      root().style.removeProperty('--desk-link')
+    }
+  })
+
+  it('names as inputs every documented token Desk reads with a fallback and never declares; the rest are layout and shell knobs', () => {
+    const declared = new Set(sheets.flatMap(css => [...css.matchAll(/(--desk-[\w-]+)\s*:/g)].map(([, name]) => name!)))
+    const undeclared = new Set(sheets.flatMap(css => [...css.matchAll(/var\((--desk-[\w-]+),/g)].map(([, name]) => name!)).filter(name => !declared.has(name)))
+    const knobs = [
+      // The person's wallpaper: the theme's own field, and reserved to named themes.
+      '--desk-wallpaper',
+      // HostShell's frosted glass and workspace dots, and the overview's own geometry: the host's, not a palette's.
+      '--desk-frost-blur', '--desk-frost-tint', '--desk-shell-dots-backing', '--desk-shell-dots-ink',
+      '--desk-overview-depth', '--desk-overview-page-top', '--desk-overview-page-right', '--desk-overview-page-bottom', '--desk-overview-page-left',
+      // Insets and sizes each page works out for its own layout.
+      '--desk-shell-inset-top', '--desk-shell-inset-right', '--desk-shell-inset-bottom', '--desk-shell-inset-left', '--desk-wizard-height',
+    ]
+    expect([...undeclared].sort()).toEqual([...THEME_INPUTS, ...knobs].sort())
+    const readme = readFileSync('README.md', 'utf8')
+    for (const name of THEME_INPUTS) expect(readme.includes(`\`${name}\``), name).toBe(true)
   })
 
   it('names as inputs only tokens Desk never declares and reads with a fallback, and as derived those the shared rule works out', () => {

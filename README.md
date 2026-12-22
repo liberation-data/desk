@@ -1180,9 +1180,10 @@ Nothing else in the app changes:
   (`appliedTheme()`: light or dark and the look as drawn, and Desk's tokens as they apply on its root)
   with no code of its own, at once and again on every change of scheme, look or tokens. It carries the
   inputs it sets (`--desk-accent-fill`, `--desk-link-ink`, `--desk-control-edge`, `--desk-menubar-glass`,
-  `--desk-stage-ink`, `--desk-segment-thumb`), on its root or on the element passed to `appliedTheme`,
-  but not the fill, link and focus ring Desk works out from them (`--desk-accent-filled`, `--desk-link`,
-  `--desk-focus-ring`): each app works those out again on its own root and parts. A token that
+  `--desk-stage-ink`, `--desk-segment-thumb`), on its root or on the element passed to `appliedTheme`
+  (the default reads the root: an app that sets them on its own desk element publishes
+  `usePublishTheme(appliedTheme(thatElement))`), but not the fill, link and focus ring Desk works out
+  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`): each app works those out again on its own root and parts. A token that
   would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
   passes the host's check; fonts and a wallpaper that name the host's own assets go, by name (below).
   `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off; `usePublishTheme(theme)`
