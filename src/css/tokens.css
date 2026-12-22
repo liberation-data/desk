@@ -7,10 +7,16 @@
   color-scheme: light dark;
   --desk-ground: #eef0f4;
   --desk-surface: #ffffff;
-  --desk-titlebar: #f6f7f9;
+  /* Light reads in layers (desk#391): white content (the surface) stands on a tinted, recessed ground (sidebars, the
+     space behind cards), with a header band (title bars, toolbars, a pane's title) a step between the two. */
+  --desk-titlebar: #edf0f4;
+  --desk-band: #edf0f4;
+  --desk-recess: #e4e9f0;
   --desk-ink: #1b1f27;
-  --desk-muted: #667085;
-  --desk-rule: #dde1e8;
+  /* Secondary text, set apart by size and weight rather than by going pale: 4.5:1 or more on every light layer and on a
+     selected row's tint over the recess. */
+  --desk-muted: #4b5563;
+  --desk-rule: #d5dae2;
   /* How much ink the line round a window has over the rule. Some in dark, where a black shadow doesn't show on
    * near-black, so the line alone tells a window from the one behind it. */
   --desk-window-edge-ink: 0%;
@@ -29,6 +35,8 @@
   --desk-padding: 12px;
   --desk-shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 12px 32px rgb(16 24 40 / 10%);
   --desk-shadow-floating: 0 2px 4px rgb(16 24 40 / 8%), 0 24px 60px rgb(16 24 40 / 22%);
+  /* What lifts a white control off the band or the recess: a hairline's worth of shadow under its edge. */
+  --desk-shadow-raised: 0 1px 1px rgb(16 24 40 / 7%);
   --desk-font: system-ui, -apple-system, "Segoe UI", sans-serif;
   --desk-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
@@ -153,6 +161,10 @@
     --desk-ground: #07090f;
     --desk-surface: #101828;
     --desk-titlebar: #0b111d;
+    /* Dark's layers already part: the band and the recess show what is under them, as before desk#391. */
+    --desk-band: transparent;
+    --desk-recess: transparent;
+    --desk-shadow-raised: none;
     --desk-ink: #e6e6e6;
     --desk-muted: #99a1af;
     --desk-rule: #1e2939;
@@ -196,6 +208,9 @@
   --desk-ground: #07090f;
   --desk-surface: #101828;
   --desk-titlebar: #0b111d;
+  --desk-band: transparent;
+  --desk-recess: transparent;
+  --desk-shadow-raised: none;
   --desk-ink: #e6e6e6;
   --desk-muted: #99a1af;
   --desk-rule: #1e2939;
@@ -227,6 +242,22 @@
   --desk-code-key: #7cc4ff;
   --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 90%, #000);
   --desk-overview-shadow: rgb(0 0 0 / 0.55);
+}
+
+/*
+ * The accent under white words (desk#391): --desk-accent-fill if an app sets one, else the accent with its OKLCH lightness
+ * held at 0.53 or less, which keeps white words at 4.5:1 on the accents people pick (a bright blue, green or yellow
+ * included) and leaves a deep accent as it is. Resolved on each part that uses it, so an accent or a fill set below the
+ * root reaches it. A browser without relative colour uses the accent itself.
+ */
+:is(.desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row) {
+  --desk-accent-filled: var(--desk-accent-fill, var(--desk-accent));
+}
+
+@supports (color: oklch(from white min(l, 0.5) c h)) {
+  :is(.desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row) {
+    --desk-accent-filled: var(--desk-accent-fill, oklch(from var(--desk-accent) min(l, 0.53) c h));
+  }
 }
 
 /*

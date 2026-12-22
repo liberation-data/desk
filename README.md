@@ -429,7 +429,9 @@ and `padded`:
 ```
 
 `PaneHeader` puts the title and what acts on the whole pane on one line, at the title size. `padded` keeps
-the HIG's 16px clear edge and spaces the children with a gap, so none of them sets a margin. `Section` is a
+the HIG's 16px clear edge and spaces the children with a gap, so none of them sets a margin. `recessed` puts the
+scrolling part on the recessed ground (`--desk-recess`), for white cards or a white list that stand on it, such as a
+reading pane's messages; the header stays on the band. `Section` is a
 titled group inside it. Text that is not body text picks a step of the scale by class — `desk-text-small`,
 `desk-text-caption`, `desk-text-muted` — and the sizes themselves are tokens (`--desk-text-body`,
 `--desk-text-title`, …), so a window that has to differ does it by token, on purpose.
@@ -2797,6 +2799,20 @@ import '@liberation-data/desk/css/looks.css'     // GNOME and Windows chrome: la
 Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins; the browser's own
 parts (a checkbox, a slider, a scroll bar) follow too, through `color-scheme`. [Appearance](#appearance) lets
 the person choose, and sets it.
+
+Light reads in layers. White content (`--desk-surface`) stands on a tinted, recessed ground (`--desk-recess`,
+#e4e9f0), with a header band (`--desk-band`, #edf0f4, also the title bar) a step between the two. Desk puts its own
+parts on them: a `Sidebar` on the recess; a `Toolbar` and a `PaneHeader` on the band. White cards or a white list
+stand on the recess: `<Pane recessed>` puts a pane's scrolling part there, and `.desk-recessed` any other part. A
+plain button is lifted off them by `--desk-shadow-raised`. Secondary text, `--desk-muted` (#4b5563), is 4.5:1 or
+more on every layer and on a selected row over the recess. In dark the band and the recess are `transparent`
+and the shadow `none`, as dark's layers already part.
+
+White words on the accent (the default button, a menu's or a list's highlighted row, your own message, a selected
+icon's label) sit on `--desk-accent-fill`. Unset, it is the accent with its OKLCH lightness held at 0.53 or less,
+worked out on each part, which keeps white at 4.5:1 on a bright blue, green or yellow accent and leaves a deep one as
+it is. An app whose words on the accent are dark (`--desk-on-accent`) sets `--desk-accent-fill: var(--desk-accent)`,
+or a fill of its own.
 
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
 three tokens of its own, so the background matches whichever theme is on without each theme writing one:

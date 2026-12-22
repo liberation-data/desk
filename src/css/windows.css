@@ -855,6 +855,12 @@ button.desk-widget:hover {
   outline-offset: -2px;
 }
 
+/* The recessed ground (desk#391): what white cards and lists stand on, in a pane that asks for it or any part marked so. */
+.desk-pane-body[data-recessed],
+.desk-recessed {
+  background: var(--desk-recess);
+}
+
 /* The HIG's clear edge, and siblings laid out by gap rather than by margins of their own. */
 .desk-pane-body[data-padded] {
   display: flex;
@@ -916,6 +922,7 @@ button.desk-widget:hover {
 }
 
 .desk-pane-title {
+  background: var(--desk-band);
   box-sizing: border-box;
   min-height: calc(var(--desk-control-height) + var(--desk-space-2) * 2 + 1px);
   padding: var(--desk-space-2) var(--desk-space-4);
@@ -985,7 +992,9 @@ button.desk-widget:hover {
   min-height: 0;
 }
 
+/* Toolbars and a pane's title sit on the header band (desk#391), a step between the recess and the white content. */
 .desk-toolbar {
+  background: var(--desk-band);
   display: flex;
   align-items: center;
   flex-wrap: wrap;

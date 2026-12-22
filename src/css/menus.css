@@ -329,7 +329,7 @@
 }
 
 .desk-menu-item[data-active] {
-  background: var(--desk-accent);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
 }
 

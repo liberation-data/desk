@@ -17,6 +17,8 @@
   border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
   border-radius: var(--desk-control-radius);
   background: var(--desk-surface);
+  /* Lifted off the band and the recess (desk#391); none in dark, where its edge does it. */
+  box-shadow: var(--desk-shadow-raised);
   color: var(--desk-ink);
   font-family: var(--desk-font);
   font-size: var(--desk-text-body);
@@ -57,6 +59,7 @@
 
 .desk-button:active:not(:disabled) {
   background: color-mix(in srgb, var(--desk-ink) 8%, var(--desk-surface));
+  box-shadow: none;
 }
 
 /* After the plain states and before the intents, so a disabled default or destructive button keeps its fill's edge and a
@@ -67,8 +70,8 @@
 }
 
 .desk-button[data-intent="default"] {
-  border-color: var(--desk-accent);
-  background: var(--desk-accent);
+  border-color: var(--desk-accent-filled);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
   font-weight: 600;
 }
@@ -94,11 +97,11 @@
 }
 
 .desk-button[data-intent="default"]:hover:not(:disabled) {
-  background: color-mix(in srgb, #000 12%, var(--desk-accent));
+  background: color-mix(in srgb, #000 12%, var(--desk-accent-filled));
 }
 
 .desk-button[data-intent="default"]:active:not(:disabled) {
-  background: color-mix(in srgb, #000 20%, var(--desk-accent));
+  background: color-mix(in srgb, #000 20%, var(--desk-accent-filled));
 }
 
 .desk-button[data-intent="destructive"]:hover:not(:disabled) {
@@ -111,11 +114,11 @@
 
 @supports (color: oklch(from white round(1 - l) 0 h)) {
   .desk-button[data-intent="default"]:hover:not(:disabled) {
-    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent));
+    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent-filled));
   }
 
   .desk-button[data-intent="default"]:active:not(:disabled) {
-    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 20%, var(--desk-accent));
+    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 20%, var(--desk-accent-filled));
   }
 
   .desk-button[data-intent="destructive"]:hover:not(:disabled) {
@@ -131,6 +134,7 @@
 .desk-button[data-intent="quiet"] {
   border-color: transparent;
   background: none;
+  box-shadow: none;
 }
 
 .desk-button[data-intent="quiet"]:hover:not(:disabled) {
@@ -913,7 +917,7 @@
 }
 
 .desk-popup-option[data-active] {
-  background: var(--desk-accent);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
 }
 
@@ -1240,7 +1244,9 @@
   .desk-outline-row { min-height: 44px; }
 }
 
+/* A source list stands on the recessed ground (desk#391), so the white content beside it reads as the layer in front. */
 .desk-sidebar {
+  background: var(--desk-recess);
   display: flex;
   flex-direction: column;
   gap: var(--desk-space-3);
@@ -1399,7 +1405,7 @@
   min-width: calc(18px * var(--desk-text-scale));
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--desk-accent);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
   font-size: var(--desk-text-caption);
   line-height: calc(18px * var(--desk-text-scale));
@@ -1432,7 +1438,7 @@
 }
 
 .desk-icon-cell[aria-selected="true"] .desk-icon-label {
-  background: var(--desk-accent);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
 }
 

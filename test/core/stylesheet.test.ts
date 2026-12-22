@@ -433,6 +433,8 @@ describe('a forced palette', () => {
       '.desk-shell[data-draws-wallpaper] .desk-shell-backdrop',
       // The assistant's sign over a page with no Desk window: its label and Stop on the surface, the frame round them.
       '.desk-assist-frame > .desk-assist-sign',
+      // The recessed ground under a source list and behind cards (desk#391): its rows and cards are drawn.
+      '.desk-sidebar', '.desk-pane-body[data-recessed]', '.desk-recessed',
     ],
     'glass only outside a forced palette, which keeps the opaque surface (its rule sits in (forced-colors: none))': [
       '.desk-shell[data-frost] :is(.desk-menu, .desk-stack)',

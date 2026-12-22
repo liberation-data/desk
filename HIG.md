@@ -101,12 +101,15 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 | Ground | `--desk-ground` | behind the windows |
 | Surface | `--desk-surface` | a window's body |
 | Chrome | `--desk-titlebar` | title bars, bars inside windows |
+| Band | `--desk-band` | a header band: toolbars and a pane's title, a step between the recess and the content. The title bar's colour in light; see-through in dark |
+| Recess | `--desk-recess` | the recessed ground: a source list, and the space behind white cards and lists (`Pane recessed`, `.desk-recessed`). Light only; see-through in dark |
 | Ink | `--desk-ink` | primary text and icons |
 | Muted | `--desk-muted` | secondary text, inactive titles |
 | Rule | `--desk-rule` | separators, panel borders (a control's edge is below) |
 | Window edge | `--desk-window-edge-ink` | the line round a window: the rule, with this much ink in it. None in light; 22% in dark, 2:1 on the titlebar and the ground, as a shadow doesn't show there |
 | Control edge | `--desk-control-edge` | the edge of an enabled button, switch, field, popup button or choice; unset, 55% ink in the surface, 3:1 or more on the surface, titlebar, page and ground |
 | Accent | `--desk-accent` | the one colour that means "you can act here" or "this is selected" |
+| Accent fill | `--desk-accent-fill` | the accent under white words: unset, the accent with its OKLCH lightness held at 0.53 or less, so white stays 4.5:1. An app with dark words on its accent sets it to the accent |
 | Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken |
 
 - **One accent per app.** It marks the default button, the selection, focus and the key window. Using it for
@@ -120,6 +123,9 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   what. A part filled with `Highlight` sets `forced-color-adjust: none` and puts `HighlightText` on it, or
   the browser paints a `Canvas` backplate behind the text and the fill reads as a smear. Tiles, cards and
   separators keep a `CanvasText` edge, and a disabled part is `GrayText`.
+- **Light reads in layers** (desk#391): white content on a tinted recess, with the band between. Set content
+  apart by its layer and secondary text by size and weight, never by making text paler: muted is 4.5:1 or more on
+  every layer, selected rows included.
 - Light and dark are designed separately, not inverted. Each follows the system setting unless the person
   chose one.
 - **Named themes assign every role, and are light or dark themselves.** An app that offers them leaves the

@@ -87,7 +87,7 @@
 
 .desk-message[data-mine] .desk-bubble {
   border-color: transparent;
-  background: var(--desk-accent);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
   border-bottom-right-radius: 5px;
 }

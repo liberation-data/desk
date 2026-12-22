@@ -55,6 +55,17 @@ describe('a padded pane', () => {
   })
 })
 
+describe('a recessed pane (desk#391)', () => {
+  it('marks only the body as recessed, and only when asked, so its header stays on the band', () => {
+    render(<Pane label="Messages" recessed header={<Toolbar><Button>Reply</Button></Toolbar>}><p>body</p></Pane>)
+    expect(screen.getByRole('region', { name: 'Messages' }).hasAttribute('data-recessed')).toBe(true)
+    expect(document.querySelector('.desk-pane-header')?.hasAttribute('data-recessed')).toBe(false)
+    cleanup()
+    render(<Pane label="Log"><p>a line</p></Pane>)
+    expect(screen.getByRole('region', { name: 'Log' }).hasAttribute('data-recessed')).toBe(false)
+  })
+})
+
 describe('Section', () => {
   it('is a region named by its title, with actions on the title row', () => {
     render(<Section title="Handlers" actions={<Button>Add</Button>}><p>none yet</p></Section>)

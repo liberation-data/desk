@@ -96,10 +96,15 @@ export interface PaneProps {
    * Leave it off for content that runs to the edge: a table, a log, a list with its own rules.
    */
   readonly padded?: boolean
+  /**
+   * Puts the scrolling part on the recessed ground (`--desk-recess`), for white cards or a white list that stand on it:
+   * a reading pane's messages, a board's cards. Its header stays on the band. Off, it is the window's own surface.
+   */
+  readonly recessed?: boolean
   readonly className?: string
 }
 
-export function Pane({ header, footer, children, label, bodyRef, onScroll, padded, className }: PaneProps) {
+export function Pane({ header, footer, children, label, bodyRef, onScroll, padded, recessed, className }: PaneProps) {
   return (
     <div className={['desk-pane', className].filter(Boolean).join(' ')}>
       {header != null && <div className="desk-pane-header">{header}</div>}
@@ -108,6 +113,7 @@ export function Pane({ header, footer, children, label, bodyRef, onScroll, padde
         className="desk-pane-body"
         onScroll={onScroll}
         {...(padded ? { 'data-padded': '' } : {})}
+        {...(recessed ? { 'data-recessed': '' } : {})}
         {...(label ? { role: 'region', 'aria-label': label, tabIndex: 0 } : {})}
       >
         {children}

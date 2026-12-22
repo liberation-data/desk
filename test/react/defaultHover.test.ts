@@ -32,7 +32,7 @@ const mix = (a: Rgb, b: Rgb, share: number) => a.map((c, i) => c * share + b[i]!
 /** oklch(from ink round(1 - l) 0 h): black for a light ink, white for a dark one (round() snaps the lightness). */
 const opposite = (ink: Rgb): Rgb => (luminance(ink) > 0.5 ? [0, 0, 0] : [255, 255, 255])
 
-const HOVER = 'color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent))'
+const HOVER = 'color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent-filled))'
 
 describe("a default button's hover (#243)", () => {
   const hovers = controls.filter(rule => rule.selectors.includes('.desk-button[data-intent="default"]:hover:not(:disabled)') && rule.decls.has('background'))
@@ -44,7 +44,7 @@ describe("a default button's hover (#243)", () => {
     expect(guarded!.decls.get('background')).toBe(HOVER)
     // Without that support the var() rule would leave no background at all, so a plain rule comes first.
     expect(plain!.at).toEqual([])
-    expect(plain!.decls.get('background')).toBe('color-mix(in srgb, #000 12%, var(--desk-accent))')
+    expect(plain!.decls.get('background')).toBe('color-mix(in srgb, #000 12%, var(--desk-accent-filled))')
   })
 
   for (const dark of [false, true]) {

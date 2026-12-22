@@ -370,6 +370,7 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 ```tsx
 <Pane label?={string} header?={ReactNode} footer?={ReactNode} bodyRef?={Ref} onScroll?={fn}>{scrolling content}</Pane>
 <Pane padded …>   // 16px clear edge, children spaced by gap: for a page of content, not a table or a log
+<Pane recessed …> // the scrolling part on --desk-recess, for white cards or a white list standing on it (a reading pane); header stays on the band
 <PaneHeader title={ReactNode} actions?={ReactNode} />   // the pane's title and its Refresh, on one row
 <Section title={ReactNode} actions?={ReactNode}>{content}</Section>   // a titled group inside a pane
 <Toolbar label?={string} trailing?={ReactNode}>{controls}</Toolbar>   // className="desk-grow" takes spare room
@@ -827,7 +828,8 @@ For a waiting step: `working: !tasks.failed, complete: tasks.done, onEnter: task
 ## Styling
 
 Every value reads a `--desk-*` token; redefine tokens, never override selectors. Colour roles: `--desk-ground`,
-`--desk-surface`, `--desk-titlebar`, `--desk-ink`, `--desk-muted`, `--desk-rule`, `--desk-accent`,
+`--desk-surface`, `--desk-titlebar`, `--desk-band` (header band: toolbars, a pane's title; light #edf0f4 = the title bar, dark transparent), `--desk-recess` (recessed ground: sidebars, behind white cards; light #e4e9f0, dark transparent; `<Pane recessed>`, `.desk-recessed`), `--desk-shadow-raised` (lifts a plain button; dark none), `--desk-ink`, `--desk-muted` (light #4b5563: 4.5:1+ on every layer and on a selected row), `--desk-rule`, `--desk-accent`,
+`--desk-accent-fill` (the accent under white words, unset: oklch(from accent min(l, 0.53) c h), worked out on each part, so white stays 4.5:1; an app with dark words on its accent sets it to var(--desk-accent)),
 `--desk-ok|warn|bad`, `--desk-on-accent`, `--desk-bad-fill` and `--desk-on-bad-fill` (a destructive button's fill and words). Spacing `--desk-space-1..7` = 4, 8, 12, 16, 24, 32, 48 px. `--desk-scroll-room` (18px): how far a row's far end stays from the edge of a list that scrolls, clear of a Mac's overlay scroll bar (Desk's own lists do). Also
 `--desk-radius`, `--desk-control-height`, `--desk-control-radius`, `--desk-font`, `--desk-font-mono`,
 `--desk-ease`, `--desk-dock-size`, `--desk-dock-size-min`, `--desk-dock-glass`, `--desk-dock-offset`, `--desk-dock-room`,
