@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { useState } from 'react'
+import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Composer, Thread } from '../../src/react/index.js'
 import type { Message } from '../../src/react/index.js'
@@ -268,6 +268,35 @@ describe('Thread, keeping the end in view while a message or the window changes 
     fireEvent.scroll(log)
     resizeView(log, 100, 600)
     expect(log.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' })
+  })
+
+  /** The thread is hidden (display:none, a collapsed pane, another tab) and shown again: both sizes go to 0 and back. */
+  const hideAndShow = (log: HTMLElement) => {
+    height = 0
+    resizeView(log, 0, 0)
+    height = 600
+    resizeView(log, 300, 0)
+  }
+
+  it('is back at the end when a thread hidden at the end is shown again', () => {
+    const log = atTheEnd()
+    hideAndShow(log)
+    expect(log.scrollTo).toHaveBeenLastCalledWith({ top: 900, behavior: 'auto' })
+  })
+
+  it('does not move a reader who scrolled back when the thread is hidden and shown again', () => {
+    const log = atTheEnd()
+    scrollBack(log)
+    vi.mocked(log.scrollTo).mockClear()
+    hideAndShow(log)
+    expect(log.scrollTo).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /new message/ })).toBeNull()
+  })
+
+  it('leaves one live observer on both under StrictMode', () => {
+    render(<StrictMode><Thread messages={MESSAGES} /></StrictMode>)
+    const live = FakeObserver.all.filter(observer => !observer.disconnected)
+    expect(live.map(observer => observer.targets)).toEqual([[column(), screen.getByRole('log')]])
   })
 
   it('stops watching once the thread is gone', () => {
