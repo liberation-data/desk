@@ -107,6 +107,7 @@
     "check:menubar": "node scripts/menubar-check.mjs",
     "check:menubar-contrast": "node scripts/menubar-contrast.mjs",
     "check:editor": "node scripts/editor-check.mjs",
+    "check:thread": "node scripts/thread-check.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "peerDependencies": {

@@ -21,6 +21,14 @@ function measure(element: HTMLElement, { scrollHeight, clientHeight, scrollTop }
   Object.defineProperty(element, 'scrollTop', { value: scrollTop, writable: true, configurable: true })
 }
 
+/** The reader scrolls from the end of a 900px thread back up to its top, as a reader gets there. */
+function scrollBack(log: HTMLElement) {
+  measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 600 })
+  fireEvent.scroll(log)
+  measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 0 })
+  fireEvent.scroll(log)
+}
+
 describe('Thread', () => {
   beforeEach(() => {
     Element.prototype.scrollTo = vi.fn()
@@ -69,13 +77,158 @@ describe('Thread', () => {
   it('does not yank you away when you have scrolled back, and counts what you missed', () => {
     const { rerender } = render(<Thread messages={MESSAGES} />)
     const log = screen.getByRole('log')
-    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 0 })
-    fireEvent.scroll(log)
+    scrollBack(log)
     rerender(<Thread messages={[...MESSAGES, { id: '4', from: 'clerk', body: 'Drafted.' }]} />)
     rerender(<Thread messages={[...MESSAGES, { id: '4', from: 'clerk', body: 'Drafted.' }, { id: '5', from: 'clerk', body: 'Sent.' }]} />)
     const jump = screen.getByRole('button', { name: /2 new messages/ })
     fireEvent.click(jump)
     expect(screen.queryByRole('button', { name: /new message/ })).toBeNull()
+  })
+})
+
+describe('Thread, while a shown message grows', () => {
+  // jsdom has no ResizeObserver and no layout: both are stood in for here.
+  class FakeObserver {
+    static all: FakeObserver[] = []
+    disconnected = false
+    readonly targets: Element[] = []
+    constructor(readonly callback: () => void) {
+      FakeObserver.all.push(this)
+    }
+    observe(target: Element) {
+      this.targets.push(target)
+    }
+    disconnect() {
+      this.disconnected = true
+    }
+  }
+  let height = 600
+  const column = () => document.querySelector('.desk-thread-column') as HTMLElement
+  /** The thread's content is now `to` pixels tall, and the observer hears of it. */
+  const grow = (to: number) => {
+    height = to
+    act(() => {
+      for (const observer of FakeObserver.all) if (!observer.disconnected && observer.targets.includes(column())) observer.callback()
+    })
+  }
+
+  beforeEach(() => {
+    Element.prototype.scrollTo = vi.fn()
+    FakeObserver.all = []
+    height = 600
+    vi.stubGlobal('ResizeObserver', FakeObserver)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ height }) as DOMRect)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('keeps the end in view while you are at it, without animating', () => {
+    render(<Thread messages={MESSAGES} />)
+    const log = screen.getByRole('log')
+    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 600 })
+    fireEvent.scroll(log)
+    vi.mocked(log.scrollTo).mockClear()
+    grow(800)
+    expect(log.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' })
+    expect(screen.queryByRole('button', { name: /new message/ })).toBeNull()
+  })
+
+  it('leaves you where you are when you have scrolled back, and counts no message for it', () => {
+    render(<Thread messages={MESSAGES} />)
+    const log = screen.getByRole('log')
+    scrollBack(log)
+    vi.mocked(log.scrollTo).mockClear()
+    grow(800)
+    expect(log.scrollTo).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /new message/ })).toBeNull()
+  })
+
+  it('does not jump when a message shrinks', () => {
+    render(<Thread messages={MESSAGES} />)
+    const log = screen.getByRole('log')
+    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 600 })
+    fireEvent.scroll(log)
+    vi.mocked(log.scrollTo).mockClear()
+    grow(400)
+    expect(log.scrollTo).not.toHaveBeenCalled()
+    // Growing back from the smaller height is growth again.
+    grow(500)
+    expect(log.scrollTo).toHaveBeenCalledTimes(1)
+  })
+
+  /** Scrolled back with a message missed, then the jump pressed: it is on its way, 400px from the end. */
+  function jumpBack() {
+    const { rerender } = render(<Thread messages={MESSAGES} />)
+    const log = screen.getByRole('log')
+    scrollBack(log)
+    rerender(<Thread messages={[...MESSAGES, { id: '4', from: 'clerk', body: 'Drafted.' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: /1 new message/ }))
+    expect(log.scrollTo).toHaveBeenLastCalledWith({ top: 900, behavior: 'smooth' })
+    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 200 })
+    fireEvent.scroll(log)
+    vi.mocked(log.scrollTo).mockClear()
+    return log
+  }
+
+  it('follows what grows while the jump to the end is on its way', () => {
+    const log = jumpBack()
+    grow(800)
+    expect(log.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' })
+  })
+
+  it('stops following the jump when the reader scrolls back up', () => {
+    const log = jumpBack()
+    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 100 })
+    fireEvent.scroll(log)
+    grow(800)
+    expect(log.scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('does not follow again when you scroll back down short of the end', () => {
+    const { rerender } = render(<Thread messages={MESSAGES} />)
+    const log = screen.getByRole('log')
+    scrollBack(log)
+    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 300 })
+    fireEvent.scroll(log)
+    vi.mocked(log.scrollTo).mockClear()
+    grow(800)
+    rerender(<Thread messages={[...MESSAGES, { id: '4', from: 'clerk', body: 'Drafted.' }]} />)
+    expect(log.scrollTo).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /1 new message/ })).toBeTruthy()
+  })
+
+  it('keeps following when more grows before the last follow has been heard as a scroll', () => {
+    render(<Thread messages={MESSAGES} />)
+    const log = screen.getByRole('log')
+    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 600 })
+    fireEvent.scroll(log)
+    // A picture's worth of growth lands first: the scroll event finds the end 200px off, though the reader never moved.
+    measure(log, { scrollHeight: 1100, clientHeight: 300, scrollTop: 600 })
+    fireEvent.scroll(log)
+    vi.mocked(log.scrollTo).mockClear()
+    grow(800)
+    expect(log.scrollTo).toHaveBeenCalledWith({ top: 1100, behavior: 'auto' })
+  })
+
+  it('stops watching once the thread is gone', () => {
+    const { unmount } = render(<Thread messages={MESSAGES} />)
+    const [observer] = FakeObserver.all
+    expect(observer?.targets).toEqual([column()])
+    unmount()
+    expect(observer?.disconnected).toBe(true)
+  })
+
+  it('still follows new messages where there is no ResizeObserver', () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    const { rerender } = render(<Thread messages={MESSAGES} />)
+    const log = screen.getByRole('log')
+    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 600 })
+    fireEvent.scroll(log)
+    vi.mocked(log.scrollTo).mockClear()
+    rerender(<Thread messages={[...MESSAGES, { id: '4', from: 'clerk', body: 'Drafted.' }]} />)
+    expect(log.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' })
   })
 })
 
