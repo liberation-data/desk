@@ -2828,6 +2828,12 @@ theme that sets it sets one that reads in both schemes, or none. Never paint wor
 accent is under 3:1 as text. In a forced palette links take the system's `LinkText`. Error text, `--desk-bad` (#b73a33), is 4.5:1 on
 every light layer too.
 
+Focus rings, and a field's focused edge, are `--desk-focus-ring`: the link's colour, without an app's `--desk-link-ink`,
+worked out on whatever has focus, so the accent there is the one it takes. It holds 3:1 or more on every ground and on
+a selected or pressed tint over it (a sidebar's current item, a segmented control's track), for any accent, where the
+accent itself is under 3:1 on the recess for a bright one. Draw your own ring as `outline: 2px solid var(--desk-focus-ring)`
+on the `:focus-visible` part. A forced palette draws rings in its own colours.
+
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
 three tokens of its own, so the background matches whichever theme is on without each theme writing one:
 

@@ -252,7 +252,7 @@
 }
 
 .desk-control:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -301,7 +301,7 @@
   background: color-mix(in oklab, var(--desk-accent) 12%, transparent);
 }
 .desk-window-back:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 1px;
 }
 
@@ -711,7 +711,7 @@ button.desk-widget:hover {
 }
 
 .desk-widget:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -819,8 +819,8 @@ button.desk-widget:hover {
 .desk-split-edge:hover,
 .desk-split-edge:focus-visible,
 .desk-split[data-dragging] > .desk-split-edge {
-  background: var(--desk-accent);
-  box-shadow: 0 0 0 1px var(--desk-accent);
+  background: var(--desk-focus-ring);
+  box-shadow: 0 0 0 1px var(--desk-focus-ring);
 }
 
 /* A forced palette takes the hairline, which is all the edge is, and its fill and glow, which were its focus. */
@@ -852,7 +852,7 @@ button.desk-widget:hover {
 }
 
 .desk-pane-body:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1103,7 +1103,7 @@ button.desk-widget:hover {
 }
 
 .desk-assist-sign-stop:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 

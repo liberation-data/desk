@@ -271,31 +271,34 @@
 }
 
 /*
- * The accent under white words, and the accent as words (desk#391), worked out on the root, on every dark scope, and on
- * each part that paints either, so an accent set below the root, or a scope's own link inputs, reach it. One selector for
- * both, the same in the two rules.
+ * The accent under white words, the accent as words and the focus ring (desk#391), worked out on the root, on every dark
+ * scope, and on each part that paints any of them, so an accent set below the root, or a scope's own link inputs, reach
+ * it. One selector for all three, the same in the two rules.
  *
  * The fill: --desk-accent-fill if an app sets one, else the accent with its OKLCH lightness held at 0.53 or less, which
  * keeps white words at 4.5:1 on the accents people pick (a bright blue, green or yellow included) and leaves a deep
  * accent as it is. An app's own part with white words on the accent takes .desk-accent-filled and paints
  * var(--desk-accent-filled), on it or within it.
  *
- * The link (links, and the accent drawn as text or a mark: a title bar's way back, an action sheet's choices, a
- * sidebar's current icon): --desk-link-ink if an app sets one, else the accent with its OKLCH lightness held at
- * --desk-link-cap and --desk-link-white of white mixed in. Light's .48 and none keep it 4.5:1 on the surface, the band and
- * the recess (a bright green the lowest); dark's no cap and 45% lighten it. An app's own link takes .desk-link (on it or on
- * any part round it). A browser without relative colour uses the accent itself for the fill, and the accent with the
- * white for the link. A forced palette draws links in its own LinkText.
+ * The focus ring, and the link (links, and the accent drawn as text or a mark: a title bar's way back, an action sheet's
+ * choices, a sidebar's current icon): the accent with its OKLCH lightness held at --desk-link-cap and --desk-link-white of
+ * white mixed in; the link is --desk-link-ink instead if an app sets one. Light's .48 and none keep it 4.5:1 on the
+ * surface, the band and the recess (a bright green the lowest), and 3:1 on a selected or pressed tint over them; dark's no
+ * cap and 45% lighten it. Worked out on whatever has focus, and on the parts that draw the ring round focus within them
+ * (a choice, an editor) or on hover too. An app's own link takes .desk-link (on it or on any part round it). A browser
+ * without relative colour uses the accent itself for the fill, and the accent with the white for the ring and the link.
+ * A forced palette draws links in its own LinkText, and rings in its own colours.
  */
-:is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon) {
+:is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile) {
   --desk-accent-filled: var(--desk-accent-fill, var(--desk-accent));
-  --desk-link: var(--desk-link-ink, color-mix(in oklab, var(--desk-accent), white var(--desk-link-white)));
+  --desk-focus-ring: color-mix(in oklab, var(--desk-accent), white var(--desk-link-white));
+  --desk-link: var(--desk-link-ink, var(--desk-focus-ring));
 }
 
 @supports (color: oklch(from white min(l, 0.5) c h)) {
-  :is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon) {
+  :is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile) {
     --desk-accent-filled: var(--desk-accent-fill, oklch(from var(--desk-accent) min(l, 0.53) c h));
-    --desk-link: var(--desk-link-ink, color-mix(in oklab, oklch(from var(--desk-accent) min(l, var(--desk-link-cap)) c h), white var(--desk-link-white)));
+    --desk-focus-ring: color-mix(in oklab, oklch(from var(--desk-accent) min(l, var(--desk-link-cap)) c h), white var(--desk-link-white));
   }
 }
 

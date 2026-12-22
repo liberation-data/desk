@@ -530,13 +530,13 @@ describe('a forced palette', () => {
 })
 
 describe('focus', () => {
-  it('is ringed in the accent everywhere, at the contrast the accent is held to', () => {
+  it('is ringed in the focus ring everywhere, at the contrast it is held to (test/react/lightLayers.test.ts)', () => {
     for (const rule of RULES) {
       if (inMedia(rule, FORCED) || !rule.selectors.some(s => s.includes(':focus-visible'))) continue
       const outline = rule.decls.get('outline')
       // A text field's is on its own edge, with an outline only for forced colours (test/react/fieldFocus.test.ts).
-      if (outline === '2px solid transparent') expect(rule.decls.get('border-color'), rule.selectors.join(', ')).toBe('var(--desk-accent)')
-      else if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain('var(--desk-accent)')
+      if (outline === '2px solid transparent') expect(rule.decls.get('border-color'), rule.selectors.join(', ')).toBe('var(--desk-focus-ring)')
+      else if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain('var(--desk-focus-ring)')
     }
   })
 })

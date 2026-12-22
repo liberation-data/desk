@@ -110,6 +110,7 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 | Control edge | `--desk-control-edge` | the edge of an enabled button, switch, field, popup button or choice; unset, 55% ink in the surface, 3:1 or more on the surface, titlebar, page and ground |
 | Accent | `--desk-accent` | the one colour that means "you can act here" or "this is selected" |
 | Accent fill | `--desk-accent-fill` | the accent under white words: unset, the accent with its OKLCH lightness held at 0.53 or less, so white stays 4.5:1. An app's own white-on-accent part (a focused list's selection) paints `--desk-accent-filled` inside `.desk-accent-filled`. An app with dark words on its accent sets it to the accent |
+| Focus ring | `--desk-focus-ring` | the focus ring and a field's focused edge: the link's colour below, without an app's `--desk-link-ink`, worked out on whatever has focus; 3:1 or more on every ground and on a selected or pressed tint |
 | Link | `--desk-link` | the accent as words: links, and the accent drawn as text (a title bar's way back, an action sheet's choices). Light: the accent with its OKLCH lightness held at 0.48 or less, worked out on each part, so it is 4.5:1 on the surface, the band and the recess. Dark, and a dark scope such as GNOME's shell: the accent mixed 55% with white, worked out on each part too. An app's own link paints `--desk-link` inside `.desk-link`; an app or a theme that wants another colour sets `--desk-link-ink`, never `--desk-link`, and sets it for both schemes or neither: Desk never sets it |
 | Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken. `--desk-bad` is also error text: 4.5:1 on every light layer |
 
@@ -198,9 +199,11 @@ The desk wears the chrome of a platform: **Mac**, **GNOME** or **Windows** (`loo
 ### Accessibility
 
 - Everything that can be done with a pointer can be done with a keyboard.
-- Every interactive element has a visible focus ring (`--desk-accent`, 2 px, offset 2 px). A field that takes text
-  shows it on its own edge instead: the edge in the accent, with a soft 3 px halo of it close round, so a large field
-  isn't boxed twice. The accent holds 3:1 on the surface by itself; the halo is never the only sign.
+- Every interactive element has a visible focus ring (`--desk-focus-ring`, 2 px, offset 2 px). A field that takes text
+  shows it on its own edge instead: the edge in the ring's colour, with a soft 3 px halo of it close round, so a large field
+  isn't boxed twice. The ring is the accent held to the link's lightness (§2 Colour), worked out on whatever has focus,
+  so it holds 3:1 by itself on every ground and on a selected or pressed tint, for any accent; the halo is never the only
+  sign. An app's own ring paints `var(--desk-focus-ring)` on its `:focus-visible` part, never the accent itself.
 - Every control has an accessible name. An icon-only button carries `aria-label`.
 - Touch targets are at least **44 × 44 px**, even when the visible control is smaller.
 - Nothing depends on hover alone.

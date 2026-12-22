@@ -198,7 +198,7 @@
 }
 
 .desk-shell-workspace:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -338,7 +338,7 @@
 }
 
 .desk-shell-workspaces:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -589,7 +589,7 @@
  */
 .desk-overview-tile:focus-visible,
 .desk-overview-tile:not(:disabled):hover {
-  outline: 8px solid var(--desk-accent);
+  outline: 8px solid var(--desk-focus-ring);
   outline-offset: 10px;
   translate: 0 -12px;
 }

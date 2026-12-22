@@ -165,7 +165,7 @@
 .desk-button:focus-visible,
 .desk-segment:focus-visible,
 .desk-toggle:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -421,10 +421,10 @@
 }
 
 .desk-input:focus-visible {
-  /* The field's own edge in the accent, and a soft halo of it close round (HIG.md §2, Accessibility). The outline is for
+  /* The field's own edge in the ring's colour, and a soft halo of it close round (HIG.md §2, Accessibility). The outline is for
    * forced colours, which drop the shadow. */
-  border-color: var(--desk-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-accent) 28%, transparent);
+  border-color: var(--desk-focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-focus-ring) 28%, transparent);
   outline: 2px solid transparent;
   outline-offset: 2px;
 }
@@ -497,7 +497,7 @@
 
 .desk-checkbox:focus-visible,
 .desk-slider-track:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -542,7 +542,7 @@
 }
 
 .desk-choice:has(:focus-visible) {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -736,7 +736,7 @@
 }
 
 .desk-radio:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -840,7 +840,7 @@
 }
 
 .desk-popup-button:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -1009,7 +1009,7 @@
 }
 
 .desk-tab:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1135,7 +1135,7 @@
 }
 
 .desk-table tbody tr:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1218,7 +1218,7 @@
 }
 
 .desk-outline-row:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1295,7 +1295,7 @@
 }
 
 .desk-sidebar-item:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1373,7 +1373,7 @@
 }
 
 .desk-icon-cell:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
 }
 
 .desk-icon-glyph {
@@ -1733,7 +1733,7 @@
 
 .desk-disclosure-toggle:focus-visible,
 .desk-chip-remove:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -1797,7 +1797,7 @@
 }
 
 .desk-code-body:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
