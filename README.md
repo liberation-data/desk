@@ -2811,8 +2811,10 @@ and the shadow `none`, as dark's layers already part.
 White words on the accent (the default button, a menu's or a list's highlighted row, your own message, a selected
 icon's label) sit on `--desk-accent-fill`. Unset, it is the accent with its OKLCH lightness held at 0.53 or less,
 worked out on each part, which keeps white at 4.5:1 on a bright blue, green or yellow accent and leaves a deep one as
-it is. An app whose words on the accent are dark (`--desk-on-accent`) sets `--desk-accent-fill: var(--desk-accent)`,
-or a fill of its own.
+it is. An app's own part with white words on the accent (a focused list's selection, say) uses the same fill:
+give the part, or a list round it, the class `.desk-accent-filled` and paint `background: var(--desk-accent-filled)`
+under `color: var(--desk-on-accent)`; an accent set on it or on any part round it is the one filled. An app whose
+words on the accent are dark (`--desk-on-accent`) sets `--desk-accent-fill: var(--desk-accent)`, or a fill of its own.
 
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
 three tokens of its own, so the background matches whichever theme is on without each theme writing one:

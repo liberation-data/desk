@@ -109,7 +109,7 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 | Window edge | `--desk-window-edge-ink` | the line round a window: the rule, with this much ink in it. None in light; 22% in dark, 2:1 on the titlebar and the ground, as a shadow doesn't show there |
 | Control edge | `--desk-control-edge` | the edge of an enabled button, switch, field, popup button or choice; unset, 55% ink in the surface, 3:1 or more on the surface, titlebar, page and ground |
 | Accent | `--desk-accent` | the one colour that means "you can act here" or "this is selected" |
-| Accent fill | `--desk-accent-fill` | the accent under white words: unset, the accent with its OKLCH lightness held at 0.53 or less, so white stays 4.5:1. An app with dark words on its accent sets it to the accent |
+| Accent fill | `--desk-accent-fill` | the accent under white words: unset, the accent with its OKLCH lightness held at 0.53 or less, so white stays 4.5:1. An app's own white-on-accent part (a focused list's selection) paints `--desk-accent-filled` inside `.desk-accent-filled`. An app with dark words on its accent sets it to the accent |
 | Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken |
 
 - **One accent per app.** It marks the default button, the selection, focus and the key window. Using it for

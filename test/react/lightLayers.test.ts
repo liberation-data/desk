@@ -102,6 +102,16 @@ describe('the accent fill under white words (desk#391)', () => {
     }
   })
 
+  it('gives an app\'s own part the same fill through .desk-accent-filled, resolved there, so an accent set on an ancestor reaches it', () => {
+    const defining = tokens.filter(rule => rule.decls.has('--desk-accent-filled'))
+    expect(defining).toHaveLength(2)
+    // Declared on the class itself, never on :root: a value worked out at the root would keep the root's accent.
+    for (const rule of defining) expect(rule.selectors.join(','), rule.at.join(' ')).toMatch(/^:is\([^)]*\.desk-accent-filled[,)]/)
+    expect(defining.flatMap(rule => rule.selectors).some(s => s.includes(':root'))).toBe(false)
+    // The fill reads --desk-accent where the class is, which an app sets on any ancestor or on the part itself.
+    expect(defining.every(rule => rule.decls.get('--desk-accent-filled')!.includes('var(--desk-accent)'))).toBe(true)
+  })
+
   it('takes an app\'s --desk-accent-fill first, else the accent with its lightness held at 0.53, else the accent', () => {
     const values = tokens.filter(rule => rule.decls.has('--desk-accent-filled')).map(rule => rule.decls.get('--desk-accent-filled'))
     expect(values).toEqual([

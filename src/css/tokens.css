@@ -248,14 +248,15 @@
  * The accent under white words (desk#391): --desk-accent-fill if an app sets one, else the accent with its OKLCH lightness
  * held at 0.53 or less, which keeps white words at 4.5:1 on the accents people pick (a bright blue, green or yellow
  * included) and leaves a deep accent as it is. Resolved on each part that uses it, so an accent or a fill set below the
- * root reaches it. A browser without relative colour uses the accent itself.
+ * root reaches it. An app's own part with white words on the accent takes .desk-accent-filled and paints
+ * var(--desk-accent-filled), on it or within it. A browser without relative colour uses the accent itself.
  */
-:is(.desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row) {
+:is(.desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-accent-filled) {
   --desk-accent-filled: var(--desk-accent-fill, var(--desk-accent));
 }
 
 @supports (color: oklch(from white min(l, 0.5) c h)) {
-  :is(.desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row) {
+  :is(.desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-accent-filled) {
     --desk-accent-filled: var(--desk-accent-fill, oklch(from var(--desk-accent) min(l, 0.53) c h));
   }
 }
