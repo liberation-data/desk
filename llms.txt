@@ -788,7 +788,8 @@ interface Message { id; from; authorName?; body: ReactNode; at?: Date | string; 
 <Composer value onChange onSubmit placeholder? label? disabled? busy? onStop? accessory? maxRows? />
 ```
 
-No transport of its own. The thread follows new messages only while the reader is at the end. The composer
+No transport of its own. The thread follows new messages, and a shown message growing (a streamed answer),
+only while the reader is at the end. The composer
 sends on Enter, keeps Shift+Enter for a new line, and never sends mid-composition in an input method.
 
 ### Teaching and first run

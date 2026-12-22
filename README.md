@@ -876,7 +876,8 @@ import { Composer, Thread } from '@liberation-data/desk/react'
 Presentational only: no transport, and no opinion about who is answering. The thread groups a run of
 messages from one author, marks yours apart, shows `sending` and `failed` states with Retry, and follows the
 conversation only while you are at the end of it — scroll back and new messages become a *2 new messages*
-button instead of yanking you away. The composer grows with the text, sends on Enter, keeps Shift+Enter for
+button instead of yanking you away. That includes a shown message growing, as a streamed answer does: at the
+end, its end stays in view (without animating); scrolled back, nothing moves and only messages are counted. The composer grows with the text, sends on Enter, keeps Shift+Enter for
 a new line, never sends mid-composition in an input method, and turns Send into Stop while an answer is
 arriving.
 
@@ -2953,6 +2954,7 @@ npm run check:titlebar  # narrow title bars in every look, laid out and measured
 npm run check:menubar   # a host's menu bar crowded by an app's menus, in every look, measured in headless Chrome
 npm run check:menubar-contrast  # the menu bar's glass over wallpapers: its text at 4.5:1, in headless Chrome
 npm run check:editor    # the rich text editor typed into in headless Chrome: quotes split, pastes filtered
+npm run check:thread    # an answer streamed into the thread in headless Chrome: its end stays in view
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```
