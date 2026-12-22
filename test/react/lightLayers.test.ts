@@ -119,6 +119,16 @@ describe('the accent fill under white words (desk#391)', () => {
     }
   })
 
+  it('keeps a default button\'s hover and pressed fills a step apart from its rest, and from each other, on the capped fill', () => {
+    const [l, c, h] = oklch(hex(light('--desk-accent')))
+    const rest = fromOklch(Math.min(l, 0.53), c, h)
+    const black = hex('#000000')
+    const hover = mix(black, rest, 0.12)
+    const pressed = mix(black, rest, 0.2)
+    expect(contrast(rest, hover)).toBeGreaterThan(1.2)
+    expect(contrast(hover, pressed)).toBeGreaterThan(1.1)
+  })
+
   it('leaves a deep accent as it is', () => {
     const [l] = oklch(hex('#3730a3'))
     expect(l).toBeLessThan(0.53)

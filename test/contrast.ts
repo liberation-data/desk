@@ -25,14 +25,13 @@ export const oklch = (rgb: Rgb): [number, number, number] => {
   const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
   return [L, Math.hypot(A, B), Math.atan2(B, A)]
 }
-/** Back to sRGB, reducing chroma until it fits, as CSS Color 4 maps a colour out of gamut. */
+/** Back to sRGB, clipping each channel, as Chrome draws a colour out of gamut. Clipped, a bright green or cyan comes out
+ *  lighter than CSS Color 4's chroma reduction makes it, so white's contrast is checked at its lower value. */
 export const fromOklch = (L: number, C: number, H: number): Rgb => {
-  for (let c = C; ; c = Math.max(0, c - 0.002)) {
-    const A = c * Math.cos(H), B = c * Math.sin(H)
-    const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3
-    const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3
-    const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3
-    const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
-    if (c === 0 || rgb.every(v => v >= -1e-4 && v <= 1 + 1e-4)) return rgb.map(v => Math.min(255, Math.max(0, fromLinear(Math.min(1, Math.max(0, v)))))) as unknown as Rgb
-  }
+  const A = C * Math.cos(H), B = C * Math.sin(H)
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3
+  const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+  return rgb.map(v => fromLinear(Math.min(1, Math.max(0, v)))) as unknown as Rgb
 }
