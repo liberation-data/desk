@@ -287,7 +287,8 @@
   border: 0;
   border-radius: 6px;
   background: none;
-  color: var(--desk-accent);
+  /* The accent as words, held dark enough to read on the title bar's band (desk#391; tokens.css). */
+  color: var(--desk-link);
   font: inherit;
   font-size: var(--desk-text-body);
   cursor: pointer;

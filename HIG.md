@@ -110,7 +110,8 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 | Control edge | `--desk-control-edge` | the edge of an enabled button, switch, field, popup button or choice; unset, 55% ink in the surface, 3:1 or more on the surface, titlebar, page and ground |
 | Accent | `--desk-accent` | the one colour that means "you can act here" or "this is selected" |
 | Accent fill | `--desk-accent-fill` | the accent under white words: unset, the accent with its OKLCH lightness held at 0.53 or less, so white stays 4.5:1. An app's own white-on-accent part (a focused list's selection) paints `--desk-accent-filled` inside `.desk-accent-filled`. An app with dark words on its accent sets it to the accent |
-| Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken |
+| Link | `--desk-link` | the accent as words: links, and the accent drawn as text (a title bar's way back, an action sheet's choices). Light: the accent with its OKLCH lightness held at 0.48 or less, worked out on each part, so it is 4.5:1 on the surface, the band and the recess. Dark: the accent mixed 55% with white. An app's own link paints `--desk-link` inside `.desk-link`; an app that wants another colour sets `--desk-link-ink` |
+| Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken. `--desk-bad` is also error text: 4.5:1 on every light layer |
 
 - **One accent per app.** It marks the default button, the selection, focus and the key window. Using it for
   decoration spends it.
@@ -125,7 +126,8 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   separators keep a `CanvasText` edge, and a disabled part is `GrayText`.
 - **Light reads in layers** (desk#391): white content on a tinted recess, with the band between. Set content
   apart by its layer and secondary text by size and weight, never by making text paler: muted is 4.5:1 or more on
-  every layer, selected rows included.
+  every layer, selected rows included, and so are links (`--desk-link`, never the accent itself as words) and error
+  text. On an accent fill, secondary words are `--desk-on-accent` in full: a paler white is under 4.5:1 there.
 - Light and dark are designed separately, not inverted. Each follows the system setting unless the person
   chose one.
 - **Named themes assign every role, and are light or dark themselves.** An app that offers them leaves the

@@ -921,8 +921,9 @@
   color: var(--desk-on-accent);
 }
 
+/* The words on the accent fill in full: a paler white is under 4.5:1 there, so their size sets them apart (desk#391). */
 .desk-popup-option[data-active] .desk-help {
-  color: color-mix(in srgb, var(--desk-on-accent) 80%, transparent);
+  color: var(--desk-on-accent);
 }
 
 .desk-popup-option[aria-disabled] {
@@ -1317,8 +1318,9 @@
   color: var(--desk-muted);
 }
 
+/* The accent as a mark on the recess's selected tint: held dark enough to stay 3:1 there (desk#391; tokens.css). */
 .desk-sidebar-item[data-current] .desk-sidebar-icon {
-  color: var(--desk-accent);
+  color: var(--desk-link);
 }
 
 .desk-sidebar-label {

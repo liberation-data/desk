@@ -2815,6 +2815,17 @@ it is. An app's own part with white words on the accent (a focused list's select
 give the part, or a list round it, the class `.desk-accent-filled` and paint `background: var(--desk-accent-filled)`
 under `color: var(--desk-on-accent)`; an accent set on it or on any part round it is the one filled. An app whose
 words on the accent are dark (`--desk-on-accent`) sets `--desk-accent-fill: var(--desk-accent)`, or a fill of its own.
+Secondary words on a filled row (a menu item's shortcut, a search result's subtitle) are `--desk-on-accent` in full.
+
+Links, and the accent drawn as words, are `--desk-link`. In light it is the accent with its OKLCH lightness held at
+0.48 or less, which keeps it 4.5:1 on the surface, the band and the recess (a bright green accent is the closest, at
+4.67 on the recess); in dark it is the accent mixed 55% with white. Like the fill it is worked out on each part that
+uses it, and on the root. Colour your own links with `color: var(--desk-link)`; give the link, or a part round it, the
+class `.desk-link`, and an accent set on it or on any part round it is the one the link takes (without the class it
+takes the root's accent). To choose a link colour of your own, set `--desk-link-ink` (dark sets it to the lightened
+accent, so a theme that sets it sets it in both). Never paint words in `--desk-accent` itself: a bright accent is under
+3:1 as text. In a forced palette links take the system's `LinkText`. Error text, `--desk-bad` (#b73a33), is 4.5:1 on
+every light layer too.
 
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
 three tokens of its own, so the background matches whichever theme is on without each theme writing one:

@@ -128,9 +128,10 @@
   font-family: var(--desk-font-mono);
 }
 
+/* The words on the accent fill in full: a paler white is under 4.5:1 there, so their size sets them apart (desk#391). */
 .desk-search-row[data-active] .desk-search-subtitle,
 .desk-search-row[data-active] .desk-search-kind {
-  color: color-mix(in srgb, var(--desk-on-accent) 80%, transparent);
+  color: var(--desk-on-accent);
 }
 
 /* A forced palette takes the row's fill, which is all that says where the keys are. Out of the palette, which would draw

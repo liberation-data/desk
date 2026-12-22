@@ -564,7 +564,7 @@ describe('an active menu row', () => {
   })
 
   for (const [look, detail] of [
-    ['mac', 'color-mix(in srgb, var(--desk-on-accent) 80%, transparent)'],
+    ['mac', 'var(--desk-on-accent)'],
     ['gnome', 'var(--desk-muted)'],
     ['windows', 'var(--desk-muted)'],
   ] as const) {

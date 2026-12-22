@@ -21,8 +21,7 @@
    * near-black, so the line alone tells a window from the one behind it. */
   --desk-window-edge-ink: 0%;
   --desk-accent: #5b57f5;
-  /* Links in running text: the accent, lightened in dark, where the accent itself is under 4.5:1 as text. */
-  --desk-link: var(--desk-accent);
+  /* Links in running text: --desk-link, worked out on each part from the accent there (below). */
   --desk-close: #ef6b63;
   --desk-minimize: #f0b429;
   --desk-mode: #34c47a;
@@ -75,7 +74,8 @@
   /* State, kept apart from the accent. */
   --desk-ok: #2f9e68;
   --desk-warn: #b7791f;
-  --desk-bad: #c6483f;
+  /* Error text and destructive words: 4.5:1 or more on the surface, the band and the recess (desk#391). */
+  --desk-bad: #b73a33;
   /* A destructive button's fill, and its words: deep enough to carry white at 4.5:1, so the same in both schemes. Dark's
      --desk-bad is a light red for text and edges, too light under white. */
   --desk-bad-fill: #c6483f;
@@ -176,7 +176,8 @@
     --desk-dock-icon: linear-gradient(160deg, #1a2338, #0e1526);
     --desk-ok: #3ecf8e;
     --desk-info: #3ecf8e;
-    --desk-link: color-mix(in oklab, var(--desk-accent) 55%, white);
+    /* Dark's link: the accent lightened, where the accent itself is under 4.5:1 as text. */
+    --desk-link-ink: color-mix(in oklab, var(--desk-accent) 55%, white);
     --desk-warn: #fbbf24;
     --desk-bad: #f87171;
     --desk-assisted: #f472b6;
@@ -222,7 +223,7 @@
   --desk-dock-icon: linear-gradient(160deg, #1a2338, #0e1526);
   --desk-ok: #3ecf8e;
   --desk-info: #3ecf8e;
-  --desk-link: color-mix(in oklab, var(--desk-accent) 55%, white);
+  --desk-link-ink: color-mix(in oklab, var(--desk-accent) 55%, white);
   --desk-warn: #fbbf24;
   --desk-bad: #f87171;
   --desk-assisted: #f472b6;
@@ -258,6 +259,25 @@
 @supports (color: oklch(from white min(l, 0.5) c h)) {
   :is(.desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-accent-filled) {
     --desk-accent-filled: var(--desk-accent-fill, oklch(from var(--desk-accent) min(l, 0.53) c h));
+  }
+}
+
+/*
+ * The accent as words (desk#391): links, and the accent drawn as text or a mark on a light layer (a title bar's way
+ * back, an action sheet's choices, a sidebar's current icon). --desk-link-ink if an app sets one (dark sets it: the
+ * accent lightened), else the accent with its OKLCH lightness held at 0.48 or less, which keeps it 4.5:1 on the white
+ * surface, the band and the recess for the accents people pick (a bright green the lowest) and leaves a deep accent as it
+ * is. Worked out on the root, for any link an app colours with var(--desk-link), and again on each part that uses it, so
+ * an accent set below the root reaches it; an app's own link takes .desk-link (on it or on any part round it) for that.
+ * A browser without relative colour uses the accent itself. A forced palette draws links in its own LinkText.
+ */
+:is(:root, .desk-link, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon) {
+  --desk-link: var(--desk-link-ink, var(--desk-accent));
+}
+
+@supports (color: oklch(from white min(l, 0.5) c h)) {
+  :is(:root, .desk-link, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon) {
+    --desk-link: var(--desk-link-ink, oklch(from var(--desk-accent) min(l, 0.48) c h));
   }
 }
 
