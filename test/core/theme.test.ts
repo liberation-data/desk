@@ -99,8 +99,10 @@ describe('appliedTheme, with Desk’s stylesheet on the page', () => {
   })
 
   it('names as inputs every documented token Desk reads with a fallback and never declares; the rest are layout and shell knobs', () => {
-    const declared = new Set(sheets.flatMap(css => [...css.matchAll(/(--desk-[\w-]+)\s*:/g)].map(([, name]) => name!)))
-    const undeclared = new Set(sheets.flatMap(css => [...css.matchAll(/var\((--desk-[\w-]+),/g)].map(([, name]) => name!)).filter(name => !declared.has(name)))
+    // Comments aside, so prose naming a token isn't taken for its declaration; and however a var() is spaced or wrapped.
+    const code = sheets.map(css => css.replace(/\/\*[\s\S]*?\*\//g, ''))
+    const declared = new Set(code.flatMap(css => [...css.matchAll(/(--desk-[\w-]+)\s*:/g)].map(([, name]) => name!)))
+    const undeclared = new Set(code.flatMap(css => [...css.matchAll(/var\(\s*(--desk-[\w-]+)\s*,/g)].map(([, name]) => name!)).filter(name => !declared.has(name)))
     const knobs = [
       // The person's wallpaper: the theme's own field, and reserved to named themes.
       '--desk-wallpaper',
