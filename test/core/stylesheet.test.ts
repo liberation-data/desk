@@ -737,10 +737,10 @@ describe('the scheme', () => {
     expect(shell?.decls.get('--desk-field-bg')).toBe(dark?.decls.get('--desk-field-bg'))
   })
 
-  it('takes dark’s see-through band and recess in GNOME’s shell, not light’s pale layers under its white ink (desk#391)', () => {
+  it('takes dark’s see-through band and recess, and its lightened link, in GNOME’s shell, not light’s pale layers and deep link under its white ink (desk#391)', () => {
     const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.includes('[data-look="gnome"] .desk-menubar') && rule.decls.get('--desk-ink') === '#ffffff')
     const dark = RULES.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root[data-theme="dark"]'))
-    for (const name of ['--desk-band', '--desk-recess', '--desk-shadow-raised']) expect(shell?.decls.get(name), name).toBe(dark?.decls.get(name))
+    for (const name of ['--desk-band', '--desk-recess', '--desk-shadow-raised', '--desk-link-ink']) expect(shell?.decls.get(name), name).toBe(dark?.decls.get(name))
   })
 })
 

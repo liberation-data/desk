@@ -2823,7 +2823,8 @@ Links, and the accent drawn as words, are `--desk-link`. In light it is the acce
 uses it, and on the root. Colour your own links with `color: var(--desk-link)`; give the link, or a part round it, the
 class `.desk-link`, and an accent set on it or on any part round it is the one the link takes (without the class it
 takes the root's accent). To choose a link colour of your own, set `--desk-link-ink` (dark sets it to the lightened
-accent, so a theme that sets it sets it in both). Never paint words in `--desk-accent` itself: a bright accent is under
+accent, as does GNOME's dark shell, so a theme that sets it sets it in both; being set at the root, dark's link takes the
+root's accent, not one set below it). Never paint words in `--desk-accent` itself: a bright accent is under
 3:1 as text. In a forced palette links take the system's `LinkText`. Error text, `--desk-bad` (#b73a33), is 4.5:1 on
 every light layer too.
 

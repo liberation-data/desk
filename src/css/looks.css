@@ -239,6 +239,8 @@
   --desk-band: transparent;
   --desk-recess: transparent;
   --desk-shadow-raised: none;
+  /* And dark's link: light's deep one is under 4.5:1 on the shell's dark surface. */
+  --desk-link-ink: color-mix(in oklab, var(--desk-accent) 55%, white);
   --desk-dock-icon: transparent;
 }
 
