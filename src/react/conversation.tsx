@@ -81,20 +81,28 @@ export function Thread({ messages, me = 'me', typing, onRetry, empty, label = 'C
   }, [toBottom])
 
   // A shown message can grow without a new one arriving — words streaming in, a picture loading, a
-  // status line added — and push its end below the fold. While the reader is at the end, the end
-  // stays in view; scrolled back, nothing moves, and the missed count still counts messages only.
+  // status line added — and push its end below the fold. The thread's own window can get shorter too —
+  // a composer under it growing as someone types, a bar appearing, the window resized — which hides the
+  // end just the same, and fires no scroll event, since scrollTop doesn't change. While the reader is at
+  // the end, the end stays in view; scrolled back, nothing moves, and the missed count still counts
+  // messages only. A taller window needs nothing: the browser clamps the scroll, and it lands at the end.
   // Always `auto`: following must not animate. No ResizeObserver: new messages are still followed.
   useEffect(() => {
-    const element = column.current
-    if (!element || typeof ResizeObserver === 'undefined') return
-    let height = element.getBoundingClientRect().height
+    const content = column.current
+    const view = scroller.current
+    if (!content || !view || typeof ResizeObserver === 'undefined') return
+    let height = content.getBoundingClientRect().height
+    let shown = view.clientHeight
     const observer = new ResizeObserver(() => {
-      const now = element.getBoundingClientRect().height
-      const grew = now > height
+      const now = content.getBoundingClientRect().height
+      const nowShown = view.clientHeight
+      const hidden = now > height || nowShown < shown
       height = now
-      if (grew && atBottom.current) toBottom()
+      shown = nowShown
+      if (hidden && atBottom.current) toBottom()
     })
-    observer.observe(element)
+    observer.observe(content)
+    observer.observe(view)
     return () => observer.disconnect()
   }, [toBottom])
 

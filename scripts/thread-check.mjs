@@ -5,7 +5,9 @@
  *   - at the end of the thread, its end stays in view after every few words;
  *   - several lines at once (a picture's worth) stay in view too;
  *   - scrolled back, the reader stays where they are, and no "new message" button appears for words;
- *   - words streaming in while the "new message" jump travels still end in view.
+ *   - words streaming in while the "new message" jump travels still end in view;
+ *   - the composer under the thread growing (the thread's own window getting shorter) keeps the end in view at the end,
+ *     and leaves a reader who has scrolled back where they are (desk#399).
  *
  *   npm run check:thread    # CHROME=/path/to/chrome for another browser
  */
@@ -87,6 +89,24 @@ for (let i = 0; i < 20; i++) {
 await new Promise(done => setTimeout(done, 1000))
 await settle()
 check('words streaming during the jump still end in view', (await below()) <= 0, `${await below()} px below`)
+
+// The composer under the thread grows as a long draft is typed: the thread's own window gets shorter, and its
+// scroll position doesn't move, so no scroll event says so.
+worst = -Infinity
+for (const px of [72, 96, 120, 200]) {
+  await page.evaluate(px => window.thread.composer(px), px)
+  await settle()
+  worst = Math.max(worst, await below())
+}
+check('a growing composer keeps the end in view at the end of the thread', worst <= 0, `${worst} px below at worst`)
+await page.evaluate(() => window.thread.composer(48))
+await settle()
+check('a shrinking composer leaves the end in view', (await below()) <= 0, `${await below()} px below`)
+await page.$eval('[role="log"]', log => log.scrollTo({ top: 100 }))
+await settle()
+await page.evaluate(() => window.thread.composer(200))
+await settle()
+check('scrolled back, a growing composer leaves the reader where they are', (await page.$eval('[role="log"]', log => log.scrollTop)) === 100)
 
 await browser.close()
 await server.close()
