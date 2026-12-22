@@ -11,8 +11,9 @@ import type { Message } from '../../../src/react/index.js'
 
 /*
  * A TEST PAGE FOR THE THREAD: a short window onto a conversation longer than it, whose last message an answer is
- * streaming into. `window.thread.stream(words)` adds words to the last message, as a streamed answer does, and
- * `window.thread.add()` adds a message. For scripts/thread-check.mjs.
+ * streaming into, with a composer under it. `window.thread.stream(words)` adds words to the last message, as a streamed
+ * answer does, `window.thread.add()` adds a message, and `window.thread.composer(px)` makes the composer that tall, as
+ * a long draft does, which shortens the thread's own window. For scripts/thread-check.mjs.
  */
 applyThemeBasics({ mode: 'light', look: 'mac' })
 
@@ -26,14 +27,19 @@ const START: Message[] = Array.from({ length: 12 }, (_, i) => ({
 function Page() {
   const [messages, setMessages] = useState(START)
   const [answer, setAnswer] = useState('')
+  const [composer, setComposer] = useState(48)
   ;(window as unknown as { thread: unknown }).thread = {
     stream: (words: string) => flushSync(() => setAnswer(a => `${a} ${words}`)),
     add: () => flushSync(() => setMessages(m => [...m, { id: String(m.length), from: 'clerk', body: 'Another answer.' }])),
+    composer: (px: number) => flushSync(() => setComposer(px)),
   }
   const shown = answer ? [...messages, { id: 'streaming', from: 'clerk', authorName: 'Ledger clerk', body: answer }] : messages
   return (
-    <div style={{ height: 400, width: 600, border: '1px solid #ccc' }}>
-      <Thread messages={shown} />
+    <div style={{ height: 400, width: 600, border: '1px solid #ccc', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <Thread messages={shown} />
+      </div>
+      <div className="composer" style={{ height: composer, flex: 'none', borderTop: '1px solid #ccc' }} />
     </div>
   )
 }

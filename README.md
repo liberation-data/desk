@@ -877,7 +877,9 @@ Presentational only: no transport, and no opinion about who is answering. The th
 messages from one author, marks yours apart, shows `sending` and `failed` states with Retry, and follows the
 conversation only while you are at the end of it — scroll back and new messages become a *2 new messages*
 button instead of yanking you away. That includes a shown message growing, as a streamed answer does: at the
-end, its end stays in view (without animating); scrolled back, nothing moves and only messages are counted. The composer grows with the text, sends on Enter, keeps Shift+Enter for
+end, its end stays in view (without animating); scrolled back, nothing moves and only messages are counted. The
+same goes for the thread's own window getting shorter, as when the composer under it grows with a long draft.
+The composer grows with the text, sends on Enter, keeps Shift+Enter for
 a new line, never sends mid-composition in an input method, and turns Send into Stop while an answer is
 arriving.
 

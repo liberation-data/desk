@@ -86,7 +86,7 @@ describe('Thread', () => {
   })
 })
 
-describe('Thread, while a shown message grows', () => {
+describe('Thread, keeping the end in view while a message or the window changes size', () => {
   // jsdom has no ResizeObserver and no layout: both are stood in for here.
   class FakeObserver {
     static all: FakeObserver[] = []
@@ -212,10 +212,68 @@ describe('Thread, while a shown message grows', () => {
     expect(log.scrollTo).toHaveBeenCalledWith({ top: 1100, behavior: 'auto' })
   })
 
+  /** The thread's own window is now `to` pixels tall, and the observer hears of it. */
+  const resizeView = (log: HTMLElement, to: number, scrollTop: number) => {
+    measure(log, { scrollHeight: 900, clientHeight: to, scrollTop })
+    act(() => {
+      for (const observer of FakeObserver.all) if (!observer.disconnected && observer.targets.includes(log)) observer.callback()
+    })
+  }
+
+  /** At the end of a 900px thread in a 300px window, and the observer has seen that window. */
+  function atTheEnd() {
+    render(<Thread messages={MESSAGES} />)
+    const log = screen.getByRole('log')
+    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 600 })
+    fireEvent.scroll(log)
+    resizeView(log, 300, 600)
+    vi.mocked(log.scrollTo).mockClear()
+    return log
+  }
+
+  it('keeps the end in view when the thread\'s own window gets shorter while you are at the end', () => {
+    const log = atTheEnd()
+    // A composer under the thread grows: the window loses 100px, and scrollTop doesn't move.
+    resizeView(log, 200, 600)
+    expect(log.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' })
+    expect(screen.queryByRole('button', { name: /new message/ })).toBeNull()
+  })
+
+  it('leaves you where you are when the window gets shorter after you have scrolled back', () => {
+    const log = atTheEnd()
+    scrollBack(log)
+    resizeView(log, 300, 0)
+    vi.mocked(log.scrollTo).mockClear()
+    resizeView(log, 200, 0)
+    expect(log.scrollTo).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /new message/ })).toBeNull()
+  })
+
+  it('does not scroll when the window gets taller: the browser keeps you at the end', () => {
+    const log = atTheEnd()
+    // The browser clamps the scroll to the new end and says so with a scroll event.
+    measure(log, { scrollHeight: 900, clientHeight: 400, scrollTop: 500 })
+    fireEvent.scroll(log)
+    resizeView(log, 400, 500)
+    expect(log.scrollTo).not.toHaveBeenCalled()
+    // Still at the end: the next shorter window is followed.
+    resizeView(log, 250, 500)
+    expect(log.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' })
+  })
+
+  it('keeps following when a scroll event lands between the window getting shorter and the observer', () => {
+    const log = atTheEnd()
+    // The window loses 200px; a scroll event runs first and finds the end 200px off, though the reader never moved.
+    measure(log, { scrollHeight: 900, clientHeight: 100, scrollTop: 600 })
+    fireEvent.scroll(log)
+    resizeView(log, 100, 600)
+    expect(log.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' })
+  })
+
   it('stops watching once the thread is gone', () => {
     const { unmount } = render(<Thread messages={MESSAGES} />)
     const [observer] = FakeObserver.all
-    expect(observer?.targets).toEqual([column()])
+    expect(observer?.targets).toEqual([column(), screen.getByRole('log')])
     unmount()
     expect(observer?.disconnected).toBe(true)
   })
