@@ -2956,7 +2956,7 @@ npm run check:titlebar  # narrow title bars in every look, laid out and measured
 npm run check:menubar   # a host's menu bar crowded by an app's menus, in every look, measured in headless Chrome
 npm run check:menubar-contrast  # the menu bar's glass over wallpapers: its text at 4.5:1, in headless Chrome
 npm run check:editor    # the rich text editor typed into in headless Chrome: quotes split, pastes filtered
-npm run check:thread    # an answer streamed into the thread in headless Chrome: its end stays in view
+npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```
