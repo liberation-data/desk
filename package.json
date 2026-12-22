@@ -95,7 +95,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/css.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "node scripts/test.mjs",
     "example": "vite examples/garage",
     "prepublishOnly": "npm run typecheck && npm test && npm run build",
     "size": "node scripts/size.mjs",

@@ -8,13 +8,12 @@
  *
  * The setup assistant's screenshot is not here: it has no chrome of its own to go stale.
  */
-import puppeteer from 'puppeteer-core'
+import { launchChrome } from './chrome.mjs'
 
 const url = process.env.SAMPLE_URL ?? 'http://localhost:5392'
 const out = 'docs/screenshots'
 
-const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+const browser = await launchChrome({
   headless: true,
   defaultViewport: { width: 1200, height: 750, deviceScaleFactor: 1.5 },
 })

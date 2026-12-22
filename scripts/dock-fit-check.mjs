@@ -8,18 +8,15 @@
  *   npm run check:dock-fit   # CHROME=/path/to/chrome to use another browser
  */
 import { fileURLToPath } from 'node:url'
-import puppeteer from 'puppeteer-core'
+import { launchChrome } from './chrome.mjs'
 import { createServer } from 'vite'
 
 const root = fileURLToPath(new URL('../test/pages/shell', import.meta.url))
-const chrome =
-  process.env.CHROME ??
-  (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome')
 
 const server = await createServer({ root, configFile: `${root}/vite.config.ts`, logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false } })
 await server.listen()
 const url = server.resolvedUrls?.local[0]
-const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ['--no-sandbox'] })
+const browser = await launchChrome({ headless: true, args: ['--no-sandbox'] })
 const failures = []
 
 try {

@@ -13,6 +13,8 @@ export default defineConfig({
      * have nothing to do with. Four keeps a full run quick and its memory the same everywhere (desk#304).
      */
     maxWorkers: 4,
+    // Every test's temp files go in one folder per run, and a run that leaves any fails (desk#393).
+    globalSetup: ['test/temp-root.mjs'],
     /*
      * jsdom puts the host OS in its user agent — "(darwin)" here, "(linux)" in CI — and the desk's look
      * is read from the device, so the same test would get the Mac look here and GNOME in CI. A device

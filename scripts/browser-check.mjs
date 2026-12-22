@@ -7,13 +7,12 @@
  *   npm run example          # in another terminal: the sample on localhost:5392
  *   npm run check:browser    # CHROME=/path/to/chrome to use another browser
  */
-import puppeteer from 'puppeteer-core'
+import { launchChrome } from './chrome.mjs'
 
 const url = process.env.SAMPLE_URL ?? 'http://localhost:5392'
 const step = (n, what, value) => console.log(`${n}. ${what}: ${value}`)
 
-const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+const browser = await launchChrome({
   headless: true,
   args: ['--window-size=1500,950'],
   defaultViewport: { width: 1500, height: 950, deviceScaleFactor: 2 },
