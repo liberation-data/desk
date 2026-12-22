@@ -51,13 +51,20 @@ const time = (at: Date | string | undefined) =>
 
 export function Thread({ messages, me = 'me', typing, onRetry, empty, label = 'Conversation', className }: ThreadProps) {
   const scroller = useRef<HTMLDivElement>(null)
+  const column = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
+  // Where the last scroll left the reader: only a scroll UP leaves the end. Growth can land between a
+  // follow and its scroll event, so that event finds the end further off than the reader moved; and a
+  // smooth jump to the end passes through scrolls that are short of it, all of them downward.
+  const lastTop = useRef(0)
   const [missed, setMissed] = useState(0)
 
   const toBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
     const element = scroller.current
     if (!element) return
     element.scrollTo({ top: element.scrollHeight, behavior })
+    // At the end already for `auto`; for `smooth`, where the jump starts — it only goes down from there.
+    lastTop.current = element.scrollTop
     atBottom.current = true
     setMissed(0)
   }, [])
@@ -73,10 +80,31 @@ export function Thread({ messages, me = 'me', typing, onRetry, empty, label = 'C
     toBottom()
   }, [toBottom])
 
+  // A shown message can grow without a new one arriving — words streaming in, a picture loading, a
+  // status line added — and push its end below the fold. While the reader is at the end, the end
+  // stays in view; scrolled back, nothing moves, and the missed count still counts messages only.
+  // Always `auto`: following must not animate. No ResizeObserver: new messages are still followed.
+  useEffect(() => {
+    const element = column.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    let height = element.getBoundingClientRect().height
+    const observer = new ResizeObserver(() => {
+      const now = element.getBoundingClientRect().height
+      const grew = now > height
+      height = now
+      if (grew && atBottom.current) toBottom()
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [toBottom])
+
   const onScroll = () => {
     const element = scroller.current
     if (!element) return
-    atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 32
+    const top = element.scrollTop
+    const there = element.scrollHeight - top - element.clientHeight < 32
+    atBottom.current = there || (atBottom.current && top >= lastTop.current)
+    lastTop.current = top
     if (atBottom.current) setMissed(0)
   }
 
@@ -85,7 +113,7 @@ export function Thread({ messages, me = 'me', typing, onRetry, empty, label = 'C
     <div className={['desk-thread', className].filter(Boolean).join(' ')}>
       <div ref={scroller} className="desk-thread-scroll" role="log" aria-label={label} aria-live="polite" onScroll={onScroll}>
         {/* One column, centred in a wide window: the scroll bar stays at the window's edge. */}
-        <div className="desk-thread-column desk-content">
+        <div ref={column} className="desk-thread-column desk-content">
           {messages.length === 0 && !typing && empty}
           {messages.map(message => {
             const mine = message.from === me
