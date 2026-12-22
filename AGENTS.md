@@ -24,3 +24,11 @@ pull request's description.
   so the HIG itself never goes stale.
 
 Other agents can follow SKILL.md as a plain checklist.
+
+## Tests and checks leave nothing behind
+
+A test run gets a temp folder of its own (`test/temp-root.mjs`). A test that leaves anything in it fails the
+run, which names what was left. So remove what a test makes in an `afterEach` or a `finally`, and pass
+`TMPDIR` on to any child process whose environment you set by hand. A browser check launches Chrome with
+`launchChrome` from `scripts/chrome.mjs`, never `puppeteer.launch`: it removes Chrome's profile and stops
+Chrome however the check ends.

@@ -13,16 +13,14 @@
  *
  *   npm run check:editor    # CHROME=/path/to/chrome for another browser, SHOTS=dir to keep pictures
  */
-import puppeteer from 'puppeteer-core'
+import { launchChrome } from './chrome.mjs'
 import { createServer } from 'vite'
 
-const chrome =
-  process.env.CHROME ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome-stable')
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 const server = await createServer({ root: 'test/pages/editor', configFile: 'test/pages/editor/vite.config.ts', logLevel: 'error', server: { port: 0, hmr: false } })
 await server.listen()
 const url = server.resolvedUrls.local[0]
-const browser = await puppeteer.launch({ executablePath: chrome, headless: true })
+const browser = await launchChrome({ headless: true })
 const page = await browser.newPage()
 page.on('pageerror', error => console.log('PAGE ERROR', error.message))
 

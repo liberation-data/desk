@@ -232,7 +232,7 @@ interface Run {
 
 const FIXTURE = decodeURIComponent(new URL('./bump-downstream-fixture.mjs', import.meta.url).pathname)
 const run = (scenario: string): Run =>
-  JSON.parse(execFileSync('node', [FIXTURE, scenario], { cwd: '.', env: { PATH: process.env.PATH }, encoding: 'utf8' }))
+  JSON.parse(execFileSync('node', [FIXTURE, scenario], { cwd: '.', env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR }, encoding: 'utf8' }))
 const whats = (writes: Write[]) => writes.map(w => w.what)
 const BRANCH_WRITES = /^(POST|PATCH) \/git\/refs/
 

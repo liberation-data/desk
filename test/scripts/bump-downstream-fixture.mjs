@@ -403,6 +403,8 @@ async function main(name) {
       const child = spawn(process.execPath, [SCRIPT, scenario.sweep ? '--sweep' : '0.64.0'], {
         env: {
           PATH: process.env.PATH,
+          // The run's own temp folder (desk#393): the script's scratch goes there, not in the machine's.
+          TMPDIR: process.env.TMPDIR,
           HOME: root,
           GIT_CONFIG_NOSYSTEM: '1',
           GITHUB_STEP_SUMMARY: join(root, 'summary.md'),

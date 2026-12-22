@@ -13,7 +13,7 @@
  *   npm run check:menubar-contrast -- --alpha 0.6   # one alpha only, reported and held to 4.5:1
  */
 import { fileURLToPath } from 'node:url'
-import puppeteer from 'puppeteer-core'
+import { launchChrome } from './chrome.mjs'
 import { createServer } from 'vite'
 
 const MIN = 4.5
@@ -28,8 +28,6 @@ const WALLPAPERS = {
   photo: `/@fs${photo}`,
 }
 
-const chrome =
-  process.env.CHROME ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome-stable')
 const server = await createServer({
   root: 'test/pages/shell',
   configFile: 'test/pages/shell/vite.config.ts',
@@ -38,7 +36,7 @@ const server = await createServer({
 })
 await server.listen()
 const url = server.resolvedUrls.local[0]
-const browser = await puppeteer.launch({ executablePath: chrome, headless: true })
+const browser = await launchChrome({ headless: true })
 const page = await browser.newPage()
 page.on('pageerror', error => console.log('PAGE ERROR', error.message))
 
