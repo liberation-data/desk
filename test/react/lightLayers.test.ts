@@ -273,8 +273,10 @@ describe('other words on the new grounds (desk#391)', () => {
 
   it('draws the GNOME bar\'s own words (its clock) in ink, as muted is under 4.5:1 on its frost over a light desk', () => {
     const white = hex('#ffffff')
-    // The frost where relative colour is (looks.css): light's glass held at the bar's lightness cap, at its alpha, over white.
-    const frost = mix(fromOklch(Number(light('--desk-menubar-lightness-max')), 0, 0), white, Number(light('--desk-menubar-alpha')))
+    // The frost where relative colour is (looks.css): light's glass held at the bar's lightness cap, at its alpha, over white,
+    // under the bar's white sheen.
+    const glass = mix(fromOklch(Number(light('--desk-menubar-lightness-max')), 0, 0), white, Number(light('--desk-menubar-alpha')))
+    const frost = mix(white, glass, Number(/([\d.]+)%/.exec(light('--desk-menubar-sheen'))?.[1]) / 100)
     expect(contrast(white, frost)).toBeGreaterThanOrEqual(4.5)
     expect(contrast(mix(white, frost, 0.68), frost)).toBeLessThan(4.5)
     expect(all.filter(rule => rule.selectors.includes('[data-look="gnome"] .desk-menubar-trailing')).at(-1)?.decls.get('color')).toBe('var(--desk-ink)')
