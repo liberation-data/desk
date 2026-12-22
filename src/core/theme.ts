@@ -201,6 +201,20 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
 /** The most tokens a theme may carry: `checkTheme` refuses more, and `appliedTheme` takes no more. */
 export const MAX_THEME_TOKENS = 400
 
+/**
+ * Desk's optional inputs: tokens an app or a theme may set, which Desk only reads, as `var(--desk-accent-fill, …)`,
+ * and never declares (declared on the root, they would break those fallbacks). No rule on the root names them, so
+ * `appliedTheme` asks for each by name.
+ */
+export const THEME_INPUTS: readonly string[] = ['--desk-accent-fill', '--desk-link-ink', '--desk-control-edge', '--desk-menubar-glass', '--desk-stage-ink', '--desk-segment-thumb']
+
+/**
+ * The tokens Desk works out on each part that paints them, from the accent and the inputs there (tokens.css's shared
+ * derivation rule, whose list starts with `:root`). Read on the page, they are the root's, stale for an accent set
+ * below it, and every receiver works them out again: `appliedTheme` leaves them out.
+ */
+export const DERIVED_TOKENS: readonly string[] = ['--desk-accent-filled', '--desk-focus-ring', '--desk-link']
+
 /** Desk's custom properties the page sets on its root: in rules on the root, and in the root's own style. */
 function rootTokens(root: HTMLElement): Set<string> {
   const names = new Set<string>()
@@ -228,15 +242,20 @@ function rootTokens(root: HTMLElement): Set<string> {
 
 /**
  * The theme this page wears now, as data another page can wear: light or dark and the look as drawn,
- * and Desk's tokens as they apply on the root. Only what `checkTheme` would pass is taken: a token that
- * loads something (`url(…)`) is left out, and so are fonts, which the page loads its own way, except the
- * host's own assets a worn theme named (`asset:<name>`), which go by name.
+ * and Desk's tokens as they apply on the root, with the inputs set there (`THEME_INPUTS`) but not the tokens
+ * Desk works out on each part (`DERIVED_TOKENS`), which the page wearing it works out again. Only what
+ * `checkTheme` would pass is taken: a token that loads something (`url(…)`) is left out, and so are fonts,
+ * which the page loads its own way, except the host's own assets a worn theme named (`asset:<name>`), which go
+ * by name.
  */
 export function appliedTheme(root: HTMLElement = document.documentElement): DeskTheme {
   const drawn = drawnTheme(root.ownerDocument)
   const computed = getComputedStyle(root)
   const tokens: Record<string, string> = {}
-  for (const name of [...rootTokens(root)].sort()) {
+  const names = rootTokens(root)
+  for (const name of DERIVED_TOKENS) names.delete(name)
+  for (const name of THEME_INPUTS) names.add(name)
+  for (const name of [...names].sort()) {
     const value = computed.getPropertyValue(name).trim()
     if (value && isPlainValue(value) && Object.keys(tokens).length < MAX_THEME_TOKENS) tokens[name] = value
   }
