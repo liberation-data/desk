@@ -186,6 +186,19 @@ describe('Thread, while a shown message grows', () => {
     expect(log.scrollTo).not.toHaveBeenCalled()
   })
 
+  it('does not follow again when you scroll back down short of the end', () => {
+    const { rerender } = render(<Thread messages={MESSAGES} />)
+    const log = screen.getByRole('log')
+    scrollBack(log)
+    measure(log, { scrollHeight: 900, clientHeight: 300, scrollTop: 300 })
+    fireEvent.scroll(log)
+    vi.mocked(log.scrollTo).mockClear()
+    grow(800)
+    rerender(<Thread messages={[...MESSAGES, { id: '4', from: 'clerk', body: 'Drafted.' }]} />)
+    expect(log.scrollTo).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /1 new message/ })).toBeTruthy()
+  })
+
   it('keeps following when more grows before the last follow has been heard as a scroll', () => {
     render(<Thread messages={MESSAGES} />)
     const log = screen.getByRole('log')
