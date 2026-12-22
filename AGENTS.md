@@ -27,7 +27,7 @@ Other agents can follow SKILL.md as a plain checklist.
 
 ## Tests and checks leave nothing behind
 
-A test run gets a temp folder of its own (`test/temp-root.mjs`). A test that leaves anything in it fails the
+`npm test` gets a temp folder of its own, removed when it ends (`scripts/test.mjs`): run the tests that way, not with a bare `npx vitest`, which leaves Vitest's own cache in the temp folder. Within it the tests get one more (`test/temp-root.mjs`). A test that leaves anything in it fails the
 run, which names what was left. So remove what a test makes in an `afterEach` or a `finally`, and pass
 `TMPDIR` on to any child process whose environment you set by hand. A browser check launches Chrome with
 `launchChrome` from `scripts/chrome.mjs`, never `puppeteer.launch`: it removes Chrome's profile and stops
