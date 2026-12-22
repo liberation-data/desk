@@ -327,7 +327,7 @@ describe('the code tokens', () => {
   }
   const mix = (a: number[], b: number[], share: number) => a.map((v, i) => v * share + (b[i] ?? 0) * (1 - share))
 
-  const light = block(':root {')
+  const light = block(':where(:root) {')
   const accent = rgb(value(light, '--desk-accent') ?? '')
   const schemes = {
     light: { text: light, tint: 0.04 },

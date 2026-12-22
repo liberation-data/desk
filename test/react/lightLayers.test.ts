@@ -14,12 +14,12 @@ const tokens = parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 
 const parts = parse(['controls', 'conversation', 'menus', 'search', 'windows'].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
 
 const raw = (name: string) =>
-  tokens.filter(rule => rule.decls.has(name) && rule.selectors.includes(':root') && rule.at.length === 0).at(-1)?.decls.get(name) ?? ''
+  tokens.filter(rule => rule.decls.has(name) && rule.opened.includes(':root') && rule.at.length === 0).at(-1)?.decls.get(name) ?? ''
 /** A light token, a plain var() of another followed. */
 const light = (name: string): string => { const value = raw(name); const to = /^var\((--[\w-]+)\)$/.exec(value)?.[1]; return to ? light(to) : value }
-const darkRules = tokens.filter(rule => rule.decls.has('--desk-titlebar') && (rule.selectors.some(s => s.includes('dark')) || rule.at.some(at => at.includes('dark'))))
+const darkRules = tokens.filter(rule => rule.decls.has('--desk-titlebar') && (rule.opened.some(s => s.includes('dark')) || rule.at.some(at => at.includes('dark'))))
 const all = parse(readdirSync('src/css', { recursive: true }).filter(file => file.endsWith('.css')).map(file => ({ part: file.slice(0, -4), css: readFileSync(`src/css/${file}`, 'utf8') })))
-const decl = (selector: string, name: string) => parts.filter(rule => rule.selectors.includes(selector)).map(rule => rule.decls.get(name)).find(Boolean)
+const decl = (selector: string, name: string) => parts.filter(rule => rule.opened.includes(selector)).map(rule => rule.decls.get(name)).find(Boolean)
 
 describe('the light layers (desk#391)', () => {
   const surface = hex(light('--desk-surface'))
@@ -102,7 +102,7 @@ describe('the accent fill under white words (desk#391)', () => {
   ] as const
 
   it('fills every part that puts white words on the accent, and resolves the fill on that part', () => {
-    const defined = tokens.filter(rule => rule.decls.has('--desk-accent-filled')).map(rule => rule.selectors.join(','))
+    const defined = tokens.filter(rule => rule.decls.has('--desk-accent-filled')).map(rule => rule.opened.join(','))
     expect(defined).toHaveLength(2)
     for (const [selector, part] of sites) {
       expect(decl(selector, 'background'), selector).toBe(FILLED)
@@ -114,7 +114,7 @@ describe('the accent fill under white words (desk#391)', () => {
     const defining = tokens.filter(rule => rule.decls.has('--desk-accent-filled'))
     expect(defining).toHaveLength(2)
     // Declared on the class itself, not only on :root: a value worked out at the root alone would keep the root's accent.
-    for (const rule of defining) expect(splitTop(rule.selectors.join(',').slice(4, -1)), rule.at.join(' ')).toContain('.desk-accent-filled')
+    for (const rule of defining) expect(splitTop(rule.opened.join(',').slice(4, -1)), rule.at.join(' ')).toContain('.desk-accent-filled')
     // The fill reads --desk-accent where the class is, which an app sets on any ancestor or on the part itself.
     expect(defining.every(rule => rule.decls.get('--desk-accent-filled')!.includes('var(--desk-accent)'))).toBe(true)
   })
@@ -184,7 +184,7 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
   it('works the link out on the root, for an app\'s own var(--desk-link), and again on .desk-link and each of Desk\'s parts, so an accent set below the root reaches it', () => {
     expect(defining).toHaveLength(2)
     for (const rule of defining) {
-      const where = rule.selectors.join(',')
+      const where = rule.opened.join(',')
       expect(where).toMatch(/^:is\(:root, /)
       for (const subject of [...SUBJECTS, '.desk-link']) expect(splitTop(where.slice(4, -1)), subject).toContain(subject)
     }
@@ -193,11 +193,11 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
   })
 
   it('paints every part that draws the accent as words with --desk-link, never the accent itself', () => {
-    for (const part of PARTS) expect(all.find(rule => rule.selectors.includes(part) && rule.decls.has('color'))?.decls.get('color'), part).toBe('var(--desk-link)')
+    for (const part of PARTS) expect(all.find(rule => rule.opened.includes(part) && rule.decls.has('color'))?.decls.get('color'), part).toBe('var(--desk-link)')
     // The one accent left as a colour: the setup wizard's large glyph on the surface, a mark, not words.
-    expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-accent)').flatMap(rule => rule.selectors)).toEqual(['.desk-wizard-glyph'])
+    expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-accent)').flatMap(rule => rule.opened)).toEqual(['.desk-wizard-glyph'])
     // Every part Desk paints with --desk-link is one of these, and so one the link is worked out on.
-    expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-link)').flatMap(rule => rule.selectors).sort()).toEqual([...PARTS].sort())
+    expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-link)').flatMap(rule => rule.opened).sort()).toEqual([...PARTS].sort())
   })
 
   it('holds links 4.5:1 or more on the white surface, the band and the recess, for the accents people pick', () => {
@@ -219,7 +219,7 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
   })
 
   it('reproduces dark\'s link from its inputs: no cap and 45% white is the accent mixed 55% with white', () => {
-    const dark = tokens.filter(rule => rule.decls.has('--desk-link-cap') && rule !== tokens.find(r => r.selectors.join() === ':root' && r.at.length === 0))
+    const dark = tokens.filter(rule => rule.decls.has('--desk-link-cap') && rule !== tokens.find(r => r.opened.join() === ':root' && r.at.length === 0))
     expect(dark.length).toBe(2)
     for (const rule of dark) expect([rule.decls.get('--desk-link-cap'), rule.decls.get('--desk-link-white')]).toEqual(['1', '45%'])
     for (const accent of ACCENTS) {
@@ -231,13 +231,13 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
   })
 
   it('lets a forced palette draw links in its own colours: no link part leaves the palette', () => {
-    const left = all.filter(rule => rule.decls.get('forced-color-adjust') === 'none' && rule.selectors.some(s => PARTS.includes(s) || SUBJECTS.includes(s) || s === '.desk-link'))
-    expect(left.flatMap(rule => rule.selectors)).toEqual([])
+    const left = all.filter(rule => rule.decls.get('forced-color-adjust') === 'none' && rule.opened.some(s => PARTS.includes(s) || SUBJECTS.includes(s) || s === '.desk-link'))
+    expect(left.flatMap(rule => rule.opened)).toEqual([])
   })
 })
 
 describe('a segment\'s thumb from the scheme\'s inputs (desk#391)', () => {
-  const thumb = parts.filter(rule => rule.selectors.includes('.desk-segment-thumb') && rule.decls.has('background'))
+  const thumb = parts.filter(rule => rule.opened.includes('.desk-segment-thumb') && rule.decls.has('background'))
   const inputs = (rule: Rule) => ['--desk-thumb-white', '--desk-thumb-raise', '--desk-thumb-accent'].map(name => rule.decls.get(name))
 
   it('is the whiter surface where relative colour is missing, and reads the scope\'s inputs where it is, with no rule gated on the scheme', () => {
@@ -248,10 +248,10 @@ describe('a segment\'s thumb from the scheme\'s inputs (desk#391)', () => {
   })
 
   it('gives light the same whiter surface as the fallback, and every dark set the lighter surface with a trace of the accent it had', () => {
-    expect(inputs(tokens.find(rule => rule.selectors.join() === ':root' && rule.at.length === 0)!)).toEqual(['24%', '0', '0%'])
-    const dark = tokens.filter(rule => rule.decls.has('--desk-thumb-raise') && rule.selectors.join() !== ':root')
+    expect(inputs(tokens.find(rule => rule.opened.join() === ':root' && rule.at.length === 0)!)).toEqual(['24%', '0', '0%'])
+    const dark = tokens.filter(rule => rule.decls.has('--desk-thumb-raise') && rule.opened.join() !== ':root')
     expect(dark).toHaveLength(2)
-    for (const rule of dark) expect(inputs(rule), rule.selectors.join()).toEqual(['0%', '.09', '14%'])
+    for (const rule of dark) expect(inputs(rule), rule.opened.join()).toEqual(['0%', '.09', '14%'])
   })
 })
 
@@ -279,7 +279,7 @@ describe('other words on the new grounds (desk#391)', () => {
     const frost = mix(white, glass, Number(/([\d.]+)%/.exec(light('--desk-menubar-sheen'))?.[1]) / 100)
     expect(contrast(white, frost)).toBeGreaterThanOrEqual(4.5)
     expect(contrast(mix(white, frost, 0.68), frost)).toBeLessThan(4.5)
-    expect(all.filter(rule => rule.selectors.includes('[data-look="gnome"] .desk-menubar-trailing')).at(-1)?.decls.get('color')).toBe('var(--desk-ink)')
+    expect(all.filter(rule => rule.opened.includes('[data-look="gnome"] .desk-menubar-trailing')).at(-1)?.decls.get('color')).toBe('var(--desk-ink)')
   })
 })
 
@@ -296,8 +296,8 @@ function mixOklab(a: Rgb, b: Rgb, share: number): Rgb {
  * that names the root, every dark scope and every part that paints either; and each scope's words hold their contrast
  * on that scope's grounds, from the tokens it resolves.
  */
-const darkSet = tokens.find(rule => rule.at.length === 0 && rule.selectors.includes(':root[data-theme="dark"]'))!
-const DARK_SCOPES = darkSet.selectors.filter(selector => selector !== ':root[data-theme="dark"]')
+const darkSet = tokens.find(rule => rule.at.length === 0 && rule.opened.includes(':root[data-theme="dark"]'))!
+const DARK_SCOPES = darkSet.opened.filter(selector => selector !== ':root[data-theme="dark"]')
 
 /** A selector's last compound without its pseudo-classes and attributes, and what comes before it; and whether that
  *  compound is itself :focus-visible (not within a :has() or a :not()). */
@@ -317,13 +317,13 @@ function subject(selector: string): { base: string; before: string; focused: boo
 
 describe('one derivation for the fill, the focus ring and the link, on every scope and part that reads them (desk#391)', () => {
   const derivations = tokens.filter(rule => ['--desk-link', '--desk-accent-filled', '--desk-focus-ring'].some(name => rule.decls.has(name)))
-  const list = splitTop((derivations[0]?.selectors.join(',') ?? '').replace(/^:is\(([\s\S]*)\)$/, '$1'))
+  const list = splitTop((derivations[0]?.opened.join(',') ?? '').replace(/^:is\(([\s\S]*)\)$/, '$1'))
 
   it('declares them in two rules, plain and for relative colour, on the same selector, the link once, from the ring', () => {
     expect(derivations).toHaveLength(2)
     for (const rule of derivations) expect([rule.decls.has('--desk-accent-filled'), rule.decls.has('--desk-focus-ring')]).toEqual([true, true])
     expect(derivations.map(rule => rule.decls.has('--desk-link'))).toEqual([true, false])
-    expect(derivations[0]!.selectors).toEqual(derivations[1]!.selectors)
+    expect(derivations[0]!.opened).toEqual(derivations[1]!.opened)
     expect(derivations[0]!.at).toEqual([])
     expect(derivations[1]!.at.join(' ')).toMatch(/^@supports/)
   })
@@ -340,7 +340,7 @@ describe('one derivation for the fill, the focus ring and the link, on every sco
     const entries = list.map(subject)
     // Whatever has focus works them out itself (:focus-visible is on the list): a ring drawn on a focused part needs no entry.
     expect(list).toContain(':focus-visible')
-    const missed = reads.flatMap(rule => rule.selectors).filter(selector => {
+    const missed = reads.flatMap(rule => rule.opened).filter(selector => {
       const { base, before, focused } = subject(selector)
       return !focused && !entries.some(entry => entry.base === base && (entry.before === '' || before.includes(entry.before)))
     })
@@ -349,23 +349,23 @@ describe('one derivation for the fill, the focus ring and the link, on every sco
 
   it('draws every focus ring, and a field\'s focused edge, in --desk-focus-ring, never the accent itself', () => {
     const focus = (selector: string) => /:focus-visible|:focus-within/.test(selector.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, ''))
-    const rings = all.filter(rule => rule.selectors.some(focus) && ['outline', 'outline-color', 'border-color', 'box-shadow', 'background'].some(name => /var\(--desk-accent\)/.test(rule.decls.get(name) ?? '')))
-    expect(rings.flatMap(rule => rule.selectors)).toEqual([])
+    const rings = all.filter(rule => rule.opened.some(focus) && ['outline', 'outline-color', 'border-color', 'box-shadow', 'background'].some(name => /var\(--desk-accent\)/.test(rule.decls.get(name) ?? '')))
+    expect(rings.flatMap(rule => rule.opened)).toEqual([])
     expect(all.filter(rule => /var\(--desk-focus-ring\)/.test(rule.decls.get('outline') ?? '')).length).toBeGreaterThan(20)
   })
 
   it('leaves --desk-link-ink to apps: no stylesheet sets it, so dark\'s link follows the accent where it is', () => {
-    expect(all.filter(rule => rule.decls.has('--desk-link-ink')).flatMap(rule => rule.selectors)).toEqual([])
+    expect(all.filter(rule => rule.decls.has('--desk-link-ink')).flatMap(rule => rule.opened)).toEqual([])
   })
 })
 
 describe('each scope\'s words on each of its grounds, from the tokens it resolves (desk#391)', () => {
   type Tokens = Map<string, string>
   const merge = (...rules: Rule[]) => rules.reduce((map, rule) => new Map([...map, ...rule.decls]), new Map() as Tokens)
-  const root = tokens.find(rule => rule.selectors.join() === ':root' && rule.at.length === 0)!
+  const root = tokens.find(rule => rule.opened.join() === ':root' && rule.at.length === 0)!
   /** The scopes a look redraws dark, found in the looks themselves, not in the dark set: one the set left out still counts. */
-  const SHELL = all.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.decls.has('--desk-surface')).flatMap(rule => rule.selectors)
-  const looks = all.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.selectors.length > 0 && rule.selectors.every(s => SHELL.includes(s)))
+  const SHELL = all.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.decls.has('--desk-surface')).flatMap(rule => rule.opened)
+  const looks = all.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.opened.length > 0 && rule.opened.every(s => SHELL.includes(s)))
   const value = (map: Tokens, name: string): string => {
     const v = map.get(name) ?? ''
     const to = /^var\((--[\w-]+)\)$/.exec(v)?.[1]
@@ -383,7 +383,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   const scopes: { name: string; tokens: Tokens; grounds: Record<string, Rgb> }[] = [
     { name: 'light', tokens: merge(root), grounds: {} },
     { name: 'dark', tokens: merge(root, darkSet), grounds: {} },
-    ...SHELL.map(scope => ({ name: scope, tokens: merge(root, ...(darkSet.selectors.includes(scope) ? [darkSet] : []), ...looks.filter(rule => rule.selectors.includes(scope))), grounds: {} })),
+    ...SHELL.map(scope => ({ name: scope, tokens: merge(root, ...(darkSet.opened.includes(scope) ? [darkSet] : []), ...looks.filter(rule => rule.opened.includes(scope))), grounds: {} })),
   ]
   for (const scope of scopes) {
     const ground = (name: string) => over(value(scope.tokens, name), WHITE)
@@ -392,7 +392,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     else {
       // And the bar's own fill, which its words sit on, over the brightest wallpaper. The dash's and a front widget's glass
       // carry no words: those stand on the surface (HIG §2 Materials).
-      const bar = looks.filter(rule => rule.selectors.includes(scope.name) && rule.decls.has('background')).at(-1)?.decls.get('background')
+      const bar = looks.filter(rule => rule.opened.includes(scope.name) && rule.decls.has('background')).at(-1)?.decls.get('background')
       scope.grounds = { surface: ground('--desk-surface'), ...(bar ? { 'the bar on white': over(bar, WHITE) } : {}) }
     }
   }

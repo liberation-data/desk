@@ -2784,6 +2784,16 @@ takes.
 Every value in `desk.css` reads a `--desk-*` custom property. Redefine the tokens; don't override the
 selectors.
 
+Desk's tokens are defaults, and need no specificity tricks to override. Every rule that sets them (light and dark on
+the root, a look's, GNOME's dark shell) is inside `:where()`, so it scores nothing: your own rule for a token wins
+whatever its selector, before `desk.css` or after it, in a browser and in jsdom alike. `:root`, `html` or
+`:root[data-theme="dark"]` all do. A theme put on the root's `style` (`applyTheme`) wins over both.
+
+```css
+:root { --desk-accent: #0a84ff; }
+:root[data-theme="dark"] { --desk-surface: #14161c; }
+```
+
 `desk.css` is every part of the stylesheet. An app that draws only some of it can take the parts it
 uses instead, and ship less:
 

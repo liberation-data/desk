@@ -15,12 +15,12 @@ const parts = parse(['controls', 'conversation'].map(part => ({ part, css: readF
 
 const token = (name: string, dark: boolean) =>
   tokens
-    .filter(rule => rule.decls.has(name) && (dark ? rule.selectors.some(s => s.includes('dark')) : rule.selectors.includes(':root') && rule.at.length === 0))
+    .filter(rule => rule.decls.has(name) && (dark ? rule.opened.some(s => s.includes('dark')) : rule.opened.includes(':root') && rule.at.length === 0))
     .at(-1)
     ?.decls.get(name)
 
 const EDGE = 'var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)))'
-const decl = (selector: string, name: string) => parts.filter(rule => rule.selectors.includes(selector)).map(rule => rule.decls.get(name)).find(Boolean)
+const decl = (selector: string, name: string) => parts.filter(rule => rule.opened.includes(selector)).map(rule => rule.decls.get(name)).find(Boolean)
 
 describe('the control edge (#238)', () => {
   for (const dark of [false, true]) {
@@ -43,7 +43,7 @@ describe('the control edge (#238)', () => {
 
   it('is 3:1 or more in the GNOME look, whose bar, dash and widgets in front set their own dark ink and surface (#240)', () => {
     const looks = parse([{ part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') }])
-    const at = (selector: string, name: string) => looks.find(rule => rule.selectors.includes(selector) && rule.decls.has(name))!.decls.get(name)!
+    const at = (selector: string, name: string) => looks.find(rule => rule.opened.includes(selector) && rule.decls.has(name))!.decls.get(name)!
     // rgb(r g b / a%) over white and over black: a translucent fill is somewhere between, whatever is under it.
     const over = (value: string) => {
       const [r, g, b, a] = value.match(/[\d.]+/g)!.map(Number) as [number, number, number, number]
@@ -84,8 +84,8 @@ describe('the control edge (#238)', () => {
 
   it('leaves a disabled default or destructive button its fill\'s edge, a quiet one none, and a disabled switch that is on, or a chosen choice, the accent', () => {
     // Each pair is the same weight, so the later wins: the rule put on a disabled part must come before these.
-    const at = (selector: string, name: string) => parts.find(rule => rule.selectors.includes(selector) && rule.decls.has(name))!.order
-    const ruled = (selector: string) => parts.find(rule => rule.selectors.includes(selector) && rule.decls.get('border-color') === 'var(--desk-rule)')!.order
+    const at = (selector: string, name: string) => parts.find(rule => rule.opened.includes(selector) && rule.decls.has(name))!.order
+    const ruled = (selector: string) => parts.find(rule => rule.opened.includes(selector) && rule.decls.get('border-color') === 'var(--desk-rule)')!.order
     expect(ruled('.desk-button:disabled')).toBeLessThan(at('.desk-button[data-intent="default"]', 'border-color'))
     expect(ruled('.desk-button:disabled')).toBeLessThan(at('.desk-button[data-intent="destructive"]', 'border-color'))
     expect(ruled('.desk-button:disabled')).toBeLessThan(at('.desk-button[data-intent="quiet"]', 'border-color'))

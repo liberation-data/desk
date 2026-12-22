@@ -13,7 +13,7 @@ const controls = parse([{ part: 'controls', css: readFileSync('src/css/controls.
 
 const token = (name: string, dark: boolean) =>
   tokens
-    .filter(rule => rule.decls.has(name) && (dark ? rule.selectors.some(s => s.includes('dark')) : rule.selectors.includes(':root') && rule.at.length === 0))
+    .filter(rule => rule.decls.has(name) && (dark ? rule.opened.some(s => s.includes('dark')) : rule.opened.includes(':root') && rule.at.length === 0))
     .at(-1)
     ?.decls.get(name)
 
@@ -35,7 +35,7 @@ const opposite = (ink: Rgb): Rgb => (luminance(ink) > 0.5 ? [0, 0, 0] : [255, 25
 const HOVER = 'color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent-filled))'
 
 describe("a default button's hover (#243)", () => {
-  const hovers = controls.filter(rule => rule.selectors.includes('.desk-button[data-intent="default"]:hover:not(:disabled)') && rule.decls.has('background'))
+  const hovers = controls.filter(rule => rule.opened.includes('.desk-button[data-intent="default"]:hover:not(:disabled)') && rule.decls.has('background'))
 
   it('mixes toward the opposite of the on-accent ink, not toward white, where round() in relative colour is supported', () => {
     const [plain, guarded] = hovers

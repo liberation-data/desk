@@ -11,7 +11,7 @@ import { parse } from '../stylesheet.js'
 
 const controls = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
 const tokens = parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }])
-const rules = (selector: string, name: string) => controls.filter(rule => rule.selectors.includes(selector) && rule.decls.has(name))
+const rules = (selector: string, name: string) => controls.filter(rule => rule.opened.includes(selector) && rule.decls.has(name))
 const plain = (selector: string, name: string) => rules(selector, name).find(rule => rule.at.length === 0)
 
 const DEFAULT = '.desk-button[data-intent="default"]'
@@ -82,7 +82,7 @@ describe("a filled button's words, and its motion", () => {
   // WCAG's arithmetic on the tokens, as in defaultHover.test.ts: the label and the grounds these rules give it.
   const token = (name: string, dark: boolean) =>
     tokens
-      .filter(rule => rule.decls.has(name) && (dark ? rule.selectors.some(s => s.includes('dark')) : rule.selectors.includes(':root') && rule.at.length === 0))
+      .filter(rule => rule.decls.has(name) && (dark ? rule.opened.some(s => s.includes('dark')) : rule.opened.includes(':root') && rule.at.length === 0))
       .at(-1)
       ?.decls.get(name)
   type Rgb = readonly [number, number, number]
