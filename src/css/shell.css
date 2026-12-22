@@ -594,7 +594,7 @@
   translate: 0 -12px;
 }
 
-/* Under the pointer alone the ring is soft; the focus keeps the full accent, as a softer one is too faint on the fog. */
+/* Under the pointer alone the ring is soft; the focus keeps the full ring, as a softer one is too faint on the fog. */
 .desk-overview-tile:not(:disabled):not(:focus-visible):hover {
   outline-color: color-mix(in srgb, var(--desk-accent) 55%, transparent);
 }
