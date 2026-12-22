@@ -88,6 +88,20 @@ describe('appliedTheme, with Desk’s stylesheet on the page', () => {
     expect(root().style.getPropertyValue('--desk-accent-fill')).toBe('#a01030')
   })
 
+  it('publishes the tokens Desk sets on the root in :where(), a look’s too (#410)', () => {
+    page('')
+    const style = document.createElement('style')
+    style.textContent = readFileSync('src/css/looks.css', 'utf8')
+    document.head.append(style)
+    root().dataset.look = 'windows'
+    try {
+      expect(appliedTheme().tokens).toMatchObject({ '--desk-surface': '#ffffff', '--desk-radius': '8px' })
+    } finally {
+      style.remove()
+      delete root().dataset.look
+    }
+  })
+
   it('leaves out a derived token even when the app sets it on its root itself (#412)', () => {
     page('')
     root().style.setProperty('--desk-link', '#123456')

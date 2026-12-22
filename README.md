@@ -2787,7 +2787,9 @@ selectors.
 Desk's tokens are defaults, and need no specificity tricks to override. Every rule that sets them (light and dark on
 the root, a look's, GNOME's dark shell) is inside `:where()`, so it scores nothing: your own rule for a token wins
 whatever its selector, before `desk.css` or after it, in a browser and in jsdom alike. `:root`, `html` or
-`:root[data-theme="dark"]` all do. A theme put on the root's `style` (`applyTheme`) wins over both.
+`:root[data-theme="dark"]` all do. A theme put on the root's `style` (`applyTheme`) wins over both. A rule wins on
+the elements it matches: GNOME's dark shell (its menu bar, dash and front widget) sets its own tokens on those parts,
+so a token set on the root does not reach them unless your rule names them too.
 
 ```css
 :root { --desk-accent: #0a84ff; }
