@@ -221,31 +221,24 @@
 
 /*
  * ── GNOME shell: the top bar and the dash are dark in either theme, and so is what opens from them ──
- * The tokens are redefined on the bar and the dock themselves, so their menus and stacks, which sit
- * inside them, come out dark too — as the shell's own menus do.
+ * They are dark scopes: tokens.css gives them the whole dark set (its rule for data-theme="dark" names them), so their
+ * menus and stacks, which sit inside them, come out dark too, as the shell's own menus do. Here only where GNOME's shell
+ * differs from dark; after tokens.css, at the same specificity, so these win.
  */
 [data-look="gnome"] .desk-menubar,
 [data-look="gnome"] .desk-dock,
 [data-look="gnome"] .desk-widget[data-front] {
-  /* A tall menu's scroll bar, and anything native in a widget, drawn dark with them. */
-  color-scheme: dark;
   --desk-ink: #ffffff;
   --desk-muted: rgb(255 255 255 / 68%);
   --desk-surface: #2a2a2a;
-  /* A field in the bar or a widget: dark in either theme, under the white ink. */
-  --desk-field-bg: rgb(0 0 0 / 35%);
   --desk-rule: rgb(255 255 255 / 10%);
-  /* Dark's layers (desk#391): light's pale band and recess would sit under the white ink. */
-  --desk-band: transparent;
-  --desk-recess: transparent;
-  --desk-shadow-raised: none;
-  /* And dark's link: light's deep one is under 4.5:1 on the shell's dark surface. */
-  --desk-link-ink: color-mix(in oklab, var(--desk-accent) 55%, white);
   --desk-dock-icon: transparent;
 }
 
-/* The fill where no relative colour is (below, the frost). A fill, not --desk-dock-glass, which the frost reads. */
+/* The fill where no relative colour is (below, the frost). A fill, not --desk-dock-glass, which the frost reads: the
+ * page's glass, light or dark, not the dark set's. */
 [data-look="gnome"] .desk-menubar {
+  --desk-dock-glass: inherit;
   height: calc(32px * var(--desk-text-scale));
   background: rgb(0 0 0 / 94%);
   border-bottom: 0;

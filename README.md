@@ -2801,7 +2801,7 @@ parts (a checkbox, a slider, a scroll bar) follow too, through `color-scheme`. [
 the person choose, and sets it.
 
 Light reads in layers. White content (`--desk-surface`) stands on a tinted, recessed ground (`--desk-recess`,
-#e4e9f0), with a header band (`--desk-band`, #edf0f4, also the title bar) a step between the two. Desk puts its own
+#e4e9f0), with a header band (`--desk-band`, the title bar's `--desk-titlebar`, #edf0f4, so a theme's title bar is its band too) a step between the two. Desk puts its own
 parts on them: a `Sidebar` on the recess; a `Toolbar` and a `PaneHeader` on the band. White cards or a white list
 stand on the recess: `<Pane recessed>` puts a pane's scrolling part there, and `.desk-recessed` any other part. A
 plain button is lifted off them by `--desk-shadow-raised`. Secondary text, `--desk-muted` (#4b5563), is 4.5:1 or
@@ -2819,13 +2819,13 @@ Secondary words on a filled row (a menu item's shortcut, a search result's subti
 
 Links, and the accent drawn as words, are `--desk-link`. In light it is the accent with its OKLCH lightness held at
 0.48 or less, which keeps it 4.5:1 on the surface, the band and the recess (a bright green accent is the closest, at
-4.67 on the recess); in dark it is the accent mixed 55% with white. Like the fill it is worked out on each part that
-uses it, and on the root. Colour your own links with `color: var(--desk-link)`; give the link, or a part round it, the
-class `.desk-link`, and an accent set on it or on any part round it is the one the link takes (without the class it
-takes the root's accent). To choose a link colour of your own, set `--desk-link-ink` (dark sets it to the lightened
-accent, as does GNOME's dark shell, so a theme that sets it sets it in both; being set at the root, dark's link takes the
-root's accent, not one set below it). Never paint words in `--desk-accent` itself: a bright accent is under
-3:1 as text. In a forced palette links take the system's `LinkText`. Error text, `--desk-bad` (#b73a33), is 4.5:1 on
+4.67 on the recess); in dark, and in GNOME's dark shell, it is the accent mixed 55% with white. Like the fill it is worked
+out on each part that uses it, on the root and on each dark scope, in light and dark alike. Colour your own links with
+`color: var(--desk-link)`; give the link, or a part round it, the class `.desk-link`, and an accent set on it or on any
+part round it is the one the link takes (without the class it takes the root's accent). To choose a link colour of your
+own, set `--desk-link-ink`, not `--desk-link`, which Desk works out: Desk never sets the ink, so it is yours alone, and a
+theme that sets it sets one that reads in both schemes, or none. Never paint words in `--desk-accent` itself: a bright
+accent is under 3:1 as text. In a forced palette links take the system's `LinkText`. Error text, `--desk-bad` (#b73a33), is 4.5:1 on
 every light layer too.
 
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has

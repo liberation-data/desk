@@ -218,16 +218,11 @@
   pointer-events: none;
 }
 
-/* Relative colour is what raises lightness alone. A browser without it keeps the mix above. */
+/* Relative colour is what raises lightness alone, by the scheme's --desk-thumb-* (tokens.css), so a dark scope gets dark's
+ * thumb. A browser without it keeps the mix above. */
 @supports (color: oklch(from white l c h)) {
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .desk-segment-thumb {
-      background: var(--desk-segment-thumb, color-mix(in oklab, oklch(from var(--desk-surface) calc(l + .09) c h), var(--desk-accent) 14%));
-    }
-  }
-
-  :root[data-theme="dark"] .desk-segment-thumb {
-    background: var(--desk-segment-thumb, color-mix(in oklab, oklch(from var(--desk-surface) calc(l + .09) c h), var(--desk-accent) 14%));
+  .desk-segment-thumb {
+    background: var(--desk-segment-thumb, color-mix(in oklab, oklch(from color-mix(in srgb, var(--desk-surface), white var(--desk-thumb-white)) calc(l + var(--desk-thumb-raise)) c h), var(--desk-accent) var(--desk-thumb-accent)));
   }
 }
 
