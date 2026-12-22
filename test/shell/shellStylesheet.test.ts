@@ -262,7 +262,7 @@ describe('the Workspaces dots', () => {
   })
 
   it('show the focus on the whole control, as the button does: no dot takes it', () => {
-    expect(find(['.desk-shell-workspaces:focus-visible'])[0]?.decls.get('outline')).toMatch(/var\(--desk-accent\)/)
+    expect(find(['.desk-shell-workspaces:focus-visible'])[0]?.decls.get('outline')).toMatch(/var\(--desk-focus-ring\)/)
     expect(RULES.some(rule => rule.selectors.some(sel => /desk-shell-pip.*:focus/.test(sel)))).toBe(false)
   })
 
@@ -309,9 +309,9 @@ describe('the overview’s tiles', () => {
       .map(rule => [...rule.decls.keys()])).toEqual([['outline-color']])
   })
 
-  it('ring the focused tile in the full accent, as every focus ring is; a soft ring, too faint on the fog for the focus, is the pointer’s alone', () => {
-    // Measured on the fog, light and dark: the full accent about 3:1, at 55% under 2:1.
-    expect(find(RAISED)[0]!.decls.get('outline')).toMatch(/ solid var\(--desk-accent\)$/)
+  it('ring the focused tile in the focus ring, as every focus ring is; a soft ring, too faint on the fog for the focus, is the pointer’s alone', () => {
+    // Measured on the fog, light and dark: the ring 3.9:1 or more for the accents people pick, the accent at 55% under 2:1.
+    expect(find(RAISED)[0]!.decls.get('outline')).toMatch(/ solid var\(--desk-focus-ring\)$/)
     const soft = find([POINTED])
     expect(soft).toHaveLength(1)
     expect(soft[0]!.decls.get('outline-color')).toMatch(/^color-mix\(in srgb, var\(--desk-accent\) \d+%, transparent\)$/)

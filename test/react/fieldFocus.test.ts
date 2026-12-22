@@ -4,19 +4,19 @@ import { contrast, hex, mix } from '../contrast.js'
 import { parse } from '../stylesheet.js'
 
 /*
- * The focus of a field that takes text (#346): its own edge in the accent with a soft halo, not a second line round it.
+ * The focus of a field that takes text (#346): its own edge in the focus ring's colour with a soft halo, not a second line round it.
  * Forced colours drop the shadow, so the outline, clear otherwise, shows there.
  */
 const css = (part: string) => parse([{ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }])
 const FIELDS = [['controls', '.desk-input:focus-visible'], ['conversation', '.desk-composer-field:focus-visible'], ['editor', '.desk-editor:focus-within']] as const
 
 describe("a text field's focus (#346)", () => {
-  it.each(FIELDS)('in %s, %s: the accent on its edge, a halo, and an outline only for forced colours', (part, selector) => {
+  it.each(FIELDS)('in %s, %s: the focus ring on its edge, a halo, and an outline only for forced colours', (part, selector) => {
     const rules = css(part).filter(rule => rule.selectors.includes(selector))
     const plain = rules.filter(rule => rule.at.length === 0)
     expect(plain).toHaveLength(1)
-    expect(plain[0]!.decls.get('border-color')).toBe('var(--desk-accent)')
-    expect(plain[0]!.decls.get('box-shadow')).toMatch(/^0 0 0 3px color-mix\(in srgb, var\(--desk-accent\)/)
+    expect(plain[0]!.decls.get('border-color')).toBe('var(--desk-focus-ring)')
+    expect(plain[0]!.decls.get('box-shadow')).toMatch(/^0 0 0 3px color-mix\(in srgb, var\(--desk-focus-ring\)/)
     expect(plain[0]!.decls.get('outline')).toBe('2px solid transparent')
     const forced = rules.find(rule => rule.at.some(at => at.includes('forced-colors')))?.decls
     expect(forced?.get('outline') ?? forced?.get('outline-color')).toMatch(/Highlight$/)
@@ -43,7 +43,7 @@ describe("a text field's focus (#346)", () => {
       expect(contrast(accent, ground), name).toBeGreaterThanOrEqual(3)
       expect(contrast(accent, fill(ground)), `the fill on ${name}`).toBeGreaterThanOrEqual(3)
     }
-    // On the dark page the accent is 2.8:1, as every ring in it is there; against the field's own fill it holds.
+    // On the dark page the accent itself is 2.8:1 (the ring, lighter, holds there: lightLayers.test.ts); against the field's own fill it holds.
     const page = mix(accent, hex(token('--desk-page')), parseFloat(token('--desk-page-tint')) / 100)
     expect(contrast(accent, fill(page)), 'the fill on --desk-page').toBeGreaterThanOrEqual(3)
   })

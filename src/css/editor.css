@@ -31,10 +31,10 @@
 }
 
 .desk-editor:focus-within {
-  /* The field's own edge in the accent, and a soft halo of it close round (HIG.md §2, Accessibility). The outline is for
+  /* The field's own edge in the ring's colour, and a soft halo of it close round (HIG.md §2, Accessibility). The outline is for
    * forced colours, which drop the shadow. */
-  border-color: var(--desk-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-accent) 28%, transparent);
+  border-color: var(--desk-focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-focus-ring) 28%, transparent);
   outline: 2px solid transparent;
   outline-offset: 2px;
 }

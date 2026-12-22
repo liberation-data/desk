@@ -7,16 +7,24 @@
   color-scheme: light dark;
   --desk-ground: #eef0f4;
   --desk-surface: #ffffff;
-  --desk-titlebar: #f6f7f9;
+  /* Light reads in layers (desk#391): white content (the surface) stands on a tinted, recessed ground (sidebars, the
+     space behind cards), with a header band (title bars, toolbars, a pane's title) a step between the two. */
+  --desk-titlebar: #edf0f4;
+  --desk-band: var(--desk-titlebar);
+  --desk-recess: #e4e9f0;
   --desk-ink: #1b1f27;
-  --desk-muted: #667085;
-  --desk-rule: #dde1e8;
+  /* Secondary text, set apart by size and weight rather than by going pale: 4.5:1 or more on every light layer and on a
+     selected row's tint over the recess. */
+  --desk-muted: #4b5563;
+  --desk-rule: #d5dae2;
   /* How much ink the line round a window has over the rule. Some in dark, where a black shadow doesn't show on
    * near-black, so the line alone tells a window from the one behind it. */
   --desk-window-edge-ink: 0%;
   --desk-accent: #5b57f5;
-  /* Links in running text: the accent, lightened in dark, where the accent itself is under 4.5:1 as text. */
-  --desk-link: var(--desk-accent);
+  /* Links in running text: --desk-link, worked out on each part from the accent there (below), from these two. Light holds
+     the accent's OKLCH lightness at .48 or less and adds no white; dark lifts no cap and mixes in 45% white. */
+  --desk-link-cap: .48;
+  --desk-link-white: 0%;
   --desk-close: #ef6b63;
   --desk-minimize: #f0b429;
   --desk-mode: #34c47a;
@@ -29,6 +37,13 @@
   --desk-padding: 12px;
   --desk-shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 12px 32px rgb(16 24 40 / 10%);
   --desk-shadow-floating: 0 2px 4px rgb(16 24 40 / 8%), 0 24px 60px rgb(16 24 40 / 22%);
+  /* What lifts a white control off the band or the recess: a hairline's worth of shadow under its edge. */
+  --desk-shadow-raised: 0 1px 1px rgb(16 24 40 / 7%);
+  /* A segment's thumb (controls.css): the surface with this much white, raised this much in OKLCH lightness, with this
+     much accent. Light: a whiter surface; dark (below): a lighter one with a trace of the accent. */
+  --desk-thumb-white: 24%;
+  --desk-thumb-raise: 0;
+  --desk-thumb-accent: 0%;
   --desk-font: system-ui, -apple-system, "Segoe UI", sans-serif;
   --desk-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
@@ -67,7 +82,8 @@
   /* State, kept apart from the accent. */
   --desk-ok: #2f9e68;
   --desk-warn: #b7791f;
-  --desk-bad: #c6483f;
+  /* Error text and destructive words: 4.5:1 or more on the surface, the band and the recess (desk#391). */
+  --desk-bad: #b73a33;
   /* A destructive button's fill, and its words: deep enough to carry white at 4.5:1, so the same in both schemes. Dark's
      --desk-bad is a light red for text and edges, too light under white. */
   --desk-bad-fill: #c6483f;
@@ -153,6 +169,10 @@
     --desk-ground: #07090f;
     --desk-surface: #101828;
     --desk-titlebar: #0b111d;
+    /* Dark's layers already part: the band and the recess show what is under them, as before desk#391. */
+    --desk-band: transparent;
+    --desk-recess: transparent;
+    --desk-shadow-raised: none;
     --desk-ink: #e6e6e6;
     --desk-muted: #99a1af;
     --desk-rule: #1e2939;
@@ -164,7 +184,13 @@
     --desk-dock-icon: linear-gradient(160deg, #1a2338, #0e1526);
     --desk-ok: #3ecf8e;
     --desk-info: #3ecf8e;
-    --desk-link: color-mix(in oklab, var(--desk-accent) 55%, white);
+    /* Dark's link: the accent lightened, where the accent itself is under 4.5:1 as text. */
+    --desk-link-cap: 1;
+    --desk-link-white: 45%;
+    /* A segment's thumb: a step lighter than the surface, with a trace of the accent (controls.css). */
+    --desk-thumb-white: 0%;
+    --desk-thumb-raise: .09;
+    --desk-thumb-accent: 14%;
     --desk-warn: #fbbf24;
     --desk-bad: #f87171;
     --desk-assisted: #f472b6;
@@ -191,11 +217,22 @@
   color-scheme: light;
 }
 
-:root[data-theme="dark"] {
+/*
+ * Every dark scope takes the whole dark set from this one rule: the chosen dark at the root, and GNOME's shell, which is
+ * dark in either theme (looks.css keeps only where GNOME differs from dark). A token left out of it would be light's
+ * inside the shell. The system's dark above is the root's alone.
+ */
+:root[data-theme="dark"],
+[data-look="gnome"] .desk-menubar,
+[data-look="gnome"] .desk-dock,
+[data-look="gnome"] .desk-widget[data-front] {
   color-scheme: dark;
   --desk-ground: #07090f;
   --desk-surface: #101828;
   --desk-titlebar: #0b111d;
+  --desk-band: transparent;
+  --desk-recess: transparent;
+  --desk-shadow-raised: none;
   --desk-ink: #e6e6e6;
   --desk-muted: #99a1af;
   --desk-rule: #1e2939;
@@ -207,7 +244,11 @@
   --desk-dock-icon: linear-gradient(160deg, #1a2338, #0e1526);
   --desk-ok: #3ecf8e;
   --desk-info: #3ecf8e;
-  --desk-link: color-mix(in oklab, var(--desk-accent) 55%, white);
+  --desk-link-cap: 1;
+  --desk-link-white: 45%;
+  --desk-thumb-white: 0%;
+  --desk-thumb-raise: .09;
+  --desk-thumb-accent: 14%;
   --desk-warn: #fbbf24;
   --desk-bad: #f87171;
   --desk-assisted: #f472b6;
@@ -227,6 +268,38 @@
   --desk-code-key: #7cc4ff;
   --desk-overview-fog-far: color-mix(in oklab, var(--desk-overview-fog) 90%, #000);
   --desk-overview-shadow: rgb(0 0 0 / 0.55);
+}
+
+/*
+ * The accent under white words, the accent as words and the focus ring (desk#391), worked out on the root, on every dark
+ * scope, and on each part that paints any of them, so an accent set below the root, or a scope's own link inputs, reach
+ * it. One selector for all three, the same in the two rules.
+ *
+ * The fill: --desk-accent-fill if an app sets one, else the accent with its OKLCH lightness held at 0.53 or less, which
+ * keeps white words at 4.5:1 on the accents people pick (a bright blue, green or yellow included) and leaves a deep
+ * accent as it is. An app's own part with white words on the accent takes .desk-accent-filled and paints
+ * var(--desk-accent-filled), on it or within it.
+ *
+ * The focus ring, and the link (links, and the accent drawn as text or a mark: a title bar's way back, an action sheet's
+ * choices, a sidebar's current icon): the accent with its OKLCH lightness held at --desk-link-cap and --desk-link-white of
+ * white mixed in; the link is --desk-link-ink instead if an app sets one. Light's .48 and none keep it 4.5:1 on the
+ * surface, the band and the recess (a bright green the lowest), and 3:1 on a selected or pressed tint over them; dark's no
+ * cap and 45% lighten it. Worked out on whatever has focus, and on the parts that draw the ring round focus within them
+ * (a choice, an editor) or on hover too. An app's own link takes .desk-link (on it or on any part round it). A browser
+ * without relative colour uses the accent itself for the fill, and the accent with the white for the ring and the link.
+ * A forced palette draws links in its own LinkText, and rings in its own colours.
+ */
+:is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile) {
+  --desk-accent-filled: var(--desk-accent-fill, var(--desk-accent));
+  --desk-focus-ring: color-mix(in oklab, var(--desk-accent), white var(--desk-link-white));
+  --desk-link: var(--desk-link-ink, var(--desk-focus-ring));
+}
+
+@supports (color: oklch(from white min(l, 0.5) c h)) {
+  :is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile) {
+    --desk-accent-filled: var(--desk-accent-fill, oklch(from var(--desk-accent) min(l, 0.53) c h));
+    --desk-focus-ring: color-mix(in oklab, oklch(from var(--desk-accent) min(l, var(--desk-link-cap)) c h), white var(--desk-link-white));
+  }
 }
 
 /*

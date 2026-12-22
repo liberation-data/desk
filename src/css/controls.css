@@ -17,6 +17,8 @@
   border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
   border-radius: var(--desk-control-radius);
   background: var(--desk-surface);
+  /* Lifted off the band and the recess (desk#391); none in dark, where its edge does it. */
+  box-shadow: var(--desk-shadow-raised);
   color: var(--desk-ink);
   font-family: var(--desk-font);
   font-size: var(--desk-text-body);
@@ -57,6 +59,7 @@
 
 .desk-button:active:not(:disabled) {
   background: color-mix(in srgb, var(--desk-ink) 8%, var(--desk-surface));
+  box-shadow: none;
 }
 
 /* After the plain states and before the intents, so a disabled default or destructive button keeps its fill's edge and a
@@ -67,8 +70,8 @@
 }
 
 .desk-button[data-intent="default"] {
-  border-color: var(--desk-accent);
-  background: var(--desk-accent);
+  border-color: var(--desk-accent-filled);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
   font-weight: 600;
 }
@@ -94,11 +97,11 @@
 }
 
 .desk-button[data-intent="default"]:hover:not(:disabled) {
-  background: color-mix(in srgb, #000 12%, var(--desk-accent));
+  background: color-mix(in srgb, #000 12%, var(--desk-accent-filled));
 }
 
 .desk-button[data-intent="default"]:active:not(:disabled) {
-  background: color-mix(in srgb, #000 20%, var(--desk-accent));
+  background: color-mix(in srgb, #000 20%, var(--desk-accent-filled));
 }
 
 .desk-button[data-intent="destructive"]:hover:not(:disabled) {
@@ -111,11 +114,11 @@
 
 @supports (color: oklch(from white round(1 - l) 0 h)) {
   .desk-button[data-intent="default"]:hover:not(:disabled) {
-    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent));
+    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 12%, var(--desk-accent-filled));
   }
 
   .desk-button[data-intent="default"]:active:not(:disabled) {
-    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 20%, var(--desk-accent));
+    background: color-mix(in srgb, oklch(from var(--desk-on-accent) round(1 - l) 0 h) 20%, var(--desk-accent-filled));
   }
 
   .desk-button[data-intent="destructive"]:hover:not(:disabled) {
@@ -131,6 +134,7 @@
 .desk-button[data-intent="quiet"] {
   border-color: transparent;
   background: none;
+  box-shadow: none;
 }
 
 .desk-button[data-intent="quiet"]:hover:not(:disabled) {
@@ -161,7 +165,7 @@
 .desk-button:focus-visible,
 .desk-segment:focus-visible,
 .desk-toggle:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -214,16 +218,11 @@
   pointer-events: none;
 }
 
-/* Relative colour is what raises lightness alone. A browser without it keeps the mix above. */
+/* Relative colour is what raises lightness alone, by the scheme's --desk-thumb-* (tokens.css), so a dark scope gets dark's
+ * thumb. A browser without it keeps the mix above. */
 @supports (color: oklch(from white l c h)) {
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .desk-segment-thumb {
-      background: var(--desk-segment-thumb, color-mix(in oklab, oklch(from var(--desk-surface) calc(l + .09) c h), var(--desk-accent) 14%));
-    }
-  }
-
-  :root[data-theme="dark"] .desk-segment-thumb {
-    background: var(--desk-segment-thumb, color-mix(in oklab, oklch(from var(--desk-surface) calc(l + .09) c h), var(--desk-accent) 14%));
+  .desk-segment-thumb {
+    background: var(--desk-segment-thumb, color-mix(in oklab, oklch(from color-mix(in srgb, var(--desk-surface), white var(--desk-thumb-white)) calc(l + var(--desk-thumb-raise)) c h), var(--desk-accent) var(--desk-thumb-accent)));
   }
 }
 
@@ -422,10 +421,10 @@
 }
 
 .desk-input:focus-visible {
-  /* The field's own edge in the accent, and a soft halo of it close round (HIG.md §2, Accessibility). The outline is for
+  /* The field's own edge in the ring's colour, and a soft halo of it close round (HIG.md §2, Accessibility). The outline is for
    * forced colours, which drop the shadow. */
-  border-color: var(--desk-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-accent) 28%, transparent);
+  border-color: var(--desk-focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-focus-ring) 28%, transparent);
   outline: 2px solid transparent;
   outline-offset: 2px;
 }
@@ -498,7 +497,7 @@
 
 .desk-checkbox:focus-visible,
 .desk-slider-track:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -543,7 +542,7 @@
 }
 
 .desk-choice:has(:focus-visible) {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -737,7 +736,7 @@
 }
 
 .desk-radio:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -841,7 +840,7 @@
 }
 
 .desk-popup-button:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -913,12 +912,13 @@
 }
 
 .desk-popup-option[data-active] {
-  background: var(--desk-accent);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
 }
 
+/* The words on the accent fill in full: a paler white is under 4.5:1 there, so their size sets them apart (desk#391). */
 .desk-popup-option[data-active] .desk-help {
-  color: color-mix(in srgb, var(--desk-on-accent) 80%, transparent);
+  color: var(--desk-on-accent);
 }
 
 .desk-popup-option[aria-disabled] {
@@ -1009,7 +1009,7 @@
 }
 
 .desk-tab:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1135,7 +1135,7 @@
 }
 
 .desk-table tbody tr:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1218,7 +1218,7 @@
 }
 
 .desk-outline-row:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1240,7 +1240,9 @@
   .desk-outline-row { min-height: 44px; }
 }
 
+/* A source list stands on the recessed ground (desk#391), so the white content beside it reads as the layer in front. */
 .desk-sidebar {
+  background: var(--desk-recess);
   display: flex;
   flex-direction: column;
   gap: var(--desk-space-3);
@@ -1293,7 +1295,7 @@
 }
 
 .desk-sidebar-item:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -1311,8 +1313,9 @@
   color: var(--desk-muted);
 }
 
+/* The accent as a mark on the recess's selected tint: held dark enough to stay 3:1 there (desk#391; tokens.css). */
 .desk-sidebar-item[data-current] .desk-sidebar-icon {
-  color: var(--desk-accent);
+  color: var(--desk-link);
 }
 
 .desk-sidebar-label {
@@ -1370,7 +1373,7 @@
 }
 
 .desk-icon-cell:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
 }
 
 .desk-icon-glyph {
@@ -1399,7 +1402,7 @@
   min-width: calc(18px * var(--desk-text-scale));
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--desk-accent);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
   font-size: var(--desk-text-caption);
   line-height: calc(18px * var(--desk-text-scale));
@@ -1432,7 +1435,7 @@
 }
 
 .desk-icon-cell[aria-selected="true"] .desk-icon-label {
-  background: var(--desk-accent);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
 }
 
@@ -1730,7 +1733,7 @@
 
 .desk-disclosure-toggle:focus-visible,
 .desk-chip-remove:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 
@@ -1794,7 +1797,7 @@
 }
 
 .desk-code-body:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 

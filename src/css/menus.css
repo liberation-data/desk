@@ -99,7 +99,7 @@
 }
 
 .desk-menubar-title:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
 
@@ -329,7 +329,7 @@
 }
 
 .desk-menu-item[data-active] {
-  background: var(--desk-accent);
+  background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
 }
 
@@ -377,9 +377,10 @@
   letter-spacing: .04em;
 }
 
+/* The words on the accent fill in full: a paler white is under 4.5:1 there, so the row's size sets them apart (desk#391). */
 .desk-menu-item[data-active] .desk-menu-detail,
 .desk-menu-item[data-active] .desk-menu-shortcut {
-  color: color-mix(in srgb, var(--desk-on-accent) 80%, transparent);
+  color: var(--desk-on-accent);
 }
 
 /* A forced palette takes the row's fill, which is all that says where the keys are: it gets the palette's highlight.

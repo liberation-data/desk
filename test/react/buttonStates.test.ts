@@ -23,7 +23,7 @@ describe("a button's states, by intent (#247)", () => {
     for (const at of [[], ['@supports (color: oklch(from white round(1 - l) 0 h))']]) {
       const hover = rules(`${DEFAULT}:hover:not(:disabled)`, 'background').find(rule => JSON.stringify(rule.at) === JSON.stringify(at))!
       const active = rules(`${DEFAULT}:active:not(:disabled)`, 'background').find(rule => JSON.stringify(rule.at) === JSON.stringify(at))!
-      expect(active.decls.get('background')).toContain('var(--desk-accent)')
+      expect(active.decls.get('background')).toContain('var(--desk-accent-filled)')
       expect(active.decls.get('background')).toContain('20%')
       // Pressed while hovered: the later rule of the same weight wins.
       expect(active.order).toBeGreaterThan(hover.order)

@@ -137,7 +137,7 @@
 
 .desk-dock-item:focus-visible,
 .desk-stack-item:focus-visible {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-focus-ring);
   outline-offset: 2px;
 }
 

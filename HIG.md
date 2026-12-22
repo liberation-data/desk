@@ -101,13 +101,18 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 | Ground | `--desk-ground` | behind the windows |
 | Surface | `--desk-surface` | a window's body |
 | Chrome | `--desk-titlebar` | title bars, bars inside windows |
+| Band | `--desk-band` | a header band: toolbars and a pane's title, a step between the recess and the content. The title bar's colour in light; see-through in dark |
+| Recess | `--desk-recess` | the recessed ground: a source list, and the space behind white cards and lists (`Pane recessed`, `.desk-recessed`). Light only; see-through in dark |
 | Ink | `--desk-ink` | primary text and icons |
 | Muted | `--desk-muted` | secondary text, inactive titles |
 | Rule | `--desk-rule` | separators, panel borders (a control's edge is below) |
 | Window edge | `--desk-window-edge-ink` | the line round a window: the rule, with this much ink in it. None in light; 22% in dark, 2:1 on the titlebar and the ground, as a shadow doesn't show there |
 | Control edge | `--desk-control-edge` | the edge of an enabled button, switch, field, popup button or choice; unset, 55% ink in the surface, 3:1 or more on the surface, titlebar, page and ground |
 | Accent | `--desk-accent` | the one colour that means "you can act here" or "this is selected" |
-| Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken |
+| Accent fill | `--desk-accent-fill` | the accent under white words: unset, the accent with its OKLCH lightness held at 0.53 or less, so white stays 4.5:1. An app's own white-on-accent part (a focused list's selection) paints `--desk-accent-filled` inside `.desk-accent-filled`. An app with dark words on its accent sets it to the accent |
+| Focus ring | `--desk-focus-ring` | the focus ring and a field's focused edge: the link's colour below, without an app's `--desk-link-ink`, worked out on whatever has focus; 3:1 or more on every ground and on a selected or pressed tint |
+| Link | `--desk-link` | the accent as words: links, and the accent drawn as text (a title bar's way back, an action sheet's choices). Light: the accent with its OKLCH lightness held at 0.48 or less, worked out on each part, so it is 4.5:1 on the surface, the band and the recess. Dark, and a dark scope such as GNOME's shell: the accent mixed 55% with white, worked out on each part too. An app's own link paints `--desk-link` inside `.desk-link`; an app or a theme that wants another colour sets `--desk-link-ink`, never `--desk-link`, and sets it for both schemes or neither: Desk never sets it |
+| Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken. `--desk-bad` is also error text: 4.5:1 on every light layer |
 
 - **One accent per app.** It marks the default button, the selection, focus and the key window. Using it for
   decoration spends it.
@@ -120,6 +125,10 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   what. A part filled with `Highlight` sets `forced-color-adjust: none` and puts `HighlightText` on it, or
   the browser paints a `Canvas` backplate behind the text and the fill reads as a smear. Tiles, cards and
   separators keep a `CanvasText` edge, and a disabled part is `GrayText`.
+- **Light reads in layers** (desk#391): white content on a tinted recess, with the band between. Set content
+  apart by its layer and secondary text by size and weight, never by making text paler: muted is 4.5:1 or more on
+  every layer, selected rows included, and so are links (`--desk-link`, never the accent itself as words) and error
+  text. On an accent fill, secondary words are `--desk-on-accent` in full: a paler white is under 4.5:1 there.
 - Light and dark are designed separately, not inverted. Each follows the system setting unless the person
   chose one.
 - **Named themes assign every role, and are light or dark themselves.** An app that offers them leaves the
@@ -190,9 +199,11 @@ The desk wears the chrome of a platform: **Mac**, **GNOME** or **Windows** (`loo
 ### Accessibility
 
 - Everything that can be done with a pointer can be done with a keyboard.
-- Every interactive element has a visible focus ring (`--desk-accent`, 2 px, offset 2 px). A field that takes text
-  shows it on its own edge instead: the edge in the accent, with a soft 3 px halo of it close round, so a large field
-  isn't boxed twice. The accent holds 3:1 on the surface by itself; the halo is never the only sign.
+- Every interactive element has a visible focus ring (`--desk-focus-ring`, 2 px, offset 2 px). A field that takes text
+  shows it on its own edge instead: the edge in the ring's colour, with a soft 3 px halo of it close round, so a large field
+  isn't boxed twice. The ring is the accent held to the link's lightness (§2 Colour), worked out on whatever has focus,
+  so it holds 3:1 by itself on every ground and on a selected or pressed tint, for any accent; the halo is never the only
+  sign. An app's own ring paints `var(--desk-focus-ring)` on its `:focus-visible` part, never the accent itself.
 - Every control has an accessible name. An icon-only button carries `aria-label`.
 - Touch targets are at least **44 × 44 px**, even when the visible control is smaller.
 - Nothing depends on hover alone.

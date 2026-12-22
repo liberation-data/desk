@@ -433,6 +433,8 @@ describe('a forced palette', () => {
       '.desk-shell[data-draws-wallpaper] .desk-shell-backdrop',
       // The assistant's sign over a page with no Desk window: its label and Stop on the surface, the frame round them.
       '.desk-assist-frame > .desk-assist-sign',
+      // The recessed ground under a source list and behind cards (desk#391): its rows and cards are drawn.
+      '.desk-sidebar', '.desk-pane-body[data-recessed]', '.desk-recessed',
     ],
     'glass only outside a forced palette, which keeps the opaque surface (its rule sits in (forced-colors: none))': [
       '.desk-shell[data-frost] :is(.desk-menu, .desk-stack)',
@@ -528,13 +530,13 @@ describe('a forced palette', () => {
 })
 
 describe('focus', () => {
-  it('is ringed in the accent everywhere, at the contrast the accent is held to', () => {
+  it('is ringed in the focus ring everywhere, at the contrast it is held to (test/react/lightLayers.test.ts)', () => {
     for (const rule of RULES) {
       if (inMedia(rule, FORCED) || !rule.selectors.some(s => s.includes(':focus-visible'))) continue
       const outline = rule.decls.get('outline')
       // A text field's is on its own edge, with an outline only for forced colours (test/react/fieldFocus.test.ts).
-      if (outline === '2px solid transparent') expect(rule.decls.get('border-color'), rule.selectors.join(', ')).toBe('var(--desk-accent)')
-      else if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain('var(--desk-accent)')
+      if (outline === '2px solid transparent') expect(rule.decls.get('border-color'), rule.selectors.join(', ')).toBe('var(--desk-focus-ring)')
+      else if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain('var(--desk-focus-ring)')
     }
   })
 })
@@ -562,7 +564,7 @@ describe('an active menu row', () => {
   })
 
   for (const [look, detail] of [
-    ['mac', 'color-mix(in srgb, var(--desk-on-accent) 80%, transparent)'],
+    ['mac', 'var(--desk-on-accent)'],
     ['gnome', 'var(--desk-muted)'],
     ['windows', 'var(--desk-muted)'],
   ] as const) {
@@ -634,8 +636,11 @@ describe('the menu bar’s glass', () => {
   it('frosts the glass of a theme set below the root, on an element the bar is in', () => {
     // Declared on the root, the glass would be resolved there and inherited as that: a theme on a desk's element unseen.
     expect(RULES.filter(rule => rule.decls.has('--desk-menubar-glass')).flatMap(rule => rule.selectors)).toEqual([])
-    // Redefined on the bar, the bar's own would be the one frosted, not the theme's.
-    expect(RULES.filter(rule => rule.decls.has('--desk-dock-glass')).flatMap(rule => rule.selectors).filter(s => s.endsWith('.desk-menubar'))).toEqual([])
+    // Redefined on the bar, the bar's own would be the one frosted, not the theme's: GNOME's bar, a dark scope, takes the
+    // dark set's and hands it back to the page's.
+    const onBar = RULES.filter(rule => rule.decls.has('--desk-dock-glass') && rule.selectors.some(s => s.endsWith('.desk-menubar')))
+    expect(onBar.map(rule => [rule.part, rule.selectors.filter(s => s.endsWith('.desk-menubar'))])).toEqual([['tokens', [bar('gnome')]], ['looks', [bar('gnome')]]])
+    expect(onBar.at(-1)?.decls.get('--desk-dock-glass')).toBe('inherit')
     for (const look of ['gnome', 'windows']) {
       const colour = frost.find(rule => rule.selectors.includes(bar(look)) && rule.decls.has('background-color'))?.decls.get('background-color')
       expect(colour, look).toMatch(/^oklch\(from var\(--desk-menubar-glass, var\(--desk-dock-glass\)\) /)
@@ -723,16 +728,50 @@ describe('the scheme', () => {
     expect(custom(system?.decls)).toEqual(custom(chosen?.decls))
   })
 
-  it('is dark on GNOME’s shell, which is dark in either theme', () => {
-    const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.includes('[data-look="gnome"] .desk-menubar') && rule.decls.get('--desk-ink') === '#ffffff')
-    expect(shell?.selectors).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
-    expect(shell?.decls.get('color-scheme')).toBe('dark')
+  /*
+   * What a dark scope is, said once (desk#391): tokens.css's rule for data-theme="dark" holds the whole dark set, and names
+   * every scope that is dark inside a light page (GNOME's shell). A scope that copied a hand-picked part of it would fall
+   * back to light for whatever it left out: an error red at 2.5:1, a code hue at 2.2:1.
+   */
+  const EVERY = [...RULES, ...parse([{ part: 'editor', css: readFileSync('src/css/editor.css', 'utf8') }])]
+  const darkSet = RULES.find(rule => rule.part === 'tokens' && rule.at.length === 0 && rule.selectors.includes(':root[data-theme="dark"]'))!
+  const scopes = darkSet.selectors.filter(selector => selector !== ':root[data-theme="dark"]')
+  /** GNOME's own differences from dark, in its shell: no other token is set there. */
+  const GNOME_OWN = ['--desk-ink', '--desk-muted', '--desk-surface', '--desk-rule', '--desk-field-bg', '--desk-dock-icon', '--desk-dock-glass']
+
+  it('is dark on GNOME’s shell, which is dark in either theme, from the one dark set', () => {
+    expect(scopes).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
+    expect(darkSet.decls.get('color-scheme')).toBe('dark')
+    // GNOME's own values win over the set's: the very same selectors, so as specific, and later in desk.css.
+    const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.join() === scopes.join() && rule.decls.get('--desk-ink') === '#ffffff')
+    expect(shell?.order).toBeGreaterThan(darkSet.order)
+  })
+
+  it('names in the dark set every rule that sets color-scheme: dark, so each dark scope gets every dark token', () => {
+    const dark = EVERY.filter(rule => rule !== darkSet && rule.part !== 'tokens' && rule.decls.get('color-scheme') === 'dark')
+    for (const rule of dark) for (const selector of rule.selectors) expect(darkSet.selectors, `${rule.part}: ${selector}`).toContain(selector)
+  })
+
+  it('sets a token that light and dark differ in only in the light and dark sets, and GNOME’s shell only where it differs from dark', () => {
+    const varying = [...darkSet.decls.keys()].filter(name => name.startsWith('--'))
+    const sets = (rule: Rule) => rule.part === 'tokens' && (rule === darkSet || (rule.at.length === 0 && rule.selectors.join() === ':root') || (inMedia(rule, 'prefers-color-scheme: dark') && rule.selectors.join() === ':root:not([data-theme="light"])'))
+    const gnome = (rule: Rule) => rule.part === 'looks' && rule.at.length === 0 && rule.selectors.every(selector => scopes.includes(selector))
+    const stray = EVERY.filter(rule => !sets(rule)).flatMap(rule => varying.filter(name => rule.decls.has(name) && !(gnome(rule) && GNOME_OWN.includes(name))).map(name => `${rule.part}: ${rule.selectors.join(', ')} ${name}`))
+    // Text on the wallpaper is ink, never muted (HIG §2 Materials): read from the scope's own ink, so in any scheme.
+    expect(stray).toEqual(['windows: .desk-on-wallpaper --desk-muted'])
+  })
+
+  it('gates no part on the scheme outside tokens.css: a dark scope inside a light page could not match it', () => {
+    /** The About window's wordmark picture, one for each scheme: a picture, not a colour a token could carry. */
+    const WORDMARK = /\.desk-about-wordmark-image > \.desk-about-wordmark-(light|dark)$/
+    const gated = EVERY.filter(rule => rule.part !== 'tokens' && (rule.selectors.some(selector => selector.includes('data-theme')) || inMedia(rule, 'prefers-color-scheme')))
+    expect(gated.flatMap(rule => rule.selectors).filter(selector => !WORDMARK.test(selector))).toEqual([])
   })
 
   it('gives a field in GNOME’s shell the dark theme’s ground, not the light theme’s white under the shell’s white ink', () => {
-    const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.includes('[data-look="gnome"] .desk-menubar') && rule.decls.get('--desk-ink') === '#ffffff')
-    const dark = RULES.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root[data-theme="dark"]'))
-    expect(shell?.decls.get('--desk-field-bg')).toBe(dark?.decls.get('--desk-field-bg'))
+    const shell = RULES.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.selectors.includes('[data-look="gnome"] .desk-menubar'))
+    const field = shell.map(rule => rule.decls.get('--desk-field-bg')).filter(Boolean).at(-1) ?? darkSet.decls.get('--desk-field-bg')
+    expect(field).toBe('rgb(0 0 0 / 35%)')
   })
 })
 
