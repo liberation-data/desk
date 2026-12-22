@@ -2,11 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import { Slice } from 'prosemirror-model'
 import { EditorState, TextSelection } from 'prosemirror-state'
+import type { Transaction } from 'prosemirror-state'
 import type { Command } from 'prosemirror-state'
 import type { EditorView } from 'prosemirror-view'
-import { fromPlainText, toPlainText } from '../../src/editor/convert.js'
+import { fromHTML, fromPlainText, toPlainText } from '../../src/editor/convert.js'
 import { undo } from 'prosemirror-history'
-import { editorState, insertQuotation, mountEditor, quoteLess, quoteMore, splitQuote, toggleBold, toggleList, toggleStrikethrough } from '../../src/editor/editor.js'
+import { editorState, insertQuotation, mountEditor, quoteLess, quoteMore, splitQuote, struckRuns, toggleBold, toggleList, toggleStrikethrough } from '../../src/editor/editor.js'
+import type { EditorHandle } from '../../src/editor/editor.js'
 import { schema } from '../../src/editor/schema.js'
 
 /** A state from plain text, with the caret where the `|` was. */
@@ -328,6 +330,147 @@ describe('mountEditor', () => {
     editor.setContent({ text: 'fresh' })
     expect(editor.run(undo)).toBe(false)
     expect(editor.text()).toBe('fresh')
+    done()
+  })
+})
+
+describe('VoiceOver’s words around struck text (desk#369)', () => {
+  /** Mounts HTML with navigator.platform set as the device would report it. */
+  function mountedOn(platform: string, html: string, onChange?: (editor: EditorHandle) => void) {
+    const before = Object.getOwnPropertyDescriptor(window.navigator, 'platform')
+    Object.defineProperty(window.navigator, 'platform', { value: platform, configurable: true })
+    const element = document.createElement('div')
+    document.body.append(element)
+    const editor = mountEditor(element, { label: 'Message', content: { html }, ...(onChange ? { onChange } : {}) })
+    const done = () => {
+      editor.destroy()
+      element.remove()
+      if (before) Object.defineProperty(window.navigator, 'platform', before)
+      else delete (window.navigator as { platform?: string }).platform
+    }
+    return { editor, done }
+  }
+  const ends = (editor: EditorHandle) => ({
+    start: [...editor.view.dom.querySelectorAll('.desk-struck-start')].map(el => el.textContent),
+    end: [...editor.view.dom.querySelectorAll('.desk-struck-end')].map(el => el.textContent),
+  })
+
+  it('finds each run once, with bold inside it one run, and a line break ending one', () => {
+    const runs = (html: string) =>
+      struckRuns(fromHTML(html)).map(({ first, last }) => [first.from, last.to])
+    expect(runs('<p>a <s>b <strong>c</strong> d</s> e</p>')).toEqual([[3, 8]])
+    expect(runs('<p><s>x</s> y <s>z</s></p>')).toEqual([[1, 2], [5, 6]])
+    expect(runs('<p><s>one</s><br><s>two</s></p>')).toEqual([[1, 4], [5, 8]])
+    expect(runs('<ul><li><p><s>item</s></p></li></ul><blockquote><p>q <s>w</s></p></blockquote>')).toEqual([[3, 7], [14, 15]])
+    expect(runs('<p><s>a <a href="https://x.test">b</a> c</s></p>')).toEqual([[1, 6]])
+    expect(runs('<p><s>x</s></p><p><s>y</s></p>')).toEqual([[1, 2], [4, 5]])
+    expect(runs('<p>plain</p>')).toEqual([])
+  })
+
+  it('on a Mac, marks the first and last text of each run, and only those', () => {
+    const { editor, done } = mountedOn('MacIntel', '<p>a <s>b <strong>c</strong> d</s> e <s>f</s></p>')
+    expect(ends(editor)).toEqual({ start: ['b ', 'f'], end: [' d', 'f'] })
+    // Typing keeps them on the run's ends.
+    editor.run((state, dispatch) => (dispatch?.(state.tr.insertText('X', 1)), true))
+    expect(ends(editor)).toEqual({ start: ['b ', 'f'], end: [' d', 'f'] })
+    // A move of the caret alone, which changes no text, keeps them.
+    editor.run((state, dispatch) => (dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, 3))), true))
+    expect(ends(editor)).toEqual({ start: ['b ', 'f'], end: [' d', 'f'] })
+    editor.run((state, dispatch) => (dispatch?.(state.tr.removeMark(1, state.doc.content.size, schema.marks.strike)), true))
+    expect(ends(editor)).toEqual({ start: [], end: [] })
+    // A new document keeps them too.
+    editor.setContent({ html: '<p><s>g</s> h</p>' })
+    expect(ends(editor)).toEqual({ start: ['g'], end: ['g'] })
+    done()
+  })
+
+  it('during an input method’s composition only moves the marks, and finds them again after it', () => {
+    const { editor, done } = mountedOn('MacIntel', '<p><s>g</s> h</p>')
+    const composing = (tr: Transaction) => tr.setMeta('composition', 1)
+    // Text composed into the run leaves its marks where they were; a run struck mid-composition waits for the next change.
+    editor.run((state, dispatch) => (dispatch?.(composing(state.tr.insertText('に', 1))), true))
+    expect(ends(editor)).toEqual({ start: ['g'], end: ['g'] })
+    editor.run((state, dispatch) => (dispatch?.(composing(state.tr.addMark(4, 6, schema.marks.strike.create()))), true))
+    expect(ends(editor)).toEqual({ start: ['g'], end: ['g'] })
+    editor.run((state, dispatch) => (dispatch?.(state.tr.insertText('!', state.doc.content.size - 1)), true))
+    expect(ends(editor)).toEqual({ start: ['にg', 'h!'], end: ['にg', 'h!'] })
+    done()
+  })
+
+  it('finds the marks again when a composition ends, though nothing else changes', async () => {
+    const { editor, done } = mountedOn('MacIntel', '<p><s>g</s> h</p>')
+    editor.run((state, dispatch) => (dispatch?.(state.tr.insertText('に', 2).setMeta('composition', 1)), true))
+    expect(ends(editor)).toEqual({ start: ['g'], end: ['g'] })
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    await new Promise(resolve => setTimeout(resolve))
+    expect(ends(editor)).toEqual({ start: ['gに'], end: ['gに'] })
+    done()
+  })
+
+  it('finding them again after a composition is no change: no onChange, nothing to undo, and a new document meanwhile is kept', async () => {
+    let changes = 0
+    const { editor, done } = mountedOn('MacIntel', '<p><s>g</s> h</p>', () => changes++)
+    editor.run((state, dispatch) => (dispatch?.(state.tr.insertText('に', 2).setMeta('composition', 1)), true))
+    expect(changes).toBe(1)
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    await new Promise(resolve => setTimeout(resolve))
+    expect(changes).toBe(1)
+    expect(editor.run(undo)).toBe(true)
+    expect(editor.text()).toBe('~~g~~ h')
+    expect(editor.run(undo)).toBe(false)
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    editor.setContent({ html: '<p>a <s>b</s></p>' })
+    await new Promise(resolve => setTimeout(resolve))
+    expect(changes).toBe(2)
+    expect(editor.html()).toBe('<p>a <s>b</s></p>')
+    expect(ends(editor)).toEqual({ start: ['b'], end: ['b'] })
+    done()
+  })
+
+  it('leaves the marks alone if the next composition has begun by then', async () => {
+    const { editor, done } = mountedOn('MacIntel', '<p><s>g</s> h</p>')
+    editor.run((state, dispatch) => (dispatch?.(state.tr.insertText('に', 2).setMeta('composition', 1)), true))
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+    editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    await new Promise(resolve => setTimeout(resolve))
+    expect(editor.view.composing).toBe(true)
+    expect(ends(editor)).toEqual({ start: ['g'], end: ['g'] })
+    done()
+  })
+
+  it('adds nothing on Linux or Windows, where the reader says it already', () => {
+    for (const platform of ['Linux x86_64', 'Win32']) {
+      const { editor, done } = mountedOn(platform, '<p>a <s>b</s> c</p>')
+      expect(ends(editor)).toEqual({ start: [], end: [] })
+      done()
+    }
+  })
+
+  it('is never in the text: the DOM’s text, html(), text() and a copy are the same as without it', () => {
+    const html = '<p>a <s>b <strong>c</strong> d</s> e</p><ul><li><p><s>item</s></p></li></ul>'
+    const read = (platform: string) => {
+      const { editor, done } = mountedOn(platform, html)
+      const { view } = editor
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, view.state.doc.content.size - 3)))
+      const copy = view.serializeForClipboard(view.state.selection.content())
+      const out = { dom: view.dom.textContent, html: editor.html(), text: editor.text(), copied: copy.text, copiedHTML: copy.dom.innerHTML }
+      done()
+      return out
+    }
+    const mac = read('MacIntel')
+    expect(mac).toEqual(read('Linux x86_64'))
+    expect(mac.html).not.toMatch(/desk-struck|strikethrough/)
+    expect(mac.copiedHTML).not.toMatch(/desk-struck|strikethrough/)
+  })
+
+  it('keeps the caret and a selection where they were: positions in the marked text map as in plain text', () => {
+    const { editor, done } = mountedOn('MacIntel', '<p>a <s>bcd</s> e</p>')
+    const { view } = editor
+    const marked = view.dom.querySelector('.desk-struck-start')!.firstChild!
+    expect(view.posAtDOM(marked, 0)).toBe(3)
+    expect(view.posAtDOM(marked, 3)).toBe(6)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 4)))
+    expect(view.domAtPos(view.state.selection.from).node.textContent).toBe('bcd')
     done()
   })
 })

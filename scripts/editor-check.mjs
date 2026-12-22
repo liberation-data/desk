@@ -144,6 +144,60 @@ got = await body()
 check('pasted HTML keeps its text and drops the image, the script and a javascript: link', got.html === '<p>Hi there</p>', got.html)
 check('nothing pasted ran', !(await page.evaluate(() => window.pwned)))
 
+// VoiceOver's words around struck text (desk#369): with the platform a Mac's, the accessibility tree reads
+// "strikethrough" and "end strikethrough" around the run once, the arrow keys cross it a character at a time, and a
+// selection's text doesn't hold the words. Off a Mac the tree reads the text alone.
+const struckOn = async platform => {
+  const tab = await browser.newPage()
+  // Always set, a Linux one too: on a Mac host the real platform (or, empty, the user agent) would read as a Mac.
+  await tab.evaluateOnNewDocument(value => Object.defineProperty(Navigator.prototype, 'platform', { get: () => value }), platform)
+  await tab.goto(`${url}?empty=1`, { waitUntil: 'networkidle0' })
+  await tab.waitForSelector('.desk-editor-text')
+  await tab.evaluate(() => window.editors.body.current.setContent({ html: '<p>Buy <s>eggs <strong>now</strong></s> bread</p>' }))
+  const cdp = await tab.createCDPSession()
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree')
+  // In reading order: the tree walked from its root, not the protocol's list.
+  const byId = new Map(nodes.map(node => [node.nodeId, node]))
+  const read = []
+  const walk = node => {
+    if (node.role?.value === 'StaticText' && !node.ignored) read.push(node.name?.value ?? '')
+    for (const id of node.childIds ?? []) walk(byId.get(id))
+  }
+  walk(nodes[0])
+  const start = read.indexOf('Buy ')
+  const caret = await tab.evaluate(() => {
+    const view = window.editors.body.current.view
+    view.focus()
+    view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.create(view.state.doc, 4)))
+    return view.state.selection.from
+  })
+  const steps = [caret]
+  for (let i = 0; i < 9; i++) {
+    await tab.keyboard.press('ArrowRight')
+    // The browser's own caret, read at once: ProseMirror takes it up on selectionchange, a moment later.
+    steps.push(await tab.evaluate(() => {
+      const selection = window.getSelection()
+      return window.editors.body.current.view.posAtDOM(selection.focusNode, selection.focusOffset)
+    }))
+  }
+  return { tab, words: read.slice(start, start + 6).join('|'), steps: steps.join(',') }
+}
+let struck = await struckOn('MacIntel')
+check('on a Mac the struck run reads "strikethrough … end strikethrough", once', struck.words === 'Buy |strikethrough|eggs |now|end strikethrough| bread', struck.words)
+const selected = await struck.tab.evaluate(() => {
+  const view = window.editors.body.current.view
+  view.dispatch(view.state.tr.setSelection(view.state.selection.constructor.create(view.state.doc, 1, view.state.doc.content.size - 1)))
+  return window.getSelection()?.toString()
+})
+check('a selection over the run holds only its text', selected === 'Buy eggs now bread', selected)
+const macSteps = struck.steps
+await struck.tab.close()
+struck = await struckOn('Linux x86_64')
+check('off a Mac the struck run reads as the text alone', struck.words.startsWith('Buy |eggs |now| bread'), struck.words)
+check('the arrow keys cross the struck run one character at a time, as they do off a Mac', macSteps === '4,5,6,7,8,9,10,11,12,13' && macSteps === struck.steps, `${macSteps} on a Mac, ${struck.steps} off`)
+await struck.tab.close()
+await page.bringToFront()
+
 // The focus ring on the field.
 await load('')
 await page.click('[aria-label="Note"]')
