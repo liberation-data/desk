@@ -109,6 +109,21 @@
   pointer-events: none;
 }
 
+/*
+ * VoiceOver's words around a struck run, on Apple platforms only (desk#369, editor.ts's struckWords): alternative text
+ * for generated content that shows nothing. A browser without the "/ alt" form keeps the plain `content: ""` and says
+ * nothing more.
+ */
+.desk-struck-start::before {
+  content: "";
+  content: "" / "strikethrough";
+}
+
+.desk-struck-end::after {
+  content: "";
+  content: "" / "end strikethrough";
+}
+
 /* What ProseMirror draws for itself: the selected node's outline and the caret between blocks. */
 .desk-editor-text .ProseMirror-selectednode {
   outline: 2px solid var(--desk-accent);

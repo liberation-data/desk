@@ -853,6 +853,7 @@ Light and dark follow `prefers-color-scheme`; `data-theme="light" | "dark"` on t
 // Uncontrolled: initial is read once. EditorHandle { view, html(), text(), isEmpty(), setContent(content) (Undo stops there), run(command), focus(), destroy() }
 // Holds p, blockquote (nested), ul, ol (start), li, br, strong, em, s, a; anything else in HTML becomes its text; links only http(s)/mailto.
 // Struck: <s> <del> <strike> and line-through come in struck (a tracked-change <del> too: there are no tracked changes), out as <s>; plain text ~~text~~ both ways.
+// Screen readers: on Apple platforms the view adds "strikethrough" / "end strikethrough" around each struck run for VoiceOver (CSS alt text on decorations: never in html()/text()/a copy, the caret never stops in it); nothing elsewhere (#369).
 // A copy's plain text is toPlainText's form ("> " quotes, "- " lists, ~~struck~~), but words from one paragraph alone and links as their text only; later items of a numbered list keep their numbers, plain and HTML (#365).
 // Return in a quote splits it (Apple Mail); ⌘B ⌘I, ⇧⌘X strike, ⌘Z ⇧⌘Z, ⌘' / ⌥⌘' quote level, Tab/⇧Tab in lists, ⇧Return line break; "> " "- " "1. " start blocks; typed ~~text~~ strikes it.
 EditorCommands.{ bold, italic, strikethrough, quoteMore, quoteLess, bulletList, numberedList, pasteAsQuotation, pasteAndMatchStyle, undo, redo }   // answered while it has focus

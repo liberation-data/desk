@@ -8,6 +8,7 @@ import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirr
 import { EditorState, Plugin, TextSelection } from 'prosemirror-state'
 import type { Command } from 'prosemirror-state'
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view'
+import { isApplePlatform } from '../core/shortcuts.js'
 import { fromHTML, fromPlainText, isEmptyDoc, readablePastedHTML, toHTML, toPlainText } from './convert.js'
 import { schema } from './schema.js'
 
@@ -192,9 +193,86 @@ const placeholder = (text: string) =>
     },
   })
 
-/** A state with the editor's keys, typing shortcuts, history and placeholder: for a view of one's own, or a test. */
+/** Where a text node sits in the document, from before its first character to after its last. */
+interface TextSpan {
+  readonly from: number
+  readonly to: number
+}
+
+/**
+ * Each struck run in the document, as the first and last text nodes it spans: a run is struck text nodes side by side in
+ * one text block, so bold or a link inside it, which splits the `<s>` ProseMirror draws, is still one run. Anything else
+ * between them (a line break) ends it, so each line's run is read as its own.
+ */
+export function struckRuns(doc: PMNode): Array<{ readonly first: TextSpan; readonly last: TextSpan }> {
+  const runs: Array<{ first: TextSpan; last: TextSpan }> = []
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true
+    let run: { first: TextSpan; last: TextSpan } | null = null
+    node.forEach((child, offset) => {
+      const at = { from: pos + 1 + offset, to: pos + 1 + offset + child.nodeSize }
+      if (child.isText && schema.marks.strike.isInSet(child.marks)) {
+        if (run) run.last = at
+        else runs.push((run = { first: at, last: at }))
+      } else run = null
+    })
+    return false
+  })
+  return runs
+}
+
+const struckDecorations = (doc: PMNode): DecorationSet =>
+  DecorationSet.create(
+    doc,
+    struckRuns(doc).flatMap(({ first, last }) => [
+      Decoration.inline(first.from, first.to, { class: 'desk-struck-start' }),
+      Decoration.inline(last.from, last.to, { class: 'desk-struck-end' }),
+    ]),
+  )
+
+/**
+ * VOICEOVER IS TOLD WHERE STRUCK TEXT STARTS AND ENDS (desk#369). Browsers expose `<s>` as a deletion, which Orca says
+ * ("deletion start", "deletion end") and VoiceOver doesn't: it reads struck text as plain text. So on Apple platforms,
+ * where VoiceOver is the reader, each struck run's first and last text nodes get a class, and editor.css gives them
+ * "strikethrough" and "end strikethrough" as generated content's alternative text: nothing shown, nothing in the
+ * DOM's text, so the caret, a selection and a copy never pass through it, and as a decoration it is never in `html()`
+ * or `text()`. Elsewhere, where Orca already says it, nothing is added, so it isn't said twice.
+ */
+const struckWords: Plugin<DecorationSet> = new Plugin<DecorationSet>({
+  state: {
+    init: (_, state) => struckDecorations(state.doc),
+    // During an input method's composition the marks are only mapped, not found again: an inline decoration that
+    // changes under the text being composed can break the composition. Its end, or the next change, finds them again.
+    apply: (tr, set) => {
+      if (tr.getMeta(struckWords)) return struckDecorations(tr.doc)
+      if (!tr.docChanged) return set
+      return tr.getMeta('composition') !== undefined ? set.map(tr.mapping, tr.doc) : struckDecorations(tr.doc)
+    },
+  },
+  props: {
+    decorations: (state): DecorationSet | null => struckWords.getState(state) ?? null,
+    handleDOMEvents: {
+      // Nothing need follow a composition, so its end asks for the runs to be found: in a later task, after ProseMirror
+      // has read what it left in the DOM, and not if the next composition has begun by then.
+      compositionend: view => {
+        setTimeout(() => {
+          if (!view.isDestroyed && !view.composing) view.dispatch(view.state.tr.setMeta(struckWords, true))
+        })
+        return false
+      },
+    },
+  },
+})
+
+/**
+ * A state with the editor's keys, typing shortcuts, history and placeholder, and on Apple platforms VoiceOver's words
+ * around struck text (read from the platform when the state is made): for a view of one's own, or a test.
+ */
 export const editorState = (doc: PMNode, opts: { readonly placeholder?: string | undefined } = {}): EditorState =>
-  EditorState.create({ doc, plugins: [typing, keys, keymap(baseKeymap), history(), placeholder(opts.placeholder ?? '')] })
+  EditorState.create({
+    doc,
+    plugins: [typing, keys, keymap(baseKeymap), history(), placeholder(opts.placeholder ?? ''), ...(isApplePlatform() ? [struckWords] : [])],
+  })
 
 export interface MountOptions {
   readonly content?: EditorContent | undefined

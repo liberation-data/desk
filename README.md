@@ -2894,8 +2894,10 @@ Gmail's and Slack's key (Ctrl+Shift+X off a Mac, which in Firefox would otherwis
 editor writes `<s>`, which browsers tell assistive technology is a deletion. Orca (51, in Firefox and Chrome, in the
 editor and in sent HTML) says "deletion start" and "deletion end" around struck words when it reads a line, at its
 default settings, though not when it moves a word or a letter at a time in an editor; Chrome with Orca's text attributes on also says
-"strike through" when it reads a line. So the editor adds no words of its own, which a reader would say twice; other readers follow their
-settings for formatting. `toHTML`,
+"strike through" when it reads a line. VoiceOver (macOS 27, Safari) reads struck text as plain text, so on Apple platforms
+the editor's own view says "strikethrough" and "end strikethrough" around each struck run, for assistive technology only
+(#369): nothing is shown, the caret, a selection and a copy never pass through it, and it is never in the HTML or the
+plain text. On Linux and Windows the editor adds nothing, which Orca would say twice; NVDA is not checked yet. `toHTML`,
 `toPlainText`, `fromHTML` and `fromPlainText` convert without an editor, and `mountEditor` puts one on an
 element without React. HTML opened or pasted keeps only what the editor holds, and says the same without the rest:
 a table reads a line a row with its cells apart, and a raised or lowered number (10⁶, H₂O) as the characters that are.
