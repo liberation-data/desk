@@ -1051,7 +1051,7 @@ describe('the theme tokens, as defaults an app overrides (desk#410)', () => {
     const light = RULES.find(rule => rule.part === 'tokens' && rule.at.length === 0 && rule.opened.join() === ':root')!
     const THEME = new Set(light.decls.keys())
     const darkSet = RULES.find(rule => rule.part === 'tokens' && rule.at.length === 0 && rule.opened.includes(':root[data-theme="dark"]'))!
-    const scope = (selector: string) => darkSet.opened.includes(selector) || /^(:root|\[data-(look|theme)=)/.test(selector) && splitTop(selector.replace(/\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\]/g, '')).every(s => !/[\s>+~]/.test(s))
+    const scope = (selector: string) => darkSet.opened.includes(selector) || /^(:root|html|:is\(|:where\(|\[data-(look|theme)\b)/.test(selector) && splitTop(selector.replace(/\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\]/g, '')).every(s => !/[\s>+~]/.test(s))
     const defaults = RULES.filter(rule => [...rule.decls.keys()].every(name => name.startsWith('--') || name === 'color-scheme') &&
       [...rule.decls.keys()].some(name => THEME.has(name)) && rule.opened.every(scope))
     expect(defaults.map(rule => `${rule.part}: ${rule.opened.join(', ')}`)).toEqual([
