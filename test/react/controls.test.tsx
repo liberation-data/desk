@@ -475,6 +475,18 @@ describe('ChoiceGroup', () => {
     expect(screen.queryByRole('radio', { name: /✓/ })).toBeNull()
   })
 
+  it('puts the ✓ at the end of the card, after its icon and its words, and on a disabled card that is chosen (desk#300)', () => {
+    const { container } = render(
+      <ChoiceGroup label="Map source" value="none" onChange={() => {}} options={[
+        { value: 'online', label: 'As you go', icon: <svg />, tag: '~1.1 GB', description: 'Nothing to download.' },
+        { value: 'none', label: 'Not now', disabled: true },
+      ]} />,
+    )
+    const cards = [...container.querySelectorAll('.desk-choice')]
+    expect(cards.map(card => card.lastElementChild?.className)).toEqual(['desk-choice-mark', 'desk-choice-mark'])
+    expect(cards.map(card => card.lastElementChild?.textContent)).toEqual(['', '✓'])
+  })
+
   it('chooses a card when it is pressed anywhere', () => {
     const onChange = vi.fn()
     render(<Maps onChange={onChange} />)

@@ -405,9 +405,9 @@ export interface ChoiceGroupProps<T extends string> {
 }
 
 /**
- * The few choices a setup step turns on, as cards: bigger than a radio, smaller than a page. The whole card chooses;
- * the chosen one has the accent edge and a ✓ in its top corner, with no radio drawn. Native radios underneath, so
- * the group is one tab stop, the arrow keys move the choice, and it is announced as selected.
+ * A few rich options (setup's choices, where a model runs), as cards: bigger than a radio, smaller than a page. The
+ * whole card chooses; the chosen one has the accent edge and a ✓ in its top corner, with no radio drawn. Native
+ * radios underneath, so the group is one tab stop, the arrow keys move the choice, and it is announced as selected.
  */
 export function ChoiceGroup<T extends string>({ options, value, onChange, label, labelHidden }: ChoiceGroupProps<T>) {
   const name = useId()

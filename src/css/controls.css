@@ -553,11 +553,11 @@
 }
 
 /* The chosen card's ✓ (desk#300), in the top corner, in the line the label starts on; the text keeps clear of it.
+   Sized in the label's em and on its line height, so it stays in that line at every text size.
    In the accent as a mark, 3:1 on any ground, and drawn as text, so forced colours keep it. */
 .desk-choice-mark {
   flex: none;
-  width: 16px;
-  line-height: 20px;
+  width: 1em;
   text-align: center;
   font-weight: 600;
 }
