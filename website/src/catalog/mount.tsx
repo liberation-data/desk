@@ -29,6 +29,11 @@ import type { CatalogEntry, Example } from './types.js'
  * every Desk app on the origin. Here they zoom the page, as on any other page of the site: stopped at the document
  * on their way up, so the examples still hear them and the desk, on the window, doesn't (`keepBrowserZoom`).
  *
+ * Nothing else the provider and the examples set up reaches past the page. test/website/catalog-mount.test.tsx holds
+ * it to that: every example of every page, used every way, with the browser's keys pressed on each, must leave the
+ * origin's storage, the history, the title and the browser's keys as they were, and listen outside its own elements
+ * only to a short list. A new app-wide effect in Desk fails it there before it reaches a visitor's Desk apps.
+ *
  * Once every example is drawn the root gets `data-catalog-ready`, for a screenshot to wait on.
  */
 

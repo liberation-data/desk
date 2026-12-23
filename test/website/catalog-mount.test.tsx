@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { readdirSync } from 'node:fs'
 import { createPortal } from 'react-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkThemeTokens, groundScheme, luminance, parseColour } from '../../src/themes/theme.js'
 import { catalogHeadScript, CATALOG_LOOK_KEY, CATALOG_SCHEME_KEY, CATALOG_THEME_KEY } from '../../website/src/catalog/choices.js'
 import { ExampleBoundary, mountCatalog } from '../../website/src/catalog/mount.js'
 import { catalogTheme, THEME_CHOICES, THEME_IDS } from '../../website/src/catalog/themes.js'
+import { isShown, STATES } from '../../website/src/catalog/types.js'
+import type { CatalogEntry } from '../../website/src/catalog/types.js'
 
 /*
  * The catalog's live examples (website/src/catalog/mount.tsx, desk#442): one root draws every placeholder through
@@ -152,6 +155,123 @@ describe('the catalog’s mount', () => {
     act(() => option(switches, 'Light or dark', 'system').click())
     expect(root.hasAttribute('data-theme')).toBe(false)
     expect(localStorage.getItem(CATALOG_SCHEME_KEY)).toBeNull()
+  })
+})
+
+/*
+ * The whole page at once, every example of every component and the switches, used every way a visitor can: what it
+ * leaves outside the page. A DeskProvider sets up app-wide things (passes 1 and 2 found two that reached the person's
+ * Desk apps on the origin), so this holds the page to an inventory rather than one case at a time: a listener, a
+ * key, a message or a sound that Desk starts adding under the catalog shows up here first.
+ */
+describe('the catalog, every example at once', () => {
+  const pages = readdirSync('website/src/catalog/components', { recursive: true }).filter(f => f.endsWith('.tsx')).map(f => f.slice(0, -4))
+
+  /** Every placeholder every page has: each state's examples, then the do and don't pairs. */
+  async function everyPlaceholder(): Promise<string[]> {
+    const entries = await Promise.all(pages.map(async name => [name, ((await import(`../../website/src/catalog/components/${name}.tsx`)) as { default: CatalogEntry }).default] as const))
+    return entries.flatMap(([name, entry]) => [
+      ...STATES.flatMap(id => {
+        const state = entry.states[id]
+        return isShown(state) ? state.examples.map((_, at) => `${name}:${id}:${at}`) : []
+      }),
+      ...(entry.doDont ?? []).flatMap((_, at) => [`${name}:do:${at}`, `${name}:dont:${at}`]),
+    ])
+  }
+
+  /** The browser's own keys, which nothing on a docs page may take: find, address bar, settings, back, reload, zoom, tabs. */
+  const BROWSER_KEYS = ['f', 'g', 'l', 'r', 't', 'w', 'p', 's', ',', '[', ']', '=', '-', '0', '+'].flatMap(key => [{ key, metaKey: true }, { key, ctrlKey: true }])
+  // Plain ones too: F5 reloads, F3 finds again, / and ' start Firefox's quick find, Escape stops a load. And back and
+  // forward: Alt+← → (⌘← → on a Mac), which a focused control's arrow keys must leave alone.
+  const PLAIN_KEYS = [
+    ...['F5', 'F3', 'F11', '/', "'", 'Escape'].map(key => ({ key })),
+    ...['ArrowLeft', 'ArrowRight'].flatMap(key => [{ key, altKey: true }, { key, metaKey: true }]),
+  ]
+
+  const snapshot = (storage: Storage) => Object.fromEntries(Array.from({ length: storage.length }, (_, i) => storage.key(i)!).map(key => [key, storage.getItem(key)]))
+
+  it('changes nothing outside the page but its own keys, and takes none of the browser’s', async () => {
+    // What the person's Desk apps on liberation-data.com keep: theirs, across the origin and in this tab's session.
+    const theirs = {
+      'desk.scheme': 'dark',
+      'desk.look': 'gnome',
+      'desk.textScale': '1.25',
+      'desk.theme': JSON.stringify({ id: 'nord', scheme: 'dark', tokens: { '--desk-accent': '#88c0d0' } }),
+      'desk.split.sidebar': '240',
+      'desk.widgets.clock': 'front',
+    }
+    for (const [key, value] of Object.entries(theirs)) localStorage.setItem(key, value)
+    sessionStorage.setItem('desk.session', 'theirs')
+    const session = snapshot(sessionStorage)
+    document.title = 'Button · Desk components'
+    const { href } = location
+    const entries = history.length
+
+    // Every kind of reach outside the page a desk has, watched: listeners on the window and document, messages,
+    // channels, a database, sounds.
+    const listening: string[] = []
+    for (const [where, target] of [['window', window], ['document', document]] as const) {
+      const add = target.addEventListener.bind(target)
+      vi.spyOn(target, 'addEventListener').mockImplementation((type, ...rest) => {
+        listening.push(`${where}:${type}`)
+        add(type, ...rest)
+      })
+    }
+    const posted = vi.spyOn(window, 'postMessage')
+    const reached = vi.fn()
+    vi.stubGlobal('BroadcastChannel', class { constructor() { reached('BroadcastChannel') } })
+    vi.stubGlobal('indexedDB', { open: () => reached('indexedDB') })
+    vi.stubGlobal('AudioContext', class { constructor() { reached('AudioContext') } })
+    vi.stubGlobal('Audio', class { constructor() { reached('Audio') } })
+
+    try {
+      const { switches } = page(...(await everyPlaceholder()))
+      await mount()
+
+      // Every control, every way: each option of each switch and example, typed in, slid, ticked.
+      const controls = () => [...document.querySelectorAll<HTMLElement>('button, [role=radio], [role=switch], input')].filter(c => !(c as HTMLButtonElement).disabled)
+      for (const control of controls()) {
+        act(() => {
+          if (control instanceof HTMLInputElement && (control.type === 'text' || control.type === 'email' || control.type === 'search' || control.type === '')) fireEvent.change(control, { target: { value: 'Ride to work' } })
+          else if (control instanceof HTMLInputElement && control.type === 'range') fireEvent.change(control, { target: { value: control.max || '100' } })
+          else control.click()
+        })
+      }
+      // Every switch back to where it started, so a choice put back is tried too.
+      for (const value of ['system', 'mac', 'desk']) act(() => option(switches, value === 'system' ? 'Light or dark' : value === 'mac' ? 'Look' : 'Theme', value).click())
+
+      // The browser's keys, pressed on the page and on every control.
+      const pressed: string[] = []
+      for (const target of [document.body, ...controls()])
+        for (const keys of [...BROWSER_KEYS, ...PLAIN_KEYS]) {
+          const press = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...keys })
+          act(() => {
+            target.focus()
+            target.dispatchEvent(press)
+          })
+          if (press.defaultPrevented) pressed.push(`${Object.keys(keys).filter(k => k !== 'key').join('+') || 'plain'} ${keys.key} on ${target.tagName.toLowerCase()}${target.getAttribute('aria-label') ? ` "${target.getAttribute('aria-label')}"` : ''}`)
+        }
+      expect(pressed, 'browser keys taken').toEqual([])
+
+      const now = snapshot(localStorage)
+      const changed = Object.keys({ ...theirs, ...now }).filter(key => now[key] !== (theirs as Record<string, string>)[key])
+      expect(changed.filter(key => !key.startsWith('desk.catalog.')), 'keys outside the catalog’s own').toEqual([])
+      expect(snapshot(sessionStorage)).toEqual(session)
+      expect({ title: document.title, href: location.href, entries: history.length }).toEqual({ title: 'Button · Desk components', href, entries })
+      expect(posted).not.toHaveBeenCalled()
+      expect(reached).not.toHaveBeenCalled()
+      // What the page listens to outside its own elements. Each was read in the audit (desk#448): `storage` follows the
+      // catalog's choices in another tab; window keydown is the desk's text-size keys, which `keepBrowserZoom` (the
+      // document keydown) keeps from them; React's `selectionchange` is the page's own. Nothing on leaving the page, on
+      // another window's messages, or on history.
+      const ALLOWED = new Set(['window:storage', 'window:keydown', 'document:keydown', 'document:selectionchange'])
+      expect([...new Set(listening)].filter(type => !ALLOWED.has(type)), 'listeners outside the page’s elements').toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+      sessionStorage.clear()
+      document.title = ''
+    }
   })
 })
 
