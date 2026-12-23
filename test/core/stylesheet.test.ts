@@ -743,8 +743,13 @@ describe('the scheme', () => {
   const scopes = darkSet.opened.filter(selector => selector !== ':root[data-theme="dark"]')
   /** GNOME's own differences from dark, in its shell: no other token is set there. */
   const GNOME_OWN = ['--desk-ink', '--desk-muted', '--desk-surface', '--desk-rule', '--desk-field-bg', '--desk-dock-icon', '--desk-dock-glass', '--desk-mark-floor']
-  /** And on GNOME's menu bar alone, its words in its ink, whatever their role: its frost holds no colour at 4.5:1 (desk#409). */
+  /**
+   * And on GNOME's menu bar alone, its words in its ink, whatever their role: its frost holds no colour at 4.5:1 (desk#409).
+   * Set on the bar's children, the bar keeping the dark set's for a surface of its own inside it, which takes them back.
+   */
   const BAR_WORDS = ['--desk-ok', '--desk-warn', '--desk-bad', '--desk-info']
+  const BAR_CHILDREN = `${'[data-look="gnome"] .desk-menubar'} > *`
+  const BAR_SURFACES = '[data-look="gnome"] .desk-menubar :is([role="dialog"], [role="menu"], [role="listbox"], [popover])'
 
   it('is dark on GNOME’s shell, which is dark in either theme, from the one dark set', () => {
     expect(scopes).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
@@ -763,7 +768,8 @@ describe('the scheme', () => {
     const varying = [...darkSet.decls.keys()].filter(name => name.startsWith('--'))
     const sets = (rule: Rule) => rule.part === 'tokens' && (rule === darkSet || (rule.at.length === 0 && rule.opened.join() === ':root') || (inMedia(rule, 'prefers-color-scheme: dark') && rule.opened.join() === ':root:not([data-theme="light"])'))
     const gnome = (rule: Rule) => rule.part === 'looks' && rule.at.length === 0 && rule.opened.every(selector => scopes.includes(selector))
-    const bar = (rule: Rule, name: string) => gnome(rule) && rule.opened.join() === scopes[0] && BAR_WORDS.includes(name) && rule.decls.get(name) === 'var(--desk-ink)'
+    const bar = (rule: Rule, name: string) => rule.part === 'looks' && rule.at.length === 0 && BAR_WORDS.includes(name) &&
+      ((rule.opened.join() === BAR_CHILDREN && rule.decls.get(name) === 'var(--desk-ink)') || (rule.opened.join() === BAR_SURFACES && rule.decls.get(name) === `var(${name.replace('--desk-', '--desk-shell-')})`))
     const stray = EVERY.filter(rule => !sets(rule)).flatMap(rule => varying.filter(name => rule.decls.has(name) && !(gnome(rule) && GNOME_OWN.includes(name)) && !bar(rule, name)).map(name => `${rule.part}: ${rule.opened.join(', ')} ${name}`))
     // Text on the wallpaper is ink, never muted (HIG §2 Materials): read from the scope's own ink, so in any scheme.
     expect(stray).toEqual(['windows: .desk-on-wallpaper --desk-muted'])
@@ -1091,7 +1097,6 @@ describe('the theme tokens, as defaults an app overrides (desk#410)', () => {
       'looks: [data-look="gnome"]',
       'looks: [data-look="windows"]',
       'looks: [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]',
-      'looks: [data-look="gnome"] .desk-menubar',
       'looks: [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]',
     ])
     for (const rule of defaults) {

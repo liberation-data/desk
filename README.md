@@ -1023,7 +1023,9 @@ Words on GNOME's bar are all its ink: over a light desk its frost is a mid grey,
 on the bar `--desk-ok`, `--desk-warn`, `--desk-bad`, `--desk-info` and `--desk-link` resolve to its ink, and a status
 word, a link or an error in `trailing` or in a status menu's `title` stays readable. Show a status by its icon or its
 word, never by colour alone: a status menu's `icon`, or its `label` as its title, does; a bare coloured dot of your own
-does not.
+does not. Only the bar's frost does this: a menu, a list or a panel that opens from it is on its own opaque surface, where
+the states and the link keep their colours. Desk's menus and popup lists are; give a panel of your own drawn inside the
+bar its role (`dialog`, `menu` or `listbox`, or the `popover` attribute), and it is too.
 
 `npm run check:menubar-contrast` measures it: the bar drawn over the brightest and darkest wallpapers, a bright
 gradient and a photograph, in both looks, light and dark, the ink of every text the bar holds (its titles, and in
@@ -2851,7 +2853,8 @@ Secondary words on a filled row (a menu item's shortcut, a search result's subti
 Links, and the accent drawn as words, are `--desk-link`. In light it is the accent with its OKLCH lightness held at
 0.48 or less, which keeps it 4.5:1 on the surface, the band and the recess (a bright green accent is the closest, at
 4.67 on the recess); in dark, and in GNOME's dark shell, it is the accent mixed 55% with white, except on GNOME's menu
-bar, where it is the bar's ink, as every word there is (`--desk-word-ink`, which the bar sets). Like the fill it is worked
+bar, where it is the bar's ink, as every word there is (`--desk-word-ink`, which the bar sets), though not in a menu or
+panel opened from it. Like the fill it is worked
 out on each part that uses it, on the root and on each dark scope, in light and dark alike. Colour your own links with
 `color: var(--desk-link)`; give the link, or a part round it, the class `.desk-link`, and an accent set on it or on any
 part round it is the one the link takes (without the class it takes the root's accent). To choose a link colour of your

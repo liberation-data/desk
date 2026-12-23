@@ -438,7 +438,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   /** The link as the shared rule works it out in a scope, for an accent: the scope's word ink if it sets one, else the ring. */
   const linkIn = (t: Tokens, accent: string): Rgb => {
     const words = value(t, '--desk-word-ink')
-    if (words) return hex(words)
+    if (words && words !== 'initial') return hex(words)
     const [cap, white] = [Number(value(t, '--desk-link-cap')), parseFloat(value(t, '--desk-link-white')) / 100]
     const [l, c, h] = oklch(hex(accent))
     return mixOklab(fromOklch(Math.min(l, cap), c, h), WHITE, 1 - white)
@@ -609,8 +609,22 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
    */
   const BAR = SHELL[0]!
   const BAR_WORDS = ['--desk-ink', '--desk-ok', '--desk-warn', '--desk-bad', '--desk-info']
+  /** A rule of the looks' own, by its one selector. */
+  const looksRule = (selector: string) => all.find(rule => rule.part === 'looks' && rule.at.length === 0 && rule.opened.join() === selector)
+  /**
+   * The bar's words are its children's (the bar keeps the dark set's states, for a surface of its own inside it); a
+   * surface of its own inside the bar, by its role, takes them back.
+   */
+  const SURFACES = `${BAR} :is([role="dialog"], [role="menu"], [role="listbox"], [popover])`
+  const barScope = scopes.find(scope => scope.name === BAR)!.tokens
+  const onBar: Tokens = new Map([...barScope, ...looksRule(`${BAR} > *`)!.decls])
+  // What the surface takes back is the bar's own value, resolved on the bar, as a custom property inherits.
+  const inSurface: Tokens = new Map([...onBar, ...[...looksRule(SURFACES)!.decls].map(([name, v]): [string, string] => {
+    const kept = /^var\((--desk-shell-[\w-]+)\)$/.exec(v)?.[1]
+    return [name, kept ? value(barScope, kept) : v]
+  })])
   const barWords = Object.entries(BAR_FROSTS).map(([ground, under]) => {
-    const t = scopes.find(scope => scope.name === BAR)!.tokens
+    const t = onBar
     return {
       ground,
       link: Math.min(...MARK_ACCENTS.map(accent => contrast(linkIn(t, accent), under))),
@@ -619,7 +633,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   })
 
   it('draws every word on GNOME\'s menu bar in its ink: its states, the (i)\'s info and its link, for any accent (desk#409)', () => {
-    const t = scopes.find(scope => scope.name === BAR)!.tokens
+    const t = onBar
     for (const name of [...BAR_WORDS, '--desk-word-ink']) expect(value(t, name), name).toBe(value(t, '--desk-ink'))
     // Only the bar: the dash and a front widget keep the dark set's colours, on their opaque surface.
     for (const scope of scopes.filter(scope => SHELL.includes(scope.name) && scope.name !== BAR)) {
@@ -634,6 +648,20 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     expect(barWords).toHaveLength(4)
     const under = barWords.flatMap(row => Object.entries(row).filter(([name, ratio]) => typeof ratio === 'number' && ratio < 4.5).map(([name, ratio]) => `${row.ground}: ${name} ${(ratio as number).toFixed(2)}`))
     expect(under).toEqual([])
+  })
+
+  it('gives a menu, a list or a panel opened in GNOME\'s menu bar, on its own opaque surface, the dark set\'s states and link back, 4.5:1 or more there (desk#409)', () => {
+    const surface = over(value(inSurface, '--desk-surface'), WHITE)
+    for (const name of BAR_WORDS.slice(1)) {
+      expect(value(inSurface, name), name).toBe(value(darkSet.decls, name))
+      expect(value(inSurface, name), name).not.toBe(value(inSurface, '--desk-ink'))
+      expect(contrast(over(value(inSurface, name), surface), surface), name).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(value(inSurface, '--desk-word-ink')).toBe('initial')
+    for (const accent of MARK_ACCENTS) {
+      expect(linkIn(inSurface, accent), accent).not.toEqual(hex(value(inSurface, '--desk-ink')))
+      expect(contrast(linkIn(inSurface, accent), surface), accent).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it('holds links, white on the fill, error, status, assisted, code and muted words 4.5:1 or more on every ground of every scope', () => {

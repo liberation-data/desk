@@ -240,13 +240,31 @@
  * Words on the menu bar are its ink, whatever their role (desk#409): a status word, a link, an app's own on the bar. Its
  * frost over a light desk is a mid grey, where only white, or near it, holds 4.5:1: no colour of state or accent can. A status
  * shows by its icon or word there, never by colour alone (HIG §2). The link reads --desk-word-ink (tokens.css).
+ * Only on the frost: a surface of its own inside the bar (a menu, a list or a panel an app opens from `trailing`, by its
+ * role) is opaque, where the shell's states and link hold 4.5:1, so it takes them back: the states the bar keeps for it,
+ * and the link worked out without the bar's word ink. The bar's own words are in its children.
  */
 :where([data-look="gnome"] .desk-menubar) {
+  --desk-shell-ok: var(--desk-ok);
+  --desk-shell-warn: var(--desk-warn);
+  --desk-shell-bad: var(--desk-bad);
+  --desk-shell-info: var(--desk-info);
+}
+
+:where([data-look="gnome"] .desk-menubar > *) {
   --desk-word-ink: var(--desk-ink);
   --desk-ok: var(--desk-ink);
   --desk-warn: var(--desk-ink);
   --desk-bad: var(--desk-ink);
   --desk-info: var(--desk-ink);
+}
+
+:where([data-look="gnome"] .desk-menubar :is([role="dialog"], [role="menu"], [role="listbox"], [popover])) {
+  --desk-word-ink: initial;
+  --desk-ok: var(--desk-shell-ok);
+  --desk-warn: var(--desk-shell-warn);
+  --desk-bad: var(--desk-shell-bad);
+  --desk-info: var(--desk-shell-info);
 }
 
 /* The fill where no relative colour is (below, the frost). A fill, not --desk-dock-glass, which the frost reads: the
