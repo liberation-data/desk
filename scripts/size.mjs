@@ -47,7 +47,7 @@
  *   query specs; measured 10.1 and 22.1. Core stays 31.9 (31.8 measured): only the registry, the types and the messages.
  *
  * css 18.2 → 19.5: 44px touch targets for segments, checkboxes, radios and sliders (HIG.md §9), after sharing the
- *   segment's area with the button's rule; measured 18.22 (18.15 before it).
+ *   segment's area with the button's rule; measured 18.26 (18.15 before it).
  *
  * `assist` (7, from 6.0 measured, #322; 11.1 with queries, #371) is what reads and sets a page for a host's assistant: the gate, the shapes,
  *   names, set, undo and the live list. A hosted app loads it only when its host's assistant first asks (connectHost
