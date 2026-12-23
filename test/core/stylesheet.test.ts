@@ -1081,3 +1081,19 @@ describe('the theme tokens, as defaults an app overrides (desk#410)', () => {
     }
   })
 })
+
+describe('the selected tab\'s indicator (desk#235)', () => {
+  const plain = (selector: string) => RULES.filter(rule => !rule.at.some(at => at.startsWith('@media')) && rule.selectors.includes(selector))
+
+  it('raises a focused tab above the indicator, so the ring is drawn in full on the selected one', () => {
+    const focused = plain('.desk-tab:focus-visible')
+    expect(focused.some(rule => rule.decls.get('position') === 'relative' && Number(rule.decls.get('z-index')) >= 1)).toBe(true)
+    expect(plain('.desk-tab-indicator').some(rule => rule.decls.has('z-index'))).toBe(false)
+  })
+
+  it('gives a tab no bottom edge, which a forced palette would draw under every tab', () => {
+    const tab = plain('.desk-tab')
+    expect(tab.some(rule => [...rule.decls.keys()].some(name => name.startsWith('border-bottom')))).toBe(false)
+    expect(tab.some(rule => rule.decls.get('border') === '0')).toBe(true)
+  })
+})

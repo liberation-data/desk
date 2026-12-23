@@ -975,10 +975,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--desk-space-1);
-  padding: var(--desk-space-2) var(--desk-space-3);
+  /* 2px more below, where an underline once went: the tab keeps its height, and a forced palette draws no edge there. */
+  padding: var(--desk-space-2) var(--desk-space-3) calc(var(--desk-space-2) + 2px);
   margin-bottom: -1px;
   border: 0;
-  border-bottom: 2px solid transparent;
   border-radius: var(--desk-control-radius) var(--desk-control-radius) 0 0;
   background: none;
   color: var(--desk-muted);
@@ -1039,6 +1039,9 @@
 }
 
 .desk-tab:focus-visible {
+  /* Above the indicator, so the ring is drawn in full on the selected tab. */
+  position: relative;
+  z-index: 1;
   outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
