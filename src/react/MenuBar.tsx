@@ -772,6 +772,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
             role="menu"
             aria-labelledby={titleId}
             className="desk-menu"
+            // Its own opaque surface: inside GNOME's bar it takes its states' and link's colours back from the bar's ink (desk#409).
+            data-desk-surface=""
             style={under && { left: under.getBoundingClientRect().left - bar.current!.getBoundingClientRect().left }}
             aria-activedescendant={open.active >= 0 ? `${menuId}-${open.active}` : undefined}
           >

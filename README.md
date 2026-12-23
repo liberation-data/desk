@@ -1021,9 +1021,21 @@ theme or a host to tune:
 | `--desk-menubar-highlight` | `rgb(255 255 255 / 12%)` | the 1px light along the top |
 | `--desk-menubar-rule` | `color-mix(in srgb, currentColor 12%, transparent)` | the line along the foot, in the bar's text colour |
 
+Words on GNOME's bar are all its ink: over a light desk its frost is a mid grey, where only white holds 4.5:1. So
+on the bar `--desk-ok`, `--desk-warn`, `--desk-bad`, `--desk-info` and `--desk-link` resolve to its ink, and a status
+word, a link or an error in `trailing` or in a status menu's `title` stays readable. Show a status by its icon or its
+word, never by colour alone: a status menu's `icon`, or its `label` as its title, does; a bare coloured dot of your own
+does not. Only the bar's frost does this: a menu, a list or a panel that opens from it is on its own opaque surface, where
+the states and the link keep their colours. Desk's menus and popup lists say so with `data-desk-surface`. A panel your app
+opens from its `trailing` control takes `data-desk-surface` too, to keep its states' colours (a `<dialog>` or an element
+with the `popover` attribute needs none). A panel inside the bar left unmarked keeps the bar's ink, which is safe: it still
+reads at 4.5:1 or more there, and a state never shows by colour alone.
+
 `npm run check:menubar-contrast` measures it: the bar drawn over the brightest and darkest wallpapers, a bright
-gradient and a photograph, in both looks, light and dark, each title's ink against the worst pixel under its
-text. Every case is at least 4.5:1 at 0.7, and some fall under it at 0.6. A lower alpha, or a lighter GNOME
+gradient and a photograph, in both looks, light and dark, the ink of every text the bar holds (its titles, and in
+`trailing` a clock, status words and a link) against the worst pixel under that text. Every text on GNOME's bar, and
+every title on Windows', is at least 4.5:1 at 0.7, and some fall under it at 0.6. Windows' trailing words (its clock,
+in muted, and words in a state's colour or a link's) are reported, not held, until #421. A lower alpha, or a lighter GNOME
 glass, is the theme's to measure. The frost shows what is drawn behind the bar, so put the bar over the desk's
 wallpaper, or over whatever the app wants seen through it; laid out above the stage, it frosts the page's ground.
 
@@ -2844,7 +2856,10 @@ Secondary words on a filled row (a menu item's shortcut, a search result's subti
 
 Links, and the accent drawn as words, are `--desk-link`. In light it is the accent with its OKLCH lightness held at
 0.48 or less, which keeps it 4.5:1 on the surface, the band and the recess (a bright green accent is the closest, at
-4.67 on the recess); in dark, and in GNOME's dark shell, it is the accent mixed 55% with white. Like the fill it is worked
+4.67 on the recess); in dark, and in GNOME's dark shell, it is the accent mixed 55% with white, except on GNOME's menu
+bar, where it is the bar's ink, as every word there is (`--desk-word-ink`, which the bar sets), though not in a menu or
+panel opened from it that is marked as its own surface (`data-desk-surface`, a `<dialog>` or a `popover`); one unmarked
+keeps the ink, 4.5:1 or more there too. Like the fill it is worked
 out on each part that uses it, on the root and on each dark scope, in light and dark alike. Colour your own links with
 `color: var(--desk-link)`; give the link, or a part round it, the class `.desk-link`, and an accent set on it or on any
 part round it is the one the link takes (without the class it takes the root's accent). To choose a link colour of your

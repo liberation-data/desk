@@ -147,6 +147,10 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   bar reads as part of the desk under it rather than a strip laid across it. 0.7 is the floor, not a taste: it is
   the least that keeps the bar's text at 4.5:1 over any wallpaper, the brightest and the darkest included. Where
   the person asks for less transparency it is the opaque surface, and its menus are always opaque.
+- **Words on GNOME's menu bar are its ink.** Its frost over a light desk is a mid grey, where only white holds 4.5:1,
+  so a status word or a link there takes the bar's ink (`--desk-ok`, `--desk-warn`, `--desk-bad`, `--desk-info`
+  and `--desk-link` resolve to it on the bar). A status shows by its icon or its word, never by colour alone. A menu or a panel opened
+  from the bar is on its own opaque surface, where states and links keep their colours once it says it is one (§5 Menus).
 - **Text on the wallpaper** (`.desk-on-wallpaper`) sits on a panel of the surface, see-through as far as it can
   be while its text holds 4.5:1. The text is ink, never muted: set secondary text apart there by size or weight,
   not colour.
@@ -522,6 +526,10 @@ open.
   status menus and any control in the trailing area keep their width, since their menus open from the bar
   (in a host's bar, another app's status menus give way, below).
 - A checkmark shows a state that the item toggles.
+- **A panel opened from the menu bar says it is a surface.** Words on GNOME's bar are its ink. A panel an app opens
+  from its `trailing` control, inside the bar, carries `data-desk-surface` (or is a `<dialog>` or a popover) to keep
+  its states' and links' colours, as Desk's own menus and popup lists do. One left unmarked keeps the bar's ink: safe,
+  as ink still reads at 4.5:1 or more there and a state never shows by colour alone, but its states lose their colour.
 - **A setting has one home.** It lives on its app's page of Settings, lists and all. An area becomes an app of
   its own only when it is more than a settings page: when it needs tabs of its own, say, or scrolls well past one
   screen, as a Mac has Audio MIDI Setup and Keychain Access. Settings still lists that area, with a line that

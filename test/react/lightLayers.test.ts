@@ -21,6 +21,20 @@ const darkRules = tokens.filter(rule => rule.decls.has('--desk-titlebar') && (ru
 const all = parse(readdirSync('src/css', { recursive: true }).filter(file => file.endsWith('.css')).map(file => ({ part: file.slice(0, -4), css: readFileSync(`src/css/${file}`, 'utf8') })))
 const decl = (selector: string, name: string) => parts.filter(rule => rule.opened.includes(selector)).map(rule => rule.decls.get(name)).find(Boolean)
 
+/**
+ * GNOME's menu bar as Chrome draws it where relative colour is (looks.css), not its fallback: the page's glass (`rgb(…)`),
+ * its OKLCH lightness held at --desk-menubar-lightness-max, at --desk-menubar-alpha over what is under it, under the bar's
+ * white sheen. Over a light desk, a mid grey.
+ */
+function barFrost(glass: string, under: Rgb): Rgb {
+  const m = /^rgb\((\d+) (\d+) (\d+)/.exec(glass)
+  if (!m) throw new Error(`not a glass: ${glass}`)
+  const [l, c, h] = oklch([+m[1]!, +m[2]!, +m[3]!])
+  const held = fromOklch(Math.min(l, Number(light('--desk-menubar-lightness-max'))), c, h)
+  const sheen = Number(/([\d.]+)%\)$/.exec(light('--desk-menubar-sheen'))?.[1]) / 100
+  return mix(hex('#ffffff'), mix(held, under, Number(light('--desk-menubar-alpha'))), sheen)
+}
+
 describe('the light layers (desk#391)', () => {
   const surface = hex(light('--desk-surface'))
   const band = hex(light('--desk-band'))
@@ -169,13 +183,13 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
   /** The element each of them paints, where the link is worked out. */
   const SUBJECTS = ['.desk-editor-text a', '.desk-about-links a', '.desk-about-fact-note a', '.desk-window-back', '.desk-action-sheet-item', '.desk-sidebar-icon']
 
-  it('takes an app\'s --desk-link-ink first, else the ring: the accent held at the scope\'s cap with its white, else the accent with its white', () => {
+  it('takes a scope\'s --desk-word-ink first (GNOME\'s menu bar), then an app\'s --desk-link-ink, else the ring: the accent held at the scope\'s cap with its white, else the accent with its white', () => {
     expect(values).toEqual([
       'color-mix(in oklab, var(--desk-accent), white var(--desk-link-white))',
       'color-mix(in oklab, oklch(from var(--desk-accent) min(l, var(--desk-link-cap)) c h), white var(--desk-link-white))',
     ])
     // Declared once, beside the plain ring, and resolved there against whichever ring the element has.
-    expect(tokens.filter(rule => rule.decls.has('--desk-link')).map(rule => [rule.decls.get('--desk-link'), rule.decls.get('--desk-focus-ring')])).toEqual([['var(--desk-link-ink, var(--desk-focus-ring))', values[0]]])
+    expect(tokens.filter(rule => rule.decls.has('--desk-link')).map(rule => [rule.decls.get('--desk-link'), rule.decls.get('--desk-focus-ring')])).toEqual([['var(--desk-word-ink, var(--desk-link-ink, var(--desk-focus-ring)))', values[0]]])
     expect(defining[1]!.at.join(' ')).toMatch(/^@supports/)
     expect(defining[0]!.at).toEqual([])
     expect([raw('--desk-link-cap'), raw('--desk-link-white')]).toEqual(['.48', '0%'])
@@ -187,6 +201,15 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
       const where = rule.opened.join(',')
       expect(where).toMatch(/^:is\(:root, /)
       for (const subject of [...SUBJECTS, '.desk-link']) expect(splitTop(where.slice(4, -1)), subject).toContain(subject)
+    }
+    // And on GNOME's menu bar's children and a surface of its own inside it, where --desk-word-ink is set and unset
+    // (desk#409): a link with no .desk-link there inherits the link worked out on them, not the bar's own accent colour.
+    for (const rule of defining) {
+      const where = splitTop(rule.opened.join(',').slice(4, -1))
+      for (const scope of ['[data-look="gnome"] .desk-menubar > *', '[data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface])']) {
+        expect(where, scope).toContain(scope)
+        expect(all.some(other => other.part === 'looks' && other.opened.join() === scope && other.decls.has('--desk-word-ink')), scope).toBe(true)
+      }
     }
     // Nothing else sets it: a theme or a look that did would be worked out where it is, and keep that accent.
     expect(all.filter(rule => rule.part !== 'tokens' && rule.decls.has('--desk-link'))).toEqual([])
@@ -276,10 +299,7 @@ describe('other words on the new grounds (desk#391)', () => {
 
   it('draws the GNOME bar\'s own words (its clock) in ink, as muted is under 4.5:1 on its frost over a light desk', () => {
     const white = hex('#ffffff')
-    // The frost where relative colour is (looks.css): light's glass held at the bar's lightness cap, at its alpha, over white,
-    // under the bar's white sheen.
-    const glass = mix(fromOklch(Number(light('--desk-menubar-lightness-max')), 0, 0), white, Number(light('--desk-menubar-alpha')))
-    const frost = mix(white, glass, Number(/([\d.]+)%/.exec(light('--desk-menubar-sheen'))?.[1]) / 100)
+    const frost = barFrost(light('--desk-dock-glass'), white)
     expect(contrast(white, frost)).toBeGreaterThanOrEqual(4.5)
     expect(contrast(mix(white, frost, 0.68), frost)).toBeLessThan(4.5)
     expect(all.filter(rule => rule.opened.includes('[data-look="gnome"] .desk-menubar-trailing')).at(-1)?.decls.get('color')).toBe('var(--desk-ink)')
@@ -383,6 +403,18 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     return mix([+m[1]!, +m[2]!, +m[3]!], under, +m[4]! / 100)
   }
   const WHITE = hex('#ffffff')
+  const BLACK = hex('#000000')
+  /**
+   * GNOME's menu bar as it is drawn where relative colour is: its frost (barFrost) over the lightest and darkest desks,
+   * under a light page's glass and a dark one's, which the bar takes from the page (`--desk-dock-glass: inherit`).
+   */
+  const darkGlass = darkSet.decls.get('--desk-dock-glass')!
+  const BAR_FROSTS: Record<string, Rgb> = {
+    'a light page\'s frost over white': barFrost(light('--desk-dock-glass'), WHITE),
+    'a light page\'s frost over black': barFrost(light('--desk-dock-glass'), BLACK),
+    'a dark page\'s frost over white': barFrost(darkGlass, WHITE),
+    'a dark page\'s frost over black': barFrost(darkGlass, BLACK),
+  }
   /** The scopes: light and dark at the root, and each of GNOME's (light's set, the dark set, then GNOME's own). */
   const scopes: { name: string; tokens: Tokens; grounds: Record<string, Rgb> }[] = [
     { name: 'light', tokens: merge(root), grounds: {} },
@@ -404,10 +436,17 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   const LIGHT_UNDER = ['--desk-ok', '--desk-warn']
   const TEXT = ['--desk-bad', '--desk-ok', '--desk-warn', '--desk-assisted', '--desk-muted', '--desk-code-comment', '--desk-code-string', '--desk-code-keyword', '--desk-code-number', '--desk-code-key']
 
+  /** The link as the shared rule works it out in a scope, for an accent: the scope's word ink if it sets one, else the ring. */
+  const linkIn = (t: Tokens, accent: string): Rgb => {
+    const words = value(t, '--desk-word-ink')
+    if (words && words !== 'initial') return hex(words)
+    const [cap, white] = [Number(value(t, '--desk-link-cap')), parseFloat(value(t, '--desk-link-white')) / 100]
+    const [l, c, h] = oklch(hex(accent))
+    return mixOklab(fromOklch(Math.min(l, cap), c, h), WHITE, 1 - white)
+  }
   const table = scopes.flatMap(scope => Object.entries(scope.grounds).map(([ground, under]) => {
     const t = scope.tokens
-    const [cap, white] = [Number(value(t, '--desk-link-cap')), parseFloat(value(t, '--desk-link-white')) / 100]
-    const link = Math.min(...ACCENTS.map(accent => { const [l, c, h] = oklch(hex(accent)); return contrast(mixOklab(fromOklch(Math.min(l, cap), c, h), WHITE, 1 - white), under) }))
+    const link = Math.min(...ACCENTS.map(accent => contrast(linkIn(t, accent), under)))
     const fill = Math.min(...ACCENTS.map(accent => { const [l, c, h] = oklch(hex(accent)); return contrast(WHITE, fromOklch(Math.min(l, 0.53), c, h)) }))
     const words = Object.fromEntries(TEXT.map(name => [name, contrast(over(value(t, name), under), under)]))
     return { scope: scope.name, ground, link, fill, ...words, '--desk-on-assisted': contrast(hex(value(t, '--desk-on-assisted')), hex(value(t, '--desk-assisted'))) }
@@ -594,17 +633,15 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
       if (glass.startsWith('rgb(')) expect(lowest(over(glass, WHITE)), `${scope.name}, on its glass`).toBeGreaterThanOrEqual(3)
       expect(lowest(over(value(scopes[0]!.tokens, '--desk-ground'), WHITE)), `${scope.name}, outside`).toBeLessThan(3)
     }
-    // The bar's frost (looks.css) over white: the light glass held at its lightness cap, at its alpha. A mid grey, where
-    // the mark is under 3:1 for Desk's own accent, so the bar's ring is its ink.
+    // The bar's frost over white, a mid grey, where the mark is under 3:1 for Desk's own accent, so the bar's ring is its ink.
     const t = scopes[0]!.tokens
-    const glass = /^rgb\((\d+) (\d+) (\d+)/.exec(value(t, '--desk-dock-glass'))!
-    const [gl, gc, gh] = oklch([+glass[1]!, +glass[2]!, +glass[3]!])
-    const frost = mix(fromOklch(Math.min(gl, Number(value(t, '--desk-menubar-lightness-max'))), gc, gh), WHITE, Number(value(t, '--desk-menubar-alpha')))
+    const frost = BAR_FROSTS['a light page\'s frost over white']!
     const bar = scopes.find(scope => scope.name.endsWith('.desk-menubar'))!
     expect(contrast(painted('var(--desk-accent-mark)', value(t, '--desk-accent'), bar.tokens), frost)).toBeLessThan(3)
     const ring = all.find(rule => rule.opened.includes('[data-look="gnome"] .desk-menubar[data-desk-tour-pointed]'))?.decls.get('outline-color')
     expect(ring).toBe('var(--desk-ink)')
-    expect(contrast(hex(value(bar.tokens, '--desk-ink')), frost), 'the bar\'s ink on its frost').toBeGreaterThanOrEqual(3)
+    // On every frost: a light page's and a dark one's, over the lightest and darkest desks (desk#409).
+    for (const [ground, under] of Object.entries(BAR_FROSTS)) expect(contrast(hex(value(bar.tokens, '--desk-ink')), under), `the bar's ink on ${ground}`).toBeGreaterThanOrEqual(3)
   })
 
   it('leaves Desk\'s own accent as a mark as it was in light and dark, where it held 3:1 already, and lifts it in GNOME\'s shell, where it did not (desk#408)', () => {
@@ -644,6 +681,80 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   it('resolves every scope\'s grounds and words from the stylesheet', () => {
     expect(SHELL).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
     expect(table.map(row => `${row.scope} on ${row.ground}`).sort()).toEqual(['light on surface', 'light on band', 'light on recess', 'dark on surface', 'dark on titlebar', ...SHELL.map(scope => `${scope} on surface`), `${SHELL[0]} on the bar on white`].sort())
+  })
+
+  /*
+   * Words on GNOME's menu bar's frost (desk#409): every role an app could put on the bar as words, the bar's own ink, its
+   * states (ok, warn, bad, and the (i)'s info) and its link, as the bar resolves them. Not muted, which the bar's own words
+   * don't use (its trailing text is ink, above) and its open menus and search results do, on their opaque surface;
+   * nor the assistant's sign or code, which are never on the bar.
+   */
+  const BAR = SHELL[0]!
+  const BAR_WORDS = ['--desk-ink', '--desk-ok', '--desk-warn', '--desk-bad', '--desk-info']
+  /** A rule of the looks' own, by its one selector. */
+  const looksRule = (selector: string) => all.find(rule => rule.part === 'looks' && rule.at.length === 0 && rule.opened.join() === selector)
+  /**
+   * The bar's words are its children's (the bar keeps the dark set's states, for a surface of its own inside it); a
+   * surface of its own inside the bar, by what marks it (a <dialog>, a [popover], [data-desk-surface]), takes them back.
+   */
+  const SURFACES = `${BAR} :is(dialog, [popover], [data-desk-surface])`
+  const barScope = scopes.find(scope => scope.name === BAR)!.tokens
+  const onBar: Tokens = new Map([...barScope, ...looksRule(`${BAR} > *`)!.decls])
+  // What the surface takes back is the bar's own value, resolved on the bar, as a custom property inherits.
+  const inSurface: Tokens = new Map([...onBar, ...[...looksRule(SURFACES)!.decls].map(([name, v]): [string, string] => {
+    const kept = /^var\((--desk-shell-[\w-]+)\)$/.exec(v)?.[1]
+    return [name, kept ? value(barScope, kept) : v]
+  })])
+  const barWords = Object.entries(BAR_FROSTS).map(([ground, under]) => {
+    const t = onBar
+    return {
+      ground,
+      link: Math.min(...MARK_ACCENTS.map(accent => contrast(linkIn(t, accent), under))),
+      ...Object.fromEntries(BAR_WORDS.map(name => [name, contrast(over(value(t, name), under), under)])),
+    }
+  })
+
+  it('draws every word on GNOME\'s menu bar in its ink: its states, the (i)\'s info and its link, for any accent (desk#409)', () => {
+    const t = onBar
+    for (const name of [...BAR_WORDS, '--desk-word-ink']) expect(value(t, name), name).toBe(value(t, '--desk-ink'))
+    // Only the bar: the dash and a front widget keep the dark set's colours, on their opaque surface.
+    for (const scope of scopes.filter(scope => SHELL.includes(scope.name) && scope.name !== BAR)) {
+      expect(value(scope.tokens, '--desk-bad'), scope.name).not.toBe(value(scope.tokens, '--desk-ink'))
+      expect(value(scope.tokens, '--desk-word-ink'), scope.name).toBe('')
+    }
+    // And the link reads it first, before an app's --desk-link-ink and the ring, on every part it is worked out on.
+    expect(tokens.find(rule => rule.decls.has('--desk-link'))?.decls.get('--desk-link')).toBe('var(--desk-word-ink, var(--desk-link-ink, var(--desk-focus-ring)))')
+  })
+
+  it('holds every word on GNOME\'s menu bar 4.5:1 or more on its frost, light page or dark, over the lightest and darkest desks (desk#409)', () => {
+    expect(barWords).toHaveLength(4)
+    const under = barWords.flatMap(row => Object.entries(row).filter(([name, ratio]) => typeof ratio === 'number' && ratio < 4.5).map(([name, ratio]) => `${row.ground}: ${name} ${(ratio as number).toFixed(2)}`))
+    expect(under).toEqual([])
+  })
+
+  it('gives a menu, a list or a panel opened in GNOME\'s menu bar, on its own opaque surface, the dark set\'s states and link back, 4.5:1 or more there (desk#409)', () => {
+    const surface = over(value(inSurface, '--desk-surface'), WHITE)
+    for (const name of BAR_WORDS.slice(1)) {
+      expect(value(inSurface, name), name).toBe(value(darkSet.decls, name))
+      expect(value(inSurface, name), name).not.toBe(value(inSurface, '--desk-ink'))
+      expect(contrast(over(value(inSurface, name), surface), surface), name).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(value(inSurface, '--desk-word-ink')).toBe('initial')
+    for (const accent of MARK_ACCENTS) {
+      expect(linkIn(inSurface, accent), accent).not.toEqual(hex(value(inSurface, '--desk-ink')))
+      expect(contrast(linkIn(inSurface, accent), surface), accent).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('keeps the bar\'s ink in a panel inside GNOME\'s bar that is not marked as a surface, which is safe: 4.5:1 or more on the frost and on the dark set\'s surface (desk#409)', () => {
+    // Unmarked, a nested panel inherits the bar's children's words: every state and the link are the ink.
+    const surface = over(value(onBar, '--desk-surface'), WHITE)
+    for (const name of [...BAR_WORDS, '--desk-word-ink']) {
+      expect(value(onBar, name), name).toBe(value(onBar, '--desk-ink'))
+      expect(contrast(over(value(onBar, name), surface), surface), `${name} on the surface`).toBeGreaterThanOrEqual(4.5)
+      for (const [ground, under] of Object.entries(BAR_FROSTS)) expect(contrast(over(value(onBar, name), under), under), `${name} on ${ground}`).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const accent of MARK_ACCENTS) expect(contrast(linkIn(onBar, accent), surface), accent).toBeGreaterThanOrEqual(4.5)
   })
 
   it('holds links, white on the fill, error, status, assisted, code and muted words 4.5:1 or more on every ground of every scope', () => {
