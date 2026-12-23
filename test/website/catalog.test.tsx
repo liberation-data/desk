@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+import { cleanup, render } from '@testing-library/react'
+import { readdirSync, readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it } from 'vitest'
+import { exampleFor } from '../../website/src/catalog/mount.js'
+import { isShown, slugOf, STATES } from '../../website/src/catalog/types.js'
+import type { CatalogEntry, Example } from '../../website/src/catalog/types.js'
+
+/*
+ * The catalog's pages (desk#442), as their entries in website/src/catalog/components/ make them: each is named for
+ * its component, shows every state or says why it has none, links rules that are in HIG.md, and every example draws.
+ */
+
+// From the repository's root, where Vitest runs: jsdom's import.meta.url isn't a file URL.
+const ROOT = '.'
+const read = (path: string) => readFileSync(`${ROOT}/${path}`, 'utf8')
+// As scripts/catalog-check.mjs counts them: a .tsx file per component.
+const pages = readdirSync(`${ROOT}/website/src/catalog/components`, { recursive: true }).filter(f => f.endsWith('.tsx')).map(f => f.slice(0, -4)).sort()
+
+afterEach(() => cleanup())
+
+const entries: [string, CatalogEntry][] = await Promise.all(
+  pages.map(async name => [name, ((await import(`../../website/src/catalog/components/${name}.tsx`)) as { default: CatalogEntry }).default] as [string, CatalogEntry]),
+)
+
+/** HIG.md's headings as GitHub anchors them: lower case, punctuation dropped, spaces as hyphens. */
+const anchors = new Set(
+  [...read('HIG.md').matchAll(/^#{1,6} (.+)$/gm)].map(m => (m[1] ?? '').trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-')),
+)
+
+const examplesOf = (entry: CatalogEntry): [string, Example][] => [
+  ...STATES.flatMap(id => {
+    const state = entry.states[id]
+    return isShown(state) ? state.examples.map((example, at) => [`${id}:${at}`, example] as [string, Example]) : []
+  }),
+  ...(entry.doDont ?? []).flatMap((pair, at) => [[`do:${at}`, pair.do], [`dont:${at}`, pair.dont]] as [string, Example][]),
+]
+
+describe('the catalog’s pages', () => {
+  it('slugs a name as its page’s path', () => {
+    expect(slugOf('Button')).toBe('button')
+    expect(slugOf('TextField')).toBe('text-field')
+    expect(slugOf('PopUpButton')).toBe('pop-up-button')
+  })
+
+  it('reads HIG.md’s anchors as GitHub makes them', () => {
+    expect(anchors).toContain('6-controls')
+    expect(anchors).toContain('text-input')
+    expect(anchors).toContain('labels-make-your-app-drivable')
+  })
+
+  it.each(entries)('%s is named for its file, and says what it is', (name, entry) => {
+    expect(entry.name).toBe(name)
+    expect(entry.summary).toMatch(/^[A-Z].+\.$/)
+  })
+
+  it.each(entries)('%s shows every state, or says why it has none', (_, entry) => {
+    expect(Object.keys(entry.states).sort()).toEqual([...STATES].sort())
+    for (const id of STATES) {
+      const state = entry.states[id]
+      if (isShown(state)) {
+        expect(state.examples.length, id).toBeGreaterThan(0)
+        for (const example of state.examples) expect(example.caption.trim(), id).not.toBe('')
+      } else expect(state.none, id).toMatch(/^[A-Z].+\.$/)
+    }
+  })
+
+  it.each(entries)('%s links only rules that are in HIG.md', (_, entry) => {
+    expect(entry.hig.length).toBeGreaterThan(0)
+    for (const rule of entry.hig) expect(anchors, `${rule.section} (#${rule.anchor})`).toContain(rule.anchor)
+  })
+
+  it.each(entries)('%s draws every example, and each do and don’t says why', (_, entry) => {
+    for (const pair of entry.doDont ?? []) expect(pair.why).toMatch(/^[A-Z].+\.$/)
+    for (const [where, example] of examplesOf(entry)) {
+      const View = () => <>{example.view()}</>
+      const { container } = render(<View />)
+      expect(container.childElementCount, where).toBeGreaterThan(0)
+      cleanup()
+    }
+  })
+
+  it('finds the example a placeholder names, and none for one it doesn’t', () => {
+    const [, button] = entries.find(([name]) => name === 'Button')!
+    const rest = button.states.rest
+    expect(isShown(rest) && exampleFor(button, 'rest', 1) === rest.examples[1]).toBe(true)
+    expect(exampleFor(button, 'do', 0) === button.doDont![0]!.do).toBe(true)
+    expect(exampleFor(button, 'dont', 0) === button.doDont![0]!.dont).toBe(true)
+    expect(exampleFor(button, 'empty', 0)).toBeNull()
+    expect(exampleFor(button, 'rest', 99)).toBeNull()
+    expect(exampleFor(button, 'nothing', 0)).toBeNull()
+  })
+
+  it('wears Desk’s stylesheet from its source parts, in desk.css’s order', () => {
+    const parts = [...(/export const PARTS = \[([^\]]*)\]/.exec(read('scripts/css.mjs'))?.[1] ?? '').matchAll(/'([a-z]+)'/g)].map(m => m[1])
+    const imported = [...read('website/src/catalog/styles.ts').matchAll(/^import '\.\.\/\.\.\/\.\.\/src\/css\/([a-z]+)\.css'$/gm)].map(m => m[1])
+    expect(parts.length).toBeGreaterThan(5)
+    expect(imported).toEqual(parts)
+  })
+})

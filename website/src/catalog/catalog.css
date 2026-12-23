@@ -1,0 +1,295 @@
+/*
+ * The catalog's own layout, in Desk's tokens alone (HIG.md §2): the spacing scale, the type scale, colour roles.
+ * The examples inside are Desk's components as they are, so nothing here reaches into them.
+ */
+
+.catalog {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--desk-surface);
+  color: var(--desk-ink);
+  font-family: var(--desk-font);
+  font-size: var(--desk-text-body);
+  line-height: 1.5;
+}
+
+.catalog a {
+  color: var(--desk-link);
+}
+
+.catalog a:focus-visible {
+  outline: 2px solid var(--desk-focus-ring);
+  outline-offset: 2px;
+}
+
+/* The bar: where you are, and the switches that re-skin every example on the page. */
+.catalog-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--desk-space-3) var(--desk-space-5);
+  padding: var(--desk-space-3) var(--desk-space-5);
+  background: var(--desk-titlebar);
+  border-bottom: 1px solid var(--desk-rule);
+}
+
+.catalog-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--desk-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+
+.catalog-crumb li + li::before {
+  content: '/';
+  margin-inline-end: var(--desk-space-2);
+  color: var(--desk-muted);
+  font-weight: 400;
+}
+
+.catalog-crumb [aria-current] {
+  color: var(--desk-ink);
+}
+
+.catalog-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--desk-space-3);
+  margin-inline-start: auto;
+  /* As tall as the switches, before they arrive, so the bar doesn't grow under the reader. */
+  min-height: var(--desk-control-height-small);
+}
+
+.catalog-switch-note {
+  flex-basis: 100%;
+  text-align: end;
+  font-size: var(--desk-text-small);
+  color: var(--desk-muted);
+}
+
+.catalog-main {
+  padding-block: var(--desk-space-6) var(--desk-space-7);
+}
+
+.catalog h1,
+.catalog h2,
+.catalog h3 {
+  margin: 0;
+  font-weight: var(--desk-weight-title);
+  line-height: 1.25;
+}
+
+.catalog h1 {
+  font-size: var(--desk-text-display);
+}
+
+.catalog h2 {
+  font-size: var(--desk-text-title);
+}
+
+.catalog h3 {
+  font-size: var(--desk-text-lead);
+}
+
+.catalog p {
+  margin: 0;
+  max-inline-size: var(--desk-measure);
+}
+
+.catalog-intro {
+  display: grid;
+  gap: var(--desk-space-2);
+  margin-block-end: var(--desk-space-6);
+}
+
+.catalog-section {
+  display: grid;
+  gap: var(--desk-space-4);
+  margin-block-start: var(--desk-space-7);
+}
+
+.catalog-section:first-of-type {
+  margin-block-start: 0;
+}
+
+.catalog-state {
+  display: grid;
+  gap: var(--desk-space-3);
+  margin-block-start: var(--desk-space-5);
+}
+
+.catalog-note {
+  color: var(--desk-muted);
+}
+
+.catalog-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--desk-space-4);
+}
+
+.catalog-examples[data-wide] {
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+}
+
+.catalog-example {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-radius);
+  overflow: hidden;
+}
+
+/* Room round the example for its focus ring, 2 px out; a label that runs long scrolls here rather than spill. */
+.catalog-render {
+  display: flex;
+  align-items: center;
+  min-height: var(--desk-space-7);
+  padding: var(--desk-space-4);
+  overflow-x: auto;
+}
+
+.catalog-render > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A button, a switch or a row of buttons keeps its own width: only fields and groups take the card's. */
+.catalog-render > :is(.desk-button, .desk-toggle, .desk-checkbox, .desk-segmented, .catalog-row) {
+  flex: 0 0 auto;
+}
+
+.catalog-example figcaption {
+  padding: var(--desk-space-2) var(--desk-space-4);
+  border-top: 1px solid var(--desk-rule);
+  font-size: var(--desk-text-small);
+  color: var(--desk-muted);
+}
+
+.catalog-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--desk-space-2);
+}
+
+/* The rules, each linked to its section of HIG.md. */
+.catalog-rules {
+  display: grid;
+  gap: var(--desk-space-3);
+  margin: 0;
+  padding-inline-start: var(--desk-space-5);
+  max-inline-size: var(--desk-measure);
+}
+
+.catalog-rule-source {
+  font-size: var(--desk-text-small);
+  white-space: nowrap;
+}
+
+/* Do and don't, side by side; each says which it is in words, with a mark, never by colour alone. */
+.catalog-pair {
+  display: grid;
+  gap: var(--desk-space-3);
+}
+
+.catalog-pair-examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--desk-space-4);
+}
+
+.catalog-verdict {
+  font-weight: 600;
+}
+
+[data-verdict='do'] .catalog-verdict {
+  color: var(--desk-ok);
+}
+
+[data-verdict='dont'] .catalog-verdict {
+  color: var(--desk-bad);
+}
+
+/* The index: a card for each component, with its first example live. */
+.catalog-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--desk-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalog-card {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: var(--desk-space-2);
+  padding: var(--desk-space-4);
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-radius);
+}
+
+.catalog-card .catalog-render {
+  align-items: flex-start;
+  /* Room for the focus ring and a field's halo, which the scroll box would clip, with the example still in line with the words above. */
+  padding: var(--desk-space-3) var(--desk-space-1) var(--desk-space-1);
+  margin-inline: calc(-1 * var(--desk-space-1));
+}
+
+.catalog-pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--desk-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-inline-size: none;
+}
+
+.catalog-pending li {
+  padding: 0 var(--desk-space-2);
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-radius);
+  font-family: var(--desk-font-mono);
+  font-size: var(--desk-text-small);
+}
+
+@media (max-width: 40rem) {
+  .catalog-bar,
+  .catalog-switches {
+    justify-content: flex-start;
+  }
+
+  .catalog-switches {
+    margin-inline-start: 0;
+  }
+}
+
+.catalog-pair + .catalog-pair {
+  margin-block-start: var(--desk-space-4);
+}
+
+/* An example that threw says so in its place, in the error colour and in words (mount.tsx). */
+.catalog-failed {
+  font-size: var(--desk-text-small);
+  color: var(--desk-bad);
+}
+
+/* Without JavaScript the placeholders stay empty: this says why, before the first of them. */
+.catalog-noscript {
+  margin-block-end: var(--desk-space-5);
+  padding: var(--desk-space-3) var(--desk-space-4);
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-radius);
+}

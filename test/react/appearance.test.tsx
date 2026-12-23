@@ -11,6 +11,7 @@ import {
   colorSchemeScript,
   Desktop,
   DeskProvider,
+  DeskShell,
   Dock,
   dockItem,
   MenuBar,
@@ -362,6 +363,7 @@ describe('Text size', () => {
     const press = (key: string) => fireEvent.keyDown(document.body, { key, ctrlKey: true })
     expect(press('=')).toBe(false)
     expect(scale()).toBe('1.1')
+    expect(localStorage.getItem('desk.textScale')).toBe('1.1')
     press('=')
     press('=')
     press('=')
@@ -374,6 +376,42 @@ describe('Text size', () => {
     fireEvent.keyDown(document.body, { key: '=' })
     fireEvent.keyDown(document.body, { key: '=', ctrlKey: true, altKey: true })
     expect(scale()).toBe('')
+  })
+
+  it('leaves ⌘= ⌘- ⌘0 to the browser’s zoom with textSizeKeys={false}, writing nothing, and still shows the person’s size', () => {
+    localStorage.setItem('desk.textScale', '1.25')
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const view = (keys: boolean) => <DeskProvider desk={desk} app={{ ...BASE, settings: { appearance: true } }} {...(keys ? {} : { textSizeKeys: false })}>{null}</DeskProvider>
+    const { rerender } = render(view(false))
+    expect(scale()).toBe('1.25')
+    for (const key of ['=', '-', '0', '+'])
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+        const press = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifier })
+        document.body.dispatchEvent(press)
+        expect(press.defaultPrevented, `${key} ${Object.keys(modifier)[0]}`).toBe(false)
+      }
+    expect(localStorage.getItem('desk.textScale')).toBe('1.25')
+    expect(scale()).toBe('1.25')
+    // Read on every render: turned back on, the keys step the size again.
+    rerender(view(true))
+    expect(fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })).toBe(false)
+    expect(localStorage.getItem('desk.textScale')).toBe('1.5')
+    rerender(view(false))
+    expect(fireEvent.keyDown(document.body, { key: '-', ctrlKey: true })).toBe(true)
+    expect(localStorage.getItem('desk.textScale')).toBe('1.5')
+  })
+
+  it('passes textSizeKeys on from DeskShell', () => {
+    localStorage.setItem('desk.textScale', '1.25')
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const view = (keys?: boolean) => <DeskShell desk={desk} host={null} {...(keys === undefined ? {} : { textSizeKeys: keys })}>{null}</DeskShell>
+    const { rerender } = render(view(false))
+    expect(scale()).toBe('1.25')
+    expect(fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })).toBe(true)
+    expect(localStorage.getItem('desk.textScale')).toBe('1.25')
+    rerender(view())
+    expect(fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })).toBe(false)
+    expect(localStorage.getItem('desk.textScale')).toBe('1.5')
   })
 
   it('is the host’s when a host sets the theme: no choice, no keys, and the remembered size is not put on', () => {

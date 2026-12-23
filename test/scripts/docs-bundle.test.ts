@@ -248,7 +248,7 @@ describe('docs site check', () => {
     )
     writeFileSync(
       join(site, 'sitemap.xml'),
-      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>https://liberation-data.com/desk/</loc></url>\n</urlset>\n',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>https://liberation-data.com/desk/</loc></url>\n<url><loc>https://liberation-data.com/desk/catalog/</loc></url>\n</urlset>\n',
     )
   })
 
@@ -343,6 +343,11 @@ describe('docs site check', () => {
   it('fails when the sitemap doesn’t list the page', () => {
     edit('sitemap.xml', '<loc>https://liberation-data.com/desk/</loc>', '<loc>https://liberation-data.com/</loc>')
     fails("sitemap.xml doesn't list https://liberation-data.com/desk/")
+  })
+
+  it('fails when the sitemap doesn’t list the component catalog', () => {
+    edit('sitemap.xml', '<url><loc>https://liberation-data.com/desk/catalog/</loc></url>\n', '')
+    fails("sitemap.xml doesn't list https://liberation-data.com/desk/catalog/")
   })
 
   it('fails when docs.zip holds other pages than llms-full.txt', () => {

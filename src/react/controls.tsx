@@ -176,6 +176,8 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   const stop = (options.find(o => o.value === value && !o.disabled) ?? options.find(o => !o.disabled))?.value
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    // With Alt, ⌘ or Ctrl the arrows are the browser's (Alt+← is Back, ⌘← too on a Mac) or the app's, never a choice.
+    if (event.altKey || event.metaKey || event.ctrlKey) return
     const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as const
     const delta = keys[event.key as keyof typeof keys]
     const usable = options.filter(o => !o.disabled)

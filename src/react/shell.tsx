@@ -35,6 +35,8 @@ export interface DeskShellProps {
   readonly onTheme?: (theme: DeskTheme) => void
   /** Hosted, whether the primary publishes the theme it wears. See `DeskProviderProps.publishTheme`. */
   readonly publishTheme?: boolean
+  /** Whether ⌘= ⌘- ⌘0 step the person's text size. See `DeskProviderProps.textSizeKeys`. */
+  readonly textSizeKeys?: boolean
   /**
    * Where every choice Desk remembers is kept: scheme, look, sounds. This browser's localStorage when left
    * out. Desk copies the store's values to localStorage too, for the head script's first paint.
@@ -47,7 +49,7 @@ export interface DeskShellProps {
 const givenStores: PreferenceStore[] = []
 
 /** Everything an app needs around it, in one component: the desk, its bus, and toasts. */
-export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', services = [], app, host, onTheme, publishTheme, preferences, children }: DeskShellProps) {
+export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', services = [], app, host, onTheme, publishTheme, textSizeKeys, preferences, children }: DeskShellProps) {
   const [made] = useState(() => desk ?? createDesk(options))
   useLayoutEffect(() => {
     if (!preferences) return
@@ -60,6 +62,6 @@ export function DeskShell({ desk, options, bus, toasts = true, look = 'auto', se
     }
   }, [preferences])
   const inner = toasts ? <ToastProvider>{children}</ToastProvider> : children
-  const given = { ...(app ? { app } : {}), ...(host === undefined ? {} : { host }), ...(onTheme === undefined ? {} : { onTheme }), ...(publishTheme === undefined ? {} : { publishTheme }) }
+  const given = { ...(app ? { app } : {}), ...(host === undefined ? {} : { host }), ...(onTheme === undefined ? {} : { onTheme }), ...(publishTheme === undefined ? {} : { publishTheme }), ...(textSizeKeys === undefined ? {} : { textSizeKeys }) }
   return <DeskProvider desk={made} look={look} services={services} {...given}>{bus ? <BusProvider bus={bus}>{inner}</BusProvider> : inner}</DeskProvider>
 }

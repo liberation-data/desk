@@ -1,13 +1,14 @@
 # Builds the website (website/) and publishes it to GitHub Pages, under /desk/ on the Liberation Data site. A pull
-# request that touches the site builds it without publishing it.
+# request that touches the site builds it without publishing it. The catalog's pages (website/src/catalog) draw Desk's
+# components from the repository's own src/, with the repository's React, so a change there rebuilds the site too.
 name: Website
 
 on:
     push:
         branches: [main]
-        paths: ['website/**', 'docs/screenshots/**', 'scripts/docs-site-check.sh', '.github/workflows/website.yml']
+        paths: ['website/**', 'docs/screenshots/**', 'src/**', 'package-lock.json', 'scripts/docs-site-check.sh', '.github/workflows/website.yml']
     pull_request:
-        paths: ['website/**', 'docs/screenshots/**', 'scripts/docs-site-check.sh', '.github/workflows/website.yml']
+        paths: ['website/**', 'docs/screenshots/**', 'src/**', 'package-lock.json', 'scripts/docs-site-check.sh', '.github/workflows/website.yml']
     workflow_dispatch:
 
 permissions:
@@ -27,7 +28,11 @@ jobs:
               with:
                   node-version: 24
                   cache: npm
-                  cache-dependency-path: website/package-lock.json
+                  cache-dependency-path: |
+                      package-lock.json
+                      website/package-lock.json
+            # The repository's own packages first: the catalog imports Desk's source, and React and react-dom with it.
+            - run: npm ci
             - run: npm ci
               working-directory: website
             # The footer's elements strip is a copy of the Liberation Data site's shared/elements-footer/ (website/README.md).

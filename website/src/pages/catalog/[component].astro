@@ -1,0 +1,87 @@
+---
+// One component's page in the catalog (desk#442), from its entry in src/catalog/components/<Name>.tsx: every state,
+// the HIG's rules for it, linked into HIG.md, and the HIG's do and don't. The examples are drawn live in the browser
+// (src/catalog/mount.tsx) into the placeholders here.
+//
+// Each state is one element with data-catalog-state="<state>", and each example in it one figure with
+// data-catalog-example="<state>-<n>" (do-<n> and dont-<n> for the pairs), so a screenshot can find each by name.
+import CatalogPage from '../../components/catalog/CatalogPage.astro';
+import { HIG_URL, STATES, STATE_NAMES, isShown, slugOf } from '../../catalog/types';
+import type { CatalogEntry } from '../../catalog/types';
+
+export function getStaticPaths() {
+    const found = import.meta.glob<{ default: CatalogEntry }>('../../catalog/components/*.tsx', { eager: true });
+    return Object.values(found).map(({ default: entry }) => ({ params: { component: slugOf(entry.name) }, props: { entry } }));
+}
+
+const { entry } = Astro.props as { entry: CatalogEntry };
+const name = entry.name;
+// Right to left in a language that is: the examples' words are Arabic.
+const dirOf = (state: string) => (state === 'rtl' ? { dir: 'rtl', lang: 'ar' } : {});
+---
+
+<CatalogPage title={`${name} — Desk components`} description={entry.summary} component={name}>
+    <div class="catalog-intro">
+        <h1>{name}</h1>
+        <p>{entry.summary}</p>
+    </div>
+
+    <section class="catalog-section" aria-labelledby="states">
+        <h2 id="states">States</h2>
+        {STATES.map((id) => {
+            const state = entry.states[id];
+            return (
+                <section class="catalog-state" data-catalog-state={id} aria-labelledby={`state-${id}`}>
+                    <h3 id={`state-${id}`}>{STATE_NAMES[id]}</h3>
+                    {isShown(state) ? (
+                        <>
+                            {state.note && <p class="catalog-note">{state.note}</p>}
+                            <div class="catalog-examples" data-wide={entry.wide || undefined}>
+                                {state.examples.map((example, at) => (
+                                    <figure class="catalog-example" data-catalog-example={`${id}-${at}`}>
+                                        <div class="catalog-render" data-catalog-mount={`${name}:${id}:${at}`} {...dirOf(id)} />
+                                        <figcaption>{example.caption}</figcaption>
+                                    </figure>
+                                ))}
+                            </div>
+                        </>
+                    ) : (
+                        <p class="catalog-note">{state.none}</p>
+                    )}
+                </section>
+            );
+        })}
+    </section>
+
+    <section class="catalog-section" aria-labelledby="guidelines">
+        <h2 id="guidelines">Guidelines</h2>
+        <ul class="catalog-rules">
+            {entry.hig.map((rule) => (
+                <li>
+                    {rule.rule} <a class="catalog-rule-source" href={`${HIG_URL}#${rule.anchor}`}>HIG: {rule.section}</a>
+                </li>
+            ))}
+        </ul>
+    </section>
+
+    {entry.doDont && entry.doDont.length > 0 && (
+        <section class="catalog-section" aria-labelledby="do-dont">
+            <h2 id="do-dont">Do and don’t</h2>
+            {entry.doDont.map((pair, at) => (
+                <div class="catalog-pair">
+                    <p>{pair.why}</p>
+                    <div class="catalog-pair-examples">
+                        <figure class="catalog-example" data-verdict="do" data-catalog-example={`do-${at}`}>
+                            <div class="catalog-render" data-catalog-mount={`${name}:do:${at}`} />
+                            <figcaption><span class="catalog-verdict">✓ Do:</span> {pair.do.caption}</figcaption>
+                        </figure>
+                        <figure class="catalog-example" data-verdict="dont" data-catalog-example={`dont-${at}`}>
+                            <div class="catalog-render" data-catalog-mount={`${name}:dont:${at}`} />
+                            <figcaption><span class="catalog-verdict">✕ Don’t:</span> {pair.dont.caption}</figcaption>
+                        </figure>
+                    </div>
+                </div>
+            ))}
+        </section>
+    )}
+</CatalogPage>

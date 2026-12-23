@@ -499,6 +499,11 @@ disclosure.
 
 ## Controls
 
+Each control is in the [component catalog](https://liberation-data.com/desk/catalog/), drawn live in every state it
+has (empty, disabled, loading, error, long text, right to left, focus), with switches for light and dark, the look
+and the theme, and the HIG rules it follows linked beside it. The catalog is built from `main`, so it shows the
+components as they are there, which may be ahead of the latest release.
+
 ```tsx
 import { Button, SegmentedControl, TextField, Toggle } from '@liberation-data/desk/react'
 
@@ -2544,6 +2549,11 @@ the stop it returns as the desk mounts, or the keys reach the browser's zoom, wh
 site. Left running, it comes before the app's own shortcuts and would take a menu's ⌘=. A hosted app doesn't:
 its size is its host's, and the watcher would put the one kept here over it.
 
+A desk embedded in a page that isn't an app, such as a docs page's live examples or a preview, is given
+`textSizeKeys={false}` on `DeskShell` or `DeskProvider`. ⌘= ⌘- ⌘0 then stay the browser's zoom, as on the rest of the page,
+and the keys write nothing to `desk.textScale`, which is the person's in every Desk app on the origin: zooming a docs page
+must not resize their apps. The size they chose is still shown, since reading it changes nothing.
+
 Both choices are remembered in this browser, under `desk.scheme` and `desk.look` (`COLOR_SCHEME_KEY` and
 `LOOK_KEY`, for an app moving a choice it kept under its own key). The scheme is `data-theme`
 on the root, which the stylesheet already reads, and the chosen look stands in for the one the app passes.
@@ -3028,6 +3038,7 @@ An app's own sound — a desktop's chime when it is ready after boot, say — go
 - [docs/browser-host.md](docs/browser-host.md) — hosting apps as workspaces in a browser, and how it differs from the desktop
 - [llms.txt](llms.txt) — the whole public surface in one file, for a coding agent
 - [HIG.md](HIG.md) — how an app built with it should look and behave
+- [The component catalog](https://liberation-data.com/desk/catalog/) — every component in each of its states, live, with its HIG rules ([website/](website/README.md#the-catalog))
 - [liberation-data.com/desk](https://liberation-data.com/desk/) — the website, built from [website/](website/README.md)
 
 ## Develop

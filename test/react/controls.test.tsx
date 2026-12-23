@@ -320,6 +320,15 @@ describe('SegmentedControl', () => {
     expect(onChange).toHaveBeenLastCalledWith('road')
   })
 
+  it('leaves Alt, ⌘ and Ctrl with the arrows to the browser and the app: Alt+← is Back', () => {
+    const onChange = vi.fn()
+    render(<SegmentedControl label="Filter by bike" options={OPTIONS} value="all" onChange={onChange} />)
+    const all = screen.getByRole('radio', { name: 'All' })
+    for (const modifier of ['altKey', 'metaKey', 'ctrlKey'])
+      for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) expect(fireEvent.keyDown(all, { key, [modifier]: true }), `${modifier} ${key}`).toBe(true)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   describe('the thumb under the selection', () => {
     // jsdom lays nothing out, so each option is given a box: 60 wide, side by side, 2 down.
     const boxes = () => {
