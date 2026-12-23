@@ -2873,7 +2873,8 @@ worked out on whatever has focus, so the accent there is the one it takes. It ho
 a selected or pressed tint over it (a sidebar's current item, a segmented control's track), for any accent, where the
 accent itself is under 3:1 on the recess for a bright one. Draw your own ring as `outline: 2px solid var(--desk-focus-ring)`
 on the `:focus-visible` part. On glass no accent holds 3:1 (HIG §2 Materials): Desk's rings on the menu bar and the
-dock are their ink, and a widget's, on the wallpaper, sits on a `--desk-surface` halo. A forced palette draws rings in its own colours.
+dock are their ink, and a widget's, on the wallpaper, sits on a `--desk-surface` halo. On the Windows look's red
+close button under the pointer, where neither holds 3:1, the ring is white, inside the red. A forced palette draws rings in its own colours.
 
 Other marks in the accent, those that aren't a focus ring, are `--desk-accent-mark`: a selected tab's indicator, a
 chosen card's edge and ✓, a drop target's outline, the snap preview's border (on a 2px `--desk-surface` halo either

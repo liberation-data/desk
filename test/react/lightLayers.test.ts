@@ -877,6 +877,13 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     const widget = all.find(r => r.opened.includes('.desk-widget:focus-visible') && r.decls.has('box-shadow'))!
     expect(widget.decls.get('box-shadow')).toBe(`0 0 0 ${parseFloat(light('--desk-space-1'))}px var(--desk-surface)`)
     expect(all.find(r => r.opened.includes('.desk-widget-list') && r.decls.has('padding'))?.decls.get('padding')).toBe('var(--desk-space-1)')
+    // A state the focused part can be in (a tour pointing at it) moves its ring off the halo only in a rule before the ring's.
+    for (const ring of WALLPAPER_RINGS) {
+      const own = all.find(r => r.at.length === 0 && r.opened.includes(ring.selector) && r.decls.has('box-shadow'))!
+      const part = ring.selector.replace(':focus-visible', '')
+      const later = all.filter(r => r.part === own.part && r.order > own.order && r.at.length === 0 && r.decls.has('outline-offset') && r.opened.some(s => /^\[[^\]]+\]$/.test(s.slice(part.length)) && s.startsWith(part)))
+      expect(later.map(r => r.opened.join(', ')), ring.selector).toEqual([])
+    }
   })
 
   // Moved from desk#409 (#426), for desk#418: measured on the frost before the fix, a light page's frost over white,

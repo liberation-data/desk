@@ -712,20 +712,20 @@ button.desk-widget:hover {
   border-color: color-mix(in srgb, var(--desk-accent) 45%, var(--desk-rule));
 }
 
-/* The ring is on the wallpaper, so it stands on a 1px halo of the surface either side, in the list's 4px margin (HIG §2 Materials, desk#418). */
-.desk-widget:focus-visible {
-  outline: 2px solid var(--desk-focus-ring);
-  outline-offset: 1px;
-  box-shadow: 0 0 0 4px var(--desk-surface);
-}
-
-/* A tour pointing at them moves nothing, and its ring fits in that margin too. */
+/* A tour pointing at a widget moves nothing, and its ring fits in the list's margin too. Focus, after, keeps its halo. */
 .desk-widget-list[data-desk-tour-pointed] {
   position: absolute;
 }
 
 .desk-widget[data-desk-tour-pointed] {
   outline-offset: 2px;
+}
+
+/* The ring is on the wallpaper, so it stands on a 1px halo of the surface either side, in the list's 4px margin (HIG §2 Materials, desk#418). */
+.desk-widget:focus-visible {
+  outline: 2px solid var(--desk-focus-ring);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px var(--desk-surface);
 }
 
 .desk-widget-unseen,
