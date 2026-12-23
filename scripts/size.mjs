@@ -62,6 +62,9 @@
  *   window's frame on a Mac (#352, +0.7), a press in a window's frame making it key (#358, +0.2), a key a context menu
  *   doesn't use going on from its item, and a keyboard-opened menu enabled from where the keyboard was (#361, +0.4), and
  *   a menu action's shortcut bound (#362, +0.2); measured 89.2.
+ * react 90.2 → 91.5: the tab indicator (#235): one label-width mark under the selected tab, sliding only between
+ *   placements that were drawn and following the strip's size, and each label's bold width reserved; +0.4 from main's
+ *   90.1, measured 90.5.
  *
  * `editor` (10.3, from 9.5 measured with struck-through text, desk#359: its mark, ⇧⌘X, typed ~~text~~, the plain
  *   text's ~~ and a copy's plain text; 9 from 7.9 before it, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
@@ -120,7 +123,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 31.9, assist: 11.1, react: 90.2, css: 18.2, fx: 4, host: 23.1, shell: 23, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 31.9, assist: 11.1, react: 91.5, css: 18.2, fx: 4, host: 23.1, shell: 23, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
