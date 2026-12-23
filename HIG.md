@@ -111,6 +111,7 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 | Accent | `--desk-accent` | the one colour that means "you can act here" or "this is selected" |
 | Accent fill | `--desk-accent-fill` | the accent under white words: unset, the accent with its OKLCH lightness held at 0.53 or less, so white stays 4.5:1. An app's own white-on-accent part (a focused list's selection) paints `--desk-accent-filled` inside `.desk-accent-filled`. An app with dark words on its accent sets it to the accent |
 | Focus ring | `--desk-focus-ring` | the focus ring and a field's focused edge: the link's colour below, without an app's `--desk-link-ink`, worked out on whatever has focus; 3:1 or more on every ground and on a selected or pressed tint |
+| Accent mark | `--desk-accent-mark` | the accent as a mark that isn't a focus ring: a selected tab's underline, a chosen card's edge and dot, a drop target, the snap preview, the dock's drop bars and focused dot, the assistant's and the tour's rings, the editor's selected node and quote bar. The accent with its OKLCH lightness held at 0.56 or less in light and 0.56 or more in dark (0.66 in GNOME's shell), worked out on each part; 3:1 or more on every ground and on the accent's own tint over it, for any accent. Desk's own accent is unchanged by it. An app's own mark paints `var(--desk-accent-mark)`, never the accent itself |
 | Link | `--desk-link` | the accent as words: links, and the accent drawn as text (a title bar's way back, an action sheet's choices). Light: the accent with its OKLCH lightness held at 0.48 or less, worked out on each part, so it is 4.5:1 on the surface, the band and the recess. Dark, and a dark scope such as GNOME's shell: the accent mixed 55% with white, worked out on each part too. An app's own link paints `--desk-link` inside `.desk-link`; an app or a theme that wants another colour sets `--desk-link-ink`, never `--desk-link`, and sets it for both schemes or neither: Desk never sets it |
 | Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken. `--desk-bad` is also error text: 4.5:1 on every light layer |
 
@@ -699,7 +700,7 @@ assistant too.
   registered: every ARIA role widget (a switch, buttons drawn as radios, a slider, a combobox), a select of several,
   and colour, month and week inputs. Desk's own Toggle, SegmentedControl and pop-up button register themselves. Give
   it a `get` when the widget always holds a value, so the host can undo a set.
-- **A set is visible.** The control the assistant set shows a brief ring in the accent, wider and further out than the focus ring, and
+- **A set is visible.** The control the assistant set shows a brief ring in the accent mark (`--desk-accent-mark`), wider and further out than the focus ring, and
   focus stays where the person left it. Never move focus or scroll in response to a set.
 - **The window says who is using it.** While the host's assistant drives an app, the window it works in wears a
   border in the assisted colour (`--desk-assisted`, never the accent, so it doesn't read as focus) and its title bar

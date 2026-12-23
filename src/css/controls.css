@@ -532,8 +532,8 @@
 }
 
 .desk-choice[data-chosen] {
-  border-color: var(--desk-accent);
-  box-shadow: 0 0 0 1px var(--desk-accent);
+  border-color: var(--desk-accent-mark);
+  box-shadow: 0 0 0 1px var(--desk-accent-mark);
 }
 
 .desk-choice[data-disabled] {
@@ -564,7 +564,7 @@
 }
 
 .desk-choice[data-chosen] .desk-choice-mark {
-  border-color: var(--desk-accent);
+  border-color: var(--desk-accent-mark);
 }
 
 .desk-choice[data-chosen] .desk-choice-mark::after {
@@ -572,7 +572,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--desk-accent);
+  background: var(--desk-accent-mark);
 }
 
 .desk-choice-icon {
@@ -1003,7 +1003,7 @@
 }
 
 .desk-tab[aria-selected="true"] {
-  border-bottom-color: var(--desk-accent);
+  border-bottom-color: var(--desk-accent-mark);
   color: var(--desk-ink);
   font-weight: 600;
 }
@@ -1846,20 +1846,20 @@
 
 /* ── A control the host's assistant just set ──
    A brief ring, so the person sees what changed without focus moving there (core/assist.ts sets the attribute for
-   1200 ms). In the accent at full strength, so it holds 3:1 as a focus ring does (§2 Colour), but wider and set further
-   out, and it comes and goes, so it doesn't read as focus: it fades in over 120 ms, holds, and
-   fades out over 240 ms. Under reduced motion it fades each way in 120 ms and nothing moves; a forced palette draws
+   1200 ms). In the accent as a mark (--desk-accent-mark), which holds 3:1 on every ground for any accent (§2 Colour),
+   but wider and set further out than a focus ring, and it comes and goes, so it doesn't read as focus: it fades in
+   over 120 ms, holds, and fades out over 240 ms. Under reduced motion it fades each way in 120 ms and nothing moves; a forced palette draws
    the ring in its own colour. */
 
 @keyframes desk-assisted {
   0% { outline-color: transparent; }
-  10%, 80% { outline-color: var(--desk-accent); }
+  10%, 80% { outline-color: var(--desk-accent-mark); }
   100% { outline-color: transparent; }
 }
 
 @keyframes desk-assisted-still {
   0% { outline-color: transparent; }
-  10%, 90% { outline-color: var(--desk-accent); }
+  10%, 90% { outline-color: var(--desk-accent-mark); }
   100% { outline-color: transparent; }
 }
 

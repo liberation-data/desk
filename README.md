@@ -1182,8 +1182,8 @@ Nothing else in the app changes:
   inputs it sets (`--desk-accent-fill`, `--desk-link-ink`, `--desk-control-edge`, `--desk-menubar-glass`,
   `--desk-stage-ink`, `--desk-segment-thumb`), on its root or on the element passed to `appliedTheme`
   (the default reads the root: an app that sets them on its own desk element publishes
-  `usePublishTheme(appliedTheme(thatElement))`), but not the fill, link and focus ring Desk works out
-  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`): each app works those out again on its own root and parts. A token that
+  `usePublishTheme(appliedTheme(thatElement))`), but not the fill, link, focus ring and mark Desk works out
+  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`): each app works those out again on its own root and parts. A token that
   would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
   passes the host's check; fonts and a wallpaper that name the host's own assets go, by name (below).
   `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off; `usePublishTheme(theme)`
@@ -1436,7 +1436,7 @@ value'`), text within the field's `maxlength` (`'too long'`), a number within `m
 choice among its enabled options (`'not an option'`); a date or time the browser empties is refused (`'not a valid
 value'`), and an empty one clears it. Focus stays where the
 person left it; the control, or a radio group's container, wears `data-desk-assisted` for 1.2 s, which desk.css draws
-as a brief accent ring, wider and further out than the focus ring (fades only, under reduced motion). An app marks a control whose change can't be undone
+as a brief ring in the accent mark (`--desk-accent-mark`), wider and further out than the focus ring (fades only, under reduced motion). An app marks a control whose change can't be undone
 `data-assist="off"`.
 
 **Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps what each `undoable` field held
@@ -2789,8 +2789,8 @@ the root, a look's, GNOME's dark shell) is inside `:where()`, so it scores nothi
 whatever its selector, before `desk.css` or after it, in a browser and in jsdom alike. `:root`, `html` or
 `:root[data-theme="dark"]` all do. So a plain `:root` rule holds in dark too: give a colour that only suits light a dark
 value of its own, under `:root[data-theme="dark"]` for the chosen dark and under
-`@media (prefers-color-scheme: dark)` with `:root:not([data-theme="light"])` for the system's. The three tokens Desk
-works out from others (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`) are not defaults: set what they are
+`@media (prefers-color-scheme: dark)` with `:root:not([data-theme="light"])` for the system's. The four tokens Desk
+works out from others (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`) are not defaults: set what they are
 worked out from. A theme put on the root's `style` (`applyTheme`) wins over Desk's rules and yours. A rule wins on
 the elements it matches: GNOME's dark shell (its menu bar, dash and front widget) sets its own tokens on those parts,
 so a token set on the root does not reach them unless your rule names them too.
@@ -2854,6 +2854,14 @@ worked out on whatever has focus, so the accent there is the one it takes. It ho
 a selected or pressed tint over it (a sidebar's current item, a segmented control's track), for any accent, where the
 accent itself is under 3:1 on the recess for a bright one. Draw your own ring as `outline: 2px solid var(--desk-focus-ring)`
 on the `:focus-visible` part. A forced palette draws rings in its own colours.
+
+Other marks in the accent, those that aren't a focus ring, are `--desk-accent-mark`: a selected tab's underline, a
+chosen card's edge and dot, a drop target's outline, the snap preview's border, the dock's drop bars and focused dot,
+the assistant's and the tour's rings, the editor's selected node and quote bar. It is the accent with its OKLCH lightness
+held at 0.56 or less in light and 0.56 or more in dark (0.66 in GNOME's dark shell, whose surface is lighter), worked out
+on each part, from `--desk-mark-cap` and `--desk-mark-floor`. It holds 3:1 or more on every ground and on the accent's own
+tint over it, for any accent, and leaves Desk's own accent as it is. Paint your own mark (a selected item's edge, a
+current step) as `var(--desk-accent-mark)`; a fill under white words is `--desk-accent-filled`.
 
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
 three tokens of its own, so the background matches whichever theme is on without each theme writing one:

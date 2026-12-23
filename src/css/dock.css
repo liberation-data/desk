@@ -314,7 +314,7 @@
 }
 
 .desk-dock-item[data-focused]::after {
-  background: var(--desk-accent);
+  background: var(--desk-accent-mark);
 }
 
 /* Open, and all of it off the desk: the dot is hollow, so "open" still reads at a glance. */
@@ -512,11 +512,11 @@
 }
 
 .desk-dock-item[data-desk-drop][data-over] {
-  box-shadow: -6px 0 0 -2px var(--desk-accent);
+  box-shadow: -6px 0 0 -2px var(--desk-accent-mark);
 }
 
 .desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over] {
-  box-shadow: 0 -6px 0 -2px var(--desk-accent);
+  box-shadow: 0 -6px 0 -2px var(--desk-accent-mark);
 }
 
 /* A forced palette takes every fill and shadow, and the running dot and the separator are only that: the dot, the key

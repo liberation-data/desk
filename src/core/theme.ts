@@ -213,7 +213,7 @@ export const THEME_INPUTS: readonly string[] = ['--desk-accent-fill', '--desk-li
  * derivation rule, whose list starts with `:root`). Read on the page, they are the root's, stale for an accent set
  * below it, and every receiver works them out again: `appliedTheme` leaves them out.
  */
-export const DERIVED_TOKENS: readonly string[] = ['--desk-accent-filled', '--desk-focus-ring', '--desk-link']
+export const DERIVED_TOKENS: readonly string[] = ['--desk-accent-filled', '--desk-focus-ring', '--desk-link', '--desk-accent-mark']
 
 /** Desk's custom properties the page sets on its root: in rules on the root, and in the root's own style. */
 function rootTokens(root: HTMLElement): Set<string> {

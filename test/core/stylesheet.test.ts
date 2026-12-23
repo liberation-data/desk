@@ -743,7 +743,7 @@ describe('the scheme', () => {
   const darkSet = RULES.find(rule => rule.part === 'tokens' && rule.at.length === 0 && rule.opened.includes(':root[data-theme="dark"]'))!
   const scopes = darkSet.opened.filter(selector => selector !== ':root[data-theme="dark"]')
   /** GNOME's own differences from dark, in its shell: no other token is set there. */
-  const GNOME_OWN = ['--desk-ink', '--desk-muted', '--desk-surface', '--desk-rule', '--desk-field-bg', '--desk-dock-icon', '--desk-dock-glass']
+  const GNOME_OWN = ['--desk-ink', '--desk-muted', '--desk-surface', '--desk-rule', '--desk-field-bg', '--desk-dock-icon', '--desk-dock-glass', '--desk-mark-floor']
 
   it('is dark on GNOME’s shell, which is dark in either theme, from the one dark set', () => {
     expect(scopes).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])

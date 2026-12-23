@@ -81,7 +81,7 @@
 [data-desk-tour-pointed] {
   position: relative;
   z-index: 3;
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-accent-mark);
   outline-offset: 3px;
   border-radius: 6px;
   animation: desk-tour-pulse 1.6s var(--desk-ease) 2;
@@ -89,7 +89,7 @@
 
 /* A field's focus clears its outline (controls.css): pointed at, it keeps this one. */
 :root [data-desk-tour-pointed]:is(.desk-input, .desk-composer-field, .desk-editor) {
-  outline-color: var(--desk-accent);
+  outline-color: var(--desk-accent-mark);
 }
 
 @media (forced-colors: active) {
@@ -185,7 +185,7 @@
   margin-bottom: var(--desk-space-2);
   border: 1px solid var(--desk-rule);
   border-radius: 16px;
-  color: var(--desk-accent);
+  color: var(--desk-accent-mark);
 }
 
 .desk-wizard-glyph svg {
@@ -264,7 +264,7 @@
 .desk-wizard-dot[data-state="now"] {
   width: 22px;
   border-radius: 4px;
-  background: var(--desk-accent);
+  background: var(--desk-accent-mark);
 }
 
 /* A forced palette takes every fill, and the step you are on is only that: the highlight, as a page dot's. */

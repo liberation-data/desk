@@ -597,7 +597,7 @@
   top: calc(var(--desk-padding) + var(--desk-host-bar-height));
   bottom: calc(var(--desk-padding) + var(--desk-inset-bottom));
   width: calc(50% - var(--desk-padding) - var(--desk-gap) / 2);
-  border: 2px solid var(--desk-accent);
+  border: 2px solid var(--desk-accent-mark);
   border-radius: var(--desk-radius);
   background: color-mix(in srgb, var(--desk-accent) 14%, transparent);
   pointer-events: none;

@@ -194,8 +194,9 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
 
   it('paints every part that draws the accent as words with --desk-link, never the accent itself', () => {
     for (const part of PARTS) expect(all.find(rule => rule.opened.includes(part) && rule.decls.has('color'))?.decls.get('color'), part).toBe('var(--desk-link)')
-    // The one accent left as a colour: the setup wizard's large glyph on the surface, a mark, not words.
-    expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-accent)').flatMap(rule => rule.opened)).toEqual(['.desk-wizard-glyph'])
+    // No words in the accent itself; the setup wizard's large glyph, a mark, not words, is the accent as a mark (desk#408).
+    expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-accent)').flatMap(rule => rule.opened)).toEqual([])
+    expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-accent-mark)').flatMap(rule => rule.opened)).toEqual(['.desk-wizard-glyph'])
     // Every part Desk paints with --desk-link is one of these, and so one the link is worked out on.
     expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-link)').flatMap(rule => rule.opened).sort()).toEqual([...PARTS].sort())
   })
@@ -299,8 +300,9 @@ function mixOklab(a: Rgb, b: Rgb, share: number): Rgb {
 const darkSet = tokens.find(rule => rule.at.length === 0 && rule.opened.includes(':root[data-theme="dark"]'))!
 const DARK_SCOPES = darkSet.opened.filter(selector => selector !== ':root[data-theme="dark"]')
 
-/** A selector's last compound without its pseudo-classes and attributes, and what comes before it; and whether that
- *  compound is itself :focus-visible (not within a :has() or a :not()). */
+/** A selector's last compound without its pseudo-classes and attributes (an attribute alone, as `[data-desk-drop]`, keeps
+ *  its first attribute's name), and what comes before it; and whether that compound is itself :focus-visible (not within a
+ *  :has() or a :not()). */
 function subject(selector: string): { base: string; before: string; focused: boolean } {
   let depth = 0
   let cut = 0
@@ -312,16 +314,17 @@ function subject(selector: string): { base: string; before: string; focused: boo
   }
   const strip = (compound: string) => compound.replace(/\[[^\]]*\]/g, '').replace(/::?[\w-]+(\((?:[^()]|\([^()]*\))*\))?/g, '')
   const compound = selector.slice(cut)
-  return { base: strip(compound), before: selector.slice(0, cut).trim(), focused: compound.replace(/\((?:[^()]|\([^()]*\))*\)/g, '').includes(':focus-visible') }
+  const attribute = /^\[([\w-]+)/.exec(compound)?.[1]
+  return { base: strip(compound) || (attribute ? `[${attribute}]` : ''), before: selector.slice(0, cut).trim(), focused: compound.replace(/\((?:[^()]|\([^()]*\))*\)/g, '').includes(':focus-visible') }
 }
 
-describe('one derivation for the fill, the focus ring and the link, on every scope and part that reads them (desk#391)', () => {
-  const derivations = tokens.filter(rule => ['--desk-link', '--desk-accent-filled', '--desk-focus-ring'].some(name => rule.decls.has(name)))
+describe('one derivation for the fill, the focus ring, the link and the mark, on every scope and part that reads them (desk#391, desk#408)', () => {
+  const derivations = tokens.filter(rule => ['--desk-link', '--desk-accent-filled', '--desk-focus-ring', '--desk-accent-mark'].some(name => rule.decls.has(name)))
   const list = splitTop((derivations[0]?.opened.join(',') ?? '').replace(/^:is\(([\s\S]*)\)$/, '$1'))
 
   it('declares them in two rules, plain and for relative colour, on the same selector, the link once, from the ring', () => {
     expect(derivations).toHaveLength(2)
-    for (const rule of derivations) expect([rule.decls.has('--desk-accent-filled'), rule.decls.has('--desk-focus-ring')]).toEqual([true, true])
+    for (const rule of derivations) expect(['--desk-accent-filled', '--desk-focus-ring', '--desk-accent-mark'].map(name => rule.decls.has(name))).toEqual([true, true, true])
     expect(derivations.map(rule => rule.decls.has('--desk-link'))).toEqual([true, false])
     expect(derivations[0]!.opened).toEqual(derivations[1]!.opened)
     expect(derivations[0]!.at).toEqual([])
@@ -335,12 +338,19 @@ describe('one derivation for the fill, the focus ring and the link, on every sco
   })
 
   it('works them out on every part that reads any of them, so an accent set on or round it is the one it takes', () => {
-    const reads = all.filter(rule => !derivations.includes(rule) && [...rule.decls.values()].some(value => /var\(--desk-(link|accent-filled|focus-ring)\)/.test(value)))
-    expect(reads.length).toBeGreaterThan(40)
+    const reads = all.filter(rule => !derivations.includes(rule) && [...rule.decls.values()].some(value => /var\(--desk-(link|accent-filled|focus-ring|accent-mark)\)/.test(value)))
+    expect(reads.length).toBeGreaterThan(50)
+    // A keyframe (`10%, 80%`) is worked out on the part it animates: the selectors of the rules that run it.
+    const animated = (rule: Rule) => {
+      const name = /^@keyframes\s+(\S+)/.exec(rule.at.at(-1) ?? '')?.[1]
+      if (!name) return rule.opened
+      const runs = all.filter(r => ['animation', 'animation-name'].some(p => r.decls.get(p)?.split(/[\s,]+/).includes(name))).flatMap(r => r.opened)
+      return runs.length ? runs : [`@keyframes ${name}, run by nothing`]
+    }
     const entries = list.map(subject)
     // Whatever has focus works them out itself (:focus-visible is on the list): a ring drawn on a focused part needs no entry.
     expect(list).toContain(':focus-visible')
-    const missed = reads.flatMap(rule => rule.opened).filter(selector => {
+    const missed = reads.flatMap(animated).filter(selector => {
       const { base, before, focused } = subject(selector)
       return !focused && !entries.some(entry => entry.base === base && (entry.before === '' || before.includes(entry.before)))
     })
@@ -434,6 +444,102 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     expect(rings.length).toBeGreaterThan(table.length)
     const under = rings.flatMap(row => (['bare', 'selected', 'pressed'] as const).filter(name => row[name] < 3).map(name => `${row.scope} on ${row.ground}, ${name}: ${row[name].toFixed(2)}`))
     expect(under).toEqual([])
+  })
+
+  /*
+   * The accent as a mark (desk#408): a selected tab's underline, a chosen card's edge and dot, a drop target, the snap
+   * preview, the dock's drop bars and focused dot, the assistant's and the tour's rings, the editor's selected node and
+   * quote bar, the wizard's step and glyph. Each as its rule paints it, on what it sits on in each scope: the scope's
+   * grounds, the accent's own tint over them where the mark is drawn on it (a drop target's 12%, the snap preview's 14%),
+   * or the dock's glass. For the accents people pick, and bright and deep ones besides.
+   */
+  const MARK_ACCENTS = [...ACCENTS, '#ffd60a', '#a3e635', '#22d3ee', '#7c3aed', '#3730a3']
+  type On = 'grounds' | 'glass' | number
+  const MARKS: { at?: string; selector: string; property: string; on: On }[] = [
+    { selector: '.desk-tab[aria-selected="true"]', property: 'border-bottom-color', on: 'grounds' },
+    { selector: '.desk-choice[data-chosen]', property: 'border-color', on: 'grounds' },
+    { selector: '.desk-choice[data-chosen]', property: 'box-shadow', on: 'grounds' },
+    { selector: '.desk-choice[data-chosen] .desk-choice-mark', property: 'border-color', on: 'grounds' },
+    { selector: '.desk-choice[data-chosen] .desk-choice-mark::after', property: 'background', on: 'grounds' },
+    { selector: '[data-desk-drop][data-over]', property: 'outline', on: 0.12 },
+    { selector: '.desk-stage[data-snap]::after', property: 'border', on: 0.14 },
+    { selector: '.desk-dock-item[data-focused]::after', property: 'background', on: 'glass' },
+    { selector: '.desk-dock-item[data-desk-drop][data-over]', property: 'box-shadow', on: 'glass' },
+    { selector: '.desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over]', property: 'box-shadow', on: 'glass' },
+    { at: '@keyframes desk-assisted', selector: '10%', property: 'outline-color', on: 'grounds' },
+    { at: '@keyframes desk-assisted-still', selector: '10%', property: 'outline-color', on: 'grounds' },
+    { selector: '[data-desk-tour-pointed]', property: 'outline', on: 'grounds' },
+    { selector: ':root [data-desk-tour-pointed]:is(.desk-input, .desk-composer-field, .desk-editor)', property: 'outline-color', on: 'grounds' },
+    { selector: '.desk-editor-text .ProseMirror-selectednode', property: 'outline', on: 'grounds' },
+    { selector: '.desk-editor-text blockquote', property: 'border-inline-start', on: 'grounds' },
+    { selector: '.desk-wizard-dot[data-state="now"]', property: 'background', on: 'grounds' },
+    { selector: '.desk-wizard-glyph', property: 'color', on: 'grounds' },
+  ]
+  const markRule = (mark: (typeof MARKS)[number]) =>
+    all.find(rule => rule.opened.includes(mark.selector) && rule.decls.has(mark.property) && (mark.at ? rule.at.at(-1) === mark.at : rule.at.length === 0))
+  /** What a mark's rule paints for an accent in a scope: the accent itself, or the mark held between the scope's floor and cap. */
+  const painted = (decl: string, accent: string, t: Tokens): Rgb => {
+    const name = /var\((--desk-[\w-]+)\)/.exec(decl)?.[1]
+    if (name === '--desk-accent') return hex(accent)
+    if (name !== '--desk-accent-mark') throw new Error(`a mark painted with ${decl}`)
+    const [l, c, h] = oklch(hex(accent))
+    return fromOklch(Math.min(Math.max(l, Number(value(t, '--desk-mark-floor'))), Number(value(t, '--desk-mark-cap'))), c, h)
+  }
+  const marks = MARKS.flatMap(mark => scopes.flatMap(scope => {
+    const t = scope.tokens
+    const decl = markRule(mark)?.decls.get(mark.property) ?? ''
+    const layers = { ...scope.grounds, ground: over(value(t, '--desk-ground'), WHITE) }
+    const glass = value(t, '--desk-dock-glass')
+    const tint = typeof mark.on === 'number' ? mark.on : 0
+    // The dock's glass over the desk's ground, and a GNOME dock's over white, as its focus ring is measured.
+    const grounds: Record<string, (accent: Rgb) => Rgb> = mark.on === 'glass'
+      ? (glass.startsWith('rgb(') ? { 'the glass': () => over(glass, SHELL.includes(scope.name) ? WHITE : layers.ground) } : {})
+      : Object.fromEntries(Object.entries(layers).map(([name, under]) => [tint ? `${name}, under the accent's ${Math.round(tint * 100)}%` : name, (accent: Rgb) => mix(accent, under, tint)]))
+    return Object.entries(grounds).map(([ground, under]) => ({
+      mark: `${mark.at ? `${mark.at} ` : ''}${mark.selector} ${mark.property}`, scope: scope.name, ground,
+      lowest: Math.min(...MARK_ACCENTS.map(accent => contrast(painted(decl, accent, t), under(hex(accent))))),
+    }))
+  }))
+
+  it('holds every mark in the accent 3:1 or more on what it sits on, in every scope, for any accent (desk#408)', () => {
+    for (const mark of MARKS) expect(markRule(mark), mark.selector).toBeDefined()
+    expect(marks.filter(row => row.scope === 'light').length).toBeGreaterThan(MARKS.length * 3)
+    expect(marks.filter(row => row.scope === 'dark').length).toBeGreaterThan(MARKS.length * 2)
+    const under = marks.filter(row => row.lowest < 3).map(row => `${row.mark}, ${row.scope} on ${row.ground}: ${row.lowest.toFixed(2)}`)
+    expect(under).toEqual([])
+  })
+
+  it('leaves Desk\'s own accent as a mark as it was in light and dark, where it held 3:1 already, and lifts it in GNOME\'s shell, where it did not (desk#408)', () => {
+    const [l] = oklch(hex(value(scopes[0]!.tokens, '--desk-accent')))
+    const held = (t: Tokens) => Math.min(Math.max(l, Number(value(t, '--desk-mark-floor'))), Number(value(t, '--desk-mark-cap')))
+    for (const scope of scopes.slice(0, 2)) expect(Math.abs(held(scope.tokens) - l), scope.name).toBeLessThan(0.002)
+    for (const scope of scopes.slice(2)) expect(held(scope.tokens), scope.name).toBeGreaterThan(l + 0.05)
+    expect(contrast(hex(value(scopes[0]!.tokens, '--desk-accent')), hex(value(scopes[2]!.tokens, '--desk-surface')))).toBeLessThan(3)
+  })
+
+  it('draws every mark in the accent with --desk-accent-mark, leaving the raw accent only to fills behind a mark and tracks (desk#408)', () => {
+    // The accent itself, not within a mix: a mix is a tint or a hint, never the only sign.
+    const bare = (decl: string) => {
+      let left = decl
+      for (let at = left.indexOf('color-mix('); at !== -1; at = left.indexOf('color-mix(')) {
+        let depth = 0
+        let end = at + 'color-mix'.length
+        do depth += left[end] === '(' ? 1 : left[end] === ')' ? -1 : 0; while (depth > 0 && ++end < left.length)
+        left = left.slice(0, at) + left.slice(end + 1)
+      }
+      return left.includes('var(--desk-accent)')
+    }
+    const keyframes = (rule: Rule) => (rule.at.at(-1)?.startsWith('@keyframes') ? `${rule.at.at(-1)} ` : '')
+    const paints = (test: (decl: string) => boolean) => all.flatMap(rule => [...rule.decls].filter(([name, decl]) => !name.startsWith('--') && name !== 'accent-color' && test(decl)).flatMap(([name]) => rule.opened.map(selector => `${keyframes(rule)}${selector} ${name}`)))
+    // A switch's fill under its knob, which shows its state, and a progress bar's or a spinner's on the rule's track:
+    // fills of their own (HIG §2), left in the accent; and the shell's workspace mark beside its name.
+    expect(paints(bare).sort()).toEqual([
+      '.desk-progress i background', '.desk-shell-mark background', '.desk-task[data-state="working"] .desk-task-mark border-top-color',
+      '.desk-toggle[aria-checked="true"] background', '.desk-toggle[aria-checked="true"] border-color', '.desk-tour-progress i background',
+    ].sort())
+    // And every rule that paints the mark is one measured above, each of its keyframes too.
+    const measured = MARKS.flatMap(mark => { const rule = markRule(mark)!; return (mark.at ? rule.opened : [mark.selector]).map(selector => `${keyframes(rule)}${selector} ${mark.property}`) })
+    expect(paints(decl => decl.includes('var(--desk-accent-mark)')).sort()).toEqual([...new Set(measured)].sort())
   })
 
   it('resolves every scope\'s grounds and words from the stylesheet', () => {

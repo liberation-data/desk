@@ -85,7 +85,7 @@
 /* Quotes as a mail reader draws them: a bar in the accent, and each deeper level its own colour, each 3:1 or more. */
 .desk-editor-text blockquote {
   padding-inline-start: var(--desk-space-3);
-  border-inline-start: 2px solid var(--desk-accent);
+  border-inline-start: 2px solid var(--desk-accent-mark);
   color: var(--desk-muted);
 }
 
@@ -126,7 +126,7 @@
 
 /* What ProseMirror draws for itself: the selected node's outline and the caret between blocks. */
 .desk-editor-text .ProseMirror-selectednode {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-accent-mark);
 }
 
 .desk-editor-text .ProseMirror-gapcursor {

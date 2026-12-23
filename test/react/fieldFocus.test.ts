@@ -30,7 +30,7 @@ describe("a text field's focus (#346)", () => {
 
   it('keeps the ring of a tour that points at the field', () => {
     const ring = css('setup').find(rule => rule.opened.includes(':root [data-desk-tour-pointed]:is(.desk-input, .desk-composer-field, .desk-editor)'))
-    expect(ring?.decls.get('outline-color')).toBe('var(--desk-accent)')
+    expect(ring?.decls.get('outline-color')).toBe('var(--desk-accent-mark)')
   })
 
   it.each([['light', false], ['dark', true]] as const)('holds 3:1 in %s by its edge alone: on what is round the field, and on the fill in it', (_, dark) => {
