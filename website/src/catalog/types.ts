@@ -78,10 +78,11 @@ export const slugOf = (name: string): string => name.replace(/(?<=[a-z0-9])(?=[A
 export const HIG_URL = 'https://github.com/liberation-data/desk/blob/main/HIG.md'
 
 /**
- * The index's order: the wide entries first, then the rest, each by name. A wide card takes two columns, so it leads,
- * where it starts a row: later in the list it would leave a hole in the row before it, in a grid of three. Holes are
- * not filled by moving cards about (dense packing), which would put the order seen out of step with the order Tab
- * takes.
+ * The index's order: the wide entries first, then the rest, each by name. A wide card takes two columns, so later in the
+ * list it would leave a hole wherever it fell in a row's last column, and start the next row. One wide entry leading
+ * starts the first row, so it leaves none in a grid of any width. Two would, in a grid of three, where the second
+ * doesn't fit beside the first. Holes are not filled by moving cards about (dense packing), which would put the order
+ * seen out of step with the order Tab takes.
  */
 export const indexOrder = (entries: readonly CatalogEntry[]): CatalogEntry[] =>
   [...entries].sort((a, b) => Number(b.wide ?? false) - Number(a.wide ?? false) || a.name.localeCompare(b.name))

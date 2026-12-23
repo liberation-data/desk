@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Checkbox, RadioGroup } from '../../src/react/index.js'
-import { inMedia, parse } from '../stylesheet.js'
+import { beats, inMedia, parse, subject } from '../stylesheet.js'
 
 /*
  * A finger needs 44 × 44 px, so a control drawn smaller extends its hit area invisibly (HIG.md §9 Touch). Under
@@ -54,18 +54,26 @@ describe('touch targets (HIG.md §9)', () => {
   })
 
   it('makes a checkbox or radio row a finger tall, so the areas in a list never overlap, and a range a finger tall', () => {
-    // The box (16px and its 2px top margin) in the middle of 13px above and below: the 44px area round it is the row's
-    // own height, so it doesn't reach past the row into a legend or a field above it.
-    const row = new Map(coarseFor('.desk-check-row').filter(rule => rule.opened.includes('.desk-check-row')).flatMap(rule => [...rule.decls]))
-    expect(row.get('padding-block')).toBe('13px')
-    // Later than the row's own padding, at the same specificity, or that would win.
+    // The box (16px and its 2px top margin) in the middle of (44 - 18) / 2 = 13px above and below: the 44px area round
+    // it is the row's own height, so it doesn't reach past the row into a legend or a field above it.
+    const rows = coarse.filter(rule => rule.decls.has('padding-block') && rule.selectors.some(selector => subject(selector).startsWith('.desk-check-row')))
+    expect(rows).toHaveLength(1)
+    const [row] = rows
+    expect(row!.decls.get('padding-block')).toBe('calc((44px - 16px - 2px) / 2)')
+    // It wins over the row's own padding by specificity, not by coming later, so moving either rule can't undo it.
     const own = plainFor('.desk-check-row').filter(rule => rule.decls.has('padding'))
-    const coarseRow = coarseFor('.desk-check-row').filter(rule => rule.decls.has('padding-block'))
     expect(own.length).toBeGreaterThan(0)
-    expect(Math.min(...coarseRow.map(rule => rule.order))).toBeGreaterThan(Math.max(...own.map(rule => rule.order)))
-    // A row with pictures is 48px already (the 40px picture and the 4px padding), the radio centred in it.
-    const pictured = coarseFor('.desk-radiogroup[data-pictures] .desk-check-row')
-    expect(pictured.some(rule => rule.decls.get('padding-block') === 'var(--desk-space-1)')).toBe(true)
+    for (const rule of own) {
+      for (const selector of rule.selectors.filter(selector => subject(selector).includes('.desk-check-row'))) {
+        // Written before it, the coarse rule still wins.
+        for (const coarseSelector of row!.selectors) {
+          expect(beats({ selector: coarseSelector, order: -1 }, { selector, order: rule.order }), `${coarseSelector} over ${selector}`).toBe(true)
+        }
+      }
+    }
+    // A row with a picture is 48px already (the 40px picture and the 4px padding), the radio centred in it: left as it is.
+    expect(row!.selectors).toEqual(['.desk-check-row:not(:has(> .desk-radio-picture))'])
+    expect(coarseFor('.desk-radiogroup[data-pictures] .desk-check-row').filter(rule => rule.decls.has('padding-block'))).toHaveLength(0)
     expect(coarseFor('.desk-slider-track').some(rule => rule.decls.get('height') === '44px')).toBe(true)
   })
 

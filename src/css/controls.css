@@ -512,11 +512,12 @@
 }
 
 /* Under a finger a row is a finger tall, the box (16px and its 2px margin) in the middle of it, so the 44px area round the
-   box is the row's own: those of a list never lie over each other, nor the first over a legend or a field above. After
-   the row's own padding, which it replaces. A row with pictures is 48px already, the radio centred in it. */
+   box is the row's own: those of a list never lie over each other, nor the first over a legend or a field above. A
+   longer label, a line of help or a larger text size only make the row taller below the box, so the area stays inside
+   it. More specific than the row's own padding, which it replaces wherever either is written. A row with a picture is
+   48px already (its 40px picture and that padding), the radio centred in it, so it keeps its own. */
 @media (pointer: coarse) {
-  .desk-check-row { padding-block: 13px; }
-  .desk-radiogroup[data-pictures] .desk-check-row { padding-block: var(--desk-space-1); }
+  .desk-check-row:not(:has(> .desk-radio-picture)) { padding-block: calc((44px - 16px - 2px) / 2); }
 }
 
 .desk-checkbox {
