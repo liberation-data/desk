@@ -619,7 +619,7 @@ describe('the named theme rows', () => {
     expect(group.querySelector('.desk-choice')).toBeNull()
     const choices = within(group).getAllByRole('radio') as HTMLInputElement[]
     expect(choices.map(r => r.labels![0]!.textContent)).toEqual(['Paper', 'Ember', 'Tide', 'Plain'])
-    const pictures = choices.map(r => r.parentElement!.querySelector('.desk-radio-picture')!)
+    const pictures = choices.map(r => r.closest('.desk-check-row')!.querySelector('.desk-radio-picture')!)
     // Each swatch as many colours as the theme gives; a theme with none keeps an empty square, so the labels stay in line.
     expect(pictures.map(p => p.firstElementChild?.children.length ?? 0)).toEqual([2, 2, 1, 0])
     expect(pictures[3]!.hasAttribute('data-empty')).toBe(true)
@@ -638,7 +638,7 @@ describe('the named theme rows', () => {
 
   it('show only plain colours in a swatch', async () => {
     await mount(source({ list: async () => [{ id: 'paper', name: 'Paper', swatch: ['#f4efe6', 'url(https://elsewhere.example/x)'] }] }))
-    const picture = radio('Paper').parentElement!.querySelector('.desk-radio-picture')!
+    const picture = radio('Paper').closest('.desk-check-row')!.querySelector('.desk-radio-picture')!
     expect(picture.firstElementChild!.children.length).toBe(1)
     expect(picture.innerHTML).not.toContain('elsewhere')
   })
@@ -659,7 +659,7 @@ describe('the named theme rows', () => {
     expect(radio('Tide').checked).toBe(true)
     expect(root.dataset.theme).toBe('light')
     expect(token('--desk-wallpaper')).toBe('')
-    expect(radio('Ember').parentElement!.querySelector('.desk-radio-picture')!.firstElementChild!.children.length).toBe(1)
+    expect(radio('Ember').closest('.desk-check-row')!.querySelector('.desk-radio-picture')!.firstElementChild!.children.length).toBe(1)
   })
 })
 

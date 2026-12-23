@@ -62,10 +62,23 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--desk-space-3);
+  gap: var(--desk-space-3) var(--desk-space-5);
   margin-inline-start: auto;
   /* As tall as the switches, before they arrive, so the bar doesn't grow under the reader. */
   min-height: var(--desk-control-height-small);
+}
+
+/* Each switch with its name before it, small and muted, closer to its own switch than to the next one (HIG.md §2). */
+.catalog-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--desk-space-2);
+}
+
+.catalog-switch-label {
+  font-size: var(--desk-text-small);
+  color: var(--desk-muted);
+  white-space: nowrap;
 }
 
 .catalog-switch-note {
@@ -104,10 +117,12 @@
   max-inline-size: var(--desk-measure);
 }
 
+/* Headings sit closer to what they head than to what came before (HIG.md §2): 48px above a section's h2, as between
+   sections, 16px below it to its first state; 24px more between states, 12px below a state's h3. */
 .catalog-intro {
   display: grid;
   gap: var(--desk-space-2);
-  margin-block-end: var(--desk-space-6);
+  margin-block-end: var(--desk-space-7);
 }
 
 .catalog-section {
@@ -124,6 +139,11 @@
   display: grid;
   gap: var(--desk-space-3);
   margin-block-start: var(--desk-space-5);
+}
+
+/* The first state is the h2's own: only the section's gap between them. */
+.catalog-section > h2 + .catalog-state {
+  margin-block-start: 0;
 }
 
 .catalog-note {
@@ -165,7 +185,7 @@
 }
 
 /* A button, a switch or a row of buttons keeps its own width: only fields and groups take the card's. */
-.catalog-render > :is(.desk-button, .desk-toggle, .desk-checkbox, .desk-segmented, .catalog-row) {
+.catalog-render > :is(.desk-button, .desk-toggle, .desk-check-hit, .desk-segmented, .catalog-row) {
   flex: 0 0 auto;
 }
 
@@ -222,13 +242,24 @@
 }
 
 /* The index: a card for each component, with its first example live. */
+/* Each card as tall as what it holds, not stretched to the tallest in its row, so a short one isn't mostly empty. */
 .catalog-cards {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  align-items: start;
   gap: var(--desk-space-4);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* An entry whose example needs room (`wide`, ChoiceGroup's cards) is two columns wide wherever the grid has two: two
+   17rem columns and the 16px gap (--desk-space-4) between them. In one column it is one, or it would add a second. */
+@container (min-width: calc(34rem + 16px)) {
+  .catalog-card[data-wide] {
+    grid-column: span 2;
+  }
 }
 
 .catalog-card {
@@ -265,14 +296,49 @@
   font-size: var(--desk-text-small);
 }
 
+/* On a narrow screen the switches go under the crumb, one to a row: the names in a column of their own, so they line
+   up, and every switch as wide as the rest of the row, its options sharing it evenly. */
 @media (max-width: 40rem) {
-  .catalog-bar,
-  .catalog-switches {
+  /* Three rows of switches would hold a quarter of a phone's screen for good, so here the bar scrolls away. */
+  .catalog-bar {
+    position: static;
     justify-content: flex-start;
   }
 
   .catalog-switches {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: var(--desk-space-3);
+    flex-basis: 100%;
     margin-inline-start: 0;
+  }
+
+  .catalog-switch {
+    display: contents;
+  }
+
+  .catalog-switch .desk-segmented {
+    display: flex;
+    width: 100%;
+  }
+
+  .catalog-switch .desk-segment {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  .catalog-switch-note {
+    grid-column: 1 / -1;
+    text-align: start;
+  }
+}
+
+/* Under a finger the rows are 50px apart (26 + 24), so one switch's 44px hit areas never lie over the next one's
+   (HIG.md §9). */
+@media (max-width: 40rem) and (pointer: coarse) {
+  .catalog-switches {
+    row-gap: var(--desk-space-5);
   }
 }
 

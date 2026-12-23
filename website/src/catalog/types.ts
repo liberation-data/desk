@@ -59,7 +59,10 @@ export interface CatalogEntry {
   readonly name: string
   /** One sentence: what it is for. */
   readonly summary: string
-  /** Examples that need room, such as cards with a line of why: two to a row at most, rather than three. */
+  /**
+   * Examples that need room, such as cards with a line of why: on its page, two to a row at most, rather than three;
+   * on the index, a card two columns wide wherever the grid has two or more.
+   */
   readonly wide?: boolean
   readonly states: Readonly<Record<StateId, Shown | NotShown>>
   readonly hig: readonly HigRule[]
@@ -73,3 +76,12 @@ export const slugOf = (name: string): string => name.replace(/(?<=[a-z0-9])(?=[A
 
 /** The HIG on GitHub, at main, where each rule links. */
 export const HIG_URL = 'https://github.com/liberation-data/desk/blob/main/HIG.md'
+
+/**
+ * The index's order: the wide entries first, then the rest, each by name. A wide card takes two columns, so it leads,
+ * where it starts a row: later in the list it would leave a hole in the row before it, in a grid of three. Holes are
+ * not filled by moving cards about (dense packing), which would put the order seen out of step with the order Tab
+ * takes.
+ */
+export const indexOrder = (entries: readonly CatalogEntry[]): CatalogEntry[] =>
+  [...entries].sort((a, b) => Number(b.wide ?? false) - Number(a.wide ?? false) || a.name.localeCompare(b.name))

@@ -3,13 +3,11 @@
 // not catalogued yet, from src/catalog/coverage.mjs.
 import CatalogPage from '../../components/catalog/CatalogPage.astro';
 import { NOT_YET } from '../../catalog/coverage.mjs';
-import { slugOf } from '../../catalog/types';
+import { indexOrder, slugOf } from '../../catalog/types';
 import type { CatalogEntry } from '../../catalog/types';
 
 const found = import.meta.glob<{ default: CatalogEntry }>('../../catalog/components/*.tsx', { eager: true });
-const entries = Object.values(found)
-    .map(({ default: entry }) => entry)
-    .sort((a, b) => a.name.localeCompare(b.name));
+const entries = indexOrder(Object.values(found).map(({ default: entry }) => entry));
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const description = 'Every Desk component in each of its states, live, in light and dark, in every look, with the HIG rules it follows.';
 ---
@@ -28,7 +26,7 @@ const description = 'Every Desk component in each of its states, live, in light 
         <h2 id="catalogued">Controls</h2>
         <ul class="catalog-cards">
             {entries.map((entry) => (
-                <li class="catalog-card" data-catalog-card={entry.name}>
+                <li class="catalog-card" data-catalog-card={entry.name} data-wide={entry.wide || undefined}>
                     <h3><a href={`${base}catalog/${slugOf(entry.name)}/`}>{entry.name}</a></h3>
                     <p class="catalog-note">{entry.summary}</p>
                     <div class="catalog-render" data-catalog-mount={`${entry.name}:rest:0`} />

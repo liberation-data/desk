@@ -46,6 +46,9 @@
  *   host's page loads too); in host, asking, the busy and size checks, the person's choice for queries, and the shared
  *   query specs; measured 10.1 and 22.1. Core stays 31.9 (31.8 measured): only the registry, the types and the messages.
  *
+ * css 18.2 → 19.5: 44px touch targets for segments, checkboxes, radios and sliders (HIG.md §9), after sharing the
+ *   segment's area with the button's rule; measured 18.22 (18.15 before it).
+ *
  * `assist` (7, from 6.0 measured, #322; 11.1 with queries, #371) is what reads and sets a page for a host's assistant: the gate, the shapes,
  *   names, set, undo and the live list. A hosted app loads it only when its host's assistant first asks (connectHost
  *   imports it then), so it is no part of core.
@@ -123,7 +126,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 31.9, assist: 11.1, react: 91.5, css: 18.2, fx: 4, host: 23.1, shell: 23, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 31.9, assist: 11.1, react: 91.5, css: 19.5, fx: 4, host: 23.1, shell: 23, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

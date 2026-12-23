@@ -269,6 +269,25 @@ export function Toggle({ checked, onChange, label, description, disabled, 'aria-
   )
 }
 
+/*
+ * Round a checkbox or radio: the host of its 44px hit area under a finger (HIG.md §9), which an input can't draw itself.
+ * A tap on the area lands here, and is the box's, as a tap on the picture is a radio's (RadioGroup). Not a label, which
+ * would be the input's first, nameless label. A tap on the box itself is the box's own already.
+ */
+function CheckHit({ children }: { readonly children: ReactNode }) {
+  return (
+    <span className="desk-check-hit"
+      onClick={event => {
+        if (event.target !== event.currentTarget) return
+        const box = event.currentTarget.querySelector('input')
+        box?.focus({ focusVisible: false })
+        box?.click()
+      }}>
+      {children}
+    </span>
+  )
+}
+
 export interface CheckboxProps {
   readonly checked: boolean
   /** Some of the things this stands for are checked, and some are not. */
@@ -303,10 +322,11 @@ export function Checkbox({ checked, indeterminate, onChange, label, description,
       onChange={event => onChange(event.target.checked)}
     />
   )
-  if (!label && !description) return input
+  const hit = <CheckHit>{input}</CheckHit>
+  if (!label && !description) return hit
   return (
     <div className="desk-check-row">
-      {input}
+      {hit}
       <span className="desk-check-text">
         {label && <label htmlFor={id} className="desk-check-label">{label}</label>}
         {description && <span id={descriptionId} className="desk-help">{description}</span>}
@@ -351,17 +371,19 @@ export function RadioGroup<T extends string>({ options, value, onChange, label, 
         const id = `${name}-${at}`
         return (
           <div className="desk-check-row" key={option.value}>
-            <input
-              id={id}
-              type="radio"
-              name={name}
-              className="desk-radio"
-              value={option.value}
-              checked={option.value === value}
-              disabled={option.disabled}
-              aria-describedby={option.description ? `${id}-description` : undefined}
-              onChange={() => onChange(option.value)}
-            />
+            <CheckHit>
+              <input
+                id={id}
+                type="radio"
+                name={name}
+                className="desk-radio"
+                value={option.value}
+                checked={option.value === value}
+                disabled={option.disabled}
+                aria-describedby={option.description ? `${id}-description` : undefined}
+                onChange={() => onChange(option.value)}
+              />
+            </CheckHit>
             {pictured && (
               // Pointer only: the radio is the keyboard's way in, and the label is its name. As a click on the label
               // does, it focuses the radio, so the arrow keys move on from there, without a focus ring a pointer didn't
