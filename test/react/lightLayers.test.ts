@@ -880,22 +880,24 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   })
 
   /*
-   * What a ring above is drawn with is its own rule's: no rule for the part, or with no class or id that might reach it, in any state, look or media query but a
-   * forced palette's, that wins over it (more specific, or as specific and later in desk.css's order, shell.css after)
-   * moves it, repaints it or takes its halo, but these, each for a reason. The tour's offset once came after the widget's
-   * ring and moved it off its halo (desk#418).
+   * What a ring above is drawn with is its own rule's (the last that paints it): no rule that wins over it (more
+   * specific, or as specific and later in desk.css's order, shell.css after), outside a forced palette, moves it,
+   * repaints it or takes its halo, but these, each for a reason. It reads subjects that name the part's class, and ones
+   * of attributes and pseudo-classes alone; it doesn't follow a part named only inside :is(), :not() or :where(), nor an
+   * element name, which none of these parts' rules use. The tour's offset once came after the widget's ring and moved it
+   * off its halo (desk#418).
    */
   it('lets no rule that wins over a ring on glass or on the wallpaper move, repaint or unhalo it, but those it means to (desk#418)', () => {
     const ordered = parse([...DESK_CSS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
     const RING = ['outline', 'outline-color', 'outline-offset', 'outline-style', 'outline-width', 'box-shadow']
     const winners = [...GLASS_RINGS, ...WALLPAPER_RINGS].map(ring => ring.selector).flatMap(ring => {
-      const own = ordered.filter(rule => rule.at.length === 0 && rule.selectors.includes(ring)).at(-1)!
+      const own = ordered.filter(rule => rule.at.length === 0 && rule.selectors.includes(ring) && (rule.decls.has('outline') || rule.decls.has('outline-color'))).at(-1)!
       const part = new RegExp(`${subject(ring).replace(':focus-visible', '').replace('.', '\\.')}(?![\\w-])`)
       return ordered.filter(rule => !inMedia(rule, 'forced-colors: active') && RING.some(name => rule.decls.has(name)))
         .flatMap(rule => rule.selectors.filter(s => !(rule === own && s === ring) && (part.test(subject(s)) || !/^[a-z]|[.#]/.test(subject(s))) && !subject(s).includes('::') && beats({ selector: s, order: rule.order }, { selector: ring, order: own.order })))
         .map(s => `${ring} <- ${s}`)
     })
-    // Any part made a drop target lights itself while something is dragged over it, the dock's own items more so (below).
+    // Any part made a drop target lights itself while something is carried, and more over it; the dock's own items in their way (below).
     const drop = (ring: string) => ['[data-desk-drop][data-ready]', '[data-desk-drop][data-over]'].map(s => `${ring} <- ${s}`)
     expect(winners).toEqual([
       ...drop('.desk-menubar-title:focus-visible'),
