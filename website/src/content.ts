@@ -6,7 +6,7 @@ export const NPM = 'https://www.npmjs.com/package/@liberation-data/desk';
 // The release whose docs public/llms.txt, public/llms-full.txt and public/docs.zip hold, and the page's docs download
 // links to. Refreshed at each release with those three files (website/README.md); the website workflow checks they all
 // name the same release.
-export const DOCS = '0.70.0';
+export const DOCS = '0.85.0';
 export const DOCS_RELEASE = `${REPO}/releases/tag/v${DOCS}`;
 export const DOCS_DOWNLOAD = `${REPO}/releases/download/v${DOCS}/desk-docs-${DOCS}`;
 export const TITLE = 'Desk: a desktop environment for React apps';

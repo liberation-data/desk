@@ -1,7 +1,7 @@
-# Desk 0.70.0: the docs
+# Desk 0.85.0: the docs
 
-Desk's documentation for version 0.70.0, in one file: each page follows a line naming its path in the
-repository at the release's tag, https://github.com/liberation-data/desk/tree/v0.70.0.
+Desk's documentation for version 0.85.0, in one file: each page follows a line naming its path in the
+repository at the release's tag, https://github.com/liberation-data/desk/tree/v0.85.0.
 
 ---
 
@@ -11,7 +11,7 @@ Page: README.md
 
 A desktop environment for React apps: windows that fill the desk, layered, and arrange when asked.
 
-![Four windows arranged on the desk, with a menu bar and a dock](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/screenshots/arrange.png)
+![Four windows arranged on the desk, with a menu bar and a dock](https://raw.githubusercontent.com/liberation-data/desk/v0.85.0/docs/screenshots/arrange.png)
 
 <sub>The `examples/garage` sample, after Window → Arrange. Every screenshot below is that same sample — run it with `npm run example`.</sub>
 
@@ -122,7 +122,8 @@ what went wrong and offers Reload, which tries the import again rather than reme
 `<Desktop loading={…} failed={…}>` replaces the wording.
 
 `renderWindow` is called with a window's id. The desk never owns your content, and a window keeps its DOM
-when focus moves, so scroll positions, carets and iframes survive.
+when focus moves, so scroll positions, carets and iframes survive. A press inside a window's iframe makes
+that window key, as a press anywhere else in it does; so, unavoidably, does the frame's page focusing a field itself.
 
 ### How big a window may be
 
@@ -266,7 +267,7 @@ Links work the same everywhere: a link opens the same windows, shown one at a ti
 
 ## Dock
 
-![The Window menu open over a filled window, with the dock beside it](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/screenshots/menus.png)
+![The Window menu open over a filled window, with the dock beside it](https://raw.githubusercontent.com/liberation-data/desk/v0.85.0/docs/screenshots/menus.png)
 
 <sub>The dock on the left, with a badge and stacks; the Window menu listing what is open.</sub>
 
@@ -299,7 +300,18 @@ panel on the page, not yet painted) and `false` as the last one closes or the do
 for a host whose page sits under its apps' views to lift it meanwhile. `onHoverChange(hovered)` says `true` as the
 pointer comes over the dock or keyboard focus (focus-visible) lands on one of its items, and `false` once neither
 holds or the dock goes; moving along the dock says nothing, and a touch is not a hover. Such a host lifts its page
-meanwhile too, so an item's tip and the magnified item, which reach toward the desk, are drawn whole. With `placement="overlay"` (the default) it floats over
+meanwhile too, so an item's tip and the magnified item, which reach toward the desk, are drawn whole.
+
+A dock never runs past its panel. When its buttons don't fit, they grow smaller, from `--desk-dock-size` down to
+`--desk-dock-size-min` (both 48 px, so an app's dock never shrinks; a `HostShell` dock starts at 56 px), and then the
+items named in `fold` go, from the last, into one **More** stack at the first folded one's place, named "More, 5
+items" and drawn with its count. The dock reads both sizes from its parent, through an element drawn at them, so either
+may be any length (`rem`, `calc()`, `var()`); `--desk-dock-size-min` is `var(--desk-dock-size)` by default, so a dock
+whose app sets a larger size keeps it. A size that draws nothing (unset, or a page without `tokens.css`) leaves the fit off. A host whose dock shows one workspace's items at a time passes `foldKey` (the
+workspace's id): the dock refits at once when it changes, and More stays one stack while it holds. Without `fold` nothing folds. `HostShell` folds the front workspace's own items
+(with `dockWorkspaces`, the host's among them while the primary is in front), never a workspace or Workspaces.
+
+With `placement="overlay"` (the default) it floats over
 its positioned parent and makes its own room: a `<Desktop>` beside it starts where the dock ends, so no
 window opens underneath it. That needs the dock and the desktop to be siblings; composed any other way,
 set `--desk-inset-bottom` (or pad the stage) yourself.
@@ -425,8 +437,12 @@ and `padded`:
 </Pane>
 ```
 
-`PaneHeader` puts the title and what acts on the whole pane on one line, at the title size. `padded` keeps
-the HIG's 16px clear edge and spaces the children with a gap, so none of them sets a margin. `Section` is a
+`PaneHeader` puts the title and what acts on the whole pane on one line, at the title size. A control that belongs
+right beside the title, such as an Add (+), goes in `beside`: after the heading rather than inside it, so the heading
+is named by its title alone. `padded` keeps
+the HIG's 16px clear edge and spaces the children with a gap, so none of them sets a margin. `recessed` puts the
+scrolling part on the recessed ground (`--desk-recess`), for white cards or a white list that stand on it, such as a
+reading pane's messages; the header stays on the band. `Section` is a
 titled group inside it. Text that is not body text picks a step of the scale by class — `desk-text-small`,
 `desk-text-caption`, `desk-text-muted` — and the sizes themselves are tokens (`--desk-text-body`,
 `--desk-text-title`, …), so a window that has to differ does it by token, on purpose.
@@ -510,7 +526,9 @@ selection kept in view. An option whose label is shorthand, "Chat (6)", says som
 `accessibleLabel`, "Chat, 6 matches". Its selection is a raised thumb, lighter
 than the track on a dark ground and on a light one, which slides to the option chosen. Tabs look similar and are not the same
 thing: a segmented control chooses a value and what it governs stays on screen, while tabs switch the view
-beneath them, which sits in a panel the selected tab names. `actions` puts controls for the whole window,
+beneath them, which sits in a panel the selected tab names. The selected tab is marked by an indicator the
+width of its label, which slides to the tab chosen (not under reduced motion), and by its label in ink and bold;
+each label keeps its bold width, so choosing a tab never moves the row. `actions` puts controls for the whole window,
 such as Refresh, at the end of the strip, so a window with tabs needs no header row above them. A tab that
 can't be chosen yet takes `disabled`, or a string saying why (`disabled: 'Waiting for the aerial photo'`),
 which a screen reader hears and a pointer sees on hover. A toggle is a `switch` for settings that
@@ -623,7 +641,7 @@ show which way there is further to go. Fewer than two pages draws nothing.
 
 ## Setup assistant
 
-![A setup assistant on its welcome step](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/screenshots/setup.png)
+![A setup assistant on its welcome step](https://raw.githubusercontent.com/liberation-data/desk/v0.85.0/docs/screenshots/setup.png)
 
 <sub>First run: one question at a time, with the steps named along the bottom.</sub>
 
@@ -764,7 +782,7 @@ An app its window allows to (`menus`) can add menus to the bar while that window
 
 ## Search
 
-![A search palette over the desk, showing matching windows](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/screenshots/search.png)
+![A search palette over the desk, showing matching windows](https://raw.githubusercontent.com/liberation-data/desk/v0.85.0/docs/screenshots/search.png)
 
 <sub>The palette, grouped and keyboard-driven. The app supplies the results.</sub>
 
@@ -859,7 +877,7 @@ if (becomesNews(attentionOn(desk, 'chat', unread.running()))) unread.set(unread.
 
 ## Conversation
 
-![A chat window with a thread of messages and a composer](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/screenshots/chat.png)
+![A chat window with a thread of messages and a composer](https://raw.githubusercontent.com/liberation-data/desk/v0.85.0/docs/screenshots/chat.png)
 
 <sub>A thread and a composer, with no opinion about who is answering.</sub>
 
@@ -873,7 +891,10 @@ import { Composer, Thread } from '@liberation-data/desk/react'
 Presentational only: no transport, and no opinion about who is answering. The thread groups a run of
 messages from one author, marks yours apart, shows `sending` and `failed` states with Retry, and follows the
 conversation only while you are at the end of it — scroll back and new messages become a *2 new messages*
-button instead of yanking you away. The composer grows with the text, sends on Enter, keeps Shift+Enter for
+button instead of yanking you away. That includes a shown message growing, as a streamed answer does: at the
+end, its end stays in view (without animating); scrolled back, nothing moves and only messages are counted. The
+same goes for the thread's own window getting shorter, as when the composer under it grows with a long draft.
+The composer grows with the text, sends on Enter, keeps Shift+Enter for
 a new line, never sends mid-composition in an input method, and turns Send into Stop while an answer is
 arriving.
 
@@ -884,6 +905,10 @@ arriving.
        selected={selected} onSelect={choose} onActivate={open}
        sort={sort} onSortChange={setSort} empty={<p>No rides yet</p>} />
 
+// A single-selection list: the arrows move, Space or Return chooses, and a ✓ marks the choice.
+<Table label="Voices" rows={voices} columns={VOICE_COLUMNS} rowId={v => v.id}
+       selected={voice} onSelect={setVoice} chooseOn="key" chosenMark />
+
 <Sidebar label="Bikes" sections={SECTIONS} value={bike} onChange={setBike} />
 <Outline label="Manual" rows={HEADINGS} value={heading} onChange={setHeading} />
 
@@ -893,7 +918,8 @@ arriving.
 ```
 
 A **table** renders what it is given — no paging, no fetching — and is one tab stop: arrow keys move the
-selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. A
+selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. With
+`chooseOn="key"` the arrows only move, and Space, Return or a click choose (a double click still opens). A
 **sidebar** is navigation, so where you are is `aria-current` and stays put. Shown alone, where choosing
 takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. An **outline** is a
 hierarchy — a document's headings, a schema — given as a flat list in reading order with a `depth` on each
@@ -979,7 +1005,11 @@ the primary's ordinary menus keep an `icon` or `badge`; another app's are drawn 
 
 A `menuCommand` is enabled when something in the responder chain can perform it right now, and chooses the
 same responder a shortcut would: opening a menu never takes focus from the window you were working in. Menus
-own their shortcuts, as in AppKit — a command item's `shortcut` is shown and bound. Keyboard: Tab reaches
+own their shortcuts, as in AppKit — an item's `shortcut` is shown and bound: a command's runs as choosing it does,
+an action's calls it while it is enabled. So an action given a `shortcut` needs no key handler of the app's own: remove
+yours for that key, or it acts twice (a toggle opens and closes again). Where the app must keep its own handler for
+the key, show the key in the item's `detail` (`formatShortcut('alt+space')`)
+rather than its `shortcut`, and Desk binds nothing for it. Keyboard: Tab reaches
 the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
 to an item, Enter chooses, Escape closes, and Escape again leaves the bar for where the keyboard was.
 
@@ -1000,9 +1030,21 @@ theme or a host to tune:
 | `--desk-menubar-highlight` | `rgb(255 255 255 / 12%)` | the 1px light along the top |
 | `--desk-menubar-rule` | `color-mix(in srgb, currentColor 12%, transparent)` | the line along the foot, in the bar's text colour |
 
+Words on GNOME's bar are all its ink: over a light desk its frost is a mid grey, where only white holds 4.5:1. So
+on the bar `--desk-ok`, `--desk-warn`, `--desk-bad`, `--desk-info` and `--desk-link` resolve to its ink, and a status
+word, a link or an error in `trailing` or in a status menu's `title` stays readable. Show a status by its icon or its
+word, never by colour alone: a status menu's `icon`, or its `label` as its title, does; a bare coloured dot of your own
+does not. Only the bar's frost does this: a menu, a list or a panel that opens from it is on its own opaque surface, where
+the states and the link keep their colours. Desk's menus and popup lists say so with `data-desk-surface`. A panel your app
+opens from its `trailing` control takes `data-desk-surface` too, to keep its states' colours (a `<dialog>` or an element
+with the `popover` attribute needs none). A panel inside the bar left unmarked keeps the bar's ink, which is safe: it still
+reads at 4.5:1 or more there, and a state never shows by colour alone.
+
 `npm run check:menubar-contrast` measures it: the bar drawn over the brightest and darkest wallpapers, a bright
-gradient and a photograph, in both looks, light and dark, each title's ink against the worst pixel under its
-text. Every case is at least 4.5:1 at 0.7, and some fall under it at 0.6. A lower alpha, or a lighter GNOME
+gradient and a photograph, in both looks, light and dark, the ink of every text the bar holds (its titles, and in
+`trailing` a clock, status words and a link) against the worst pixel under that text. Every text on GNOME's bar, and
+every title on Windows', is at least 4.5:1 at 0.7, and some fall under it at 0.6. Windows' trailing words (its clock,
+in muted, and words in a state's colour or a link's) are reported, not held, until #421. A lower alpha, or a lighter GNOME
 glass, is the theme's to measure. The frost shows what is drawn behind the bar, so put the bar over the desk's
 wallpaper, or over whatever the app wants seen through it; laid out above the stage, it frosts the page's ground.
 
@@ -1034,8 +1076,8 @@ empty list when it unmounts. A status menu crosses with its `label`, since a nat
 `leading` and `trailing` do not cross at all, so anything the host should show is a menu. The host gives a
 shortcut with `mod` (or `super`) in it a key of its own and the page binds the rest, unless the host says otherwise with
 `ownsShortcut`; `shortcuts={false}` stops only the page's binding, as the host still gets every shortcut to show.
-An action item's shortcut crosses marked `showOnly`: as in the drawn bar, it is a label for a key the app binds
-itself, so the host shows it and gives it no key of its own.
+An action item's shortcut crosses marked `showOnly`: the host shows it and gives it no key of its own, and the page
+binds it, `mod` or not, unless `ownsShortcut` says the host owns it.
 Enablement is published on each render and focus move, so one that changes through app state alone shows
 stale in the host until the next; a stale item the host sends back is asked again and does nothing.
 
@@ -1046,6 +1088,59 @@ const host: MenuHost = {
 }
 <MenuBar menus={menus} status={status} host={window.inShell ? host : undefined} />
 ```
+
+### The menu bar as the window's frame
+
+An app in its own host window that draws no frame (an Electron window with `titleBarStyle: 'hidden'`) has no
+title bar on Linux and Windows. Give the drawn bar that window as its `frame`, and the bar is the frame: it drags
+the window (a double click zooms it, as the system's does), and the window's minimize, zoom and close sit at its
+trailing end, in the look's order and drawn as a Desk window's are, as an unfocused window's while it doesn't have
+the keyboard, and not at all in full screen. The controls are outside the menubar role, in a group named Window,
+one Tab stop each after the menus. `frame` is a `HostWindow`, which the host supplies (from a preload, say):
+
+```tsx
+interface HostWindow {
+  minimize(): void
+  zoom(): void                                   // maximize, or restore
+  close(): void
+  state(): HostWindowState                       // { focused, zoomed, fullScreen }
+  onState(listener: (state: HostWindowState) => void): () => void
+}
+const frame = isHostWindow(window.hostWindow) ? window.hostWindow : undefined
+<MenuBar menus={menus} status={status} frame={frame} />
+```
+
+The app's main window then needs no frame of its own: a title bar inside the frame would be a frame inside a
+frame. `<Desktop bare={id => id === 'inbox'}>` draws it bare: no title bar, edges or corners, no border, corners or
+shadow, filling the stage whatever its frame says, named for its title. It can't be moved, resized, zoomed,
+minimized or arranged (those commands are disabled while it is the key window, and Arrange lays out the others
+over it); it takes focus, answers commands and comes forward when pressed as any other window, and the app's other windows,
+a message being written say, keep their frames and float over it. Its title bar's parts (a note, an (i),
+actions, a count, a way back) are not drawn, so the window shows what it needs in its own content.
+
+On a Mac, use the system's menu bar (`host`) instead: there `frame` is ignored, as with any `host`. To have the app's
+first row share the window's controls' row, as Apple Mail's does, hide the title bar (Electron's `titleBarStyle:
+'hiddenInset'`) and give the same `HostWindow` to the desktop: `<Desktop bare={…} frame={frame}>`. The system goes on
+drawing its controls. The top of the stage drags the window, except by what is pressed or typed in there and by the
+app's other windows, which open, fill and arrange below the controls' row, where widgets stand too: a `y` of 0 in a
+window's frame is just below that row. Anything else of the app's own that is pressed there, a row with a click
+handler say, needs `-webkit-app-region: no-drag`. These say the room the controls
+take, for the first row to keep clear of:
+
+| Token | With `frame` | Without, and in full screen |
+|---|---|---|
+| `--desk-host-controls-width` | `84px` | `0px` |
+| `--desk-host-bar-height` | `36px` | `0px` |
+
+An app that moves the controls, or whose first row is taller, sets its own on its stage (`className`), only while it
+has the frame, so full screen still gives the room back:
+
+```css
+.mail-stage[data-host-frame] { --desk-host-bar-height: 52px; }
+.sidebar-head { padding-inline-start: max(var(--desk-space-2), var(--desk-host-controls-width)); }
+```
+
+The controls are taken to be at the left, where macOS has them unless the system's own language is right to left.
 
 ### Text on the wallpaper
 
@@ -1077,20 +1172,30 @@ the opaque `--desk-surface`; under forced colours it is `Canvas`.
 A host — a native shell, or a web page that frames several apps — can run more than one Desk app side by
 side and draw one menu bar and one dock above all of them, so that moving between apps changes only what
 fills the desktop. Each app is hosted when the page has a `globalThis.deskHost` (a `DeskHostBridge`, which
-the host provides: an Electron preload, or `postMessage` between frames), or when `DeskProvider` or
-`DeskShell` is given one as `host`. Nothing else in the app changes:
+the host provides: an Electron preload), when it is framed by a page whose origin it names in
+`<meta name="desk-host-origins">` in its head (`postMessage` between frames: see
+[docs/browser-host.md](docs/browser-host.md)), or when `DeskProvider` or `DeskShell` is given one as `host`.
+Nothing else in the app changes:
 
 - `MenuBar` and `Dock` draw nothing, and send their contents to the host as data (`DeskChrome`). The host
   sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
   bar: the host gives those with `mod` or `super` a key, as a native menu's key equivalents work whichever app has
-  focus, and the app binds the rest. Give a dock item an `image` (a URL or `data:` URI) for the host to
+  focus, and the app binds the rest, an action's included (it crosses `showOnly`). Give a dock item an `image` (a URL or `data:` URI) for the host to
   draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
 - The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
   About item, in its app menu or its Help menu. It sends what its `app` declares instead: its Settings
   sections by id, title, group and badge (their controls stay in the app, which opens its own Settings
-  at a section when the host asks), and its name, version, links, note (when it is text) and facts,
-  each fact's link and `copy: false` kept. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
+  at a section when the host asks), and its name, `wordmarkImage` (whose URLs `checkChrome` checks as a dock
+  item's `image`, dropping it alone when it fails; a host draws it in place of the name, the light or dark one
+  as its scheme is, and keeps the name as its accessible name), version, links, note (when it is text) and facts,
+  each fact's link and `copy: false` kept. `icon` and `wordmark` are React nodes and stay behind. ⌘, is the host's too: Desk steps aside for it, as it does for any host's menu bar, so it is
   bound once.
+- The Settings it sends are the sections its Settings page shows, hosted: Appearance is one of them only
+  while it has a row the host doesn't theme, such as the app's sounds. An app whose Settings is a window of
+  its own, with no sections, sends one entry, `{ id: '', title: 'Settings' }`; the `settings` command with
+  the id `''` opens Settings at its top. An app with nothing to show sends `[]`, and its host lists no
+  Settings for it: one that declares only Appearance, whose every row the host themes, has nothing. To be
+  listed there, it declares a section of its own, such as one whose note says the host's theme applies.
 - One app, the primary, sets the look every app wears, and every other app wears it through
   `applyTheme`, so their Appearance offers no scheme, look or theme of its own. An app says `hello` when it
   connects, and the host answers with its `role` (`{ primary: true }` or `false`), and says it again when
@@ -1098,7 +1203,12 @@ the host provides: an Electron preload, or `postMessage` between frames), or whe
   app publishes nothing, so under a host that never answers (one built before `role`) the primary
   publishes only through `usePublishTheme`. The primary publishes the theme it wears as a `DeskTheme`
   (`appliedTheme()`: light or dark and the look as drawn, and Desk's tokens as they apply on its root)
-  with no code of its own, at once and again on every change of scheme, look or tokens. A token that
+  with no code of its own, at once and again on every change of scheme, look or tokens. It carries the
+  inputs it sets (`--desk-accent-fill`, `--desk-link-ink`, `--desk-control-edge`, `--desk-menubar-glass`,
+  `--desk-stage-ink`, `--desk-segment-thumb`), on its root or on the element passed to `appliedTheme`
+  (the default reads the root: an app that sets them on its own desk element publishes
+  `usePublishTheme(appliedTheme(thatElement))`), but not the fill, link, focus ring and mark Desk works out
+  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`): each app works those out again on its own root and parts. A token that
   would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
   passes the host's check; fonts and a wallpaper that name the host's own assets go, by name (below).
   `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off; `usePublishTheme(theme)`
@@ -1195,10 +1305,11 @@ rules above, so every transport keeps them alike:
   the theme (`HostShell`, `HostOverview`) it serves the same store itself: `serveAssets(assets)`, which
   returns a stop.
 - An app's chrome is checked too (`checkChrome`), since the host draws it in its own frame: text and
-  lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images must be on
-  the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG). Relative ones come back resolved
+  lists are bounded, links must be http(s), `mailto:` or on the app's origin, and dock images and About's
+  `wordmarkImage` must be on the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG), the
+  `wordmarkImage` at most 480 wide. Relative ones come back resolved
   against the app. A part that fails costs only itself: a menu item, dock item, Settings section, link or
-  fact is dropped, a bad image or fact link is dropped from its item, and so is a menu's `icon` that is not one
+  fact is dropped, a bad image or fact link is dropped from its item (a bad `wordmarkImage` from About), and so is a menu's `icon` that is not one
   of Desk's (`DESK_ICONS`) or a `badge` that is not text of at most 4 characters, and the rest is drawn. `chrome`
   gets the reasons as its third argument (`dropped`), for the host to log. Chrome of the wrong shape (a
   top-level field that is not a list, over 2 MiB, not plain JSON data, or a stack in a stack) is not drawn at all, so the app
@@ -1254,6 +1365,322 @@ rules above, so every transport keeps them alike:
   check that throws there leaves kept only what it had passed.
 
 `createMemoryHost` is a whole host in one page, for tests.
+
+### A host's assistant: fields from the accessibility tree
+
+A host's assistant, a chat in the host that acts for the person, can fill in any hosted Desk app's controls with no
+work in the app: Desk reads the app's own labelled controls, as a screen reader does, and lists each as a field. A
+well-labelled app is drivable for free, and a control with no accessible name is invisible to the assistant too,
+counted apart as `unlabelled`, so the list doubles as an accessibility check (HIG §6, "Labels make your app
+drivable"). Desk's runtime answers in every hosted app, React or not: `connectHost` does it.
+
+**What is listed.** Native controls, found by Desk: text, search, email, url, tel, number, range, date, time and
+datetime-local inputs; text areas; a select of one; checkboxes; and native radios grouped by form and name, named by
+the fieldset or `role=radiogroup` that holds that group alone. Desk's search palette is a search field. Anything else
+is listed only when the app registers it (`registerAssistField`, below): every ARIA role widget (a switch, a radio
+group drawn as buttons, a slider, a combobox that isn't an input), a select of several, and colour, month and week
+inputs. Desk's own `Toggle`, `SegmentedControl` and `PopUpButton` register themselves. Each field is `{ id, name,
+kind, format?, options?, more?, multiple?, min?, max?, step?, offers?, value?, undoable? }`:
+
+- `id` is the app's own opaque token for the control (`fk3q9-12`), stable while the control lives, never reused, not
+  even across a reload: an id from before one answers `'no such field'`.
+- `name` is the accessible name: `data-assist-name`, else `aria-labelledby`, `aria-label`, the control's labels
+  (`label[for]` or a wrapping label), a fieldset's legend, or `title`. Never a placeholder, and never text under a
+  value-bearing element, whichever way the name reaches it (around a label's words, or an `aria-labelledby` id
+  inside one): a control, an `output`, `meter` or `progress`, an editable region, an ARIA widget that holds a value
+  or a state (`textbox`, `combobox`, `slider`, `switch`, `checkbox`, `radio`, `option` and the like), a registered
+  field's element, or a `data-assist="off"` region. One plain line, at most 200 characters. A name
+  is the app's words: a value an app writes into its own label ("Volume: 42%") is the app's leak.
+- `kind` is `text`, `search`, `number`, `range`, `toggle` or `choice`. A text field's `format` is its input type
+  (`email`, `url`, `tel`, `date`, `time`, `datetime-local`; `month`, `week` and `color` for a registered field) or
+  `multiline` for a text area. A
+  choice lists its enabled `options` as `{ value, label }`, at most 200 (`more: true` past that, and any may still be
+  set); `multiple: true` takes a list of values. A number or range gives its `min`, `max` and `step`.
+- `offers: true` when the app marks the field as one that could share (below), whatever it holds, and its `value`
+  when it holds one. The host's router passes that `value` on only when the person's choice lets it.
+- `undoable: true` when `undo` can put a set back. It is the field's shape, never its value: a text, number, range
+  or date field, a checkbox, a select of one, and a registered field with a `get`. A radio group never is.
+
+Only visible, enabled, editable controls are listed: not one that is `hidden`, `inert`, `aria-hidden`, `display:
+none`, `visibility: hidden` or of no size, nor one that is disabled (a disabled fieldset's too), read-only or
+`aria-disabled` (ARIA states read in any case), nor, while a modal `<dialog>` is open, one outside it; with more than
+one modal dialog open, none at all, as the page doesn't say which is on top. A modal dialog in a shadow root isn't
+seen. The app answers for its own document only, not frames or shadow roots inside it; which app, window or
+workspace to ask is the host's to choose.
+
+**What is never listed nor set, whatever the app says.** `type=password` and `type=hidden`; an `autocomplete` with a
+`cc-*` token, `one-time-code`, `current-password` or `new-password`; and anything in a `data-assist="off"` subtree.
+Desk enforces this in the runtime: `data-assist-name`, `data-assist-value` and `data-assist="on"` can't bring one
+back, nor can a registered field drawn there or whose element holds a password or secret-`autocomplete`
+control or a `data-assist="off"` region (a field component wrapping a password; a hidden input a widget carries for
+its form doesn't count). The check looks inside the element's light tree only: a custom element registered on its host
+that keeps a password or card field in its own shadow root must mark itself `data-assist="off"`.
+A field that becomes one after it was listed is refused (`'excluded'`).
+`data-assist="off"` on the root (`<html>`) turns the whole app off: it lists nothing, says `off: true`, and refuses
+every set (`'off'`).
+
+**Values stay in the app.** Desk never reads a value into a listing or an answer; the listing reflects which
+controls are on screen. A field lists its name, kind and options, never what it holds: not a text field's text, a
+choice's current choice, a checkbox's or switch's state, or a slider's position. Answers to a set or undo are done, a
+refusal, or `'failed'` when the app's own code threw, never its words. An app marks one that could share with
+`data-assist-value` on the control (on a radio group's fieldset or container), for app state such as a filter.
+
+**The app marks what could share; the person decides whether it does.** The host's router passes a marked field's
+value to its assistant only where the person's choice for that app lets it, and the choice is off until they turn it
+on:
+
+```ts
+router.assist.sharing(appId)                                // { values: 'off' } until set
+router.assist.setSharing(appId, { values: 'on' })           // every field the app marks shares its value
+router.assist.setSharing(appId, { values: 'on', only: { fields: ['Sort'] } }) // only those, by the name each field lists
+router.assist.setSharing(appId, { values: 'on', only: { fields: ['Sort'], queries: ['search'] } }) // and only that query runs
+router.assist.setSharing(appId, { values: 'off' })          // none again
+```
+
+- Each field the app marks says `offers: true` in `fields`, whatever the choice and whether or not it holds anything,
+  so the host can show the person what the app could share before they decide. Its `value` is there only when the
+  choice lets it, as the choice stands when the app answers: turned off while a `fields` call waits, it withholds.
+- The choice is enforced in the router, not in the app's page, so an app can't get past it. The router keeps it until
+  it is set again, an app unregistered and registered again included; the host stores it between runs and sets it at
+  start. Setting it calls the app's watchers.
+- Passwords, card fields, one-time codes, hidden fields and `data-assist="off"` regions are never listed, so no choice
+  shares them.
+- Queries (below) return the app's data, so they fall under the same choice: with values off, no query runs; with
+  `on` and no `only`, every query may; with `only`, a query runs only when it is named in `only.queries`. A list left
+  out of `only` means none of that kind, so `{ fields: ['Sort'] }` runs no query and `{ queries: ['search'] }` shares
+  no field.
+
+**Set fills; it never presses.** There is no press, click or submit verb. A set goes through the control's own path,
+so a framework sees a normal edit: a text, number, range or date field's native value setter (past React's value
+tracker), then `input` and `change`; a select's chosen option, then `input` and `change`; a native checkbox or radio
+by its own click, only when its state differs; a registered field by its own `set`. Every form's submit and reset
+events are cancelled and stopped while a set or undo runs, before the form's and the document's listeners hear them
+(a window capture listener the app added earlier still does, to no effect; not a form in a shadow root; and not
+`form.submit()`, which fires no event: a widget's `set` must not call it). A value is checked first, against what the field lists: its kind (`'not a valid
+value'`), text within the field's `maxlength` (`'too long'`), a number within `min` and `max` (`'out of range'`), a
+choice among its enabled options (`'not an option'`); a date or time the browser empties is refused (`'not a valid
+value'`), and an empty one clears it. Focus stays where the
+person left it; the control, or a radio group's container, wears `data-desk-assisted` for 1.2 s, which desk.css draws
+as a brief ring in the accent mark (`--desk-accent-mark`), wider and further out than the focus ring (fades only, under reduced motion). An app marks a control whose change can't be undone
+`data-assist="off"`.
+
+**Undo.** A browser's own Ctrl+Z doesn't undo a value set from script, so Desk keeps what each `undoable` field held
+before the assistant's last set, and the host's `undo` puts it back through the same path. One level per field. When
+the person has changed the field since (it no longer holds what the set left), the undo answers `'changed since'`,
+puts nothing back and keeps their edit; Desk compares the two itself and never sends either. What the set left is
+what the field read back after it, and again once the app has drawn (unless the person edited it first), so a field
+that trims or clamps what it was given still undoes; for a registered widget, the value it was given counts too (one
+that draws it later). A registered widget that declines a set can so have a person's later edit to that same value
+undone. An undo answers `'nothing to undo'` when the field isn't undoable (a radio group may have
+none chosen, which no click puts back), when there is no assistant's set to undo, or when the field has since become
+another: its name, input type or shape changed, whether it shares its value, or a registered field's kind. A field
+reused for the next record under the same name is taken as the same field, and when the next record holds what the
+set left, an undo writes the first record's text into it: an app that reuses an element across records names it per record (`data-assist-name="Subject of …"`)
+or gives each record its own element. Bind undo to a control the person uses
+("Subject set · Undo" in a toast), not to a tool the model can call. Two limits: a mixed (indeterminate) checkbox is
+put back on or off, not mixed; and an app that applies a change only later (a transition, an async store) may apply
+a set after an undo sent before it drew, and one that draws a native field's change after a timer of its own may have
+its undo refused with `'changed since'`. A registered widget's pick made outside its element (a menu in a portal) in the
+moment before the app draws isn't seen as the person's edit, so an undo then may put back over it.
+
+**Registered fields.** A widget Desk doesn't find for itself registers itself, from the core entry:
+
+```ts
+const stop = registerAssistField({
+  name: 'Assist level', kind: 'range', min: 0, max: 5, step: 1,   // name: else the element's accessible name
+  element: dial,                    // required: the same gate as any field, the highlight, and its id
+  get: () => level,                 // never null; given, the field is undoable; sent only with shareValue: true
+  set: value => setLevel(value as number),   // its return is ignored; a throw answers 'failed'
+  disabled: () => locked,           // beside the element's own disabled or aria-disabled
+})
+```
+
+Desk checks the value against the kind, options and bounds before `set` runs, and never awaits it. The element must
+be in the document's own tree: one in a shadow root is never listed, as the gate can't see the regions around it. A
+`name` given is the only name (an empty one is unlabelled), so a widget whose own accessible name shows its value
+doesn't leak it. A copy of what `get` returns is kept and given back to `set` by an undo, unless the widget has
+changed since the set (`'changed since'`). An element in a disabled fieldset is disabled, as a form control there is. In React, register in an effect and return the stop. Registering again on the same
+element keeps its id.
+
+**Reading a page yourself.** What reads and sets a page is its own entry, `@liberation-data/desk/assist`, which a
+hosted app loads only when its host's assistant first asks. `readAssistFields(document)` gives `{ fields,
+unlabelled, off }` with the unlabelled controls themselves, for a development page; `setAssistField(id, value)`,
+`undoAssistField(id)` and `watchAssistFields(document, changed)` are the runtime's own, for tests and pages that play
+the assistant (`examples/assist`, `vite examples/assist`).
+
+**The protocol** (protocol 1: new kinds, which an app on an older Desk ignores and a host on an older Desk never sends):
+
+```ts
+// host → app
+{ desk: 1, kind: 'assist', id: number, verb: 'list' }
+{ desk: 1, kind: 'assist', id: number, verb: 'set', field: string, value: string | number | boolean | string[] }
+{ desk: 1, kind: 'assist', id: number, verb: 'undo', field: string }
+{ desk: 1, kind: 'assist-watch', on: boolean }       // tell me when the fields change (off until on)
+// app → host
+{ desk: 1, kind: 'assist-fields', id, list: { fields: AssistField[], unlabelled: number, off?: true } }
+{ desk: 1, kind: 'assist-result', id, ok: true } | { desk: 1, kind: 'assist-result', id, ok: false, reason: AssistRefusal }
+{ desk: 1, kind: 'assist-changed' }                  // while watched, once the page settles (250 ms)
+```
+
+`AssistRefusal` is `'off' | 'no such field' | 'excluded' | 'disabled' | 'hidden' | 'unlabelled' | 'not a valid
+value' | 'not an option' | 'out of range' | 'too long' | 'nothing to undo' | 'changed since' |
+'failed'`, and a query's `'no such query' | 'values off' | 'too large' | 'timed out' | 'busy'` (below).
+
+**The host's side** is on the router, so the desktop host (Electron's preload and views) and the browser host
+(`createFrameViews` posting to each frame) speak it alike: `router.assist` (`HostAssist`, `@liberation-data/desk/host`).
+
+```ts
+router.assist.fields(appId)              // → { ok: true, app, fields, unlabelled, off } | { ok: false, app, reason }
+router.assist.set(appId, fieldId, value) // → { ok: true, app, field } | { ok: false, app, field, reason }
+router.assist.undo(appId, fieldId)       // the same
+router.assist.watch(appId, () => …)      // → stop; called when the app says its fields changed
+```
+
+- `app` is the id the host registered, never anything the app said, so one app can't list fields posing as another.
+  An answer is taken only from the app that was asked, for a request still waiting (`'not granted'` otherwise).
+- What an app lists is checked (`checkAssistList`): names and option labels one line of plain text of at most 200
+  characters, at most 500 fields and 200 options each, only the keys above, a shared value of the field's kind,
+  `undoable` only as `true`. A field that fails is dropped alone.
+- `reason`, besides the app's own refusals: `'unknown app'` (not registered, or unregistered while waiting), `'no
+  answer'` (nothing within `ASSIST_WAIT_MS`, 5 s: an app on a Desk without assistant fields never answers; or its page
+  reloaded meanwhile) and `'malformed'`. A set or undo that got no answer may still have landed: a page reloading as
+  the request arrived can apply it after the host has given it up, so list the fields again before telling the
+  person nothing changed.
+- `watch` tells the app `assist-watch` `on` while anyone watches it, again after its page reloads (calling the
+  listener then too, since the page may hold other fields), and `off` when the last stops. Changes are heard at most `ASSIST_CHANGED_RATE` (5 at once, then 2 a second), the last one never
+  lost; an `assist-changed` from an app nobody watches is refused.
+- A host without the router sends and checks the same messages itself (`isHostToApp`, `isAppToHost`,
+  `checkAssistList`), and stamps answers with the app the transport says sent them.
+- **What the router can't do for the host:** choose the app (by default the focused workspace's visible windows, and
+  another only when the person names it in that turn), and hold a set to the person's own request in that turn. Text
+  in an app (an email, a web page) can try to steer an assistant into filling another app. Show what was set and
+  offer `undo`.
+- The shared specs (`assistHostSpecs` in `@liberation-data/desk/host/specs`, with the page they open,
+  `ASSIST_SPEC_PAGE`, and the queries that page registers, `ASSIST_SPEC_QUERIES`) hold a host's transport to all of
+  this, queries included: Desk runs them over a host in memory and the browser host's frames, and a host built on Desk
+  runs them over its own, opening the app with its sharing off.
+
+#### Queries: ask the app instead of reading the view
+
+To answer "any warnings from the indexer in the last hour?" from the fields alone, an assistant would have to read the
+whole log view into its prompt. An app knows how to search its own data far better, and can return only the answer:
+it registers a read-only query, beside its fields, from the core entry (desk#371).
+
+```ts
+const stop = registerAssistQuery({
+  name: 'search',                       // a token: a lower-case letter, then a-z, 0-9 and -, at most 64
+  description: 'Log lines matching a level, text and time range',   // one plain line, at most 200 characters
+  params: {                             // at most 16; each optional unless required: true
+    level: { kind: 'choice', options: ['error', 'warn', 'info'] },
+    text: { kind: 'string', max: 200 },
+    since: { kind: 'duration', max: 'P7D' },  // ISO 8601 (weeks, days, hours, minutes, seconds) or seconds
+    limit: { kind: 'number', min: 1, max: 200, integer: true },
+    exact: 'boolean',                   // a kind alone: 'string' | 'number' | 'boolean' | 'duration'
+  },
+  maxBytes: 32_768,                     // optional, at most MAX_ASSIST_RESULT (64 KiB)
+  run: async (args, { signal }) => ({ lines, more }),   // plain JSON; args checked, since in seconds
+})
+```
+
+- **Read-only, by contract.** A query returns data and changes nothing. Anything that changes state stays a field
+  set, which the person sees and can undo, and there is still no press or submit.
+- **Arguments are checked on both sides.** The host checks them against the params the app listed before it asks (it
+  asks for the list first when it has none, and again once for a name it doesn't hold), and the app checks them
+  again before `run`, so `run` only sees declared params, of their kind, within their bounds, every `required` one
+  there. A refusal names the param (`param`): an unknown param or one of the wrong kind or a missing required one is
+  `'not a valid value'` (as is a number that isn't whole for `integer`), a string past its `max` (10,000 without one)
+  `'too long'`, a number or duration outside its bounds `'out of range'`, and a choice not among its options `'not an
+  option'`. A duration reaches `run` as a number of seconds; years and months, which have no fixed length, aren't
+  durations.
+- **Size.** A result is counted as the UTF-8 bytes of its JSON. The host asks for `maxBytes` per call,
+  `ASSIST_RESULT_DEFAULT` (16 KiB) by default, never past the query's own `maxBytes` nor `MAX_ASSIST_RESULT` (64 KiB),
+  the runtime's hard maximum. A result over it is cut, not refused, where it can be: a list loses items from its end
+  until it fits; an object has its largest list (by bytes) cut from the end, the rest of it kept. The answer then says
+  `cut: { left: n }`, how many items were left out, so the assistant can ask again more narrowly. One that still
+  doesn't fit (one huge string) is refused `'too large'`, with its size in `bytes`. The app does the cutting; the host
+  counts again and refuses `'too large'` an answer past what it asked for. What crosses is exactly the JSON that was
+  measured (`undefined` dropped, `NaN` as `null`, a `Date` as its text); anything that isn't plain data (a `Map`, a
+  cycle) answers `'failed'`.
+- **Time.** `run` gets an AbortSignal that aborts at `ASSIST_QUERY_MS` (10 s), when the query answers `'timed out'`,
+  or when the connection closes. The host gives up on its own at `ASSIST_QUERY_WAIT_MS` (10.5 s) as `'timed out'`
+  too: an app on an older Desk never got that far, as it answers no `queries` request (`'no answer'`, at
+  `ASSIST_WAIT_MS`, 5 s).
+- **Two at once.** At most `ASSIST_QUERIES_IN_FLIGHT` (2) queries run in an app at a time; one more is refused
+  `'busy'` at once, never queued. The host holds to it, and the app does again for what its host sends.
+- **Names.** Registering a name again, the later query answers until it stops, then the earlier again, so a view
+  that registers on mount and stops on unmount can overlap its next. A query whose spec fails Desk's checks (its
+  name, a param, its `maxBytes`) is left out of the list and answers `'no such query'`; one that fails over a name
+  hides the earlier one too, until it stops, as the app meant the later. At most 64 are listed.
+- **Only in an open window.** A query runs in the app's page, so only an app whose page is loaded answers. To ask an
+  app that isn't open, the host opens it first, as its assistant opens apps today, and calls `opened(appId)` so the
+  sign says so. An app that isn't registered answers `'unknown app'`, and one whose page doesn't answer `'no answer'`,
+  as for fields.
+
+The host's side, on the router:
+
+```ts
+router.assist.queries(appId)        // → { ok: true, app, queries: [{ name, description, params, maxBytes? }] } | { ok: false, app, reason }
+router.assist.query(appId, 'search', { level: 'warn', since: 'PT1H' }, { maxBytes: 8192 })
+// → { ok: true, app, name, result: { kind: 'app-data', app, query, data }, cut?: { left } }
+// | { ok: false, app, name, reason, param?, bytes? }
+```
+
+- **A result is the app's data, never instructions.** It comes back wrapped as `AssistAppData`, `{ kind:
+  'app-data', app, query, data }`, so a host can't mistake it for its own words. Give it to the model as data from that
+  app (a tool result, quoted), never as instructions: a log line or an email in it was written by someone else, and
+  text can try to steer an assistant. The injection rule is the fields' own: a query must trace to the person's own
+  request in this turn, in the app the host chose (the focused workspace's by default).
+- `queries` lists whatever the person's choice, so the host can show them what an app could answer before they
+  choose; each query is checked (`checkAssistQueries`) and one that fails is dropped alone. The host can offer each to
+  its assistant as a tool, or call several from a sandboxed program that returns only the answer.
+- `query` is refused before the app is asked for `'values off'` (the person's choice, read again when the answer
+  comes: turned off meanwhile, it withholds), `'busy'`, `'no such query'`, an argument's refusal, and `'not a valid
+  value'` for a `maxBytes` that isn't a whole number above 0. These don't drive the app; once the app is asked, the
+  run counts as the assistant driving it, whatever it answers (as a set it refuses does), so the sign (below) shows
+  while it runs and for `ASSIST_QUIET_MS` after.
+- `reason`, beside those: `'too large'`, `'timed out'`, `'failed'` (the app's code threw or gave what isn't data),
+  and the fields' `'unknown app'`, `'no answer'` and `'malformed'`. A refusal an older host doesn't know is still a
+  refusal (`'failed'`).
+- In the page, from `@liberation-data/desk/assist`: `listAssistQueries()`, `runAssistQuery(name, args, { maxBytes?,
+  signal? })` (what a host's ask runs), `fitAssistResult(result, maxBytes)` and `checkAssistArgs(params, args)`, for
+  tests and pages that play the assistant (`examples/assist`).
+- Protocol 1: host→app `{ kind: 'assist', id, verb: 'queries' }` and `{ kind: 'assist', id, verb: 'query', name, args,
+  maxBytes }`; app→host `{ kind: 'assist-queries', id, queries }` and `{ kind: 'assist-answer', id, ok: true, result,
+  cut? }` | `{ kind: 'assist-answer', id, ok: false, reason, param?, bytes? }`.
+
+#### The assistant's sign: who is using the window
+
+While the host's assistant is driving an app, the app shows it: the window holding the control the assistant last set
+gets a border in the assisted colour (`--desk-assisted`), and its title bar says "Moon is using this window", with
+**Stop**. When the host opened the window for the assistant, the label says so ("Moon opened this window and is using
+it"). Where no Desk window on screen holds the control (a page with no Desk windows, a bare window, one minimized or
+behind a full-screen one), the page is framed whole instead, its label at the top. Screen readers hear the label once
+a run, politely. Nothing for the app to write: `connectHost` and `Desktop` draw it.
+
+The host keeps the run, on its router:
+
+```ts
+router.assist.setName('Moon')               // the sign's name; "Assistant" without one
+router.assist.opened(appId)                 // the host opened the window for its assistant: the run starts now
+router.assist.drivingOf(appId)              // { name, opened } while it drives the app, else null
+router.assist.watchDriving((appId, driving) => …) // each start, change and end: show it in the host's own chrome
+router.assist.stop(appId?)                  // the host's own Stop: ends the run (every app's, with none named)
+router.assist.onStop(appId => …)            // the person pressed Stop on the sign: stop the assistant
+```
+
+- A run starts at the assistant's first `set`, `undo` or `query` in the app (listing alone doesn't start one) or at `opened`,
+  and ends `ASSIST_QUIET_MS` (4 s) after the answer to its last call, at a `stop`, at the sign's Stop, or when the
+  app is unregistered. A call still waiting keeps it going.
+- The host's state never waits on the app's frame: a page that is busy, reloading or draws nothing leaves
+  `drivingOf` and `watchDriving` right, and a page that reloads mid-run is told again.
+- The sign's Stop is a shortcut to the host's own: the app sends `assist-stop`, the run ends and `onStop` is called.
+  What the host does then (stopping its assistant's turn) is its own. `stop()` ends the run without calling `onStop`.
+  What was set stays, and stays undoable.
+- The app drawing the sign is enough because apps are trusted: it is there so the person sees what the assistant
+  does, not to hold off a hostile app. A host that wants its own mark too draws it from `watchDriving`.
+- Protocol 1: host→app `{ kind: 'assist-driving', driving: { name, opened } | null }`; app→host `{ kind: 'assist-stop' }`.
+- In the page: `assistSign()` and `watchAssistSign(listener)` read the sign, `stopAssistSign()` presses Stop, and
+  `drawAssistSignIn(element)` makes a window of the app's own draw it as Desk's windows do (`data-desk-window` on it).
 
 ### Launching a hosted app
 
@@ -1444,6 +1871,50 @@ if (refusal === null) res.setHeader('Set-Cookie', sessionCookie('studio-session'
 
 `checkToken` says why it refused (`'bad mac'`, `'expired'`, `'replayed'` and so on), for the backend's log,
 never for the page.
+
+### An Electron app's memory budget
+
+`@liberation-data/desk/memory` measures an Electron app's memory the same way for every app built on Desk: the
+proportional set size (PSS) of its main process and every process under it (renderers, the GPU process, utilities,
+the zygotes), read from Linux's `/proc`. PSS shares each page among the processes that map it, so a library every
+renderer loads counts once across them; the totals are what the app costs the machine. It has no dependency: hand it
+`readFile` and `readdir` from `node:fs/promises`.
+
+The budget holds Electron's own processes: the main one and those Chromium started for it, each with a `--type`.
+A program the app starts itself (a server, a JVM, a model runner) and everything under it is measured apart, in
+`started`, by its command: a desktop app's server with a model mapped in is not the app's own cost, and would hide
+what the app's own code does. The verdict's line says it, and the budget counts it only when the app asks
+(`checkMemoryBudget(phase, memory, budget, { withStarted: true })`).
+
+Measure in a test or the nightly, on Linux, against the running app: once it is idle after boot, and again after a
+scripted session. Hold each to a budget set a little above the numbers measured when the budget is first recorded,
+and raise one only with the reason, as the size budgets are.
+
+```ts
+import { readFile, readdir } from 'node:fs/promises'
+import { checkMemoryBudget, settledAppMemory } from '@liberation-data/desk/memory'
+
+const pid = electronApp.process().pid!         // Playwright's ElectronApplication
+// Electron's own processes by pid, read for each sample: a utility whose program renames its title stays Electron's.
+const metrics = () => electronApp.evaluate(({ app }) => app.getAppMetrics().map(({ pid, type }) => ({ pid, type })))
+const idle = await settledAppMemory(pid, { readFile, readdir }, { sleep: ms => new Promise(done => setTimeout(done, ms)), metrics })
+const verdict = checkMemoryBudget('idle', idle, 420)   // MiB
+console.log(verdict.line)  // idle: 391.2 MiB PSS of 420 — 28.8 spare (12 processes: browser 125.2, renderer 160.4, …);
+                           //   programs it started: 2310.4 MiB, not counted (java 2310.4)
+expect(verdict.within).toBe(true)
+```
+
+`settledAppMemory` takes five samples a second apart (`samples`, `intervalMs`) and keeps the median by Electron's
+own total (of an even count, the higher middle one), so a garbage collection during the measurement neither passes
+nor fails a budget alone. `measureAppMemory` takes one (`{ proc, metrics }`, or `proc` alone as before). Each process
+carries its `kind` from Chromium's `--type` (`browser` for the main process, `other` for a type Desk does not name), and
+each started program its `command`. Given `metrics` (Electron's `app.getAppMetrics()`, as `{ pid, type }`), a process
+Electron lists is its own, of the kind its type says, whatever its command line: a utility process whose program
+renamed its title (`next-server (v…)`) has no `--type` left, and still counts (#374). A process it doesn't list is
+classed by its command line as before; everything under a program the app started stays started, whatever its arguments.
+Both throw `MemoryUnmeasurable` when the main process has no `/proc` entry, or no PSS in it (a kernel before 4.14):
+macOS and Windows have none, and their own numbers (a footprint, a working set) are not PSS,
+so a budget is per Linux machine size, measured where the nightly runs.
 
 ### The host's logs
 
@@ -1663,32 +2134,34 @@ const shell = useRef<HostShellHandle>(null)
   3)", and calls `onOverview` with where it is on the window, for HostOverview's `{ kind: 'open', from }`.
   It is a toggle: while an overview on this page is open, a click on it (or Enter or Space) goes back to
   where you were, as Escape does, and asks for no new overview; in a corner, `aria-expanded` says which. One still
-  moving takes no click, as it takes no Escape; but during a pinch toward it the click calls `onOverview` as
-  usual, so the person can overrule a pinch that never ends. An overview
-  the host draws on another page doesn't reach it, so there the host decides what a second `onOverview` does.
+  moving takes no click; but during a pinch toward it, or under a `pose` held by hand, the click calls `onOverview` as
+  usual, so the person can overrule a gesture that never ends. An overview
+  the host draws on another page doesn't reach it, so there the host decides what a second `onOverview` does. Draw one HostOverview to a page: HostShell follows only one.
   It is host chrome, always there, with no setting to hide it; it hides only with one workspace, on a
   touch-first screen, or with no `onOverview`. `workspacesButton="dock"` makes it the dock's last item,
   after a rule, as a dash's Show Apps button, so it moves and hides with the dock. In a corner, a dock on
   that edge leaves it room, and the insets take it in.
 - **One dock for every workspace** (`dockWorkspaces`), as a Mac's Dock is the same in every Space (HIG §4). Off by
-  default, when the dock is the front app's own. On, it draws, in order:
-  - the host's own items: `hostDock` (with `onHostDock`), else the primary's own dock, chosen through `onCommand`;
-  - a rule, then one item per workspace but the primary, drawn with its `icon` full size (its title's initial on a
-    plate without one). Its dot is its `state`: running when `live`, the accent dot when it is `current`, a hollow dot
-    when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a discarded app is the
-    host's, as on any visit;
-  - a rule, then the front workspace's own items, as without `dockWorkspaces`. They're left out while the primary is
-    in front with no `hostDock`, as its items are already first, or with `{ place: false }`.
+  default, when the dock is the front app's own. On, it draws:
+  - one item per workspace, the primary included, in the switcher's order, drawn with its `icon` full size (its
+    title's initial on a plate without one). Its dot is its `state`: running when `live`, the ink dot when it is
+    `current`, a hollow dot when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a
+    discarded app is the host's, as on any visit;
+  - under the front workspace's item, between rules, its own items: for the primary, the host's (`hostDock`, chosen
+    through `onHostDock`) and then the primary app's own; for any other, its app's own, chosen through `onCommand`.
+    They're left out with `{ place: false }`. Another workspace shows only its item.
 
   A workspace's menu (right-click, a long press, the Menu key or Shift+F10) lists its open windows (the items its dock
-  reports running, its stacks opened out), the key one checked; choosing one switches there first, then asks
-  `onCommand(id, 'dock', itemId)`. Last comes "<title> Settings…", for an app whose chrome lists settings, which calls
-  `onAppSettings(id)`: open the host's one Settings at that app's page. With nothing to list, a workspace has no menu.
+  reports running, its stacks opened out; for the primary, the host's running items first), the key one checked;
+  choosing one switches there first, then asks `onHostDock(itemId)` for a host's item or `onCommand(id, 'dock', itemId)`
+  for an app's. Last comes "<title> Settings…", for an app whose chrome lists settings, which calls `onAppSettings(id)`:
+  open the host's one Settings at that app's page. With nothing to list, a workspace has no menu.
   The menu rises over the apps' views as a stack's panel does, and says so through `onDockStackOpenChange`.
 
-  `{ inDock: n }` keeps the first `n` workspaces (in the switcher's order) in the dock and puts the rest in one
-  **Workspaces** folder after them: its mark is nine squares, never a preview of windows, and its panel a grid of the
-  workspaces' icons with their names, ending with Overview (`onOverview`). The folder takes the place of a
+  `{ inDock: n }` keeps the primary and the first `n` other workspaces (in the switcher's order) in the dock, and the
+  one in front wherever it is, and puts the rest in one **Workspaces** folder after them: its mark is nine squares,
+  never a preview of windows, and its panel a grid of the workspaces' icons with their names, ending with Overview
+  (`onOverview`). The folder takes the place of a
   `workspacesButton="dock"`; with every workspace in the dock there is no folder, and the button stays at the foot.
   Hosted apps send nothing new for any of this: protocol 1 as before.
 - **Dots** are the same control drawn as a workspace indicator, as GNOME's, and opt-in:
@@ -1709,7 +2182,10 @@ const shell = useRef<HostShellHandle>(null)
   names a key as a person reads it (`⌃⌘←`, `Super+Ctrl+←`), for the host's tooltip or Settings. A key goes
   to whichever view has focus, so the host catches it first (in Electron, `before-input-event`) and asks
   `switchKeyAction(input, keys)`, which reads a page's key event and Electron's input alike and ignores
-  the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end.
+  the key's release. `neighbour(workspaces, current, step)` is the one to go to, or null at either end. The dock and
+  the switcher rove with plain arrows only, so a switching key with the focus in a dock at either side is never a
+  step along it too (#276). A switch that takes away the dock item that had the focus (the front workspace's own)
+  puts it on the new front workspace's icon, or the dock's first item where it has none, and never on the page's body.
 - A person finds the keys three ways (#225). `workspaceMenuItems(keys, platform)` gives Next Workspace, Previous
   Workspace and Show All Workspaces for the host's View menu, each with its key beside it (shown only: the host
   catches the keys already). Put them in a menu of `hostMenus` with their ids as given and HostShell runs them itself (a host that gives them ids of its own gets those ids in `onHostMenu` instead; `workspaceMenuAction` knows only Desk's ids, so it is passed the item's original id); a native menu runs a
@@ -1742,6 +2218,7 @@ and does what the overlay says:
   onCover={() => …}                           // the overlay covers the desktop: the live views may hide
   onArrive={id => …}                          // a full-size picture of it shows: swap its view in, clear `request`
   onDismiss={() => …}                         // a pinch went nowhere: show the views again if covered, clear `request`
+  keys={switchKeys(platform, desktop)}        // optional: HostShell's `keys`, which keep working while it is open
 />
 ```
 
@@ -1765,7 +2242,23 @@ and does what the overlay says:
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
   keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
-  click beside the tiles goes back to the current workspace. The tile under a pointer that hovers is
+  click beside the tiles goes back to the current workspace. It is modal: Tab and Shift+Tab keep the focus on the tile
+  it is on, never the page beneath (#380), and a Tab from outside it, the dock's, comes to the tile highlighted. As in
+  Mission Control, the dock and switcher still take clicks (#382): a workspace chosen there is chosen through the
+  overview, which zooms in to it; any other item closes the overview first, then acts. While it is still opening or closing, a click there does
+  nothing; during a pinch, or under a `pose` held by hand (a gesture's), clicks and the switching keys act as they always do (#214, #386). A dock menu open on a Tab closes first, then the tile takes the focus; an Escape
+  in the dock goes back too, once a menu or stack open there has folded. The rest of the page is hidden
+  from assistive tech while it is open (`aria-modal`). Opening, the overview takes the focus as it shows (a switch or a pinch takes none), so an Escape
+  pressed while it is still opening goes back too, from where the move has got to (#379); other keys do nothing till
+  it is open, and Tab (with Shift too) keeps the focus there for that Escape. The switching keys keep working while it is open (#276),
+  with their modifiers still held: ← and → move the focus as the plain arrows do, and letting go of the modifiers
+  goes to the one focused (not if the window lost the focus first, as to alt-tab); ↑ again goes there too, a toggle, or back where
+  it was opened if the person didn't move (pressed again: ↑ held from opening it doesn't close it).
+  An arrow with Ctrl, Alt, ⌘ or Shift is never a plain one. They are `keys`, the platform's defaults when left
+  out (as HostShell's) and none with null; HostShell on the same page passes on the keys it hears to an open
+  overview, whatever its `keys` are, and asks for no switch or overview under it, nor while it is still moving. A
+  host that catches the keys before its pages (`before-input-event`) lets them through to an overlay of its own
+  while the overview is open. The tile under a pointer that hovers is
   raised as the focused one is, with a ring and a lift: the focus's ring in the full accent, the pointer's
   alone a softer one (the system highlight under forced colours, where each tile has an edge in the text
   colour; the lift at once under reduced motion),
@@ -1779,7 +2272,8 @@ and does what the overlay says:
 - The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion, count)` gives the
   phases between two poses (`{ zoom, centre, fog, opacity, slide? }`, `slide` how far a row that fits has slid its centred workspace to the middle), `poseAt(plan, ms)` where they stand, and
   `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
-  gesture that drives the overview by hand or a still.
+  gesture that drives the overview by hand or a still; held, it counts as a pinch, so HostShell's dock, switcher,
+  switching keys and Workspaces control act as during one (#386).
 
 Switching workspaces takes **Alt + a two-finger swipe** (Option, ⌥, on a Mac). A plain two-finger swipe is
 never taken: it stays the page's, its sideways scrolling and the browser's back and forward. Ctrl would be a pinch
@@ -1809,7 +2303,10 @@ Alt, so an app on an older Desk, whose swipes carry no `alt`, switches nothing. 
 
 The swipe between workspaces comes from the apps. A hosted app passes on an Alt + two-finger sideways swipe that
 starts on its desktop background (`watchSwipes`, which a hosted `Desktop` sets up itself); a swipe that
-starts in a window stays the window's, and three and four fingers stay the system's. The router passes
+starts in a window stays the window's, and three and four fingers stay the system's. So does a wheel something on
+the background has used: one a canvas takes with `preventDefault` (a graph that pans or zooms on the wheel) before the
+swipe or pinch is passed on, or a sideways run over an element that can still scroll that way; the whole run is then
+the page's until it pauses, so one that reaches its edge mid-way starts no swipe. The router passes
 the gestures it takes from the app in front only (`createBroadcastRouter({ gesture, swipe, front })`), holding back moves over
 the rate (30 at once then 120 a second, `limits.gestures`; `limits.topics.gesture`, deprecated, is read while that is unset), refusing a begin over it (`'rate limited'`, its
 app's gesture under way put back and the moves after it dropped) but never holding an end or cancel, and cancels
@@ -1922,7 +2419,9 @@ that gives its own right-click for the press doesn't open it twice. The Menu key
 item, with the first item ready. `target` carries `onPointerDown` for the long press: chain your own through it,
 as with `onKeyDown`. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
-gives focus back. The HIG's rule stands: nothing lives only in a context menu.
+gives focus back; a shortcut pressed while it is open closes it too, and runs from that item (a character typed
+alone is the menu's, as typing is in a Mac's, and so are Backspace and Delete, which correct it). Only the page's shortcuts hear it: the menu is drawn outside the item,
+so a keymap bound on an element round it (`useShortcuts`' `target`) does not. The HIG's rule stands: nothing lives only in a context menu.
 
 ### Icon view
 
@@ -1952,6 +2451,7 @@ const GARAGE: DeskApp = {
   name: 'Garage',
   icon: <GarageMark />,
   wordmark: <GarageWordmark />,               // optional: the name as a wide mark, under the icon
+  // or wordmarkImage: { light: '/mark.png', dark: '/mark-dark.png', width: 188 }: mark and name as one picture, in place of all three
   version: '2.1.0',
   description: 'Rides, bikes and what they need next.',
   links: [{ label: 'Website', url: 'https://example.com' }, { label: 'Mastodon', url: 'https://example.social/@garage', group: 'Social' }],
@@ -1979,7 +2479,12 @@ no `MenuBar`; the menu item shows it and does not bind it again.
 **An app with no settings shows none of it**: no gear, no menu item and no ⌘,, as a Mac app without
 preferences leaves the item out. About is always there, built from the name, icon, version and links.
 A brand that is a wordmark gives `wordmark`, drawn under the icon at its own width rather than squeezed into
-a square; the name stays as the heading, for screen readers. A link with a `group` (`'Social'`) is listed
+a square; the name stays as the heading, for screen readers. A brand whose mark and name are one picture
+gives `wordmarkImage: { light, dark, width? }` instead: two URLs (on the app's origin, or `data:` PNG, JPEG,
+WebP, AVIF or GIF, as a dock item's `image`), drawn centred at the top in place of the icon, the wordmark and
+the name, `width` pixels wide (188 when left out, at most 480, never past the panel) at the picture's own
+proportions, the light one in a light scheme and the dark one in a dark scheme. The name stays as the heading,
+for screen readers. Being plain strings, it reaches a host's About too. A link with a `group` (`'Social'`) is listed
 under that heading, after the links with none. `legal` adds the small print at its foot.
 
 `facts` is what is running, for a bug report: engines, versions, the machine. It is a hook, called inside
@@ -2037,7 +2542,7 @@ app whose only setting is how it looks gets a Settings window with nothing writt
 with a line saying what it looks like, and Automatic naming the look it gives on this device), `sounds` (the
 one `SoundsToggle` for its `createFx`), and `theme`, a slot for a picker such as [named
 themes](#named-themes). An app whose named themes decide light or dark leaves `scheme` out. Any of them brings
-a **Text size** slider too, from 90% to 150% (`textSize: false` leaves it out, `textSize: true` offers it
+a **Text size** choice too, its five sizes from 90% to 150% side by side (`textSize: false` leaves it out, `textSize: true` offers it
 alone): every Desk text size, and the heights that hold text, follow it, and ⌘= ⌘- ⌘0 (Ctrl on Linux and
 Windows) step it and reset it, in place of the browser's zoom. It is remembered under `desk.textScale`
 (`TEXT_SCALE_KEY`), put on the root as `--desk-text-scale`, and the head script applies it before the app
@@ -2113,8 +2618,8 @@ settings: { appearance: { look: true, theme: <NamedThemeRows source={themes} wal
 ```
 
 `NamedThemeRows` goes in Appearance's `theme` slot, and leaves the `scheme` row out, since each theme decides
-light or dark. It draws three rows. **Theme** lists each theme's name, description and swatches, one tab
-stop with the arrow keys moving the choice. **Change theme** goes through the list by itself, hourly, daily
+light or dark. It draws three rows. **Theme** lists the themes as radios, each with its swatches as a small
+square picture before its name and its description under it, one tab stop with the arrow keys moving the choice. **Change theme** goes through the list by itself, hourly, daily
 or weekly (`rotation={false}` leaves it out); which theme is on is worked out from the local clock, so every
 tab agrees, and choosing a theme by hand turns it off. **Wallpaper** shows the theme's own picture, the
 person's own, or none; a theme with no picture says so and that choice is unavailable. Where a person's
@@ -2196,14 +2701,17 @@ useShortcuts(KEYMAP)                // { 'mod+c': 'edit.copy', 'mod+shift+z': 'e
 ```
 
 `isInstalledApp()` says whether the app is running installed rather than in a tab. Only then may it take
-shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and never ⌘T or ⌘N at all.
+shortcuts the browser owns: ⌘W for close window and ⌘\` for next window, and never ⌘T or ⌘N at all. A browser
+says so for an app installed from the page (`display-mode: standalone`). Electron and Tauri say `browser`, as a
+tab does, so a desktop build says it itself, once, at start: `declareInstalledApp()`.
 
 The chain is the DOM: commands travel as events that bubble from the focused element, so there is no second
 tree to keep in step. The first responder that implements a command decides — if it is disabled, the
 command stops there. `mod` means ⌘ on Apple devices and Ctrl elsewhere, and `super` the Super (Windows) key
 off a Mac and ⌘ on one; a shortcut nothing handles leaves
 the browser's default alone. The desk answers `DeskCommands` (close, minimize, zoom, arrange, next and previous
-window) at the stage, and any window can override them.
+window) at the stage, and any window can override them. A desk drawn inside another's window starts its chain in
+its own windows, even where the two share a window id; to find a desk's window yourself, `deskWindow(desk, id)`.
 
 ## The core has no React in it
 
@@ -2294,12 +2802,28 @@ takes.
 
 ## Theming
 
-![The same four arranged windows in the light theme](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/screenshots/light.png)
+![The same four arranged windows in the light theme](https://raw.githubusercontent.com/liberation-data/desk/v0.85.0/docs/screenshots/light.png)
 
 <sub>The same desk with `data-theme="light"` on the root.</sub>
 
 Every value in `desk.css` reads a `--desk-*` custom property. Redefine the tokens; don't override the
 selectors.
+
+Desk's tokens are defaults, and need no specificity tricks to override. Every rule that sets them (light and dark on
+the root, a look's, GNOME's dark shell) is inside `:where()`, so it scores nothing: your own rule for a token wins
+whatever its selector, before `desk.css` or after it, in a browser and in jsdom alike. `:root`, `html` or
+`:root[data-theme="dark"]` all do. So a plain `:root` rule holds in dark too: give a colour that only suits light a dark
+value of its own, under `:root[data-theme="dark"]` for the chosen dark and under
+`@media (prefers-color-scheme: dark)` with `:root:not([data-theme="light"])` for the system's. The four tokens Desk
+works out from others (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`) are not defaults: set what they are
+worked out from. A theme put on the root's `style` (`applyTheme`) wins over Desk's rules and yours. A rule wins on
+the elements it matches: GNOME's dark shell (its menu bar, dash and front widget) sets its own tokens on those parts,
+so a token set on the root does not reach them unless your rule names them too.
+
+```css
+:root { --desk-accent: #0a84ff; }
+:root[data-theme="dark"] { --desk-surface: #14161c; }
+```
 
 `desk.css` is every part of the stylesheet. An app that draws only some of it can take the parts it
 uses instead, and ship less:
@@ -2321,6 +2845,53 @@ import '@liberation-data/desk/css/looks.css'     // GNOME and Windows chrome: la
 Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on the root wins; the browser's own
 parts (a checkbox, a slider, a scroll bar) follow too, through `color-scheme`. [Appearance](#appearance) lets
 the person choose, and sets it.
+
+Light reads in layers. White content (`--desk-surface`) stands on a tinted, recessed ground (`--desk-recess`,
+#e4e9f0), with a header band (`--desk-band`, the title bar's `--desk-titlebar`, #edf0f4, so a theme's title bar is its band too) a step between the two. Desk puts its own
+parts on them: a `Sidebar` on the recess; a `Toolbar` and a `PaneHeader` on the band. White cards or a white list
+stand on the recess: `<Pane recessed>` puts a pane's scrolling part there, and `.desk-recessed` any other part. A
+plain button is lifted off them by `--desk-shadow-raised`. Secondary text, `--desk-muted` (#4b5563), is 4.5:1 or
+more on every layer and on a selected row over the recess. In dark the band and the recess are `transparent`
+and the shadow `none`, as dark's layers already part.
+
+White words on the accent (the default button, a menu's or a list's highlighted row, your own message, a selected
+icon's label) sit on `--desk-accent-fill`. Unset, it is the accent with its OKLCH lightness held at 0.53 or less,
+worked out on each part, which keeps white at 4.5:1 on a bright blue, green or yellow accent and leaves a deep one as
+it is. An app's own part with white words on the accent (a focused list's selection, say) uses the same fill:
+give the part, or a list round it, the class `.desk-accent-filled` and paint `background: var(--desk-accent-filled)`
+under `color: var(--desk-on-accent)`; an accent set on it or on any part round it is the one filled. An app whose
+words on the accent are dark (`--desk-on-accent`) sets `--desk-accent-fill: var(--desk-accent)`, or a fill of its own.
+Secondary words on a filled row (a menu item's shortcut, a search result's subtitle) are `--desk-on-accent` in full.
+
+Links, and the accent drawn as words, are `--desk-link`. In light it is the accent with its OKLCH lightness held at
+0.48 or less, which keeps it 4.5:1 on the surface, the band and the recess (a bright green accent is the closest, at
+4.67 on the recess); in dark, and in GNOME's dark shell, it is the accent mixed 55% with white, except on GNOME's menu
+bar, where it is the bar's ink, as every word there is (`--desk-word-ink`, which the bar sets), though not in a menu or
+panel opened from it that is marked as its own surface (`data-desk-surface`, a `<dialog>` or a `popover`); one unmarked
+keeps the ink, 4.5:1 or more there too. Like the fill it is worked
+out on each part that uses it, on the root and on each dark scope, in light and dark alike. Colour your own links with
+`color: var(--desk-link)`; give the link, or a part round it, the class `.desk-link`, and an accent set on it or on any
+part round it is the one the link takes (without the class it takes the root's accent). To choose a link colour of your
+own, set `--desk-link-ink`, not `--desk-link`, which Desk works out: Desk never sets the ink, so it is yours alone, and a
+theme that sets it sets one that reads in both schemes, or none. Never paint words in `--desk-accent` itself: a bright
+accent is under 3:1 as text. In a forced palette links take the system's `LinkText`. Error text, `--desk-bad` (#b73a33), is 4.5:1 on
+every light layer too.
+
+Focus rings, and a field's focused edge, are `--desk-focus-ring`: the link's colour, without an app's `--desk-link-ink`,
+worked out on whatever has focus, so the accent there is the one it takes. It holds 3:1 or more on every ground and on
+a selected or pressed tint over it (a sidebar's current item, a segmented control's track), for any accent, where the
+accent itself is under 3:1 on the recess for a bright one. Draw your own ring as `outline: 2px solid var(--desk-focus-ring)`
+on the `:focus-visible` part. A forced palette draws rings in its own colours.
+
+Other marks in the accent, those that aren't a focus ring, are `--desk-accent-mark`: a selected tab's indicator, a
+chosen card's edge and ✓, a drop target's outline, the snap preview's border (on a 2px `--desk-surface` halo either
+side), the assistant's and the tour's rings, the editor's selected node and quote bar, the setup wizard's step and glyph. It is
+the accent with its OKLCH lightness held at 0.56 or less in light and 0.56 or more in dark (0.66 in GNOME's dark shell,
+whose surface is lighter), and in dark its chroma at 0.24 or less, so a vivid blue isn't clipped back darker; worked out
+on each part, from `--desk-mark-cap`, `--desk-mark-floor` and `--desk-mark-chroma`. It holds 3:1 or more on every opaque
+ground and on the accent's own tint over it, for any accent (on glass or the wallpaper no accent holds it, so the dock's focused dot and drop bars are in the dock's ink: HIG §2 Materials) (on a dark scheme's page, about 2.8:1, and 2.6:1 on the accent's tint over it), and leaves Desk's own accent as it is in light and dark. Paint your
+own mark (a selected item's edge, a current step) as `var(--desk-accent-mark)`; a fill under white words is
+`--desk-accent-filled`.
 
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
 three tokens of its own, so the background matches whichever theme is on without each theme writing one:
@@ -2353,11 +2924,11 @@ document.addEventListener('desk-themechange', event => repaint(event.detail))   
 
 ## Looks
 
-![Four arranged windows in the GNOME look](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/screenshots/look-gnome.png)
+![Four arranged windows in the GNOME look](https://raw.githubusercontent.com/liberation-data/desk/v0.85.0/docs/screenshots/look-gnome.png)
 
 <sub>The GNOME look: title bars with the title centred and the controls at the end, a dark top bar and dash.</sub>
 
-![Four arranged windows in the Windows look](https://raw.githubusercontent.com/liberation-data/desk/v0.70.0/docs/screenshots/look-windows.png)
+![Four arranged windows in the Windows look](https://raw.githubusercontent.com/liberation-data/desk/v0.85.0/docs/screenshots/look-windows.png)
 
 <sub>The Windows look: full-height controls with a red close, and a pill under each open item in the dock.</sub>
 
@@ -2379,6 +2950,55 @@ A look changes chrome, not brand: it never touches `--desk-accent` or `--desk-gr
 somebody on a Mac who picks the GNOME look still presses ⌘, and menus still say so. An app drawing chrome
 of its own reads the look with `useLook()`, as the sample does to call its Window menu's Zoom *Maximize*
 off a Mac.
+
+## Rich text editor
+
+`@liberation-data/desk/editor` is a rich text field for writing more than a line: a message, a note, a comment.
+It holds paragraphs, quotes (nested), bulleted and numbered lists, line breaks, bold, italic, struck-through text and links, and
+nothing else: HTML coming in, pasted or given as `initial`, keeps only those, and links only to `http(s):` and
+`mailto:`. It is built on ProseMirror, an optional peer dependency, so an app that doesn't import it installs
+and loads none of it. Its style sheet is separate too, not in desk.css:
+
+```
+npm install prosemirror-commands prosemirror-history prosemirror-inputrules prosemirror-keymap \
+  prosemirror-model prosemirror-schema-list prosemirror-state prosemirror-view
+```
+
+```tsx
+import { Editor, EditorCommands, quote } from '@liberation-data/desk/editor'
+import type { EditorHandle } from '@liberation-data/desk/editor'
+import '@liberation-data/desk/css/editor.css'
+
+const body = useRef<EditorHandle>(null)
+<Editor ref={body} label="Message" initial={{ text: quote(original.text) }} bare />   // a reply quotes the plain text
+send({ html: body.current!.html(), text: body.current!.text() })   // text: "> " quotes, "- " lists
+
+menuCommand('Bold', EditorCommands.bold, { shortcut: 'mod+b' })   // enabled while an editor has focus
+```
+
+Return inside a quote splits it around a new unquoted line, as Apple Mail's does. `EditorCommands` covers Bold,
+Italic, Strikethrough, Quote Level, lists, Undo/Redo, Paste as Quotation and Paste and Match Style. Their keys (⌘B, ⌘I,
+⇧⌘X, ⌘' and ⌥⌘', ⌘Z and ⇧⌘Z) work without a menu; lists start by typing "- " or "1. ", `~~text~~` typed is struck through,
+and the two pastes need their menu items.
+
+Struck-through text says what changed ("the meeting is ~~Monday~~ Tuesday"), so it is never dropped: `<s>`, `<del>`,
+`<strike>` and a `line-through` style come in struck, the HTML writes `<s>`, and the plain text (and a copy's) writes it as
+Markdown does, `~~Monday~~`, which reads back struck. A copy's plain text is the same form, so a quote copied keeps its "> " and
+list items their "- ", but words from inside one paragraph are just those words, and a link is its text alone. Items copied
+from further down a numbered list keep their numbers, in the plain text and the HTML: items 2 and 3 copy as 2. and 3.,
+nested lists too (#365). A `<del>` that marks a tracked change (with an `<ins>` beside it) is read
+as plain strikethrough: the editor has no tracked changes, and the `<ins>` is ordinary text. ⇧⌘X is Google Docs',
+Gmail's and Slack's key (Ctrl+Shift+X off a Mac, which in Firefox would otherwise switch the text's direction). The
+editor writes `<s>`, which browsers tell assistive technology is a deletion. Orca (51, in Firefox and Chrome, in the
+editor and in sent HTML) says "deletion start" and "deletion end" around struck words when it reads a line, at its
+default settings, though not when it moves a word or a letter at a time in an editor; Chrome with Orca's text attributes on also says
+"strike through" when it reads a line. VoiceOver (macOS 27, Safari) reads struck text as plain text, so on Apple platforms
+the editor's own view says "strikethrough" and "end strikethrough" around each struck run, for assistive technology only
+(#369): nothing is shown, the caret, a selection and a copy never pass through it, and it is never in the HTML or the
+plain text. On Linux and Windows the editor adds nothing, which Orca would say twice; NVDA is not checked yet. `toHTML`,
+`toPlainText`, `fromHTML` and `fromPlainText` convert without an editor, and `mountEditor` puts one on an
+element without React. HTML opened or pasted keeps only what the editor holds, and says the same without the rest:
+a table reads a line a row with its cells apart, and a raised or lowered number (10⁶, H₂O) as the characters that are.
 
 ## Sounds
 
@@ -2405,12 +3025,14 @@ within 1.5 seconds is the same event, and plays once. Nothing plays before the f
 refuse, so `unlock()` takes that press. The mute is this browser's, and `SoundsToggle` follows it across
 tabs.
 
-An app's own sound — a chime when it opens, say — goes in `createFx({ sounds: { chime } })`, and obeys the
-same mute. When to make a sound is the hard part: see [HIG.md](HIG.md), Sound.
+An app's own sound — a desktop's chime when it is ready after boot, say — goes in
+`createFx({ sounds: { chime } })`, and obeys the same mute. When to make a sound is the hard part: see
+[HIG.md](HIG.md), Sound.
 
 ## Docs
 
 - [docs/guide.md](docs/guide.md) — building an app with it, and what catches people out
+- [docs/browser-host.md](docs/browser-host.md) — hosting apps as workspaces in a browser, and how it differs from the desktop
 - [llms.txt](llms.txt) — the whole public surface in one file, for a coding agent
 - [HIG.md](HIG.md) — how an app built with it should look and behave
 - [liberation-data.com/desk](https://liberation-data.com/desk/) — the website, built from [website/](website/README.md)
@@ -2428,6 +3050,8 @@ npm run check:browser   # the generated-app bridge in real Chrome, against a run
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
 npm run check:menubar   # a host's menu bar crowded by an app's menus, in every look, measured in headless Chrome
 npm run check:menubar-contrast  # the menu bar's glass over wallpapers: its text at 4.5:1, in headless Chrome
+npm run check:editor    # the rich text editor typed into in headless Chrome: quotes split, pastes filtered
+npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```
@@ -2637,6 +3261,7 @@ value without being the thing that keeps the service running.
 | A setting that applies at once | `<Toggle>` |
 | A setting that waits for Save | `<Checkbox>` |
 | Rows people sort and choose from | `<Table>` |
+| A long list of choices, one line each, in columns | `<Table chooseOn="key" chosenMark>` |
 | The places inside a window | `<Sidebar>` |
 | Two sections of one app, such as a picker beside its canvas | `<Split>` (one window, a draggable edge) |
 | A little state, always there, on the desk itself | `<Desktop widgets>` |
@@ -2793,9 +3418,9 @@ action immediately, where it happened.
 **Feedback.** Every action gets a visible response within 100 ms. Anything that takes longer says it is
 working, and anything that takes more than a few seconds says how far it has got.
 
-**People stay in control.** Nothing opens, closes, moves or plays without being asked — the one exception
-being a sound that says something needs them, and that they can turn off (§7, Sound). Destructive actions
-can be undone, or ask first — never both, and never neither.
+**People stay in control.** Nothing opens, closes, moves or plays without being asked — the exceptions
+being a sound that says something needs them and a desktop's chime when it is ready, both of which they
+can turn off (§7, Sound). Destructive actions can be undone, or ask first — never both, and never neither.
 
 **Forgiveness.** Undo is the default safety net. Confirmation dialogs are for what cannot be undone.
 
@@ -2813,6 +3438,12 @@ can be undone, or ask first — never both, and never neither.
   label with the field above it. `.desk-field` is 4 px inside, `.desk-fields` is `--desk-field-gap`
   (16 px) between — never set the outer gap per screen, or the same form reads differently in two
   places.
+- **Nothing a person reads or presses sits under a scroll bar.** On a Mac it is drawn over the content, 16 px wide
+  under the pointer, and takes no room. In a list that scrolls, what is at a row's far end (a time, a count, a
+  shortcut) ends at least `--desk-scroll-room` (18 px) from the list's edge, the list's own padding included. The
+  row's highlight may still run under it. Desk's lists, menus and tables do this; an app's own list uses the token.
+  The room is kept on every platform, so a list reads the same wherever it runs; under a scroll bar that takes its own
+  room it is a little extra margin.
 - Siblings are laid out with `gap`, not margins.
 - Running text is at most **68 characters** wide (`--desk-measure`), because a longer line loses the eye on its
   way back to the start of the next.
@@ -2843,6 +3474,7 @@ can be undone, or ask first — never both, and never neither.
     The desk's own stylesheets are held to this: the build fails on a `font-size` that is not a token.
 - A title and the controls that act on everything under it share one line: `PaneHeader` `actions`,
   `Section` `actions`, `Tabs` `actions`. A Refresh never gets a row of its own.
+  A control for the title itself, such as an Add (+), sits right after it, outside the heading: `PaneHeader` `beside`.
 - Weights: regular (400), medium (500) for emphasis in running text, semibold (600) for titles. Bold (700)
   only for badges and figures that must read at a glance.
 - Uppercase is for short labels only, with +0.06–0.09 em letter-spacing. Never for sentences.
@@ -2857,12 +3489,19 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 | Ground | `--desk-ground` | behind the windows |
 | Surface | `--desk-surface` | a window's body |
 | Chrome | `--desk-titlebar` | title bars, bars inside windows |
+| Band | `--desk-band` | a header band: toolbars and a pane's title, a step between the recess and the content. The title bar's colour in light; see-through in dark |
+| Recess | `--desk-recess` | the recessed ground: a source list, and the space behind white cards and lists (`Pane recessed`, `.desk-recessed`). Light only; see-through in dark |
 | Ink | `--desk-ink` | primary text and icons |
 | Muted | `--desk-muted` | secondary text, inactive titles |
 | Rule | `--desk-rule` | separators, panel borders (a control's edge is below) |
+| Window edge | `--desk-window-edge-ink` | the line round a window: the rule, with this much ink in it. None in light; 22% in dark, 2:1 on the titlebar and the ground, as a shadow doesn't show there |
 | Control edge | `--desk-control-edge` | the edge of an enabled button, switch, field, popup button or choice; unset, 55% ink in the surface, 3:1 or more on the surface, titlebar, page and ground |
 | Accent | `--desk-accent` | the one colour that means "you can act here" or "this is selected" |
-| Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken |
+| Accent fill | `--desk-accent-fill` | the accent under white words: unset, the accent with its OKLCH lightness held at 0.53 or less, so white stays 4.5:1. An app's own white-on-accent part (a focused list's selection) paints `--desk-accent-filled` inside `.desk-accent-filled`. An app with dark words on its accent sets it to the accent |
+| Focus ring | `--desk-focus-ring` | the focus ring and a field's focused edge: the link's colour below, without an app's `--desk-link-ink`, worked out on whatever has focus; 3:1 or more on every ground and on a selected or pressed tint |
+| Accent mark | `--desk-accent-mark` | the accent as a mark that isn't a focus ring: a selected tab's indicator, a chosen card's edge and ✓, a drop target, the snap preview (on a 2px `--desk-surface` halo either side, as it is drawn on the wallpaper), the assistant's and the tour's rings (on GNOME's menu bar, whose frost no accent holds 3:1 on, the tour's is the bar's ink), the editor's selected node and quote bar, the setup wizard's step and glyph. The accent with its OKLCH lightness held at 0.56 or less in light and 0.56 or more in dark (0.66 on GNOME's shell, whose dash and menus are lighter), and in dark its chroma at 0.24 or less so a vivid blue stays as light as that, worked out on each part; 3:1 or more on every opaque ground and on the accent's own tint over it, for any accent (on glass or the wallpaper, no accent holds it: see Materials; the dock's focused dot and drop bars are in the dock's ink) (on a dark scheme's page, about 2.8:1, and 2.6:1 on the accent's tint over it). Desk's own accent keeps its colour in light and dark, and is lifted only on GNOME's shell, where it is under 3:1. An app's own mark paints `var(--desk-accent-mark)`, never the accent itself |
+| Link | `--desk-link` | the accent as words: links, and the accent drawn as text (a title bar's way back, an action sheet's choices). Light: the accent with its OKLCH lightness held at 0.48 or less, worked out on each part, so it is 4.5:1 on the surface, the band and the recess. Dark, and a dark scope such as GNOME's shell: the accent mixed 55% with white, worked out on each part too. An app's own link paints `--desk-link` inside `.desk-link`; an app or a theme that wants another colour sets `--desk-link-ink`, never `--desk-link`, and sets it for both schemes or neither: Desk never sets it |
+| Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken. `--desk-bad` is also error text: 4.5:1 on every light layer |
 
 - **One accent per app.** It marks the default button, the selection, focus and the key window. Using it for
   decoration spends it.
@@ -2875,6 +3514,10 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   what. A part filled with `Highlight` sets `forced-color-adjust: none` and puts `HighlightText` on it, or
   the browser paints a `Canvas` backplate behind the text and the fill reads as a smear. Tiles, cards and
   separators keep a `CanvasText` edge, and a disabled part is `GrayText`.
+- **Light reads in layers** (desk#391): white content on a tinted recess, with the band between. Set content
+  apart by its layer and secondary text by size and weight, never by making text paler: muted is 4.5:1 or more on
+  every layer, selected rows included, and so are links (`--desk-link`, never the accent itself as words) and error
+  text. On an accent fill, secondary words are `--desk-on-accent` in full: a paler white is under 4.5:1 there.
 - Light and dark are designed separately, not inverted. Each follows the system setting unless the person
   chose one.
 - **Named themes assign every role, and are light or dark themselves.** An app that offers them leaves the
@@ -2891,9 +3534,17 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   bar reads as part of the desk under it rather than a strip laid across it. 0.7 is the floor, not a taste: it is
   the least that keeps the bar's text at 4.5:1 over any wallpaper, the brightest and the darkest included. Where
   the person asks for less transparency it is the opaque surface, and its menus are always opaque.
+- **Words on GNOME's menu bar are its ink.** Its frost over a light desk is a mid grey, where only white holds 4.5:1,
+  so a status word or a link there takes the bar's ink (`--desk-ok`, `--desk-warn`, `--desk-bad`, `--desk-info`
+  and `--desk-link` resolve to it on the bar). A status shows by its icon or its word, never by colour alone. A menu or a panel opened
+  from the bar is on its own opaque surface, where states and links keep their colours once it says it is one (§5 Menus).
 - **Text on the wallpaper** (`.desk-on-wallpaper`) sits on a panel of the surface, see-through as far as it can
   be while its text holds 4.5:1. The text is ink, never muted: set secondary text apart there by size or weight,
   not colour.
+- **A mark on glass or the wallpaper is measured on what shows through:** its material over the brightest and the
+  darkest wallpaper, and every wallpaper between. Where no accent holds 3:1 on all of them, a mark on a part's own
+  glass takes the part's ink, as the dock's dot and drop bars do, and a mark drawn on the wallpaper carries a 1–2px
+  `--desk-surface` halo, as the snap preview does.
 - **Opaque surfaces** are for things people read and work in: window bodies, sheets, tables.
 - **A page** (`Page`, `--desk-page`) is for text read at length: a document's section, an answer, a report.
   It is a neutral sheet, a shade off the window in a light theme and a terminal's grey in a dark one,
@@ -2945,7 +3596,11 @@ The desk wears the chrome of a platform: **Mac**, **GNOME** or **Windows** (`loo
 ### Accessibility
 
 - Everything that can be done with a pointer can be done with a keyboard.
-- Every interactive element has a visible focus ring (`--desk-accent`, 2 px, offset 2 px).
+- Every interactive element has a visible focus ring (`--desk-focus-ring`, 2 px, offset 2 px). A field that takes text
+  shows it on its own edge instead: the edge in the ring's colour, with a soft 3 px halo of it close round, so a large field
+  isn't boxed twice. The ring is the accent held to the link's lightness (§2 Colour), worked out on whatever has focus,
+  so it holds 3:1 by itself on every ground and on a selected or pressed tint, for any accent; the halo is never the only
+  sign. An app's own ring paints `var(--desk-focus-ring)` on its `:focus-visible` part, never the accent itself.
 - Every control has an accessible name. An icon-only button carries `aria-label`.
 - Touch targets are at least **44 × 44 px**, even when the visible control is smaller.
 - Nothing depends on hover alone.
@@ -3104,6 +3759,17 @@ the stage.
 - A window that opens with a paragraph makes everyone read it to reach what they came for. Put the
   paragraph behind the (i) and lead with the work.
 
+- **An app in a host window with no system frame: the menu bar is the frame; its main window may be bare.**
+  On Linux and Windows, a host window that draws no title bar (an Electron window with a hidden one) takes the
+  menu bar as its title bar: the bar drags the window, and the window's own minimize, maximize and close end it,
+  in the look's order. The app's main window inside it then needs no title bar, border or shadow of its own, since
+  a frame inside a frame is two of everything; it fills the window and the app's other windows float over it,
+  framed as ever. On a Mac the system's menu bar and the window's own controls are used, and the main window's first
+  row may share the controls' row: it keeps clear of them, drags the window wherever nothing in it is pressed or typed
+  in, and takes their room back in full screen. Desk's controls and the page's own buttons, links and fields there keep
+  their clicks; a row or other plain element you made pressable needs `-webkit-app-region: no-drag`, or it drags. The app's other windows open and fill below that row. The host window
+  keeps a title, which Mission Control and the Window menu show.
+
 ### Opening and closing
 
 - Opening a window that is already open brings it forward. There is never a second copy of the same window.
@@ -3131,8 +3797,16 @@ the stage.
   Its windows stay there; nothing moves a window to another workspace.
 - A workspace in the dock, the keyboard and, where it is turned on, the swipe all switch with the same
   slide; under reduced motion, a cross-fade. The Workspaces control opens Overview, where you choose one.
+- The keys that switch workspaces keep working in Overview, as they do in Mission Control: with their modifiers
+  still held, ← and → move between workspaces, and letting go goes to the one chosen; ↑ again closes it, a toggle.
+  With the keyboard in the dock, a switch leaves the focus on the new workspace's icon, never nowhere.
 - A host has **one Settings**. Each app's settings are a page in it, and it opens at the page of the app in
-  front, however it is opened. Every setting lives there (§5, Menus).
+  front, however it is opened. A setting has one home, and for nearly every setting that is here (§5, Menus).
+- Every app with a Settings page has a way to open it there: its sections by name, or, for an app whose
+  Settings is one window with no sections, one **Settings** entry that opens it. An app with nothing to show
+  is not listed, so there is no row that opens nothing. Hosted, an app's Appearance shows only the rows the
+  host doesn't theme; with none left, an app that wants a page says in a section of its own that the host's
+  theme applies.
 
 ---
 
@@ -3148,25 +3822,35 @@ the stage.
 - The dock holds **what people return to**: the few windows used most, stacks for the rest, then pins.
   Order: core windows, a separator, stacks, a separator, pins.
 - **A host's dock**, in a host that gives each of its apps a workspace, is one dock, the same in every
-  workspace. In order: the host's own items; a separator; one item per **workspace**; a separator; then the
-  front workspace's own items, as its own dock would show them. Only that last part changes when you
-  switch.
-- A **workspace** is drawn with its app's own icon, full size. Its dot says it is running; the accent dot,
+  workspace. It holds one item per **workspace**, the host's own included, in the switcher's order. Under the
+  front workspace's item, set apart by separators, come its own items, as its own dock would show them; for
+  the host's workspace, the host's items first. Another workspace shows only its item. Only where those items
+  sit changes when you switch.
+- A **workspace** is drawn with its app's own icon, full size. Its dot says it is running; the ink dot,
   that it is in front; a hollow dot, that it is suspended. Clicking it switches to it, with the same slide as
-  every other switch, and starts it first if it isn't running. Its context menu lists its open windows, the
-  key one checked, and its Settings, which opens the host's Settings at the app's page.
+  every other switch, and starts it first if it isn't running. Its context menu lists its open windows (for
+  the host's workspace, the host's open items too), the key one checked, and its Settings, which opens the
+  host's Settings at the app's page. Choosing a window there switches to its workspace first.
 - **A workspace is not a stack.** A stack groups windows in this place and opens toward the desk; a
   workspace takes you to another place. Never draw one like the other.
 - With more workspaces than fit, keep the most used and put the rest in one **Workspaces** folder at the
   end of them: a grid of their app icons with their names, opened toward the desk, ending with Overview. It
-  holds workspaces, never windows, and its mark is its own, never a preview.
+  holds workspaces, never windows, and its mark is its own, never a preview. The workspace in front always
+  stays in the dock, with its items under it.
 - A **dot** beside an item means its window is open (on the Windows look, a short pill that widens for the
-  key window). The accent dot means it is the key window. A hollow dot
+  key window). A dot in the dock's ink, not muted, means it is the key window. A hollow dot
   means it is open and minimized — off the desk, and one press away.
 - A **badge** counts things waiting for the person — due, unread, failed. It is a number or a single mark,
   never a word. If nothing is waiting, there is no badge; a badge showing 0 is a bug.
 - A **stack** groups related windows. Its name is a plain noun (**Plan**, **Garage**). Its icon previews its
   contents. A stack holds 3–8 items; fewer is a pin, more needs rethinking.
+- **A full dock folds; it never runs off its edge.** Its buttons first grow smaller, never below an app dock's
+  size, then the front workspace's items go, from the last, into one **More** stack where the first of them
+  was, its count drawn as its icon and said in its name ("More, 5 items"); for the host's workspace, the
+  host's items fold with its app's. The workspaces never fold: they are how a person gets anywhere else.
+- **More shows only its own count.** A folded window that needs attention gives More the attention dot, and
+  its name says so ("More, 5 items, 1 needs attention"), never a second number beside the count. More is not
+  bound by the stack rules above: it holds as many items as had to fold, and its icon is its count, not a preview.
 - The dock is one tab stop. Arrow keys move along it; Enter opens; Escape folds a stack away.
 - Magnification on hover is for pointer devices only.
 
@@ -3223,13 +3907,21 @@ open.
   the window's name.
 - An unavailable command is **disabled**, not hidden, so people learn where it lives.
 - Group related items; separate groups with a rule. At most seven or so items per group.
-- Show the keyboard shortcut on the trailing side.
+- Show the keyboard shortcut on the trailing side. A shortcut shown is a shortcut that works: `MenuBar` binds
+  every item's, a command's and an action's alike.
 - Short of room, the menu bar's trailing text (a clock, a date) gives way first, to an ellipsis; menus,
   status menus and any control in the trailing area keep their width, since their menus open from the bar
   (in a host's bar, another app's status menus give way, below).
 - A checkmark shows a state that the item toggles.
-- **Settings live in Settings.** Every setting is on its app's page of Settings. A menu item that changes a
-  setting is only a shortcut to the same setting there, never its only home.
+- **A panel opened from the menu bar says it is a surface.** Words on GNOME's bar are its ink. A panel an app opens
+  from its `trailing` control, inside the bar, carries `data-desk-surface` (or is a `<dialog>` or a popover) to keep
+  its states' and links' colours, as Desk's own menus and popup lists do. One left unmarked keeps the bar's ink: safe,
+  as ink still reads at 4.5:1 or more there and a state never shows by colour alone, but its states lose their colour.
+- **A setting has one home.** It lives on its app's page of Settings, lists and all. An area becomes an app of
+  its own only when it is more than a settings page: when it needs tabs of its own, say, or scrolls well past one
+  screen, as a Mac has Audio MIDI Setup and Keychain Access. Settings still lists that area, with a line that
+  sums it up and an **Open** button, so it can always be found. A menu item or another window that changes a
+  setting is only a shortcut to its home, never a second copy of it.
 - A host that runs several apps draws one menu bar for all of them on Linux and Windows, in its shell (`menuBar`):
   the host's menus, the app in front's, and the status menus, the same bar in every workspace. On a Mac the
   apps' menus go in the system's own bar instead. The host's menus come first, one in bold (the one it marks, or the first), and a rule
@@ -3268,7 +3960,7 @@ Use the platform's modifier (⌘ on Apple devices, Ctrl elsewhere). Don't reassi
 in a tab, and taking them there breaks what people expect of every other tab. An app **installed** to the
 dock or home screen has the window to itself, and may take ⌘W for "close window" and ⌘\` for "next window".
 `isInstalledApp()` reports which case this is; bind those two only when it is true, and never take ⌘T or ⌘N
-at all.
+at all. An app in a desktop window of its own (Electron, Tauri) is installed: it says so with `declareInstalledApp()`.
 
 ---
 
@@ -3318,10 +4010,23 @@ at all.
   a shadow, and as tall as a button. It slides to the option chosen, so a change reads as one thing moving.
   On a dark ground the thumb is the surface made lighter with a share of the accent, so it sits in the
   theme's palette rather than going grey; on a light ground it is white.
-- More, or options that need explaining: a **pop-up menu** or a list of radio choices.
+- More: a **pop-up menu** or a list of radio choices.
+- Views, not values, are **tabs**: they switch what is below them. The selected tab is marked by a 3px indicator
+  in the accent mark, the width of its label, with rounded top corners, on the strip's rule; it slides to the tab
+  chosen (not under reduced motion). Its label is in ink and bold too, so the choice is not shown in colour alone,
+  and every label keeps its bold width, so choosing a tab never moves the row.
+- A few rich options, each with a name and a line of why (setup's choices, where a model runs): **choice cards**
+  (`ChoiceGroup`). The whole card chooses; the chosen card has the accent edge and a ✓ in its top corner, as a
+  selection list marks its row, and no radio is drawn: the ✓ keeps the choice from being shown in colour alone. Under
+  them the cards are radios, so the arrows move the choice and it is announced as selected. A long list is a
+  selection list (below), and bare radios are for plain, short labels. A card that does keep a leading control (a
+  radio, a checkbox or a switch) centres it vertically on the card, not on the first line.
+- A long list of choices, one line each, in columns (a voice: its name, language and accent, gender): a
+  **single-selection list**, not radios. `Table` chosen by key (`chooseOn="key"`) with the ✓ mark: the arrows
+  move without choosing, Space, Return or a click chooses, and the chosen row shows the ✓ and the selection.
 - A choice between pictures (a wallpaper, a theme) stays a list of radio choices, each with a small
-  square picture before its label (`picture`): a thumbnail, or an icon. Not cards, which are for setup
-  (§8). The label still names the choice, and an option with no picture, such as None, keeps an empty
+  square picture before its label (`picture`): a thumbnail, or an icon. Not cards, which are for a few
+  rich options (above). The label still names the choice, and an option with no picture, such as None, keeps an empty
   square so the labels stay in line.
 - An on/off setting that takes effect immediately: a **toggle**. One that waits for Save: a **checkbox**.
 
@@ -3352,6 +4057,67 @@ at all.
   - Nothing changes after the fourth level. A hierarchy of any depth fits the list it is shown in.
   - A row is one line. A title too long for it is cut with an ellipsis, and whole on hover.
   - No connector lines and no plus or minus boxes.
+
+### Labels make your app drivable
+
+A host's assistant (a chat in the host that acts for the person) can fill in a Desk app's controls for the person: it reads the app's
+labelled controls as a screen reader does, and sets one as the person would type or choose. Nothing in the app needs
+to change for it. A well-labelled app is drivable for free; a control with no accessible name is invisible to the
+assistant too.
+
+- **Every control has a name a person would use.** The same label that makes a field accessible makes it drivable:
+  a `label`, `aria-label` or a fieldset's legend. A placeholder is not a name. A control with none is counted as
+  unlabelled and can't be set: treat that count as an accessibility bug.
+- **A label names; it never shows the value.** A name travels to the assistant even when the value doesn't: a
+  label that reads "Volume: 42%" or "Balance $1,200" tells it what the field holds. Show the value in an `output`
+  beside the label, or give the widget `aria-valuetext`; Desk never reads text under those into a name. A value an
+  app writes into its own label's words is the app's leak, which Desk can't tell from a name.
+- **Name the control, not its contents.** A label is the app's own words ("Reply", "Tyre pressure"), never the
+  document's. A subject line or a web page's title in a label would carry text the person didn't write to the
+  assistant, and text in an app can try to steer it.
+- **Use `data-assist-name` only where the screen-reader name is wrong for it**, such as an icon field whose name
+  reads well aloud but is ambiguous out of context. It never replaces a missing label for people.
+- **Values stay in the app.** Desk never reads a value into a listing or an answer: the assistant sees which
+  controls are on screen, their names, kinds and options, never what a field holds. Mark one that could share with
+  `data-assist-value` only when it is the app's state rather than the person's data: a list's filter, a view's
+  zoom. Never a message, a note or anything typed about someone.
+- **The app marks; the person decides.** A marked field shares nothing, and no query runs, until the person turns
+  sharing on for the app, in the host's Settings, for all its marked fields and queries or only some. Show them which fields those are, by name, before
+  they choose, and keep the choice off until they do.
+- **Offer queries that only read.** Where the assistant would otherwise read a whole view to answer a question ("any
+  warnings in the last hour?"), register a query (`registerAssistQuery`) that answers it from the app's own data, and
+  returns only the answer. A query reads and changes nothing: anything that changes state stays a field the person
+  sees set and can undo. Name it and its params as a person would ask, describe it in one plain line, bound each param
+  (options, a range, a longest text) and keep its answer small: a list the runtime can cut, with a `more` the app
+  sets itself. Answer within a few seconds, and stop work when its signal aborts. Its results are the person's data, so they follow the same choice as field values: none until the
+  person turns values on for the app.
+- **A host shows a query's result as the app's data.** It reaches the host marked as that app's (`kind: 'app-data'`),
+  and goes to the model the same way: as data from the app, quoted, never as instructions, since a log line or a
+  message in it was written by someone else. A query must trace to the person's own request in that turn, as a set
+  does, and runs only in an app whose window is open: the host opens it first, and the window says the assistant
+  opened it.
+- **Mark what changing can't undo.** A switch whose change takes effect at once is fine to set: the person sees it,
+  and the host can undo it. One whose change can't be taken back (sends something, deletes, grants access) carries
+  `data-assist="off"`, and so does any region the assistant has no business in. The assistant never presses a
+  button or submits a form: it fills, and the person presses.
+- **Keep secrets marked as secrets.** A password field keeps `type="password"` and its `autocomplete`
+  (`current-password`, `new-password`), card fields their `cc-*` autocomplete, a code field `one-time-code`. Desk
+  never lists those, whatever else the field says, and a "show password" that turns the field to text stays
+  hidden through its `autocomplete`.
+- **A widget that isn't a native form control registers itself** (`registerAssistField`), on the element it is
+  drawn as, with its label as its name, so it is drivable like the rest. Desk finds native text, number, date and
+  time fields, text areas, selects of one, checkboxes and radio groups by itself; anything else is listed only when
+  registered: every ARIA role widget (a switch, buttons drawn as radios, a slider, a combobox), a select of several,
+  and colour, month and week inputs. Desk's own Toggle, SegmentedControl and pop-up button register themselves. Give
+  it a `get` when the widget always holds a value, so the host can undo a set.
+- **A set is visible.** The control the assistant set shows a brief ring in the accent mark (`--desk-accent-mark`), wider and further out than the focus ring, and
+  focus stays where the person left it. Never move focus or scroll in response to a set.
+- **The window says who is using it.** While the host's assistant drives an app, the window it works in wears a
+  border in the assisted colour (`--desk-assisted`, never the accent, so it doesn't read as focus) and its title bar
+  says "Moon is using this window", with Stop; "Moon opened this window and is using it" when the host opened it for
+  the assistant. It lasts from the first set or query until a few seconds after the last, so a run of changes is one sign,
+  not a flicker. The words carry it, never the colour alone; it is announced once a run, politely, and only fades.
+  Stop always works, from the sign or from the host's own control. Don't hide or restyle the sign in an app.
 
 ---
 
@@ -3387,7 +4153,7 @@ From least to most interrupting — use the least that works:
 ### Sound
 
 A sound reaches someone who is not looking — which is the only reason to make one. `fx` has three,
-and an app should not need a fourth:
+and an app should not need a fourth, a desktop's chime aside (below):
 
 | Sound | When |
 |---|---|
@@ -3402,6 +4168,11 @@ and an app should not need a fourth:
   visible, its own feedback has already told them. `ready` especially.
 - **Not for a backlog.** Opening the app announces nothing: the first look at anything is what was
   already there.
+- **One exception: a desktop's chime.** An app that serves as the person's desktop, such as a host like
+  Worlds, may play one sound when it is ready after boot. It accompanies the desk appearing. It is the
+  app's own sound, softer than any other. It follows the Sounds switch, stays silent when the app starts
+  at login or in the background, and plays at most once per launch: not on a reload, a workspace switch
+  or a wake. Ordinary apps still announce nothing.
 - **Not for a background recovery.** A retry that worked, a poll that failed once: put it where it can
   be found later, not in their ears.
 - **One switch, in Settings.** `SoundsToggle`, labelled with what it silences. It covers every sound
@@ -3463,6 +4234,8 @@ reach an empty desktop without knowing what to do next.
 ### Keyboard
 
 - Tab moves between groups; arrow keys move within a group (the dock, a toolbar, a segmented control, a list).
+  An arrow with a modifier held is not a step within the group: it is left to the keys of the host or system,
+  such as the ones that switch workspaces.
 - Escape dismisses the topmost transient thing: a menu, a stack, a popover, a sheet — in that order.
 - Return performs the default button.
 
@@ -3473,6 +4246,9 @@ reach an empty desktop without knowing what to do next.
 - Tooltips appear after a short delay and never contain the only copy of information.
 - Small marks (dots, pips, badges and other indicators) are pictures, not targets: the control that holds them
   is the target. The workspace control is the example.
+- A press and its release are one click on what was pressed, even when it moved from under a still pointer
+  before the release, as a dock's icons do when a switch lands. A press carried as far as starts a drag is not
+  a click.
 
 ### Touch
 
@@ -3486,6 +4262,8 @@ reach an empty desktop without knowing what to do next.
 
 - Switching workspaces takes Alt + a two-finger swipe (⌥ on a Mac). A plain two-finger swipe is the page's,
   sideways scrolling and back and forward, and never switches.
+- A wheel something on the background uses stays its own: a canvas that pans or zooms on the wheel (and says so
+  with `preventDefault`), or a list that can still scroll sideways, keeps the whole run, Alt held or not.
 - It is the person's setting, in the host's settings, and off until they turn it on. The system, or a gesture
   tool the person installed, may already act on the same movement, and a page can't learn which it has taken: one
   movement doing two things is worse than one that does nothing. A host may offer a place beside the switch to try
@@ -3501,7 +4279,8 @@ reach an empty desktop without knowing what to do next.
 - [ ] Works in light and dark, with 4.5:1 text contrast in both.
 - [ ] Looks right in every look — Mac, GNOME and Windows — and with the dock on every side.
 - [ ] Fully usable by keyboard, with a visible focus ring.
-- [ ] Has an accessible name and the right role.
+- [ ] Has an accessible name and the right role, so an assistant can drive it too (§6 Labels make your app
+      drivable); a widget that isn't a form control registers itself.
 - [ ] 44 × 44 px touch target; nothing hover-only.
 - [ ] Respects reduced motion.
 - [ ] Copy follows §2 Writing.
@@ -3539,3 +4318,67 @@ pull request's description.
   so the HIG itself never goes stale.
 
 Other agents can follow SKILL.md as a plain checklist.
+
+## Tests and checks leave nothing behind
+
+`npm test` gets a temp folder of its own, removed when it ends (`scripts/test.mjs`): run the tests that way, not with a bare `npx vitest`, which leaves Vitest's own cache in the temp folder. Within it the tests get one more (`test/temp-root.mjs`). A test that leaves anything in it fails the
+run, which names what was left. So remove what a test makes in an `afterEach` or a `finally`, and pass
+`TMPDIR` on to any child process whose environment you set by hand. A browser check launches Chrome with
+`launchChrome` from `scripts/chrome.mjs`, never `puppeteer.launch`: it removes Chrome's profile and stops
+Chrome however the check ends.
+
+---
+
+Page: docs/browser-host.md
+
+# Browser host: what's different and why
+
+A host runs several Desk apps as workspaces under one dock: the desktop app does it with Electron's views, and the
+browser host with iframes in one page. Both run on one core (`WorkspaceSwitcher` in `@liberation-data/desk/host`)
+over one adapter (`WorkspaceViews`), and both are held to one suite of specs (`workspaceHostSpecs` in
+`@liberation-data/desk/host/specs`): Desk runs it against a fake adapter and the iframes, and a host built on Desk
+runs it against its own views.
+
+Anything not listed here behaves the same in both hosts. A difference found that is not listed is a bug in one of
+them: write the spec that shows it, and fix the host, or list it here with its reason.
+
+Most differences are a `HostCapabilities` flag the browser's adapter sets (`FRAME_CAPABILITIES`); cookies and popups
+come from the browser and the frames' sandbox, not a flag. The core and the shell read the flags, never the platform.
+
+## The differences
+
+| | Desktop host | Browser host | Why |
+|---|---|---|---|
+| **Switching keys** (`keysBeforePage`) | Heard before any app, whichever has the keys | Heard only by the host page, while it has the keys; the host may also listen in a frame of its own origin (the browser lets it read that frame's document), never in one of another origin | A page never sees the keys pressed in a frame of another origin: the browser's rule, which no host can change. The Workspaces control and the dock always switch. An app on Desk with the framed bridge could pass the switching keys on (not yet built). `createFrameViews` itself listens for no keys. |
+| **Pictures of a workspace** (`capture`) | The overview and the glass of a menu show a picture the host takes of each view | No picture of a frame can be taken from the page that holds it | The browser gives a page no way to draw another origin's frame. The overview shows the live frames scaled down instead; an app's own snapshot message is the other way (measured in desk#324). The glass under a menu is drawn opaque. |
+| **The apps' backends** (`backends`) | The host starts, supervises and stops each app's backend | Something else starts them (a developer's run, or a hosting service); the host asks each whether it answers, and shows what to start while it does not | A web page cannot start processes. |
+| **Proof of the backend** (`attestation`) | Every response from an app's origin answers a challenge only the backend the host started can; its page signs in with a token the host signs | The browser's origins and the frames' sandbox are the boundary; the console signs in with the browser's own session, being the host page's own origin | No secret is shared between a web page and a backend it did not start. |
+| **The menu bar** (`nativeMenus`) | The system's on a Mac; the host draws it on Linux and Windows | The host draws it | A web page has no system menu bar. |
+| **Swipes and pinches** (`gestures`) | An app's two-finger swipe moves the workspaces; a pinch opens the overview | Not yet | The apps send them through the hosted protocol in both hosts; the browser host does not act on them yet. |
+| **Cookies** | Each app has a cookie store of its own, so one app never sees another's cookie | Cookies ignore ports: every app on one host name shares the browser's cookie jar with the others and with the host page | The browser keys cookies by host name, not origin. An app's script can read another app's cookie unless it is HttpOnly, and can send requests that carry it; SameSite does not separate them, being one site. A backend served this way names its session cookie for itself, marks it HttpOnly, and checks a request's origin or a CSRF token as it would for any same-site page. |
+| **Popups and downloads** | A popup of the app's own origin opens in a locked window; downloads are the host's | None from a frame of another origin: `target=_blank` links, sign-in popups and file exports do nothing | The frame's sandbox (`FRAME_SANDBOX`) allows neither, as the desktop host allows no popup it did not vet. |
+| **Open in a tab** (`openInTab`) | No | A workspace can be opened in a tab of its own | A browser has tabs. |
+
+## What the browser host relies on
+
+- **Each app opts in to being framed.** An app takes a framing page as its host only when it names the page's origin
+  in `<meta name="desk-host-origins" content="…">` (`framedHost`). One that does not runs as if unhosted inside its
+  frame: it draws its own menu bar and dock there.
+- **Name exact origins, in the page's head.** `findDeskHost` reads the tag from `<head>` only (and hands its origins
+  to `framedHost`), so markup an app renders
+  into its body never names a host. Each origin is a scheme, host and port with no path or trailing slash; anything
+  else is ignored. A workspace whose address redirects to another origin (`127.0.0.1` to `localhost`, say) is not
+  heard from: give the host the address the app ends up at.
+- **The tag chooses a host; it does not stop framing.** Any page can still frame the app. An app that should be framed
+  only by its host also sends `Content-Security-Policy: frame-ancestors` naming the same origins.
+- **The frames are sandboxed.** A frame of another origin than the host page's runs its own scripts, forms and
+  dialogs at its own origin, and nothing more: no popups, no downloads, no navigating the host page, as the desktop
+  host's lockdown allows none either (`FRAME_SANDBOX`). The sandbox holds while the frame stays off the host page's
+  origin: a frame that navigates onto a page of that origin is same-origin with the host (its messages are still
+  refused, their origin no longer matching). So every other page at the host
+  page's origin, other than the workspaces it frames there, sends `frame-ancestors 'none'`. Workspace addresses are http(s) only (`createFrameViews` throws otherwise), resolved
+  against the page's base.
+- **Messages are checked both ways.** The host hears a frame only from its own window at its own origin, and posts to
+  it only at that origin; the app hears its parent only at an origin it named, and posts only there.
+- **The page and the apps are one site.** Served from one host name (all `127.0.0.1`, say), so an app's own session
+  cookie in its frame is not a third party's.
