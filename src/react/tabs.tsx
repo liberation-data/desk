@@ -59,6 +59,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
   const panelId = `${id}-panel`
 
   // The indicator goes under the selected tab's label, at its width, on the tab's bottom edge (the strip's rule).
+  // A tab isn't positioned, so its label's offsets are already from the strip; an app's positioned tab makes them the tab's.
   const place = () => {
     const style = mark.current?.style
     const tab = strip.current?.querySelector<HTMLElement>('[aria-selected="true"]')
@@ -66,7 +67,8 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
     if (!style) return
     style.opacity = tab && text ? '' : '0'
     if (!tab || !text) return
-    style.transform = `translate(${tab.offsetLeft + text.offsetLeft}px, ${tab.offsetTop + tab.offsetHeight - (mark.current?.offsetHeight ?? 0)}px)`
+    const left = text.offsetParent === tab ? tab.offsetLeft + text.offsetLeft : text.offsetLeft
+    style.transform = `translate(${left}px, ${tab.offsetTop + tab.offsetHeight - (mark.current?.offsetHeight ?? 0)}px)`
     style.width = `${text.offsetWidth}px`
   }
 

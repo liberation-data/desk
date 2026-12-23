@@ -176,12 +176,24 @@ describe('Tabs', () => {
 })
 
 describe('the indicator under the selected tab (desk#235)', () => {
-  // jsdom lays nothing out, so each tab is given a box: 80 wide side by side, 36 tall, its label 12 in and 40 wide.
-  const boxes = () => {
-    const at = (el: HTMLElement) => TABS.findIndex(t => t.value === el.dataset.value)
+  // jsdom lays nothing out, so each tab is given a box: 80 wide, 36 tall, `perRow` to a row, its label 12 in and 40 wide.
+  // As in a browser, a label's offsets are from the strip, the nearest positioned box, unless an app positions the tab.
+  const boxes = ({ perRow = 4, tabPositioned = false } = {}) => {
+    const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
     const label = (el: HTMLElement) => el.classList.contains('desk-tab-label')
-    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) { return label(this) ? 12 : at(this) * 80 })
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(0)
+    const tabOf = (el: HTMLElement) => el.closest<HTMLElement>('[role="tab"]')
+    const column = (el: HTMLElement) => tabs().indexOf(el) % perRow
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function (this: HTMLElement) {
+      return label(this) && tabPositioned ? tabOf(this) : this.parentElement?.closest('[role="tablist"]') ?? null
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      const tab = tabOf(this)
+      if (!label(this)) return tab ? column(tab) * 80 : 0
+      return 12 + (tabPositioned || !tab ? 0 : column(tab) * 80)
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tab' ? Math.floor(tabs().indexOf(this) / perRow) * 36 : 0
+    })
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return label(this) ? 40 : 80 })
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('desk-tab-indicator') ? 3 : 36 })
   }
@@ -201,6 +213,26 @@ describe('the indicator under the selected tab (desk#235)', () => {
     render(<Garage initial="bikes" />)
     expect(mark().style.transform).toBe('translate(92px, 33px)')
     expect(mark().style.width).toBe('40px')
+  })
+
+  it('measures the label from its tab when an app positions the tab', () => {
+    boxes({ tabPositioned: true })
+    render(<Garage initial="bikes" />)
+    expect(mark().style.transform).toBe('translate(92px, 33px)')
+  })
+
+  it('goes to the selected tab\'s row when the strip wraps', () => {
+    boxes({ perRow: 2 })
+    render(<Garage initial="service" />)
+    expect(mark().style.transform).toBe('translate(92px, 69px)')
+  })
+
+  it('follows its tab when the tabs change and the value does not', () => {
+    boxes()
+    const { rerender } = render(<Tabs label="Garage" tabs={TABS} value="bikes" onChange={() => {}} />)
+    expect(mark().style.transform).toBe('translate(92px, 33px)')
+    rerender(<Tabs label="Garage" tabs={[...TABS].reverse()} value="bikes" onChange={() => {}} />)
+    expect(mark().style.transform).toBe('translate(172px, 33px)')
   })
 
   it('follows the selection, and slides only once it has been placed', () => {
