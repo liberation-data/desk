@@ -87,6 +87,11 @@
   animation: desk-tour-pulse 1.6s var(--desk-ease) 2;
 }
 
+/* A part of GNOME's shell is dark, and its lifted mark too pale on a light desk: pointed at, it rings itself inside. */
+[data-look="gnome"] :is(.desk-menubar, .desk-dock, .desk-widget[data-front])[data-desk-tour-pointed] {
+  outline-offset: -2px;
+}
+
 /* A field's focus clears its outline (controls.css): pointed at, it keeps this one. */
 :root [data-desk-tour-pointed]:is(.desk-input, .desk-composer-field, .desk-editor) {
   outline-color: var(--desk-accent-mark);

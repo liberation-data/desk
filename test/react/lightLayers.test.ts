@@ -509,8 +509,22 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     expect(under).toEqual([])
   })
 
+  it('draws a tour\'s ring inside a part of GNOME\'s shell that it points at, as the shell\'s lifted mark is under 3:1 on a light desk outside it (desk#408)', () => {
+    const pointed = all.find(rule => rule.opened.includes('[data-look="gnome"] :is(.desk-menubar, .desk-dock, .desk-widget[data-front])[data-desk-tour-pointed]'))
+    expect(pointed?.decls.get('outline-offset')).toBe('-2px')
+    for (const scope of scopes.slice(2)) {
+      const lowest = (under: Rgb) => Math.min(...MARK_ACCENTS.map(accent => contrast(painted('var(--desk-accent-mark)', accent, scope.tokens), under)))
+      expect(lowest(over(value(scope.tokens, '--desk-surface'), WHITE)), `${scope.name}, inside`).toBeGreaterThanOrEqual(3)
+      // The bar's glass is inherit: its own black fill is darker than these.
+      const glass = value(scope.tokens, '--desk-dock-glass')
+      if (glass.startsWith('rgb(')) expect(lowest(over(glass, WHITE)), `${scope.name}, on its glass`).toBeGreaterThanOrEqual(3)
+      expect(lowest(over(value(scopes[0]!.tokens, '--desk-ground'), WHITE)), `${scope.name}, outside`).toBeLessThan(3)
+    }
+  })
+
   it('leaves Desk\'s own accent as a mark as it was in light and dark, where it held 3:1 already, and lifts it in GNOME\'s shell, where it did not (desk#408)', () => {
-    const [l] = oklch(hex(value(scopes[0]!.tokens, '--desk-accent')))
+    const [l, c] = oklch(hex(value(scopes[0]!.tokens, '--desk-accent')))
+    for (const scope of scopes) expect(c, `${scope.name}, chroma`).toBeLessThanOrEqual(Number(value(scope.tokens, '--desk-mark-chroma')))
     const held = (t: Tokens) => Math.min(Math.max(l, Number(value(t, '--desk-mark-floor'))), Number(value(t, '--desk-mark-cap')))
     for (const scope of scopes.slice(0, 2)) expect(Math.abs(held(scope.tokens) - l), scope.name).toBeLessThan(0.002)
     for (const scope of scopes.slice(2)) expect(held(scope.tokens), scope.name).toBeGreaterThan(l + 0.05)
