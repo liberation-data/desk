@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { contrast, fromOklch, hex, mix, oklch, type Rgb } from '../contrast.js'
-import { parse, splitTop, type Rule } from '../stylesheet.js'
+import { parse, splitTop, subject, type Rule } from '../stylesheet.js'
 
 /*
  * Light in layers (desk#391): white content (the surface) on a tinted recessed ground (--desk-recess: sidebars, the
@@ -305,19 +305,11 @@ const DARK_SCOPES = darkSet.opened.filter(selector => selector !== ':root[data-t
 /** A selector's last compound without its pseudo-classes and attributes (an attribute alone, as `[data-desk-drop]`, keeps
  *  its first attribute's name), and what comes before it; and whether that compound is itself :focus-visible (not within a
  *  :has() or a :not()). */
-function subject(selector: string): { base: string; before: string; focused: boolean } {
-  let depth = 0
-  let cut = 0
-  for (let i = 0; i < selector.length; i++) {
-    const ch = selector[i]!
-    if (ch === '(' || ch === '[') depth++
-    else if (ch === ')' || ch === ']') depth--
-    else if (depth === 0 && /[\s>+~]/.test(ch)) cut = i + 1
-  }
-  const strip = (compound: string) => compound.replace(/\[[^\]]*\]/g, '').replace(/::?[\w-]+(\((?:[^()]|\([^()]*\))*\))?/g, '')
-  const compound = selector.slice(cut)
+function partOf(selector: string): { base: string; before: string; focused: boolean } {
+  const compound = subject(selector)
+  const strip = (part: string) => part.replace(/\[[^\]]*\]/g, '').replace(/::?[\w-]+(\((?:[^()]|\([^()]*\))*\))?/g, '')
   const attribute = /^\[([\w-]+)/.exec(compound)?.[1]
-  return { base: strip(compound) || (attribute ? `[${attribute}]` : ''), before: selector.slice(0, cut).trim(), focused: compound.replace(/\((?:[^()]|\([^()]*\))*\)/g, '').includes(':focus-visible') }
+  return { base: strip(compound) || (attribute ? `[${attribute}]` : ''), before: selector.slice(0, selector.length - compound.length).trim(), focused: compound.replace(/\((?:[^()]|\([^()]*\))*\)/g, '').includes(':focus-visible') }
 }
 
 describe('one derivation for the fill, the focus ring, the link and the mark, on every scope and part that reads them (desk#391, desk#408)', () => {
@@ -349,11 +341,11 @@ describe('one derivation for the fill, the focus ring, the link and the mark, on
       const runs = all.filter(r => ['animation', 'animation-name'].some(p => r.decls.get(p)?.split(/[\s,]+/).includes(name))).flatMap(r => r.opened)
       return runs.length ? runs : [`@keyframes ${name}, run by nothing`]
     }
-    const entries = list.map(subject)
+    const entries = list.map(partOf)
     // Whatever has focus works them out itself (:focus-visible is on the list): a ring drawn on a focused part needs no entry.
     expect(list).toContain(':focus-visible')
     const missed = reads.flatMap(animated).filter(selector => {
-      const { base, before, focused } = subject(selector)
+      const { base, before, focused } = partOf(selector)
       return !focused && !entries.some(entry => entry.base === base && (entry.before === '' || before.includes(entry.before)))
     })
     expect(missed).toEqual([])
@@ -549,10 +541,11 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     }
     // No look paints its focused dot (the Windows look's pill) another colour, under the running dot's selector either,
     // which a look's can outrank: it only sizes them. The focused fill comes after the running one, which it ties with.
-    const painting = (subject: RegExp, ...properties: string[]) => all.filter(rule => rule.at.length === 0 && properties.some(property => rule.decls.has(property))).flatMap(rule => rule.opened.filter(selector => subject.test(selector)))
-    expect(painting(/\.desk-dock-item\S*::after$/, 'background', 'background-color')).toEqual(['.desk-dock-item[data-running]::after', '.desk-dock-item[data-focused]::after', '.desk-dock-item[data-minimized]::after'])
+    const dockItem = /\.desk-dock-item(?![\w-])/
+    const painting = (on: (compound: string) => boolean, ...properties: string[]) => all.filter(rule => rule.at.length === 0 && properties.some(property => rule.decls.has(property))).flatMap(rule => rule.opened.filter(selector => on(subject(selector))))
+    expect(painting(compound => dockItem.test(compound) && compound.endsWith('::after'), 'background', 'background-color')).toEqual(['.desk-dock-item[data-running]::after', '.desk-dock-item[data-focused]::after', '.desk-dock-item[data-minimized]::after'])
     // Nor over its drop bars, which are a shadow.
-    expect(painting(/\.desk-dock-item(?![\w-])(?:(?!::)\S)*$/, 'box-shadow')).toEqual(DOCK_MARKS.slice(1).map(mark => mark.selector))
+    expect(painting(compound => dockItem.test(compound) && !compound.includes('::'), 'box-shadow')).toEqual(DOCK_MARKS.slice(1).map(mark => mark.selector))
     const focused = all.filter(rule => rule.at.length === 0 && rule.opened.some(selector => selector.includes('.desk-dock-item[data-focused]::after')))
     expect(focused.some(rule => rule.opened.some(selector => selector.startsWith('[data-look="windows"]')))).toBe(true)
     expect(dockSaturate).toBeGreaterThan(1)
