@@ -423,6 +423,7 @@ Pins: the app stores kept items and passes them back as entries. A drop on the d
 // core: interface HostWindow { minimize(); zoom(); close(); state(): HostWindowState { focused, zoomed, fullScreen }; onState(l): () => void }; isHostWindow(value): value is HostWindow
 // handle: focus() (first title, as Tab), open(menuId) (that menu or status menu, as from the keyboard: arrows ready, focus back where it was on a choice or Escape; unknown id: nothing). Null where a host draws the bar.
 // Narrow screen: text in trailing shrinks to an ellipsis on one line; a control there keeps its size, and the area never clips what it opens; menus and status menus keep their width; under 480px less padding, no gap.
+// GNOME look: words on the bar are its ink (states and links too). A panel the app opens inside the bar (from trailing) takes data-desk-surface="" to keep its states' and link's colours, as Desk's menus and popup lists do (a <dialog> or [popover] needs none); unmarked it keeps the ink, still 4.5:1.
 // host: a native menu bar (Electron, Tauri). The bar draws nothing and publishes menus + status as data:
 interface MenuHost { publish(menus: HostMenu[]): void; onSelect(listener: (id: string) => void): () => void; ownsShortcut?(s: string): boolean }
 interface HostMenu { id; label; primary?; status?; icon?: DeskIcon; badge?: string; items: { type: 'item'|'separator'|'header'; id?; label?; detail?; shortcut?; showOnly?; enabled?; checked? }[] }

@@ -650,6 +650,31 @@ describe('MenuBar', () => {
     expect(bar.querySelectorAll('[data-desk-surface]')).toHaveLength(1)
   })
 
+  it('marks a menu opened from the keyboard, and one that gave way for room or a status menu that did, as a surface of its own too (desk#409)', () => {
+    const handle = { current: null as MenuBarHandle | null }
+    const { container } = render(
+      <div data-look="gnome">
+        <DeskProvider desk={createDesk()}>
+          <DrawnMenuBar
+            menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }]}
+            yielding={[{ id: 'app', label: 'Ride', items: [menuAction('Go', () => {})] }]}
+            yieldingStatus={[{ id: 'other', label: 'Other', icon: 'bell', items: [menuAction('Look', () => {})] }]}
+            handle={handle}
+          />
+        </DeskProvider>
+      </div>,
+    )
+    for (const id of ['file', 'app', 'other']) {
+      act(() => handle.current!.open(id))
+      const open = [...container.querySelectorAll('.desk-menubar .desk-menu')]
+      expect(open, id).toHaveLength(1)
+      expect(open[0]!.getAttribute('data-desk-surface'), id).toBe('')
+      fireEvent.keyDown(open[0]!, { key: 'Escape' })
+    }
+    // Every open menu was closed again, its mark with it.
+    expect(container.querySelectorAll('[data-desk-surface]')).toHaveLength(0)
+  })
+
   it('gives an element marked data-desk-surface inside GNOME’s bar, at any depth, the dark set’s states and link back; an unmarked one keeps the bar’s ink (desk#409)', () => {
     const { restore, children, bar: own } = barRules()
     const surfaces = restore.opened.join(', ')
