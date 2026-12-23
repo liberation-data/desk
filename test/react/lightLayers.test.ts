@@ -552,7 +552,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     const painting = (subject: RegExp, ...properties: string[]) => all.filter(rule => rule.at.length === 0 && properties.some(property => rule.decls.has(property))).flatMap(rule => rule.opened.filter(selector => subject.test(selector)))
     expect(painting(/\.desk-dock-item\S*::after$/, 'background', 'background-color')).toEqual(['.desk-dock-item[data-running]::after', '.desk-dock-item[data-focused]::after', '.desk-dock-item[data-minimized]::after'])
     // Nor over its drop bars, which are a shadow.
-    expect(painting(/\.desk-dock-item[^\s:]*$/, 'box-shadow')).toEqual(DOCK_MARKS.slice(1).map(mark => mark.selector))
+    expect(painting(/\.desk-dock-item(?![\w-])(?:(?!::)\S)*$/, 'box-shadow')).toEqual(DOCK_MARKS.slice(1).map(mark => mark.selector))
     const focused = all.filter(rule => rule.at.length === 0 && rule.opened.some(selector => selector.includes('.desk-dock-item[data-focused]::after')))
     expect(focused.some(rule => rule.opened.some(selector => selector.startsWith('[data-look="windows"]')))).toBe(true)
     expect(dockSaturate).toBeGreaterThan(1)
