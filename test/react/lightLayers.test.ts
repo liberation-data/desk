@@ -202,6 +202,15 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
       expect(where).toMatch(/^:is\(:root, /)
       for (const subject of [...SUBJECTS, '.desk-link']) expect(splitTop(where.slice(4, -1)), subject).toContain(subject)
     }
+    // And on GNOME's menu bar's children and a surface of its own inside it, where --desk-word-ink is set and unset
+    // (desk#409): a link with no .desk-link there inherits the link worked out on them, not the bar's own accent colour.
+    for (const rule of defining) {
+      const where = splitTop(rule.opened.join(',').slice(4, -1))
+      for (const scope of ['[data-look="gnome"] .desk-menubar > *', '[data-look="gnome"] .desk-menubar :is([role="dialog"], [role="menu"], [role="listbox"], [popover])']) {
+        expect(where, scope).toContain(scope)
+        expect(all.some(other => other.part === 'looks' && other.opened.join() === scope && other.decls.has('--desk-word-ink')), scope).toBe(true)
+      }
+    }
     // Nothing else sets it: a theme or a look that did would be worked out where it is, and keep that accent.
     expect(all.filter(rule => rule.part !== 'tokens' && rule.decls.has('--desk-link'))).toEqual([])
   })

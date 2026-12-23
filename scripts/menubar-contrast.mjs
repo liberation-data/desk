@@ -4,7 +4,7 @@
  * A host's bar, frosted over the wallpaper under it, in the GNOME and Windows looks, light and dark, over the
  * wallpapers below: the brightest and the darkest there are, a bright gradient, and a photograph (the website's).
  * Every text the bar can hold is measured: its titles, and what an app's bar puts in `trailing` (desk#409): a clock,
- * status words in --desk-ok, --desk-warn, --desk-bad and --desk-info, and a link in --desk-link, put into the bar as
+ * status words in --desk-ok, --desk-warn, --desk-bad and --desk-info, and links in --desk-link (with .desk-link and without), put into the bar as
  * `trailing` draws them, since a host's bar has none of its own. Each text is hidden, the bar drawn and captured, and
  * its ink measured against every pixel under it: the worst must be at least 4.5:1 (WCAG AA), and differ between white
  * and black, or the wallpaper is not under the bar and the check would measure the ground. Then the same at an alpha of 0.6, which must fail
@@ -43,7 +43,7 @@ const browser = await launchChrome({ headless: true })
 const page = await browser.newPage()
 page.on('pageerror', error => console.log('PAGE ERROR', error.message))
 
-/** What an app's bar puts in `trailing`, as `trailing` draws it: the ink each paints, and what it says. */
+/** What an app's bar puts in `trailing`, as `trailing` draws it: the ink each paints, and what it says (a link with .desk-link, unless plain). */
 const TRAILING = [
   ['', 'Wed 23 Dec 14:05'],
   ['var(--desk-ok)', 'Synced'],
@@ -51,6 +51,8 @@ const TRAILING = [
   ['var(--desk-bad)', 'Offline'],
   ['var(--desk-info)', 'Beta'],
   ['var(--desk-link)', 'Sign in'],
+  // An app's link without .desk-link, which takes the link worked out round it.
+  ['var(--desk-link)', 'Help', 'plain'],
 ]
 
 /**
@@ -72,15 +74,15 @@ async function measure(look, theme, wallpaper, alpha, words) {
       img.src = wall
       await img.decode()
     }
-    // The trailing words, at the bar's end as `trailing` draws them: a clock (the bar's own text), states and a link.
+    // The trailing words, at the bar's end as `trailing` draws them: a clock (the bar's own text), states and links.
     const bar = document.querySelector('.desk-shell-menubar')
     const trailing = document.createElement('div')
     trailing.className = 'desk-menubar-trailing'
-    for (const [ink, text] of words ? TRAILING : []) {
+    for (const [ink, text, plain] of words ? TRAILING : []) {
       const word = document.createElement(ink === 'var(--desk-link)' ? 'a' : 'span')
       if (word.tagName === 'A') {
         word.href = '#'
-        word.className = 'desk-link'
+        if (!plain) word.className = 'desk-link'
       }
       if (ink) word.style.color = ink
       word.textContent = text
