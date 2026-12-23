@@ -27,7 +27,12 @@ const higher = (x: [number, number], y: [number, number]) => (x[0] !== y[0] ? x[
  * pseudo-element as a type. Enough for these selectors, which use no ids.
  */
 function specificity(selector: string): [number, number] {
-  let plain = selector.replace(/:where\([^()]*\)/g, '')
+  let plain = selector
+  for (let at = plain.indexOf(':where('); at >= 0; at = plain.indexOf(':where(')) {
+    let end = at + 7
+    for (let depth = 1; depth > 0; end++) depth += plain[end] === '(' ? 1 : plain[end] === ')' ? -1 : 0
+    plain = plain.slice(0, at) + plain.slice(end)
+  }
   const counted: [number, number] = [0, 0]
   for (let inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/); inner; inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/)) {
     const most = splitTop(inner[1] ?? '').map(specificity).reduce((a, b) => (higher(b, a) ? b : a), [0, 0])
@@ -51,6 +56,7 @@ describe('the specificity the rules are compared by', () => {
     expect(specificity('.a:is([x], .b .c)')).toEqual([3, 0])
     expect(specificity('.a:not(.b .c)')).toEqual([3, 0])
     expect(specificity(':where(.a) .b')).toEqual([1, 0])
+    expect(specificity(':where(:root:not([x]), .a .b)')).toEqual([0, 0])
   })
 })
 
@@ -628,7 +634,7 @@ describe('the menu bar’s glass', () => {
   const TOKENS = ['glass', 'alpha', 'lightness-max', 'blur', 'saturate', 'sheen', 'highlight', 'rule'].map(name => `--desk-menubar-${name}`)
 
   it('is a token for every knob on the root, the glass aside, which falls back to the theme’s where the bar is', () => {
-    const root = plain.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root'))
+    const root = plain.find(rule => rule.part === 'tokens' && rule.opened.includes(':root'))
     for (const token of TOKENS.filter(token => token !== '--desk-menubar-glass')) expect(root?.decls.has(token), token).toBe(true)
     expect(root?.decls.get('--desk-menubar-alpha')).toBe('0.7')
   })
@@ -638,8 +644,8 @@ describe('the menu bar’s glass', () => {
     expect(RULES.filter(rule => rule.decls.has('--desk-menubar-glass')).flatMap(rule => rule.selectors)).toEqual([])
     // Redefined on the bar, the bar's own would be the one frosted, not the theme's: GNOME's bar, a dark scope, takes the
     // dark set's and hands it back to the page's.
-    const onBar = RULES.filter(rule => rule.decls.has('--desk-dock-glass') && rule.selectors.some(s => s.endsWith('.desk-menubar')))
-    expect(onBar.map(rule => [rule.part, rule.selectors.filter(s => s.endsWith('.desk-menubar'))])).toEqual([['tokens', [bar('gnome')]], ['looks', [bar('gnome')]]])
+    const onBar = RULES.filter(rule => rule.decls.has('--desk-dock-glass') && rule.opened.some(s => s.endsWith('.desk-menubar')))
+    expect(onBar.map(rule => [rule.part, rule.opened.filter(s => s.endsWith('.desk-menubar'))])).toEqual([['tokens', [bar('gnome')]], ['looks', [bar('gnome')]]])
     expect(onBar.at(-1)?.decls.get('--desk-dock-glass')).toBe('inherit')
     for (const look of ['gnome', 'windows']) {
       const colour = frost.find(rule => rule.selectors.includes(bar(look)) && rule.decls.has('background-color'))?.decls.get('background-color')
@@ -712,7 +718,7 @@ describe('the menu bar’s glass', () => {
 describe('the scheme', () => {
   it('reaches the browser’s own parts through color-scheme: both by default, the chosen one when chosen', () => {
     const tokens = RULES.filter(rule => rule.part === 'tokens' && rule.at.length === 0)
-    const scheme = (selector: string) => tokens.find(rule => rule.selectors.includes(selector))?.decls.get('color-scheme')
+    const scheme = (selector: string) => tokens.find(rule => rule.opened.includes(selector))?.decls.get('color-scheme')
     expect(scheme(':root')).toBe('light dark')
     expect(scheme(':root[data-theme="light"]')).toBe('light')
     expect(scheme(':root[data-theme="dark"]')).toBe('dark')
@@ -720,8 +726,8 @@ describe('the scheme', () => {
 
   it('is the same dark from the system as from data-theme="dark", every token of it', () => {
     const tokens = RULES.filter(rule => rule.part === 'tokens')
-    const system = tokens.find(rule => rule.selectors.includes(':root:not([data-theme="light"])') && inMedia(rule, 'prefers-color-scheme: dark'))
-    const chosen = tokens.find(rule => rule.selectors.includes(':root[data-theme="dark"]'))
+    const system = tokens.find(rule => rule.opened.includes(':root:not([data-theme="light"])') && inMedia(rule, 'prefers-color-scheme: dark'))
+    const chosen = tokens.find(rule => rule.opened.includes(':root[data-theme="dark"]'))
     // color-scheme apart: by default it is already "light dark", which the system's dark takes.
     const custom = (decls?: Map<string, string>) => [...(decls ?? [])].filter(([name]) => name.startsWith('--'))
     expect(custom(system?.decls).length).toBeGreaterThan(20)
@@ -734,8 +740,8 @@ describe('the scheme', () => {
    * back to light for whatever it left out: an error red at 2.5:1, a code hue at 2.2:1.
    */
   const EVERY = [...RULES, ...parse([{ part: 'editor', css: readFileSync('src/css/editor.css', 'utf8') }])]
-  const darkSet = RULES.find(rule => rule.part === 'tokens' && rule.at.length === 0 && rule.selectors.includes(':root[data-theme="dark"]'))!
-  const scopes = darkSet.selectors.filter(selector => selector !== ':root[data-theme="dark"]')
+  const darkSet = RULES.find(rule => rule.part === 'tokens' && rule.at.length === 0 && rule.opened.includes(':root[data-theme="dark"]'))!
+  const scopes = darkSet.opened.filter(selector => selector !== ':root[data-theme="dark"]')
   /** GNOME's own differences from dark, in its shell: no other token is set there. */
   const GNOME_OWN = ['--desk-ink', '--desk-muted', '--desk-surface', '--desk-rule', '--desk-field-bg', '--desk-dock-icon', '--desk-dock-glass']
 
@@ -743,20 +749,20 @@ describe('the scheme', () => {
     expect(scopes).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
     expect(darkSet.decls.get('color-scheme')).toBe('dark')
     // GNOME's own values win over the set's: the very same selectors, so as specific, and later in desk.css.
-    const shell = RULES.find(rule => rule.part === 'looks' && rule.selectors.join() === scopes.join() && rule.decls.get('--desk-ink') === '#ffffff')
+    const shell = RULES.find(rule => rule.part === 'looks' && rule.opened.join() === scopes.join() && rule.decls.get('--desk-ink') === '#ffffff')
     expect(shell?.order).toBeGreaterThan(darkSet.order)
   })
 
   it('names in the dark set every rule that sets color-scheme: dark, so each dark scope gets every dark token', () => {
     const dark = EVERY.filter(rule => rule !== darkSet && rule.part !== 'tokens' && rule.decls.get('color-scheme') === 'dark')
-    for (const rule of dark) for (const selector of rule.selectors) expect(darkSet.selectors, `${rule.part}: ${selector}`).toContain(selector)
+    for (const rule of dark) for (const selector of rule.opened) expect(darkSet.opened, `${rule.part}: ${selector}`).toContain(selector)
   })
 
   it('sets a token that light and dark differ in only in the light and dark sets, and GNOME’s shell only where it differs from dark', () => {
     const varying = [...darkSet.decls.keys()].filter(name => name.startsWith('--'))
-    const sets = (rule: Rule) => rule.part === 'tokens' && (rule === darkSet || (rule.at.length === 0 && rule.selectors.join() === ':root') || (inMedia(rule, 'prefers-color-scheme: dark') && rule.selectors.join() === ':root:not([data-theme="light"])'))
-    const gnome = (rule: Rule) => rule.part === 'looks' && rule.at.length === 0 && rule.selectors.every(selector => scopes.includes(selector))
-    const stray = EVERY.filter(rule => !sets(rule)).flatMap(rule => varying.filter(name => rule.decls.has(name) && !(gnome(rule) && GNOME_OWN.includes(name))).map(name => `${rule.part}: ${rule.selectors.join(', ')} ${name}`))
+    const sets = (rule: Rule) => rule.part === 'tokens' && (rule === darkSet || (rule.at.length === 0 && rule.opened.join() === ':root') || (inMedia(rule, 'prefers-color-scheme: dark') && rule.opened.join() === ':root:not([data-theme="light"])'))
+    const gnome = (rule: Rule) => rule.part === 'looks' && rule.at.length === 0 && rule.opened.every(selector => scopes.includes(selector))
+    const stray = EVERY.filter(rule => !sets(rule)).flatMap(rule => varying.filter(name => rule.decls.has(name) && !(gnome(rule) && GNOME_OWN.includes(name))).map(name => `${rule.part}: ${rule.opened.join(', ')} ${name}`))
     // Text on the wallpaper is ink, never muted (HIG §2 Materials): read from the scope's own ink, so in any scheme.
     expect(stray).toEqual(['windows: .desk-on-wallpaper --desk-muted'])
   })
@@ -764,12 +770,12 @@ describe('the scheme', () => {
   it('gates no part on the scheme outside tokens.css: a dark scope inside a light page could not match it', () => {
     /** The About window's wordmark picture, one for each scheme: a picture, not a colour a token could carry. */
     const WORDMARK = /\.desk-about-wordmark-image > \.desk-about-wordmark-(light|dark)$/
-    const gated = EVERY.filter(rule => rule.part !== 'tokens' && (rule.selectors.some(selector => selector.includes('data-theme')) || inMedia(rule, 'prefers-color-scheme')))
-    expect(gated.flatMap(rule => rule.selectors).filter(selector => !WORDMARK.test(selector))).toEqual([])
+    const gated = EVERY.filter(rule => rule.part !== 'tokens' && (rule.opened.some(selector => selector.includes('data-theme')) || inMedia(rule, 'prefers-color-scheme')))
+    expect(gated.flatMap(rule => rule.opened).filter(selector => !WORDMARK.test(selector))).toEqual([])
   })
 
   it('gives a field in GNOME’s shell the dark theme’s ground, not the light theme’s white under the shell’s white ink', () => {
-    const shell = RULES.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.selectors.includes('[data-look="gnome"] .desk-menubar'))
+    const shell = RULES.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.opened.includes('[data-look="gnome"] .desk-menubar'))
     const field = shell.map(rule => rule.decls.get('--desk-field-bg')).filter(Boolean).at(-1) ?? darkSet.decls.get('--desk-field-bg')
     expect(field).toBe('rgb(0 0 0 / 35%)')
   })
@@ -867,7 +873,7 @@ describe('keyframes', () => {
 })
 
 describe('a large desk', () => {
-  const root = (token: string) => RULES.find(rule => rule.part === 'tokens' && rule.selectors.includes(':root') && rule.decls.has(token))?.decls.get(token)
+  const root = (token: string) => RULES.find(rule => rule.part === 'tokens' && rule.opened.includes(':root') && rule.decls.has(token))?.decls.get(token)
 
   it('has a measure for running text and a width for a page of forms, as tokens a theme can change', () => {
     expect(root('--desk-measure')).toBe('68ch')
@@ -969,5 +975,109 @@ describe('a radio choice’s picture', () => {
     expect([icon.width, icon.height]).toEqual(['20px', '20px'])
     expect(getComputedStyle(document.querySelector('.a') as Element).opacity).toBe('0.45')
     expect(getComputedStyle(document.querySelector('.b') as Element).opacity).not.toBe('0.45')
+  })
+})
+
+/*
+ * Desk's theme tokens are defaults (desk#410): an app's own rule for one wins on plain specificity, before desk.css or
+ * after it, in a browser and in jsdom alike. jsdom scores a selector list by its most specific selector, so a dark set
+ * listed with GNOME's shell scopes once outscored an app's `html:root[data-theme="dark"]`.
+ */
+describe('the theme tokens, as defaults an app overrides (desk#410)', () => {
+  const desk = sources.filter(({ part }) => PARTS.includes(part)).map(({ css }) => css).join('\n')
+  const APP = '#123456'
+  afterEach(() => {
+    document.head.innerHTML = ''
+    document.body.innerHTML = ''
+    for (const name of ['theme', 'look']) delete document.documentElement.dataset[name]
+  })
+  /** --desk-surface on the root, with the app's rule for it before desk.css or after it. */
+  const surface = (theme: string | null, app: string, before: boolean) => {
+    if (theme) document.documentElement.dataset.theme = theme
+    const own = `<style>${app} { --desk-surface: ${APP}; }</style>`
+    document.head.innerHTML = before ? own + `<style>${desk}</style>` : `<style>${desk}</style>` + own
+    return getComputedStyle(document.documentElement).getPropertyValue('--desk-surface').trim()
+  }
+
+  for (const theme of [null, 'light', 'dark']) {
+    for (const app of [':root', 'html', 'html:root[data-theme]', 'html:root[data-theme="dark"]']) {
+      if (app.includes('data-theme') && !theme) continue
+      if (app.endsWith('"dark"]') && theme !== 'dark') continue
+      for (const before of [false, true]) {
+        it(`lets an app's ${app} beat the ${theme ?? 'default'} theme's tokens, ${before ? 'before' : 'after'} desk.css`, () => {
+          expect(surface(theme, app, before)).toBe(APP)
+        })
+      }
+    }
+  }
+
+  it('still draws Desk\'s own scopes as before: light and dark at the root, and GNOME\'s shell dark with its own values', () => {
+    document.head.innerHTML = `<style>${desk}</style>`
+    document.body.innerHTML = '<div class="desk-menubar"></div><div class="desk-dock"></div><div class="desk-widget" data-front></div><div class="desk-widget"></div><button class="desk-button"></button>'
+    const root = document.documentElement
+    const token = (selector: string, name: string) => getComputedStyle(selector === ':root' ? root : document.querySelector(selector)!).getPropertyValue(name).trim()
+    expect([token(':root', '--desk-surface'), token(':root', '--desk-ground'), token(':root', 'color-scheme')]).toEqual(['#ffffff', '#eef0f4', 'light dark'])
+    root.dataset.theme = 'light'
+    expect([token(':root', '--desk-surface'), token(':root', 'color-scheme')]).toEqual(['#ffffff', 'light'])
+    root.dataset.theme = 'dark'
+    expect([token(':root', '--desk-surface'), token(':root', '--desk-ink'), token(':root', 'color-scheme')]).toEqual(['#101828', '#e6e6e6', 'dark'])
+    root.dataset.theme = 'light'
+    root.dataset.look = 'gnome'
+    expect(token(':root', '--desk-font')).toMatch(/^Cantarell/)
+    for (const scope of ['.desk-menubar', '.desk-dock', '.desk-widget[data-front]']) {
+      // The dark set, and GNOME's own values over it.
+      expect([token(scope, '--desk-ground'), token(scope, '--desk-surface'), token(scope, '--desk-ink'), token(scope, 'color-scheme')], scope).toEqual(['#07090f', '#2a2a2a', '#ffffff', 'dark'])
+    }
+    // The bar hands the frost the page's glass back; the dash takes GNOME's own. (jsdom once gave the bar the dark set's:
+    // it scored the set's list by its most specific selector, over the bar's own rule after it.)
+    const glass = (selector: string) => token(selector, '--desk-dock-glass').replace(/\s/g, '')
+    expect(glass('.desk-menubar')).toBe(glass(':root'))
+    expect(glass(':root')).toBe('rgb(255255255/72%)')
+    expect(glass('.desk-dock')).toBe('rgb(242424/86%)')
+    // A widget not in front, and a part on the page, stay light.
+    expect([token('.desk-widget:not([data-front])', '--desk-surface'), token('.desk-button', '--desk-surface')]).toEqual(['#ffffff', '#ffffff'])
+    root.dataset.look = 'windows'
+    expect([token(':root', '--desk-radius'), token(':root', '--desk-font')]).toEqual(['8px', expect.stringMatching(/^"Segoe UI Variable Text"/)])
+    expect(token('.desk-dock', '--desk-surface')).toBe('#ffffff')
+  })
+
+  /*
+   * A default: a rule that sets the theme's tokens (those light declares on the root, color-scheme among them) and nothing
+   * else, on the root (a scheme or a look on it) or on a dark scope. Its :where() wins it nothing among Desk's own rules:
+   * the defaults go by order, and a part's own rule for a token is on another element or more specific. A rule that also
+   * draws (GNOME's bar: its height, its fill) is the part's, and keeps the specificity it wins its part's rules with.
+   */
+  it('sets every theme token at no specificity: each default is one :where(), so any rule of an app\'s outscores it', () => {
+    const light = RULES.find(rule => rule.part === 'tokens' && rule.at.length === 0 && rule.opened.join() === ':root')!
+    const THEME = new Set(light.decls.keys())
+    const darkSet = RULES.find(rule => rule.part === 'tokens' && rule.at.length === 0 && rule.opened.includes(':root[data-theme="dark"]'))!
+    const scope = (selector: string) => darkSet.opened.includes(selector) || /^(:root|html|:is\(|:where\(|\[data-(look|theme)\b)/.test(selector) && splitTop(selector.replace(/\((?:[^()]|\([^()]*\))*\)|\[[^\]]*\]/g, '')).every(s => !/[\s>+~]/.test(s))
+    const defaults = RULES.filter(rule => [...rule.decls.keys()].every(name => name.startsWith('--') || name === 'color-scheme') &&
+      [...rule.decls.keys()].some(name => THEME.has(name)) && rule.opened.every(scope))
+    expect(defaults.map(rule => `${rule.part}: ${rule.opened.join(', ')}`)).toEqual([
+      'tokens: :root',
+      'tokens: :root:not([data-theme="light"])',
+      'tokens: :root[data-theme="light"]',
+      `tokens: ${darkSet.opened.join(', ')}`,
+      'looks: [data-look="gnome"]',
+      'looks: [data-look="windows"]',
+      'looks: [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]',
+      'looks: [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]',
+    ])
+    for (const rule of defaults) {
+      expect(rule.selectors, rule.opened.join()).toHaveLength(1)
+      expect(specificity(rule.selectors[0]!), rule.selectors[0]).toEqual([0, 0])
+    }
+  })
+
+  it('keeps a theme put on the root\'s style first, over an app\'s stylesheet too', () => {
+    document.head.innerHTML = `<style>${desk}</style><style>html:root[data-theme] { --desk-surface: ${APP}; }</style>`
+    document.documentElement.dataset.theme = 'dark'
+    document.documentElement.style.setProperty('--desk-surface', '#abcdef')
+    try {
+      expect(getComputedStyle(document.documentElement).getPropertyValue('--desk-surface').trim()).toBe('#abcdef')
+    } finally {
+      document.documentElement.removeAttribute('style')
+    }
   })
 })

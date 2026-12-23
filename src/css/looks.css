@@ -4,11 +4,12 @@
  *
  * A look changes chrome, never brand: nothing here sets --desk-accent or --desk-ground. Selectors
  * carry the look AND the base rule's own specificity, so they win by coming later, not by !important.
+ * A look's tokens are defaults, in :where() as tokens.css's are (desk#410), and win those by order.
  */
 
 /* ── GNOME (Adwaita) ── */
 
-[data-look="gnome"] {
+:where([data-look="gnome"]) {
   --desk-font: Cantarell, "Adwaita Sans", system-ui, sans-serif;
 }
 
@@ -125,7 +126,7 @@
 
 /* ── Windows 11 ── */
 
-[data-look="windows"] {
+:where([data-look="windows"]) {
   --desk-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --desk-radius: 8px;
 }
@@ -223,11 +224,9 @@
  * ── GNOME shell: the top bar and the dash are dark in either theme, and so is what opens from them ──
  * They are dark scopes: tokens.css gives them the whole dark set (its rule for data-theme="dark" names them), so their
  * menus and stacks, which sit inside them, come out dark too, as the shell's own menus do. Here only where GNOME's shell
- * differs from dark; after tokens.css, at the same specificity, so these win.
+ * differs from dark; after tokens.css and in :where() as its set is (desk#410), so these win by order, and an app's own win.
  */
-[data-look="gnome"] .desk-menubar,
-[data-look="gnome"] .desk-dock,
-[data-look="gnome"] .desk-widget[data-front] {
+:where([data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]) {
   --desk-ink: #ffffff;
   --desk-muted: rgb(255 255 255 / 68%);
   --desk-surface: #2a2a2a;
@@ -285,8 +284,7 @@
 }
 
 /* A widget kept in front is the dash's material too. */
-[data-look="gnome"] .desk-dock,
-[data-look="gnome"] .desk-widget[data-front] {
+:where([data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]) {
   --desk-dock-glass: rgb(24 24 24 / 86%);
 }
 

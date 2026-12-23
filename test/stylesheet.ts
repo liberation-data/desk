@@ -4,6 +4,8 @@ export interface Rule {
   /** Its place among the rules read, for which of two equal selectors comes later. */
   order: number
   selectors: string[]
+  /** Its selectors with a :where() round the whole of one opened: what a rule at no specificity is for (desk#410). */
+  opened: string[]
   /** The at-rules it sits in, outermost first. */
   at: string[]
   decls: Map<string, string>
@@ -26,6 +28,17 @@ export function splitTop(text: string): string[] {
   return parts.map(part => part.trim().replace(/\s+/g, ' ')).filter(Boolean)
 }
 
+/** The list inside a :where() that is the whole selector, else the selector itself. */
+export function open(selector: string): string[] {
+  if (!selector.startsWith(':where(')) return [selector]
+  let depth = 0
+  for (let i = 6; i < selector.length; i++) {
+    if (selector[i] === '(') depth++
+    else if (selector[i] === ')' && --depth === 0) return i === selector.length - 1 ? splitTop(selector.slice(7, -1)) : [selector]
+  }
+  return [selector]
+}
+
 /** The rules of each part, in order: enough of CSS for these stylesheets, which nest only in at-rules. */
 export function parse(from: readonly { part: string; css: string }[]): Rule[] {
   const rules: Rule[] = []
@@ -44,7 +57,8 @@ export function parse(from: readonly { part: string; css: string }[]): Rule[] {
             const colon = decl.indexOf(':')
             if (colon > 0) decls.set(decl.slice(0, colon).trim(), decl.slice(colon + 1).trim().replace(/\s+/g, ' '))
           }
-          rules.push({ part, order: rules.length, selectors: splitTop(prelude), at: [...stack], decls })
+          const selectors = splitTop(prelude)
+          rules.push({ part, order: rules.length, selectors, opened: selectors.flatMap(open), at: [...stack], decls })
         }
         text = ''
       } else text += ch

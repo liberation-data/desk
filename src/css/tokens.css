@@ -1,8 +1,12 @@
 /*
  * desk — the stage and its windows. Every value reads a --desk-* token, so an
  * app restyles the desk by redefining tokens, never by overriding selectors.
+ *
+ * The theme's tokens are defaults (desk#410): each rule that sets them, here and in looks.css, is in :where(), so it
+ * scores nothing and an app's own rule for a token wins whatever its selector, before desk.css or after it. Among
+ * themselves they go by order: light, the system's dark, the chosen dark and GNOME's shell, then a look's own.
  */
-:root {
+:where(:root) {
   /* Native parts (a checkbox, a slider, a scroll bar) drawn in the scheme the tokens are in. */
   color-scheme: light dark;
   --desk-ground: #eef0f4;
@@ -165,7 +169,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :where(:root:not([data-theme="light"])) {
     --desk-ground: #07090f;
     --desk-surface: #101828;
     --desk-titlebar: #0b111d;
@@ -213,7 +217,7 @@
   }
 }
 
-:root[data-theme="light"] {
+:where(:root[data-theme="light"]) {
   color-scheme: light;
 }
 
@@ -222,10 +226,7 @@
  * dark in either theme (looks.css keeps only where GNOME differs from dark). A token left out of it would be light's
  * inside the shell. The system's dark above is the root's alone.
  */
-:root[data-theme="dark"],
-[data-look="gnome"] .desk-menubar,
-[data-look="gnome"] .desk-dock,
-[data-look="gnome"] .desk-widget[data-front] {
+:where(:root[data-theme="dark"], [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]) {
   color-scheme: dark;
   --desk-ground: #07090f;
   --desk-surface: #101828;

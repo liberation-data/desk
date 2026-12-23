@@ -13,7 +13,7 @@ const windows = parse([{ part: 'windows', css: readFileSync('src/css/windows.css
 
 const token = (name: string, dark: boolean) =>
   tokens
-    .filter(rule => rule.decls.has(name) && (dark ? rule.selectors.some(s => s.includes('dark')) : rule.selectors.includes(':root') && rule.at.length === 0))
+    .filter(rule => rule.decls.has(name) && (dark ? rule.opened.some(s => s.includes('dark')) : rule.opened.includes(':root') && rule.at.length === 0))
     .at(-1)
     ?.decls.get(name)
 
@@ -55,7 +55,7 @@ describe('text on the wallpaper (#204)', () => {
   }
 
   it('draws on-wallpaper text, its muted too, in the stage ink, on a panel of the surface with the look\'s corners', () => {
-    const rule = windows.find(rule => rule.selectors.includes('.desk-on-wallpaper') && rule.at.length === 0)!
+    const rule = windows.find(rule => rule.opened.includes('.desk-on-wallpaper') && rule.at.length === 0)!
     expect(rule.decls.get('color')).toBe('var(--desk-stage-ink, var(--desk-ink))')
     expect(rule.decls.get('--desk-muted')).toBe('var(--desk-stage-ink, var(--desk-ink))')
     expect(rule.decls.get('background')).toBe('color-mix(in srgb, var(--desk-surface) var(--desk-stage-panel-opacity), transparent)')
@@ -63,7 +63,7 @@ describe('text on the wallpaper (#204)', () => {
   })
 
   it('sets the dark opacity alike where the system asks for dark and where the page does', () => {
-    const dark = tokens.filter(rule => rule.decls.has('--desk-stage-panel-opacity') && rule.selectors.some(s => s.includes('dark') || s.includes(':not([data-theme="light"])')))
+    const dark = tokens.filter(rule => rule.decls.has('--desk-stage-panel-opacity') && rule.opened.some(s => s.includes('dark') || s.includes(':not([data-theme="light"])')))
     expect(dark.map(rule => rule.decls.get('--desk-stage-panel-opacity'))).toEqual(['42%', '42%'])
     expect(dark.some(rule => inMedia(rule, 'prefers-color-scheme: dark'))).toBe(true)
   })
@@ -71,16 +71,16 @@ describe('text on the wallpaper (#204)', () => {
   it('takes the ink of a theme set below the root, where the panel is', () => {
     // Declared on the root, var(--desk-ink) would be resolved there and inherited as that: a theme or a look that sets
     // its own ink on an element the panel is in (GNOME's dark widget, a desk's theme) unseen.
-    expect([...tokens, ...windows].filter(rule => rule.decls.has('--desk-stage-ink')).flatMap(rule => rule.selectors)).toEqual([])
+    expect([...tokens, ...windows].filter(rule => rule.decls.has('--desk-stage-ink')).flatMap(rule => rule.opened)).toEqual([])
   })
 
   it('is the opaque surface where the person asks for less transparency', () => {
-    const rule = windows.find(rule => rule.selectors.includes('.desk-on-wallpaper') && inMedia(rule, 'prefers-reduced-transparency: reduce'))
+    const rule = windows.find(rule => rule.opened.includes('.desk-on-wallpaper') && inMedia(rule, 'prefers-reduced-transparency: reduce'))
     expect(rule?.decls.get('background')).toBe('var(--desk-surface)')
   })
 
   it('is Canvas under a forced palette, which would draw it in its alpha over the wallpaper', () => {
-    const rule = windows.find(rule => rule.selectors.includes('.desk-on-wallpaper') && inMedia(rule, 'forced-colors: active'))
+    const rule = windows.find(rule => rule.opened.includes('.desk-on-wallpaper') && inMedia(rule, 'forced-colors: active'))
     expect(rule?.decls.get('background')).toBe('Canvas')
   })
 })
