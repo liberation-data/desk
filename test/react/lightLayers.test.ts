@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { contrast, fromOklch, hex, mix, oklch, type Rgb } from '../contrast.js'
-import { parse, splitTop, subject, type Rule } from '../stylesheet.js'
+import { beats, inMedia, parse, PARTS as DESK_CSS, SEPARATE, splitTop, subject, type Rule } from '../stylesheet.js'
 
 /*
  * Light in layers (desk#391): white content (the surface) on a tinted recessed ground (--desk-recess: sidebars, the
@@ -877,13 +877,36 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     const widget = all.find(r => r.opened.includes('.desk-widget:focus-visible') && r.decls.has('box-shadow'))!
     expect(widget.decls.get('box-shadow')).toBe(`0 0 0 ${parseFloat(light('--desk-space-1'))}px var(--desk-surface)`)
     expect(all.find(r => r.opened.includes('.desk-widget-list') && r.decls.has('padding'))?.decls.get('padding')).toBe('var(--desk-space-1)')
-    // A state the focused part can be in (a tour pointing at it) moves its ring off the halo only in a rule before the ring's.
-    for (const ring of WALLPAPER_RINGS) {
-      const own = all.find(r => r.at.length === 0 && r.opened.includes(ring.selector) && r.decls.has('box-shadow'))!
-      const part = ring.selector.replace(':focus-visible', '')
-      const later = all.filter(r => r.part === own.part && r.order > own.order && r.at.length === 0 && r.decls.has('outline-offset') && r.opened.some(s => /^\[[^\]]+\]$/.test(s.slice(part.length)) && s.startsWith(part)))
-      expect(later.map(r => r.opened.join(', ')), ring.selector).toEqual([])
-    }
+  })
+
+  /*
+   * What a ring above is drawn with is its own rule's: no rule for the part, in any state, look or media query but a
+   * forced palette's, that wins over it (more specific, or as specific and later in desk.css's order, shell.css after)
+   * moves it, repaints it or takes its halo, but these, each for a reason. The tour's offset once came after the widget's
+   * ring and moved it off its halo (desk#418).
+   */
+  it('lets no rule that wins over a ring on glass or on the wallpaper move, repaint or unhalo it, but those it means to (desk#418)', () => {
+    const ordered = parse([...DESK_CSS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+    const RING = ['outline', 'outline-color', 'outline-offset', 'outline-style', 'outline-width', 'box-shadow']
+    const winners = [...GLASS_RINGS, ...WALLPAPER_RINGS].map(ring => ring.selector).flatMap(ring => {
+      const own = ordered.filter(rule => rule.at.length === 0 && rule.selectors.includes(ring)).at(-1)!
+      const part = new RegExp(`${subject(ring).replace(':focus-visible', '').replace('.', '\\.')}(?![\\w-])`)
+      return ordered.filter(rule => !inMedia(rule, 'forced-colors: active') && RING.some(name => rule.decls.has(name)))
+        .flatMap(rule => rule.selectors.filter(s => s !== ring && part.test(subject(s)) && !subject(s).includes('::') && beats({ selector: s, order: rule.order }, { selector: ring, order: own.order })))
+        .map(s => `${ring} <- ${s}`)
+    })
+    expect(winners).toEqual([
+      // Windows' close button's white ring inside its red (above), a Desk window's too; Windows' rings 2px in, on the tint measured.
+      '.desk-menubar-window .desk-control:focus-visible <- [data-look="windows"] .desk-window .desk-controls .desk-control[data-control="close"]:hover',
+      '.desk-menubar-window .desk-control:focus-visible <- [data-look="windows"] .desk-menubar-window .desk-controls .desk-control[data-control="close"]:hover',
+      '.desk-menubar-window .desk-control:focus-visible <- [data-look="windows"] .desk-control:focus-visible',
+      // A drop target lights up the dock instead, and marks where it would go with a bar in the ink, not a ring.
+      '.desk-dock-item:focus-visible <- .desk-dock-item[data-desk-drop][data-ready]',
+      '.desk-dock-item:focus-visible <- .desk-dock-item[data-desk-drop][data-over]',
+      '.desk-dock-item:focus-visible <- .desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over]',
+      // GNOME's front widget, pointed at by a tour, rings itself inside, as its dark bar and dash do.
+      '.desk-widget:focus-visible <- [data-look="gnome"] :is(.desk-menubar, .desk-dock, .desk-widget[data-front])[data-desk-tour-pointed]',
+    ])
   })
 
   // Moved from desk#409 (#426), for desk#418: measured on the frost before the fix, a light page's frost over white,
