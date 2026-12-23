@@ -2860,8 +2860,8 @@ chosen card's edge and dot, a drop target's outline, the snap preview's border, 
 the assistant's and the tour's rings, the editor's selected node and quote bar, the setup wizard's step and glyph. It is
 the accent with its OKLCH lightness held at 0.56 or less in light and 0.56 or more in dark (0.66 in GNOME's dark shell,
 whose surface is lighter), and in dark its chroma at 0.24 or less, so a vivid blue isn't clipped back darker; worked out
-on each part, from `--desk-mark-cap`, `--desk-mark-floor` and `--desk-mark-chroma`. It holds 3:1 or more on every ground
-and on the accent's own tint over it, for any accent (on a dark scheme's page, about 2.8:1, and 2.6:1 on the accent's tint over it), and leaves Desk's own accent as it is in light and dark. Paint your
+on each part, from `--desk-mark-cap`, `--desk-mark-floor` and `--desk-mark-chroma`. It holds 3:1 or more on every opaque
+ground and on the accent's own tint over it, for any accent (on glass or the wallpaper, not yet: desk#419) (on a dark scheme's page, about 2.8:1, and 2.6:1 on the accent's tint over it), and leaves Desk's own accent as it is in light and dark. Paint your
 own mark (a selected item's edge, a current step) as `var(--desk-accent-mark)`; a fill under white words is
 `--desk-accent-filled`.
 
