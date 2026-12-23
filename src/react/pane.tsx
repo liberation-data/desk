@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import type { Ref, UIEvent, ReactNode } from 'react'
+import { drawsSomething } from './appearance.js'
 
 /*
  * The inside of a window: a row of controls that stays put, and content that scrolls under it.
@@ -36,6 +37,11 @@ export function Toolbar({ children, trailing, label, className }: ToolbarProps) 
 export interface PaneHeaderProps {
   /** What the pane is: "Keys and connections". */
   readonly title: ReactNode
+  /**
+   * A control that belongs right beside the title, outside the heading — an Add (+) — so it is not part of the
+   * heading's name. Sized to its content, between the title and the actions.
+   */
+  readonly beside?: ReactNode
   /** What acts on everything in the pane — Refresh — on the title's line, at the trailing end. */
   readonly actions?: ReactNode
   readonly className?: string
@@ -47,10 +53,11 @@ export interface PaneHeaderProps {
  * Sized from the type scale and padded to the window's clear edge, so every pane in an app titles
  * itself the same way without each one choosing a size.
  */
-export function PaneHeader({ title, actions, className }: PaneHeaderProps) {
+export function PaneHeader({ title, beside, actions, className }: PaneHeaderProps) {
   return (
     <div className={['desk-pane-title', className].filter(Boolean).join(' ')}>
       <h2 className="desk-pane-title-text">{title}</h2>
+      {drawsSomething(beside) && <div className="desk-pane-title-beside">{beside}</div>}
       {actions != null && <div className="desk-pane-title-actions">{actions}</div>}
     </div>
   )

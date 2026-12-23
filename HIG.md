@@ -87,6 +87,7 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
     The desk's own stylesheets are held to this: the build fails on a `font-size` that is not a token.
 - A title and the controls that act on everything under it share one line: `PaneHeader` `actions`,
   `Section` `actions`, `Tabs` `actions`. A Refresh never gets a row of its own.
+  A control for the title itself, such as an Add (+), sits right after it, outside the heading: `PaneHeader` `beside`.
 - Weights: regular (400), medium (500) for emphasis in running text, semibold (600) for titles. Bold (700)
   only for badges and figures that must read at a glance.
 - Uppercase is for short labels only, with +0.06–0.09 em letter-spacing. Never for sentences.

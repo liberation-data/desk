@@ -428,7 +428,9 @@ and `padded`:
 </Pane>
 ```
 
-`PaneHeader` puts the title and what acts on the whole pane on one line, at the title size. `padded` keeps
+`PaneHeader` puts the title and what acts on the whole pane on one line, at the title size. A control that belongs
+right beside the title, such as an Add (+), goes in `beside`: after the heading rather than inside it, so the heading
+is named by its title alone. `padded` keeps
 the HIG's 16px clear edge and spaces the children with a gap, so none of them sets a margin. `recessed` puts the
 scrolling part on the recessed ground (`--desk-recess`), for white cards or a white list that stand on it, such as a
 reading pane's messages; the header stays on the band. `Section` is a
