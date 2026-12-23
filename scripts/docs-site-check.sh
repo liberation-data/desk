@@ -6,7 +6,8 @@
 #
 # Reads <dir>/index.html, its Markdown copy <dir>/index.md, <dir>/sitemap.xml, <dir>/llms.txt, <dir>/llms-full.txt and
 # <dir>/docs.zip. The release is the one llms.txt names. The page must link that release's zip, one file and release
-# page, and llms.txt, llms-full.txt and docs.zip, and link index.md as its alternate; the sitemap must list the page.
+# page, and llms.txt, llms-full.txt and docs.zip, and link index.md as its alternate; the sitemap must list the page and
+# the component catalog's index.
 # docs.zip must hold the pages llms-full.txt does, as it has them, and neither may link a file at main rather than at
 # the tag. Nothing in the page, index.md or llms.txt may name another release: no other desk-docs-<version>,
 # releases/download/v<version>, releases/tag/v<version>, /v<version> (a link at a tag, such as llms.txt's to each page)
@@ -40,6 +41,7 @@ while IFS= read -r file; do
     [ -s "$dir/$file" ] || { echo "index.md links ${site}$file, which the build doesn't have"; failed=1; }
 done < <(grep -oE "\(${site//./\\.}[^)#]+\)" "$dir/index.md" | sed "s#^(${site}##; s#)\$##")
 grep -qF "<loc>$site</loc>" "$dir/sitemap.xml" || { echo "sitemap.xml doesn't list $site"; failed=1; }
+grep -qF "<loc>${site}catalog/</loc>" "$dir/sitemap.xml" || { echo "sitemap.xml doesn't list ${site}catalog/"; failed=1; }
 
 # docs.zip is llms-full.txt's pages, and neither links a file at main: the release's docs show its own screenshots.
 zipped=$(unzip -Z1 "$dir/docs.zip") || { echo "docs.zip isn't a zip"; exit 1; }

@@ -13,13 +13,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 export const PAGES = join(root, 'website/src/catalog/components')
 
-const PASCAL = /^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)*$/
+// A capital first and a lower-case letter somewhere, so `URLField` and `QRCode` count and `TEXT_SCALES` doesn't.
+const PASCAL = /^[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*$/
 
-/** Whether an export is a component: PascalCase, and a function or a React element type (forwardRef, memo, lazy). */
+// What React draws as a component when it isn't a function: a context or its provider isn't one.
+const COMPONENT_TYPES = new Set(['react.forward_ref', 'react.memo', 'react.lazy'].map(name => Symbol.for(name)))
+
+/** Whether an export is a component: PascalCase, and a function or a React component object (forwardRef, memo, lazy). */
 export function isComponent(name, value) {
   if (!PASCAL.test(name)) return false
   if (typeof value === 'function') return true
-  return typeof value === 'object' && value !== null && typeof value.$$typeof === 'symbol'
+  return typeof value === 'object' && value !== null && COMPONENT_TYPES.has(value.$$typeof)
 }
 
 /** The components among a module's exports, sorted. */

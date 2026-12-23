@@ -1,4 +1,4 @@
-import { forwardRef, memo } from 'react'
+import { createContext, forwardRef, lazy, memo } from 'react'
 import { describe, expect, it } from 'vitest'
 import { componentsOf, coverageProblems, isComponent, pagesIn, PAGES } from '../../scripts/catalog-check.mjs'
 import { NOT_DRAWN, NOT_YET } from '../../website/src/catalog/coverage.mjs'
@@ -16,6 +16,19 @@ describe('catalog-check: what a component is', () => {
     expect(isComponent('Button', () => null)).toBe(true)
     expect(isComponent('TextField', forwardRef(() => null))).toBe(true)
     expect(isComponent('Led', memo(() => null))).toBe(true)
+    expect(isComponent('Pane', lazy(async () => ({ default: () => null })))).toBe(true)
+  })
+
+  it('is one whose name holds an acronym', () => {
+    expect(isComponent('URLField', () => null)).toBe(true)
+    expect(isComponent('QRCode', forwardRef(() => null))).toBe(true)
+    expect(isComponent('OKButton', () => null)).toBe(true)
+  })
+
+  it('is not a context or its provider, which draw nothing of their own', () => {
+    const DeskContext = createContext(null)
+    expect(isComponent('DeskContext', DeskContext)).toBe(false)
+    expect(isComponent('DeskConsumer', DeskContext.Consumer)).toBe(false)
   })
 
   it('is not a constant, a hook or a command name', () => {
@@ -24,6 +37,12 @@ describe('catalog-check: what a component is', () => {
     expect(isComponent('useDesk', () => null)).toBe(false)
     expect(isComponent('SettingsCommand', 'desk.settings')).toBe(false)
     expect(isComponent('PANEL_LIMITS', {})).toBe(false)
+    expect(isComponent('TEXT_SCALES', [1])).toBe(false)
+  })
+
+  it('counts a component exported under a second name as a component of its own', () => {
+    const Button = () => null
+    expect(componentsOf({ Button, PushButton: Button })).toEqual(['Button', 'PushButton'])
   })
 
   it('finds them among a module’s exports, sorted', () => {

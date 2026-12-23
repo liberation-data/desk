@@ -1,12 +1,13 @@
-import type { NamedTheme, ThemeSource } from '../../../src/themes/index.js'
+import type { CachedTheme } from '../../../src/themes/index.js'
 
 /*
- * The catalog's named themes, put on by Desk's own named-theme code (src/themes) as an app's are. Each assigns
- * every colour role and is light or dark itself (HIG.md §2 Colour), so while one is on it decides light or dark.
- * "Desk" is none: Desk's own stylesheet, in the scheme chosen.
+ * The catalog's named themes, worn by Desk's own named-theme code (src/themes `wearTheme`) as an app's are, but
+ * kept under the catalog's own key (./choices), not `desk.theme`: that is the person's theme in any Desk app on
+ * the same origin. Each assigns the colour roles and is light or dark itself (HIG.md §2 Colour), so while one is
+ * on it decides light or dark. "Desk" is none: Desk's own stylesheet, in the scheme chosen.
  */
 
-const THEMES: readonly (NamedTheme & { readonly tokens: Record<`--desk-${string}`, string> })[] = [
+const THEMES: readonly (CachedTheme & { readonly name: string; readonly description: string; readonly tokens: Readonly<Record<`--desk-${string}`, string>> })[] = [
   {
     id: 'harbour',
     name: 'Harbour',
@@ -45,17 +46,17 @@ const THEMES: readonly (NamedTheme & { readonly tokens: Record<`--desk-${string}
   },
 ]
 
-export const CATALOG_THEMES: ThemeSource = {
-  list: async () => THEMES.map(({ tokens: _, ...listed }) => listed),
-  load: async id => {
-    const theme = THEMES.find(t => t.id === id)
-    if (!theme) throw new Error(`no theme called ${id}`)
-    return { tokens: theme.tokens }
-  },
+/** A catalog theme as `wearTheme` puts it on, or null for Desk's own and for an id that is none of them. */
+export function catalogTheme(id: string | null): CachedTheme | null {
+  const theme = THEMES.find(t => t.id === id)
+  return theme ? { id: theme.id, scheme: theme.scheme, tokens: theme.tokens } : null
 }
+
+/** The themes' ids, for the kept choice: anything else kept is Desk's own. */
+export const THEME_IDS: readonly string[] = THEMES.map(t => t.id)
 
 /** The themes as the switch lists them, Desk's own first. */
 export const THEME_CHOICES: readonly { readonly value: string; readonly label: string; readonly scheme?: 'light' | 'dark' }[] = [
   { value: 'desk', label: 'Desk' },
-  ...THEMES.map(({ id, name, scheme }) => ({ value: id, label: name, ...(scheme ? { scheme } : {}) })),
+  ...THEMES.map(({ id, name, scheme }) => ({ value: id, label: name, scheme })),
 ]

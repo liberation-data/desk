@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
-import type { ReactNode } from 'react'
+import { Component, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import type { ErrorInfo, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { DeskProvider, SegmentedControl, setColorScheme, setLookChoice, useColorScheme, useLook, useLookChoice } from '../../../src/react/index.js'
+import { DeskProvider, SegmentedControl, useLook } from '../../../src/react/index.js'
 import { showColorScheme } from '../../../src/react/appearance.js'
-import { useNamedThemes } from '../../../src/themes/index.js'
-import { forgetNamedTheme } from '../../../src/themes/theme.js'
-import { CATALOG_THEMES, THEME_CHOICES } from './themes.js'
+import { takeOffNamedTheme, wearTheme } from '../../../src/themes/theme.js'
+import { lookChoice, schemeChoice, themeChoice } from './choices.js'
+import { catalogTheme, THEME_CHOICES } from './themes.js'
 import { isShown } from './types.js'
 import type { CatalogEntry, Example } from './types.js'
 
@@ -15,11 +15,13 @@ import type { CatalogEntry, Example } from './types.js'
  * (`data-catalog-mount="Button:rest:0"`: the component, the state or do/dont, the example's place). This finds
  * them, loads the entries they name, and draws every one with Desk's own React, through portals from a single
  * root under one DeskProvider, so the page's switches re-skin them all at once, as one desk's Appearance does.
+ * Each example draws on its own: one that throws says so in its place, and the rest of the page stands.
  *
- * The switches are Desk's own mechanisms: the scheme is `desk.scheme` (COLOR_SCHEME_KEY) put on the root as
- * Appearance puts it, the look is `desk.look` (LOOK_KEY) worn through DeskProvider's `look`, and a theme is a
- * named theme from `./themes`, put on and taken off by src/themes as an app's is. The head scripts
- * (CatalogPage.astro) wear the kept ones before the first paint.
+ * The switches use Desk's own mechanisms, with the catalog's own keys (./choices), so trying a look or a theme
+ * here changes nothing in a Desk app on the same origin: the scheme goes on the root as Appearance puts it
+ * (`showColorScheme`), the look is worn through DeskProvider's `look`, and a theme is put on and taken off by
+ * src/themes (`wearTheme`, `takeOffNamedTheme`) as an app's is. The head script (`catalogHeadScript`, in
+ * CatalogPage.astro) wears the kept ones before the first paint.
  *
  * Once every example is drawn the root gets `data-catalog-ready`, for a screenshot to wait on.
  */
@@ -33,71 +35,98 @@ export function exampleFor(entry: CatalogEntry, kind: string, at: number): Examp
   return state && isShown(state) ? (state.examples[at] ?? null) : null
 }
 
+/* One example, drawn on its own: one that throws shows what went wrong in its place, not a blank page. */
+export class ExampleBoundary extends Component<{ readonly children: ReactNode }, { readonly error: Error | null }> {
+  override state = { error: null as Error | null }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error : new Error(String(error)) }
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    // Still reported: a broken example is a bug in the component or its entry.
+    console.error('catalog: an example could not be drawn', error, info.componentStack)
+  }
+
+  override render() {
+    const { error } = this.state
+    if (!error) return this.props.children
+    return (
+      <p className="catalog-failed" role="alert" data-catalog-failed="">
+        This example couldn’t be drawn: {error.message || 'it threw'}. The browser’s console has the details.
+      </p>
+    )
+  }
+}
+
 function Live({ view }: { readonly view: () => ReactNode }) {
   return <>{view()}</>
 }
 
-const dark = typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-color-scheme: dark)')
-const systemDark = () => dark?.matches ?? false
-const watchSystem = (change: () => void) => {
-  dark?.addEventListener('change', change)
-  return () => dark?.removeEventListener('change', change)
-}
+const SCHEMES = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+] as const
 
 function Switches() {
-  const named = useNamedThemes(CATALOG_THEMES)
-  const chosen = useColorScheme()
-  const isDark = useSyncExternalStore(watchSystem, systemDark, () => false)
+  const chosen = useSyncExternalStore(schemeChoice.subscribe, schemeChoice.now, () => null)
+  const kept = useSyncExternalStore(themeChoice.subscribe, themeChoice.now, () => null)
   const look = useLook()
-  const theme = THEME_CHOICES.find(t => t.value === named.current) ?? THEME_CHOICES[0]!
-  // A named theme is light or dark itself; with none on, the scheme is the person's.
-  const scheme = theme.scheme ?? (chosen === 'system' ? (isDark ? 'dark' : 'light') : chosen)
+  const theme = THEME_CHOICES.find(t => t.value === kept) ?? THEME_CHOICES[0]!
 
-  // As Appearance puts the scheme on, unless a named theme has: then its own light or dark stands.
+  // A named theme is light or dark itself; with none on, the scheme chosen here goes on as Appearance puts it.
   useLayoutEffect(() => {
-    if (!named.current) showColorScheme(chosen)
-  }, [chosen, named.current])
-
-  const chooseTheme = (id: string) => {
-    if (id !== 'desk') return named.choose(id)
-    forgetNamedTheme()
-    // The theme's light or dark goes with it: the person's scheme, as useNamedThemes does for a theme no longer listed.
-    showColorScheme(chosen)
-  }
+    const worn = catalogTheme(kept)
+    if (worn) {
+      wearTheme(worn)
+      return
+    }
+    takeOffNamedTheme()
+    document.documentElement.style.removeProperty('color-scheme')
+    showColorScheme(chosen ?? 'system')
+  }, [kept, chosen])
 
   return (
     <>
       <SegmentedControl
         label="Light or dark"
         size="small"
-        options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]}
-        value={scheme}
+        options={SCHEMES}
+        value={theme.scheme ?? chosen ?? 'system'}
         disabled={theme.scheme !== undefined}
-        onChange={setColorScheme}
+        onChange={value => schemeChoice.write(value === 'system' ? null : value)}
       />
       <SegmentedControl
         label="Look"
         size="small"
         options={[{ value: 'mac', label: 'Mac' }, { value: 'gnome', label: 'GNOME' }, { value: 'windows', label: 'Windows' }]}
         value={look}
-        onChange={setLookChoice}
+        onChange={lookChoice.write}
       />
-      <SegmentedControl label="Theme" size="small" options={THEME_CHOICES} value={theme.value} onChange={chooseTheme} />
+      <SegmentedControl label="Theme" size="small" options={THEME_CHOICES} value={theme.value} onChange={id => themeChoice.write(id === 'desk' ? null : id)} />
       {theme.scheme && <span className="catalog-switch-note">{theme.label} is a {theme.scheme} theme, so it decides light or dark.</span>}
-      {named.failure && <span className="catalog-switch-note" role="status">{named.failure}</span>}
     </>
   )
 }
 
 function Catalog({ examples, switches }: { readonly examples: readonly (readonly [HTMLElement, Example])[]; readonly switches: HTMLElement | null }) {
-  const choice = useLookChoice()
+  const look = useSyncExternalStore(lookChoice.subscribe, lookChoice.now, () => null)
   useEffect(() => {
     document.documentElement.dataset.catalogReady = ''
   }, [])
   return (
-    <DeskProvider host={null} publishTheme={false} look={choice ?? 'auto'}>
+    <DeskProvider host={null} publishTheme={false} look={look ?? 'auto'}>
       {switches && createPortal(<Switches />, switches)}
-      {examples.map(([slot, example], at) => createPortal(<Live view={example.view} />, slot, String(at)))}
+      {examples.map(([slot, example], at) =>
+        createPortal(
+          <ExampleBoundary>
+            <Live view={example.view} />
+          </ExampleBoundary>,
+          slot,
+          String(at),
+        ),
+      )}
     </DeskProvider>
   )
 }

@@ -242,7 +242,9 @@
 
 .catalog-card .catalog-render {
   align-items: flex-start;
-  padding: var(--desk-space-3) 0 0;
+  /* Room for the focus ring and a field's halo, which the scroll box would clip, with the example still in line with the words above. */
+  padding: var(--desk-space-3) var(--desk-space-1) var(--desk-space-1);
+  margin-inline: calc(-1 * var(--desk-space-1));
 }
 
 .catalog-pending {
@@ -276,4 +278,18 @@
 
 .catalog-pair + .catalog-pair {
   margin-block-start: var(--desk-space-4);
+}
+
+/* An example that threw says so in its place, in the error colour and in words (mount.tsx). */
+.catalog-failed {
+  font-size: var(--desk-text-small);
+  color: var(--desk-bad);
+}
+
+/* Without JavaScript the placeholders stay empty: this says why, before the first of them. */
+.catalog-noscript {
+  margin-block-end: var(--desk-space-5);
+  padding: var(--desk-space-3) var(--desk-space-4);
+  border: 1px solid var(--desk-rule);
+  border-radius: var(--desk-radius);
 }

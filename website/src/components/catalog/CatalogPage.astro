@@ -3,8 +3,7 @@
 // are and the switches, and the script that draws the live examples (src/catalog/mount.tsx). The page puts its
 // content in the slot, with an empty placeholder per example (data-catalog-mount).
 import '../../catalog/styles';
-import { COLOR_SCHEME_SCRIPT, LOOK_KEY } from '../../../../src/core/scheme';
-import { themeScript } from '../../../../src/themes/script';
+import { catalogHeadScript } from '../../catalog/choices';
 
 interface Props {
     readonly title: string;
@@ -16,9 +15,8 @@ interface Props {
 const { title, description, component } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const catalog = `${base}catalog/`;
-// The kept scheme, then the kept named theme over it, then the kept look, before the first paint, as an app's head does.
-const lookScript = `try{var l=localStorage.getItem(${JSON.stringify(LOOK_KEY)});if(l=="mac"||l=="gnome"||l=="windows")document.documentElement.setAttribute("data-look",l)}catch(e){}`;
-const head = COLOR_SCHEME_SCRIPT + ';' + themeScript() + ';' + lookScript;
+// The switches' kept scheme, theme and look, before the first paint, as an app's head does (src/catalog/choices.ts).
+const head = catalogHeadScript();
 ---
 
 <!doctype html>
@@ -44,6 +42,7 @@ const head = COLOR_SCHEME_SCRIPT + ';' + themeScript() + ';' + lookScript;
             <div class="catalog-switches" data-catalog-switches role="group" aria-label="How the examples look"></div>
         </header>
         <main class="desk-content catalog-main">
+            <noscript><p class="catalog-noscript">The examples are drawn live, by the page’s script: turn JavaScript on to see them. The states, rules and captions are here without it.</p></noscript>
             <slot />
         </main>
         <script>
