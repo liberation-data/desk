@@ -586,6 +586,30 @@ describe('MenuBar', () => {
     expect(title('Service').querySelector('svg')).toBeNull()
   })
 
+  it('shows a status menu’s meaning by its icon or its word, never by its colour alone: on GNOME’s bar its words are all ink (desk#409)', () => {
+    // Every status menu the API draws itself, without a title of the app's own: an icon, a badge or neither.
+    const status: Menu[] = []
+    for (const icon of [undefined, 'bell', 'mic-off'] as const)
+      for (const badge of [undefined, '', '3']) {
+        const id = `s${status.length}`
+        status.push({ id, label: `Status ${id}`, ...(icon ? { icon } : {}), ...(badge === undefined ? {} : { badge }), items: [] })
+      }
+    render(
+      <DeskProvider desk={createDesk()}>
+        <MenuBar menus={[]} status={status} />
+      </DeskProvider>,
+    )
+    for (const menu of status) {
+      const face = title(menu.label)
+      const icon = face.querySelector('svg path')?.getAttribute('d')
+      // Its word is its label, drawn; or its icon, named by the label. A badge beside either is never all it shows.
+      const word = [...face.childNodes].filter(node => !(node instanceof Element && node.classList.contains('desk-menubar-badge'))).map(node => node.textContent).join('')
+      expect(Boolean(icon) || word === menu.label, menu.id).toBe(true)
+      if (!menu.icon) expect(word, menu.id).toBe(menu.label)
+      expect(face.getAttribute('aria-label') ?? face.textContent, menu.id).toBe(menu.label)
+    }
+  })
+
   it('renders leading and trailing content', () => {
     mount()
     expect(within(screen.getByRole('menubar')).getByText('Sun 14 Sep')).toBeTruthy()

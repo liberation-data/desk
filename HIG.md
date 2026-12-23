@@ -147,6 +147,9 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   bar reads as part of the desk under it rather than a strip laid across it. 0.7 is the floor, not a taste: it is
   the least that keeps the bar's text at 4.5:1 over any wallpaper, the brightest and the darkest included. Where
   the person asks for less transparency it is the opaque surface, and its menus are always opaque.
+- **Words on GNOME's menu bar are its ink.** Its frost over a light desk is a mid grey, where only white holds 4.5:1,
+  so a status word or a link there takes the bar's ink (`--desk-ok`, `--desk-warn`, `--desk-bad` and `--desk-link`
+  resolve to it on the bar). A status shows by its icon or its word, never by colour alone.
 - **Text on the wallpaper** (`.desk-on-wallpaper`) sits on a panel of the surface, see-through as far as it can
   be while its text holds 4.5:1. The text is ink, never muted: set secondary text apart there by size or weight,
   not colour.
