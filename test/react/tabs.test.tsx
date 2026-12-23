@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { StrictMode, useState } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Tabs } from '../../src/react/index.js'
 
@@ -175,6 +176,153 @@ describe('Tabs', () => {
   })
 })
 
+describe('the markup', () => {
+  const PINNED = [
+    { value: 'rides', label: 'Rides', badge: 12 },
+    { value: 'bikes', label: 'Bikes' },
+    { value: 'parts', label: 'Parts', disabled: true },
+    { value: 'service', label: 'Service', disabled: 'Booked out' },
+  ] as const
+  type Pinned = (typeof PINNED)[number]['value']
+
+  it('is byte for byte what it was before panels could be drawn elsewhere (desk#441)', () => {
+    const html = renderToStaticMarkup(
+      <Tabs<Pinned> label="Garage" tabs={PINNED} value="bikes" onChange={() => {}}
+                    actions={<button type="button">Refresh</button>}>
+        <p>Showing bikes</p>
+      </Tabs>,
+    )
+    expect(html).toBe([
+      '<div class="desk-tabs"><div class="desk-tabbar"><div role="tablist" aria-label="Garage" class="desk-tablist">',
+      '<span class="desk-tab-indicator" aria-hidden="true"></span>',
+      '<button id="_R_0_-tab-rides" type="button" role="tab" aria-selected="false" data-value="rides" class="desk-tab" tabindex="-1">',
+      '<span class="desk-tab-label" data-label="Rides">Rides</span>',
+      '<span class="desk-tab-badge">12</span></button>',
+      '<button id="_R_0_-tab-bikes" type="button" role="tab" aria-selected="true" aria-controls="_R_0_-panel" data-value="bikes" class="desk-tab" tabindex="0">',
+      '<span class="desk-tab-label" data-label="Bikes">Bikes</span></button>',
+      '<button id="_R_0_-tab-parts" type="button" role="tab" aria-selected="false" data-value="parts" class="desk-tab" tabindex="-1" disabled="">',
+      '<span class="desk-tab-label" data-label="Parts">Parts</span></button>',
+      '<button id="_R_0_-tab-service" type="button" role="tab" aria-selected="false" data-value="service" class="desk-tab" tabindex="-1" aria-disabled="true" aria-describedby="_R_0_-tab-service-why" title="Booked out">',
+      '<span class="desk-tab-label" data-label="Service">Service</span>',
+      '<span id="_R_0_-tab-service-why" class="desk-tab-why" aria-hidden="true">Booked out</span></button></div>',
+      '<div class="desk-tabs-actions"><button type="button">Refresh</button></div></div>',
+      '<div role="tabpanel" id="_R_0_-panel" aria-labelledby="_R_0_-tab-bikes" class="desk-tabpanel"><p>Showing bikes</p></div></div>',
+    ].join(''))
+  })
+
+  it('with controls: the same strip, no panel, and each tab named for its own panel', () => {
+    const html = renderToStaticMarkup(
+      <Tabs<Pinned> label="Garage" tabs={PINNED.map(t => ({ ...t, controls: `pane-${t.value}` }))} value="bikes" onChange={() => {}}
+                    actions={<button type="button">Refresh</button>} />,
+    )
+    expect(html).toBe([
+      '<div class="desk-tabs"><div class="desk-tabbar"><div role="tablist" aria-label="Garage" class="desk-tablist">',
+      '<span class="desk-tab-indicator" aria-hidden="true"></span>',
+      '<button id="pane-rides-tab" type="button" role="tab" aria-selected="false" aria-controls="pane-rides" data-value="rides" class="desk-tab" tabindex="-1">',
+      '<span class="desk-tab-label" data-label="Rides">Rides</span><span class="desk-tab-badge">12</span></button>',
+      '<button id="pane-bikes-tab" type="button" role="tab" aria-selected="true" aria-controls="pane-bikes" data-value="bikes" class="desk-tab" tabindex="0">',
+      '<span class="desk-tab-label" data-label="Bikes">Bikes</span></button>',
+      '<button id="pane-parts-tab" type="button" role="tab" aria-selected="false" aria-controls="pane-parts" data-value="parts" class="desk-tab" tabindex="-1" disabled="">',
+      '<span class="desk-tab-label" data-label="Parts">Parts</span></button>',
+      '<button id="pane-service-tab" type="button" role="tab" aria-selected="false" aria-controls="pane-service" data-value="service" class="desk-tab" tabindex="-1" ',
+      'aria-disabled="true" aria-describedby="pane-service-tab-why" title="Booked out">',
+      '<span class="desk-tab-label" data-label="Service">Service</span>',
+      '<span id="pane-service-tab-why" class="desk-tab-why" aria-hidden="true">Booked out</span></button>',
+      '</div><div class="desk-tabs-actions"><button type="button">Refresh</button></div></div></div>',
+    ].join(''))
+  })
+})
+
+describe('tabs whose panels are drawn elsewhere (desk#441)', () => {
+  const PANES = TABS.map(t => ({ ...t, controls: `pane-${t.value}` }))
+
+  // The host draws every panel, as a library's own panes are, and hides all but the selected one.
+  function Studio({ initial = 'rides', onChange = () => {} }: { initial?: View; onChange?: (v: View) => void }) {
+    const [view, setView] = useState<View>(initial)
+    return (
+      <>
+        <Tabs<View> label="Studio" tabs={PANES} value={view} onChange={v => { setView(v); onChange(v) }}
+                    actions={<button type="button">Refresh</button>} />
+        {PANES.map(t => (
+          <section key={t.value} role="tabpanel" id={t.controls} aria-labelledby={`${t.controls}-tab`} hidden={t.value !== view}>
+            Pane {t.value}
+          </section>
+        ))}
+      </>
+    )
+  }
+
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('draws no tabpanel of its own', () => {
+    const { container } = render(<Studio />)
+    expect(container.querySelector('.desk-tabs [role="tabpanel"]')).toBeNull()
+    expect(container.querySelector('.desk-tabpanel')).toBeNull()
+  })
+
+  it('points every tab at its own panel, each of which is there', () => {
+    render(<Studio initial="bikes" />)
+    for (const tab of screen.getAllByRole('tab')) {
+      const controls = tab.getAttribute('aria-controls')
+      expect(controls).toBe(`pane-${tab.dataset.value}`)
+      expect(document.getElementById(controls!)).toBeTruthy()
+    }
+  })
+
+  it('lets the host label each panel by its tab', () => {
+    render(<Studio initial="bikes" />)
+    expect(screen.getByRole('tabpanel', { name: 'Bikes' }).id).toBe('pane-bikes')
+  })
+
+  it('keeps the arrows, Home and End, and one tab stop', async () => {
+    const onChange = vi.fn()
+    render(<Studio initial="bikes" onChange={onChange} />)
+    expect(screen.getAllByRole('tab').filter(t => t.tabIndex === 0).map(t => t.dataset.value)).toEqual(['bikes'])
+    screen.getByRole('tab', { name: 'Bikes' }).focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('service')
+    expect(screen.getByRole('tabpanel', { name: 'Service' }).id).toBe('pane-service')
+    await userEvent.keyboard('{Home}')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('rides')
+    await userEvent.keyboard('{End}')
+    expect(document.activeElement?.getAttribute('data-value')).toBe('service')
+    expect(onChange.mock.calls.map(c => c[0])).toEqual(['service', 'rides', 'service'])
+    expect(screen.getAllByRole('tab').filter(t => t.tabIndex === 0).map(t => t.dataset.value)).toEqual(['service'])
+  })
+
+  it('keeps its actions at the end of the strip, outside the tablist', () => {
+    render(<Studio />)
+    const refresh = screen.getByRole('button', { name: 'Refresh' })
+    expect(screen.getByRole('tablist').contains(refresh)).toBe(false)
+    expect(refresh.closest('.desk-tabs-actions')).toBeTruthy()
+  })
+
+  it('warns nothing when every tab gives controls and no children are passed', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    render(<Studio />)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('warns when only some tabs give controls, and keeps its own panel', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const MIXED = [{ ...TABS[0], controls: 'pane-rides' }, ...TABS.slice(1)]
+    render(<Tabs<View> label="Mixed" tabs={MIXED} value="bikes" onChange={() => {}}><p>Showing bikes</p></Tabs>)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('some of the "Mixed" tabs give controls and some don\'t'))
+    const panel = screen.getByRole('tabpanel', { name: 'Bikes' })
+    expect(panel.textContent).toBe('Showing bikes')
+    expect(screen.getByRole('tab', { name: 'Bikes' }).getAttribute('aria-controls')).toBe(panel.id)
+    expect(screen.getByRole('tab', { name: /Rides/ }).hasAttribute('aria-controls')).toBe(false)
+  })
+
+  it('warns when children are passed as well, and does not show them', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    render(<Tabs<View> label="Doubled" tabs={PANES} value="bikes" onChange={() => {}}><p>Showing bikes</p></Tabs>)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('the "Doubled" tabs give controls'))
+    expect(screen.queryByText('Showing bikes')).toBeNull()
+    expect(screen.queryByRole('tabpanel')).toBeNull()
+  })
+})
+
 describe('the indicator under the selected tab (desk#235)', () => {
   // jsdom lays nothing out, so each tab is given a box: 80 wide, 36 tall, `perRow` to a row, its label 12 in and 40 wide.
   // As in a browser, a label's offsets are from the strip, the nearest positioned box, unless an app positions the tab.
@@ -235,6 +383,19 @@ describe('the indicator under the selected tab (desk#235)', () => {
     boxes({ tabPositioned: true })
     render(<Garage initial="bikes" />)
     expect(mark().style.transform).toBe('translate(92px, 33px)')
+  })
+
+  it('sits under the selected tab when the panels are drawn elsewhere, and follows it (desk#441)', () => {
+    boxes()
+    const PANES = TABS.map(t => ({ ...t, controls: `pane-${t.value}` }))
+    const { rerender } = render(<Tabs<View> label="Garage" tabs={PANES} value="bikes" onChange={() => {}} />)
+    expect(document.querySelectorAll('.desk-tab-indicator')).toHaveLength(1)
+    expect(mark().style.transform).toBe('translate(92px, 33px)')
+    expect(mark().style.width).toBe('40px')
+    expect(mark().style.opacity).toBe('')
+    rerender(<Tabs<View> label="Garage" tabs={PANES} value="service" onChange={() => {}} />)
+    expect(mark().style.transform).toBe('translate(252px, 33px)')
+    expect(mark().style.transition).toBe('')
   })
 
   it('goes to the selected tab\'s row when the strip wraps', () => {

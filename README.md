@@ -522,7 +522,12 @@ width of its label, which slides to the tab chosen (not under reduced motion), a
 each label keeps its bold width, so choosing a tab never moves the row. `actions` puts controls for the whole window,
 such as Refresh, at the end of the strip, so a window with tabs needs no header row above them. A tab that
 can't be chosen yet takes `disabled`, or a string saying why (`disabled: 'Waiting for the aerial photo'`),
-which a screen reader hears and a pointer sees on hover. A toggle is a `switch` for settings that
+which a screen reader hears and a pointer sees on hover. When something else draws the views, a library's own panes
+say, give each tab the id of its panel as `controls` and pass no children: the strip draws no panel of its own, and each
+tab's `aria-controls` names its own panel, as the WAI-ARIA tabs pattern asks once every panel exists. Each panel is
+yours to draw, with `role="tabpanel"`, that id, `hidden` unless its tab is selected, and `aria-labelledby` its tab, whose
+id is the panel's with `-tab` after it (`pane-runs` is labelled by `pane-runs-tab`). Give `controls` to every tab or to
+none, and not with children: Desk warns of either. A toggle is a `switch` for settings that
 apply at once — a checkbox is for one that waits for Save. A text field always has a label (`labelHidden`
 keeps it for screen readers), and an `error` marks it invalid and replaces the help text. A choice group
 is the handful of cards a setup step turns on — an icon, a label, a line of why — with native radios

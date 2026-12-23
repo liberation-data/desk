@@ -671,9 +671,12 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // on dark it is the surface lightened and tinted 14% with the accent;
                                                   // --desk-segment-thumb replaces its fill
                                                   // track is 32px tall (26 small), 4 more than a button
-<Tabs tabs={{value,label,badge?,disabled?: true | "why"}[]} value onChange label actions?>{selected view}</Tabs>
+<Tabs tabs={{value,label,badge?,disabled?: true | "why",controls?}[]} value onChange label actions?>{selected view}</Tabs>
                                                   // switches the view below; a segmented control chooses
                                                   // selected: a label-wide indicator that slides; each label keeps its bold width
+                                                  // controls: id of a panel drawn elsewhere; on every tab or none, no children (warns);
+                                                  // then no own tabpanel, each tab aria-controls its own panel, tab id `${controls}-tab`;
+                                                  // the host draws each panel: role=tabpanel, that id, aria-labelledby the tab, hidden unless selected
 <Toggle checked onChange label? description? disabled? aria-label? />        // applies at once
 <Checkbox checked indeterminate? onChange label? description? disabled? />   // waits for Save
 <Slider value onChange label min? max? step? disabled? format?={(v) => string} />

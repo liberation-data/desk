@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
+import { warnOnce } from '../core/location.js'
 
 /*
  * The views of one window, one at a time.
@@ -15,6 +16,11 @@ import type { KeyboardEvent, ReactNode } from 'react'
  * The selected tab is marked by an indicator the width of its label, which slides from tab to tab
  * (desk#235), and by its label in ink and bold. Each label reserves its bold width, so choosing a
  * tab never moves the row.
+ *
+ * Panels drawn elsewhere (desk#441): a host whose views are drawn by someone else, a library's own panes, gives each
+ * tab the id of its panel as `controls`. Then the strip draws no tabpanel, and every tab's `aria-controls` names its
+ * own panel, as WAI-ARIA's tabs pattern asks of each tab whose panel exists. The strip's own panel is one element that
+ * holds only the selected view, so there only the selected tab names it, as before. Keys, indicator and actions are the same.
  */
 
 export interface Tab<T extends string> {
@@ -29,6 +35,14 @@ export interface Tab<T extends string> {
    * It is never selected. Plain `true` is passed by the arrow keys.
    */
   readonly disabled?: boolean | string
+  /**
+   * The id of the tabpanel this tab controls, when the views are drawn elsewhere rather than as `children`. Give it to
+   * every tab or to none: with it, `Tabs` draws no tabpanel of its own and each tab's `aria-controls` is its own
+   * `controls`. Each panel is then the host's to draw, with `role="tabpanel"`, that id, `aria-labelledby` its tab and
+   * `hidden` while its tab isn't selected, and it stays in the document so every tab's `aria-controls` finds it.
+   * The tab's own id is then that id with `-tab` after it, so the panel `"run"` is labelled by `"run-tab"`.
+   */
+  readonly controls?: string
 }
 
 export interface TabsProps<T extends string> {
@@ -43,7 +57,7 @@ export interface TabsProps<T extends string> {
    * Outside the tablist, so they are ordinary tab stops and not tabs.
    */
   readonly actions?: ReactNode
-  /** The selected view. Rendered inside the tabpanel the selected tab controls. */
+  /** The selected view. Rendered inside the tabpanel the selected tab controls. Not with tabs that carry `controls`. */
   readonly children?: ReactNode
   readonly className?: string
 }
@@ -55,8 +69,20 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
   const strip = useRef<HTMLDivElement>(null)
   const mark = useRef<HTMLSpanElement>(null)
   const shown = useRef<T | null>(null)
-  const tabId = (v: T) => `${id}-tab-${v}`
   const panelId = `${id}-panel`
+  // Panels drawn elsewhere only when every tab names its own; tabs that only some name keep the strip's own panel.
+  const controlled = tabs.filter(t => t.controls).length
+  const external = controlled > 0 && controlled === tabs.length
+  // A panel drawn elsewhere is labelled by its tab, so that tab's id is one its host can write: its panel's id and `-tab`.
+  const tabId = (v: T) => {
+    const controls = external ? tabs.find(t => t.value === v)?.controls : undefined
+    return controls ? `${controls}-tab` : `${id}-tab-${v}`
+  }
+
+  useEffect(() => {
+    if (controlled > 0 && !external) warnOnce(`desk: some of the "${label}" tabs give controls and some don't. Give it to every tab or to none; until then the tabs draw their own panel.`)
+    if (external && children != null) warnOnce(`desk: the "${label}" tabs give controls, so their panels are drawn elsewhere and the children passed to Tabs are not shown.`)
+  }, [controlled, external, children != null, label])
 
   // The indicator goes under the selected tab's label, at its width, on the tab's bottom edge (the strip's rule).
   // A tab isn't positioned, so its label's offsets are already from the strip; an app's positioned tab makes them the tab's.
@@ -122,7 +148,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                aria-controls={selected ? panelId : undefined}
+                aria-controls={external ? tab.controls : selected ? panelId : undefined}
                 data-value={tab.value}
                 className="desk-tab"
                 tabIndex={selected ? 0 : -1}
@@ -141,9 +167,11 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
         </div>
         {actions != null && <div className="desk-tabs-actions">{actions}</div>}
       </div>
-      <div role="tabpanel" id={panelId} aria-labelledby={tabId(value)} className="desk-tabpanel">
-        {children}
-      </div>
+      {!external && (
+        <div role="tabpanel" id={panelId} aria-labelledby={tabId(value)} className="desk-tabpanel">
+          {children}
+        </div>
+      )}
     </div>
   )
 }
