@@ -284,7 +284,7 @@
   object-fit: contain;
 }
 
-/* A dot for "a window is open", brighter when it has focus: a 4px dot 2px off its tile. */
+/* A dot for "a window is open", muted, and in ink when it has focus: a 4px dot 2px off its tile. */
 .desk-dock-item[data-running]::after {
   content: "";
   position: absolute;
