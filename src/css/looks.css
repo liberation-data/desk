@@ -232,6 +232,8 @@
   --desk-surface: #2a2a2a;
   --desk-rule: rgb(255 255 255 / 10%);
   --desk-dock-icon: transparent;
+  /* Marks in the accent (tokens.css) lifted further than dark's: the surface and the dash's glass are lighter here. */
+  --desk-mark-floor: .66;
 }
 
 /* The fill where no relative colour is (below, the frost). A fill, not --desk-dock-glass, which the frost reads: the

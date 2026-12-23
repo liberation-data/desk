@@ -35,7 +35,7 @@
 }
 
 [data-desk-drop][data-over] {
-  outline: 2px solid var(--desk-accent);
+  outline: 2px solid var(--desk-accent-mark);
   background: color-mix(in srgb, var(--desk-accent) 12%, transparent);
 }
 
