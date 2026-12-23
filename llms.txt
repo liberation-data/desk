@@ -371,7 +371,7 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 <Pane label?={string} header?={ReactNode} footer?={ReactNode} bodyRef?={Ref} onScroll?={fn}>{scrolling content}</Pane>
 <Pane padded …>   // 16px clear edge, children spaced by gap: for a page of content, not a table or a log
 <Pane recessed …> // the scrolling part on --desk-recess, for white cards or a white list standing on it (a reading pane); header stays on the band
-<PaneHeader title={ReactNode} actions?={ReactNode} />   // the pane's title and its Refresh, on one row
+<PaneHeader title={ReactNode} beside?={ReactNode} actions?={ReactNode} />   // the pane's title, a control beside it (outside the heading), and its Refresh, on one row
 <Section title={ReactNode} actions?={ReactNode}>{content}</Section>   // a titled group inside a pane
 <Toolbar label?={string} trailing?={ReactNode}>{controls}</Toolbar>   // className="desk-grow" takes spare room
 <Split side={ReactNode} at?={'start'|'end'} orientation?={'horizontal'|'vertical'} size?={280} min?={200} max?={'50%'} remember?={key} label?={string}>{rest}</Split>

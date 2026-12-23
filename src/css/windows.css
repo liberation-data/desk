@@ -943,6 +943,19 @@ button.desk-widget:hover {
   font-size: var(--desk-text-title);
 }
 
+/* A control beside the title (desk#234): the title gives up its spare width so the control sits right after it, and
+   the actions still take the trailing end. */
+.desk-pane-title-text:has(+ .desk-pane-title-beside) {
+  flex-grow: 0;
+}
+
+.desk-pane-title-beside {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--desk-space-2);
+}
+
 .desk-section {
   display: flex;
   flex-direction: column;

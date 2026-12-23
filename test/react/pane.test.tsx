@@ -39,6 +39,30 @@ describe('PaneHeader', () => {
     expect(row?.querySelector('.desk-pane-title-actions')?.textContent).toBe('Refresh')
   })
 
+  it('puts a control beside the title, outside the heading, so the heading keeps its name (desk#234)', () => {
+    render(<Pane header={<PaneHeader title="Models" beside={<Button aria-label="Add any model…">+</Button>} actions={<Button>Refresh</Button>} />}><p>body</p></Pane>)
+    expect(screen.getByRole('heading', { level: 2, name: 'Models' })).toBeTruthy()
+    const row = document.querySelector('.desk-pane-title')!
+    expect([...row.children].map(c => c.className)).toEqual(['desk-pane-title-text', 'desk-pane-title-beside', 'desk-pane-title-actions'])
+    expect(row.querySelector('h2')?.contains(screen.getByRole('button', { name: 'Add any model…' }))).toBe(false)
+  })
+
+  it('has no beside container when it was given none', () => {
+    render(<PaneHeader title="Session" actions={<Button>Refresh</Button>} />)
+    expect(document.querySelector('.desk-pane-title-beside')).toBeNull()
+  })
+
+  it('has no beside container for one left out (`canAdd && <Button />`), so the title still grows', () => {
+    render(<PaneHeader title="Models" beside={false} actions={<Button>Refresh</Button>} />)
+    expect(document.querySelector('.desk-pane-title-beside')).toBeNull()
+  })
+
+  it('puts a control beside the title with no actions, the beside control last on the row', () => {
+    render(<PaneHeader title="Models" beside={<Button aria-label="Add">+</Button>} />)
+    const row = document.querySelector('.desk-pane-title')!
+    expect([...row.children].map(c => c.className)).toEqual(['desk-pane-title-text', 'desk-pane-title-beside'])
+  })
+
   it('has no actions container when it was given none', () => {
     render(<PaneHeader title="Session" />)
     expect(document.querySelector('.desk-pane-title-actions')).toBeNull()
