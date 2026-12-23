@@ -1091,6 +1091,20 @@ describe('the selected tab\'s indicator (desk#235)', () => {
     expect(plain('.desk-tab-indicator').some(rule => rule.decls.has('z-index'))).toBe(false)
   })
 
+  it('does not slide under reduced motion', () => {
+    const still = RULES.filter(rule => rule.at.some(at => at.includes(REDUCED)) && rule.selectors.includes('.desk-tab-indicator'))
+    expect(still.map(rule => rule.decls.get('transition'))).toEqual(['none'])
+  })
+
+  it('keeps each label at the selected tab\'s weight\'s width, with a copy that takes no height and is not seen', () => {
+    const copy = plain('.desk-tab-label::after')[0]?.decls
+    expect(copy?.get('content')).toBe('attr(data-label)')
+    expect(copy?.get('font-weight')).toBe(plain('.desk-tab[aria-selected="true"]')[0]?.decls.get('font-weight'))
+    expect(copy?.get('height')).toBe('0')
+    expect(copy?.get('visibility')).toBe('hidden')
+    expect(plain('.desk-tab-label')[0]?.decls.get('flex-direction')).toBe('column')
+  })
+
   it('gives a tab no bottom edge, which a forced palette would draw under every tab', () => {
     const tab = plain('.desk-tab')
     expect(tab.some(rule => [...rule.decls.keys()].some(name => name.startsWith('border-bottom')))).toBe(false)

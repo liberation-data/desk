@@ -64,19 +64,19 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
     const style = mark.current?.style
     const tab = strip.current?.querySelector<HTMLElement>('[aria-selected="true"]')
     const text = tab?.querySelector<HTMLElement>('.desk-tab-label')
-    if (!style) return
+    if (!style) return false
     style.opacity = tab && text ? '' : '0'
-    if (!tab || !text) return
+    if (!tab || !text) return false
     const left = text.offsetParent === tab ? tab.offsetLeft + text.offsetLeft : text.offsetLeft
     style.transform = `translate(${left}px, ${tab.offsetTop + tab.offsetHeight - (mark.current?.offsetHeight ?? 0)}px)`
     style.width = `${text.offsetWidth}px`
+    return true
   }
 
   // Placed without sliding the first time, so it does not slide in from the corner; after that it slides.
   useLayoutEffect(() => {
     if (mark.current && shown.current !== value) mark.current.style.transition = shown.current === null ? 'none' : ''
-    shown.current = value
-    place()
+    if (place()) shown.current = value
   })
 
   // The strip changing size moves every tab in it: a window resized, a font arriving, the row wrapping.

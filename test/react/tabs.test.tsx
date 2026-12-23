@@ -246,6 +246,17 @@ describe('the indicator under the selected tab (desk#235)', () => {
     expect(mark().style.transition).toBe('')
   })
 
+  it('does not slide in from the corner when the first tab is chosen after none was', () => {
+    boxes()
+    const tabs = (value: string) => <Tabs label="Garage" tabs={TABS} value={value as View} onChange={() => {}} />
+    const { rerender } = render(tabs('tandem'))
+    rerender(tabs('bikes'))
+    expect(mark().style.transform).toBe('translate(92px, 33px)')
+    expect(mark().style.transition).toBe('none')
+    rerender(tabs('service'))
+    expect(mark().style.transition).toBe('')
+  })
+
   it('stays under its label as focus comes and goes, the focused tab being positioned', async () => {
     let resized = () => {}
     vi.stubGlobal('ResizeObserver', class {
