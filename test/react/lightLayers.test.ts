@@ -834,6 +834,9 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
       expect(Math.min(...ACCENTS.map(accent => contrast(paintIn('--desk-focus-ring', t, accent), red))), `${scheme}, the accent's ring`).toBeLessThan(3)
     }
     expect(contrast(hex(value(page('light'), '--desk-ink')), red), 'light ink').toBeLessThan(3)
+    // Inside the red, with red round it, more than its own 2px in: at the edge (the look's -2px), a light bar's white met it
+    // and the focused button only looked a smaller red.
+    expect(parseFloat(rule.decls.get('outline-offset') ?? '0')).toBeLessThan(-2)
   })
 
   it('would not hold them in the accent\'s ring: it is under 3:1 on every look\'s menu bar, and on a light or dark page\'s dock, over some wallpaper (desk#418)', () => {

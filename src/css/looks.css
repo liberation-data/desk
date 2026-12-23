@@ -199,8 +199,10 @@
 [data-look="windows"] .desk-menubar-window .desk-controls .desk-control[data-control="close"]:hover {
   background: #c42b1c;
   color: #ffffff;
-  /* Focused too, its ring is white: no accent's ring or ink holds 3:1 on the red (desk#418). Only a ring shows it. */
+  /* Focused too, its ring is white: no accent's ring or ink holds 3:1 on the red (desk#418). Only a ring shows it, so
+     it sits inside the red, with red round it: at the edge, a light bar's white swallows it and the red only shrinks. */
   outline-color: #ffffff;
+  outline-offset: -4px;
 }
 
 [data-look="windows"] .desk-window .desk-control-glyph,
