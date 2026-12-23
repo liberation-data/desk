@@ -113,6 +113,37 @@ describe('the catalog’s mount', () => {
     expect(localStorage.getItem(CATALOG_THEME_KEY)).toBeNull()
   })
 
+  it('leaves ⌘= ⌘- ⌘0 to the browser’s zoom: the person’s text size in their Desk apps is theirs', async () => {
+    localStorage.setItem('desk.textScale', '1.25')
+    const { slots } = page('Button:rest:0')
+    await mount()
+    const button = slots[0]!.querySelector('button')!
+    for (const key of ['=', '-', '0']) {
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+        const press = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifier })
+        act(() => {
+          button.dispatchEvent(press)
+        })
+        expect(press.defaultPrevented, `${key} ${Object.keys(modifier)[0]}`).toBe(false)
+      }
+    }
+    expect(localStorage.getItem('desk.textScale')).toBe('1.25')
+    expect(root.style.getPropertyValue('--desk-text-scale')).toBe('1.25')
+  })
+
+  it('still lets an example hear the keys it uses', async () => {
+    const { slots } = page('Button:rest:0')
+    await mount()
+    const button = slots[0]!.querySelector('button')!
+    const heard: string[] = []
+    button.addEventListener('keydown', event => heard.push(event.key))
+    act(() => {
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      button.dispatchEvent(new KeyboardEvent('keydown', { key: '=', bubbles: true }))
+    })
+    expect(heard).toEqual(['Enter', '='])
+  })
+
   it('goes back to the system’s light or dark', async () => {
     localStorage.setItem(CATALOG_SCHEME_KEY, 'dark')
     const { switches } = page('Button:rest:0')

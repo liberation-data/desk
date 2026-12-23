@@ -66,7 +66,9 @@ the site is served under liberation-data.com with no domain of its own to set he
   kept as `desk.catalog.scheme`, `desk.catalog.look` and `desk.catalog.theme` (`src/catalog/choices.ts`), never as
   Appearance's `desk.scheme`, `desk.look` and `desk.theme`: those are the person's in every Desk app on
   liberation-data.com, which trying a look here must not change. The head script (`catalogHeadScript`, in
-  `src/components/catalog/CatalogPage.astro`) wears the kept ones before the first paint. An example that throws
+  `src/components/catalog/CatalogPage.astro`) wears the kept ones before the first paint. The person's text size
+  (`desk.textScale`) is read, as any Desk page reads it, but ⌘= ⌘- ⌘0 (Ctrl elsewhere) zoom the page as on the rest
+  of the site, rather than stepping that size as a desk does (`keepBrowserZoom`). An example that throws
   says so in its place, and the rest of the page draws. Without JavaScript the page says the examples need it.
 - **To add a page,** add `src/catalog/components/<Name>.tsx`, named for the export, whose default export is a
   `CatalogEntry` (`src/catalog/types.ts`): a one-sentence summary; every state in `STATES`, each with live examples

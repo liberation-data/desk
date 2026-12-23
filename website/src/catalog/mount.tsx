@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { DeskProvider, SegmentedControl, useLook } from '../../../src/react/index.js'
 import { showColorScheme } from '../../../src/react/appearance.js'
+import { textSizeKey } from '../../../src/core/textSize.js'
 import { takeOffNamedTheme, wearTheme } from '../../../src/themes/theme.js'
 import { lookChoice, schemeChoice, themeChoice } from './choices.js'
 import { catalogTheme, THEME_CHOICES } from './themes.js'
@@ -22,6 +23,11 @@ import type { CatalogEntry, Example } from './types.js'
  * (`showColorScheme`), the look is worn through DeskProvider's `look`, and a theme is put on and taken off by
  * src/themes (`wearTheme`, `takeOffNamedTheme`) as an app's is. The head script (`catalogHeadScript`, in
  * CatalogPage.astro) wears the kept ones before the first paint.
+ *
+ * One thing a desk does is left out: ⌘= ⌘- ⌘0 (Ctrl elsewhere). A DeskProvider takes them from the browser's zoom
+ * to step the person's text size (`watchTextSizeKeys`), and keeps it under `desk.textScale`, which is theirs in
+ * every Desk app on the origin. Here they zoom the page, as on any other page of the site: stopped at the document
+ * on their way up, so the examples still hear them and the desk, on the window, doesn't (`keepBrowserZoom`).
  *
  * Once every example is drawn the root gets `data-catalog-ready`, for a screenshot to wait on.
  */
@@ -57,6 +63,15 @@ export class ExampleBoundary extends Component<{ readonly children: ReactNode },
       </p>
     )
   }
+}
+
+/** Keeps ⌘= ⌘- ⌘0 (Ctrl elsewhere) from the desk's text size, for the browser's zoom. Returns the stop. */
+export function keepBrowserZoom(doc: Document = document): () => void {
+  const onKey = (event: KeyboardEvent) => {
+    if ((event.metaKey || event.ctrlKey) && textSizeKey(event) !== null) event.stopPropagation()
+  }
+  doc.addEventListener('keydown', onKey)
+  return () => doc.removeEventListener('keydown', onKey)
 }
 
 function Live({ view }: { readonly view: () => ReactNode }) {
@@ -112,6 +127,7 @@ function Switches() {
 
 function Catalog({ examples, switches }: { readonly examples: readonly (readonly [HTMLElement, Example])[]; readonly switches: HTMLElement | null }) {
   const look = useSyncExternalStore(lookChoice.subscribe, lookChoice.now, () => null)
+  useEffect(() => keepBrowserZoom(), [])
   useEffect(() => {
     document.documentElement.dataset.catalogReady = ''
   }, [])
