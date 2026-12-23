@@ -112,7 +112,7 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 | Accent | `--desk-accent` | the one colour that means "you can act here" or "this is selected" |
 | Accent fill | `--desk-accent-fill` | the accent under white words: unset, the accent with its OKLCH lightness held at 0.53 or less, so white stays 4.5:1. An app's own white-on-accent part (a focused list's selection) paints `--desk-accent-filled` inside `.desk-accent-filled`. An app with dark words on its accent sets it to the accent |
 | Focus ring | `--desk-focus-ring` | the focus ring and a field's focused edge: the link's colour below, without an app's `--desk-link-ink`, worked out on whatever has focus; 3:1 or more on every ground and on a selected or pressed tint |
-| Accent mark | `--desk-accent-mark` | the accent as a mark that isn't a focus ring: a selected tab's indicator, a chosen card's edge and ✓, a drop target, the snap preview, the dock's drop bars and focused dot, the assistant's and the tour's rings (on GNOME's menu bar, whose frost no accent holds 3:1 on, the tour's is the bar's ink), the editor's selected node and quote bar, the setup wizard's step and glyph. The accent with its OKLCH lightness held at 0.56 or less in light and 0.56 or more in dark (0.66 on GNOME's shell, whose dash and menus are lighter), and in dark its chroma at 0.24 or less so a vivid blue stays as light as that, worked out on each part; 3:1 or more on every opaque ground and on the accent's own tint over it, for any accent (on glass or the wallpaper, not yet: #419) (on a dark scheme's page, about 2.8:1, and 2.6:1 on the accent's tint over it). Desk's own accent keeps its colour in light and dark, and is lifted only on GNOME's shell, where it is under 3:1. An app's own mark paints `var(--desk-accent-mark)`, never the accent itself |
+| Accent mark | `--desk-accent-mark` | the accent as a mark that isn't a focus ring: a selected tab's indicator, a chosen card's edge and ✓, a drop target, the snap preview (on a 2px `--desk-surface` halo either side, as it is drawn on the wallpaper), the assistant's and the tour's rings (on GNOME's menu bar, whose frost no accent holds 3:1 on, the tour's is the bar's ink), the editor's selected node and quote bar, the setup wizard's step and glyph. The accent with its OKLCH lightness held at 0.56 or less in light and 0.56 or more in dark (0.66 on GNOME's shell, whose dash and menus are lighter), and in dark its chroma at 0.24 or less so a vivid blue stays as light as that, worked out on each part; 3:1 or more on every opaque ground and on the accent's own tint over it, for any accent (on glass or the wallpaper, no accent holds it: see Materials; the dock's focused dot and drop bars are in the dock's ink) (on a dark scheme's page, about 2.8:1, and 2.6:1 on the accent's tint over it). Desk's own accent keeps its colour in light and dark, and is lifted only on GNOME's shell, where it is under 3:1. An app's own mark paints `var(--desk-accent-mark)`, never the accent itself |
 | Link | `--desk-link` | the accent as words: links, and the accent drawn as text (a title bar's way back, an action sheet's choices). Light: the accent with its OKLCH lightness held at 0.48 or less, worked out on each part, so it is 4.5:1 on the surface, the band and the recess. Dark, and a dark scope such as GNOME's shell: the accent mixed 55% with white, worked out on each part too. An app's own link paints `--desk-link` inside `.desk-link`; an app or a theme that wants another colour sets `--desk-link-ink`, never `--desk-link`, and sets it for both schemes or neither: Desk never sets it |
 | Status | `--desk-ok`, `--desk-warn`, `--desk-bad` | state: good, needs attention, broken. `--desk-bad` is also error text: 4.5:1 on every light layer |
 
@@ -150,6 +150,10 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 - **Text on the wallpaper** (`.desk-on-wallpaper`) sits on a panel of the surface, see-through as far as it can
   be while its text holds 4.5:1. The text is ink, never muted: set secondary text apart there by size or weight,
   not colour.
+- **A mark on glass or the wallpaper is measured on what shows through:** its material over the brightest and the
+  darkest wallpaper, and every wallpaper between. Where no accent holds 3:1 on all of them, a mark on a part's own
+  glass takes the part's ink, as the dock's dot and drop bars do, and a mark drawn on the wallpaper carries a 1–2px
+  `--desk-surface` halo, as the snap preview does.
 - **Opaque surfaces** are for things people read and work in: window bodies, sheets, tables.
 - **A page** (`Page`, `--desk-page`) is for text read at length: a document's section, an answer, a report.
   It is a neutral sheet, a shade off the window in a light theme and a terminal's grey in a dark one,
@@ -431,7 +435,7 @@ the stage.
   front workspace's item, set apart by separators, come its own items, as its own dock would show them; for
   the host's workspace, the host's items first. Another workspace shows only its item. Only where those items
   sit changes when you switch.
-- A **workspace** is drawn with its app's own icon, full size. Its dot says it is running; the accent dot,
+- A **workspace** is drawn with its app's own icon, full size. Its dot says it is running; the ink dot,
   that it is in front; a hollow dot, that it is suspended. Clicking it switches to it, with the same slide as
   every other switch, and starts it first if it isn't running. Its context menu lists its open windows (for
   the host's workspace, the host's open items too), the key one checked, and its Settings, which opens the
@@ -443,7 +447,7 @@ the stage.
   holds workspaces, never windows, and its mark is its own, never a preview. The workspace in front always
   stays in the dock, with its items under it.
 - A **dot** beside an item means its window is open (on the Windows look, a short pill that widens for the
-  key window). The accent dot means it is the key window. A hollow dot
+  key window). A dot in the dock's ink, not muted, means it is the key window. A hollow dot
   means it is open and minimized — off the desk, and one press away.
 - A **badge** counts things waiting for the person — due, unread, failed. It is a number or a single mark,
   never a word. If nothing is waiting, there is no badge; a badge showing 0 is a bug.

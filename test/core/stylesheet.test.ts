@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { inMedia, parse, splitTop } from '../stylesheet.js'
+import { inMedia, parse, splitTop, subject } from '../stylesheet.js'
 import type { Rule } from '../stylesheet.js'
 
 /*
@@ -48,6 +48,18 @@ const beats = (a: { selector: string; order: number }, b: { selector: string; or
   const [x, y] = [specificity(a.selector), specificity(b.selector)]
   return higher(x, y) || (!higher(y, x) && a.order > b.order)
 }
+
+describe('a selector\'s subject, its last compound', () => {
+  it('is what follows the last top-level combinator, leaving those inside brackets and quotes', () => {
+    expect(subject('.desk-dock .desk-dock-item[data-over]')).toBe('.desk-dock-item[data-over]')
+    expect(subject('.desk-dock>.desk-dock-item')).toBe('.desk-dock-item')
+    expect(subject('[data-look="gnome"] .desk-dock-item + .desk-dock-item::after')).toBe('.desk-dock-item::after')
+    expect(subject('.desk-dock-item:has(> .desk-dock-icon > .desk-dock-more):hover:not(:disabled)')).toBe('.desk-dock-item:has(> .desk-dock-icon > .desk-dock-more):hover:not(:disabled)')
+    expect(subject('.desk-dock-item:is([aria-expanded="true"], [data-menu-open])')).toBe('.desk-dock-item:is([aria-expanded="true"], [data-menu-open])')
+    expect(subject('.desk-dock-item[title="a > b ~ c"]')).toBe('.desk-dock-item[title="a > b ~ c"]')
+    expect(subject('.desk-dock-item .desk-dock-badge')).toBe('.desk-dock-badge')
+  })
+})
 
 describe('the specificity the rules are compared by', () => {
   it('counts :is() and :not() as their most specific choice, :where() as nothing, and a pseudo-element as a type', () => {

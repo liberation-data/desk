@@ -302,15 +302,16 @@
  * without relative colour uses the accent itself for the fill and the mark, and the accent with the white for the ring
  * and the link. A forced palette draws links in its own LinkText, and rings in its own colours.
  *
- * The mark (a selected tab's indicator, a chosen card's edge and ✓, a drop target, the snap preview, the dock's drop
- * bars and focused dot, the assistant's and the tour's rings, the editor's selected node and quote bar, the wizard's step
- * and glyph): the accent with its OKLCH lightness held between --desk-mark-floor and --desk-mark-cap, and its chroma at
- * --desk-mark-chroma or less, 3:1 or more on every opaque ground (glass and the wallpaper: #419; a dark page aside, about 2.8:1, 2.6:1 under the tint) and on the accent's own tint
- * (14%, the snap preview's) over it, for any accent. Light's cap and dark's floor, both .56, keep Desk's own accent (.558)
+ * The mark (a selected tab's indicator, a chosen card's edge and ✓, a drop target, the snap preview on its surface halo,
+ * the assistant's and the tour's rings, the editor's selected node and quote bar, the wizard's step and glyph): the
+ * accent with its OKLCH lightness held between --desk-mark-floor and --desk-mark-cap, and its chroma at
+ * --desk-mark-chroma or less, 3:1 or more on every opaque ground (a dark page aside, about 2.8:1, 2.6:1 under the tint) and on the accent's own tint
+ * (12%, a drop target's) over it, for any accent. On glass or the wallpaper no accent holds it (HIG §2 Materials): the
+ * dock's dot and drop bars are its ink, and the snap preview carries a halo of the surface. Light's cap and dark's floor, both .56, keep Desk's own accent (.558)
  * its colour: dark lifts it too little to see. Dark's chroma hold (.24, above Desk's own .228) keeps a vivid blue lifted to the floor from being
  * clipped back under 3:1.
  */
-:is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-dock-item, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
+:is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
   --desk-accent-filled: var(--desk-accent-fill, var(--desk-accent));
   --desk-focus-ring: color-mix(in oklab, var(--desk-accent), white var(--desk-link-white));
   --desk-link: var(--desk-link-ink, var(--desk-focus-ring));
@@ -318,7 +319,7 @@
 }
 
 @supports (color: oklch(from white min(l, 0.5) c h)) {
-  :is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-dock-item, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
+  :is(:root, [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], .desk-link, .desk-accent-filled, .desk-button, .desk-popup-option, .desk-icon-badge, .desk-icon-label, .desk-bubble, .desk-menu-item, .desk-search-row, .desk-editor-text a, .desk-about-links a, .desk-about-fact-note a, .desk-window-back, .desk-action-sheet-item, .desk-sidebar-icon, :focus-visible, .desk-choice, .desk-editor, .desk-split-edge, .desk-overview-tile, .desk-choice-mark, .desk-tab-indicator, .desk-stage, .desk-wizard-dot, .desk-wizard-glyph, .desk-editor-text blockquote, .desk-editor-text .ProseMirror-selectednode, [data-desk-drop], [data-desk-assisted], [data-desk-tour-pointed]) {
     --desk-accent-filled: var(--desk-accent-fill, oklch(from var(--desk-accent) min(l, 0.53) c h));
     --desk-focus-ring: color-mix(in oklab, oklch(from var(--desk-accent) min(l, var(--desk-link-cap)) c h), white var(--desk-link-white));
     --desk-accent-mark: oklch(from var(--desk-accent) clamp(var(--desk-mark-floor), l, var(--desk-mark-cap)) min(c, var(--desk-mark-chroma)) h);

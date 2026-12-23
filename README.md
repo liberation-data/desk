@@ -2123,7 +2123,7 @@ const shell = useRef<HostShellHandle>(null)
 - **One dock for every workspace** (`dockWorkspaces`), as a Mac's Dock is the same in every Space (HIG §4). Off by
   default, when the dock is the front app's own. On, it draws:
   - one item per workspace, the primary included, in the switcher's order, drawn with its `icon` full size (its
-    title's initial on a plate without one). Its dot is its `state`: running when `live`, the accent dot when it is
+    title's initial on a plate without one). Its dot is its `state`: running when `live`, the ink dot when it is
     `current`, a hollow dot when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a
     discarded app is the host's, as on any visit;
   - under the front workspace's item, between rules, its own items: for the primary, the host's (`hostDock`, chosen
@@ -2860,12 +2860,12 @@ accent itself is under 3:1 on the recess for a bright one. Draw your own ring as
 on the `:focus-visible` part. A forced palette draws rings in its own colours.
 
 Other marks in the accent, those that aren't a focus ring, are `--desk-accent-mark`: a selected tab's indicator, a
-chosen card's edge and ✓, a drop target's outline, the snap preview's border, the dock's drop bars and focused dot,
-the assistant's and the tour's rings, the editor's selected node and quote bar, the setup wizard's step and glyph. It is
+chosen card's edge and ✓, a drop target's outline, the snap preview's border (on a 2px `--desk-surface` halo either
+side), the assistant's and the tour's rings, the editor's selected node and quote bar, the setup wizard's step and glyph. It is
 the accent with its OKLCH lightness held at 0.56 or less in light and 0.56 or more in dark (0.66 in GNOME's dark shell,
 whose surface is lighter), and in dark its chroma at 0.24 or less, so a vivid blue isn't clipped back darker; worked out
 on each part, from `--desk-mark-cap`, `--desk-mark-floor` and `--desk-mark-chroma`. It holds 3:1 or more on every opaque
-ground and on the accent's own tint over it, for any accent (on glass or the wallpaper, not yet: desk#419) (on a dark scheme's page, about 2.8:1, and 2.6:1 on the accent's tint over it), and leaves Desk's own accent as it is in light and dark. Paint your
+ground and on the accent's own tint over it, for any accent (on glass or the wallpaper no accent holds it, so the dock's focused dot and drop bars are in the dock's ink: HIG §2 Materials) (on a dark scheme's page, about 2.8:1, and 2.6:1 on the accent's tint over it), and leaves Desk's own accent as it is in light and dark. Paint your
 own mark (a selected item's edge, a current step) as `var(--desk-accent-mark)`; a fill under white words is
 `--desk-accent-filled`.
 
