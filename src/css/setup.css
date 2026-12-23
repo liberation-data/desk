@@ -92,6 +92,11 @@
   outline-offset: -2px;
 }
 
+/* The bar's frost over a light desk is a mid grey, where no accent holds 3:1: its ring is its own white words' ink. */
+[data-look="gnome"] .desk-menubar[data-desk-tour-pointed] {
+  outline-color: var(--desk-ink);
+}
+
 /* A field's focus clears its outline (controls.css): pointed at, it keeps this one. */
 :root [data-desk-tour-pointed]:is(.desk-input, .desk-composer-field, .desk-editor) {
   outline-color: var(--desk-accent-mark);

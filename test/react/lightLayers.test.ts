@@ -509,7 +509,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     expect(under).toEqual([])
   })
 
-  it('draws a tour\'s ring inside a part of GNOME\'s shell that it points at, as the shell\'s lifted mark is under 3:1 on a light desk outside it (desk#408)', () => {
+  it('draws a tour\'s ring inside a part of GNOME\'s shell that it points at, as the shell\'s lifted mark is under 3:1 on a light desk outside it, and the menu bar\'s in its ink, as its frost there is a mid grey (desk#408)', () => {
     const pointed = all.find(rule => rule.opened.includes('[data-look="gnome"] :is(.desk-menubar, .desk-dock, .desk-widget[data-front])[data-desk-tour-pointed]'))
     expect(pointed?.decls.get('outline-offset')).toBe('-2px')
     for (const scope of scopes.slice(2)) {
@@ -520,6 +520,17 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
       if (glass.startsWith('rgb(')) expect(lowest(over(glass, WHITE)), `${scope.name}, on its glass`).toBeGreaterThanOrEqual(3)
       expect(lowest(over(value(scopes[0]!.tokens, '--desk-ground'), WHITE)), `${scope.name}, outside`).toBeLessThan(3)
     }
+    // The bar's frost (looks.css) over white: the light glass held at its lightness cap, at its alpha. A mid grey, where
+    // the mark is under 3:1 for Desk's own accent, so the bar's ring is its ink.
+    const t = scopes[0]!.tokens
+    const glass = /^rgb\((\d+) (\d+) (\d+)/.exec(value(t, '--desk-dock-glass'))!
+    const [gl, gc, gh] = oklch([+glass[1]!, +glass[2]!, +glass[3]!])
+    const frost = mix(fromOklch(Math.min(gl, Number(value(t, '--desk-menubar-lightness-max'))), gc, gh), WHITE, Number(value(t, '--desk-menubar-alpha')))
+    const bar = scopes.find(scope => scope.name.endsWith('.desk-menubar'))!
+    expect(contrast(painted('var(--desk-accent-mark)', value(t, '--desk-accent'), bar.tokens), frost)).toBeLessThan(3)
+    const ring = all.find(rule => rule.opened.includes('[data-look="gnome"] .desk-menubar[data-desk-tour-pointed]'))?.decls.get('outline-color')
+    expect(ring).toBe('var(--desk-ink)')
+    expect(contrast(hex(value(bar.tokens, '--desk-ink')), frost), 'the bar\'s ink on its frost').toBeGreaterThanOrEqual(3)
   })
 
   it('leaves Desk\'s own accent as a mark as it was in light and dark, where it held 3:1 already, and lifts it in GNOME\'s shell, where it did not (desk#408)', () => {

@@ -305,7 +305,7 @@
  * The mark (a selected tab's underline, a chosen card's edge and dot, a drop target, the snap preview, the dock's drop
  * bars and focused dot, the assistant's and the tour's rings, the editor's selected node and quote bar, the wizard's step
  * and glyph): the accent with its OKLCH lightness held between --desk-mark-floor and --desk-mark-cap, and its chroma at
- * --desk-mark-chroma or less, 3:1 or more on every ground (a dark page aside, about 2.7:1) and on the accent's own tint
+ * --desk-mark-chroma or less, 3:1 or more on every ground (a dark page aside, about 2.8:1, 2.6:1 under the tint) and on the accent's own tint
  * (14%, the snap preview's) over it, for any accent. Light's cap and dark's floor, both .56, keep Desk's own accent (.558)
  * its colour: dark lifts it too little to see. Dark's chroma hold (.24, above Desk's own .228) keeps a vivid blue lifted to the floor from being
  * clipped back under 3:1.
