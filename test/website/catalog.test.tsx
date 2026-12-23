@@ -3,7 +3,7 @@ import { cleanup, render } from '@testing-library/react'
 import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { exampleFor } from '../../website/src/catalog/mount.js'
-import { isShown, slugOf, STATES } from '../../website/src/catalog/types.js'
+import { indexOrder, isShown, slugOf, STATES } from '../../website/src/catalog/types.js'
 import type { CatalogEntry, Example } from '../../website/src/catalog/types.js'
 
 /*
@@ -89,6 +89,38 @@ describe('the catalog’s pages', () => {
     expect(exampleFor(button, 'empty', 0)).toBeNull()
     expect(exampleFor(button, 'rest', 99)).toBeNull()
     expect(exampleFor(button, 'nothing', 0)).toBeNull()
+  })
+
+  it('leads the index with the entries whose examples need room, then the rest, each by name', () => {
+    const all = entries.map(([, entry]) => entry)
+    const choices = all.find(entry => entry.name === 'ChoiceGroup')!
+    expect(choices.wide).toBe(true)
+    const ordered = indexOrder(all)
+    const wide = all.filter(entry => entry.wide)
+    // The same entries, by identity: the wide ones first, then the others by name.
+    expect(ordered).toHaveLength(all.length)
+    ordered.slice(0, wide.length).forEach(entry => expect(entry.wide).toBe(true))
+    const rest = ordered.slice(wide.length)
+    rest.forEach(entry => expect(entry.wide ?? false).toBe(false))
+    expect(rest.map(entry => entry.name)).toEqual(rest.map(entry => entry.name).sort((a, b) => a.localeCompare(b)))
+    expect(ordered[0]).toBe(choices)
+    expect(new Set(ordered)).toEqual(new Set(all))
+  })
+
+  it('spans a wide card two columns on the index only where the grid has two, and stretches no card', () => {
+    const css = read('website/src/catalog/catalog.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(read('website/src/pages/catalog/index.astro')).toMatch(/data-wide=\{entry\.wide \|\| undefined\}/)
+    expect(css).toMatch(/\.catalog-cards \{[^}]*container-type: inline-size;[^}]*align-items: start;/)
+    // Two 17rem columns and the 16px gap: narrower, span 2 would make a second column of its own.
+    expect(css).toMatch(/@container \(min-width: calc\(34rem \+ 16px\)\) \{\s*\.catalog-card\[data-wide\] \{\s*grid-column: span 2;/)
+    expect(css).toMatch(/minmax\(17rem, 1fr\)/)
+  })
+
+  it('keeps each option of a narrow screen’s switches at least as wide as its name', () => {
+    // Shared out from nothing (flex: 1 1 0), as Fill is: under a finger Desk sets a segment's least width to 44px, which
+    // would let a long name ("Windows") run past its option into the next.
+    const css = read('website/src/catalog/catalog.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/\.catalog-switch \.desk-segment \{\s*flex: 1 1 0;\s*min-width: auto;/)
   })
 
   it('wears Desk’s stylesheet from its source parts, in desk.css’s order', () => {

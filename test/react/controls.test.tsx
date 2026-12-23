@@ -553,7 +553,9 @@ describe('RadioGroup', () => {
       render(<RadioGroup label="Background" options={PICTURES} value="dunes" onChange={() => {}} />)
       const dunes = screen.getByRole('radio', { name: 'Dunes', description: 'Warm sand at dusk.' })
       const row = dunes.closest('.desk-check-row')!
-      expect([...row.children].map(child => child.className)).toEqual(['desk-radio', 'desk-radio-picture', 'desk-check-text'])
+      // The radio in the span that carries its hit area under a finger (HIG.md §9).
+      expect([...row.children].map(child => child.className)).toEqual(['desk-check-hit', 'desk-radio-picture', 'desk-check-text'])
+      expect(dunes.parentElement).toBe(row.firstElementChild)
       const picture = row.querySelector('.desk-radio-picture')!
       expect(picture.getAttribute('aria-hidden')).toBe('true')
       expect(picture.querySelector('img')?.getAttribute('src')).toBe('dunes.jpg')

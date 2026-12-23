@@ -677,6 +677,8 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // selected: a label-wide indicator that slides; each label keeps its bold width
 <Toggle checked onChange label? description? disabled? aria-label? />        // applies at once
 <Checkbox checked indeterminate? onChange label? description? disabled? />   // waits for Save
+                                                  // box (and each RadioGroup radio) in a span.desk-check-hit: under (pointer: coarse) its
+                                                  // 44px area passes a tap on to the box; rows a finger tall; a slider's box 44px tall
 <Slider value onChange label min? max? step? disabled? format?={(v) => string} />
 <TextField label labelHidden? help? error? … />                             // error marks it invalid
 <RadioGroup options={{value,label,description?,picture?,disabled?}[]} value onChange label labelHidden? disabled? />

@@ -39,10 +39,14 @@
   width: var(--desk-control-height);
 }
 
-/* A finger needs 44px even when the drawn control is smaller (HIG.md §9). */
+/* A finger needs 44px even when the drawn control is smaller (HIG.md §9). Each host is position: relative. A checkbox
+   or radio can't draw ::after itself (an input has no content), so its hit area is on the span round it,
+   .desk-check-hit, which passes a tap on to the box (CheckHit in controls.tsx). */
 @media (pointer: coarse) {
   .desk-button::after,
-  .desk-toggle::after {
+  .desk-toggle::after,
+  .desk-check-hit::after,
+  .desk-segment::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -51,6 +55,20 @@
     height: max(100%, 44px);
     transform: translate(-50%, -50%);
   }
+
+  /* A segment's area grows up and down only: sideways it would lie over its neighbour, 2px away, and take its taps.
+     So a narrow one ("All") is drawn 44px wide instead, and the thumb, sized from the segment, follows. */
+  .desk-segment { min-width: 44px; justify-content: center; }
+
+  .desk-segment::after {
+    left: 0;
+    width: 100%;
+    transform: translateY(-50%);
+  }
+
+  /* A range takes taps anywhere in its own box, so the box is a finger tall; the track and thumb are drawn as before,
+     centred in it. */
+  .desk-slider-track { height: 44px; }
 }
 
 .desk-button:hover:not(:disabled) {
@@ -256,6 +274,8 @@
 
 .desk-segmented[data-width="fill"] .desk-segment {
   flex: 1 1 0;
+  /* At least as wide as its label, not the 44px a finger sets above, which would let a long label run into the next. */
+  min-width: auto;
   justify-content: center;
 }
 
@@ -288,6 +308,12 @@
 
 .desk-segmented[data-overflow] .desk-segment:focus-visible {
   outline-offset: -2px;
+}
+
+/* Under a finger, a segment's 44px area (above) would scroll such a track up and down by its overhang: clipped to the
+   track there. */
+@media (pointer: coarse) {
+  .desk-segmented[data-overflow] { overflow-y: hidden; }
 }
 
 @media (forced-colors: active) {
@@ -475,6 +501,23 @@
   align-items: flex-start;
   gap: var(--desk-space-2);
   padding: var(--desk-space-1) 0;
+}
+
+/* The span round a checkbox or radio that carries its 44px hit area under a finger (the coarse rule above). It draws
+   nothing, so with a mouse the box sits as it always did. */
+.desk-check-hit {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+/* Under a finger a row is a finger tall, the box (16px and its 2px margin) in the middle of it, so the 44px area round the
+   box is the row's own: those of a list never lie over each other, nor the first over a legend or a field above. A
+   longer label, a line of help or a larger text size only make the row taller below the box, so the area stays inside
+   it. More specific than the row's own padding, which it replaces wherever either is written. A row with a picture is
+   48px already (its 40px picture and that padding), the radio centred in it, so it keeps its own. */
+@media (pointer: coarse) {
+  .desk-check-row:not(:has(> .desk-radio-picture)) { padding-block: calc((44px - 16px - 2px) / 2); }
 }
 
 .desk-checkbox {

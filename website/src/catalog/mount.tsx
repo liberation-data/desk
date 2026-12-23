@@ -99,24 +99,44 @@ function Switches() {
 
   return (
     <>
-      <SegmentedControl
-        label="Light or dark"
-        size="small"
-        options={SCHEMES}
-        value={theme.scheme ?? chosen ?? 'system'}
-        disabled={theme.scheme !== undefined}
-        onChange={value => schemeChoice.write(value === 'system' ? null : value)}
-      />
-      <SegmentedControl
-        label="Look"
-        size="small"
-        options={[{ value: 'mac', label: 'Mac' }, { value: 'gnome', label: 'GNOME' }, { value: 'windows', label: 'Windows' }]}
-        value={look}
-        onChange={lookChoice.write}
-      />
-      <SegmentedControl label="Theme" size="small" options={THEME_CHOICES} value={theme.value} onChange={id => themeChoice.write(id === 'desk' ? null : id)} />
+      <Switch label="Light or dark">
+        <SegmentedControl
+          label="Light or dark"
+          size="small"
+          options={SCHEMES}
+          value={theme.scheme ?? chosen ?? 'system'}
+          disabled={theme.scheme !== undefined}
+          onChange={value => schemeChoice.write(value === 'system' ? null : value)}
+        />
+      </Switch>
+      <Switch label="Look">
+        <SegmentedControl
+          label="Look"
+          size="small"
+          options={[{ value: 'mac', label: 'Mac' }, { value: 'gnome', label: 'GNOME' }, { value: 'windows', label: 'Windows' }]}
+          value={look}
+          onChange={lookChoice.write}
+        />
+      </Switch>
+      <Switch label="Theme">
+        <SegmentedControl label="Theme" size="small" options={THEME_CHOICES} value={theme.value} onChange={id => themeChoice.write(id === 'desk' ? null : id)} />
+      </Switch>
       {theme.scheme && <span className="catalog-switch-note">{theme.label} is a {theme.scheme} theme, so it decides light or dark.</span>}
     </>
+  )
+}
+
+/*
+ * A switch with its name shown before it (HIG.md §2 Writing): "Desk" in the theme switch would otherwise read as the
+ * crumb's Desk. The control is named the same for assistive technology, so the shown name is hidden from it rather than
+ * read twice.
+ */
+function Switch({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="catalog-switch">
+      <span className="catalog-switch-label" aria-hidden="true">{label}</span>
+      {children}
+    </div>
   )
 }
 

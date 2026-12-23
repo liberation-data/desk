@@ -926,7 +926,9 @@ When what is on show runs past the chosen row — a page that holds three headin
 `showing` and they are marked with it; marked rows that touch read as one block, round only at its two ends. A **pop-up button** is what a
 segmented control becomes when there are too many options to show at once; unlike a menu it takes focus, and
 typing jumps to an option. A **checkbox** is for a setting that waits for Save (a Toggle applies at once),
-and can stand for a mixed set. A **slider** reads its value in words for people who cannot see it.
+and can stand for a mixed set. A **slider** reads its value in words for people who cannot see it. Under a finger
+(`pointer: coarse`) each is a 44px target (HIG.md §9): a checkbox or radio sits in a `.desk-check-hit` span, whose
+area round the box passes a tap on to it, in a row a finger tall; a slider's box is 44px tall.
 
 ## Overlays
 

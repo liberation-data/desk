@@ -66,6 +66,21 @@ describe('the catalog’s mount', () => {
     expect([...switches.querySelectorAll('[role=radiogroup]')].map(g => g.getAttribute('aria-label'))).toEqual(['Light or dark', 'Look', 'Theme'])
   })
 
+  it('shows each switch’s name before it, as its accessible name says, and reads it only once', async () => {
+    const { switches } = page('Button:rest:0')
+    await mount()
+    const rows = [...switches.querySelectorAll('.catalog-switch')]
+    expect(rows).toHaveLength(3)
+    for (const row of rows) {
+      const [shown, group] = [...row.children] as [HTMLElement, HTMLElement]
+      expect(row.childElementCount).toBe(2)
+      expect(shown.matches('.catalog-switch-label')).toBe(true)
+      expect(shown.getAttribute('aria-hidden')).toBe('true')
+      expect(group).toBe(row.querySelector('[role=radiogroup]'))
+      expect(group.getAttribute('aria-label')).toBe(shown.textContent)
+    }
+  })
+
   it('keeps an example that throws to its own place: the others still draw', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const broken = document.createElement('div')
