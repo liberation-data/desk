@@ -287,7 +287,7 @@ watchAttention(desk, id, onAttended): () => void     // at once if attended, the
 ### Shell
 
 ```tsx
-<DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]} app?={DeskApp}>  // app: see Settings and About
+<DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]} app?={DeskApp} textSizeKeys?={true}>  // app: see Settings and About; textSizeKeys: as DeskProvider's
 <DeskProvider desk={desk} look?={'auto'} services?={Service[]} app?={DeskApp} textSizeKeys?={true}>  // or options={…} to make one; textSizeKeys={false} for a desk embedded in a page that isn't an app (docs examples, a preview): ⌘= ⌘- ⌘0 stay the browser's zoom and nothing writes desk.textScale; the chosen size is still shown
 useDesk(): Desk
 useLook(): 'mac' | 'gnome' | 'windows'              // resolved; the device's outside a desk

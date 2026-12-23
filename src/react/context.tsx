@@ -80,10 +80,12 @@ export interface DeskProviderProps {
   /**
    * Whether ⌘= ⌘- ⌘0 (Ctrl elsewhere) step the person's text size, in place of the browser's zoom, while the desk
    * is mounted (`watchTextSizeKeys`). That size is the person's, kept under `desk.textScale` for every Desk app on
-   * the origin, so a step here changes them all. False leaves the keys to the browser's zoom and writes nothing: for
-   * a desk embedded in a page that isn't an app, such as a docs page's live examples or a preview, where the
+   * the origin, so a step here changes them all. False leaves the keys to the browser's zoom, so they write nothing:
+   * for a desk embedded in a page that isn't an app, such as a docs page's live examples or a preview, where the
    * visitor zooms the page as on any other, and their apps keep their size. The size they chose is still shown,
-   * since reading it changes nothing, so what the page shows is drawn at their size. Read on every render.
+   * since reading it changes nothing, so what the page shows is drawn at their size, and Appearance's Text size row,
+   * if the app offers it, still sets it. A hosted app never takes the keys: its size is its host's. Default true;
+   * read on every render.
    */
   readonly textSizeKeys?: boolean
   readonly children: ReactNode

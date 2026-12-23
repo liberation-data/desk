@@ -2550,8 +2550,8 @@ site. Left running, it comes before the app's own shortcuts and would take a men
 its size is its host's, and the watcher would put the one kept here over it.
 
 A desk embedded in a page that isn't an app, such as a docs page's live examples or a preview, is given
-`textSizeKeys={false}` on `DeskProvider`. ⌘= ⌘- ⌘0 then stay the browser's zoom, as on the rest of the page,
-and nothing writes `desk.textScale`, which is the person's in every Desk app on the origin: zooming a docs page
+`textSizeKeys={false}` on `DeskShell` or `DeskProvider`. ⌘= ⌘- ⌘0 then stay the browser's zoom, as on the rest of the page,
+and the keys write nothing to `desk.textScale`, which is the person's in every Desk app on the origin: zooming a docs page
 must not resize their apps. The size they chose is still shown, since reading it changes nothing.
 
 Both choices are remembered in this browser, under `desk.scheme` and `desk.look` (`COLOR_SCHEME_KEY` and

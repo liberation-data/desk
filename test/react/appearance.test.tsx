@@ -11,6 +11,7 @@ import {
   colorSchemeScript,
   Desktop,
   DeskProvider,
+  DeskShell,
   Dock,
   dockItem,
   MenuBar,
@@ -397,6 +398,19 @@ describe('Text size', () => {
     expect(localStorage.getItem('desk.textScale')).toBe('1.5')
     rerender(view(false))
     expect(fireEvent.keyDown(document.body, { key: '-', ctrlKey: true })).toBe(true)
+    expect(localStorage.getItem('desk.textScale')).toBe('1.5')
+  })
+
+  it('passes textSizeKeys on from DeskShell', () => {
+    localStorage.setItem('desk.textScale', '1.25')
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const view = (keys?: boolean) => <DeskShell desk={desk} host={null} {...(keys === undefined ? {} : { textSizeKeys: keys })}>{null}</DeskShell>
+    const { rerender } = render(view(false))
+    expect(scale()).toBe('1.25')
+    expect(fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })).toBe(true)
+    expect(localStorage.getItem('desk.textScale')).toBe('1.25')
+    rerender(view())
+    expect(fireEvent.keyDown(document.body, { key: '=', ctrlKey: true })).toBe(false)
     expect(localStorage.getItem('desk.textScale')).toBe('1.5')
   })
 
