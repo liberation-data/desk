@@ -880,7 +880,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   })
 
   /*
-   * What a ring above is drawn with is its own rule's: no rule for the part, in any state, look or media query but a
+   * What a ring above is drawn with is its own rule's: no rule for the part, or with no class or id that might reach it, in any state, look or media query but a
    * forced palette's, that wins over it (more specific, or as specific and later in desk.css's order, shell.css after)
    * moves it, repaints it or takes its halo, but these, each for a reason. The tour's offset once came after the widget's
    * ring and moved it off its halo (desk#418).
@@ -892,10 +892,13 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
       const own = ordered.filter(rule => rule.at.length === 0 && rule.selectors.includes(ring)).at(-1)!
       const part = new RegExp(`${subject(ring).replace(':focus-visible', '').replace('.', '\\.')}(?![\\w-])`)
       return ordered.filter(rule => !inMedia(rule, 'forced-colors: active') && RING.some(name => rule.decls.has(name)))
-        .flatMap(rule => rule.selectors.filter(s => s !== ring && part.test(subject(s)) && !subject(s).includes('::') && beats({ selector: s, order: rule.order }, { selector: ring, order: own.order })))
+        .flatMap(rule => rule.selectors.filter(s => !(rule === own && s === ring) && (part.test(subject(s)) || !/^[a-z]|[.#]/.test(subject(s))) && !subject(s).includes('::') && beats({ selector: s, order: rule.order }, { selector: ring, order: own.order })))
         .map(s => `${ring} <- ${s}`)
     })
+    // Any part made a drop target lights itself while something is dragged over it, the dock's own items more so (below).
+    const drop = (ring: string) => ['[data-desk-drop][data-ready]', '[data-desk-drop][data-over]'].map(s => `${ring} <- ${s}`)
     expect(winners).toEqual([
+      ...drop('.desk-menubar-title:focus-visible'),
       // Windows' close button's white ring inside its red (above), a Desk window's too; Windows' rings 2px in, on the tint measured.
       '.desk-menubar-window .desk-control:focus-visible <- [data-look="windows"] .desk-window .desk-controls .desk-control[data-control="close"]:hover',
       '.desk-menubar-window .desk-control:focus-visible <- [data-look="windows"] .desk-menubar-window .desk-controls .desk-control[data-control="close"]:hover',
@@ -904,8 +907,10 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
       '.desk-dock-item:focus-visible <- .desk-dock-item[data-desk-drop][data-ready]',
       '.desk-dock-item:focus-visible <- .desk-dock-item[data-desk-drop][data-over]',
       '.desk-dock-item:focus-visible <- .desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over]',
+      ...drop('.desk-dock-item:focus-visible'),
       // GNOME's front widget, pointed at by a tour, rings itself inside, as its dark bar and dash do.
       '.desk-widget:focus-visible <- [data-look="gnome"] :is(.desk-menubar, .desk-dock, .desk-widget[data-front])[data-desk-tour-pointed]',
+      ...drop('.desk-widget:focus-visible'),
     ])
   })
 
