@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { inMedia, parse, splitTop, subject } from '../stylesheet.js'
+import { beats, inMedia, parse, PARTS, SEPARATE, specificity, splitTop, subject } from '../stylesheet.js'
 import type { Rule } from '../stylesheet.js'
 
 /*
@@ -10,44 +10,11 @@ import type { Rule } from '../stylesheet.js'
  * one is checked through getComputedStyle, which jsdom cascades (custom properties left unresolved).
  */
 
-/** desk.css's parts, in its order (scripts/css.mjs). */
-const PARTS = ['tokens', 'windows', 'dock', 'menus', 'controls', 'overlays', 'conversation', 'search', 'setup', 'apps', 'looks']
-/** Shipped beside desk.css, never in it (scripts/css.mjs): read after it, held to the same rules. */
-const SEPARATE = ['shell']
 const sources = [...PARTS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))
 
 const RULES = parse(sources)
 const REDUCED = 'prefers-reduced-motion: reduce'
 const FORCED = 'forced-colors: active'
-
-const higher = (x: [number, number], y: [number, number]) => (x[0] !== y[0] ? x[0] > y[0] : x[1] > y[1])
-
-/**
- * Specificity as [classes, types]: :is(), :not() and :has() as their most specific choice, :where() as nothing, a
- * pseudo-element as a type. Enough for these selectors, which use no ids.
- */
-function specificity(selector: string): [number, number] {
-  let plain = selector
-  for (let at = plain.indexOf(':where('); at >= 0; at = plain.indexOf(':where(')) {
-    let end = at + 7
-    for (let depth = 1; depth > 0; end++) depth += plain[end] === '(' ? 1 : plain[end] === ')' ? -1 : 0
-    plain = plain.slice(0, at) + plain.slice(end)
-  }
-  const counted: [number, number] = [0, 0]
-  for (let inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/); inner; inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/)) {
-    const most = splitTop(inner[1] ?? '').map(specificity).reduce((a, b) => (higher(b, a) ? b : a), [0, 0])
-    counted[0] += most[0]
-    counted[1] += most[1]
-    plain = plain.replace(inner[0], '')
-  }
-  const classes = (plain.match(/\.[\w-]+|\[[^\]]+\]|(?<!:):(?!:)[\w-]+/g) ?? []).length
-  const types = (plain.match(/(^|[\s>+~])[a-z][\w-]*|::[\w-]+/g) ?? []).length
-  return [counted[0] + classes, counted[1] + types]
-}
-const beats = (a: { selector: string; order: number }, b: { selector: string; order: number }) => {
-  const [x, y] = [specificity(a.selector), specificity(b.selector)]
-  return higher(x, y) || (!higher(y, x) && a.order > b.order)
-}
 
 describe('a selector\'s subject, its last compound', () => {
   it('is what follows the last top-level combinator, leaving those inside brackets and quotes', () => {
@@ -554,7 +521,8 @@ describe('focus', () => {
       const outline = rule.decls.get('outline')
       // A text field's is on its own edge, with an outline only for forced colours (test/react/fieldFocus.test.ts).
       if (outline === '2px solid transparent') expect(rule.decls.get('border-color'), rule.selectors.join(', ')).toBe('var(--desk-focus-ring)')
-      else if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain('var(--desk-focus-ring)')
+      // A menu bar title's is on the bar's glass, where no accent's ring holds 3:1: the bar's ink (desk#418).
+      else if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain(rule.selectors.join() === '.desk-menubar-title:focus-visible' ? 'var(--desk-ink)' : 'var(--desk-focus-ring)')
     }
   })
 })

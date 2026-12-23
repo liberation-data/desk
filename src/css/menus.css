@@ -98,9 +98,14 @@
   background: color-mix(in srgb, var(--desk-ink) 12%, transparent);
 }
 
+/* Rings on the bar's glass are its ink (HIG §2 Materials, desk#418): no accent holds 3:1 there over every wallpaper. */
 .desk-menubar-title:focus-visible {
-  outline: 2px solid var(--desk-focus-ring);
+  outline: 2px solid var(--desk-ink);
   outline-offset: -2px;
+}
+
+.desk-menubar-window .desk-control:focus-visible {
+  outline-color: var(--desk-ink);
 }
 
 /* An icon in a title grows with the text beside it. */

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { contrast, fromOklch, hex, mix, oklch, type Rgb } from '../contrast.js'
-import { parse, splitTop, subject, type Rule } from '../stylesheet.js'
+import { beats, inMedia, parse, PARTS as DESK_CSS, SEPARATE, splitTop, subject, type Rule } from '../stylesheet.js'
 
 /*
  * Light in layers (desk#391): white content (the surface) on a tinted recessed ground (--desk-recess: sidebars, the
@@ -755,6 +755,180 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
       for (const [ground, under] of Object.entries(BAR_FROSTS)) expect(contrast(over(value(onBar, name), under), under), `${name} on ${ground}`).toBeGreaterThanOrEqual(4.5)
     }
     for (const accent of MARK_ACCENTS) expect(contrast(linkIn(onBar, accent), surface), accent).toBeGreaterThanOrEqual(4.5)
+  })
+
+  /*
+   * Focus rings on glass and on the wallpaper (HIG §2 Materials, desk#418), measured on what shows through, as the dock's
+   * marks are: every ring Desk draws on a part's own glass, in each look and scheme, over every wallpaper above (white and
+   * black among them, each also as the part's backdrop saturate() lifts it), bare and on the tint it is drawn on, for every
+   * accent; and every ring drawn outside a part, on the wallpaper. No accent's ring holds 3:1 on a menu bar's or a light
+   * or dark page's dock's glass over every wallpaper, so a ring there is the part's ink. A ring outside a part stands on a
+   * halo of the surface either side, where it holds as it does on every opaque ground.
+   */
+  /** What a focus rule paints its ring in: the last rule for the selector that sets the outline's colour. */
+  const ringPaint = (selector: string) => all.filter(rule => rule.at.length === 0 && rule.opened.includes(selector) && (rule.decls.has('outline-color') || / solid /.test(rule.decls.get('outline') ?? '')))
+    .map(rule => /var\((--desk-[\w-]+)\)/.exec(rule.decls.get('outline-color') ?? rule.decls.get('outline')!)?.[1]).at(-1)
+  /** The ring in a scope, for an accent: the part's ink, or the focus ring worked out there (the accent at the scope's cap, with its white). */
+  const paintIn = (paint: string | undefined, t: Tokens, accent: string): Rgb => {
+    if (paint === '--desk-ink') return hex(value(t, '--desk-ink'))
+    if (paint !== '--desk-focus-ring') throw new Error(`a ring painted with ${paint}`)
+    const [cap, white] = [Number(value(t, '--desk-link-cap')), parseFloat(value(t, '--desk-link-white')) / 100]
+    const [l, c, h] = oklch(hex(accent))
+    return mixOklab(fromOklch(Math.min(l, cap), c, h), WHITE, 1 - white)
+  }
+  const page = (scheme: 'light' | 'dark') => (scheme === 'dark' ? merge(root, darkSet) : merge(root))
+  const percent = (decl: string) => Number(/([\d.]+)%\)?$/.exec(decl)?.[1]) / 100
+  const seen = (amount: number) => WALLPAPERS.flatMap(paper => [{ name: paper, rgb: hex(paper) }, { name: `${paper} saturated`, rgb: saturate(hex(paper), amount) }])
+  const rgbOf = (glass: string): Rgb => { const m = /^rgb\((\d+) (\d+) (\d+)/.exec(glass)!; return [+m[1]!, +m[2]!, +m[3]!] }
+  /**
+   * Each look's menu bar in each scheme, as it is drawn where relative colour is: the Mac's the page's glass; Windows' that
+   * glass at --desk-menubar-alpha under the sheen; GNOME's its frost (barFrost), its rings worked out in its dark scope.
+   */
+  const bars = (['mac', 'gnome', 'windows'] as const).flatMap(look => (['light', 'dark'] as const).map(scheme => {
+    const t = page(scheme)
+    const glass = value(t, '--desk-dock-glass')
+    const frost = look === 'gnome' ? (under: Rgb) => barFrost(glass, under)
+      : look === 'windows' ? (under: Rgb) => mix(WHITE, mix(rgbOf(glass), under, Number(light('--desk-menubar-alpha'))), percent(light('--desk-menubar-sheen')))
+      : (under: Rgb) => over(glass, under)
+    return { name: `${look}'s menu bar, ${scheme}`, tokens: look === 'gnome' ? barScope : t, glass: frost, through: seen(percent(light('--desk-menubar-saturate'))) }
+  }))
+  const dashes = docks.map(dock => ({ name: `${dock.name}'s dock`, tokens: dock.tokens, glass: (under: Rgb) => over(dock.glass, under), through: throughs }))
+  /** The rings on a part's own glass, and the tints under them: a title's hover and open tint (12%), the most a bar's control has. */
+  const GLASS_RINGS = [
+    { selector: '.desk-menubar-title:focus-visible', parts: bars, tints: { bare: 0, 'its hover tint': 0.12 } },
+    { selector: '.desk-menubar-window .desk-control:focus-visible', parts: bars, tints: { bare: 0, 'its hover tint': 0.12 } },
+    // 2px out, in the dock's padding: on its glass.
+    { selector: '.desk-dock-item:focus-visible', parts: dashes, tints: { bare: 0 } },
+  ]
+  const glassRings = (paintOf: (selector: string) => string | undefined) => GLASS_RINGS.flatMap(ring => ring.parts.flatMap(part => Object.entries(ring.tints).map(([on, tint]) => {
+    const ink = hex(value(part.tokens, '--desk-ink'))
+    const lowest = Math.min(...part.through.flatMap(paper => {
+      const below = mix(ink, part.glass(paper.rgb), tint)
+      return ACCENTS.map(accent => contrast(paintIn(paintOf(ring.selector), part.tokens, accent), below))
+    }))
+    return { ring: ring.selector, part: part.name, on, lowest }
+  })))
+
+  it('holds every focus ring on a part\'s glass 3:1 or more over every wallpaper, bare and on its tint, in every look, light and dark, for any accent (desk#418)', () => {
+    // The glass modelled is the glass drawn.
+    expect(decl('.desk-menubar', 'background')).toBe('var(--desk-dock-glass)')
+    expect(all.find(rule => rule.at.length > 0 && rule.opened.includes('[data-look="windows"] .desk-menubar') && rule.decls.has('background-color'))?.decls.get('background-color')).toBe('oklch(from var(--desk-menubar-glass, var(--desk-dock-glass)) l c h / var(--desk-menubar-alpha))')
+    const rows = glassRings(ringPaint)
+    expect(rows).toHaveLength(6 * 2 * 2 + 6)
+    expect(rows.filter(row => row.lowest < 3).map(row => `${row.ring}, ${row.part}, ${row.on}: ${row.lowest.toFixed(2)}`)).toEqual([])
+    // In the part's ink: the accent's ring is a stack's, on its opaque surface.
+    for (const ring of GLASS_RINGS) expect(ringPaint(ring.selector), ring.selector).toBe('--desk-ink')
+    expect(ringPaint('.desk-stack-item:focus-visible')).toBe('--desk-focus-ring')
+  })
+
+  it('rings Windows\' close button white on its red hover, where neither the ink nor the accent\'s ring holds 3:1, in light and dark (desk#418)', () => {
+    const selector = '[data-look="windows"] .desk-menubar-window .desk-controls .desk-control[data-control="close"]:hover'
+    const rule = all.find(r => r.at.length === 0 && r.opened.includes(selector))!
+    // Both title bars' close buttons: a Desk window's and the menu bar that is a host window's frame.
+    expect(rule.opened).toContain('[data-look="windows"] .desk-window .desk-controls .desk-control[data-control="close"]:hover')
+    const red = hex(rule.decls.get('background')!)
+    const ring = hex(rule.decls.get('outline-color')!)
+    for (const scheme of ['light', 'dark'] as const) {
+      const t = page(scheme)
+      expect(contrast(ring, red), scheme).toBeGreaterThanOrEqual(3)
+      expect(Math.min(...ACCENTS.map(accent => contrast(paintIn('--desk-focus-ring', t, accent), red))), `${scheme}, the accent's ring`).toBeLessThan(3)
+    }
+    expect(contrast(hex(value(page('light'), '--desk-ink')), red), 'light ink').toBeLessThan(3)
+    // Inside the red, with red round it, more than its own 2px in: at the edge (the look's -2px), a light bar's white met it
+    // and the focused button only looked a smaller red.
+    expect(parseFloat(rule.decls.get('outline-offset') ?? '0')).toBeLessThan(-2)
+  })
+
+  it('would not hold them in the accent\'s ring: it is under 3:1 on every look\'s menu bar, and on a light or dark page\'s dock, over some wallpaper (desk#418)', () => {
+    const under = glassRings(() => '--desk-focus-ring').filter(row => row.lowest < 3 && row.on === 'bare')
+    for (const bar of bars) expect(under.some(row => row.part === bar.name), bar.name).toBe(true)
+    for (const look of ['mac', 'windows']) for (const scheme of ['light', 'dark']) expect(under.some(row => row.part === `${look}, ${scheme}'s dock`), `${look}, ${scheme}`).toBe(true)
+  })
+
+  /** Rings drawn outside a part, on the wallpaper: a widget's (behind, or in front on its glass) and the shell's Workspaces button in a corner. */
+  const widgetScopes = [
+    { name: 'light', tokens: page('light') }, { name: 'dark', tokens: page('dark') },
+    { name: 'GNOME\'s widget in front', tokens: scopes.find(scope => scope.name === '[data-look="gnome"] .desk-widget[data-front]')!.tokens },
+  ]
+  const WALLPAPER_RINGS = [
+    { selector: '.desk-widget:focus-visible', scopes: widgetScopes },
+    { selector: '.desk-shell-workspaces:focus-visible', scopes: widgetScopes.slice(0, 2) },
+  ]
+
+  it('draws a focus ring outside a part, on the wallpaper, on a 1-2px halo of the surface either side, where it holds 3:1 or more for any accent (desk#418)', () => {
+    for (const ring of WALLPAPER_RINGS) {
+      const rule = all.find(r => r.at.length === 0 && r.opened.includes(ring.selector) && r.decls.has('box-shadow'))
+      const halo = Number(/^0 0 0 ([\d.]+)px var\(--desk-surface\)/.exec(rule?.decls.get('box-shadow') ?? '')?.[1])
+      const offset = parseFloat(rule?.decls.get('outline-offset') ?? '')
+      expect(rule?.decls.get('outline'), ring.selector).toBe('2px solid var(--desk-focus-ring)')
+      for (const side of [offset, halo - offset - 2]) {
+        expect(side, ring.selector).toBeGreaterThanOrEqual(1)
+        expect(side, ring.selector).toBeLessThanOrEqual(2)
+      }
+      for (const scope of ring.scopes) {
+        const surface = over(value(scope.tokens, '--desk-surface'), WHITE)
+        const lowest = Math.min(...ACCENTS.map(accent => contrast(paintIn(ringPaint(ring.selector), scope.tokens, accent), surface)))
+        expect(lowest, `${ring.selector}, ${scope.name}`).toBeGreaterThanOrEqual(3)
+        // Without it, on the bare wallpaper, no accent's ring holds.
+        expect(Math.min(...WALLPAPERS.flatMap(paper => ACCENTS.map(accent => contrast(paintIn(ringPaint(ring.selector), scope.tokens, accent), hex(paper))))), `${ring.selector}, ${scope.name}, bare`).toBeLessThan(3)
+      }
+    }
+    // The widget's halo fits the margin its list keeps for the ring, which the list's scrolling would clip.
+    const widget = all.find(r => r.opened.includes('.desk-widget:focus-visible') && r.decls.has('box-shadow'))!
+    expect(widget.decls.get('box-shadow')).toBe(`0 0 0 ${parseFloat(light('--desk-space-1'))}px var(--desk-surface)`)
+    expect(all.find(r => r.opened.includes('.desk-widget-list') && r.decls.has('padding'))?.decls.get('padding')).toBe('var(--desk-space-1)')
+  })
+
+  /*
+   * Each ring above is its own rule's: the last rule outside any at-rule that lists the ring's selector and sets
+   * `outline` or `outline-color`. No other rule that wins over it (more specific, or as specific and later in desk.css's
+   * order, shell.css after), in any media query but a forced palette's, sets an outline or a box-shadow that would move,
+   * repaint or unhalo it, but these, each for a reason. A rule counts when its subject names the part's class anywhere
+   * (inside :is() or :not() too), or names no class or id and doesn't start with an element; a pseudo-element's never
+   * does. So it doesn't follow a rule that reaches the part only by another class, an id, or its element. The tour's
+   * offset once came after the widget's ring and moved it off its halo (desk#418).
+   */
+  it('lets no rule that wins over a ring on glass or on the wallpaper move, repaint or unhalo it, but those it means to (desk#418)', () => {
+    const ordered = parse([...DESK_CSS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+    const RING = ['outline', 'outline-color', 'outline-offset', 'outline-style', 'outline-width', 'box-shadow']
+    const winners = [...GLASS_RINGS, ...WALLPAPER_RINGS].map(ring => ring.selector).flatMap(ring => {
+      const own = ordered.filter(rule => rule.at.length === 0 && rule.selectors.includes(ring) && (rule.decls.has('outline') || rule.decls.has('outline-color'))).at(-1)!
+      const part = new RegExp(`${subject(ring).replace(':focus-visible', '').replace('.', '\\.')}(?![\\w-])`)
+      return ordered.filter(rule => !inMedia(rule, 'forced-colors: active') && RING.some(name => rule.decls.has(name)))
+        .flatMap(rule => rule.selectors.filter(s => !(rule === own && s === ring) && (part.test(subject(s)) || !/^[a-z]|[.#]/.test(subject(s))) && !subject(s).includes('::') && beats({ selector: s, order: rule.order }, { selector: ring, order: own.order })))
+        .map(s => `${ring} <- ${s}`)
+    })
+    // Any part made a drop target lights itself while something is carried, and more over it; the dock's own items in their way (below).
+    const drop = (ring: string) => ['[data-desk-drop][data-ready]', '[data-desk-drop][data-over]'].map(s => `${ring} <- ${s}`)
+    expect(winners).toEqual([
+      ...drop('.desk-menubar-title:focus-visible'),
+      // Windows' close button's white ring inside its red (above), a Desk window's too; Windows' rings 2px in, on the tint measured.
+      '.desk-menubar-window .desk-control:focus-visible <- [data-look="windows"] .desk-window .desk-controls .desk-control[data-control="close"]:hover',
+      '.desk-menubar-window .desk-control:focus-visible <- [data-look="windows"] .desk-menubar-window .desk-controls .desk-control[data-control="close"]:hover',
+      '.desk-menubar-window .desk-control:focus-visible <- [data-look="windows"] .desk-control:focus-visible',
+      // A drop target lights up the dock instead, and marks where it would go with a bar in the ink, not a ring.
+      '.desk-dock-item:focus-visible <- .desk-dock-item[data-desk-drop][data-ready]',
+      '.desk-dock-item:focus-visible <- .desk-dock-item[data-desk-drop][data-over]',
+      '.desk-dock-item:focus-visible <- .desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over]',
+      ...drop('.desk-dock-item:focus-visible'),
+      // GNOME's front widget, pointed at by a tour, rings itself inside, as its dark bar and dash do.
+      '.desk-widget:focus-visible <- [data-look="gnome"] :is(.desk-menubar, .desk-dock, .desk-widget[data-front])[data-desk-tour-pointed]',
+      ...drop('.desk-widget:focus-visible'),
+    ])
+  })
+
+  // Moved from desk#409 (#426), for desk#418: measured on the frost before the fix, a light page's frost over white,
+  // bare: 2.16; the title's tint: 1.70; a dark page's frost over white, bare: 2.86; the title's tint: 2.15. So the ring
+  // the bar paints is its ink, and this reads it from the bar's rule.
+  it('holds the focus ring 3:1 or more on GNOME\'s menu bar\'s frost, and on its hover and open tint over it (desk#409)', () => {
+    const t = scopes.find(scope => scope.name === BAR)!.tokens
+    const ink = hex(value(t, '--desk-ink'))
+    const ring = (accent: string) => paintIn(ringPaint('.desk-menubar-title:focus-visible'), t, accent)
+    const under = Object.entries(BAR_FROSTS).flatMap(([ground, frost]) => Object.entries({ bare: frost, 'the title\'s tint': mix(ink, frost, 0.12) }).flatMap(([on, below]) => {
+      const lowest = Math.min(...ACCENTS.map(accent => contrast(ring(accent), below)))
+      return lowest < 3 ? [`${ground}, ${on}: ${lowest.toFixed(2)}`] : []
+    }))
+    expect(under).toEqual([])
   })
 
   it('holds links, white on the fill, error, status, assisted, code and muted words 4.5:1 or more on every ground of every scope', () => {

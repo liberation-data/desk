@@ -1,3 +1,8 @@
+/** desk.css's parts, in its order (scripts/css.mjs). */
+export const PARTS = ['tokens', 'windows', 'dock', 'menus', 'controls', 'overlays', 'conversation', 'search', 'setup', 'apps', 'looks']
+/** Shipped beside desk.css, never in it (scripts/css.mjs): read after it, held to the same rules. */
+export const SEPARATE = ['shell']
+
 /** A rule of a stylesheet, as the tests that read the CSS itself see it. */
 export interface Rule {
   part: string
@@ -84,6 +89,36 @@ export function parse(from: readonly { part: string; css: string }[]): Rule[] {
     }
   }
   return rules
+}
+
+const higher = (x: [number, number], y: [number, number]) => (x[0] !== y[0] ? x[0] > y[0] : x[1] > y[1])
+
+/**
+ * Specificity as [classes, types]: :is(), :not() and :has() as their most specific choice, :where() as nothing, a
+ * pseudo-element as a type. Enough for these selectors, which use no ids.
+ */
+export function specificity(selector: string): [number, number] {
+  let plain = selector
+  for (let at = plain.indexOf(':where('); at >= 0; at = plain.indexOf(':where(')) {
+    let end = at + 7
+    for (let depth = 1; depth > 0; end++) depth += plain[end] === '(' ? 1 : plain[end] === ')' ? -1 : 0
+    plain = plain.slice(0, at) + plain.slice(end)
+  }
+  const counted: [number, number] = [0, 0]
+  for (let inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/); inner; inner = plain.match(/:(?:is|not|has)\(([^()]*)\)/)) {
+    const most = splitTop(inner[1] ?? '').map(specificity).reduce((a, b) => (higher(b, a) ? b : a), [0, 0])
+    counted[0] += most[0]
+    counted[1] += most[1]
+    plain = plain.replace(inner[0], '')
+  }
+  const classes = (plain.match(/\.[\w-]+|\[[^\]]+\]|(?<!:):(?!:)[\w-]+/g) ?? []).length
+  const types = (plain.match(/(^|[\s>+~])[a-z][\w-]*|::[\w-]+/g) ?? []).length
+  return [counted[0] + classes, counted[1] + types]
+}
+/** Whether rule a's selector wins over rule b's: more specific, or as specific and later. */
+export const beats = (a: { selector: string; order: number }, b: { selector: string; order: number }) => {
+  const [x, y] = [specificity(a.selector), specificity(b.selector)]
+  return higher(x, y) || (!higher(y, x) && a.order > b.order)
 }
 
 /** Whether a rule sits in a media query that says this. */

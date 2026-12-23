@@ -337,9 +337,11 @@
   background: color-mix(in srgb, var(--desk-ink) 8%, var(--desk-dock-glass));
 }
 
+/* Its ring is on the wallpaper: on a 1px halo of the surface either side, over its shadow (HIG §2 Materials, desk#418). */
 .desk-shell-workspaces:focus-visible {
   outline: 2px solid var(--desk-focus-ring);
-  outline-offset: 2px;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px var(--desk-surface), var(--desk-shadow-floating);
 }
 
 /*
