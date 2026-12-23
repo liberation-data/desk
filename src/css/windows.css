@@ -599,6 +599,8 @@
   width: calc(50% - var(--desk-padding) - var(--desk-gap) / 2);
   border: 2px solid var(--desk-accent-mark);
   border-radius: var(--desk-radius);
+  /* Drawn on the wallpaper, so the mark carries its own ground: a 2px halo of the surface each side (#419). */
+  box-shadow: 0 0 0 2px var(--desk-surface), inset 0 0 0 2px var(--desk-surface);
   background: color-mix(in srgb, var(--desk-accent) 14%, transparent);
   pointer-events: none;
   z-index: 5;
