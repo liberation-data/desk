@@ -821,6 +821,21 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     expect(ringPaint('.desk-stack-item:focus-visible')).toBe('--desk-focus-ring')
   })
 
+  it('rings Windows\' close button white on its red hover, where neither the ink nor the accent\'s ring holds 3:1, in light and dark (desk#418)', () => {
+    const selector = '[data-look="windows"] .desk-menubar-window .desk-controls .desk-control[data-control="close"]:hover'
+    const rule = all.find(r => r.at.length === 0 && r.opened.includes(selector))!
+    // Both title bars' close buttons: a Desk window's and the menu bar that is a host window's frame.
+    expect(rule.opened).toContain('[data-look="windows"] .desk-window .desk-controls .desk-control[data-control="close"]:hover')
+    const red = hex(rule.decls.get('background')!)
+    const ring = hex(rule.decls.get('outline-color')!)
+    for (const scheme of ['light', 'dark'] as const) {
+      const t = page(scheme)
+      expect(contrast(ring, red), scheme).toBeGreaterThanOrEqual(3)
+      expect(Math.min(...ACCENTS.map(accent => contrast(paintIn('--desk-focus-ring', t, accent), red))), `${scheme}, the accent's ring`).toBeLessThan(3)
+    }
+    expect(contrast(hex(value(page('light'), '--desk-ink')), red), 'light ink').toBeLessThan(3)
+  })
+
   it('would not hold them in the accent\'s ring: it is under 3:1 on every look\'s menu bar, and on a light or dark page\'s dock, over some wallpaper (desk#418)', () => {
     const under = glassRings(() => '--desk-focus-ring').filter(row => row.lowest < 3 && row.on === 'bare')
     for (const bar of bars) expect(under.some(row => row.part === bar.name), bar.name).toBe(true)
