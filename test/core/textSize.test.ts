@@ -44,6 +44,13 @@ describe('the type scale', () => {
       }
     }
   })
+
+  it('keeps a chosen card\'s ✓ in its label\'s line and clear of the words at every text size (desk#300)', () => {
+    const css = readFileSync('src/css/controls.css', 'utf8')
+    const mark = css.match(/\n\.desk-choice-mark \{[^}]*\}/)?.[0] ?? ''
+    expect(mark).toContain('flex: none')
+    expect(mark).not.toMatch(/(^|[\s;{])(width|line-height):\s*\d+px/)
+  })
 })
 
 describe('the chosen text size', () => {

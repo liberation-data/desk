@@ -2856,7 +2856,7 @@ accent itself is under 3:1 on the recess for a bright one. Draw your own ring as
 on the `:focus-visible` part. A forced palette draws rings in its own colours.
 
 Other marks in the accent, those that aren't a focus ring, are `--desk-accent-mark`: a selected tab's underline, a
-chosen card's edge and dot, a drop target's outline, the snap preview's border, the dock's drop bars and focused dot,
+chosen card's edge and ✓, a drop target's outline, the snap preview's border, the dock's drop bars and focused dot,
 the assistant's and the tour's rings, the editor's selected node and quote bar, the setup wizard's step and glyph. It is
 the accent with its OKLCH lightness held at 0.56 or less in light and 0.56 or more in dark (0.66 in GNOME's dark shell,
 whose surface is lighter), and in dark its chroma at 0.24 or less, so a vivid blue isn't clipped back darker; worked out

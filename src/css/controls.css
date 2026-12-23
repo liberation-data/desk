@@ -511,6 +511,7 @@
 }
 
 .desk-choice {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--desk-space-3);
@@ -526,8 +527,7 @@
 }
 
 /* Before the chosen one, which keeps the accent. */
-.desk-choice[data-disabled],
-.desk-choice[data-disabled] .desk-choice-mark {
+.desk-choice[data-disabled] {
   border-color: var(--desk-rule);
 }
 
@@ -552,27 +552,18 @@
   pointer-events: none;
 }
 
+/* The chosen card's ✓ (desk#300), in the top corner, in the line the label starts on; the text keeps clear of it.
+   Sized in the card's em, the label's size, on the card's line height, so it stays in that line at every text size.
+   In the accent as a mark, 3:1 on any ground, and drawn as text, so forced colours keep it. */
 .desk-choice-mark {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  border: 1.5px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
-  border-radius: 50%;
+  width: 1em;
+  text-align: center;
+  font-weight: 600;
 }
 
 .desk-choice[data-chosen] .desk-choice-mark {
-  border-color: var(--desk-accent-mark);
-}
-
-.desk-choice[data-chosen] .desk-choice-mark::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--desk-accent-mark);
+  color: var(--desk-accent-mark);
 }
 
 .desk-choice-icon {
@@ -1624,8 +1615,7 @@
   .desk-outline-row:is([data-current], [data-showing]):focus-visible,
   .desk-sidebar-item[data-current]:focus-visible { outline-color: HighlightText; }
   .desk-toggle[aria-checked] .desk-toggle-knob,
-  .desk-progress i,
-  .desk-choice[data-chosen] .desk-choice-mark::after { background: CanvasText; }
+  .desk-progress i { background: CanvasText; }
 }
 
 @keyframes desk-spin { to { transform: rotate(360deg); } }

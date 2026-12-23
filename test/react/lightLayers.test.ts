@@ -194,9 +194,11 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
 
   it('paints every part that draws the accent as words with --desk-link, never the accent itself', () => {
     for (const part of PARTS) expect(all.find(rule => rule.opened.includes(part) && rule.decls.has('color'))?.decls.get('color'), part).toBe('var(--desk-link)')
-    // No words in the accent itself; the setup wizard's large glyph, a mark, not words, is the accent as a mark (desk#408).
+    // No words in the accent itself; the setup wizard's large glyph (desk#408) and a chosen card's ✓ (desk#300), marks,
+    // not words, are the accent as a mark.
     expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-accent)').flatMap(rule => rule.opened)).toEqual([])
-    expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-accent-mark)').flatMap(rule => rule.opened)).toEqual(['.desk-wizard-glyph'])
+    expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-accent-mark)').flatMap(rule => rule.opened).sort())
+      .toEqual(['.desk-choice[data-chosen] .desk-choice-mark', '.desk-wizard-glyph'])
     // Every part Desk paints with --desk-link is one of these, and so one the link is worked out on.
     expect(all.filter(rule => rule.decls.get('color') === 'var(--desk-link)').flatMap(rule => rule.opened).sort()).toEqual([...PARTS].sort())
   })
@@ -447,7 +449,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   })
 
   /*
-   * The accent as a mark (desk#408): a selected tab's underline, a chosen card's edge and dot, a drop target, the snap
+   * The accent as a mark (desk#408): a selected tab's underline, a chosen card's edge and ✓, a drop target, the snap
    * preview, the dock's drop bars and focused dot, the assistant's and the tour's rings, the editor's selected node and
    * quote bar, the wizard's step and glyph. Each as its rule paints it, on what it sits on in each scope: the scope's
    * grounds, the accent's own tint over them where the mark is drawn on it (a drop target's 12%, the snap preview's 14%),
@@ -459,8 +461,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     { selector: '.desk-tab[aria-selected="true"]', property: 'border-bottom-color', on: 'grounds' },
     { selector: '.desk-choice[data-chosen]', property: 'border-color', on: 'grounds' },
     { selector: '.desk-choice[data-chosen]', property: 'box-shadow', on: 'grounds' },
-    { selector: '.desk-choice[data-chosen] .desk-choice-mark', property: 'border-color', on: 'grounds' },
-    { selector: '.desk-choice[data-chosen] .desk-choice-mark::after', property: 'background', on: 'grounds' },
+    { selector: '.desk-choice[data-chosen] .desk-choice-mark', property: 'color', on: 'grounds' },
     { selector: '[data-desk-drop][data-over]', property: 'outline', on: 0.12 },
     { selector: '.desk-stage[data-snap]::after', property: 'border', on: 0.14 },
     { selector: '.desk-dock-item[data-focused]::after', property: 'background', on: 'glass' },

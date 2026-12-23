@@ -102,7 +102,6 @@ describe('a forced palette', () => {
     '.desk-tour-progress i',
     '.desk-page-dot[data-current]',
     '.desk-wizard-dot[data-state="now"]',
-    '.desk-choice[data-chosen] .desk-choice-mark::after',
     '.desk-typing-dots i',
     '.desk-popup-option[data-active]',
     ':root .desk-menu .desk-menu-item[data-active]',
