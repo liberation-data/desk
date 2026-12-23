@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import type { Ref, UIEvent, ReactNode } from 'react'
+import { drawsSomething } from './appearance.js'
 
 /*
  * The inside of a window: a row of controls that stays put, and content that scrolls under it.
@@ -56,7 +57,7 @@ export function PaneHeader({ title, beside, actions, className }: PaneHeaderProp
   return (
     <div className={['desk-pane-title', className].filter(Boolean).join(' ')}>
       <h2 className="desk-pane-title-text">{title}</h2>
-      {beside != null && <div className="desk-pane-title-beside">{beside}</div>}
+      {drawsSomething(beside) && <div className="desk-pane-title-beside">{beside}</div>}
       {actions != null && <div className="desk-pane-title-actions">{actions}</div>}
     </div>
   )

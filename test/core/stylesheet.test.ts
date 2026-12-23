@@ -977,6 +977,33 @@ describe('a radio choice’s picture', () => {
   })
 })
 
+describe('a control beside a pane’s title (desk#234)', () => {
+  afterEach(() => {
+    document.head.innerHTML = ''
+    document.body.innerHTML = ''
+  })
+
+  it('stops the title growing only when a control is beside it, so the control sits after it and the actions keep the end', () => {
+    document.head.innerHTML = `<style>${readFileSync('src/css/windows.css', 'utf8')}</style>`
+    document.body.innerHTML =
+      '<div class="desk-pane-title a"><h2 class="desk-pane-title-text">T</h2><div class="desk-pane-title-beside">+</div><div class="desk-pane-title-actions">R</div></div>' +
+      '<div class="desk-pane-title b"><h2 class="desk-pane-title-text">T</h2><div class="desk-pane-title-beside">+</div></div>' +
+      '<div class="desk-pane-title c"><h2 class="desk-pane-title-text">T</h2><div class="desk-pane-title-actions">R</div></div>' +
+      '<div class="desk-section-head d"><h3 class="desk-section-title">T</h3><div class="desk-section-actions">R</div></div>'
+    const grow = (selector: string) => getComputedStyle(document.querySelector(selector) as Element).flexGrow
+    expect(grow('.a .desk-pane-title-text')).toBe('0')
+    expect(grow('.b .desk-pane-title-text')).toBe('0')
+    expect(grow('.c .desk-pane-title-text')).toBe('1')
+    expect(grow('.d .desk-section-title')).toBe('1')
+    const beside = getComputedStyle(document.querySelector('.a .desk-pane-title-beside') as Element)
+    expect([beside.flexGrow, beside.flexShrink]).toEqual(['0', '0'])
+    expect(getComputedStyle(document.querySelector('.a .desk-pane-title-actions') as Element).marginLeft).toBe('auto')
+    // The title still shrinks, so a long one wraps beside the control rather than pushing it out of a narrow pane.
+    const title = getComputedStyle(document.querySelector('.a .desk-pane-title-text') as Element)
+    expect([title.flexShrink, title.minWidth]).toEqual(['1', '0px'])
+  })
+})
+
 /*
  * Desk's theme tokens are defaults (desk#410): an app's own rule for one wins on plain specificity, before desk.css or
  * after it, in a browser and in jsdom alike. jsdom scores a selector list by its most specific selector, so a dark set
