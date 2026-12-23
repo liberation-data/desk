@@ -203,6 +203,17 @@ describe('the indicator under the selected tab (desk#235)', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return size.hidden ? 0 : this.classList.contains('desk-tab-indicator') ? 3 : 36 })
   }
   const mark = () => document.querySelector('.desk-tab-indicator') as HTMLElement
+  // A ResizeObserver the test drives: what it watches, whether it was let go, and `resize()` to report a new size.
+  const observer = () => {
+    let callback = () => {}
+    const seen = { resize: () => callback(), watched: [] as Element[], disconnected: false }
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(report: () => void) { callback = report }
+      observe(target: Element) { seen.watched.push(target) }
+      disconnect() { seen.disconnected = true }
+    })
+    return seen
+  }
 
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
@@ -261,12 +272,7 @@ describe('the indicator under the selected tab (desk#235)', () => {
   })
 
   it('stays under its label as focus comes and goes, the focused tab being positioned', async () => {
-    let resized = () => {}
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { resized = callback }
-      observe() {}
-      disconnect() {}
-    })
+    const strip = observer()
     boxes({ tabPositioned: tab => tab === document.activeElement })
     render(<Garage initial="bikes" />)
     const user = userEvent.setup()
@@ -276,44 +282,34 @@ describe('the indicator under the selected tab (desk#235)', () => {
     expect(mark().style.transform).toBe('translate(252px, 33px)')
     // Focus leaves with no render; the label's offsets are the strip's again, and a resize places it at the same place.
     screen.getByRole('tab', { name: 'Service' }).blur()
-    resized()
+    strip.resize()
     expect(mark().style.transform).toBe('translate(252px, 33px)')
   })
 
   it('moves with its tab when the strip changes size', () => {
-    let resized = () => {}
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { resized = callback }
-      observe() {}
-      disconnect() {}
-    })
+    const strip = observer()
     const size = { tab: 80, hidden: false }
     boxes({ size })
     render(<Garage initial="service" />)
     expect(mark().style.transform).toBe('translate(252px, 33px)')
     size.tab = 100
-    resized()
+    strip.resize()
     expect(mark().style.transform).toBe('translate(312px, 33px)')
     expect(mark().style.width).toBe('40px')
   })
 
   it('does not slide from the corner when its window is hidden and shown again', () => {
-    let resized = () => {}
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { resized = callback }
-      observe() {}
-      disconnect() {}
-    })
+    const strip = observer()
     const size = { tab: 80, hidden: false }
     boxes({ size })
     render(<Garage initial="bikes" />)
     fireEvent.click(screen.getByRole('tab', { name: 'Service' }))
     expect(mark().style.transition).toBe('')
     size.hidden = true
-    resized()
+    strip.resize()
     expect(mark().style.transform).toBe('translate(252px, 33px)')
     size.hidden = false
-    resized()
+    strip.resize()
     expect(mark().style.transform).toBe('translate(252px, 33px)')
     expect(mark().style.transition).toBe('none')
     fireEvent.click(screen.getByRole('tab', { name: 'Bikes' }))
@@ -344,6 +340,14 @@ describe('the indicator under the selected tab (desk#235)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Service' }))
     expect(mark().style.transform).toBe('translate(252px, 33px)')
     expect(mark().style.transition).toBe('')
+  })
+
+  it('watches the strip for a new size, and stops when the tabs go', () => {
+    const seen = observer()
+    const { unmount } = render(<Garage />)
+    expect(seen.watched).toEqual([screen.getByRole('tablist')])
+    unmount()
+    expect(seen.disconnected).toBe(true)
   })
 
   it('is not shown when the value is none of the tabs', () => {
