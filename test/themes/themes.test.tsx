@@ -72,7 +72,7 @@ const settle = async () => {
 }
 
 const token = (name: string) => root.style.getPropertyValue(name)
-// A choice card's name runs on into its description: the name is what it starts with.
+// A choice's name, from the start: a theme's description is read with it, not as part of it.
 const radio = (name: string) => screen.getByRole('radio', { name: new RegExp(`^${name}`) }) as HTMLInputElement
 
 async function mount(from: ThemeSource, wallpaper?: ThemeWallpaper) {
@@ -611,11 +611,36 @@ describe('the named theme rows', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Change theme' })).toBeNull()
   })
 
+  it('draw the theme as radios with pictures, each swatch the picture before its label, as HIG §6 says', async () => {
+    await mount(source({ list: async () => [...THEMES, { id: 'plain', name: 'Plain' }] }))
+    // A RadioGroup is a fieldset, so its role is group: its pictures mark it, and no choice card is drawn.
+    const group = screen.getByRole('group', { name: 'Theme' })
+    expect(group.matches('.desk-radiogroup[data-pictures]')).toBe(true)
+    expect(group.querySelector('.desk-choice')).toBeNull()
+    const choices = within(group).getAllByRole('radio') as HTMLInputElement[]
+    expect(choices.map(r => r.labels![0]!.textContent)).toEqual(['Paper', 'Ember', 'Tide', 'Plain'])
+    const pictures = choices.map(r => r.parentElement!.querySelector('.desk-radio-picture')!)
+    // Each swatch as many colours as the theme gives; a theme with none keeps an empty square, so the labels stay in line.
+    expect(pictures.map(p => p.firstElementChild?.children.length ?? 0)).toEqual([2, 2, 1, 0])
+    expect(pictures[3]!.hasAttribute('data-empty')).toBe(true)
+    // Painted in the theme's own colours, in the order it gives them.
+    expect([...pictures[0]!.firstElementChild!.children].map(c => (c as HTMLElement).style.background)).toEqual(['rgb(244, 239, 230)', 'rgb(181, 84, 43)'])
+    expect(pictures.every(p => p.getAttribute('aria-hidden') === 'true')).toBe(true)
+    // The description is the radio's, read with it.
+    expect(document.getElementById(choices[1]!.getAttribute('aria-describedby')!)!.textContent).toBe('Coals at night')
+    expect(choices[2]!.hasAttribute('aria-describedby')).toBe(false)
+    // The picture chooses, as the label does.
+    fireEvent.click(pictures[1]!)
+    await settle()
+    expect(choices[1]!.checked).toBe(true)
+    expect(token('--desk-ground')).toBe('#1a1110')
+  })
+
   it('show only plain colours in a swatch', async () => {
     await mount(source({ list: async () => [{ id: 'paper', name: 'Paper', swatch: ['#f4efe6', 'url(https://elsewhere.example/x)'] }] }))
-    const icon = radio('Paper').parentElement!.querySelector('.desk-choice-icon')!
-    expect(icon.firstElementChild!.children.length).toBe(1)
-    expect(icon.innerHTML).not.toContain('elsewhere')
+    const picture = radio('Paper').parentElement!.querySelector('.desk-radio-picture')!
+    expect(picture.firstElementChild!.children.length).toBe(1)
+    expect(picture.innerHTML).not.toContain('elsewhere')
   })
   it('draw a list of the wrong shape as far as it reads, and wear only what passes', async () => {
     await mount(source({ list: async () => ({ paper: THEMES[0] }) as never }))
@@ -634,7 +659,7 @@ describe('the named theme rows', () => {
     expect(radio('Tide').checked).toBe(true)
     expect(root.dataset.theme).toBe('light')
     expect(token('--desk-wallpaper')).toBe('')
-    expect(radio('Ember').parentElement!.querySelector('.desk-choice-icon')!.firstElementChild!.children.length).toBe(1)
+    expect(radio('Ember').parentElement!.querySelector('.desk-radio-picture')!.firstElementChild!.children.length).toBe(1)
   })
 })
 

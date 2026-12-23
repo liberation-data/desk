@@ -3,7 +3,7 @@ import { setPreference, subscribePreferences } from '../core/preferences.js'
 import { isPlainValue } from '../core/theme.js'
 import { colorScheme, showColorScheme, storedChoice } from '../react/appearance.js'
 import { useWearsHostTheme } from '../react/context.js'
-import { Button, ChoiceGroup, RadioGroup, SegmentedControl } from '../react/controls.js'
+import { Button, RadioGroup, SegmentedControl } from '../react/controls.js'
 import { THEME_KEY, THEME_ROTATION_KEY, THEME_WALLPAPER_KEY } from './keys.js'
 import { rotationIndex, untilNextRotation } from './rotation.js'
 import type { ThemeRotation } from './rotation.js'
@@ -218,10 +218,10 @@ export function useNamedThemes(source: ThemeSource, own?: string): NamedThemes {
   }
 }
 
-/** A theme's colours side by side, filling the choice's icon. Only plain colours: nothing that loads. */
+/** A theme's colours side by side, filling the radio's picture, which clips them to its corners. Only plain colours: nothing that loads. */
 function Swatch({ colours }: { readonly colours: readonly string[] }) {
   return (
-    <span style={{ display: 'flex', width: '100%', height: '100%', borderRadius: 'inherit', overflow: 'hidden' }}>
+    <span style={{ display: 'flex', width: '100%', height: '100%' }}>
       {colours.filter(c => isPlainValue(c)).map((colour, i) => (
         <span key={i} style={{ flex: 1, background: colour }} />
       ))}
@@ -271,7 +271,8 @@ export function NamedThemeRows({ source, rotation = true, wallpaper }: NamedThem
   return (
     <>
       <div className="desk-field">
-        <ChoiceGroup
+        {/* A choice between pictures (HIG §6 Selection): radios, each with its swatch as the picture. */}
+        <RadioGroup
           label="Theme"
           value={named.current}
           onChange={named.choose}
@@ -279,7 +280,7 @@ export function NamedThemeRows({ source, rotation = true, wallpaper }: NamedThem
             value: theme.id,
             label: theme.name,
             ...(theme.description ? { description: theme.description } : {}),
-            ...(theme.swatch?.length ? { icon: <Swatch colours={theme.swatch} /> } : {}),
+            ...(theme.swatch?.length ? { picture: <Swatch colours={theme.swatch} /> } : {}),
           }))}
         />
         {/* There before it has anything to say, so a screen reader hears the failure when it comes. */}
