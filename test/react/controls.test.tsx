@@ -462,6 +462,19 @@ describe('ChoiceGroup', () => {
     expect(screen.getByRole('radio', { name: /On this machine/ }).getAttribute('aria-describedby')).toBeTruthy()
   })
 
+  it('marks the chosen card with a ✓ and draws no radio, the radio still saying it is selected (desk#300)', () => {
+    const { container } = render(<Maps />)
+    const marks = [...container.querySelectorAll('.desk-choice-mark')]
+    expect(marks.map(m => m.textContent)).toEqual(['✓', '', ''])
+    expect(marks.every(m => m.getAttribute('aria-hidden') === 'true')).toBe(true)
+    // The ✓ follows the choice.
+    fireEvent.click(screen.getByText('Works with no signal.'))
+    expect([...container.querySelectorAll('.desk-choice-mark')].map(m => m.textContent)).toEqual(['', '✓', ''])
+    expect(screen.getByRole('radio', { name: /On this machine/ })).toHaveProperty('checked', true)
+    // The ✓ is hidden from assistive technology, so it is no part of the card's name.
+    expect(screen.queryByRole('radio', { name: /✓/ })).toBeNull()
+  })
+
   it('chooses a card when it is pressed anywhere', () => {
     const onChange = vi.fn()
     render(<Maps onChange={onChange} />)

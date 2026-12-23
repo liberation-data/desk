@@ -61,7 +61,7 @@ describe('the control edge (#238)', () => {
   })
 
   it('edges every enabled control that is not the accent, computed where the control is', () => {
-    for (const selector of ['.desk-button', '.desk-toggle', '.desk-input', '.desk-choice', '.desk-choice-mark', '.desk-popup-button', '.desk-composer-field']) {
+    for (const selector of ['.desk-button', '.desk-toggle', '.desk-input', '.desk-choice', '.desk-popup-button', '.desk-composer-field']) {
       expect(decl(selector, 'border'), selector).toContain(EDGE)
     }
   })
@@ -72,7 +72,7 @@ describe('the control edge (#238)', () => {
   })
 
   it('leaves disabled controls on the rule', () => {
-    for (const selector of ['.desk-button:disabled', '.desk-toggle:disabled', '.desk-input:disabled', '.desk-choice[data-disabled]', '.desk-choice[data-disabled] .desk-choice-mark', '.desk-popup-button:disabled', '.desk-composer-field:disabled']) {
+    for (const selector of ['.desk-button:disabled', '.desk-toggle:disabled', '.desk-input:disabled', '.desk-choice[data-disabled]', '.desk-popup-button:disabled', '.desk-composer-field:disabled']) {
       expect(decl(selector, 'border-color'), selector).toBe('var(--desk-rule)')
     }
     // And dimmed, as the other disabled controls are: the fields were not before.
@@ -91,6 +91,5 @@ describe('the control edge (#238)', () => {
     expect(ruled('.desk-button:disabled')).toBeLessThan(at('.desk-button[data-intent="quiet"]', 'border-color'))
     expect(ruled('.desk-toggle:disabled')).toBeLessThan(at('.desk-toggle[aria-checked="true"]', 'border-color'))
     expect(ruled('.desk-choice[data-disabled]')).toBeLessThan(at('.desk-choice[data-chosen]', 'border-color'))
-    expect(ruled('.desk-choice[data-disabled] .desk-choice-mark')).toBeLessThan(at('.desk-choice[data-chosen] .desk-choice-mark', 'border-color'))
   })
 })

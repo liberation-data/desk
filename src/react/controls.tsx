@@ -405,8 +405,9 @@ export interface ChoiceGroupProps<T extends string> {
 }
 
 /**
- * The few choices a setup step turns on, as cards: bigger than a radio, smaller than a page.
- * Native radios underneath, so the group is one tab stop and the arrow keys move the choice.
+ * The few choices a setup step turns on, as cards: bigger than a radio, smaller than a page. The whole card chooses;
+ * the chosen one has the accent edge and a ✓ in its top corner, with no radio drawn. Native radios underneath, so
+ * the group is one tab stop, the arrow keys move the choice, and it is announced as selected.
  */
 export function ChoiceGroup<T extends string>({ options, value, onChange, label, labelHidden }: ChoiceGroupProps<T>) {
   const name = useId()
@@ -429,12 +430,13 @@ export function ChoiceGroup<T extends string>({ options, value, onChange, label,
               aria-describedby={option.description ? `${id}-description` : undefined}
               onChange={() => onChange(option.value)}
             />
-            <span className="desk-choice-mark" aria-hidden="true" />
             {option.icon && <span className="desk-choice-icon" aria-hidden="true">{option.icon}</span>}
             <span className="desk-choice-text">
               <span className="desk-choice-label">{option.label}{option.tag && <span className="desk-choice-tag">{option.tag}</span>}</span>
               {option.description && <span id={`${id}-description`} className="desk-help">{option.description}</span>}
             </span>
+            {/* The chosen card's ✓, as the selection Table's: the edge alone would say it in colour only. The radio says it to assistive technology. */}
+            <span className="desk-choice-mark" aria-hidden="true">{chosen ? '✓' : ''}</span>
           </label>
         )
       })}

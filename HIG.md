@@ -611,12 +611,18 @@ at all. An app in a desktop window of its own (Electron, Tauri) is installed: it
   On a dark ground the thumb is the surface made lighter with a share of the accent, so it sits in the
   theme's palette rather than going grey; on a light ground it is white.
 - More, or options that need explaining: a **pop-up menu** or a list of radio choices.
+- A few rich options, each with a name and a line of why (setup's choices, where a model runs): **choice cards**
+  (`ChoiceGroup`). The whole card chooses; the chosen card has the accent edge and a ✓ in its top corner, the same
+  ✓ as a selection list's, and no radio is drawn: the ✓ keeps the choice from being shown in colour alone. Under
+  them the cards are radios, so the arrows move the choice and it is announced as selected. A long list is a
+  selection list (below), and bare radios are for plain, short labels. A card that does keep a leading control (a
+  radio, a checkbox or a switch) centres it vertically on the card, not on the first line.
 - A long list of choices, one line each, in columns (a voice: its name, language and accent, gender): a
   **single-selection list**, not radios. `Table` chosen by key (`chooseOn="key"`) with the ✓ mark: the arrows
   move without choosing, Space, Return or a click chooses, and the chosen row shows the ✓ and the selection.
 - A choice between pictures (a wallpaper, a theme) stays a list of radio choices, each with a small
-  square picture before its label (`picture`): a thumbnail, or an icon. Not cards, which are for setup
-  (§8). The label still names the choice, and an option with no picture, such as None, keeps an empty
+  square picture before its label (`picture`): a thumbnail, or an icon. Not cards, which are for a few
+  rich options (above). The label still names the choice, and an option with no picture, such as None, keeps an empty
   square so the labels stay in line.
 - An on/off setting that takes effect immediately: a **toggle**. One that waits for Save: a **checkbox**.
 
