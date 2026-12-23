@@ -998,7 +998,7 @@ describe('a control beside a pane’s title (desk#234)', () => {
     const beside = getComputedStyle(document.querySelector('.a .desk-pane-title-beside') as Element)
     expect([beside.flexGrow, beside.flexShrink]).toEqual(['0', '0'])
     expect(getComputedStyle(document.querySelector('.a .desk-pane-title-actions') as Element).marginLeft).toBe('auto')
-    // The title can still shrink, so an unbroken one does not overflow a narrow pane; the control wraps under a long one.
+    // The title’s box can still shrink, so a long one wraps its words within a narrow pane, with the control under it.
     const title = getComputedStyle(document.querySelector('.a .desk-pane-title-text') as Element)
     expect([title.flexShrink, title.minWidth]).toEqual(['1', '0px'])
   })
