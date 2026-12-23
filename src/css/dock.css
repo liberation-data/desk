@@ -284,7 +284,7 @@
   object-fit: contain;
 }
 
-/* A dot for "a window is open", brighter when it has focus: a 4px dot 2px off its tile. */
+/* A dot for "a window is open", muted, and in ink when it has focus: a 4px dot 2px off its tile. */
 .desk-dock-item[data-running]::after {
   content: "";
   position: absolute;
@@ -314,7 +314,8 @@
 }
 
 .desk-dock-item[data-focused]::after {
-  background: var(--desk-accent-mark);
+  /* In the dock's ink, not the accent (HIG §2 Materials): no accent holds 3:1 on its glass over every wallpaper (#419). */
+  background: var(--desk-ink);
 }
 
 /* Open, and all of it off the desk: the dot is hollow, so "open" still reads at a glance. */
@@ -512,11 +513,11 @@
 }
 
 .desk-dock-item[data-desk-drop][data-over] {
-  box-shadow: -6px 0 0 -2px var(--desk-accent-mark);
+  box-shadow: -6px 0 0 -2px var(--desk-ink);
 }
 
 .desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over] {
-  box-shadow: 0 -6px 0 -2px var(--desk-accent-mark);
+  box-shadow: 0 -6px 0 -2px var(--desk-ink);
 }
 
 /* A forced palette takes every fill and shadow, and the running dot and the separator are only that: the dot, the key

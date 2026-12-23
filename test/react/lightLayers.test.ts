@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { contrast, fromOklch, hex, mix, oklch, type Rgb } from '../contrast.js'
-import { parse, splitTop, type Rule } from '../stylesheet.js'
+import { parse, splitTop, subject, type Rule } from '../stylesheet.js'
 
 /*
  * Light in layers (desk#391): white content (the surface) on a tinted recessed ground (--desk-recess: sidebars, the
@@ -325,19 +325,11 @@ const DARK_SCOPES = darkSet.opened.filter(selector => selector !== ':root[data-t
 /** A selector's last compound without its pseudo-classes and attributes (an attribute alone, as `[data-desk-drop]`, keeps
  *  its first attribute's name), and what comes before it; and whether that compound is itself :focus-visible (not within a
  *  :has() or a :not()). */
-function subject(selector: string): { base: string; before: string; focused: boolean } {
-  let depth = 0
-  let cut = 0
-  for (let i = 0; i < selector.length; i++) {
-    const ch = selector[i]!
-    if (ch === '(' || ch === '[') depth++
-    else if (ch === ')' || ch === ']') depth--
-    else if (depth === 0 && /[\s>+~]/.test(ch)) cut = i + 1
-  }
-  const strip = (compound: string) => compound.replace(/\[[^\]]*\]/g, '').replace(/::?[\w-]+(\((?:[^()]|\([^()]*\))*\))?/g, '')
-  const compound = selector.slice(cut)
+function partOf(selector: string): { base: string; before: string; focused: boolean } {
+  const compound = subject(selector)
+  const strip = (part: string) => part.replace(/\[[^\]]*\]/g, '').replace(/::?[\w-]+(\((?:[^()]|\([^()]*\))*\))?/g, '')
   const attribute = /^\[([\w-]+)/.exec(compound)?.[1]
-  return { base: strip(compound) || (attribute ? `[${attribute}]` : ''), before: selector.slice(0, cut).trim(), focused: compound.replace(/\((?:[^()]|\([^()]*\))*\)/g, '').includes(':focus-visible') }
+  return { base: strip(compound) || (attribute ? `[${attribute}]` : ''), before: selector.slice(0, selector.length - compound.length).trim(), focused: compound.replace(/\((?:[^()]|\([^()]*\))*\)/g, '').includes(':focus-visible') }
 }
 
 describe('one derivation for the fill, the focus ring, the link and the mark, on every scope and part that reads them (desk#391, desk#408)', () => {
@@ -369,11 +361,11 @@ describe('one derivation for the fill, the focus ring, the link and the mark, on
       const runs = all.filter(r => ['animation', 'animation-name'].some(p => r.decls.get(p)?.split(/[\s,]+/).includes(name))).flatMap(r => r.opened)
       return runs.length ? runs : [`@keyframes ${name}, run by nothing`]
     }
-    const entries = list.map(subject)
+    const entries = list.map(partOf)
     // Whatever has focus works them out itself (:focus-visible is on the list): a ring drawn on a focused part needs no entry.
     expect(list).toContain(':focus-visible')
     const missed = reads.flatMap(animated).filter(selector => {
-      const { base, before, focused } = subject(selector)
+      const { base, before, focused } = partOf(selector)
       return !focused && !entries.some(entry => entry.base === base && (entry.before === '' || before.includes(entry.before)))
     })
     expect(missed).toEqual([])
@@ -488,24 +480,22 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   })
 
   /*
-   * The accent as a mark (desk#408): a selected tab's underline, a chosen card's edge and ✓, a drop target, the snap
-   * preview, the dock's drop bars and focused dot, the assistant's and the tour's rings, the editor's selected node and
-   * quote bar, the wizard's step and glyph. Each as its rule paints it, on what it sits on in each scope: the scope's
-   * grounds, the accent's own tint over them where the mark is drawn on it (a drop target's 12%, the snap preview's 14%),
-   * or the dock's glass. For the accents people pick, and bright and deep ones besides.
+   * The accent as a mark (desk#408): a selected tab's indicator, a chosen card's edge and ✓, a drop target, the snap
+   * preview, the assistant's and the tour's rings, the editor's selected node and quote bar, the wizard's step and glyph.
+   * Each as its rule paints it, on what it sits on in each scope: the scope's grounds, the accent's own tint over them
+   * where the mark is drawn on it (a drop target's 12%), or the surface halo the snap preview carries on the wallpaper
+   * (desk#419). For the accents people pick, and bright and deep ones besides. The dock's dot and drop bars are its ink,
+   * measured on its glass over the wallpapers below.
    */
   const MARK_ACCENTS = [...ACCENTS, '#ffd60a', '#a3e635', '#22d3ee', '#7c3aed', '#3730a3', '#0000ff', '#3b00ff']
-  type On = 'grounds' | 'glass' | number
+  type On = 'grounds' | 'halo' | number
   const MARKS: { at?: string; selector: string; property: string; on: On }[] = [
-    { selector: '.desk-tab[aria-selected="true"]', property: 'border-bottom-color', on: 'grounds' },
+    { selector: '.desk-tab-indicator', property: 'background', on: 'grounds' },
     { selector: '.desk-choice[data-chosen]', property: 'border-color', on: 'grounds' },
     { selector: '.desk-choice[data-chosen]', property: 'box-shadow', on: 'grounds' },
     { selector: '.desk-choice[data-chosen] .desk-choice-mark', property: 'color', on: 'grounds' },
     { selector: '[data-desk-drop][data-over]', property: 'outline', on: 0.12 },
-    { selector: '.desk-stage[data-snap]::after', property: 'border', on: 0.14 },
-    { selector: '.desk-dock-item[data-focused]::after', property: 'background', on: 'glass' },
-    { selector: '.desk-dock-item[data-desk-drop][data-over]', property: 'box-shadow', on: 'glass' },
-    { selector: '.desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over]', property: 'box-shadow', on: 'glass' },
+    { selector: '.desk-stage[data-snap]::after', property: 'border', on: 'halo' },
     { at: '@keyframes desk-assisted', selector: '10%', property: 'outline-color', on: 'grounds' },
     { at: '@keyframes desk-assisted-still', selector: '10%', property: 'outline-color', on: 'grounds' },
     { selector: '[data-desk-tour-pointed]', property: 'outline', on: 'grounds' },
@@ -529,11 +519,10 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     const t = scope.tokens
     const decl = markRule(mark)?.decls.get(mark.property) ?? ''
     const layers = { ...scope.grounds, ground: over(value(t, '--desk-ground'), WHITE) }
-    const glass = value(t, '--desk-dock-glass')
     const tint = typeof mark.on === 'number' ? mark.on : 0
-    // The dock's glass over the desk's ground, and a GNOME dock's over white, as its focus ring is measured.
-    const grounds: Record<string, (accent: Rgb) => Rgb> = mark.on === 'glass'
-      ? (glass.startsWith('rgb(') ? { 'the glass': () => over(glass, SHELL.includes(scope.name) ? WHITE : layers.ground) } : {})
+    // The snap preview's border lies between its halo's two rings of the surface, on the wallpaper.
+    const grounds: Record<string, (accent: Rgb) => Rgb> = mark.on === 'halo'
+      ? { 'its surface halo': () => over(value(t, '--desk-surface'), WHITE) }
       : Object.fromEntries(Object.entries(layers).map(([name, under]) => [tint ? `${name}, under the accent's ${Math.round(tint * 100)}%` : name, (accent: Rgb) => mix(accent, under, tint)]))
     return Object.entries(grounds).map(([ground, under]) => ({
       mark: `${mark.at ? `${mark.at} ` : ''}${mark.selector} ${mark.property}`, scope: scope.name, ground,
@@ -547,6 +536,90 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     expect(marks.filter(row => row.scope === 'dark').length).toBeGreaterThan(MARKS.length * 2)
     const under = marks.filter(row => row.lowest < 3).map(row => `${row.mark}, ${row.scope} on ${row.ground}: ${row.lowest.toFixed(2)}`)
     expect(under).toEqual([])
+  })
+
+  /*
+   * Marks on glass, measured on what shows through it (HIG §2 Materials, desk#419): the dock's glass over the brightest
+   * and the darkest wallpaper and every one between, a grey sweep and mid-tones in colour (the worst found were mid-tones:
+   * #1e3a8a, #10b981), each also as the dock's backdrop saturate() lifts it. No accent holds 3:1 there, so the dock's
+   * focused dot (the Windows look's wide pill too) and its drop bars are its ink. In every look, light and dark.
+   */
+  const WALLPAPERS = [
+    ...Array.from({ length: 17 }, (_, i) => { const v = Math.min(255, i * 16).toString(16).padStart(2, '0'); return `#${v}${v}${v}` }),
+    '#1e3a8a', '#10b981', '#3b82f6', '#ef4444', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#7f1d1d', '#365314', '#ffcc00',
+  ]
+  /** CSS saturate(amount) on an sRGB colour, the filter's own matrix. */
+  const saturate = ([r, g, b]: Rgb, s: number): Rgb => {
+    const row = (a: number, b2: number, c: number) => Math.max(0, Math.min(255, a * r + b2 * g + c * b))
+    return [
+      row(0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s),
+      row(0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s),
+      row(0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s),
+    ]
+  }
+  const dockSaturate = Number(/saturate\(([\d.]+)%\)/.exec(all.find(rule => rule.opened.includes('.desk-dock') && rule.decls.has('backdrop-filter'))?.decls.get('backdrop-filter') ?? '')?.[1]) / 100
+  const throughs = WALLPAPERS.flatMap(paper => [{ name: paper, rgb: hex(paper) }, { name: `${paper} saturated`, rgb: saturate(hex(paper), dockSaturate) }])
+  /** Each look's dock in each scheme: the root's tokens, the dark set's, and the look's own for its dock. */
+  const docks = ['mac', 'gnome', 'windows'].flatMap(look => (['light', 'dark'] as const).map(scheme => {
+    const dock = `[data-look="${look}"] .desk-dock`
+    const own = all.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.opened.includes(dock) && [...rule.decls.keys()].some(name => name.startsWith('--desk-')))
+    const t = merge(root, ...(scheme === 'dark' || darkSet.opened.includes(dock) ? [darkSet] : []), ...own)
+    return { name: `${look}, ${scheme}`, tokens: t, glass: value(t, '--desk-dock-glass') }
+  }))
+  const DOCK_MARKS = [
+    { selector: '.desk-dock-item[data-focused]::after', property: 'background' },
+    { selector: '.desk-dock-item[data-desk-drop][data-over]', property: 'box-shadow' },
+    { selector: '.desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over]', property: 'box-shadow' },
+  ]
+  const onGlass = (colour: string, dock: (typeof docks)[number], under: Rgb) => { const glass = over(dock.glass, under); return { glass, mark: over(colour, glass) } }
+
+  it('draws the dock\'s focused dot and drop bars in its ink, 3:1 or more on its glass over every wallpaper, in every look, light and dark (desk#419)', () => {
+    for (const mark of DOCK_MARKS) {
+      const rules = all.filter(rule => rule.opened.includes(mark.selector) && rule.decls.has(mark.property) && rule.at.length === 0)
+      expect(rules.map(rule => rule.decls.get(mark.property)), mark.selector).toEqual([expect.stringMatching(/var\(--desk-ink\)$/)])
+    }
+    // No look paints its focused dot (the Windows look's pill) another colour, under the running dot's selector either,
+    // which a look's can outrank: it only sizes them. The focused fill comes after the running one, which it ties with.
+    const dockItem = /\.desk-dock-item(?![\w-])/
+    const painting = (on: (compound: string) => boolean, ...properties: string[]) => all.filter(rule => rule.at.length === 0 && properties.some(property => rule.decls.has(property))).flatMap(rule => rule.opened.filter(selector => on(subject(selector))))
+    expect(painting(compound => dockItem.test(compound) && compound.endsWith('::after'), 'background', 'background-color')).toEqual(['.desk-dock-item[data-running]::after', '.desk-dock-item[data-focused]::after', '.desk-dock-item[data-minimized]::after'])
+    // Nor over its drop bars, which are a shadow.
+    expect(painting(compound => dockItem.test(compound) && !compound.includes('::'), 'box-shadow')).toEqual(DOCK_MARKS.slice(1).map(mark => mark.selector))
+    const focused = all.filter(rule => rule.at.length === 0 && rule.opened.some(selector => selector.includes('.desk-dock-item[data-focused]::after')))
+    expect(focused.some(rule => rule.opened.some(selector => selector.startsWith('[data-look="windows"]')))).toBe(true)
+    expect(dockSaturate).toBeGreaterThan(1)
+    expect(docks.map(dock => dock.name)).toHaveLength(6)
+    const under = docks.flatMap(dock => {
+      expect(dock.glass, dock.name).toMatch(/^rgb\(/)
+      return throughs.flatMap(paper => {
+        const { glass, mark } = onGlass(value(dock.tokens, '--desk-ink'), dock, paper.rgb)
+        const ratio = contrast(mark, glass)
+        return ratio < 3 ? [`${dock.name} over ${paper.name}: ${ratio.toFixed(2)}`] : []
+      })
+    })
+    expect(under).toEqual([])
+  })
+
+  it('would not hold the mark in the accent there: Desk\'s own accent is under 3:1 on some dock\'s glass over some wallpaper (desk#419)', () => {
+    const accent = value(scopes[0]!.tokens, '--desk-accent')
+    const lowest = Math.min(...docks.flatMap(dock => throughs.map(paper => {
+      return contrast(painted('var(--desk-accent-mark)', accent, dock.tokens), over(dock.glass, paper.rgb))
+    })))
+    expect(lowest).toBeLessThan(3)
+  })
+
+  it('gives the snap preview, drawn on the wallpaper, a halo of the surface either side of its border (desk#419)', () => {
+    const rule = all.find(r => r.opened.includes('.desk-stage[data-snap]::after') && r.decls.has('box-shadow'))
+    const rings = splitTop(rule?.decls.get('box-shadow') ?? '').map(ring => ring.trim())
+    for (const inset of [false, true]) {
+      const ring = rings.find(r => r.startsWith('inset') === inset)
+      const spread = Number(/^(?:inset )?0 0 0 ([\d.]+)px var\(--desk-surface\)$/.exec(ring ?? '')?.[1])
+      expect(spread, inset ? 'inside' : 'outside').toBeGreaterThanOrEqual(1)
+      expect(spread, inset ? 'inside' : 'outside').toBeLessThanOrEqual(2)
+    }
+    expect(rule?.decls.get('border')).toMatch(/^2px solid var\(--desk-accent-mark\)$/)
+    // Its border on the halo, light and dark, for any accent, is in the marks measured above.
+    for (const scope of ['light', 'dark']) expect(marks.find(row => row.mark.startsWith('.desk-stage[data-snap]::after') && row.scope === scope)?.lowest, scope).toBeGreaterThanOrEqual(3)
   })
 
   it('draws a tour\'s ring inside a part of GNOME\'s shell that it points at, as the shell\'s lifted mark is under 3:1 on a light desk outside it, and the menu bar\'s in its ink, as its frost there is a mid grey (desk#408)', () => {

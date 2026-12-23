@@ -28,6 +28,25 @@ export function splitTop(text: string): string[] {
   return parts.map(part => part.trim().replace(/\s+/g, ' ')).filter(Boolean)
 }
 
+/**
+ * A selector's subject: its last compound, after the last top-level combinator (a space, >, + or ~), leaving those
+ * inside :is(), :has() and the like, and inside [attribute] values.
+ */
+export function subject(selector: string): string {
+  let depth = 0
+  let quote = ''
+  let start = 0
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i]
+    if (quote) { if (c === quote) quote = ''; continue }
+    if (c === '"' || c === "'") quote = c
+    else if (c === '(' || c === '[') depth++
+    else if (c === ')' || c === ']') depth--
+    else if (depth === 0 && (c === ' ' || c === '>' || c === '+' || c === '~')) start = i + 1
+  }
+  return selector.slice(start)
+}
+
 /** The list inside a :where() that is the whole selector, else the selector itself. */
 export function open(selector: string): string[] {
   if (!selector.startsWith(':where(')) return [selector]

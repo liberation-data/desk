@@ -189,7 +189,7 @@ export interface HostShellProps {
    * One dock for every workspace, as a Mac's Dock is the same in every Space (HIG §4). One item per workspace, the
    * primary's included, drawn with its `icon`, which switches to it with a slide; under the front one's, set apart by
    * rules, its own items: for the primary the host's (`hostDock`) and then its app's, for any other its app's (left out
-   * with `place: false`). Another workspace shows only its icon. A workspace's dot says it is running, the accent dot
+   * with `place: false`). Another workspace shows only its icon. A workspace's dot says it is running, the ink dot
    * that it is in front, a hollow one that it is suspended. Its menu (right-click, long press, the Menu key) lists its
    * open windows, the host's items for the primary, and its Settings (`onAppSettings`); choosing a window there
    * switches to its workspace first, then opens or raises it.

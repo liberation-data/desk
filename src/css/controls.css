@@ -943,8 +943,8 @@
 
 /*
  * The strip sits on a rule and the selected tab stands on it. The top corners take the control
- * radius, so a tab's hover wash and its underline read as one rounded shape, and a look that
- * rounds its buttons rounds its tabs to match.
+ * radius, so a tab's hover wash is a rounded shape on the rule, and a look that rounds its buttons
+ * rounds its tabs to match. The selected tab's indicator is its own mark, below.
  */
 .desk-tabbar {
   display: flex;
@@ -956,6 +956,7 @@
 }
 
 .desk-tablist {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -974,10 +975,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--desk-space-1);
-  padding: var(--desk-space-2) var(--desk-space-3);
+  /* 2px more below, where an underline once went: the tab keeps its height, and a forced palette draws no edge there. */
+  padding: var(--desk-space-2) var(--desk-space-3) calc(var(--desk-space-2) + 2px);
   margin-bottom: -1px;
   border: 0;
-  border-bottom: 2px solid transparent;
   border-radius: var(--desk-control-radius) var(--desk-control-radius) 0 0;
   background: none;
   color: var(--desk-muted);
@@ -994,12 +995,53 @@
 }
 
 .desk-tab[aria-selected="true"] {
-  border-bottom-color: var(--desk-accent-mark);
   color: var(--desk-ink);
   font-weight: 600;
 }
 
+/*
+ * The label keeps its bold width when it is not bold (desk#235): a hidden bold copy under it, no taller
+ * than nothing, so choosing a tab never moves the row.
+ */
+.desk-tab-label {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.desk-tab-label::after {
+  content: attr(data-label);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+  user-select: none;
+  pointer-events: none;
+}
+
+/*
+ * The selected tab's indicator (desk#235): one mark the width of its label, 3px with rounded top corners,
+ * on the strip's rule, sliding from tab to tab. Tabs places it; the label's ink and weight still say which
+ * tab is chosen where the accent alone would not.
+ */
+.desk-tab-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--desk-accent-mark);
+  transition: transform .22s var(--desk-ease), width .22s var(--desk-ease);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-tab-indicator { transition: none; }
+}
+
 .desk-tab:focus-visible {
+  /* Above the indicator, so the ring is drawn in full on the selected tab. */
+  position: relative;
+  z-index: 1;
   outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;
 }
@@ -1019,6 +1061,7 @@
 /* A forced palette takes that colour, which is then all that says the tab is unavailable: the palette's own for it. */
 @media (forced-colors: active) {
   .desk-tab[aria-disabled="true"]:focus-visible { color: GrayText; }
+  .desk-tab-indicator { forced-color-adjust: none; background: Highlight; }
 }
 
 /* Why a tab is unavailable: read by a screen reader, shown to a pointer as the tab's title. */
