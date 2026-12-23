@@ -60,23 +60,27 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
 
   // The indicator goes under the selected tab's label, at its width, on the tab's bottom edge (the strip's rule).
   // A tab isn't positioned, so its label's offsets are already from the strip; an app's positioned tab makes them the tab's.
+  // `shown` is the tab it was last placed under, or null when it is next placed without sliding: at first, after no tab
+  // was selected (it appears where it is, not from the last one), and after the strip was not drawn (below).
   const place = () => {
     const style = mark.current?.style
     const tab = strip.current?.querySelector<HTMLElement>('[aria-selected="true"]')
     const text = tab?.querySelector<HTMLElement>('.desk-tab-label')
-    if (!style) return false
+    if (!style) return
     style.opacity = tab && text ? '' : '0'
-    if (!tab || !text) return false
+    if (!tab || !text) { shown.current = null; return }
+    // A strip that isn't drawn (in a hidden window, `display: none`) measures 0 everywhere: left where it was, not sent to the corner to slide back.
+    if (!text.offsetParent) { shown.current = null; style.transition = 'none'; return }
     const left = text.offsetParent === tab ? tab.offsetLeft + text.offsetLeft : text.offsetLeft
     style.transform = `translate(${left}px, ${tab.offsetTop + tab.offsetHeight - (mark.current?.offsetHeight ?? 0)}px)`
     style.width = `${text.offsetWidth}px`
-    return true
+    shown.current = tab.dataset.value as T
   }
 
   // Placed without sliding the first time, so it does not slide in from the corner; after that it slides.
   useLayoutEffect(() => {
     if (mark.current && shown.current !== value) mark.current.style.transition = shown.current === null ? 'none' : ''
-    if (place()) shown.current = value
+    place()
   })
 
   // The strip changing size moves every tab in it: a window resized, a font arriving, the row wrapping.

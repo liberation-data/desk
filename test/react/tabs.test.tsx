@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { useState } from 'react'
+import { StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Tabs } from '../../src/react/index.js'
 
@@ -178,26 +178,29 @@ describe('Tabs', () => {
 describe('the indicator under the selected tab (desk#235)', () => {
   // jsdom lays nothing out, so each tab is given a box: 80 wide, 36 tall, `perRow` to a row, its label 12 in and 40 wide.
   // As in a browser, a label's offsets are from the strip, the nearest positioned box, unless an app positions the tab.
-  // `tabPositioned` may be a test of the tab, as Desk's own focused tab is positioned; `size.tab` may change, as a resize does.
-  const boxes = ({ perRow = 4, tabPositioned = false as boolean | ((tab: HTMLElement) => boolean), size = { tab: 80 } } = {}) => {
+  // `tabPositioned` may be a test of the tab, as Desk's own focused tab is positioned; `size.tab` may change, as a resize does;
+  // `size.hidden` lays the strip out as a hidden window's is: no offset parent, and 0 everywhere.
+  const boxes = ({ perRow = 4, tabPositioned = false as boolean | ((tab: HTMLElement) => boolean), size = { tab: 80, hidden: false } } = {}) => {
     const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
     const label = (el: HTMLElement) => el.classList.contains('desk-tab-label')
     const tabOf = (el: HTMLElement) => el.closest<HTMLElement>('[role="tab"]')
     const column = (el: HTMLElement) => tabs().indexOf(el) % perRow
     const positioned = (tab: HTMLElement | null) => !!tab && (typeof tabPositioned === 'function' ? tabPositioned(tab) : tabPositioned)
     vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function (this: HTMLElement) {
+      if (size.hidden) return null
       return label(this) && positioned(tabOf(this)) ? tabOf(this) : this.parentElement?.closest('[role="tablist"]') ?? null
     })
     vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      if (size.hidden) return 0
       const tab = tabOf(this)
       if (!label(this)) return tab ? column(tab) * size.tab : 0
       return 12 + (positioned(tab) || !tab ? 0 : column(tab) * size.tab)
     })
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.getAttribute('role') === 'tab' ? Math.floor(tabs().indexOf(this) / perRow) * 36 : 0
+      return this.getAttribute('role') === 'tab' && !size.hidden ? Math.floor(tabs().indexOf(this) / perRow) * 36 : 0
     })
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return label(this) ? 40 : size.tab })
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('desk-tab-indicator') ? 3 : 36 })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return size.hidden ? 0 : label(this) ? 40 : size.tab })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return size.hidden ? 0 : this.classList.contains('desk-tab-indicator') ? 3 : 36 })
   }
   const mark = () => document.querySelector('.desk-tab-indicator') as HTMLElement
 
@@ -284,7 +287,7 @@ describe('the indicator under the selected tab (desk#235)', () => {
       observe() {}
       disconnect() {}
     })
-    const size = { tab: 80 }
+    const size = { tab: 80, hidden: false }
     boxes({ size })
     render(<Garage initial="service" />)
     expect(mark().style.transform).toBe('translate(252px, 33px)')
@@ -292,6 +295,55 @@ describe('the indicator under the selected tab (desk#235)', () => {
     resized()
     expect(mark().style.transform).toBe('translate(312px, 33px)')
     expect(mark().style.width).toBe('40px')
+  })
+
+  it('does not slide from the corner when its window is hidden and shown again', () => {
+    let resized = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback }
+      observe() {}
+      disconnect() {}
+    })
+    const size = { tab: 80, hidden: false }
+    boxes({ size })
+    render(<Garage initial="bikes" />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Service' }))
+    expect(mark().style.transition).toBe('')
+    size.hidden = true
+    resized()
+    expect(mark().style.transform).toBe('translate(252px, 33px)')
+    size.hidden = false
+    resized()
+    expect(mark().style.transform).toBe('translate(252px, 33px)')
+    expect(mark().style.transition).toBe('none')
+    fireEvent.click(screen.getByRole('tab', { name: 'Bikes' }))
+    expect(mark().style.transform).toBe('translate(92px, 33px)')
+    expect(mark().style.transition).toBe('')
+  })
+
+  it('appears under the tab chosen after none was, not sliding from the one before', () => {
+    boxes()
+    const tabs = (value: string) => <Tabs label="Garage" tabs={TABS} value={value as View} onChange={() => {}} />
+    const { rerender } = render(tabs('bikes'))
+    rerender(tabs('service'))
+    expect(mark().style.transition).toBe('')
+    rerender(tabs('tandem'))
+    expect(mark().style.opacity).toBe('0')
+    rerender(tabs('bikes'))
+    expect(mark().style.opacity).toBe('')
+    expect(mark().style.transform).toBe('translate(92px, 33px)')
+    expect(mark().style.transition).toBe('none')
+    rerender(tabs('service'))
+    expect(mark().style.transition).toBe('')
+  })
+
+  it('is placed without sliding under StrictMode\'s doubled effects, and slides after', () => {
+    boxes()
+    render(<StrictMode><Garage initial="bikes" /></StrictMode>)
+    expect(mark().style.transition).toBe('none')
+    fireEvent.click(screen.getByRole('tab', { name: 'Service' }))
+    expect(mark().style.transform).toBe('translate(252px, 33px)')
+    expect(mark().style.transition).toBe('')
   })
 
   it('is not shown when the value is none of the tabs', () => {
