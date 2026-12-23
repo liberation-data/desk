@@ -178,28 +178,30 @@ describe('Tabs', () => {
 describe('the indicator under the selected tab (desk#235)', () => {
   // jsdom lays nothing out, so each tab is given a box: 80 wide, 36 tall, `perRow` to a row, its label 12 in and 40 wide.
   // As in a browser, a label's offsets are from the strip, the nearest positioned box, unless an app positions the tab.
-  const boxes = ({ perRow = 4, tabPositioned = false } = {}) => {
+  // `tabPositioned` may be a test of the tab, as Desk's own focused tab is positioned; `size.tab` may change, as a resize does.
+  const boxes = ({ perRow = 4, tabPositioned = false as boolean | ((tab: HTMLElement) => boolean), size = { tab: 80 } } = {}) => {
     const tabs = () => [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
     const label = (el: HTMLElement) => el.classList.contains('desk-tab-label')
     const tabOf = (el: HTMLElement) => el.closest<HTMLElement>('[role="tab"]')
     const column = (el: HTMLElement) => tabs().indexOf(el) % perRow
+    const positioned = (tab: HTMLElement | null) => !!tab && (typeof tabPositioned === 'function' ? tabPositioned(tab) : tabPositioned)
     vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function (this: HTMLElement) {
-      return label(this) && tabPositioned ? tabOf(this) : this.parentElement?.closest('[role="tablist"]') ?? null
+      return label(this) && positioned(tabOf(this)) ? tabOf(this) : this.parentElement?.closest('[role="tablist"]') ?? null
     })
     vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
       const tab = tabOf(this)
-      if (!label(this)) return tab ? column(tab) * 80 : 0
-      return 12 + (tabPositioned || !tab ? 0 : column(tab) * 80)
+      if (!label(this)) return tab ? column(tab) * size.tab : 0
+      return 12 + (positioned(tab) || !tab ? 0 : column(tab) * size.tab)
     })
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
       return this.getAttribute('role') === 'tab' ? Math.floor(tabs().indexOf(this) / perRow) * 36 : 0
     })
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return label(this) ? 40 : 80 })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return label(this) ? 40 : size.tab })
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('desk-tab-indicator') ? 3 : 36 })
   }
   const mark = () => document.querySelector('.desk-tab-indicator') as HTMLElement
 
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
   it('is one mark, hidden from assistive technology, and not one more tab', () => {
     render(<Garage />)
@@ -242,6 +244,43 @@ describe('the indicator under the selected tab (desk#235)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Service' }))
     expect(mark().style.transform).toBe('translate(252px, 33px)')
     expect(mark().style.transition).toBe('')
+  })
+
+  it('stays under its label as focus comes and goes, the focused tab being positioned', async () => {
+    let resized = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback }
+      observe() {}
+      disconnect() {}
+    })
+    boxes({ tabPositioned: tab => tab === document.activeElement })
+    render(<Garage initial="bikes" />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('tab', { name: 'Bikes' }))
+    await user.keyboard('{ArrowRight}')
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Service' }))
+    expect(mark().style.transform).toBe('translate(252px, 33px)')
+    // Focus leaves with no render; the label's offsets are the strip's again, and a resize places it at the same place.
+    screen.getByRole('tab', { name: 'Service' }).blur()
+    resized()
+    expect(mark().style.transform).toBe('translate(252px, 33px)')
+  })
+
+  it('moves with its tab when the strip changes size', () => {
+    let resized = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { resized = callback }
+      observe() {}
+      disconnect() {}
+    })
+    const size = { tab: 80 }
+    boxes({ size })
+    render(<Garage initial="service" />)
+    expect(mark().style.transform).toBe('translate(252px, 33px)')
+    size.tab = 100
+    resized()
+    expect(mark().style.transform).toBe('translate(312px, 33px)')
+    expect(mark().style.width).toBe('40px')
   })
 
   it('is not shown when the value is none of the tabs', () => {

@@ -611,6 +611,10 @@ at all. An app in a desktop window of its own (Electron, Tauri) is installed: it
   On a dark ground the thumb is the surface made lighter with a share of the accent, so it sits in the
   theme's palette rather than going grey; on a light ground it is white.
 - More: a **pop-up menu** or a list of radio choices.
+- Views, not values, are **tabs**: they switch what is below them. The selected tab is marked by a 3px indicator
+  in the accent mark, the width of its label, with rounded top corners, on the strip's rule; it slides to the tab
+  chosen (not under reduced motion). Its label is in ink and bold too, so the choice is not shown in colour alone,
+  and every label keeps its bold width, so choosing a tab never moves the row.
 - A few rich options, each with a name and a line of why (setup's choices, where a model runs): **choice cards**
   (`ChoiceGroup`). The whole card chooses; the chosen card has the accent edge and a ✓ in its top corner, as a
   selection list marks its row, and no radio is drawn: the ✓ keeps the choice from being shown in colour alone. Under
