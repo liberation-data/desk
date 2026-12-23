@@ -882,10 +882,10 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   /*
    * What a ring above is drawn with is its own rule's (the last that paints it): no rule that wins over it (more
    * specific, or as specific and later in desk.css's order, shell.css after), outside a forced palette, moves it,
-   * repaints it or takes its halo, but these, each for a reason. It reads subjects that name the part's class, and ones
-   * of attributes and pseudo-classes alone; it doesn't follow a part named only inside :is(), :not() or :where(), nor an
-   * element name, which none of these parts' rules use. The tour's offset once came after the widget's ring and moved it
-   * off its halo (desk#418).
+   * repaints it or takes its halo, but these, each for a reason. It reads a subject that names the part's class anywhere
+   * (inside :is() or :not() too), and one of attributes and pseudo-classes alone; it doesn't follow one that names the
+   * part only by another class, an id, or its element alone. The tour's offset once came after the widget's ring and
+   * moved it off its halo (desk#418).
    */
   it('lets no rule that wins over a ring on glass or on the wallpaper move, repaint or unhalo it, but those it means to (desk#418)', () => {
     const ordered = parse([...DESK_CSS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
