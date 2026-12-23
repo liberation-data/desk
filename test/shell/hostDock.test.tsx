@@ -106,7 +106,7 @@ describe('one dock for every workspace (#252)', () => {
     const later = within(dock()).getByRole('button', { name: 'Later' })
     for (const b of [studio, drivine, later]) expect(b.hasAttribute('data-app')).toBe(true)
     expect(studio.querySelector('img')?.getAttribute('src')).toBe(PNG)
-    // In front: running, the accent dot. Suspended: a hollow dot. Not started: no dot.
+    // In front: running, the ink dot. Suspended: a hollow dot. Not started: no dot.
     expect([studio.hasAttribute('data-running'), studio.hasAttribute('data-focused')]).toEqual([true, true])
     expect([drivine.hasAttribute('data-running'), drivine.hasAttribute('data-minimized'), drivine.hasAttribute('data-focused')]).toEqual([true, true, false])
     expect(later.hasAttribute('data-running')).toBe(false)
@@ -248,7 +248,7 @@ describe('one dock for every workspace (#252)', () => {
     }
   })
 
-  it('keeps the workspace in front out of the folder, in its place in the dock, so the folder never has the accent dot', () => {
+  it('keeps the workspace in front out of the folder, in its place in the dock, so the folder never has the ink dot', () => {
     const { rerender } = mount({ dockWorkspaces: { inDock: 1 }, current: 'drivine' })
     expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio', 'Graph', '|', 'Workspaces'])
     const folder = () => within(dock()).getByRole('button', { name: 'Workspaces' })
