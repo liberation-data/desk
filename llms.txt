@@ -5,6 +5,7 @@ commands routed to whoever is responsible, and the controls to fill the windows.
 
 This file is the whole public surface in one place, for a coding agent. Prose for people:
 `docs/guide.md`. How it should look and behave: `HIG.md`.
+Each component in every state, live, with its HIG rules: https://liberation-data.com/desk/catalog/
 
 ## Install and entry points
 

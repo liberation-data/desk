@@ -499,6 +499,11 @@ disclosure.
 
 ## Controls
 
+Each control is in the [component catalog](https://liberation-data.com/desk/catalog/), drawn live in every state it
+has (empty, disabled, loading, error, long text, right to left, focus), with switches for light and dark, the look
+and the theme, and the HIG rules it follows linked beside it. The catalog is built from `main`, so it shows the
+components as they are there, which may be ahead of the latest release.
+
 ```tsx
 import { Button, SegmentedControl, TextField, Toggle } from '@liberation-data/desk/react'
 
@@ -3028,6 +3033,7 @@ An app's own sound — a desktop's chime when it is ready after boot, say — go
 - [docs/browser-host.md](docs/browser-host.md) — hosting apps as workspaces in a browser, and how it differs from the desktop
 - [llms.txt](llms.txt) — the whole public surface in one file, for a coding agent
 - [HIG.md](HIG.md) — how an app built with it should look and behave
+- [The component catalog](https://liberation-data.com/desk/catalog/) — every component in each of its states, live, with its HIG rules ([website/](website/README.md#the-catalog))
 - [liberation-data.com/desk](https://liberation-data.com/desk/) — the website, built from [website/](website/README.md)
 
 ## Develop

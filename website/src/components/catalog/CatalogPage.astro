@@ -1,0 +1,54 @@
+---
+// The frame of every catalog page (desk#442): the head, Desk's stylesheet from its source, the bar with where you
+// are and the switches, and the script that draws the live examples (src/catalog/mount.tsx). The page puts its
+// content in the slot, with an empty placeholder per example (data-catalog-mount).
+import '../../catalog/styles';
+import { COLOR_SCHEME_SCRIPT, LOOK_KEY } from '../../../../src/core/scheme';
+import { themeScript } from '../../../../src/themes/script';
+
+interface Props {
+    readonly title: string;
+    readonly description: string;
+    /** The component's name, for the bar; none on the index. */
+    readonly component?: string;
+}
+
+const { title, description, component } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const catalog = `${base}catalog/`;
+// The kept scheme, then the kept named theme over it, then the kept look, before the first paint, as an app's head does.
+const lookScript = `try{var l=localStorage.getItem(${JSON.stringify(LOOK_KEY)});if(l=="mac"||l=="gnome"||l=="windows")document.documentElement.setAttribute("data-look",l)}catch(e){}`;
+const head = COLOR_SCHEME_SCRIPT + ';' + themeScript() + ';' + lookScript;
+---
+
+<!doctype html>
+<html lang="en" data-catalog-component={component}>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+        <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+        <script is:inline set:html={head} />
+    </head>
+    <body class="catalog">
+        <header class="catalog-bar">
+            <nav aria-label="Where you are">
+                <ol class="catalog-crumb">
+                    <li><a href={base}>Desk</a></li>
+                    {component ? <li><a href={catalog}>Components</a></li> : <li><a href={catalog} aria-current="page">Components</a></li>}
+                    {component && <li><a href={Astro.url.pathname} aria-current="page">{component}</a></li>}
+                </ol>
+            </nav>
+            <div class="catalog-switches" data-catalog-switches role="group" aria-label="How the examples look"></div>
+        </header>
+        <main class="desk-content catalog-main">
+            <slot />
+        </main>
+        <script>
+            import { mountCatalog } from '../../catalog/mount';
+            void mountCatalog();
+        </script>
+    </body>
+</html>

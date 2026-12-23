@@ -1,4 +1,5 @@
-# Typecheck, tests, build, the size budget, require() of every entry, and no shipped paths that differ only by case,
+# Typecheck, tests, build, the size budget, require() of every entry, no shipped paths that differ only by case, and a
+# catalog page for every exported component (website/src/catalog, desk#442),
 # on every push to main and every pull request. publish.yml calls it as the gate before a release.
 name: CI
 
@@ -24,3 +25,4 @@ jobs:
       - run: npm run size
       - run: node scripts/require.mjs
       - run: node scripts/case-check.mjs
+      - run: node scripts/catalog-check.mjs
