@@ -623,6 +623,8 @@ describe('the named theme rows', () => {
     // Each swatch as many colours as the theme gives; a theme with none keeps an empty square, so the labels stay in line.
     expect(pictures.map(p => p.firstElementChild?.children.length ?? 0)).toEqual([2, 2, 1, 0])
     expect(pictures[3]!.hasAttribute('data-empty')).toBe(true)
+    // Painted in the theme's own colours, in the order it gives them.
+    expect([...pictures[0]!.firstElementChild!.children].map(c => (c as HTMLElement).style.background)).toEqual(['rgb(244, 239, 230)', 'rgb(181, 84, 43)'])
     expect(pictures.every(p => p.getAttribute('aria-hidden') === 'true')).toBe(true)
     // The description is the radio's, read with it.
     expect(document.getElementById(choices[1]!.getAttribute('aria-describedby')!)!.textContent).toBe('Coals at night')
