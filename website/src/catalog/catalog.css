@@ -325,6 +325,8 @@
 
   .catalog-switch .desk-segment {
     flex: 1 1 0;
+    /* As Desk's Fill: at least as wide as its name, not a finger's 44px, under which a long name runs into the next. */
+    min-width: auto;
     justify-content: center;
   }
 

@@ -75,7 +75,9 @@ the site is served under liberation-data.com with no domain of its own to set he
   `CatalogEntry` (`src/catalog/types.ts`): a one-sentence summary; every state in `STATES`, each with live examples
   or `none` saying why the component has no such state; its rules from HIG.md, each with its section's anchor as
   GitHub makes it (`text-input` for "Text input"); and the HIG's do and don't, where it gives them. Copy an existing
-  entry: `Button.tsx` is the smallest. Then take the name off `NOT_YET` in `src/catalog/coverage.mjs`. The examples
+  entry: `Button.tsx` is the smallest. An entry whose examples need room sets `wide`: two to a row on its page, and on
+  the index a card two columns wide, listed before the others (`indexOrder`) so it starts a row and Tab follows what is
+  seen. Then take the name off `NOT_YET` in `src/catalog/coverage.mjs`. The examples
   use Arabic for right to left, and the catalog's own styles (`src/catalog/catalog.css`) use only Desk's tokens.
 - **Every component has a page, or a reason.** `scripts/catalog-check.mjs`, in `npm run check` and CI after the build,
   fails while a component exported from the react entry (`dist/react/index.js`, as an app imports it) has no page and isn't in `NOT_DRAWN` (exports that draw nothing,

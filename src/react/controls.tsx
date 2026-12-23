@@ -270,6 +270,16 @@ export function Toggle({ checked, onChange, label, description, disabled, 'aria-
 }
 
 /*
+ * A pointer's press on something that stands in for a checkbox or radio (its hit area, a radio's picture), passed on as
+ * a click on its label is: it focuses the box, without a focus ring a pointer didn't ask for, and clicks it, which a
+ * disabled one ignores.
+ */
+function pressFor(box: HTMLInputElement | null | undefined) {
+  box?.focus({ focusVisible: false })
+  box?.click()
+}
+
+/*
  * Round a checkbox or radio: the host of its 44px hit area under a finger (HIG.md §9), which an input can't draw itself.
  * A tap on the area lands here, and is the box's, as a tap on the picture is a radio's (RadioGroup). Not a label, which
  * would be the input's first, nameless label. A tap on the box itself is the box's own already.
@@ -278,10 +288,7 @@ function CheckHit({ children }: { readonly children: ReactNode }) {
   return (
     <span className="desk-check-hit"
       onClick={event => {
-        if (event.target !== event.currentTarget) return
-        const box = event.currentTarget.querySelector('input')
-        box?.focus({ focusVisible: false })
-        box?.click()
+        if (event.target === event.currentTarget) pressFor(event.currentTarget.querySelector('input'))
       }}>
       {children}
     </span>
@@ -389,11 +396,7 @@ export function RadioGroup<T extends string>({ options, value, onChange, label, 
               // does, it focuses the radio, so the arrow keys move on from there, without a focus ring a pointer didn't
               // ask for. A click on a disabled radio does nothing, so a disabled option's picture doesn't choose it either.
               <span className="desk-radio-picture" aria-hidden="true" data-empty={!option.picture || undefined}
-                onClick={event => {
-                  const radio = event.currentTarget.parentElement?.querySelector('input')
-                  radio?.focus({ focusVisible: false })
-                  radio?.click()
-                }}>
+                onClick={event => pressFor(event.currentTarget.parentElement?.querySelector('input'))}>
                 {option.picture || null}
               </span>
             )}

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Checkbox, RadioGroup } from '../../src/react/index.js'
@@ -45,8 +46,26 @@ describe('touch targets (HIG.md §9)', () => {
     expect(coarseFor('.desk-segmented[data-overflow]').some(rule => rule.decls.get('overflow-y') === 'hidden')).toBe(true)
   })
 
+  it('keeps a Fill segment at least as wide as its label: a fixed least width would let it shrink under its words', () => {
+    // A flex item's least width is its content's (min-width: auto) unless one is set. The coarse 44px is set, so a Fill
+    // segment, which shares the row out from nothing (flex: 1 1 0), must take auto back, at a specificity that wins.
+    const fill = plainFor('.desk-segmented[data-width="fill"] .desk-segment')
+    expect(fill.some(rule => rule.decls.get('flex') === '1 1 0' && rule.decls.get('min-width') === 'auto')).toBe(true)
+  })
+
   it('makes a checkbox or radio row a finger tall, so the areas in a list never overlap, and a range a finger tall', () => {
-    expect(coarseFor('.desk-check-row').some(rule => rule.decls.get('min-height') === '44px')).toBe(true)
+    // The box (16px and its 2px top margin) in the middle of 13px above and below: the 44px area round it is the row's
+    // own height, so it doesn't reach past the row into a legend or a field above it.
+    const row = new Map(coarseFor('.desk-check-row').filter(rule => rule.opened.includes('.desk-check-row')).flatMap(rule => [...rule.decls]))
+    expect(row.get('padding-block')).toBe('13px')
+    // Later than the row's own padding, at the same specificity, or that would win.
+    const own = plainFor('.desk-check-row').filter(rule => rule.decls.has('padding'))
+    const coarseRow = coarseFor('.desk-check-row').filter(rule => rule.decls.has('padding-block'))
+    expect(own.length).toBeGreaterThan(0)
+    expect(Math.min(...coarseRow.map(rule => rule.order))).toBeGreaterThan(Math.max(...own.map(rule => rule.order)))
+    // A row with pictures is 48px already (the 40px picture and the 4px padding), the radio centred in it.
+    const pictured = coarseFor('.desk-radiogroup[data-pictures] .desk-check-row')
+    expect(pictured.some(rule => rule.decls.get('padding-block') === 'var(--desk-space-1)')).toBe(true)
     expect(coarseFor('.desk-slider-track').some(rule => rule.decls.get('height') === '44px')).toBe(true)
   })
 
@@ -82,5 +101,61 @@ describe('touch targets (HIG.md §9)', () => {
     radios.forEach((radio, at) => expect(radio.parentElement).toBe(hits[at]))
     fireEvent.click(hits[1]!)
     expect(onChange).toHaveBeenCalledWith('rim')
+  })
+
+  it('passes nothing on to a disabled checkbox, or to a radio in a disabled group', () => {
+    const onChange = vi.fn()
+    const { container, rerender } = render(<Checkbox checked={false} onChange={onChange} label="Commutes" disabled />)
+    fireEvent.click(container.querySelector('.desk-check-hit')!)
+    expect(onChange).not.toHaveBeenCalled()
+    rerender(<RadioGroup label="Brakes" value="disc" onChange={onChange} disabled options={[{ value: 'disc', label: 'Disc' }, { value: 'rim', label: 'Rim' }]} />)
+    fireEvent.click(container.querySelectorAll('.desk-check-hit')[1]!)
+    expect(onChange).not.toHaveBeenCalled()
+    expect((screen.getByRole('radio', { name: 'Rim' }) as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('tells nothing for a tap on the radio already chosen', () => {
+    const onChange = vi.fn()
+    const { container } = render(
+      <RadioGroup label="Brakes" value="disc" onChange={onChange} options={[{ value: 'disc', label: 'Disc' }, { value: 'rim', label: 'Rim' }]} />,
+    )
+    fireEvent.click(container.querySelector('.desk-check-hit')!)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('leaves the label, Space and the box itself as they were: each changes it once', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    render(<Checkbox checked={false} onChange={onChange} label="Include commutes" />)
+    const box = screen.getByRole('checkbox', { name: 'Include commutes' })
+    await user.click(screen.getByText('Include commutes'))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    box.focus()
+    await user.keyboard(' ')
+    expect(onChange).toHaveBeenCalledTimes(2)
+    await user.click(box)
+    expect(onChange).toHaveBeenCalledTimes(3)
+  })
+
+  it('focuses the box a tap passes on to, as a tap on its label does', () => {
+    const { container } = render(<Checkbox checked={false} onChange={() => {}} label="Include commutes" />)
+    fireEvent.click(container.querySelector('.desk-check-hit')!)
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Include commutes' }))
+  })
+
+  it('shows an app one click on the box, its input and change, then the tap on the area', () => {
+    const seen: string[] = []
+    const { container } = render(<Checkbox checked={false} onChange={() => {}} label="Include commutes" />)
+    const box = screen.getByRole('checkbox', { name: 'Include commutes' })
+    const hit = container.querySelector('.desk-check-hit')!
+    const note = (event: Event) => seen.push(`${event.type}:${event.target === box ? 'box' : event.target === hit ? 'area' : 'other'}`)
+    const types = ['click', 'input', 'change']
+    types.forEach(type => document.addEventListener(type, note))
+    try {
+      fireEvent.click(hit)
+    } finally {
+      types.forEach(type => document.removeEventListener(type, note))
+    }
+    expect(seen).toEqual(['click:box', 'input:box', 'change:box', 'click:area'])
   })
 })

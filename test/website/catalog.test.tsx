@@ -116,6 +116,13 @@ describe('the catalog’s pages', () => {
     expect(css).toMatch(/minmax\(17rem, 1fr\)/)
   })
 
+  it('keeps each option of a narrow screen’s switches at least as wide as its name', () => {
+    // Shared out from nothing (flex: 1 1 0), as Fill is: under a finger Desk sets a segment's least width to 44px, which
+    // would let a long name ("Windows") run past its option into the next.
+    const css = read('website/src/catalog/catalog.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/\.catalog-switch \.desk-segment \{\s*flex: 1 1 0;\s*min-width: auto;/)
+  })
+
   it('wears Desk’s stylesheet from its source parts, in desk.css’s order', () => {
     const parts = [...(/export const PARTS = \[([^\]]*)\]/.exec(read('scripts/css.mjs'))?.[1] ?? '').matchAll(/'([a-z]+)'/g)].map(m => m[1])
     const imported = [...read('website/src/catalog/styles.ts').matchAll(/^import '\.\.\/\.\.\/\.\.\/src\/css\/([a-z]+)\.css'$/gm)].map(m => m[1])

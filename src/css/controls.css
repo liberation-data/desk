@@ -66,9 +66,6 @@
     transform: translateY(-50%);
   }
 
-  /* A row is a finger tall, so the 44px areas of a list of checkboxes or radios never lie over each other. */
-  .desk-check-row { min-height: 44px; box-sizing: border-box; }
-
   /* A range takes taps anywhere in its own box, so the box is a finger tall; the track and thumb are drawn as before,
      centred in it. */
   .desk-slider-track { height: 44px; }
@@ -277,6 +274,8 @@
 
 .desk-segmented[data-width="fill"] .desk-segment {
   flex: 1 1 0;
+  /* At least as wide as its label, not the 44px a finger sets above, which would let a long label run into the next. */
+  min-width: auto;
   justify-content: center;
 }
 
@@ -510,6 +509,14 @@
   position: relative;
   display: inline-flex;
   flex: none;
+}
+
+/* Under a finger a row is a finger tall, the box (16px and its 2px margin) in the middle of it, so the 44px area round the
+   box is the row's own: those of a list never lie over each other, nor the first over a legend or a field above. After
+   the row's own padding, which it replaces. A row with pictures is 48px already, the radio centred in it. */
+@media (pointer: coarse) {
+  .desk-check-row { padding-block: 13px; }
+  .desk-radiogroup[data-pictures] .desk-check-row { padding-block: var(--desk-space-1); }
 }
 
 .desk-checkbox {
