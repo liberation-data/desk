@@ -181,6 +181,8 @@ export function PopUpButton<T extends string>({
             aria-labelledby={`${id}-label`}
             aria-activedescendant={options[active] ? `${id}-option-${active}` : undefined}
             className="desk-popup-list"
+            // Its own opaque surface: opened from a popup button in a menu bar's `trailing`, it keeps its states' colours (desk#409).
+            data-desk-surface=""
             onKeyDown={onListKeyDown}
           >
             {options.map((option, index) => (

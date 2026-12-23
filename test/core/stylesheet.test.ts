@@ -749,7 +749,7 @@ describe('the scheme', () => {
    */
   const BAR_WORDS = ['--desk-ok', '--desk-warn', '--desk-bad', '--desk-info']
   const BAR_CHILDREN = `${'[data-look="gnome"] .desk-menubar'} > *`
-  const BAR_SURFACES = '[data-look="gnome"] .desk-menubar :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [popover])'
+  const BAR_SURFACES = '[data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface])'
 
   it('is dark on GNOME’s shell, which is dark in either theme, from the one dark set', () => {
     expect(scopes).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
@@ -773,6 +773,23 @@ describe('the scheme', () => {
     const stray = EVERY.filter(rule => !sets(rule)).flatMap(rule => varying.filter(name => rule.decls.has(name) && !(gnome(rule) && GNOME_OWN.includes(name)) && !bar(rule, name)).map(name => `${rule.part}: ${rule.opened.join(', ')} ${name}`))
     // Text on the wallpaper is ink, never muted (HIG §2 Materials): read from the scope's own ink, so in any scheme.
     expect(stray).toEqual(['windows: .desk-on-wallpaper --desk-muted'])
+  })
+
+  it('knows a surface inside GNOME’s bar by what marks it, never by a role, wherever it is worked out (desk#409)', () => {
+    // The rule that takes the states back, and the link's rules that work it out there, read from looks.css and tokens.css.
+    const restore = RULES.filter(rule => rule.part === 'looks' && rule.decls.get('--desk-word-ink') === 'initial')
+    const links = RULES.filter(rule => rule.part === 'tokens' && rule.decls.has('--desk-focus-ring') && rule.opened.join().startsWith(':is(:root, '))
+      .map(rule => splitTop(rule.opened.join().slice(4, -1)))
+    expect(restore.flatMap(rule => rule.opened)).toEqual([BAR_SURFACES])
+    expect(links).toHaveLength(2)
+    for (const where of links) expect(where).toContain(BAR_SURFACES)
+    const named = [...restore.flatMap(rule => rule.opened), ...links.flat()].filter(selector => selector.startsWith('[data-look="gnome"] .desk-menubar '))
+    expect(named.length).toBeGreaterThanOrEqual(3)
+    for (const selector of named) expect(selector, selector).not.toMatch(/role\s*=/)
+    for (const part of ['looks', 'tokens']) {
+      const css = readFileSync(`src/css/${part}.css`, 'utf8')
+      expect([...css.matchAll(/\.desk-menubar :is\(([^)]*)\)/g)].map(match => match[1]), part).toEqual(Array(part === 'looks' ? 1 : 2).fill('dialog, [popover], [data-desk-surface]'))
+    }
   })
 
   it('gates no part on the scheme outside tokens.css: a dark scope inside a light page could not match it', () => {

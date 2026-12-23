@@ -14,6 +14,7 @@ import {
   menuCommand,
   menuHeader,
   menuSeparator,
+  PopUpButton,
   Sheet,
   useCommand,
   useDeskState,
@@ -611,24 +612,93 @@ describe('MenuBar', () => {
     }
   })
 
-  it('gives a surface of its own inside GNOME’s bar its states back, by its role: Desk’s open menu, a native <dialog> and an app’s panel, and nothing else (desk#409)', () => {
-    const restore = parse([{ part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') }]).find(rule => rule.decls.get('--desk-word-ink') === 'initial')!
-    const surfaces = restore.opened.join(', ')
-    const { container } = render(
+  /** GNOME's bar's rules for words, read from looks.css: its children's ink, and what a surface of its own inside it takes back. */
+  const barRules = () => {
+    const looks = parse([{ part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') }]).filter(rule => rule.at.length === 0)
+    return {
+      restore: looks.find(rule => rule.decls.get('--desk-word-ink') === 'initial')!,
+      children: looks.find(rule => rule.decls.get('--desk-word-ink') === 'var(--desk-ink)')!,
+      bar: looks.find(rule => rule.opened.join() === '[data-look="gnome"] .desk-menubar' && rule.decls.has('--desk-shell-ok'))!,
+    }
+  }
+
+  it('marks every panel of Desk’s own that opens inside the bar as a surface of its own: its open menu and a popup list in `trailing` (desk#409)', () => {
+    render(
       <div data-look="gnome">
         <DeskProvider desk={createDesk()}>
           <MenuBar
             menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }]}
-            trailing={[<dialog key="d" open data-panel="dialog" />, <div key="m" role="menu" data-panel="menu" />, <div key="l" role="listbox" data-panel="listbox" />, <div key="p" popover="manual" data-panel="popover" />, <span key="w" data-panel="word" />]}
+            status={[{ id: 'sync', label: 'Sync', icon: 'bell', items: [menuAction('Sync now', () => {})] }]}
+            trailing={<PopUpButton label="Account" value="a" onChange={() => {}} options={[{ value: 'a', label: 'Work' }, { value: 'b', label: 'Home' }]} />}
           />
         </DeskProvider>
       </div>,
     )
-    fireEvent.click(screen.getByRole('menuitem', { name: 'File' }))
-    expect(container.querySelector('.desk-menubar [role="menu"]:not([data-panel])')?.matches(surfaces)).toBe(true)
+    const bar = screen.getByRole('menubar').closest('.desk-menubar')!
+    const opened: Element[] = []
+    for (const title of ['File', 'Sync']) {
+      fireEvent.click(screen.getByRole('menuitem', { name: title }))
+      opened.push(...bar.querySelectorAll('.desk-menu'))
+      fireEvent.click(screen.getByRole('menuitem', { name: title }))
+    }
+    fireEvent.click(within(bar as HTMLElement).getByRole('button', { name: /Account/ }))
+    opened.push(...bar.querySelectorAll('.desk-popup-list'))
+    // Each is drawn inside the bar, not portalled out of it, so it is the bar's rules that reach it.
+    expect(opened.map(el => el.className)).toEqual(['desk-menu', 'desk-menu', 'desk-popup-list'])
+    for (const el of opened) expect(el.hasAttribute('data-desk-surface'), el.className).toBe(true)
+    // And the bar itself, and its own words, are not one.
+    expect(bar.querySelectorAll('[data-desk-surface]')).toHaveLength(1)
+  })
+
+  it('gives an element marked data-desk-surface inside GNOME’s bar, at any depth, the dark set’s states and link back; an unmarked one keeps the bar’s ink (desk#409)', () => {
+    const { restore, children, bar: own } = barRules()
+    const surfaces = restore.opened.join(', ')
+    const words = ['--desk-ok', '--desk-warn', '--desk-bad', '--desk-info']
+    // What it takes back is what the bar keeps of the dark set's for it, and the link worked out without the bar's ink.
+    expect(Object.fromEntries(restore.decls)).toEqual({ '--desk-word-ink': 'initial', ...Object.fromEntries(words.map(name => [name, `var(${name.replace('--desk-', '--desk-shell-')})`])) })
+    for (const name of words) expect(own.decls.get(name.replace('--desk-', '--desk-shell-')), name).toBe(`var(${name})`)
+    for (const name of [...words, '--desk-word-ink']) expect(children.decls.get(name), name).toBe('var(--desk-ink)')
+    const { container } = render(
+      <div data-look="gnome">
+        <DeskProvider desk={createDesk()}>
+          <MenuBar
+            menus={[]}
+            trailing={[
+              <span key="m"><div data-desk-surface="" data-panel="marked"><span data-panel="inside" /></div></span>,
+              <span key="u"><div data-panel="unmarked"><div role="dialog" data-panel="role" /></div></span>,
+              <dialog key="d" open data-panel="dialog" />,
+              <div key="p" popover="manual" data-panel="popover" />,
+              <span key="w" data-panel="word" />,
+            ]}
+          />
+        </DeskProvider>
+      </div>,
+    )
     const panels = Object.fromEntries([...container.querySelectorAll('[data-panel]')].map(el => [el.getAttribute('data-panel'), el.matches(surfaces)]))
-    expect(panels).toEqual({ dialog: true, menu: true, listbox: true, popover: true, word: false })
+    // A role is no mark: a panel says it is a surface, and one that doesn't keeps the ink, which is safe (lightLayers.test.ts).
+    expect(panels).toEqual({ marked: true, inside: false, unmarked: false, role: false, dialog: true, popover: true, word: false })
+    for (const name of ['unmarked', 'role', 'word']) expect(container.querySelector(`[data-panel="${name}"]`)!.closest(children.opened.join(', ')), name).not.toBeNull()
+    // What is inside a marked surface inherits what it took back.
+    expect(container.querySelector('[data-panel="inside"]')!.closest(surfaces)?.getAttribute('data-panel')).toBe('marked')
     expect(screen.getByRole('menubar').matches(surfaces)).toBe(false)
+    // As jsdom cascades it (custom properties inherited, left unresolved).
+    const style = document.head.appendChild(document.createElement('style'))
+    style.textContent = readFileSync('src/css/looks.css', 'utf8')
+    try {
+      const got = (panel: string, names: string[]) => {
+        const computed = getComputedStyle(container.querySelector(`[data-panel="${panel}"]`)!)
+        return names.map(name => computed.getPropertyValue(name).trim())
+      }
+      const back = words.map(name => `var(${name.replace('--desk-', '--desk-shell-')})`)
+      const ink = Array(5).fill('var(--desk-ink)')
+      // `initial` is the guaranteed-invalid value, which jsdom shows as nothing: the link's var() then takes its fallback.
+      for (const panel of ['marked', 'dialog']) expect(got(panel, ['--desk-word-ink', ...words]), panel).toEqual(['', ...back])
+      for (const panel of ['unmarked', 'role', 'word']) expect(got(panel, ['--desk-word-ink', ...words]), panel).toEqual(ink)
+      // Inside a marked one, its states inherit what it took back (jsdom inherits `initial` wrongly, so the link is the browser's to show).
+      expect(got('inside', words)).toEqual(back)
+    } finally {
+      style.remove()
+    }
   })
 
   it('renders leading and trailing content', () => {

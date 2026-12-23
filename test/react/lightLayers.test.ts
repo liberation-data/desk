@@ -206,7 +206,7 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
     // (desk#409): a link with no .desk-link there inherits the link worked out on them, not the bar's own accent colour.
     for (const rule of defining) {
       const where = splitTop(rule.opened.join(',').slice(4, -1))
-      for (const scope of ['[data-look="gnome"] .desk-menubar > *', '[data-look="gnome"] .desk-menubar :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [popover])']) {
+      for (const scope of ['[data-look="gnome"] .desk-menubar > *', '[data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface])']) {
         expect(where, scope).toContain(scope)
         expect(all.some(other => other.part === 'looks' && other.opened.join() === scope && other.decls.has('--desk-word-ink')), scope).toBe(true)
       }
@@ -622,9 +622,9 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   const looksRule = (selector: string) => all.find(rule => rule.part === 'looks' && rule.at.length === 0 && rule.opened.join() === selector)
   /**
    * The bar's words are its children's (the bar keeps the dark set's states, for a surface of its own inside it); a
-   * surface of its own inside the bar, by its role, takes them back.
+   * surface of its own inside the bar, by what marks it (a <dialog>, a [popover], [data-desk-surface]), takes them back.
    */
-  const SURFACES = `${BAR} :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [popover])`
+  const SURFACES = `${BAR} :is(dialog, [popover], [data-desk-surface])`
   const barScope = scopes.find(scope => scope.name === BAR)!.tokens
   const onBar: Tokens = new Map([...barScope, ...looksRule(`${BAR} > *`)!.decls])
   // What the surface takes back is the bar's own value, resolved on the bar, as a custom property inherits.
@@ -671,6 +671,17 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
       expect(linkIn(inSurface, accent), accent).not.toEqual(hex(value(inSurface, '--desk-ink')))
       expect(contrast(linkIn(inSurface, accent), surface), accent).toBeGreaterThanOrEqual(4.5)
     }
+  })
+
+  it('keeps the bar\'s ink in a panel inside GNOME\'s bar that is not marked as a surface, which is safe: 4.5:1 or more on the frost and on the dark set\'s surface (desk#409)', () => {
+    // Unmarked, a nested panel inherits the bar's children's words: every state and the link are the ink.
+    const surface = over(value(onBar, '--desk-surface'), WHITE)
+    for (const name of [...BAR_WORDS, '--desk-word-ink']) {
+      expect(value(onBar, name), name).toBe(value(onBar, '--desk-ink'))
+      expect(contrast(over(value(onBar, name), surface), surface), `${name} on the surface`).toBeGreaterThanOrEqual(4.5)
+      for (const [ground, under] of Object.entries(BAR_FROSTS)) expect(contrast(over(value(onBar, name), under), under), `${name} on ${ground}`).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const accent of MARK_ACCENTS) expect(contrast(linkIn(onBar, accent), surface), accent).toBeGreaterThanOrEqual(4.5)
   })
 
   it('holds links, white on the fill, error, status, assisted, code and muted words 4.5:1 or more on every ground of every scope', () => {
