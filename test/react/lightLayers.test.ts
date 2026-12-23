@@ -453,7 +453,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
    * grounds, the accent's own tint over them where the mark is drawn on it (a drop target's 12%, the snap preview's 14%),
    * or the dock's glass. For the accents people pick, and bright and deep ones besides.
    */
-  const MARK_ACCENTS = [...ACCENTS, '#ffd60a', '#a3e635', '#22d3ee', '#7c3aed', '#3730a3']
+  const MARK_ACCENTS = [...ACCENTS, '#ffd60a', '#a3e635', '#22d3ee', '#7c3aed', '#3730a3', '#0000ff', '#3b00ff']
   type On = 'grounds' | 'glass' | number
   const MARKS: { at?: string; selector: string; property: string; on: On }[] = [
     { selector: '.desk-tab[aria-selected="true"]', property: 'border-bottom-color', on: 'grounds' },
@@ -477,13 +477,13 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   ]
   const markRule = (mark: (typeof MARKS)[number]) =>
     all.find(rule => rule.opened.includes(mark.selector) && rule.decls.has(mark.property) && (mark.at ? rule.at.at(-1) === mark.at : rule.at.length === 0))
-  /** What a mark's rule paints for an accent in a scope: the accent itself, or the mark held between the scope's floor and cap. */
+  /** What a mark's rule paints for an accent in a scope: the accent itself, or the mark held between the scope's floor and cap, its chroma at the scope's hold. */
   const painted = (decl: string, accent: string, t: Tokens): Rgb => {
     const name = /var\((--desk-[\w-]+)\)/.exec(decl)?.[1]
     if (name === '--desk-accent') return hex(accent)
     if (name !== '--desk-accent-mark') throw new Error(`a mark painted with ${decl}`)
     const [l, c, h] = oklch(hex(accent))
-    return fromOklch(Math.min(Math.max(l, Number(value(t, '--desk-mark-floor'))), Number(value(t, '--desk-mark-cap'))), c, h)
+    return fromOklch(Math.min(Math.max(l, Number(value(t, '--desk-mark-floor'))), Number(value(t, '--desk-mark-cap'))), Math.min(c, Number(value(t, '--desk-mark-chroma'))), h)
   }
   const marks = MARKS.flatMap(mark => scopes.flatMap(scope => {
     const t = scope.tokens

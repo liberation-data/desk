@@ -2857,11 +2857,13 @@ on the `:focus-visible` part. A forced palette draws rings in its own colours.
 
 Other marks in the accent, those that aren't a focus ring, are `--desk-accent-mark`: a selected tab's underline, a
 chosen card's edge and dot, a drop target's outline, the snap preview's border, the dock's drop bars and focused dot,
-the assistant's and the tour's rings, the editor's selected node and quote bar. It is the accent with its OKLCH lightness
-held at 0.56 or less in light and 0.56 or more in dark (0.66 in GNOME's dark shell, whose surface is lighter), worked out
-on each part, from `--desk-mark-cap` and `--desk-mark-floor`. It holds 3:1 or more on every ground and on the accent's own
-tint over it, for any accent, and leaves Desk's own accent as it is. Paint your own mark (a selected item's edge, a
-current step) as `var(--desk-accent-mark)`; a fill under white words is `--desk-accent-filled`.
+the assistant's and the tour's rings, the editor's selected node and quote bar, the setup wizard's step and glyph. It is
+the accent with its OKLCH lightness held at 0.56 or less in light and 0.56 or more in dark (0.66 in GNOME's dark shell,
+whose surface is lighter), and in dark its chroma at 0.24 or less, so a vivid blue isn't clipped back darker; worked out
+on each part, from `--desk-mark-cap`, `--desk-mark-floor` and `--desk-mark-chroma`. It holds 3:1 or more on every ground
+and on the accent's own tint over it, for any accent, and leaves Desk's own accent as it is in light and dark. Paint your
+own mark (a selected item's edge, a current step) as `var(--desk-accent-mark)`; a fill under white words is
+`--desk-accent-filled`.
 
 A workspace switcher's overview, where each workspace is a tile floating over a soft background, has
 three tokens of its own, so the background matches whichever theme is on without each theme writing one:
