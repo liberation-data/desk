@@ -610,10 +610,10 @@ at all. An app in a desktop window of its own (Electron, Tauri) is installed: it
   a shadow, and as tall as a button. It slides to the option chosen, so a change reads as one thing moving.
   On a dark ground the thumb is the surface made lighter with a share of the accent, so it sits in the
   theme's palette rather than going grey; on a light ground it is white.
-- More, or options that need explaining: a **pop-up menu** or a list of radio choices.
+- More: a **pop-up menu** or a list of radio choices.
 - A few rich options, each with a name and a line of why (setup's choices, where a model runs): **choice cards**
-  (`ChoiceGroup`). The whole card chooses; the chosen card has the accent edge and a ✓ in its top corner, the same
-  ✓ as a selection list's, and no radio is drawn: the ✓ keeps the choice from being shown in colour alone. Under
+  (`ChoiceGroup`). The whole card chooses; the chosen card has the accent edge and a ✓ in its top corner, as a
+  selection list marks its row, and no radio is drawn: the ✓ keeps the choice from being shown in colour alone. Under
   them the cards are radios, so the arrows move the choice and it is announced as selected. A long list is a
   selection list (below), and bare radios are for plain, short labels. A card that does keep a leading control (a
   radio, a checkbox or a switch) centres it vertically on the card, not on the first line.
