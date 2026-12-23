@@ -2609,8 +2609,8 @@ settings: { appearance: { look: true, theme: <NamedThemeRows source={themes} wal
 ```
 
 `NamedThemeRows` goes in Appearance's `theme` slot, and leaves the `scheme` row out, since each theme decides
-light or dark. It draws three rows. **Theme** lists each theme's name, description and swatches, one tab
-stop with the arrow keys moving the choice. **Change theme** goes through the list by itself, hourly, daily
+light or dark. It draws three rows. **Theme** lists the themes as radios, each with its swatches as a small
+square picture before its name and its description under it, one tab stop with the arrow keys moving the choice. **Change theme** goes through the list by itself, hourly, daily
 or weekly (`rotation={false}` leaves it out); which theme is on is worked out from the local clock, so every
 tab agrees, and choosing a theme by hand turns it off. **Wallpaper** shows the theme's own picture, the
 person's own, or none; a theme with no picture says so and that choice is unavailable. Where a person's
