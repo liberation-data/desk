@@ -554,7 +554,8 @@ describe('focus', () => {
       const outline = rule.decls.get('outline')
       // A text field's is on its own edge, with an outline only for forced colours (test/react/fieldFocus.test.ts).
       if (outline === '2px solid transparent') expect(rule.decls.get('border-color'), rule.selectors.join(', ')).toBe('var(--desk-focus-ring)')
-      else if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain('var(--desk-focus-ring)')
+      // A menu bar title's is on the bar's glass, where no accent's ring holds 3:1: the bar's ink (desk#418).
+      else if (outline && outline !== 'none') expect(outline, rule.selectors.join(', ')).toContain(rule.selectors.join() === '.desk-menubar-title:focus-visible' ? 'var(--desk-ink)' : 'var(--desk-focus-ring)')
     }
   })
 })

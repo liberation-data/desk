@@ -141,6 +141,11 @@
   outline-offset: 2px;
 }
 
+/* On the dock's glass, in its padding: its ink, as its dot is (HIG §2 Materials, desk#418). A stack's items keep the ring, on its surface. */
+.desk-dock-item:focus-visible {
+  outline-color: var(--desk-ink);
+}
+
 /* Magnified toward the desk, whichever side that is. */
 @media (hover: hover) and (pointer: fine) {
   .desk-dock[data-side="bottom"] .desk-dock-item:hover:not(:disabled) {

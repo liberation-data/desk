@@ -156,8 +156,8 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   not colour.
 - **A mark on glass or the wallpaper is measured on what shows through:** its material over the brightest and the
   darkest wallpaper, and every wallpaper between. Where no accent holds 3:1 on all of them, a mark on a part's own
-  glass takes the part's ink, as the dock's dot and drop bars do, and a mark drawn on the wallpaper carries a 1–2px
-  `--desk-surface` halo, as the snap preview does.
+  glass takes the part's ink, as the dock's dot and drop bars and its focus ring do, and a mark drawn on the wallpaper carries a 1–2px
+  `--desk-surface` halo, as the snap preview and a widget's focus ring do.
 - **Opaque surfaces** are for things people read and work in: window bodies, sheets, tables.
 - **A page** (`Page`, `--desk-page`) is for text read at length: a document's section, an answer, a report.
   It is a neutral sheet, a shade off the window in a light theme and a terminal's grey in a dark one,
@@ -213,7 +213,10 @@ The desk wears the chrome of a platform: **Mac**, **GNOME** or **Windows** (`loo
   shows it on its own edge instead: the edge in the ring's colour, with a soft 3 px halo of it close round, so a large field
   isn't boxed twice. The ring is the accent held to the link's lightness (§2 Colour), worked out on whatever has focus,
   so it holds 3:1 by itself on every ground and on a selected or pressed tint, for any accent; the halo is never the only
-  sign. An app's own ring paints `var(--desk-focus-ring)` on its `:focus-visible` part, never the accent itself.
+  sign. An app's own ring paints `var(--desk-focus-ring)` on its `:focus-visible` part, never the accent itself. On glass
+  or the wallpaper it is measured as a mark is (Materials): a ring on a part's own glass, as on the menu bar or 2px out in
+  the dock, is the part's ink; one outside a part, on the wallpaper (a widget's), is 1px out on a 1px `--desk-surface` halo
+  either side.
 - Every control has an accessible name. An icon-only button carries `aria-label`.
 - Touch targets are at least **44 × 44 px**, even when the visible control is smaller.
 - Nothing depends on hover alone.
