@@ -133,6 +133,7 @@ describe('a forced palette', () => {
     '.desk-dock-item[data-running]::after',
     '.desk-dock-item[data-focused]::after',
     '.desk-split-edge',
+    '.desk-tab-indicator',
   ]
 
   it('gives each part that is only a fill a system colour', () => {
@@ -140,8 +141,8 @@ describe('a forced palette', () => {
   })
 
   it('gives the text on a fill in the highlight the highlight’s text, not the palette’s ink', () => {
-    /** Dots: no text on them. */
-    const DOTS = ['.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]', '.desk-shell-pip[data-current]::before', '.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip[data-current]::before']
+    /** Dots and marks: no text on them. */
+    const DOTS = ['.desk-tab-indicator', '.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]', '.desk-shell-pip[data-current]::before', '.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip[data-current]::before']
     const highlit = forced.filter(rule => rule.decls.get('background') === 'Highlight')
       .flatMap(rule => rule.selectors.filter(selector => !DOTS.includes(selector)).map(selector => [selector, rule.decls.get('color')]))
     expect(highlit.length).toBeGreaterThan(5)
@@ -1117,5 +1118,35 @@ describe('the theme tokens, as defaults an app overrides (desk#410)', () => {
     } finally {
       document.documentElement.removeAttribute('style')
     }
+  })
+})
+
+describe('the selected tab\'s indicator (desk#235)', () => {
+  const plain = (selector: string) => RULES.filter(rule => !rule.at.some(at => at.startsWith('@media')) && rule.selectors.includes(selector))
+
+  it('raises a focused tab above the indicator, so the ring is drawn in full on the selected one', () => {
+    const focused = plain('.desk-tab:focus-visible')
+    expect(focused.some(rule => rule.decls.get('position') === 'relative' && Number(rule.decls.get('z-index')) >= 1)).toBe(true)
+    expect(plain('.desk-tab-indicator').some(rule => rule.decls.has('z-index'))).toBe(false)
+  })
+
+  it('does not slide under reduced motion', () => {
+    const still = RULES.filter(rule => rule.at.some(at => at.includes(REDUCED)) && rule.selectors.includes('.desk-tab-indicator'))
+    expect(still.map(rule => rule.decls.get('transition'))).toEqual(['none'])
+  })
+
+  it('keeps each label at the selected tab\'s weight\'s width, with a copy that takes no height and is not seen', () => {
+    const copy = plain('.desk-tab-label::after')[0]?.decls
+    expect(copy?.get('content')).toBe('attr(data-label)')
+    expect(copy?.get('font-weight')).toBe(plain('.desk-tab[aria-selected="true"]')[0]?.decls.get('font-weight'))
+    expect(copy?.get('height')).toBe('0')
+    expect(copy?.get('visibility')).toBe('hidden')
+    expect(plain('.desk-tab-label')[0]?.decls.get('flex-direction')).toBe('column')
+  })
+
+  it('gives a tab no bottom edge, which a forced palette would draw under every tab', () => {
+    const tab = plain('.desk-tab')
+    expect(tab.some(rule => [...rule.decls.keys()].some(name => name.startsWith('border-bottom')))).toBe(false)
+    expect(tab.some(rule => rule.decls.get('border') === '0')).toBe(true)
   })
 })

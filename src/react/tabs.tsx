@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 
 /*
@@ -11,6 +11,10 @@ import type { KeyboardEvent, ReactNode } from 'react'
  *
  * Selection follows focus, as the arrow keys move it: a tab is a place, and a place is cheap to
  * look at. A view that is expensive to open should load when it is shown, not ask to be clicked.
+ *
+ * The selected tab is marked by an indicator the width of its label, which slides from tab to tab
+ * (desk#235), and by its label in ink and bold. Each label reserves its bold width, so choosing a
+ * tab never moves the row.
  */
 
 export interface Tab<T extends string> {
@@ -49,8 +53,43 @@ const KEYS = { ArrowRight: 1, ArrowLeft: -1, Home: 'first', End: 'last' } as con
 export function Tabs<T extends string>({ tabs, value, onChange, label, actions, children, className }: TabsProps<T>) {
   const id = useId()
   const strip = useRef<HTMLDivElement>(null)
+  const mark = useRef<HTMLSpanElement>(null)
+  const shown = useRef<T | null>(null)
   const tabId = (v: T) => `${id}-tab-${v}`
   const panelId = `${id}-panel`
+
+  // The indicator goes under the selected tab's label, at its width, on the tab's bottom edge (the strip's rule).
+  // A tab isn't positioned, so its label's offsets are already from the strip; an app's positioned tab makes them the tab's.
+  // `shown` is the tab it was last placed under, or null when it is next placed without sliding: at first, after no tab
+  // was selected (it appears where it is, not from the last one), and after the strip was not drawn (below).
+  const place = () => {
+    const style = mark.current?.style
+    const tab = strip.current?.querySelector<HTMLElement>('[aria-selected="true"]')
+    const text = tab?.querySelector<HTMLElement>('.desk-tab-label')
+    if (!style) return
+    style.opacity = tab && text ? '' : '0'
+    if (!tab || !text) { shown.current = null; return }
+    // A strip that isn't drawn (in a hidden window, `display: none`) measures 0 everywhere: left where it was, not sent to the corner to slide back.
+    if (!text.offsetParent) { shown.current = null; style.transition = 'none'; return }
+    const left = text.offsetParent === tab ? tab.offsetLeft + text.offsetLeft : text.offsetLeft
+    style.transform = `translate(${left}px, ${tab.offsetTop + tab.offsetHeight - (mark.current?.offsetHeight ?? 0)}px)`
+    style.width = `${text.offsetWidth}px`
+    shown.current = tab.dataset.value as T
+  }
+
+  // Placed without sliding the first time, so it does not slide in from the corner; after that it slides.
+  useLayoutEffect(() => {
+    if (mark.current && shown.current !== value) mark.current.style.transition = shown.current === null ? 'none' : ''
+    place()
+  })
+
+  // The strip changing size moves every tab in it: a window resized, a font arriving, the row wrapping.
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !strip.current) return
+    const observer = new ResizeObserver(() => place())
+    observer.observe(strip.current)
+    return () => observer.disconnect()
+  }, [])
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const key = KEYS[event.key as keyof typeof KEYS]
@@ -72,6 +111,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
     <div className={['desk-tabs', className].filter(Boolean).join(' ')}>
       <div className="desk-tabbar">
         <div ref={strip} role="tablist" aria-label={label} className="desk-tablist" onKeyDown={move}>
+          <span ref={mark} className="desk-tab-indicator" aria-hidden="true" />
           {tabs.map(tab => {
             const selected = tab.value === value
             const why = typeof tab.disabled === 'string' && tab.disabled ? tab.disabled : undefined
@@ -92,7 +132,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
                 title={why}
                 onClick={() => { if (!tab.disabled) onChange(tab.value) }}
               >
-                {tab.label}
+                <span className="desk-tab-label" data-label={tab.label}>{tab.label}</span>
                 {tab.badge != null && <span className="desk-tab-badge">{tab.badge}</span>}
                 {why && <span id={`${tabId(tab.value)}-why`} className="desk-tab-why" aria-hidden="true">{why}</span>}
               </button>
