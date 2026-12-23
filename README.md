@@ -1025,7 +1025,7 @@ word, a link or an error in `trailing` or in a status menu's `title` stays reada
 word, never by colour alone: a status menu's `icon`, or its `label` as its title, does; a bare coloured dot of your own
 does not. Only the bar's frost does this: a menu, a list or a panel that opens from it is on its own opaque surface, where
 the states and the link keep their colours. Desk's menus and popup lists are; give a panel of your own drawn inside the
-bar its role (`dialog`, `menu` or `listbox`, or the `popover` attribute), and it is too.
+bar its role (`dialog`, `menu` or `listbox`, or the `popover` attribute), or make it a `<dialog>`, and it is too.
 
 `npm run check:menubar-contrast` measures it: the bar drawn over the brightest and darkest wallpapers, a bright
 gradient and a photograph, in both looks, light and dark, the ink of every text the bar holds (its titles, and in

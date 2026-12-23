@@ -259,7 +259,7 @@
   --desk-info: var(--desk-ink);
 }
 
-:where([data-look="gnome"] .desk-menubar :is([role="dialog"], [role="menu"], [role="listbox"], [popover])) {
+:where([data-look="gnome"] .desk-menubar :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [popover])) {
   --desk-word-ink: initial;
   --desk-ok: var(--desk-shell-ok);
   --desk-warn: var(--desk-shell-warn);

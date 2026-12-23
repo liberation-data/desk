@@ -206,7 +206,7 @@ describe('the accent as words: links and the accent drawn as text (desk#391)', (
     // (desk#409): a link with no .desk-link there inherits the link worked out on them, not the bar's own accent colour.
     for (const rule of defining) {
       const where = splitTop(rule.opened.join(',').slice(4, -1))
-      for (const scope of ['[data-look="gnome"] .desk-menubar > *', '[data-look="gnome"] .desk-menubar :is([role="dialog"], [role="menu"], [role="listbox"], [popover])']) {
+      for (const scope of ['[data-look="gnome"] .desk-menubar > *', '[data-look="gnome"] .desk-menubar :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [popover])']) {
         expect(where, scope).toContain(scope)
         expect(all.some(other => other.part === 'looks' && other.opened.join() === scope && other.decls.has('--desk-word-ink')), scope).toBe(true)
       }
@@ -624,7 +624,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
    * The bar's words are its children's (the bar keeps the dark set's states, for a surface of its own inside it); a
    * surface of its own inside the bar, by its role, takes them back.
    */
-  const SURFACES = `${BAR} :is([role="dialog"], [role="menu"], [role="listbox"], [popover])`
+  const SURFACES = `${BAR} :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [popover])`
   const barScope = scopes.find(scope => scope.name === BAR)!.tokens
   const onBar: Tokens = new Map([...barScope, ...looksRule(`${BAR} > *`)!.decls])
   // What the surface takes back is the bar's own value, resolved on the bar, as a custom property inherits.

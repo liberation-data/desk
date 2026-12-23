@@ -21,6 +21,7 @@ import {
 } from '../../src/react/index.js'
 import type { Menu, MenuBarHandle, MenuHost } from '../../src/react/index.js'
 import { DrawnMenuBar } from '../../src/react/MenuBar.js'
+import { parse } from '../stylesheet.js'
 
 afterEach(cleanup)
 
@@ -608,6 +609,26 @@ describe('MenuBar', () => {
       if (!menu.icon) expect(word, menu.id).toBe(menu.label)
       expect(face.getAttribute('aria-label') ?? face.textContent, menu.id).toBe(menu.label)
     }
+  })
+
+  it('gives a surface of its own inside GNOME’s bar its states back, by its role: Desk’s open menu, a native <dialog> and an app’s panel, and nothing else (desk#409)', () => {
+    const restore = parse([{ part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') }]).find(rule => rule.decls.get('--desk-word-ink') === 'initial')!
+    const surfaces = restore.opened.join(', ')
+    const { container } = render(
+      <div data-look="gnome">
+        <DeskProvider desk={createDesk()}>
+          <MenuBar
+            menus={[{ id: 'file', label: 'File', items: [menuAction('New', () => {})] }]}
+            trailing={[<dialog key="d" open data-panel="dialog" />, <div key="m" role="menu" data-panel="menu" />, <div key="l" role="listbox" data-panel="listbox" />, <div key="p" popover="manual" data-panel="popover" />, <span key="w" data-panel="word" />]}
+          />
+        </DeskProvider>
+      </div>,
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'File' }))
+    expect(container.querySelector('.desk-menubar [role="menu"]:not([data-panel])')?.matches(surfaces)).toBe(true)
+    const panels = Object.fromEntries([...container.querySelectorAll('[data-panel]')].map(el => [el.getAttribute('data-panel'), el.matches(surfaces)]))
+    expect(panels).toEqual({ dialog: true, menu: true, listbox: true, popover: true, word: false })
+    expect(screen.getByRole('menubar').matches(surfaces)).toBe(false)
   })
 
   it('renders leading and trailing content', () => {

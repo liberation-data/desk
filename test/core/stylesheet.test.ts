@@ -749,7 +749,7 @@ describe('the scheme', () => {
    */
   const BAR_WORDS = ['--desk-ok', '--desk-warn', '--desk-bad', '--desk-info']
   const BAR_CHILDREN = `${'[data-look="gnome"] .desk-menubar'} > *`
-  const BAR_SURFACES = '[data-look="gnome"] .desk-menubar :is([role="dialog"], [role="menu"], [role="listbox"], [popover])'
+  const BAR_SURFACES = '[data-look="gnome"] .desk-menubar :is(dialog, [role="dialog"], [role="menu"], [role="listbox"], [popover])'
 
   it('is dark on GNOME’s shell, which is dark in either theme, from the one dark set', () => {
     expect(scopes).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
