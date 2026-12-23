@@ -449,7 +449,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   })
 
   /*
-   * The accent as a mark (desk#408): a selected tab's underline, a chosen card's edge and ✓, a drop target, the snap
+   * The accent as a mark (desk#408): a selected tab's indicator, a chosen card's edge and ✓, a drop target, the snap
    * preview, the dock's drop bars and focused dot, the assistant's and the tour's rings, the editor's selected node and
    * quote bar, the wizard's step and glyph. Each as its rule paints it, on what it sits on in each scope: the scope's
    * grounds, the accent's own tint over them where the mark is drawn on it (a drop target's 12%, the snap preview's 14%),
@@ -458,7 +458,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   const MARK_ACCENTS = [...ACCENTS, '#ffd60a', '#a3e635', '#22d3ee', '#7c3aed', '#3730a3', '#0000ff', '#3b00ff']
   type On = 'grounds' | 'glass' | number
   const MARKS: { at?: string; selector: string; property: string; on: On }[] = [
-    { selector: '.desk-tab[aria-selected="true"]', property: 'border-bottom-color', on: 'grounds' },
+    { selector: '.desk-tab-indicator', property: 'background', on: 'grounds' },
     { selector: '.desk-choice[data-chosen]', property: 'border-color', on: 'grounds' },
     { selector: '.desk-choice[data-chosen]', property: 'box-shadow', on: 'grounds' },
     { selector: '.desk-choice[data-chosen] .desk-choice-mark', property: 'color', on: 'grounds' },

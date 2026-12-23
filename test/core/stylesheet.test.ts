@@ -121,6 +121,7 @@ describe('a forced palette', () => {
     '.desk-dock-item[data-running]::after',
     '.desk-dock-item[data-focused]::after',
     '.desk-split-edge',
+    '.desk-tab-indicator',
   ]
 
   it('gives each part that is only a fill a system colour', () => {
@@ -128,8 +129,8 @@ describe('a forced palette', () => {
   })
 
   it('gives the text on a fill in the highlight the highlight’s text, not the palette’s ink', () => {
-    /** Dots: no text on them. */
-    const DOTS = ['.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]', '.desk-shell-pip[data-current]::before', '.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip[data-current]::before']
+    /** Dots and marks: no text on them. */
+    const DOTS = ['.desk-tab-indicator', '.desk-dock-item[data-focused]::after', '.desk-wizard-dot[data-state="now"]', '.desk-shell-pip[data-current]::before', '.desk-shell-workspaces[data-style="dots"]:hover .desk-shell-pip[data-current]::before']
     const highlit = forced.filter(rule => rule.decls.get('background') === 'Highlight')
       .flatMap(rule => rule.selectors.filter(selector => !DOTS.includes(selector)).map(selector => [selector, rule.decls.get('color')]))
     expect(highlit.length).toBeGreaterThan(5)

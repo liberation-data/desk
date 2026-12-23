@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -172,5 +172,54 @@ describe('Tabs', () => {
       expect(parts.hasAttribute('aria-describedby')).toBe(false)
       expect(parts.hasAttribute('title')).toBe(false)
     })
+  })
+})
+
+describe('the indicator under the selected tab (desk#235)', () => {
+  // jsdom lays nothing out, so each tab is given a box: 80 wide side by side, 36 tall, its label 12 in and 40 wide.
+  const boxes = () => {
+    const at = (el: HTMLElement) => TABS.findIndex(t => t.value === el.dataset.value)
+    const label = (el: HTMLElement) => el.classList.contains('desk-tab-label')
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) { return label(this) ? 12 : at(this) * 80 })
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockReturnValue(0)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return label(this) ? 40 : 80 })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('desk-tab-indicator') ? 3 : 36 })
+  }
+  const mark = () => document.querySelector('.desk-tab-indicator') as HTMLElement
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('is one mark, hidden from assistive technology, and not one more tab', () => {
+    render(<Garage />)
+    expect(document.querySelectorAll('.desk-tab-indicator')).toHaveLength(1)
+    expect(mark().getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getAllByRole('tab')).toHaveLength(TABS.length)
+  })
+
+  it('sits under the selected tab\'s label, at the label\'s width, on the tab\'s bottom edge', () => {
+    boxes()
+    render(<Garage initial="bikes" />)
+    expect(mark().style.transform).toBe('translate(92px, 33px)')
+    expect(mark().style.width).toBe('40px')
+  })
+
+  it('follows the selection, and slides only once it has been placed', () => {
+    boxes()
+    render(<Garage />)
+    expect(mark().style.transition).toBe('none')
+    fireEvent.click(screen.getByRole('tab', { name: 'Service' }))
+    expect(mark().style.transform).toBe('translate(252px, 33px)')
+    expect(mark().style.transition).toBe('')
+  })
+
+  it('is not shown when the value is none of the tabs', () => {
+    render(<Tabs label="Garage" tabs={TABS} value={'tandem' as View} onChange={() => {}} />)
+    expect(mark().style.opacity).toBe('0')
+  })
+
+  it('leaves each tab\'s name its label alone, with the label carried for its reserved bold width', () => {
+    render(<Garage />)
+    const bikes = screen.getByRole('tab', { name: 'Bikes' })
+    expect(bikes.querySelector('.desk-tab-label')?.getAttribute('data-label')).toBe('Bikes')
   })
 })
