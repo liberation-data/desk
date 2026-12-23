@@ -134,19 +134,6 @@ describe('the catalog’s mount', () => {
     expect(root.style.getPropertyValue('--desk-text-scale')).toBe('1.25')
   })
 
-  it('still lets an example hear the keys it uses', async () => {
-    const { slots } = page('Button:rest:0')
-    await mount()
-    const button = slots[0]!.querySelector('button')!
-    const heard: string[] = []
-    button.addEventListener('keydown', event => heard.push(event.key))
-    act(() => {
-      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      button.dispatchEvent(new KeyboardEvent('keydown', { key: '=', bubbles: true }))
-    })
-    expect(heard).toEqual(['Enter', '='])
-  })
-
   it('goes back to the system’s light or dark', async () => {
     localStorage.setItem(CATALOG_SCHEME_KEY, 'dark')
     const { switches } = page('Button:rest:0')
@@ -261,10 +248,10 @@ describe('the catalog, every example at once', () => {
       expect(posted).not.toHaveBeenCalled()
       expect(reached).not.toHaveBeenCalled()
       // What the page listens to outside its own elements. Each was read in the audit (desk#448): `storage` follows the
-      // catalog's choices in another tab; window keydown is the desk's text-size keys, which `keepBrowserZoom` (the
-      // document keydown) keeps from them; React's `selectionchange` is the page's own. Nothing on leaving the page, on
-      // another window's messages, or on history.
-      const ALLOWED = new Set(['window:storage', 'window:keydown', 'document:keydown', 'document:selectionchange'])
+      // catalog's choices in another tab; React's `selectionchange` is the page's own. No keydown: the desk is told
+      // `textSizeKeys={false}`, so the browser's zoom keys are the browser's. Nothing on leaving the page, on another
+      // window's messages, or on history.
+      const ALLOWED = new Set(['window:storage', 'document:selectionchange'])
       expect([...new Set(listening)].filter(type => !ALLOWED.has(type)), 'listeners outside the page’s elements').toEqual([])
     } finally {
       vi.unstubAllGlobals()

@@ -77,6 +77,15 @@ export interface DeskProviderProps {
    * on every change. False publishes nothing; `usePublishTheme` publishes another theme instead.
    */
   readonly publishTheme?: boolean
+  /**
+   * Whether ⌘= ⌘- ⌘0 (Ctrl elsewhere) step the person's text size, in place of the browser's zoom, while the desk
+   * is mounted (`watchTextSizeKeys`). That size is the person's, kept under `desk.textScale` for every Desk app on
+   * the origin, so a step here changes them all. False leaves the keys to the browser's zoom and writes nothing: for
+   * a desk embedded in a page that isn't an app, such as a docs page's live examples or a preview, where the
+   * visitor zooms the page as on any other, and their apps keep their size. The size they chose is still shown,
+   * since reading it changes nothing, so what the page shows is drawn at their size. Read on every render.
+   */
+  readonly textSizeKeys?: boolean
   readonly children: ReactNode
 }
 
@@ -121,7 +130,7 @@ function useHostConnection(bridge: DeskHostBridge | null, wears: boolean, onThem
  * The desk, its bus, look, app declaration and drag state for everything below: one at the root of an app,
  * around its `Desktop`, menu bar and dock.
  */
-export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, host, onTheme, publishTheme = true, children }: DeskProviderProps) {
+export function DeskProvider({ desk, options, look: appLook = 'auto', services, app: declared, host, onTheme, publishTheme = true, textSizeKeys = true, children }: DeskProviderProps) {
   const [value] = useState(() => desk ?? createDesk(options))
   const [bus] = useState(createBus)
   const [held] = useState(() => services ?? [])
@@ -151,7 +160,7 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
   }, [rows.scheme, scheme])
   // The text size the person chose, unless a host's theme sets it (applyThemeBasics).
   // ⌘= ⌘- ⌘0 (Ctrl elsewhere) step it and reset it, as a browser's zoom does, in place of that zoom; on the
-  // window, after the app's own shortcuts there, so a menu's ⌘= stays the app's.
+  // window, after the app's own shortcuts there, so a menu's ⌘= stays the app's. Not with `textSizeKeys={false}`.
   const chosenScale = useTextScale()
   useLayoutEffect(() => {
     if (!fromHost) showTextScale(chosenScale)
@@ -163,7 +172,7 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
       if (!hostThemed()) showTextScale(1)
     }
   }, [fromHost])
-  useEffect(() => (fromHost ? undefined : watchTextSizeKeys()), [fromHost])
+  useEffect(() => (fromHost || !textSizeKeys ? undefined : watchTextSizeKeys()), [fromHost, textSizeKeys])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
     watchThemeChanges()

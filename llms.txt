@@ -288,7 +288,7 @@ watchAttention(desk, id, onAttended): () => void     // at once if attended, the
 
 ```tsx
 <DeskShell desk?={Desk} options?={DeskOptions} bus?={Bus} toasts?={true} look?={'auto'} services?={Service[]} app?={DeskApp}>  // app: see Settings and About
-<DeskProvider desk={desk} look?={'auto'} services?={Service[]} app?={DeskApp}>  // or options={…} to make one
+<DeskProvider desk={desk} look?={'auto'} services?={Service[]} app?={DeskApp} textSizeKeys?={true}>  // or options={…} to make one; textSizeKeys={false} for a desk embedded in a page that isn't an app (docs examples, a preview): ⌘= ⌘- ⌘0 stay the browser's zoom and nothing writes desk.textScale; the chosen size is still shown
 useDesk(): Desk
 useLook(): 'mac' | 'gnome' | 'windows'              // resolved; the device's outside a desk
 useDeskState(): DeskState
@@ -535,7 +535,7 @@ interface AppSettings { sections?: SettingsSection[]; layout?: 'panel' | 'sideba
                         open?: (route?: string) => void }   // open: the app's own Settings window; Desk draws none
 interface SettingsSection { id; title; group?; icon?; badge?; note?: ReactNode; content: ReactNode }   // id = the route of `settings`; note: the window's note while open (one page: under the heading)
 // AppSettings.appearance?: true | { scheme?; defaultScheme?: 'system'|'light'|'dark'; look?; sounds?: Fx; soundsDescription?; theme?: ReactNode; textSize?: boolean }  // Desk's first section
-// Text size: a segmented control of its five sizes (90–150%) with any other row; ⌘= ⌘- ⌘0 / Ctrl step it; --desk-text-scale on the root multiplies every --desk-text-*; key desk.textScale; a hosted app wears the primary's. textScale(), setTextScale(step), useTextScale(), TEXT_SCALES. watchTextSizeKeys() → stop: the keys on a screen before the desk mounts (a mounted DeskProvider binds them itself; stop it as the desk mounts, or it comes before the app's own shortcuts and takes a menu's ⌘=; not in a hosted app, which wears its host's size).
+// Text size: a segmented control of its five sizes (90–150%) with any other row; ⌘= ⌘- ⌘0 / Ctrl step it; --desk-text-scale on the root multiplies every --desk-text-*; key desk.textScale; a hosted app wears the primary's. textScale(), setTextScale(step), useTextScale(), TEXT_SCALES. watchTextSizeKeys() → stop: the keys on a screen before the desk mounts (a mounted DeskProvider binds them itself, unless textSizeKeys={false}; stop it as the desk mounts, or it comes before the app's own shortcuts and takes a menu's ⌘=; not in a hosted app, which wears its host's size).
 // Core, no React: TEXT_SCALE_TOKEN ('--desk-text-scale'); textScaleOf(value): a scale Desk will wear (0.75–2) | null; steppedTextScale(scale, 1|-1): the next step, held at the ends; textSizeKey(keydown): 1 | -1 | 0 (reset) | null; showTextScale(scale, root?): puts it on the root, 1 removes it
 //   defaultScheme: what applies while nothing is chosen (default 'system'); give colorSchemeScript the same
 // DeskApp.themeFromHost?: boolean   // receives its theme from a host: no scheme/look/theme rows (sounds stay); default: found from the bridge

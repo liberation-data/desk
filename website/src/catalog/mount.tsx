@@ -4,7 +4,6 @@ import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { DeskProvider, SegmentedControl, useLook } from '../../../src/react/index.js'
 import { showColorScheme } from '../../../src/react/appearance.js'
-import { textSizeKey } from '../../../src/core/textSize.js'
 import { takeOffNamedTheme, wearTheme } from '../../../src/themes/theme.js'
 import { lookChoice, schemeChoice, themeChoice } from './choices.js'
 import { catalogTheme, THEME_CHOICES } from './themes.js'
@@ -26,8 +25,8 @@ import type { CatalogEntry, Example } from './types.js'
  *
  * One thing a desk does is left out: ⌘= ⌘- ⌘0 (Ctrl elsewhere). A DeskProvider takes them from the browser's zoom
  * to step the person's text size (`watchTextSizeKeys`), and keeps it under `desk.textScale`, which is theirs in
- * every Desk app on the origin. Here they zoom the page, as on any other page of the site: stopped at the document
- * on their way up, so the examples still hear them and the desk, on the window, doesn't (`keepBrowserZoom`).
+ * every Desk app on the origin. Here they zoom the page, as on any other page of the site: the desk is embedded,
+ * so it is told not to take them (`textSizeKeys={false}`). It still shows the size the person chose.
  *
  * Nothing else the provider and the examples set up reaches past the page. test/website/catalog-mount.test.tsx holds
  * it to that: every example of every page, used every way, with the browser's keys pressed on each, must leave the
@@ -68,15 +67,6 @@ export class ExampleBoundary extends Component<{ readonly children: ReactNode },
       </p>
     )
   }
-}
-
-/** Keeps ⌘= ⌘- ⌘0 (Ctrl elsewhere) from the desk's text size, for the browser's zoom. Returns the stop. */
-export function keepBrowserZoom(doc: Document = document): () => void {
-  const onKey = (event: KeyboardEvent) => {
-    if ((event.metaKey || event.ctrlKey) && textSizeKey(event) !== null) event.stopPropagation()
-  }
-  doc.addEventListener('keydown', onKey)
-  return () => doc.removeEventListener('keydown', onKey)
 }
 
 function Live({ view }: { readonly view: () => ReactNode }) {
@@ -132,12 +122,11 @@ function Switches() {
 
 function Catalog({ examples, switches }: { readonly examples: readonly (readonly [HTMLElement, Example])[]; readonly switches: HTMLElement | null }) {
   const look = useSyncExternalStore(lookChoice.subscribe, lookChoice.now, () => null)
-  useEffect(() => keepBrowserZoom(), [])
   useEffect(() => {
     document.documentElement.dataset.catalogReady = ''
   }, [])
   return (
-    <DeskProvider host={null} publishTheme={false} look={look ?? 'auto'}>
+    <DeskProvider host={null} publishTheme={false} textSizeKeys={false} look={look ?? 'auto'}>
       {switches && createPortal(<Switches />, switches)}
       {examples.map(([slot, example], at) =>
         createPortal(
