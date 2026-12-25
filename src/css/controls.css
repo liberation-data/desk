@@ -80,15 +80,19 @@
   box-shadow: none;
 }
 
-/* After the plain states and before the intents, so a disabled default or destructive button keeps its fill's edge and a
+/* After the plain states and before the intents, so a disabled default or destructive button keeps its own edge and a
    quiet one none. */
 .desk-button:disabled,
 .desk-toggle:disabled {
   border-color: var(--desk-rule);
 }
 
+/* A filled button's edge is its fill moved 20% toward the ink, so away from whatever ground it is on (#458). The fill
+   alone is no boundary on a dark ground (dark, and GNOME's bar, dash and widgets in front in either theme): Desk's
+   accent is 2.5:1 there at rest, and its hovered and pressed fills are under 3:1 on every dark ground. The edge holds
+   3.4:1 or more on every ground, light and dark, in every look and state; the words, on the fill inside it, keep theirs. */
 .desk-button[data-intent="default"] {
-  border-color: var(--desk-accent-filled);
+  border-color: color-mix(in srgb, var(--desk-ink) 20%, var(--desk-accent-filled));
   background: var(--desk-accent-filled);
   color: var(--desk-on-accent);
   font-weight: 600;
@@ -97,7 +101,7 @@
 /* A destructive button is filled in the deep bad colour, with white words (#250): --desk-bad is for text and edges, and
    in dark it's too light to carry white. It is never the default, so it keeps the plain weight. */
 .desk-button[data-intent="destructive"] {
-  border-color: var(--desk-bad-fill);
+  border-color: color-mix(in srgb, var(--desk-ink) 20%, var(--desk-bad-fill));
   background: var(--desk-bad-fill);
   color: var(--desk-on-bad-fill);
 }
@@ -105,13 +109,17 @@
 /* Hover moves a filled button's colour away from its words (#243): toward black under white words, toward white under
    dark ones, so the words' contrast rises on hover rather than falling. A browser without round() in relative colour
    would drop the whole background (it holds a var()), so it darkens instead, right for Desk's white words. Pressed, it
-   moves further the same way, and its edge stays the fill's (#247): the plain hover's edge would ring it, and the plain
-   pressed state would put the surface under its words. */
+   moves further the same way. Its edge stays as it is at rest (#247, #458): the plain hover's edge would ring it, the
+   plain pressed state would put the surface under its words, and without its edge the darker fill would be its only
+   boundary, under 3:1 on a dark ground. */
 .desk-button[data-intent="default"]:hover:not(:disabled),
-.desk-button[data-intent="default"]:active:not(:disabled),
+.desk-button[data-intent="default"]:active:not(:disabled) {
+  border-color: color-mix(in srgb, var(--desk-ink) 20%, var(--desk-accent-filled));
+}
+
 .desk-button[data-intent="destructive"]:hover:not(:disabled),
 .desk-button[data-intent="destructive"]:active:not(:disabled) {
-  border-color: transparent;
+  border-color: color-mix(in srgb, var(--desk-ink) 20%, var(--desk-bad-fill));
 }
 
 .desk-button[data-intent="default"]:hover:not(:disabled) {

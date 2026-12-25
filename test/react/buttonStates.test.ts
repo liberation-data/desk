@@ -5,8 +5,8 @@ import { parse } from '../stylesheet.js'
 /*
  * A button's states by intent (#247). The plain hover and pressed rules (`.desk-button:hover:not(:disabled)`,
  * `.desk-button:active:not(:disabled)`) outrank an intent's own rule, so each intent states its own: a pressed default
- * button keeps its fill, and a hovered default or destructive button keeps its own edge. A destructive button is filled
- * (#250), as the default is; a quiet one has no edge in any state (#251).
+ * button keeps its fill, and a hovered default or destructive button keeps its own edge, as at rest (#458). A
+ * destructive button is filled (#250), as the default is; a quiet one has no edge in any state (#251).
  */
 
 const controls = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
@@ -30,15 +30,17 @@ describe("a button's states, by intent (#247)", () => {
     }
   })
 
-  it("gives a hovered or pressed default button its fill's edge, not the plain hover's", () => {
-    expect(plain(`${DEFAULT}:hover:not(:disabled)`, 'border-color')?.decls.get('border-color')).toBe('transparent')
-    expect(plain(`${DEFAULT}:active:not(:disabled)`, 'border-color')?.decls.get('border-color')).toBe('transparent')
+  it("keeps a hovered or pressed default button's edge as it is at rest, not the plain hover's (#458)", () => {
+    const rest = plain(DEFAULT, 'border-color')?.decls.get('border-color')
+    expect(rest).toBe('color-mix(in srgb, var(--desk-ink) 20%, var(--desk-accent-filled))')
+    expect(plain(`${DEFAULT}:hover:not(:disabled)`, 'border-color')?.decls.get('border-color')).toBe(rest)
+    expect(plain(`${DEFAULT}:active:not(:disabled)`, 'border-color')?.decls.get('border-color')).toBe(rest)
   })
 
   it('fills a destructive button in the deep bad colour with white words, and moves it from its words on hover and further pressed (#250)', () => {
     const rest = plain(DESTRUCTIVE, 'background')!.decls
     expect(rest.get('background')).toBe('var(--desk-bad-fill)')
-    expect(rest.get('border-color')).toBe('var(--desk-bad-fill)')
+    expect(rest.get('border-color')).toBe('color-mix(in srgb, var(--desk-ink) 20%, var(--desk-bad-fill))')
     expect(rest.get('color')).toBe('var(--desk-on-bad-fill)')
     for (const at of [[], ['@supports (color: oklch(from white round(1 - l) 0 h))']]) {
       const find = (state: string) => rules(`${DESTRUCTIVE}:${state}:not(:disabled)`, 'background').find(rule => JSON.stringify(rule.at) === JSON.stringify(at))!
@@ -47,7 +49,7 @@ describe("a button's states, by intent (#247)", () => {
       expect(find('active').order).toBeGreaterThan(find('hover').order)
     }
     for (const state of ['hover', 'active']) {
-      expect(plain(`${DESTRUCTIVE}:${state}:not(:disabled)`, 'border-color')?.decls.get('border-color')).toBe('transparent')
+      expect(plain(`${DESTRUCTIVE}:${state}:not(:disabled)`, 'border-color')?.decls.get('border-color')).toBe(rest.get('border-color'))
       expect(plain(`${DESTRUCTIVE}:${state}:not(:disabled)`, 'color')).toBeUndefined()
     }
   })
