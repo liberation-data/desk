@@ -82,7 +82,7 @@ describe('the control edge (#238)', () => {
     }
   })
 
-  it('leaves a disabled default or destructive button its fill\'s edge, a quiet one none, and a disabled switch that is on, or a chosen choice, the accent', () => {
+  it('leaves a disabled default or destructive button its own edge, a quiet one none, and a disabled switch that is on, or a chosen choice, the accent', () => {
     // Each pair is the same weight, so the later wins: the rule put on a disabled part must come before these.
     const at = (selector: string, name: string) => parts.find(rule => rule.opened.includes(selector) && rule.decls.has(name))!.order
     const ruled = (selector: string) => parts.find(rule => rule.opened.includes(selector) && rule.decls.get('border-color') === 'var(--desk-rule)')!.order
