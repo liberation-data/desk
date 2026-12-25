@@ -60,17 +60,19 @@ function resolve(value: string, scope: Scope): Rgb | null {
   throw new Error(`can't read ${value}`)
 }
 
-const accentFilled = (accent: string) => {
+/** --desk-accent-filled (tokens.css): the accent held at OKLCH lightness 0.53, or as it is where relative colour is missing. */
+const accentFilled = (accent: string, supports: boolean) => {
+  if (!supports) return hex(accent)
   const [l, c, h] = oklch(hex(accent))
   return fromOklch(Math.min(l, 0.53), c, h)
 }
 
 /** The grounds a button is on in a theme, and its scope there. */
-function grounds(dark: boolean): { scope: Scope; on: [string, Rgb][] }[] {
+function grounds(dark: boolean, supports: boolean): { scope: Scope; on: [string, Rgb][] }[] {
   const value = (name: string) => token(name, dark) ?? token(name, false) ?? ''
   const scope: Scope = {
     ink: hex(value('--desk-ink')),
-    accent: accentFilled(value('--desk-accent')),
+    accent: accentFilled(value('--desk-accent'), supports),
     badFill: hex(value('--desk-bad-fill')),
     onAccent: hex(value('--desk-on-accent')),
     onBad: hex(value('--desk-on-bad-fill')),
@@ -89,7 +91,7 @@ function grounds(dark: boolean): { scope: Scope; on: [string, Rgb][] }[] {
   const darkValue = (name: string) => token(name, true) ?? token(name, false) ?? ''
   const shell: Scope = {
     ink: hex(gnome('--desk-ink')),
-    accent: accentFilled(darkValue('--desk-accent')),
+    accent: accentFilled(darkValue('--desk-accent'), supports),
     badFill: hex(darkValue('--desk-bad-fill')),
     onAccent: hex(darkValue('--desk-on-accent')),
     onBad: hex(darkValue('--desk-on-bad-fill')),
@@ -101,7 +103,7 @@ describe("a filled button's boundary, at rest, hovered and pressed (#458)", () =
   for (const dark of [false, true]) {
     for (const supports of [false, true]) {
       it(`is 3:1 or more on every ground in ${dark ? 'dark' : 'light'}${supports ? '' : ', where relative colour is missing'}`, () => {
-        for (const { scope, on } of grounds(dark)) {
+        for (const { scope, on } of grounds(dark, supports)) {
           for (const intent of ['default', 'destructive']) {
             for (const state of ['rest', 'hover', 'active']) {
               const fill = resolve(declared(intent, state, 'background', supports)!, scope)!
@@ -117,7 +119,7 @@ describe("a filled button's boundary, at rest, hovered and pressed (#458)", () =
     }
 
     it(`keeps the words at 4.5:1 and moves hover and pressed visibly from rest in ${dark ? 'dark' : 'light'}`, () => {
-      for (const { scope } of grounds(dark)) {
+      for (const { scope } of grounds(dark, true)) {
         for (const intent of ['default', 'destructive']) {
           const words = intent === 'default' ? scope.onAccent : scope.onBad
           const fills = ['rest', 'hover', 'active'].map(state => resolve(declared(intent, state, 'background', true)!, scope)!)
