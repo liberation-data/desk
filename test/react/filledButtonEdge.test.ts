@@ -6,7 +6,7 @@ import { parse } from '../stylesheet.js'
 /*
  * A filled button's boundary against what it sits on (#458), at rest, hovered and pressed. Hover and pressed move the
  * fill away from its words (#243), toward black under Desk's white words: in dark that took the fill closer to the
- * ground, and with its edge gone the fill was its only boundary, 2.0:1 to 2.9:1 on dark grounds. HIG §2 wants 3:1
+ * ground, and with its edge gone the fill was its only boundary, as low as 1.8:1 on a dark ground. HIG §2 wants 3:1
  * for a control's boundary in both themes and every state. The boundary is the edge when the button has one, else
  * its fill. Worked out from the controls' own rules and the tokens, by WCAG's arithmetic, on each ground Desk puts a
  * button on: the ground, a window's surface, the titlebar, the page with its accent tint, light's recess, and GNOME's

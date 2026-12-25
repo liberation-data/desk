@@ -89,7 +89,7 @@
 
 /* A filled button's edge is its fill moved 20% toward the ink, so away from whatever ground it is on (#458). The fill
    alone is no boundary on a dark ground (dark, and GNOME's bar, dash and widgets in front in either theme): Desk's
-   accent is 2.5:1 there at rest, and the hovered and pressed fills are under 3:1 on every dark ground. The edge holds
+   accent is 2.5:1 there at rest, and its hovered and pressed fills are under 3:1 on every dark ground. The edge holds
    3.4:1 or more on every ground, light and dark, in every look and state; the words, on the fill inside it, keep theirs. */
 .desk-button[data-intent="default"] {
   border-color: color-mix(in srgb, var(--desk-ink) 20%, var(--desk-accent-filled));
