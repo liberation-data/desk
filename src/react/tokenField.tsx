@@ -36,8 +36,8 @@ export const TOKEN_DRAG = 'desk.token'
 
 /**
  * What a token field carries when a token is dragged (`Drag.payload`, under the field's `dragType`). The field it is
- * dropped on inserts `items` and calls `take`, which removes them from the field they came from. An app's own drop
- * target that takes tokens does the same.
+ * dropped on inserts `items` and, once its value holds them, calls `take`, which removes them from the field they came
+ * from. An app's own drop target that takes tokens does the same.
  */
 export interface TokenDrag<T> {
   readonly items: readonly T[]
@@ -233,32 +233,38 @@ function Field<T>({
 
   /*
    * The ids, matched to a new value as it is drawn (pure and repeatable: drawn twice, the second finds them made). A
-   * change the field made itself proposed its ids with it: the same value back takes them exactly, whenever it comes. A
-   * value the app rebuilt from it is matched against it only as its answer: the first new value, before anything else is
-   * done in the field. Once passed over (one the app ignored), a later value is matched against what is on screen.
+   * change the field made itself proposed its ids with it, used once, for the next new value and only if it describes
+   * it: the same keys (`itemKey`, else `fullText`) at every place, whenever it comes. Else the value is matched against
+   * what is on screen. A drop's take waits on its proposal: the source gives up its tokens only once they are here.
    */
   const counter = useRef(0)
   // Ids start at 1: none is ever 0, or used twice.
   const fresh = () => ++counter.current
-  const proposed = useRef<(Ids<T> & { open: boolean }) | null>(null)
+  const proposed = useRef<(Ids<T> & { take?: (() => void) | undefined }) | null>(null)
   const known = useRef<Ids<T> | null>(null)
+  const after = useRef<(() => void) | undefined>(undefined)
   if (known.current?.items !== value) {
     const offer = proposed.current
-    const base = offer && (offer.open || offer.items === value) ? offer : known.current
-    if (offer) offer.open = false
-    known.current = {
-      items: value,
-      ids: base?.items === value ? base.ids : base ? reconcileIds(value, base, fresh, itemKey) : value.map(fresh),
-    }
+    const key = itemKey ?? fullText
+    const was = known.current
+    proposed.current = null
+    const fits = offer?.items.length === value.length && value.every((item, i) => Object.is(key(item), key(offer.items[i] as T)))
+    if (fits) after.current = offer.take
+    known.current = { items: value, ids: fits ? offer.ids : was ? reconcileIds(value, was, fresh, itemKey) : value.map(fresh) }
   }
+  useEffect(() => {
+    const run = after.current
+    after.current = undefined
+    run?.()
+  })
   const ids = known.current.ids
   const indexOf = (tokenId: number) => known.current!.ids.indexOf(tokenId)
   const itemOf = (tokenId: number) => known.current!.items[indexOf(tokenId)]
 
   /** Every change the field makes: the items, each with the id it keeps. */
-  const change = (next: (readonly [T, number])[]) => {
+  const change = (next: (readonly [T, number])[], take?: () => void) => {
     const items = next.map(pair => pair[0])
-    proposed.current = { items, ids: next.map(pair => pair[1]), open: true }
+    proposed.current = { items, ids: next.map(pair => pair[1]), take }
     latest.current(items)
   }
   const pairs = () => known.current!.items.map((item, i) => [item, known.current!.ids[i] as number] as const)
@@ -318,11 +324,8 @@ function Field<T>({
     const timer = setTimeout(() => setNotice(''), 5000)
     return () => clearTimeout(timer)
   }, [notice])
-  // Anything the person does in the field: the notice has been said, and a proposal not yet answered is passed over.
-  const acted = () => {
-    setNotice('')
-    if (proposed.current) proposed.current.open = false
-  }
+  // Anything the person does in the field: the notice has been said.
+  const acted = () => setNotice('')
   const [list, setListState] = useState<Suggestions<T> | null>(null)
   const listRef = useRef<Suggestions<T> | null>(null)
   const setList = (next: Suggestions<T> | null) => {
@@ -790,8 +793,8 @@ function Field<T>({
     setSelection(null)
     if (field !== id) {
       all.splice(at, 0, ...items.map(item => [item, fresh()] as const))
-      change(all)
-      drag.payload.take()
+      // The source gives its tokens up only once this field's value holds them.
+      change(all, drag.payload.take)
       return
     }
     // Within the field: the carried tokens still here move, by id.

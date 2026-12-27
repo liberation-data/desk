@@ -513,14 +513,14 @@ describe('TokenField: dragging', () => {
     act(() => void document.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true, cancelable: true })))
   const release = (x: number, y: number) => act(() => void document.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y, bubbles: true })))
 
-  function Fields() {
+  function Fields({ refuseCc = false }: { readonly refuseCc?: boolean }) {
     const [to, setTo] = useState<Person[]>([ADA, ALAN])
     const [cc, setCc] = useState<Person[]>([GRACE])
     const props = { parse, format, fullText }
     return (
       <DragProvider>
         <TokenField<Person> label="To" value={to} onChange={setTo} {...props} />
-        <TokenField<Person> label="Cc" value={cc} onChange={setCc} {...props} />
+        <TokenField<Person> label="Cc" value={cc} onChange={refuseCc ? () => {} : setCc} {...props} />
         <output data-testid="to">{to.map(format).join(' | ')}</output>
         <output data-testid="cc">{cc.map(format).join(' | ')}</output>
       </DragProvider>
@@ -538,6 +538,16 @@ describe('TokenField: dragging', () => {
     release(200, 200)
     expect(screen.getByTestId('to').textContent).toBe('Alan Turing')
     expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper | Ada Lovelace')
+  })
+
+  it('leaves a token where it was when the field it is dropped on refuses it: the source gives up only what the target holds', () => {
+    render(<Fields refuseCc />)
+    fireEvent.pointerDown(tokenIn('To', 'Ada Lovelace'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(group('Cc'))
+    move(200, 200)
+    release(200, 200)
+    expect(screen.getByTestId('to').textContent).toBe('Ada Lovelace | Alan Turing')
+    expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper')
   })
 
   it('puts a token dropped on another before it', () => {
@@ -1232,7 +1242,7 @@ describe('TokenField: late and stale answers (review)', () => {
 
   interface O { readonly n: string }
   let setObjs: (f: (v: O[]) => O[]) => void
-  function Objs({ refuseFirst = false, keyed = false }: { refuseFirst?: boolean; keyed?: boolean }) {
+  function Objs({ refuseFirst = false, keyed = false, later = false }: { refuseFirst?: boolean; keyed?: boolean; later?: boolean }) {
     const [v, setV] = useState<O[]>([{ n: 'a' }, { n: 'b' }])
     const [refused, setRefused] = useState(!refuseFirst)
     setObjs = f => act(() => setV(f))
@@ -1243,7 +1253,8 @@ describe('TokenField: late and stale answers (review)', () => {
           value={v}
           onChange={items => {
             if (!refused) return setRefused(true)
-            setV(items)
+            if (later) void Promise.resolve().then(() => setV(items.map(o => ({ ...o }))))
+            else setV(items)
           }}
           parse={t => parseTags(t).map(n => ({ n }))}
           format={o => o.n}
@@ -1278,6 +1289,44 @@ describe('TokenField: late and stale answers (review)', () => {
     setObjs(v => v.map(o => ({ ...o })))
     await user.keyboard('{Enter}')
     expect(value()).toBe('a|b2')
+  })
+
+  it('an ignored proposal, then an outside rebuild with nothing done in the field since: each token keeps its id', () => {
+    render(<Objs refuseFirst />)
+    const before = tokens().map(t => t.getAttribute('data-token-id'))
+    // A click with no press first: nothing the field counts as the person acting. The app refuses the removal of a.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove a' }))
+    expect(value()).toBe('a|b')
+    setObjs(v => v.map(o => ({ ...o })))
+    expect(tokens().map(t => t.getAttribute('data-token-id'))).toEqual(before)
+  })
+
+  it('a refused move, then a refetch of the old order: the focus stays on the token the person focused', async () => {
+    Element.prototype.setPointerCapture = () => {}
+    const user = userEvent.setup()
+    render(<Objs refuseFirst />)
+    await user.click(tokens()[1]!)
+    // b dragged before a; the app refuses the move, leaving the field's proposal [b, a] unanswered.
+    fireEvent.pointerDown(tokens()[1]!, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    document.elementFromPoint = () => tokens()[0]!
+    act(() => void document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200, bubbles: true, cancelable: true })))
+    act(() => void document.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200, bubbles: true })))
+    expect(value()).toBe('a|b')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('b')
+    setObjs(v => v.map(o => ({ ...o })))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('b')
+    await user.keyboard('{Delete}')
+    expect(value()).toBe('a')
+  })
+
+  it('an answer that comes later, made anew in the proposed order, keeps the proposal’s ids: its keys match', async () => {
+    const user = userEvent.setup()
+    render(<Objs later />)
+    const b = tokens()[1]!.getAttribute('data-token-id')
+    await user.click(screen.getByRole('button', { name: 'Remove a' }))
+    await act(async () => {})
+    expect(value()).toBe('b')
+    expect(tokens()[0]!.getAttribute('data-token-id')).toBe(b)
   })
 
   it('an edit whose text parses to nothing ends on blur, its token kept unchanged, and the main text’s list works', async () => {

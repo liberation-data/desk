@@ -573,8 +573,9 @@ and a second removes it; the arrows move between tokens and the text, Shift with
 ground carried across) selects several, and Delete, Cut and Copy act on the selection, Copy putting `copyText`'s
 plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a
 long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same
-`dragType` (`TOKEN_DRAG` unless set; `null` turns dragging off): the field it lands on inserts it and calls the
-`TokenDrag` payload's `take`, which removes it from where it came from. The payload's `ids` say which tokens were
+`dragType` (`TOKEN_DRAG` unless set; `null` turns dragging off): the field it lands on inserts it and, once its value
+holds it, calls the `TokenDrag` payload's `take`, which removes it from where it came from (an app that refuses the
+insert leaves it where it was). The payload's `ids` say which tokens were
 carried, so of two equal tokens only the dragged one goes, and `take` removes only those still there. A token's
 menu gets `token` (`remove()`, `replace(items)`) bound to that token alone, never to an equal one beside it. A
 token's edit, the selection and the focus follow the token itself as the value changes from outside: moved, it
