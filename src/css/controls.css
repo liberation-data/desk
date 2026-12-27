@@ -2024,6 +2024,12 @@
   max-height: 100%;
 }
 
+/* A name longer than the list's widest ends in an ellipsis, inside the row, rather than running under its edge. */
+.desk-token-suggestion .desk-popup-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The typed letters: bold in the row's own ink, so they read on the keyboard's highlight too. Never a yellow wash. */
 .desk-token-match {
   background: none;
