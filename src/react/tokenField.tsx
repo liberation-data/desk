@@ -24,7 +24,8 @@ import type { MenuItem } from './MenuBar.js'
  * while the keyboard has it highlighted, or a click on it. The list opens with nothing highlighted; the arrows only move
  * the highlight; the highlight clears whenever the typed text changes, so one from earlier text is never taken for new
  * text; the pointer hovering an option only shows it, and never sets what Return or Tab would take. A separator, leaving
- * the field, or Escape and then leaving, keeps the text as typed. Nothing is ever completed inline. (A well-known mail
+ * the field, or Escape and then leaving, keeps the text as typed, as does a command that acts on the form (one the app
+ * marks `endsEditing`, e.g. Send), which then sees the tokens. Nothing is ever completed inline. (A well-known mail
  * app locks in a wrong suggested address; this is the rule that keeps that from happening here.)
  *
  * The item type is the app's: it says how text becomes items (`parse`), how an item reads (`format`, `fullText`), and
@@ -674,13 +675,18 @@ function Field<T>({
   }
   const stayed = () => clearTimeout(leaveTimer.current)
   useEffect(() => stayed, [])
-  // A command (a menu bar's Send, a shortcut) acts on what the field shows: what is typed is made tokens first, as
-  // typed, and drawn before the command reaches its responder. The menu bar never takes the focus, so no blur says so.
+  // A command that acts on the form (one an app marks `endsEditing`, e.g. Send) acts on what the field shows: what is
+  // typed is made tokens first, as typed, and drawn before its handler runs. The menu bar never takes the focus, so no
+  // blur says so. An edit with the focus leaves it in the field, as a separator does, not on the page as its input goes.
   const beforeCommand = useRef(() => {})
   beforeCommand.current = () => {
     if (!editingRef.current && !textRef.current.trim()) return
     flushSync(() => {
-      if (editingRef.current) endEdit()
+      if (editingRef.current) {
+        const focused = editInput.current !== null && document.activeElement === editInput.current
+        endEdit()
+        if (focused) pendingFocus.current = 'input'
+      }
       commitTyped()
     })
   }

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { createElement, useRef, useState } from 'react'
+import { createElement, useEffect, useRef, useState } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk, DeskCommands } from '../../src/core/index.js'
+import { createDesk, DeskCommands, WILL_PERFORM } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
 import {
   Desktop,
@@ -20,7 +20,7 @@ import {
   useDeskState,
   windowMenuItems,
 } from '../../src/react/index.js'
-import type { Menu, MenuBarHandle, MenuHost } from '../../src/react/index.js'
+import type { HostMenu, Menu, MenuBarHandle, MenuHost } from '../../src/react/index.js'
 import { DrawnMenuBar } from '../../src/react/MenuBar.js'
 import { parse } from '../stylesheet.js'
 
@@ -347,6 +347,76 @@ describe('MenuBar', () => {
     expect(mark).not.toHaveBeenCalled()
     fireEvent.keyDown(document.body, { key: 'u' })
     expect(mark).toHaveBeenCalledOnce()
+  })
+
+  // desk#461: a field being typed in finishes its text only before what reads the form, chosen or by its shortcut.
+  describe('endsEditing', () => {
+    function Form({ heard, host }: { readonly heard: string[]; readonly host?: MenuHost }) {
+      useCommand('doc.save', () => heard.push('save'), { at: 'app', endsEditing: true })
+      useCommand('doc.undo', () => heard.push('undo'), { at: 'app' })
+      const to = useRef<HTMLInputElement>(null)
+      useEffect(() => {
+        const at = to.current
+        const listen = () => heard.push('announced')
+        at?.addEventListener(WILL_PERFORM, listen)
+        return () => at?.removeEventListener(WILL_PERFORM, listen)
+      }, [heard])
+      return (
+        <>
+          <MenuBar
+            {...(host ? { host } : {})}
+            menus={[
+              {
+                id: 'file',
+                label: 'File',
+                items: [
+                  menuAction('Send', () => heard.push('send'), { shortcut: 'mod+enter', endsEditing: true }),
+                  menuAction('Bold', () => heard.push('bold'), { shortcut: 'mod+b' }),
+                  menuCommand('Save', 'doc.save', { shortcut: 'mod+s' }),
+                  menuCommand('Undo', 'doc.undo', { shortcut: 'mod+z' }),
+                ],
+              },
+            ]}
+          />
+          <input aria-label="To" ref={to} />
+        </>
+      )
+    }
+    const field = () => screen.getByRole('textbox', { name: 'To' })
+
+    it('chosen from the bar: before Send and a command whose handler is marked, not before Bold or Undo', () => {
+      const heard: string[] = []
+      render(<DeskProvider desk={createDesk()}><Form heard={heard} /></DeskProvider>)
+      field().focus()
+      for (const name of ['Send', 'Bold', 'Save', 'Undo']) {
+        fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'File' }))
+        fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^${name}`) }))
+      }
+      expect(heard).toEqual(['announced', 'send', 'bold', 'announced', 'save', 'undo'])
+      expect(document.activeElement).toBe(field())
+    })
+
+    it('by its shortcut, typed in the field: the same', () => {
+      const heard: string[] = []
+      render(<DeskProvider desk={createDesk()}><Form heard={heard} /></DeskProvider>)
+      field().focus()
+      for (const key of ['Enter', 'b', 's', 'z']) fireEvent.keyDown(field(), { key, ctrlKey: true })
+      expect(heard).toEqual(['announced', 'send', 'bold', 'announced', 'save', 'undo'])
+    })
+
+    it('chosen in a host’s menu bar: the same', () => {
+      const heard: string[] = []
+      let choose: ((id: string) => void) | null = null
+      let published: readonly HostMenu[] = []
+      const host: MenuHost = { publish: menus => void (published = menus), onSelect: l => ((choose = l), () => {}) }
+      render(<DeskProvider desk={createDesk()}><Form heard={heard} host={host} /></DeskProvider>)
+      field().focus()
+      for (const label of ['Send', 'Bold', 'Save', 'Undo']) {
+        const id = published.flatMap(m => m.items).find(i => i.label === label)?.id
+        act(() => choose?.(id ?? ''))
+      }
+      expect(heard).toEqual(['announced', 'send', 'bold', 'announced', 'save', 'undo'])
+    })
   })
 
   it('gives a key a command and an action share to the command while it can run, and binds actions in a menu built when opened', () => {

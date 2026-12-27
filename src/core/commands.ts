@@ -43,6 +43,12 @@ export type CommandHandler<Args = unknown> = (args: Args) => void
 export interface CommandOptions {
   /** Whether the handler can act right now. Asked before performing and when a menu opens. Default: always. */
   readonly enabled?: () => boolean
+  /**
+   * The command acts on the form's values (Send, Save, Submit): before the handler runs, what holds the focus is told
+   * to finish what is typed (`announcePerform`), so a field being typed in commits its text first. Leave it off for a
+   * command that doesn't read the form (Undo, formatting, navigation), or half-typed text would be committed by it.
+   */
+  readonly endsEditing?: boolean
 }
 
 /**
@@ -63,6 +69,10 @@ export function addCommandHandler<Args = unknown>(
     event.stopPropagation()
     if (!enabled()) return
     detail.handled = true
+    if (options.endsEditing) {
+      const at = event.target as Node
+      announcePerform({ document: at.ownerDocument ?? (at as Document) })
+    }
     handler(detail.args as Args)
   }
 
@@ -82,9 +92,10 @@ export function addCommandHandler<Args = unknown>(
 }
 
 /**
- * Says, at the focused element, that a command or a menu action is about to run: where the field being typed in
- * finishes what is typed, so a command from a menu (which never takes the focus) or a shortcut acts on what the person
- * sees. It bubbles, so only what holds the focus hears it.
+ * Says, at the focused element, that an action that reads the form is about to run: the field being typed in finishes
+ * what is typed, so Send from a menu (which never takes the focus) or a shortcut acts on what the person sees. AppKit's
+ * `endEditing`. A handler or menu action marked `endsEditing` calls it; call it yourself before such an action run
+ * some other way. It bubbles, so only what holds the focus and its ancestors hear it.
  */
 export function announcePerform(options: ChainOptions = {}): void {
   const doc = options.document ?? globalThis.document
@@ -162,7 +173,6 @@ export const windowElement = (root: ParentNode, id: string): Element | null =>
 /** Sends a command along the chain. Returns whether anything handled it. */
 export function perform<Args = unknown>(desk: Desk | null, command: CommandId, args?: Args, options: ChainOptions = {}): boolean {
   const detail: PerformDetail = { command, args, handled: false }
-  announcePerform(options)
   chainStart(desk, options).dispatchEvent(new CustomEvent(PERFORM, { detail, bubbles: true, composed: true }))
   return detail.handled
 }

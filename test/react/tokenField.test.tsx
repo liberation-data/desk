@@ -6,7 +6,7 @@ import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { perform } from '../../src/core/commands.js'
-import { DeskProvider, DragProvider, MenuBar, menuAction, TokenField, useCommand } from '../../src/react/index.js'
+import { DeskProvider, DragProvider, MenuBar, menuAction, menuCommand, TokenField, useCommand } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
 import { inMedia, parse as parseCss } from '../stylesheet.js'
@@ -1774,23 +1774,55 @@ describe('TokenField: leaving the field, decided once focus settles (pass 8)', (
   })
 })
 
-describe('TokenField: a command acts on what the field shows', () => {
+describe('TokenField: a command that acts on the form acts on what the field shows', () => {
+  it('a marked menu action written as a plain closure over state sends the address typed: clicked or by its shortcut', async () => {
+    const split2 = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
+    function Plain({ sent }: { readonly sent: (to: string[]) => void }) {
+      const [to, setTo] = useState<string[]>([])
+      return (
+        <>
+          <MenuBar menus={[{ id: 'message', label: 'Message', items: [menuAction('Send', () => sent(to), { endsEditing: true, shortcut: 'mod+enter' })] }]} />
+          <TokenField<string> label="To" value={to} onChange={setTo} parse={split2} format={s => s} />
+        </>
+      )
+    }
+    const sends: string[][] = []
+    render(<DeskProvider desk={createDesk()}><Plain sent={t => sends.push(t)} /></DeskProvider>)
+    const user = userEvent.setup()
+    const field = screen.getByRole<HTMLInputElement>('combobox', { name: 'To' })
+    await user.click(field)
+    await user.keyboard('ada@x.org')
+    await user.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Message' }))
+    await user.click(screen.getByRole('menuitem', { name: /^Send/ }))
+    await user.click(field)
+    await user.keyboard('bo@x.org{Control>}{Enter}{/Control}')
+    expect(sends).toEqual([['ada@x.org'], ['ada@x.org', 'bo@x.org']])
+  })
+
   const split = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
-  function Mail({ sent }: { readonly sent: (to: string[]) => void }) {
+  // Send reads the form, so the app marks it endsEditing; Undo and Bold don't.
+  function Mail({ sent, marked = true, suggest }: { readonly sent: (to: string[]) => void; readonly marked?: boolean; readonly suggest?: (t: string) => string[] }) {
     const [to, setTo] = useState<string[]>([])
     const [cc, setCc] = useState<string[]>([])
     const latest = useRef(to)
     latest.current = to
-    useCommand('mail.send', () => sent(to), { at: 'app' })
+    useCommand('mail.send', () => sent(to), { at: 'app', endsEditing: marked })
+    useCommand('edit.undo', () => {}, { at: 'app' })
     return (
       <>
-        <MenuBar menus={[{ id: 'message', label: 'Message', items: [menuAction('Send', () => sent(latest.current))] }]} />
-        <TokenField<string> label="To" value={to} onChange={setTo} parse={split} format={s => s} />
+        <MenuBar
+          menus={[
+            { id: 'edit', label: 'Edit', items: [menuCommand('Undo', 'edit.undo', { shortcut: 'mod+z' }), menuAction('Bold', () => {}, { shortcut: 'mod+b' })] },
+            { id: 'message', label: 'Message', items: [menuAction('Send', () => sent(latest.current), { shortcut: 'mod+enter', endsEditing: marked })] },
+          ]}
+        />
+        <TokenField<string> label="To" value={to} onChange={setTo} parse={split} format={s => s} {...(suggest ? { suggest } : {})} />
         <TokenField<string> label="Cc" value={cc} onChange={setCc} parse={split} format={s => s} />
       </>
     )
   }
-  const draw = (sent: (to: string[]) => void) => render(<DeskProvider desk={createDesk()}><Mail sent={sent} /></DeskProvider>)
+  const draw = (sent: (to: string[]) => void, props: { marked?: boolean; suggest?: (t: string) => string[] } = {}) =>
+    render(<DeskProvider desk={createDesk()}><Mail sent={sent} {...props} /></DeskProvider>)
   const to = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'To' })
 
   it('choosing Send from the menu bar, which never takes the focus, sends the address typed in To', async () => {
@@ -1800,13 +1832,13 @@ describe('TokenField: a command acts on what the field shows', () => {
     await user.click(to())
     await user.keyboard('ada@x.org')
     await user.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Message' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Send' }))
+    await user.click(screen.getByRole('menuitem', { name: /^Send/ }))
     expect(document.activeElement).toBe(to())
     expect(sentTo).toEqual(['ada@x.org'])
     expect(to().value).toBe('')
   })
 
-  it('a command performed (a shortcut) with an address typed acts on it, its handler seeing the new value', async () => {
+  it('a command performed with an address typed acts on it, its handler seeing the new value', async () => {
     let sentTo: string[] | null = null
     draw(t => (sentTo = t))
     const user = userEvent.setup()
@@ -1814,6 +1846,73 @@ describe('TokenField: a command acts on what the field shows', () => {
     await user.keyboard('ada@x.org')
     act(() => void perform(null, 'mail.send'))
     expect(sentTo).toEqual(['ada@x.org'])
+  })
+
+  it('Send by its shortcut sends the address typed, as choosing it does', async () => {
+    let sentTo: string[] | null = null
+    draw(t => (sentTo = t))
+    const user = userEvent.setup()
+    await user.click(to())
+    await user.keyboard('ada@x.org')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(sentTo).toEqual(['ada@x.org'])
+    expect(to().value).toBe('')
+  })
+
+  it('a Send the app has not marked leaves the text as text', async () => {
+    let sentTo: string[] | null = null
+    draw(t => (sentTo = t), { marked: false })
+    const user = userEvent.setup()
+    await user.click(to())
+    await user.keyboard('ada@x.org')
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    act(() => void perform(null, 'mail.send'))
+    expect(sentTo).toEqual([])
+    expect(to().value).toBe('ada@x.org')
+  })
+
+  it('Undo and Bold, which don’t read the form, leave half-typed text as text', async () => {
+    const sent = vi.fn()
+    draw(sent)
+    const user = userEvent.setup()
+    await user.click(to())
+    await user.keyboard('jas')
+    await user.keyboard('{Control>}z{/Control}')
+    await user.keyboard('{Control>}b{/Control}')
+    expect(to().value).toBe('jas')
+    expect(screen.queryByText('jas')).toBeNull()
+    expect(sent).not.toHaveBeenCalled()
+  })
+
+  it('Send takes the text as typed, never the suggestion the keyboard has highlighted', async () => {
+    let sentTo: string[] | null = null
+    draw(t => (sentTo = t), { suggest: t => ['carol', 'carla'].filter(s => s.startsWith(t)) })
+    const user = userEvent.setup()
+    await user.click(to())
+    await user.keyboard('car')
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50))
+    })
+    await user.keyboard('{ArrowDown}')
+    expect(to().getAttribute('aria-activedescendant')).toBeTruthy()
+    act(() => void perform(null, 'mail.send'))
+    expect(sentTo).toEqual(['car'])
+  })
+
+  it('Send during a token’s edit puts the edit back and keeps the focus in the field, not on the page', async () => {
+    let sentTo: string[] | null = null
+    function Edited() {
+      const [value, setValue] = useState<string[]>(['ada@x.org', 'bob@x.org'])
+      useCommand('mail.send', () => (sentTo = value), { at: 'app', endsEditing: true })
+      return <TokenField<string> label="To" value={value} onChange={setValue} parse={split} format={s => s} />
+    }
+    render(<DeskProvider desk={createDesk()}><Edited /></DeskProvider>)
+    const user = userEvent.setup()
+    await user.dblClick(screen.getByText('ada@x.org'))
+    await user.keyboard('{Control>}a{/Control}carol@x.org')
+    act(() => void perform(null, 'mail.send'))
+    expect(sentTo).toEqual(['carol@x.org', 'bob@x.org'])
+    expect(document.activeElement).toBe(to())
   })
 
   it('Return that confirms an input method’s composition (Safari: keyCode 229) makes no token', async () => {

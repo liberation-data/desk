@@ -68,8 +68,8 @@
  * react 90.2 → 91.5: the tab indicator (#235): one label-width mark under the selected tab, sliding only between
  *   placements that were drawn and following the strip's size, and each label's bold width reserved; +0.4 from main's
  *   90.1, measured 90.5.
- * core 31.9 → 32.9: commands announced before they run (desk#461): a menu bar's action or a performed command first tells
- *   what holds the focus, so a field being typed in makes its text tokens before Send acts; measured 31.9 (over 31.9 by a fraction).
+ * core 31.9 → 32.9: commands that end editing (desk#461): a handler or menu action marked `endsEditing` first tells what
+ *   holds the focus, so a field being typed in makes its text tokens before Send acts; measured 31.9 (over 31.9 by a fraction).
  * react 91.5 → 98.6: TokenField (desk#461): tokens typed, pasted, suggested, edited, selected, copied and dragged between
  *   fields, with its keyboard and menus; measured 97.6 (6.9 of it the new module), with each token's state kept by a stable id.
  *

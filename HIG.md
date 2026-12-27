@@ -614,8 +614,9 @@ A list of people or things typed into one field (To, Cc and Bcc; invitations; ta
   keyboard has it highlighted, or by a click. The list opens with nothing highlighted, the arrows only move the
   highlight, and the highlight clears when the text changes. Hover only shows an option. A separator, leaving the
   field, or Escape and then leaving, keeps the text as typed. Never complete the text inline.
-- Return, Tab, a comma or a semicolon, leaving the field, or a command chosen while typing (a menu's Send, a
-  shortcut), makes a token: a command acts on what the field shows. Tab still moves on, as it does
+- Return, Tab, a comma or a semicolon, leaving the field, or a command that acts on the form (an app marks it,
+  e.g. Send), makes a token: such a command acts on what the field shows. Undo, formatting and the like leave the
+  text as text. Tab still moves on, as it does
   anywhere: only Return keeps the focus in the field. Escape closes the suggestions and keeps the text.
 - A bad item stays a token: drawn in the bad colour with a mark, its reason under the field and read with it. The
   field never refuses or drops what was typed.

@@ -42,7 +42,13 @@ interface ItemCommon {
 /** A row in a menu: a command the responder chain answers, an action of its own, a separator or a header. */
 export type MenuItem =
   | ({ readonly type: 'command'; readonly command: CommandId; readonly args?: unknown } & ItemCommon)
-  | ({ readonly type: 'action'; readonly onSelect: () => void; readonly disabled?: Flag } & ItemCommon)
+  | ({
+      readonly type: 'action'
+      readonly onSelect: () => void
+      readonly disabled?: Flag
+      /** It reads the form (Send, Save): a field being typed in commits its text before `onSelect` runs. See `useCommand`. */
+      readonly endsEditing?: boolean
+    } & ItemCommon)
   | { readonly type: 'separator' }
   | { readonly type: 'header'; readonly label: string }
 
@@ -74,7 +80,11 @@ export const menuCommand = (label: string, command: CommandId, options: Omit<Opt
   command,
   ...options,
 })
-/** An item that calls a function of its own; its shortcut calls it too, while it is enabled. */
+/**
+ * An item that calls a function of its own; its shortcut calls it too, while it is enabled. `endsEditing: true` for one
+ * that reads the form (Send, Save, Submit): chosen or by its shortcut, a field being typed in commits its text first.
+ * Not for Undo, formatting or navigation.
+ */
 export const menuAction = (label: string, onSelect: () => void, options: Omit<Options<Extract<MenuItem, { type: 'action' }>>, 'onSelect'> = {}): MenuItem => ({
   type: 'action',
   label,
@@ -211,15 +221,22 @@ export const chainFrom = (desk: Desk | null, element: Element | null | undefined
 }
 
 /**
- * Runs a chosen item: a command through the responder chain, an action its own function. An action from a menu bar is
- * announced first, as a command is (`announcePerform`); one from a context menu acts on what was clicked, so isn't.
+ * Runs a chosen item: a command through the responder chain, an action its own function, after what is typed is
+ * finished when it is marked `endsEditing` (a command's handler says so itself).
  */
-export const runMenuItem = (desk: Desk | null, item: MenuItem, announce = true): void => {
-  if (item.type === 'command') perform(desk, item.command, item.args)
-  else if (item.type === 'action') {
-    if (announce) announcePerform()
-    item.onSelect()
-  }
+export const runMenuItem = (desk: Desk | null, item: MenuItem, menus?: () => readonly Menu[]): void => {
+  if (item.type === 'command') return void perform(desk, item.command, item.args)
+  if (item.type !== 'action') return
+  if (!item.endsEditing) return item.onSelect()
+  // The field's commit redraws the app, so the item now in the same place holds an onSelect that sees the new value:
+  // run that one, not the one drawn before it.
+  const items = (all: readonly Menu[]) => all.map(m => (typeof m.items === 'function' ? m.items() : m.items))
+  const before = menus ? items(menus()) : []
+  const m = before.findIndex(list => list.includes(item))
+  const i = m < 0 ? -1 : before[m]!.indexOf(item)
+  announcePerform()
+  const now = menus && m >= 0 ? items(menus())[m]?.[i] : undefined
+  ;(now?.type === 'action' && now.label === item.label ? now : item).onSelect()
 }
 
 interface MenuRowProps {
@@ -332,7 +349,7 @@ const bindMenuShortcuts = (
       const plain = !shortcut.mod && !shortcut.ctrl && !shortcut.alt && !shortcut.super
       if ((plain && isEditable(event.target)) || read(item.disabled)) return
       event.preventDefault()
-      item.onSelect()
+      runMenuItem(desk, item, menus)
       return
     }
   }
@@ -431,7 +448,7 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
          or one from an older model, does nothing. */
       const [now] = item ? resolveMenuItems(desk, [item]) : []
       if (!now || !selectable(now)) return
-      runMenuItem(desk, now.item)
+      runMenuItem(desk, now.item, () => [...latest.current.menus, ...latest.current.status])
     }
     document.addEventListener('focusin', refresh)
     const unsubscribe = host.onSelect(choose)
@@ -593,7 +610,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
     opener.current = undefined
     if (from !== undefined) leave(from)
     else if (wasKeyboard && bar.current?.contains(document.activeElement)) leave()
-    runMenuItem(desk, resolved.item)
+    runMenuItem(desk, resolved.item, () => menusNow.current)
     // A command that opened a menu (`open()`) keeps the bar in use, going back where this one would have.
     if (opener.current === undefined) done('choice')
   }

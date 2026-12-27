@@ -17,6 +17,12 @@ export interface UseCommandOptions {
    * - a ref: that element, e.g. an editor that answers Copy only while it has focus.
    */
   readonly at?: 'window' | 'app' | RefObject<Element | null>
+  /**
+   * The command acts on the form's values (Send, Save, Submit): before the handler runs, a field being typed in turns
+   * its text into what it holds (a TokenField's address becomes a token), and the handler sees the new value. Not for
+   * Undo, formatting or navigation, which would commit half-typed text. AppKit's `endEditing`.
+   */
+  readonly endsEditing?: boolean
 }
 
 /** Answers a command when it reaches this component's place in the responder chain. */
@@ -27,18 +33,21 @@ export function useCommand<Args = unknown>(command: CommandId, handler: CommandH
   latest.current = { handler, enabled: options.enabled }
 
   const at = options.at ?? (window ? 'window' : 'app')
+  const endsEditing = options.endsEditing === true
   const ref = typeof at === 'object' ? at : at === 'window' ? window?.element : null
 
   useEffect(() => {
     const target: EventTarget | null | undefined = at === 'app' ? document : ref?.current
     if (!target) return
+    // The handler read as it is called, after the field has drawn what it committed: so it sees the new value.
     return addCommandHandler<Args>(target, command, args => latest.current.handler(args), {
       enabled: () => {
         const enabled = latest.current.enabled
         return typeof enabled === 'function' ? enabled() : (enabled ?? true)
       },
+      endsEditing,
     })
-  }, [command, at, ref])
+  }, [command, at, ref, endsEditing])
 }
 
 /** Returns a function that sends a command along the chain, and reports whether anything handled it. */
