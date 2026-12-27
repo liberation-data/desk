@@ -576,7 +576,7 @@ plain text on the clipboard. Return or a double-click edits a token in place. It
 long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same
 `dragType` (`TOKEN_DRAG` unless set; `null` turns dragging off): the field it lands on asks `accept` with the
 carried items, if given; refused, both fields stay as they were and it says "Can't add that here." Accepted, it
-inserts them and calls the `TokenDrag` payload's `take` at once, which removes them from where they came from. The payload's `ids` say which tokens were
+inserts them and, once it has redrawn with them, calls the `TokenDrag` payload's `take`, which removes them from where they came from. The payload's `ids` say which tokens were
 carried, so of two equal tokens only the dragged one goes, and `take` removes only those still there. A token's
 menu gets `token` (`remove()`, `replace(items)`) bound to that token alone, never to an equal one beside it. A
 token's edit, the selection and the focus follow the token itself as the value changes from outside: moved, it

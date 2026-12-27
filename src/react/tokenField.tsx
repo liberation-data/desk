@@ -36,8 +36,9 @@ export const TOKEN_DRAG = 'desk.token'
 
 /**
  * What a token field carries when a token is dragged (`Drag.payload`, under the field's `dragType`). The field it is
- * dropped on, once it accepts the drop, inserts `items` and calls `take`, which removes them from the field they came
- * from. An app's own drop target that takes tokens does the same; a field that may refuse says so with `accept`.
+ * dropped on, once it accepts the drop, inserts `items` and, once it has redrawn with them, calls `take`, which removes
+ * them from the field they came from. An app's own drop target that takes tokens does the same; a field that may refuse
+ * says so with `accept`.
  */
 export interface TokenDrag<T> {
   readonly items: readonly T[]
@@ -760,11 +761,13 @@ function Field<T>({
     if (!selected.includes(tokenId)) selectSpan(tokenId)
   }
 
-  // Focus leaving the field takes the selection with it.
+  // Focus leaving the field takes the selection with it, and makes a token of text left by way of a token, as leaving
+  // from the text does (an edit ends on its own blur).
   const onWrapBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
     if (!wrap.current?.contains(event.relatedTarget as Node | null)) {
       setSelection(null)
       setFocusedToken(null)
+      if (!editingRef.current && event.target !== editInput.current) commitTyped()
     }
   }
 
@@ -774,6 +777,18 @@ function Field<T>({
    */
 
   const source = useDragSource<TokenDrag<T>>({ type: dragType ?? TOKEN_DRAG, disabled: disabled || dragType === null })
+
+  /*
+   * A drop's take runs once this field has redrawn with what it took: the source, redrawn too, writes with the app's
+   * state after this field's write, so an app keeping both in one object loses neither.
+   */
+  const pendingTake = useRef<(() => void) | null>(null)
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    const run = pendingTake.current
+    pendingTake.current = null
+    run?.()
+  })
 
   const carried = (tokenId: number): TokenDrag<T> => {
     const carriedIds = selected.includes(tokenId) ? selected : [tokenId]
@@ -791,7 +806,8 @@ function Field<T>({
       if (accept && !accept(items)) return setNotice("Can't add that here.")
       all.splice(at, 0, ...items.map(item => [item, fresh()] as const))
       change(all)
-      drag.payload.take()
+      pendingTake.current = drag.payload.take
+      redraw(n => n + 1)
       return
     }
     // Within the field: the carried tokens still here move, by id.

@@ -121,6 +121,17 @@ describe('TokenField: making tokens', () => {
     expect(value()).toBe('ada@example.org')
   })
 
+  it('makes a token of text left by way of a token, once the focus leaves the field; never while it stays on the tokens', async () => {
+    const { user } = mount({ suggest: NONE, initial: [ADA, ALAN] })
+    await user.click(field())
+    await user.keyboard('bob@x.org{Home}{ArrowLeft}{ArrowLeft}')
+    expect(document.activeElement).toBe(token('Ada Lovelace'))
+    expect(value()).toBe(`${fullText(ADA)} | ${fullText(ALAN)}`)
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    expect(value()).toBe(`${fullText(ADA)} | ${fullText(ALAN)} | bob@x.org`)
+    expect(field().value).toBe('')
+  })
+
   it('makes several tokens of pasted text with several items, and pastes one item as text to go on typing', async () => {
     const { user } = mount({ suggest: NONE })
     await user.click(field())
@@ -566,6 +577,27 @@ describe('TokenField: dragging', () => {
     expect(accept).toHaveBeenCalledWith([ALAN])
     expect(screen.getByTestId('to').textContent).toBe('Ada Lovelace')
     expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper | Alan Turing')
+  })
+
+  it('moves a token between fields an app keeps in one state object, each writing its own key from that draw', () => {
+    function Compose() {
+      const [msg, setMsg] = useState({ to: [ADA, ALAN], cc: [GRACE] })
+      return (
+        <DragProvider>
+          <TokenField<Person> label="To" value={msg.to} onChange={to => setMsg({ ...msg, to })} parse={parse} format={format} fullText={fullText} />
+          <TokenField<Person> label="Cc" value={msg.cc} onChange={cc => setMsg({ ...msg, cc })} parse={parse} format={format} fullText={fullText} />
+          <output data-testid="to">{msg.to.map(format).join(' | ')}</output>
+          <output data-testid="cc">{msg.cc.map(format).join(' | ')}</output>
+        </DragProvider>
+      )
+    }
+    render(<Compose />)
+    fireEvent.pointerDown(tokenIn('To', 'Ada Lovelace'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(group('Cc'))
+    move(200, 200)
+    release(200, 200)
+    expect(screen.getByTestId('to').textContent).toBe('Alan Turing')
+    expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper | Ada Lovelace')
   })
 
   it('does not ask accept about a reorder within the field', () => {
