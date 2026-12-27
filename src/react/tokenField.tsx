@@ -1,4 +1,6 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { WILL_PERFORM } from '../core/commands.js'
 import type {
   ClipboardEvent as ReactClipboardEvent,
   KeyboardEvent as ReactKeyboardEvent,
@@ -521,7 +523,8 @@ function Field<T>({
    */
 
   const onEntryKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>, entry: 'main' | 'edit') => {
-    if (event.nativeEvent.isComposing) return
+    // Safari ends the composition before Return's keydown: its keyCode 229 still says the Return confirmed it.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
     const modified = event.altKey || event.ctrlKey || event.metaKey
     const now = editingRef.current
     const owner: Owner = entry === 'main' || !now ? 'main' : { edit: now.id }
@@ -671,6 +674,22 @@ function Field<T>({
   }
   const stayed = () => clearTimeout(leaveTimer.current)
   useEffect(() => stayed, [])
+  // A command (a menu bar's Send, a shortcut) acts on what the field shows: what is typed is made tokens first, as
+  // typed, and drawn before the command reaches its responder. The menu bar never takes the focus, so no blur says so.
+  const beforeCommand = useRef(() => {})
+  beforeCommand.current = () => {
+    if (!editingRef.current && !textRef.current.trim()) return
+    flushSync(() => {
+      if (editingRef.current) endEdit()
+      commitTyped()
+    })
+  }
+  useEffect(() => {
+    const at = wrap.current
+    const run = () => beforeCommand.current()
+    at?.addEventListener(WILL_PERFORM, run)
+    return () => at?.removeEventListener(WILL_PERFORM, run)
+  }, [])
   // A token's menu open, stable for the token's effect: closing it, the focus may have gone with it.
   const [onMenu] = useState(() => (open: boolean) => {
     menuOpen.current = open

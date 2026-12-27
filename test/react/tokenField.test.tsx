@@ -2,9 +2,11 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
-import { StrictMode, useState } from 'react'
+import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DragProvider, menuAction, TokenField } from '../../src/react/index.js'
+import { createDesk } from '../../src/core/index.js'
+import { perform } from '../../src/core/commands.js'
+import { DeskProvider, DragProvider, MenuBar, menuAction, TokenField, useCommand } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
 import { inMedia, parse as parseCss } from '../stylesheet.js'
@@ -1769,5 +1771,59 @@ describe('TokenField: leaving the field, decided once focus settles (pass 8)', (
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }))
     expect(changes).toHaveBeenCalledTimes(1)
     expect(value()).toBe('carla')
+  })
+})
+
+describe('TokenField: a command acts on what the field shows', () => {
+  const split = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
+  function Mail({ sent }: { readonly sent: (to: string[]) => void }) {
+    const [to, setTo] = useState<string[]>([])
+    const [cc, setCc] = useState<string[]>([])
+    const latest = useRef(to)
+    latest.current = to
+    useCommand('mail.send', () => sent(to), { at: 'app' })
+    return (
+      <>
+        <MenuBar menus={[{ id: 'message', label: 'Message', items: [menuAction('Send', () => sent(latest.current))] }]} />
+        <TokenField<string> label="To" value={to} onChange={setTo} parse={split} format={s => s} />
+        <TokenField<string> label="Cc" value={cc} onChange={setCc} parse={split} format={s => s} />
+      </>
+    )
+  }
+  const draw = (sent: (to: string[]) => void) => render(<DeskProvider desk={createDesk()}><Mail sent={sent} /></DeskProvider>)
+  const to = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'To' })
+
+  it('choosing Send from the menu bar, which never takes the focus, sends the address typed in To', async () => {
+    let sentTo: string[] | null = null
+    draw(t => (sentTo = t))
+    const user = userEvent.setup()
+    await user.click(to())
+    await user.keyboard('ada@x.org')
+    await user.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Message' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Send' }))
+    expect(document.activeElement).toBe(to())
+    expect(sentTo).toEqual(['ada@x.org'])
+    expect(to().value).toBe('')
+  })
+
+  it('a command performed (a shortcut) with an address typed acts on it, its handler seeing the new value', async () => {
+    let sentTo: string[] | null = null
+    draw(t => (sentTo = t))
+    const user = userEvent.setup()
+    await user.click(to())
+    await user.keyboard('ada@x.org')
+    act(() => void perform(null, 'mail.send'))
+    expect(sentTo).toEqual(['ada@x.org'])
+  })
+
+  it('Return that confirms an input method’s composition (Safari: keyCode 229) makes no token', async () => {
+    const onChange = vi.fn()
+    render(<TokenField<string> label="To" value={[]} onChange={onChange} parse={split} format={s => s} />)
+    const user = userEvent.setup()
+    await user.click(to())
+    await user.keyboard('山田')
+    fireEvent.keyDown(to(), { key: 'Enter', keyCode: 229 })
+    expect(onChange).not.toHaveBeenCalled()
+    expect(to().value).toBe('山田')
   })
 })

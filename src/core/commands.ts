@@ -24,6 +24,8 @@ export const STAGE_ATTRIBUTE = 'data-desk-stage'
 
 const PERFORM = 'desk:perform'
 const QUERY = 'desk:can-perform'
+/** The event `announcePerform` sends: what holds the focus listens for it. */
+export const WILL_PERFORM = 'desk:will-perform'
 
 interface PerformDetail {
   readonly command: CommandId
@@ -77,6 +79,16 @@ export function addCommandHandler<Args = unknown>(
     element.removeEventListener(PERFORM, onPerform)
     element.removeEventListener(QUERY, onQuery)
   }
+}
+
+/**
+ * Says, at the focused element, that a command or a menu action is about to run: where the field being typed in
+ * finishes what is typed, so a command from a menu (which never takes the focus) or a shortcut acts on what the person
+ * sees. It bubbles, so only what holds the focus hears it.
+ */
+export function announcePerform(options: ChainOptions = {}): void {
+  const doc = options.document ?? globalThis.document
+  doc?.activeElement?.dispatchEvent(new CustomEvent(WILL_PERFORM, { bubbles: true, composed: true }))
 }
 
 /** Where a command starts along the chain, when not at the focused element. */
@@ -150,6 +162,7 @@ export const windowElement = (root: ParentNode, id: string): Element | null =>
 /** Sends a command along the chain. Returns whether anything handled it. */
 export function perform<Args = unknown>(desk: Desk | null, command: CommandId, args?: Args, options: ChainOptions = {}): boolean {
   const detail: PerformDetail = { command, args, handled: false }
+  announcePerform(options)
   chainStart(desk, options).dispatchEvent(new CustomEvent(PERFORM, { detail, bubbles: true, composed: true }))
   return detail.handled
 }

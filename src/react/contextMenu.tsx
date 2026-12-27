@@ -104,7 +104,7 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
     setState(null)
     // Back to the item first, so a command starts its search for a responder from there.
     if (opener.isConnected) opener.focus({ preventScroll: true })
-    runMenuItem(desk, resolved.item)
+    runMenuItem(desk, resolved.item, false)
   }
 
   const target: ContextMenuTargetProps = {

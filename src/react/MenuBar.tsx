@@ -1,6 +1,6 @@
 import { Children, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from 'react'
-import { canPerform, perform, windowElement } from '../core/commands.js'
+import { announcePerform, canPerform, perform, windowElement } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId, isMinimized } from '../core/desk.js'
 import { bindShortcuts, formatShortcut, isApplePlatform, isEditable, matchesShortcut, parseShortcut } from '../core/shortcuts.js'
@@ -210,10 +210,16 @@ export const chainFrom = (desk: Desk | null, element: Element | null | undefined
   return window && element && window.contains(element) ? element : undefined
 }
 
-/** Runs a chosen item: a command through the responder chain, an action its own function. */
-export const runMenuItem = (desk: Desk | null, item: MenuItem): void => {
+/**
+ * Runs a chosen item: a command through the responder chain, an action its own function. An action from a menu bar is
+ * announced first, as a command is (`announcePerform`); one from a context menu acts on what was clicked, so isn't.
+ */
+export const runMenuItem = (desk: Desk | null, item: MenuItem, announce = true): void => {
   if (item.type === 'command') perform(desk, item.command, item.args)
-  else if (item.type === 'action') item.onSelect()
+  else if (item.type === 'action') {
+    if (announce) announcePerform()
+    item.onSelect()
+  }
 }
 
 interface MenuRowProps {
