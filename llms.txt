@@ -697,7 +697,8 @@ SearchCommand = 'desk.search'                          // a menu item can open i
 <TokenField<T> label labelHidden? value={T[]} onChange={(items: T[]) => void} parse={(text) => T[]} format={(item) => string}
                fullText?={(item) => string} validate?={(item) => string | null} suggest?={(text) => T[] | Promise<T[]>}
                tokenMenu?={(item, token: { remove(), replace(items) }) => MenuItem[]} copyText?={(items) => string}
-               placeholder? disabled? help? dragType?={string | null} itemKey?={(item) => string | number} />
+               placeholder? disabled? help? dragType?={string | null} itemKey?={(item) => string | number}
+               accept?={(items) => boolean} />
                                                   // items typed as tokens (To/Cc/Bcc): Return, Tab, , ; or leaving the field commits;
                                                   // a suggestion only by Return/Tab on a keyboard highlight or a click (list opens
                                                   // unhighlighted, hover never highlights, typing clears it, no inline completion);
@@ -705,7 +706,8 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // (bad colour, mark, reason in aria-describedby); Backspace selects then removes;
                                                   // Return/double-click edits in place; Copy = copyText; menu on Shift+F10/Menu key;
                                                   // drag between fields sharing dragType (TOKEN_DRAG; payload TokenDrag: items, ids (opaque),
-                                                  // field, take()); edit, selection, focus, drags and the menu's token follow
+                                                  // field, take()); a drop from another field: accept(items) false → nothing
+                                                  // changes, else insert + take(); edit, selection, focus, drags and the menu's token follow
                                                   // the token by id, never its place or an equal item; itemKey matches items made anew
 <CodeBlock code language?={'python'|'typescript'|'javascript'|'kotlin'|'yaml'|'shell'|'json'|'text'}
            label? copy?={true} highlight?={(code, language) => ReactNode} className? />

@@ -513,14 +513,14 @@ describe('TokenField: dragging', () => {
     act(() => void document.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true, cancelable: true })))
   const release = (x: number, y: number) => act(() => void document.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y, bubbles: true })))
 
-  function Fields({ refuseCc = false }: { readonly refuseCc?: boolean }) {
+  function Fields({ accept, onTo, onCc }: { readonly accept?: (items: readonly Person[]) => boolean; readonly onTo?: () => void; readonly onCc?: () => void }) {
     const [to, setTo] = useState<Person[]>([ADA, ALAN])
     const [cc, setCc] = useState<Person[]>([GRACE])
-    const props = { parse, format, fullText }
+    const props = { parse, format, fullText, ...(accept && { accept }) }
     return (
       <DragProvider>
-        <TokenField<Person> label="To" value={to} onChange={setTo} {...props} />
-        <TokenField<Person> label="Cc" value={cc} onChange={refuseCc ? () => {} : setCc} {...props} />
+        <TokenField<Person> label="To" value={to} onChange={items => (onTo?.(), setTo(items))} {...props} />
+        <TokenField<Person> label="Cc" value={cc} onChange={items => (onCc?.(), setCc(items))} {...props} />
         <output data-testid="to">{to.map(format).join(' | ')}</output>
         <output data-testid="cc">{cc.map(format).join(' | ')}</output>
       </DragProvider>
@@ -540,14 +540,96 @@ describe('TokenField: dragging', () => {
     expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper | Ada Lovelace')
   })
 
-  it('leaves a token where it was when the field it is dropped on refuses it: the source gives up only what the target holds', () => {
-    render(<Fields refuseCc />)
+  it('leaves both fields as they were when the field dropped on refuses the drop (accept), and says so', () => {
+    const onTo = vi.fn()
+    const onCc = vi.fn()
+    render(<Fields accept={() => false} onTo={onTo} onCc={onCc} />)
     fireEvent.pointerDown(tokenIn('To', 'Ada Lovelace'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
     pointAt(group('Cc'))
     move(200, 200)
     release(200, 200)
     expect(screen.getByTestId('to').textContent).toBe('Ada Lovelace | Alan Turing')
     expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper')
+    expect(onTo).not.toHaveBeenCalled()
+    expect(onCc).not.toHaveBeenCalled()
+    expect(group('Cc').closest('.desk-token-field-wrap')!.querySelector('.desk-token-status')!.textContent).toBe("Can't add that here.")
+  })
+
+  it('asks accept about exactly the items carried', () => {
+    const accept = vi.fn(() => true)
+    render(<Fields accept={accept} />)
+    fireEvent.pointerDown(tokenIn('To', 'Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(group('Cc'))
+    move(200, 200)
+    release(200, 200)
+    expect(accept).toHaveBeenCalledTimes(1)
+    expect(accept).toHaveBeenCalledWith([ALAN])
+    expect(screen.getByTestId('to').textContent).toBe('Ada Lovelace')
+    expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper | Alan Turing')
+  })
+
+  it('does not ask accept about a reorder within the field', () => {
+    const accept = vi.fn(() => false)
+    render(<Fields accept={accept} />)
+    fireEvent.pointerDown(tokenIn('To', 'Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(tokenIn('To', 'Ada Lovelace'))
+    move(200, 200)
+    release(200, 200)
+    expect(accept).not.toHaveBeenCalled()
+    expect(screen.getByTestId('to').textContent).toBe('Alan Turing | Ada Lovelace')
+  })
+
+  describe('a target that rewrites or answers later: the token still leaves the source', () => {
+    const same = (s: string) => s
+    const tagsIn = (name: string) => within(screen.getByRole('list', { name })).getAllByRole('listitem')
+    let tick: () => void = () => {}
+    let answer: () => void = () => {}
+    function Tags2({ rewrite, later = false }: { readonly rewrite?: (items: string[]) => string[]; readonly later?: boolean }) {
+      const [a, setA] = useState(['zeta', 'beta'])
+      const [b, setB] = useState<string[]>(later ? ['alpha'] : ['alpha', 'gamma'])
+      const [n, setN] = useState(0)
+      tick = () => setN(x => x + 1)
+      const props = { parse: parseTags, format: same }
+      return (
+        <DragProvider>
+          <TokenField<string> label="A" value={a} onChange={setA} {...props} />
+          {/* Later: a value derived each draw (filtered), and an answer that comes after a save. */}
+          <TokenField<string> label="B" value={later ? b.filter(Boolean) : b} onChange={items => (later ? void (answer = () => setB(items)) : setB(rewrite!(items)))} {...props} />
+          <output data-testid="a">{a.join('|')}</output>
+          <output data-testid="b">{b.join('|')}</output>
+          <output>{n}</output>
+        </DragProvider>
+      )
+    }
+    const dragFirstOfA = (onto: () => Element) => {
+      fireEvent.pointerDown(tagsIn('A')[0]!, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+      pointAt(onto())
+      move(200, 200)
+      release(200, 200)
+    }
+
+    it('a tags field that keeps its tags sorted', () => {
+      render(<Tags2 rewrite={items => [...items].sort()} />)
+      dragFirstOfA(() => tagsIn('B')[0]!)
+      expect(screen.getByTestId('b').textContent).toBe('alpha|gamma|zeta')
+      expect(screen.getByTestId('a').textContent).toBe('beta')
+    })
+
+    it('a field that changes the case of what it is given', () => {
+      render(<Tags2 rewrite={items => items.map(s => s.toUpperCase())} />)
+      dragFirstOfA(() => tagsIn('B')[0]!)
+      expect(screen.getByTestId('b').textContent).toBe('ZETA|ALPHA|GAMMA')
+      expect(screen.getByTestId('a').textContent).toBe('beta')
+    })
+
+    it('a field whose value is derived each draw and whose answer comes after a re-render', () => {
+      render(<Tags2 later />)
+      dragFirstOfA(() => group('B'))
+      act(() => tick())
+      act(() => answer())
+      expect(screen.getByTestId('b').textContent).toBe('alpha|zeta')
+      expect(screen.getByTestId('a').textContent).toBe('beta')
+    })
   })
 
   it('puts a token dropped on another before it', () => {

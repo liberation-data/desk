@@ -558,7 +558,8 @@ import { TokenField } from '@liberation-data/desk/react'
   suggest={text => contacts.search(text)}        // may be async: a later keystroke wins
   tokenMenu={(p, token) => [menuAction('Copy address', …), menuAction('Remove', token.remove)]}
   copyText={items => items.map(fullText).join(', ')}
-  itemKey={p => p.address} />                    // optional: what makes an item the same one when the app makes it anew
+  itemKey={p => p.address}                       // optional: what makes an item the same one when the app makes it anew
+  accept={items => items.every(p => isAddress(p.address))} /> // optional: whether tokens dropped from another field may come in
 ```
 
 A token field holds a list of people or things typed into one field, as a mail app's To and Cc do: each item
@@ -573,9 +574,9 @@ and a second removes it; the arrows move between tokens and the text, Shift with
 ground carried across) selects several, and Delete, Cut and Copy act on the selection, Copy putting `copyText`'s
 plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a
 long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same
-`dragType` (`TOKEN_DRAG` unless set; `null` turns dragging off): the field it lands on inserts it and, once its value
-holds it, calls the `TokenDrag` payload's `take`, which removes it from where it came from (an app that refuses the
-insert leaves it where it was). The payload's `ids` say which tokens were
+`dragType` (`TOKEN_DRAG` unless set; `null` turns dragging off): the field it lands on asks `accept` with the
+carried items, if given; refused, both fields stay as they were and it says "Can't add that here." Accepted, it
+inserts them and calls the `TokenDrag` payload's `take` at once, which removes them from where they came from. The payload's `ids` say which tokens were
 carried, so of two equal tokens only the dragged one goes, and `take` removes only those still there. A token's
 menu gets `token` (`remove()`, `replace(items)`) bound to that token alone, never to an equal one beside it. A
 token's edit, the selection and the focus follow the token itself as the value changes from outside: moved, it

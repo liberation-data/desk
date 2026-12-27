@@ -36,8 +36,8 @@ export const TOKEN_DRAG = 'desk.token'
 
 /**
  * What a token field carries when a token is dragged (`Drag.payload`, under the field's `dragType`). The field it is
- * dropped on inserts `items` and, once its value holds them, calls `take`, which removes them from the field they came
- * from. An app's own drop target that takes tokens does the same.
+ * dropped on, once it accepts the drop, inserts `items` and calls `take`, which removes them from the field they came
+ * from. An app's own drop target that takes tokens does the same; a field that may refuse says so with `accept`.
  */
 export interface TokenDrag<T> {
   readonly items: readonly T[]
@@ -98,6 +98,8 @@ export interface TokenFieldProps<T> {
    * and focus through a value rebuilt in another order. Without it, the same object, then the same place, decide.
    */
   readonly itemKey?: (item: T) => string | number
+  /** Whether tokens dropped from another field may come in. Refused, both fields stay as they were. */
+  readonly accept?: (items: readonly T[]) => boolean
 }
 
 /** A token field, with a place for drags of its own if nothing above it provides one. */
@@ -214,6 +216,7 @@ function Field<T>({
   help,
   dragType = TOKEN_DRAG,
   itemKey,
+  accept,
 }: TokenFieldProps<T>) {
   const id = useId()
   const labelId = `${id}-label`
@@ -235,36 +238,29 @@ function Field<T>({
    * The ids, matched to a new value as it is drawn (pure and repeatable: drawn twice, the second finds them made). A
    * change the field made itself proposed its ids with it, used once, for the next new value and only if it describes
    * it: the same keys (`itemKey`, else `fullText`) at every place, whenever it comes. Else the value is matched against
-   * what is on screen. A drop's take waits on its proposal: the source gives up its tokens only once they are here.
+   * what is on screen.
    */
   const counter = useRef(0)
   // Ids start at 1: none is ever 0, or used twice.
   const fresh = () => ++counter.current
-  const proposed = useRef<(Ids<T> & { take?: (() => void) | undefined }) | null>(null)
+  const proposed = useRef<Ids<T> | null>(null)
   const known = useRef<Ids<T> | null>(null)
-  const after = useRef<(() => void) | undefined>(undefined)
   if (known.current?.items !== value) {
     const offer = proposed.current
     const key = itemKey ?? fullText
     const was = known.current
     proposed.current = null
     const fits = offer?.items.length === value.length && value.every((item, i) => Object.is(key(item), key(offer.items[i] as T)))
-    if (fits) after.current = offer.take
     known.current = { items: value, ids: fits ? offer.ids : was ? reconcileIds(value, was, fresh, itemKey) : value.map(fresh) }
   }
-  useEffect(() => {
-    const run = after.current
-    after.current = undefined
-    run?.()
-  })
   const ids = known.current.ids
   const indexOf = (tokenId: number) => known.current!.ids.indexOf(tokenId)
   const itemOf = (tokenId: number) => known.current!.items[indexOf(tokenId)]
 
   /** Every change the field makes: the items, each with the id it keeps. */
-  const change = (next: (readonly [T, number])[], take?: () => void) => {
+  const change = (next: (readonly [T, number])[]) => {
     const items = next.map(pair => pair[0])
-    proposed.current = { items, ids: next.map(pair => pair[1]), take }
+    proposed.current = { items, ids: next.map(pair => pair[1]) }
     latest.current(items)
   }
   const pairs = () => known.current!.items.map((item, i) => [item, known.current!.ids[i] as number] as const)
@@ -792,9 +788,10 @@ function Field<T>({
     const at = found < 0 ? all.length : found
     setSelection(null)
     if (field !== id) {
+      if (accept && !accept(items)) return setNotice("Can't add that here.")
       all.splice(at, 0, ...items.map(item => [item, fresh()] as const))
-      // The source gives its tokens up only once this field's value holds them.
-      change(all, drag.payload.take)
+      change(all)
+      drag.payload.take()
       return
     }
     // Within the field: the carried tokens still here move, by id.
