@@ -237,8 +237,10 @@ export const runMenuItem = (desk: Desk | null, item: MenuItem, menus?: () => rea
   const m = before.findIndex(list => list.length > 0)
   announcePerform()
   // Among items alike, the first: the one the menu shows first, as its shortcut would run.
-  const now = m >= 0 ? matches()[m]?.[0] : undefined
-  ;(now?.type === 'action' ? now : item).onSelect()
+  const now = m >= 0 ? matches()[m]?.[0] : item
+  // Asked again: what was typed is now in the form, and may be what closes the item (a bad recipient blocks Send). An
+  // item the commit took away runs nothing.
+  if (now?.type === 'action' && !read(now.disabled)) now.onSelect()
 }
 
 interface MenuRowProps {

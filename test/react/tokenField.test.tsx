@@ -1775,6 +1775,48 @@ describe('TokenField: leaving the field, decided once focus settles (pass 8)', (
 })
 
 describe('TokenField: a command that acts on the form acts on what the field shows', () => {
+  // The app decides what a bad token blocks (Mail: Send): asked again once the typed text is in the form.
+  const isBad = (to: string[]) => to.some(a => !a.includes('@'))
+  const splitG = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
+  const checkAt = (s: string) => (s.includes('@') ? null : 'Not an address')
+
+  it('a marked menu action closed once the typed text becomes a bad token does not run', async () => {
+    const sends: string[][] = []
+    function App() {
+      const [to, setTo] = useState<string[]>(['ada@x.org'])
+      return (
+        <>
+          <MenuBar menus={[{ id: 'm', label: 'Message', items: [menuAction('Send', () => sends.push(to), { endsEditing: true, shortcut: 'mod+enter', disabled: isBad(to) })] }]} />
+          <TokenField<string> label="To" value={to} onChange={setTo} parse={splitG} format={s => s} validate={checkAt} />
+        </>
+      )
+    }
+    render(<DeskProvider desk={createDesk()}><App /></DeskProvider>)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: 'To' }))
+    await user.keyboard('bob{Control>}{Enter}{/Control}')
+    expect(sends).toEqual([])
+  })
+
+  it('a command marked endsEditing, not enabled once the typed text becomes a bad token, does not run', async () => {
+    const sends: string[][] = []
+    function App() {
+      const [to, setTo] = useState<string[]>(['ada@x.org'])
+      useCommand('mail.send', () => sends.push(to), { at: 'app', endsEditing: true, enabled: !isBad(to) })
+      return (
+        <>
+          <MenuBar menus={[{ id: 'm', label: 'Message', items: [menuCommand('Send', 'mail.send', { shortcut: 'mod+enter' })] }]} />
+          <TokenField<string> label="To" value={to} onChange={setTo} parse={splitG} format={s => s} validate={checkAt} />
+        </>
+      )
+    }
+    render(<DeskProvider desk={createDesk()}><App /></DeskProvider>)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: 'To' }))
+    await user.keyboard('bob{Control>}{Enter}{/Control}')
+    expect(sends).toEqual([])
+  })
+
   const splitP = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
   function Made({ sent, items }: { readonly sent: (to: string[]) => void; readonly items: 'function' | 'ticking' }) {
     const [to, setTo] = useState<string[]>([])

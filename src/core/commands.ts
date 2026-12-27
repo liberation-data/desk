@@ -72,6 +72,8 @@ export function addCommandHandler<Args = unknown>(
     if (options.endsEditing) {
       const at = event.target as Node
       announcePerform({ document: at.ownerDocument ?? (at as Document) })
+      // What was typed is now in the form, and may be what the command is closed by (a bad recipient blocks Send).
+      if (!enabled()) return
     }
     handler(detail.args as Args)
   }
