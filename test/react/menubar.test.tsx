@@ -351,6 +351,25 @@ describe('MenuBar', () => {
 
   // desk#461: a field being typed in finishes its text only before what reads the form, chosen or by its shortcut.
   describe('endsEditing', () => {
+    it('an action chosen from one menu runs that menu’s, not another’s with the same label', () => {
+      const heard: string[] = []
+      render(
+        <DeskProvider desk={createDesk()}>
+          <MenuBar
+            menus={[
+              { id: 'edit', label: 'Edit', items: [menuAction('Delete', () => heard.push('edit'))] },
+              { id: 'message', label: 'Message', items: [menuAction('Delete', () => heard.push('message'), { endsEditing: true })] },
+            ]}
+          />
+          <input aria-label="To" />
+        </DeskProvider>,
+      )
+      screen.getByRole('textbox', { name: 'To' }).focus()
+      fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Message' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Delete/ }))
+      expect(heard).toEqual(['message'])
+    })
+
     function Form({ heard, host }: { readonly heard: string[]; readonly host?: MenuHost }) {
       useCommand('doc.save', () => heard.push('save'), { at: 'app', endsEditing: true })
       useCommand('doc.undo', () => heard.push('undo'), { at: 'app' })

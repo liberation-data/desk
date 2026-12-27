@@ -346,14 +346,14 @@ const bindMenuShortcuts = (
   const stop = bindShortcuts(desk, () => menuKeymap(menus(), keep), { apple })
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || !event.key) return
-    for (const item of menus().flatMap(m => (typeof m.items === 'function' ? m.items() : m.items))) {
+    for (const [menu, item] of menus().flatMap(m => (typeof m.items === 'function' ? m.items() : m.items).map(item => [m.id, item] as const))) {
       if (item.type !== 'action' || !item.shortcut || !keepAction(item.shortcut)) continue
       const shortcut = parseShortcut(item.shortcut)
       if (!matchesShortcut(event, shortcut, apple)) continue
       const plain = !shortcut.mod && !shortcut.ctrl && !shortcut.alt && !shortcut.super
       if ((plain && isEditable(event.target)) || read(item.disabled)) return
       event.preventDefault()
-      runMenuItem(desk, item, menus)
+      runMenuItem(desk, item, () => menus().filter(m => m.id === menu))
       return
     }
   }
@@ -411,8 +411,8 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
   /* What a chosen id runs, kept fresh on every render, including those that publish nothing new:
      the model can match the last one while its functions do not, and an old one would act on state
      that has since moved on. */
-  const latest = useRef({ menus, status, run: model.run })
-  latest.current = { menus, status, run: model.run }
+  const latest = useRef({ menus, status, run: model.run, menuOf: model.menuOf })
+  latest.current = { menus, status, run: model.run, menuOf: model.menuOf }
   const last = useRef<readonly HostMenu[] | null>(null)
 
   const publish = useCallback(
@@ -427,7 +427,7 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
   // Asks every command again, as things stand now, and publishes what changed.
   const refresh = useCallback(() => {
     const fresh = hostMenuModel(latest.current.menus, latest.current.status, command => canPerform(desk, command))
-    latest.current = { ...latest.current, run: fresh.run }
+    latest.current = { ...latest.current, run: fresh.run, menuOf: fresh.menuOf }
     publish(fresh.model)
   }, [desk, publish])
 
@@ -452,7 +452,8 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
          or one from an older model, does nothing. */
       const [now] = item ? resolveMenuItems(desk, [item]) : []
       if (!now || !selectable(now)) return
-      runMenuItem(desk, now.item, () => [...latest.current.menus, ...latest.current.status])
+      const menu = latest.current.menuOf.get(id)
+      runMenuItem(desk, now.item, () => [...latest.current.menus, ...latest.current.status].filter(m => m.id === menu))
     }
     document.addEventListener('focusin', refresh)
     const unsubscribe = host.onSelect(choose)
@@ -608,13 +609,14 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
   const activate = (resolved: Resolved | undefined) => {
     if (!resolved || !selectable(resolved)) return
     const wasKeyboard = open?.via === 'keyboard'
+    const chosenFrom = open?.id
     show(null)
     // Keyboard use put focus on the menu bar; send it back so the command starts where the person was working.
     const from = opener.current
     opener.current = undefined
     if (from !== undefined) leave(from)
     else if (wasKeyboard && bar.current?.contains(document.activeElement)) leave()
-    runMenuItem(desk, resolved.item, () => menusNow.current)
+    runMenuItem(desk, resolved.item, () => menusNow.current.filter(m => m.id === chosenFrom))
     // A command that opened a menu (`open()`) keeps the bar in use, going back where this one would have.
     if (opener.current === undefined) done('choice')
   }
