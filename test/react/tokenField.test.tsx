@@ -2098,6 +2098,31 @@ describe('TokenField: a command that acts on the form acts on what the field sho
  * count said aloud. All optional: a field that gives none draws its suggestions as before.
  */
 describe('TokenField: what a suggestion shows', () => {
+  it('says the count again when the list reopens after focus left without a press or key inside the field', async () => {
+    const people = ['Ada', 'Alan', 'Grace']
+    render(<TokenField<string> label="To" value={[]} onChange={() => {}} parse={t => [t]} format={s => s} suggest={t => people.filter(p => p.toLowerCase().includes(t.toLowerCase()))} />)
+    const user = userEvent.setup()
+    const input = screen.getByRole('combobox', { name: 'To' })
+    await user.click(input)
+    await user.keyboard('a')
+    await act(async () => {})
+    const region = document.querySelector('.desk-token-status')!
+    expect(region.textContent).toBe('3 suggestions')
+    // The window loses focus and gets it back: no press or key inside the field.
+    fireEvent.blur(input)
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(region.textContent).toBe('')
+    fireEvent.focus(input)
+    const said: string[] = []
+    const heard = new MutationObserver(() => said.push(region.textContent ?? ''))
+    heard.observe(region, { childList: true, characterData: true, subtree: true })
+    await user.keyboard('{ArrowDown}')
+    await act(async () => {})
+    heard.disconnect()
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    expect(said).toContain('3 suggestions')
+  })
+
   const MUM: Person = { name: 'Anna Berg', address: 'anna@example.org' }
   const found = (person: Person) => (person === MUM ? 'Mum (Anna Berg)' : undefined)
   const initials = (person: Person) => <span className="avatar">{person.name.split(' ').map(part => part[0]).join('')}</span>

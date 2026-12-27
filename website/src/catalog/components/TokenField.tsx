@@ -32,11 +32,13 @@ const parse = (text: string): Person[] =>
       return named ? { name: named[1]!.trim(), address: named[2]!.trim() } : { name: '', address: part }
     })
 
-const suggest = (text: string) => PEOPLE.filter(person => fullText(person).toLowerCase().includes(text.toLowerCase()))
 
 /* How a contact was found, when not by name: Mail's "Mum (Anna Berg)". Else the address alone. */
 const NICKNAMES: Readonly<Record<string, string>> = { 'ada@example.org': 'Mum', 'grace@example.org': 'Boss' }
 const foundAs = (person: Person) => (NICKNAMES[person.address] ? `${NICKNAMES[person.address]} (${person.name})` : person.address)
+
+const suggest = (text: string) =>
+  PEOPLE.filter(person => `${fullText(person)} ${foundAs(person)}`.toLowerCase().includes(text.toLowerCase()))
 
 /* An avatar of initials, never a photo: the app's own picture, drawn in the suggestion's 24px slot. */
 const initials = (person: Person) => (

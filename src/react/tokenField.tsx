@@ -359,10 +359,18 @@ function Field<T>({
    * suggestions"), never again while it stays the same, so typing on through the same answers says nothing more.
    */
   const counted = useRef<number | null>(null)
+  const countWords = (count: number) => (count === 0 ? 'No suggestions' : count === 1 ? '1 suggestion' : `${count} suggestions`)
   const sayCount = (count: number) => {
     if (counted.current === count) return
     counted.current = count
-    setNotice(count === 0 ? 'No suggestions' : count === 1 ? '1 suggestion' : `${count} suggestions`)
+    setNotice(countWords(count))
+  }
+  // The count, once the list is gone, leaves the region too, so the same count said on reopening is new text a
+  // screen reader hears. Any other notice said since stays.
+  const forgetCount = () => {
+    const was = counted.current
+    counted.current = null
+    if (was !== null) setNotice(now => (now === countWords(was) ? '' : now))
   }
   // A suggestion Tab took in the token being edited: its blur, which Tab causes, commits it, if the list is still as Tab
   // saw it. A Tab that moved no focus can't have a later blur take it once anything changed.
@@ -376,7 +384,7 @@ function Field<T>({
   const closeList = () => {
     // Anything still on its way is for text that is gone.
     generation.current++
-    counted.current = null
+    forgetCount()
     const now = listRef.current
     if (now) setList({ ...now, open: false, active: -1 })
   }
@@ -385,7 +393,7 @@ function Field<T>({
     const asking = ++generation.current
     const now = listRef.current
     if (!suggest || !typed.trim()) {
-      counted.current = null
+      forgetCount()
       return setList(null)
     }
     if (now) setList({ ...now, active: -1 })
