@@ -1589,6 +1589,44 @@ describe('TokenField: leaving the field, decided once focus settles (pass 8)', (
   const settle = () => act(async () => void (await new Promise(resolve => setTimeout(resolve, 0))))
   const openMenu = (name: string) => fireEvent.keyDown(token(name), { key: 'F10', shiftKey: true })
 
+  it('a field disabled while it holds text commits nothing when its text loses the focus', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<TokenField<string> label="To" value={['a']} onChange={changes} parse={split} format={same} />)
+    await user.click(field())
+    await user.keyboard('bob')
+    rerender(<TokenField<string> label="To" value={['a']} onChange={changes} parse={split} format={same} disabled />)
+    fireEvent.blur(field())
+    act(() => (document.activeElement as HTMLElement | null)?.blur())
+    await settle()
+    expect(changes).not.toHaveBeenCalled()
+  })
+
+  it('switching windows mid-edit is not leaving: the edit stays open, with the focus in it', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.dblClick(token('a'))
+    const edit = screen.getByRole<HTMLInputElement>('combobox', { name: 'Edit a' })
+    await user.keyboard('{Control>}a{/Control}zed@exa')
+    // The window loses focus: the edit is blurred but stays the document's active element.
+    fireEvent.blur(edit)
+    await settle()
+    expect(document.activeElement).toBe(edit)
+    expect(changes).not.toHaveBeenCalled()
+    expect(value()).toBe('a | b')
+  })
+
+  it('a press in the suggestion list, off any option, neither commits the text nor drops the focus', async () => {
+    const user = userEvent.setup()
+    render(<H initial={[]} suggest={t => ['carol', 'carla'].filter(s => s.startsWith(t))} />)
+    await user.click(field())
+    await user.keyboard('car')
+    await settle()
+    await user.pointer({ keys: '[MouseLeft]', target: screen.getByRole('listbox') })
+    await settle()
+    expect(document.activeElement).toBe(field())
+    expect(changes).not.toHaveBeenCalled()
+  })
+
   it('switching to another window is not leaving the field: half-typed text stays text', async () => {
     const user = userEvent.setup()
     render(<H initial={['a']} />)

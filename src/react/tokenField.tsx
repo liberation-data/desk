@@ -915,7 +915,8 @@ function Field<T>({
                       onChange={event => onEditChange(event.target.value)}
                       onKeyDown={event => onEntryKeyDown(event, 'edit')}
                       onFocus={() => (editFocused.current = tokenId)}
-                      onBlur={endEdit}
+                      // A window switch blurs the edit but leaves it the active element: not leaving, so the edit stays open.
+                      onBlur={event => event.currentTarget !== document.activeElement && endEdit()}
                     />
                   </li>
                 )
@@ -964,7 +965,16 @@ function Field<T>({
           />
         </div>
         {shownList && (
-          <ul id={listId} role="listbox" aria-labelledby={labelId} className="desk-popup-list desk-token-suggestions" data-desk-surface="">
+          <ul
+            id={listId}
+            role="listbox"
+            aria-labelledby={labelId}
+            className="desk-popup-list desk-token-suggestions"
+            data-desk-surface=""
+            // A press anywhere in the list, padding included, keeps the focus in the text: choosing is no blur, which would
+            // make a token of the text first.
+            onMouseDown={event => event.preventDefault()}
+          >
             {shownList.items.map((item, index) => {
               const shown = format(item)
               const full = fullText(item)
@@ -976,8 +986,6 @@ function Field<T>({
                   aria-selected={index === active}
                   className="desk-popup-option desk-token-suggestion"
                   data-active={index === active || undefined}
-                  // Keeps the focus in the text, so choosing is no blur (which would make a token of the text first).
-                  onMouseDown={event => event.preventDefault()}
                   onClick={() => choose(item)}
                 >
                   <span className="desk-popup-text">
