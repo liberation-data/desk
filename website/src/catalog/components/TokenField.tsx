@@ -37,7 +37,9 @@ const parse = (text: string): Person[] =>
 const NICKNAMES: Readonly<Record<string, string>> = { 'ada@example.org': 'Mum', 'grace@example.org': 'Boss' }
 const foundAs = (person: Person) => (NICKNAMES[person.address] ? `${NICKNAMES[person.address]} (${person.name})` : person.address)
 
-const suggest = (text: string) =>
+const suggest = (text: string) => PEOPLE.filter(person => fullText(person).toLowerCase().includes(text.toLowerCase()))
+/* Where the list shows how a contact was found, it finds them that way too: "mum". */
+const suggestKnown = (text: string) =>
   PEOPLE.filter(person => `${fullText(person)} ${foundAs(person)}`.toLowerCase().includes(text.toLowerCase()))
 
 /* An avatar of initials, never a photo: the app's own picture, drawn in the suggestion's 24px slot. */
@@ -95,7 +97,7 @@ const entry: CatalogEntry = {
         { caption: 'With help', view: () => <People label="Cc" initial={[GRACE]} help="Everyone here sees the others’ addresses." /> },
         {
           caption: 'Suggestions with initials, how each was found, and the typed letters marked',
-          view: () => <People label="Bcc" suggestionIcon={initials} suggestionDetail={foundAs} markMatch />,
+          view: () => <People label="Bcc" suggest={suggestKnown} suggestionIcon={initials} suggestionDetail={foundAs} markMatch />,
         },
       ],
     },

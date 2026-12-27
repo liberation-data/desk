@@ -629,7 +629,8 @@ A list of people or things typed into one field (To, Cc and Bcc; invitations; ta
 - A suggestion may show more than its name, the app's own second line (how the person was found: "Mum (Anna Berg)")
   and a picture (a photo or initials), and the letters typed, marked in bold. The picture and the mark are seen, not
   read: an option's name is its words. The list's count is said as it changes ("4 suggestions", "No suggestions"),
-  never on a keystroke that leaves it the same, and the focus stays in the text.
+  never while typing leaves it the same, and again whenever the list is opened or asked for. The focus stays in the
+  text.
 
 ### Code
 
