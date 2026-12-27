@@ -41,6 +41,8 @@ export const TOKEN_DRAG = 'desk.token'
  */
 export interface TokenDrag<T> {
   readonly items: readonly T[]
+  /** Where each of `items` is in the field they come from: of two equal items, only the one carried goes. */
+  readonly at: readonly number[]
   /** The field they come from, an opaque id: a field dropped on itself moves them instead. */
   readonly field: string
   /** Removes the items from the field they came from. */
@@ -111,6 +113,17 @@ type FocusTarget = number | 'input' | 'edit'
 
 const NO_ITEMS = (): readonly MenuItem[] => []
 
+/** Where `items` are in `current`: each at its `at` if still there, else the first equal one not already counted. */
+function positionsOf<T>(current: readonly T[], items: readonly T[], at: readonly number[]): Set<number> {
+  const found = new Set<number>()
+  items.forEach((item, k) => {
+    const was = at[k] ?? -1
+    const where = Object.is(current[was], item) && !found.has(was) ? was : current.findIndex((other, i) => Object.is(other, item) && !found.has(i))
+    if (where >= 0) found.add(where)
+  })
+  return found
+}
+
 /*
  * Copy, Cut and Paste on tokens, which are no text: the key arms a listener for the clipboard event the browser sends
  * for it, which carries the app's plain text instead of whatever the page has selected. A browser that sends none (Safari
@@ -175,7 +188,8 @@ function Field<T>({
     editingRef.current = next
     setEditingState(next)
   }
-  // A suggestion Tab took in the token being edited: its blur, which Tab causes, commits it.
+  // A suggestion Tab took in the token being edited: its blur, which Tab causes, commits it. Any change of the highlight,
+  // the list closing among them, forgets it, so a Tab that moved no focus can't have a later blur take it.
   const tabTook = useRef<{ item: T } | null>(null)
 
   const [selection, setSelection] = useState<Range | null>(null)
@@ -185,8 +199,14 @@ function Field<T>({
   const [suggestions, setSuggestions] = useState<readonly T[]>([])
   const [open, setOpen] = useState(false)
   // The keyboard's highlight in the list, -1 for none. Only the arrows set it; the pointer never does.
-  const [active, setActive] = useState(-1)
+  const [active, setActiveState] = useState(-1)
+  const setActive = (next: number) => {
+    tabTook.current = null
+    setActiveState(next)
+  }
   const asked = useRef(0)
+  // The text `suggestions` was made for: the arrows reopen the list only for that text.
+  const suggestedFor = useRef<string | null>(null)
 
   // A selection past the end (the value shrank under it) is no selection.
   const range = selection && Math.max(selection.anchor, selection.focus) < value.length ? selection : null
@@ -207,6 +227,18 @@ function Field<T>({
     } else {
       box.current?.querySelector<HTMLElement>(`[data-token="${want}"]`)?.focus()
     }
+  })
+
+  /*
+   * A focused token gone (its menu removed it, a drop took it) would leave the focus on nothing: it goes to the token now
+   * in its place, else the one before, else the text. Never taken back from somewhere else it went.
+   */
+  useLayoutEffect(() => {
+    if (focusedToken === null || (document.activeElement && document.activeElement !== document.body)) return
+    const at = (index: number) => box.current?.querySelector<HTMLElement>(`[data-token="${index}"]`)
+    const next = at(focusedToken) ?? at(focusedToken - 1) ?? input.current
+    setFocusedToken(null)
+    next?.focus()
   })
 
   /*
@@ -256,6 +288,7 @@ function Field<T>({
     if (!suggest || !typed.trim()) {
       setOpen(false)
       setSuggestions([])
+      suggestedFor.current = null
       return
     }
     Promise.resolve(suggest(typed)).then(
@@ -263,6 +296,7 @@ function Field<T>({
         // A later keystroke wins: an answer for older text is dropped.
         if (asking !== asked.current) return
         setSuggestions(found)
+        suggestedFor.current = typed
         setActive(-1)
         setOpen(found.length > 0)
       },
@@ -300,6 +334,9 @@ function Field<T>({
     setSelection(null)
     setFocusedToken(null)
     closeList()
+    // The list was for other text.
+    setSuggestions([])
+    suggestedFor.current = null
     setEditing({ at, item, text: fullText(item) })
     pendingFocus.current = 'edit'
   }
@@ -335,12 +372,13 @@ function Field<T>({
       case 'ArrowUp': {
         if (modified) return
         if (!open) {
-          // The list again, for the same text, still with nothing highlighted.
-          if (suggestions.length && typed.trim()) {
-            event.preventDefault()
+          // The list again, still with nothing highlighted: the one made for this text, else asked for anew.
+          if (!suggest || !typed.trim()) return
+          event.preventDefault()
+          if (suggestedFor.current === typed && suggestions.length) {
             setOpen(true)
             setActive(-1)
-          }
+          } else ask(typed)
           return
         }
         event.preventDefault()
@@ -580,11 +618,18 @@ function Field<T>({
   const source = useDragSource<TokenDrag<T>>({ type: dragType ?? TOKEN_DRAG, disabled: disabled || dragType === null })
 
   const carried = (index: number): TokenDrag<T> => {
-    const items = range && index >= low && index <= high ? value.slice(low, high + 1) : value.slice(index, index + 1)
+    const [from, to] = range && index >= low && index <= high ? [low, high] : [index, index]
+    const items = value.slice(from, to + 1)
+    const at = items.map((_, k) => from + k)
     return {
       items,
+      at,
       field: id,
-      take: () => latest.current.onChange(latest.current.value.filter(item => !items.includes(item))),
+      take: () => {
+        const current = latest.current.value
+        const gone = positionsOf(current, items, at)
+        latest.current.onChange(current.filter((_, i) => !gone.has(i)))
+      },
     }
   }
 
@@ -593,8 +638,9 @@ function Field<T>({
     const current = latest.current.value
     setSelection(null)
     if (field === id) {
-      const rest = current.filter(item => !items.includes(item))
-      const before = current.slice(0, at).filter(item => !items.includes(item)).length
+      const gone = positionsOf(current, items, drag.payload.at)
+      const rest = current.filter((_, i) => !gone.has(i))
+      const before = at - [...gone].filter(i => i < at).length
       latest.current.onChange([...rest.slice(0, before), ...items, ...rest.slice(before)])
       return
     }

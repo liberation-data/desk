@@ -573,7 +573,7 @@ ground carried across) selects several, and Delete, Cut and Copy act on the sele
 plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a
 long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same
 `dragType` (`TOKEN_DRAG` unless set; `null` turns dragging off): the field it lands on inserts it and calls the
-`TokenDrag` payload's `take`, which removes it from where it came from. Fields pass tokens to each other under one
+`TokenDrag` payload's `take`, which removes it from where it came from. The payload's `at` holds the positions the items were dragged from, so of two equal tokens only the dragged one goes. Fields pass tokens to each other under one
 `DragProvider` (a `DeskProvider` is one); a field with none above it still reorders its own.
 
 ```tsx

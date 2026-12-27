@@ -660,3 +660,181 @@ describe('TokenField: its look', () => {
     expect(decl('.desk-token-suggestion:hover:not([data-active])', 'background')).toMatch(/var\(--desk-ink\)/)
   })
 })
+
+/*
+ * Review findings (desk#462): equal items, focus when a focused token goes, a list reopened for other text, and a Tab
+ * that took a suggestion but moved no focus.
+ */
+
+const parseTags = (text: string) => text.split(/[,;\n]/).map(s => s.trim()).filter(Boolean)
+const same = (s: string) => s
+const TAGS = ['red', 'green', 'blue']
+const suggestTags = (text: string) => TAGS.filter(t => t.includes(text))
+
+describe('TokenField: equal items', () => {
+  beforeEach(() => {
+    Element.prototype.setPointerCapture = () => {}
+  })
+  const move = (x: number, y: number) =>
+    act(() => void document.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true, cancelable: true })))
+  const release = (x: number, y: number) => act(() => void document.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y, bubbles: true })))
+
+  function Fields() {
+    const [a, setA] = useState(['x', 'y', 'x'])
+    const [b, setB] = useState<string[]>([])
+    const props = { parse: parseTags, format: same }
+    return (
+      <DragProvider>
+        <TokenField<string> label="A" value={a} onChange={setA} {...props} />
+        <TokenField<string> label="B" value={b} onChange={setB} {...props} />
+        <output data-testid="a">{a.join('|')}</output>
+        <output data-testid="b">{b.join('|')}</output>
+      </DragProvider>
+    )
+  }
+  const tokensIn = (name: string) => within(screen.getByRole('list', { name })).getAllByRole('listitem')
+
+  it('dragging one of two equal tokens to another field takes only that one', () => {
+    render(<Fields />)
+    fireEvent.pointerDown(tokensIn('A')[0]!, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    document.elementFromPoint = () => screen.getByRole('group', { name: 'B' })
+    move(200, 200)
+    release(200, 200)
+    expect(screen.getByTestId('b').textContent).toBe('x')
+    expect(screen.getByTestId('a').textContent).toBe('y|x')
+  })
+
+  it('reordering one of two equal tokens within a field keeps both', () => {
+    render(<Fields />)
+    fireEvent.pointerDown(tokensIn('A')[2]!, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    document.elementFromPoint = () => tokensIn('A')[1]!
+    move(200, 200)
+    release(200, 200)
+    expect(screen.getByTestId('a').textContent).toBe('x|x|y')
+  })
+
+  it('a drop that takes the focused token leaves the focus on the one before it', () => {
+    render(<Fields />)
+    act(() => tokensIn('A')[2]!.focus())
+    fireEvent.pointerDown(tokensIn('A')[2]!, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    document.elementFromPoint = () => screen.getByRole('group', { name: 'B' })
+    move(200, 200)
+    release(200, 200)
+    expect(screen.getByTestId('a').textContent).toBe('x|y')
+    expect(document.activeElement).toBe(tokensIn('A')[1])
+  })
+})
+
+describe('TokenField: focus when a token goes', () => {
+  function Menu({ initial }: { readonly initial: string[] }) {
+    const [v, setV] = useState(initial)
+    return (
+      <TokenField<string>
+        label="Tags"
+        value={v}
+        onChange={setV}
+        parse={parseTags}
+        format={same}
+        tokenMenu={item => [menuAction('Remove', () => setV(current => current.filter(x => x !== item)))]}
+      />
+    )
+  }
+  const tagToken = (name: string) => within(screen.getByRole('list', { name: 'Tags' })).getByRole('listitem', { name })
+  const removeByMenu = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.click(tagToken(name))
+    fireEvent.keyDown(tagToken(name), { key: 'F10', shiftKey: true })
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Remove' }))
+  }
+
+  it('removing the only token from its menu leaves the focus in the field, not on <body>', async () => {
+    const user = userEvent.setup()
+    render(<Menu initial={['red']} />)
+    await removeByMenu(user, 'red')
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Tags' }))
+  })
+
+  it('removing the last token from its menu moves the focus to the one before it', async () => {
+    const user = userEvent.setup()
+    render(<Menu initial={['red', 'green']} />)
+    await removeByMenu(user, 'green')
+    expect(document.activeElement).toBe(tagToken('red'))
+  })
+
+  it('removing a token from its menu leaves the focus on the one now in its place', async () => {
+    const user = userEvent.setup()
+    render(<Menu initial={['red', 'green']} />)
+    await removeByMenu(user, 'red')
+    expect(document.activeElement).toBe(tagToken('green'))
+  })
+
+  it('removing a focused token with Delete or Backspace leaves the focus in the text', async () => {
+    const { user } = mount({ initial: [ADA, ALAN] })
+    await user.click(token('Alan Turing'))
+    await user.keyboard('{Delete}')
+    expect(document.activeElement).toBe(field())
+    await user.click(token('Ada Lovelace'))
+    await user.keyboard('{Backspace}')
+    expect(value()).toBe('')
+    expect(document.activeElement).toBe(field())
+  })
+})
+
+describe('TokenField: a list reopened by the arrows is for the text there', () => {
+  function One() {
+    const [v, setV] = useState(['red', 'blue'])
+    return <TokenField<string> label="Tags" value={v} onChange={setV} parse={parseTags} format={same} suggest={suggestTags} />
+  }
+  it('↓ in a token being edited never reopens the list made for the main text: it asks for the text being edited', async () => {
+    const user = userEvent.setup()
+    render(<One />)
+    await user.click(screen.getByRole('combobox', { name: 'Tags' }))
+    await user.keyboard('gre')
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['green'])
+    await user.dblClick(within(screen.getByRole('list', { name: 'Tags' })).getByRole('listitem', { name: 'red' }))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.queryAllByRole('option').map(o => o.textContent)).toEqual(['red'])
+  })
+
+  it('↓ after an answer Escape dropped asks again, never reopening the list for older text', async () => {
+    const answers: Record<string, (people: Person[]) => void> = {}
+    const { user } = mount({ suggest: text => new Promise<Person[]>(resolve => (answers[text] = resolve)) })
+    await user.click(field())
+    await user.keyboard('a')
+    await act(async () => answers.a!([ADA, ALAN, GRACE]))
+    await user.keyboard('l')
+    await user.keyboard('{Escape}')
+    const dropped = answers.al!
+    await act(async () => dropped([ALAN]))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await act(async () => answers.al!([ALAN]))
+    expect(options().map(option => option.textContent)).toEqual([`Alan Turing${fullText(ALAN)}`])
+    expect(highlighted()).toHaveLength(0)
+  })
+})
+
+describe('TokenField: a Tab that moved no focus', () => {
+  it.each([
+    ['↑ to no highlight', '{ArrowUp}'],
+    ['Escape', '{Escape}'],
+  ])('then %s, then leaving: the text as typed, never the suggestion Tab saw', async (_, keys) => {
+    const { user } = mount({ initial: [ADA, ALAN] })
+    await user.dblClick(token('Ada Lovelace'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Ada Lovelace' }))
+    await highlight(user, 'gr')
+    // A focus trap with one stop: Tab moves the focus nowhere.
+    const hold = (event: KeyboardEvent) => event.key === 'Tab' && event.preventDefault()
+    document.addEventListener('keydown', hold)
+    try {
+      await user.keyboard('{Tab}')
+    } finally {
+      document.removeEventListener('keydown', hold)
+    }
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Edit Ada Lovelace' }))
+    await user.keyboard(keys)
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    expect(value()).toBe(['gr', fullText(ALAN)].join(' | '))
+  })
+})
