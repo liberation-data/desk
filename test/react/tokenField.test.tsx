@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DragProvider, menuAction, TokenField } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
-import type { TokenFieldProps } from '../../src/react/index.js'
+import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
 import { inMedia, parse as parseCss } from '../stylesheet.js'
 
 /*
@@ -952,10 +952,10 @@ describe('reconcileIds', () => {
     expect(reconcileIds([copy(c), copy(a), copy(b)], { items: [a, b, c], ids: [1, 2, 3] }, counter(3), key)).toEqual([3, 1, 2])
   })
 
-  it('falls back to the place for an item `itemKey` doesn’t match, and a new id past the end', () => {
+  it('gives a new id to an item `itemKey` doesn’t match, even in another’s place: a different key is a different item', () => {
     const key = (item: { n: string }) => item.n
     const renamed = { n: 'b2' }
-    expect(reconcileIds([copy(a), renamed, copy(c), { n: 'e' }], { items: [a, b, c], ids: [1, 2, 3] }, counter(3), key)).toEqual([1, 2, 3, 4])
+    expect(reconcileIds([copy(a), renamed, copy(c), { n: 'e' }], { items: [a, b, c], ids: [1, 2, 3] }, counter(3), key)).toEqual([1, 4, 3, 5])
   })
 
   it('makes new ids for a first value', () => {
@@ -1103,6 +1103,8 @@ describe('TokenField: ids through changes from outside', () => {
     expect(value()).toBe([fullText(ADA), fullText(GRACE)].join(' | '))
     expect(field()).toHaveProperty('value', 'zed')
     expect(document.activeElement).toBe(field())
+    // The caret at the end, to go on typing.
+    expect(field().selectionStart).toBe(3)
     expect(changed).not.toHaveBeenCalled()
   })
 
@@ -1201,5 +1203,132 @@ describe('TokenField: a token’s menu acts on that token', () => {
     render(<Tags />)
     await choose(user, 0, 'Make it z')
     expect(screen.getByTestId('value').textContent).toBe('z|y|x')
+  })
+})
+
+describe('TokenField: late and stale answers (review)', () => {
+  const parseQ = (text: string) => parseTags(text).filter(s => s !== '???')
+  let outside: { set: (f: (v: string[]) => string[]) => void; tick: () => void }
+  function Tags({ initial, menu, suggest }: { initial: string[]; menu?: (ctx: TokenMenuContext<string>) => void; suggest?: (text: string) => string[] }) {
+    const [v, setV] = useState(initial)
+    const [, setTick] = useState(0)
+    outside = { set: f => act(() => setV(f)), tick: () => act(() => setTick(t => t + 1)) }
+    return (
+      <>
+        <TokenField<string>
+          label="To"
+          value={v}
+          onChange={setV}
+          parse={parseQ}
+          format={same}
+          {...(suggest && { suggest })}
+          {...(menu && { tokenMenu: (_: string, ctx: TokenMenuContext<string>) => { menu(ctx); return [menuAction('Noop', () => {})] } })}
+        />
+        <button type="button">After</button>
+        <output data-testid="value">{v.join('|')}</output>
+      </>
+    )
+  }
+
+  interface O { readonly n: string }
+  let setObjs: (f: (v: O[]) => O[]) => void
+  function Objs({ refuseFirst = false, keyed = false }: { refuseFirst?: boolean; keyed?: boolean }) {
+    const [v, setV] = useState<O[]>([{ n: 'a' }, { n: 'b' }])
+    const [refused, setRefused] = useState(!refuseFirst)
+    setObjs = f => act(() => setV(f))
+    return (
+      <>
+        <TokenField<O>
+          label="To"
+          value={v}
+          onChange={items => {
+            if (!refused) return setRefused(true)
+            setV(items)
+          }}
+          parse={t => parseTags(t).map(n => ({ n }))}
+          format={o => o.n}
+          {...(keyed && { itemKey: (o: O) => o.n })}
+        />
+        <output data-testid="value">{v.map(o => o.n).join('|')}</output>
+      </>
+    )
+  }
+
+  it('a late TokenMenuContext.replace, after its token is gone, adds nothing', async () => {
+    const user = userEvent.setup()
+    let ctx: TokenMenuContext<string> | null = null
+    render(<Tags initial={['x', 'y']} menu={c => (ctx = c)} />)
+    await user.click(tokens()[1]!)
+    fireEvent.keyDown(tokens()[1]!, { key: 'F10', shiftKey: true })
+    await user.keyboard('{Escape}')
+    outside.set(v => v.filter(t => t !== 'y'))
+    act(() => ctx!.replace(['z']))
+    expect(value()).toBe('x')
+  })
+
+  it('an ignored proposal is not what a later outside change is matched against', async () => {
+    const user = userEvent.setup()
+    render(<Objs refuseFirst />)
+    // The app refuses the removal of a: the field's proposal [b] is left behind.
+    await user.click(screen.getByRole('button', { name: 'Remove a' }))
+    expect(value()).toBe('a|b')
+    await user.dblClick(tokens()[1]!)
+    await user.keyboard('{Control>}a{/Control}b2')
+    // The app rebuilds its items (a refetch): the same content, new objects, the same order.
+    setObjs(v => v.map(o => ({ ...o })))
+    await user.keyboard('{Enter}')
+    expect(value()).toBe('a|b2')
+  })
+
+  it('an edit whose text parses to nothing ends on blur, its token kept unchanged, and the main text’s list works', async () => {
+    const user = userEvent.setup()
+    render(<Tags initial={['x', 'y']} suggest={suggestWords} />)
+    await user.dblClick(tokens()[1]!)
+    await user.keyboard('{Control>}a{/Control}???')
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    expect(screen.queryByRole('combobox', { name: 'Edit y' })).toBeNull()
+    expect(value()).toBe('x|y')
+    await user.click(field())
+    await user.keyboard('ba')
+    expect(screen.getByRole('option', { name: 'banana' })).toBeTruthy()
+  })
+
+  it('an edit whose token is removed while the text holds something: the text kept as it was, the edit’s dropped and announced', async () => {
+    const user = userEvent.setup()
+    render(<Tags initial={['x', 'y']} />)
+    await user.click(field())
+    await user.keyboard('c')
+    await user.dblClick(tokens()[1]!)
+    await user.keyboard('{Control>}a{/Control}zz')
+    outside.set(v => v.filter(t => t !== 'y'))
+    expect(field()).toHaveProperty('value', 'c')
+    expect(screen.getByText('The item being edited was removed elsewhere.')).toBeTruthy()
+    await user.keyboard('q')
+    expect(field()).toHaveProperty('value', 'cq')
+    expect(value()).toBe('x')
+  })
+
+  it('a re-render does not pull focus back into an edit after the person clicked away to the page', async () => {
+    const user = userEvent.setup()
+    render(<Tags initial={['x', 'y']} />)
+    await user.dblClick(tokens()[1]!)
+    await user.keyboard('{Control>}a{/Control}???')
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(document.activeElement).toBe(document.body)
+    outside.tick()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('with itemKey, a different item put in an edited token’s place does not inherit the edit', async () => {
+    const user = userEvent.setup()
+    render(<Objs keyed />)
+    await user.dblClick(tokens()[1]!)
+    await user.keyboard('{Control>}a{/Control}b2')
+    // Another window replaces b with c (a different key) in the same place.
+    setObjs(v => [v[0]!, { n: 'c' }])
+    // b's edit ended; c is not being edited, and the edit's text waits in the field's text, uncommitted.
+    expect(screen.queryByRole('combobox', { name: /^Edit/ })).toBeNull()
+    expect(value()).toBe('a|c')
+    expect(field()).toHaveProperty('value', 'b2')
   })
 })

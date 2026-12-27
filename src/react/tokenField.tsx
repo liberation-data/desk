@@ -53,7 +53,7 @@ export interface TokenDrag<T> {
 export interface TokenMenuContext<T> {
   /** Removes this token. */
   readonly remove: () => void
-  /** Puts `items` in this token's place. */
+  /** Puts `items` in this token's place; nothing once the token is gone. */
   readonly replace: (items: readonly T[]) => void
 }
 
@@ -122,8 +122,8 @@ interface Ids<T> {
 }
 
 /**
- * Ids for `next`, from `prev`'s: the same object (at the same place first), then the same `itemKey`, then the same place
- * if nothing else took that place's id (an item made anew where it was), else a new id. Exported for its tests.
+ * Ids for `next`, from `prev`'s: the same object (at the same place first), then the same `itemKey` if given, else the
+ * same place if nothing else took that place's id (an item made anew where it was), else a new id. Exported for its tests.
  */
 export function reconcileIds<T>(next: readonly T[], prev: Ids<T>, fresh: () => number, itemKey?: (item: T) => string | number): number[] {
   const ids: (number | undefined)[] = []
@@ -137,8 +137,9 @@ export function reconcileIds<T>(next: readonly T[], prev: Ids<T>, fresh: () => n
       ids[i] = prev.ids[at]
     })
   match(Object.is)
+  // With `itemKey`, a different key is a different item, even in the same place.
   if (itemKey) match((old, item) => Object.is(itemKey(old), itemKey(item)))
-  match(() => true, false)
+  else match(() => true, false)
   return next.map((_, i) => ids[i] ?? fresh())
 }
 
@@ -170,8 +171,8 @@ interface Suggestions<T> {
   readonly open: boolean
 }
 
-/** Where focus goes once the field has drawn: a token (by id), the text (its caret at the start), or the token being edited. */
-type FocusTarget = number | 'input' | 'edit'
+/** Where focus goes once the field has drawn: a token (by id), the text (its caret at the start, or its end), or the token being edited. */
+type FocusTarget = number | 'input' | 'end' | 'edit'
 
 const NO_ITEMS = (): readonly MenuItem[] => []
 
@@ -233,7 +234,8 @@ function Field<T>({
   /*
    * The ids, matched to a new value as it is drawn (pure and repeatable: drawn twice, the second finds them made). A
    * change the field made itself proposed its ids with it: the same value back takes them exactly, and a value the app
-   * rebuilt from it is matched against it, not against the value before.
+   * rebuilt from it is matched against it, not against the value before. A proposal counts only for the draw that answers
+   * it: one the app ignored is cleared after that draw, so a later value is matched against what is on screen.
    */
   const counter = useRef(0)
   // Ids start at 1: none is ever 0, or used twice.
@@ -242,13 +244,18 @@ function Field<T>({
   const known = useRef<Ids<T> | null>(null)
   if (known.current?.items !== value) {
     const base = proposed.current ?? known.current
-    proposed.current = null
     known.current = {
       items: value,
       ids: base?.items === value ? base.ids : base ? reconcileIds(value, base, fresh, itemKey) : value.map(fresh),
     }
   }
   const ids = known.current.ids
+  // Before the effects below, any of which may propose anew (a focus moved makes a blur commit the text).
+  useLayoutEffect(() => {
+    proposed.current = null
+  })
+  // A change the app ignores still draws once, so its proposal is cleared.
+  const [, redraw] = useState(0)
   const indexOf = (tokenId: number) => known.current!.ids.indexOf(tokenId)
   const itemOf = (tokenId: number) => known.current!.items[indexOf(tokenId)]
 
@@ -256,6 +263,7 @@ function Field<T>({
   const change = (next: (readonly [T, number])[]) => {
     const items = next.map(pair => pair[0])
     proposed.current = { items, ids: next.map(pair => pair[1]) }
+    redraw(n => n + 1)
     latest.current(items)
   }
   const pairs = () => known.current!.items.map((item, i) => [item, known.current!.ids[i] as number] as const)
@@ -291,6 +299,8 @@ function Field<T>({
   const [selectionState, setSelection] = useState<Selection | null>(null)
   const [focusedToken, setFocusedToken] = useState<number | null>(null)
   const pendingFocus = useRef<FocusTarget | null>(null)
+  // The edit whose input has the focus, by id, as focusedToken is for tokens.
+  const editFocused = useRef<number | null>(null)
   // The ids last drawn, to find where a focused token that went was.
   const drawn = useRef<readonly number[]>(ids)
 
@@ -306,6 +316,8 @@ function Field<T>({
    * its owner is still there; a choice from it commits only to that owner, and to nothing once the owner is gone.
    */
 
+  // What the polite live region says when nothing is selected.
+  const [notice, setNotice] = useState('')
   const [list, setListState] = useState<Suggestions<T> | null>(null)
   const listRef = useRef<Suggestions<T> | null>(null)
   const setList = (next: Suggestions<T> | null) => {
@@ -356,9 +368,10 @@ function Field<T>({
     const want = pendingFocus.current
     if (want === null) return
     pendingFocus.current = null
-    if (want === 'input') {
+    if (want === 'input' || want === 'end') {
+      const at = want === 'end' ? textRef.current.length : 0
       input.current?.focus()
-      input.current?.setSelectionRange(0, 0)
+      input.current?.setSelectionRange(at, at)
     } else if (want === 'edit') {
       editInput.current?.focus()
       editInput.current?.select()
@@ -368,10 +381,10 @@ function Field<T>({
   })
 
   /*
-   * The value changed under the field. An edit whose token went ends: nothing is put back, its text, if changed, goes to
-   * the field's text uncommitted, and the focus with it. A focus lost as tokens moved goes back to the same one; a
-   * focused token gone passes it to the token now in its place, else the one before, else the text. Never taken back
-   * from somewhere else it went.
+   * The value changed under the field. An edit whose token went ends: nothing is put back (see dropEdit), and the focus
+   * goes to the text. A focus lost as tokens moved goes back to the same one, the edit's included; a focused token gone
+   * passes it to the token now in its place, else the one before, else the text. Never taken back from somewhere else
+   * it went, the page included.
    */
   useLayoutEffect(() => {
     const was = drawn.current
@@ -382,7 +395,8 @@ function Field<T>({
     }
     if (document.activeElement && document.activeElement !== document.body) return
     if (editing) {
-      editInput.current?.focus()
+      // Only an edit whose input lost the focus as it moved: the person's own blur clears editFocused.
+      if (editFocused.current === editing.id) editInput.current?.focus()
       return
     }
     if (focusedToken === null) return
@@ -452,21 +466,28 @@ function Field<T>({
     generation.current++
     setList(null)
     const start = fullText(item)
+    setNotice('')
     setEditing({ id: tokenId, text: start, startText: start })
     pendingFocus.current = 'edit'
   }
 
-  /** Ends an edit whose token is gone: nothing put back; changed text goes to the field's text, uncommitted. */
+  /**
+   * Ends an edit whose token is gone: nothing put back. Changed text goes to the field's text if that is empty,
+   * uncommitted; else the field's text stays as it is and the edit's is dropped, said so.
+   */
   function dropEdit(now: Editing) {
     if (editingRef.current !== now) return
     setEditing(null)
     closeList()
-    if (now.text !== now.startText) setText([textRef.current, now.text].filter(Boolean).join(', '))
-    // Its input gone, the focus it had is on nothing: it goes to the text.
-    if (!document.activeElement || document.activeElement === document.body) pendingFocus.current = 'input'
+    if (now.text !== now.startText) {
+      if (textRef.current) setNotice('The item being edited was removed elsewhere.')
+      else setText(now.text)
+    }
+    // Its input gone, the focus it had is on nothing: it goes to the text, the caret at its end.
+    if (!document.activeElement || document.activeElement === document.body) pendingFocus.current = 'end'
   }
 
-  /** Puts the token being edited back: as `items`, or as its text parsed. Whether it finished: text that parses to nothing stays being edited. */
+  /** Puts the token being edited back: as `items`, or as its text parsed. Whether it finished: text that parses to nothing stays being edited (until blur). */
   const finishEdit = (items: readonly T[] | null): boolean => {
     const now = editingRef.current
     if (!now) return true
@@ -622,8 +643,12 @@ function Field<T>({
   const onEditBlur = () => {
     const took = tabTook.current
     tabTook.current = null
-    // No ask, close or reopen since (each a new generation), and the same highlight: the list is as Tab saw it.
-    finishEdit(took && generation.current === took.generation && listRef.current?.active === took.active ? [took.item] : null)
+    editFocused.current = null
+    // No ask, close or reopen since (each a new generation), and the same highlight: the list is as Tab saw it. Text that
+    // parses to nothing ends the edit too, its token kept as it was.
+    if (finishEdit(took && generation.current === took.generation && listRef.current?.active === took.active ? [took.item] : null)) return
+    setEditing(null)
+    closeList()
   }
 
   /*
@@ -857,6 +882,7 @@ function Field<T>({
                       {...combobox({ edit: tokenId })}
                       onChange={event => onEditChange(event.target.value)}
                       onKeyDown={event => onEntryKeyDown(event, 'edit')}
+                      onFocus={() => (editFocused.current = tokenId)}
                       onBlur={onEditBlur}
                     />
                   </li>
@@ -874,7 +900,7 @@ function Field<T>({
                   problemId={`${id}-problem-${tokenId}`}
                   selected={selected.includes(tokenId)}
                   disabled={disabled}
-                  menu={tokenMenu ? () => tokenMenu(item, { remove: () => without([tokenId]), replace: items => splice([tokenId], items) }) : null}
+                  menu={tokenMenu ? () => tokenMenu(item, { remove: () => without([tokenId]), replace: items => void (indexOf(tokenId) >= 0 && splice([tokenId], items)) }) : null}
                   dragType={dragType}
                   dragProps={dragType === null ? null : source.dragProps(carried(tokenId), <span className="desk-chip desk-token">{selected.includes(tokenId) && selectedCount > 1 ? `${selectedCount} items` : tokenLabel}</span>)}
                   onDrop={drag => dropAt(drag, tokenId)}
@@ -948,7 +974,7 @@ function Field<T>({
         </span>
       )}
       <span className="desk-token-status" aria-live="polite">
-        {selectedCount > 1 ? `${selectedCount} selected` : ''}
+        {selectedCount > 1 ? `${selectedCount} selected` : notice}
       </span>
     </div>
   )

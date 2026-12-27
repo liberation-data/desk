@@ -578,7 +578,8 @@ long press, the Menu key or Shift+F10. A token dragged moves within its field, o
 carried, so of two equal tokens only the dragged one goes, and `take` removes only those still there. A token's
 menu gets `token` (`remove()`, `replace(items)`) bound to that token alone, never to an equal one beside it. A
 token's edit, the selection and the focus follow the token itself as the value changes from outside: moved, it
-keeps them; removed, its edit ends with nothing put back. For an app that makes its items anew each time, `itemKey`
+keeps them; removed, its edit ends with nothing put back (its changed text moves into the field's text if that is
+empty, else it is dropped and announced). For an app that makes its items anew each time, `itemKey`
 says what makes one the same; without it, the same object, then the same place, decide. Fields pass tokens to each other under one
 `DragProvider` (a `DeskProvider` is one); a field with none above it still reorders its own.
 
