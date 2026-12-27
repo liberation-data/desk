@@ -83,6 +83,15 @@ export interface TokenFieldProps<T> {
   readonly validate?: (item: T) => string | null
   /** Suggestions for the text typed so far. May be async; an answer for older text never replaces a newer one. */
   readonly suggest?: (text: string) => readonly T[] | Promise<readonly T[]>
+  /**
+   * A suggestion's second line: the address alone, or how the person was found ("Mum (Anna Berg)"). `''` draws none;
+   * `undefined` (or leaving it out) draws `fullText` when it differs from the label. Read with the label as its name.
+   */
+  readonly suggestionDetail?: (item: T) => string | undefined
+  /** A picture before each suggestion (an avatar: a photo or initials), drawn 24px. Decorative: never read. */
+  readonly suggestionIcon?: (item: T) => ReactNode
+  /** Mark the typed letters in each suggestion's label and second line, as a search list does. */
+  readonly markMatch?: boolean
   /** A token's menu: right-click, a long press, the Menu key or Shift+F10. `token` acts on this token alone. */
   readonly tokenMenu?: (item: T, token: TokenMenuContext<T>) => readonly MenuItem[]
   /** Plain text for the clipboard when tokens are copied or cut. Default: each `fullText`, joined with ", ". */
@@ -217,6 +226,9 @@ function Field<T>({
   fullText = format,
   validate,
   suggest,
+  suggestionDetail,
+  suggestionIcon,
+  markMatch = false,
   tokenMenu,
   copyText,
   placeholder,
@@ -342,6 +354,16 @@ function Field<T>({
     setListState(next)
   }
   const generation = useRef(0)
+  /*
+   * The list's count, said in the live region as the list opens and as its count changes ("4 suggestions", "No
+   * suggestions"), never again while it stays the same, so typing on through the same answers says nothing more.
+   */
+  const counted = useRef<number | null>(null)
+  const sayCount = (count: number) => {
+    if (counted.current === count) return
+    counted.current = count
+    setNotice(count === 0 ? 'No suggestions' : count === 1 ? '1 suggestion' : `${count} suggestions`)
+  }
   // A suggestion Tab took in the token being edited: its blur, which Tab causes, commits it, if the list is still as Tab
   // saw it. A Tab that moved no focus can't have a later blur take it once anything changed.
   const tabTook = useRef<{ generation: number; active: number; item: T } | null>(null)
@@ -354,6 +376,7 @@ function Field<T>({
   const closeList = () => {
     // Anything still on its way is for text that is gone.
     generation.current++
+    counted.current = null
     const now = listRef.current
     if (now) setList({ ...now, open: false, active: -1 })
   }
@@ -361,13 +384,17 @@ function Field<T>({
   const ask = (owner: Owner, typed: string) => {
     const asking = ++generation.current
     const now = listRef.current
-    if (!suggest || !typed.trim()) return setList(null)
+    if (!suggest || !typed.trim()) {
+      counted.current = null
+      return setList(null)
+    }
     if (now) setList({ ...now, active: -1 })
     Promise.resolve(suggest(typed)).then(
       found => {
         // A later keystroke wins: an answer for older text, or for an owner gone, is dropped.
         if (asking !== generation.current || !live(owner)) return
         setList({ owner, forText: typed, generation: asking, items: found, active: -1, open: found.length > 0 })
+        sayCount(found.length)
       },
       () => {},
     )
@@ -481,6 +508,7 @@ function Field<T>({
     setFocusedToken(null)
     // The list was for other text, and anything still on its way.
     generation.current++
+    counted.current = null
     setList(null)
     const start = fullText(item)
     setNotice('')
@@ -552,8 +580,10 @@ function Field<T>({
           // The list again, still with nothing highlighted: the one made for this text, else asked for anew.
           if (!suggest || !typed.trim()) return
           event.preventDefault()
-          if (mine?.forText === typed && mine.items.length) setList({ ...mine, generation: ++generation.current, open: true, active: -1 })
-          else ask(owner, typed)
+          if (mine?.forText === typed && mine.items.length) {
+            setList({ ...mine, generation: ++generation.current, open: true, active: -1 })
+            sayCount(mine.items.length)
+          } else ask(owner, typed)
           return
         }
         event.preventDefault()
@@ -1013,6 +1043,8 @@ function Field<T>({
             {shownList.items.map((item, index) => {
               const shown = format(item)
               const full = fullText(item)
+              const detail = suggestionDetail?.(item) ?? (full !== shown ? full : '')
+              const mark = (words: string) => (markMatch ? marked(words, shownList.forText) : words)
               return (
                 <li
                   key={index}
@@ -1023,9 +1055,14 @@ function Field<T>({
                   data-active={index === active || undefined}
                   onClick={() => choose(item)}
                 >
+                  {suggestionIcon && (
+                    <span className="desk-token-suggestion-icon" aria-hidden="true">
+                      {suggestionIcon(item)}
+                    </span>
+                  )}
                   <span className="desk-popup-text">
-                    <span className="desk-popup-label">{shown}</span>
-                    {full !== shown && <span className="desk-help">{full}</span>}
+                    <span className="desk-popup-label">{mark(shown)}</span>
+                    {detail && <span className="desk-help">{mark(detail)}</span>}
                   </span>
                 </li>
               )
@@ -1054,6 +1091,27 @@ function Field<T>({
       </span>
     </div>
   )
+}
+
+/**
+ * `words` with the first case-insensitive occurrence of the typed text (trimmed) marked: plain text cut in three, never
+ * HTML. The mark is drawn, not read (role none): the option's name is its words alone.
+ */
+function marked(words: string, typed: string): ReactNode {
+  const query = typed.trim().toLowerCase()
+  if (!query) return words
+  for (let at = 0; at + query.length <= words.length; at++) {
+    const end = at + query.length
+    if (words.slice(at, end).toLowerCase() !== query) continue
+    return (
+      <>
+        {words.slice(0, at)}
+        <mark className="desk-token-match" role="none">{words.slice(at, end)}</mark>
+        {words.slice(end)}
+      </>
+    )
+  }
+  return words
 }
 
 interface TokenProps<T> {

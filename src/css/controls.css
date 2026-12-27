@@ -2004,6 +2004,33 @@
   background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
 }
 
+/* An app's picture for a suggestion (an avatar), beside both its lines; what it passes is kept inside the slot. */
+.desk-token-suggestion:has(> .desk-token-suggestion-icon) {
+  align-items: center;
+  gap: var(--desk-space-2);
+}
+
+.desk-token-suggestion-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--desk-space-5);
+  height: var(--desk-space-5);
+  overflow: hidden;
+}
+
+.desk-token-suggestion-icon > * {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* The typed letters: bold in the row's own ink, so they read on the keyboard's highlight too. Never a yellow wash. */
+.desk-token-match {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+}
+
 .desk-token-problems {
   display: flex;
   flex-direction: column;
@@ -2035,6 +2062,13 @@
   .desk-token-edit {
     min-height: 44px;
   }
+
+  /* A suggestion a finger tall, its picture's included. */
+  .desk-token-suggestion {
+    box-sizing: border-box;
+    min-height: 44px;
+    align-items: center;
+  }
 }
 
 @media (forced-colors: active) {
@@ -2050,6 +2084,8 @@
   .desk-token[data-desk-drop][data-over],
   .desk-token[data-desk-drop][data-over]:dir(rtl) { outline: 2px solid Highlight; box-shadow: none; }
   .desk-token-suggestion:hover:not([data-active]) { outline: 1px solid CanvasText; }
+  /* A forced palette may draw the mark in its own colours, or none: the bold stays, and a line under it says it too. */
+  .desk-token-match { text-decoration: underline; }
 }
 
 /*

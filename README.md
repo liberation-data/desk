@@ -556,6 +556,9 @@ import { TokenField } from '@liberation-data/desk/react'
   fullText={p => `${p.name} <${p.address}>`}     // shown on hover and focus, and what editing starts from
   validate={p => (isAddress(p.address) ? null : 'Add the part after the @.')}
   suggest={text => contacts.search(text)}        // may be async: a later keystroke wins
+  suggestionDetail={p => p.foundAs}              // optional: a suggestion's second line ("Mum (Anna Berg)"); '' for none
+  suggestionIcon={p => <Avatar person={p} />}    // optional: a picture before each suggestion, 24px, never read
+  markMatch                                      // optional: the typed letters marked in each suggestion
   tokenMenu={(p, token) => [menuAction('Copy address', …), menuAction('Remove', token.remove)]}
   copyText={items => items.map(fullText).join(', ')}
   itemKey={p => p.address}                       // optional: what makes an item the same one when the app makes it anew
@@ -582,7 +585,14 @@ carried, so of two equal tokens only the dragged one goes, and `take` removes on
 menu gets `token` (`remove()`, `replace(items)`) bound to that token alone, never to an equal one beside it. A
 token's edit, the selection and the focus follow the token itself as the value changes from outside: moved, it
 keeps them; removed, its edit ends with nothing put back (its changed text moves into the field's text if that is
-empty, else it is dropped and announced). For an app that makes its items anew each time, `itemKey`
+empty, else it is dropped and announced). A suggestion shows `fullText` under its label when the two differ;
+`suggestionDetail` gives a line of the app's own instead (how the person was found, the address alone), `''` none,
+and `undefined` keeps `fullText`. `suggestionIcon` draws a picture before each one, an avatar's photo or initials,
+24px and hidden from assistive technology, so an option's name stays its label and its second line. `markMatch`
+marks the typed letters, the first match of the trimmed text in any case, in bold in the row's own ink, cut from
+plain text and never read as HTML. As the list opens and its count changes, the field says it politely: "4
+suggestions", "1 suggestion", or "No suggestions" when a search finds none; never again while the count stays the
+same. For an app that makes its items anew each time, `itemKey`
 says what makes one the same; without it, the same object, then the same place, decide. Fields pass tokens to each other under one
 `DragProvider` (a `DeskProvider` is one); a field with none above it still reorders its own.
 

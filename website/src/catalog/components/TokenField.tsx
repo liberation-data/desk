@@ -34,6 +34,29 @@ const parse = (text: string): Person[] =>
 
 const suggest = (text: string) => PEOPLE.filter(person => fullText(person).toLowerCase().includes(text.toLowerCase()))
 
+/* How a contact was found, when not by name: Mail's "Mum (Anna Berg)". Else the address alone. */
+const NICKNAMES: Readonly<Record<string, string>> = { 'ada@example.org': 'Mum', 'grace@example.org': 'Boss' }
+const foundAs = (person: Person) => (NICKNAMES[person.address] ? `${NICKNAMES[person.address]} (${person.name})` : person.address)
+
+/* An avatar of initials, never a photo: the app's own picture, drawn in the suggestion's 24px slot. */
+const initials = (person: Person) => (
+  <span
+    style={{
+      display: 'grid',
+      placeItems: 'center',
+      width: 'var(--desk-space-5)',
+      height: 'var(--desk-space-5)',
+      borderRadius: '50%',
+      background: 'color-mix(in srgb, var(--desk-ink) 14%, var(--desk-surface))',
+      color: 'var(--desk-ink)',
+      fontSize: 'var(--desk-text-small)',
+      fontWeight: 600,
+    }}
+  >
+    {(person.name || person.address).split(/\s+/).map(part => part[0]).slice(0, 2).join('')}
+  </span>
+)
+
 /* A field that holds its people, as a page's would. */
 function People({ initial = [], label = 'To', ...props }: { readonly initial?: readonly Person[]; readonly label?: string } & Partial<TokenFieldProps<Person>>) {
   const [people, setPeople] = useState<Person[]>([...initial])
@@ -64,10 +87,14 @@ const entry: CatalogEntry = {
   summary: 'A field of tokens: each item typed, pasted or chosen from suggestions (an address, a person) becomes one block, so nobody has to know that commas separate them.',
   states: {
     rest: {
-      note: 'Type a name: the suggestions open with nothing highlighted. Only a click, or Return or Tab on one you reached with the arrows, takes it.',
+      note: 'Type a name: the suggestions open with nothing highlighted, and their count is said. Only a click, or Return or Tab on one you reached with the arrows, takes it. An app may give each suggestion a picture and a second line of its own.',
       examples: [
         { caption: 'Two people', view: () => <People initial={[ADA, ALAN]} /> },
         { caption: 'With help', view: () => <People label="Cc" initial={[GRACE]} help="Everyone here sees the others’ addresses." /> },
+        {
+          caption: 'Suggestions with initials, how each was found, and the typed letters marked',
+          view: () => <People label="Bcc" suggestionIcon={initials} suggestionDetail={foundAs} markMatch />,
+        },
       ],
     },
     empty: {

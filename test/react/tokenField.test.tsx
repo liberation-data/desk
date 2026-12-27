@@ -2092,3 +2092,167 @@ describe('TokenField: a command that acts on the form acts on what the field sho
     expect(to().value).toBe('山田')
   })
 })
+
+/*
+ * What a suggestion shows (desk#465): a second line of the app's, a picture, the typed letters marked, and the list's
+ * count said aloud. All optional: a field that gives none draws its suggestions as before.
+ */
+describe('TokenField: what a suggestion shows', () => {
+  const MUM: Person = { name: 'Anna Berg', address: 'anna@example.org' }
+  const found = (person: Person) => (person === MUM ? 'Mum (Anna Berg)' : undefined)
+  const initials = (person: Person) => <span className="avatar">{person.name.split(' ').map(part => part[0]).join('')}</span>
+  const detailOf = (option: HTMLElement) => option.querySelector('.desk-help')?.textContent ?? null
+
+  it('draws the app’s second line, read with the label as the option’s name', async () => {
+    const { user } = mount({ suggest: () => [MUM], suggestionDetail: found })
+    await user.click(field())
+    await user.keyboard('mu')
+    const option = screen.getByRole('option')
+    expect(detailOf(option)).toBe('Mum (Anna Berg)')
+    expect(option.textContent).toBe('Anna BergMum (Anna Berg)')
+  })
+
+  it('an undefined detail keeps fullText as the second line; an empty one draws none', async () => {
+    const { user } = mount({ suggestionDetail: person => (person === ADA ? '' : undefined) })
+    await user.click(field())
+    await user.keyboard('a')
+    const [ada, alan] = options()
+    expect(ada!.querySelector('.desk-help')).toBeNull()
+    expect(ada!.textContent).toBe('Ada Lovelace')
+    expect(detailOf(alan!)).toBe(fullText(ALAN))
+  })
+
+  it('draws the app’s picture before the label, hidden from assistive technology, out of the option’s name', async () => {
+    const { user } = mount({ suggestionIcon: initials, suggestionDetail: person => person.address })
+    await user.click(field())
+    await user.keyboard('ad')
+    const option = screen.getByRole('option')
+    const icon = option.querySelector('.desk-token-suggestion-icon')!
+    expect(icon.getAttribute('aria-hidden')).toBe('true')
+    expect(icon.textContent).toBe('AL')
+    expect(option.firstElementChild).toBe(icon)
+    expect(screen.getByRole('option', { name: 'Ada Lovelaceada@example.org' })).toBe(option)
+  })
+
+  it('without the new props, draws a suggestion as before: no picture, no mark, fullText under the label', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await user.keyboard('ad')
+    const option = screen.getByRole('option')
+    expect(option.querySelector('.desk-token-suggestion-icon, mark')).toBeNull()
+    expect(detailOf(option)).toBe(fullText(ADA))
+  })
+
+  it('marks the typed letters, of another case, in the label and the second line', async () => {
+    const { user } = mount({ markMatch: true, suggest: () => [MUM], suggestionDetail: found })
+    await user.click(field())
+    await user.keyboard(' BER ')
+    const marks = [...screen.getByRole('option').querySelectorAll('mark')]
+    expect(marks.map(mark => mark.textContent)).toEqual(['Ber', 'Ber'])
+    // The label cut in three, its words whole: the name is the same as unmarked.
+    expect(screen.getByRole('option').querySelector('.desk-popup-label')!.textContent).toBe('Anna Berg')
+    // Drawn, not read.
+    expect(marks.every(mark => mark.getAttribute('role') === 'none')).toBe(true)
+    expect(screen.getByRole('option', { name: 'Anna BergMum (Anna Berg)' })).toBeTruthy()
+  })
+
+  it('marks only the first match in each line', async () => {
+    const { user } = mount({ markMatch: true, suggest: () => [{ name: 'Anna Anna', address: 'a@x.org' }], suggestionDetail: () => '' })
+    await user.click(field())
+    await user.keyboard('an')
+    const label = screen.getByRole('option').querySelector('.desk-popup-label')!
+    expect(label.querySelectorAll('mark')).toHaveLength(1)
+    expect(label.innerHTML).toBe('<mark class="desk-token-match" role="none">An</mark>na Anna')
+  })
+
+  it('marks nothing when the typed text is not in the words', async () => {
+    const { user } = mount({ markMatch: true, suggest: () => [MUM], suggestionDetail: found })
+    await user.click(field())
+    await user.keyboard('zq')
+    expect(screen.getByRole('option').querySelector('mark')).toBeNull()
+    expect(screen.getByRole('option').textContent).toBe('Anna BergMum (Anna Berg)')
+  })
+
+  it('marks text that looks like markup as text, never as HTML', async () => {
+    const { user } = mount({ markMatch: true, suggest: () => [{ name: '<b>Bo</b>', address: 'bo@x.org' }], suggestionDetail: () => '' })
+    await user.click(field())
+    await user.keyboard('<b>')
+    const label = screen.getByRole('option').querySelector('.desk-popup-label')!
+    expect(label.querySelector('b')).toBeNull()
+    expect(label.querySelector('mark')!.textContent).toBe('<b>')
+    expect(label.textContent).toBe('<b>Bo</b>')
+  })
+
+  it('says the count once per change, politely, and never moves the focus', async () => {
+    const { user } = mount()
+    const region = document.querySelector('.desk-token-status')!
+    expect(region.getAttribute('aria-live')).toBe('polite')
+    const said: string[] = []
+    const heard = new MutationObserver(() => region.textContent && said.push(region.textContent))
+    heard.observe(region, { childList: true, characterData: true, subtree: true })
+    try {
+      await user.click(field())
+      // a: all three. al: Alan alone. ala: still one, said nothing. alax: none.
+      await user.keyboard('a')
+      await user.keyboard('l')
+      await user.keyboard('a')
+      await user.keyboard('x')
+      await act(async () => {})
+      expect(said).toEqual(['3 suggestions', '1 suggestion', 'No suggestions'])
+      expect(document.activeElement).toBe(field())
+      // Typing on with still none says nothing more.
+      await user.keyboard('y')
+      await act(async () => {})
+      expect(said).toHaveLength(3)
+    } finally {
+      heard.disconnect()
+    }
+  })
+
+  it('says the count again when the list opens anew, but not for text cleared to nothing', async () => {
+    const { user } = mount()
+    const status = () => document.querySelector('.desk-token-status')!.textContent
+    await user.click(field())
+    await user.keyboard('al')
+    expect(status()).toBe('1 suggestion')
+    await user.keyboard('{Escape}')
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    expect(status()).toBe('1 suggestion')
+    await user.keyboard('{Backspace}{Backspace}')
+    await act(async () => {})
+    expect(status()).toBe('')
+  })
+
+  it('says nothing for a field with no suggestions', async () => {
+    render(<TokenField<string> label="To" value={[]} onChange={() => {}} parse={text => [text]} format={same} />)
+    const user = userEvent.setup()
+    await user.click(field())
+    await user.keyboard('al')
+    await act(async () => {})
+    expect(document.querySelector('.desk-token-status')!.textContent).toBe('')
+  })
+
+  describe('its look', () => {
+    const rules = parseCss([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+    const find = (selector: string, media?: string) => rules.filter(rule => rule.opened.includes(selector) && (media ? inMedia(rule, media) : rule.at.length === 0))
+    const decl = (selector: string, name: string, media?: string) => find(selector, media).map(rule => rule.decls.get(name)).find(Boolean)
+
+    it('sizes the picture and its gap on the spacing scale', () => {
+      expect(decl('.desk-token-suggestion-icon', 'width')).toBe('var(--desk-space-5)')
+      expect(decl('.desk-token-suggestion-icon', 'height')).toBe('var(--desk-space-5)')
+      expect(decl('.desk-token-suggestion:has(> .desk-token-suggestion-icon)', 'gap')).toBe('var(--desk-space-2)')
+    })
+
+    it('makes a suggestion a finger tall on a coarse pointer', () => {
+      expect(decl('.desk-token-suggestion', 'min-height', 'pointer: coarse')).toBe('44px')
+    })
+
+    it('marks the match in bold, in the row’s own ink, with no wash; underlined in forced colours', () => {
+      expect(decl('.desk-token-match', 'font-weight')).toBe('700')
+      expect(decl('.desk-token-match', 'color')).toBe('inherit')
+      expect(decl('.desk-token-match', 'background')).toBe('none')
+      expect(decl('.desk-token-match', 'text-decoration', 'forced-colors')).toBe('underline')
+    })
+  })
+})
