@@ -1884,6 +1884,8 @@
 
 .desk-token-field[data-disabled] {
   border-color: var(--desk-rule);
+  /* Its tokens keep the rule too, as disabled controls do. */
+  --desk-token-edge: var(--desk-rule);
   opacity: .45;
   cursor: not-allowed;
 }
@@ -1900,7 +1902,7 @@
   position: relative;
   gap: var(--desk-space-1);
   /* A control's edge, not the chip's rule: a token is pressed, selected and focused, so its edge holds 3:1 (HIG.md §2 Colour). */
-  border-color: var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
+  border-color: var(--desk-token-edge, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface))));
   min-width: 0;
   overflow-wrap: normal;
   cursor: default;
