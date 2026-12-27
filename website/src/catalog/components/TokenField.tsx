@@ -64,7 +64,7 @@ const entry: CatalogEntry = {
   summary: 'A field of tokens: each item typed, pasted or chosen from suggestions (an address, a person) becomes one block, so nobody has to know that commas separate them.',
   states: {
     rest: {
-      note: 'Type a name: the suggestions open with nothing highlighted, and only Return or Tab on one the arrows reached, or a click, takes it.',
+      note: 'Type a name: the suggestions open with nothing highlighted. Only a click, or Return or Tab on one you reached with the arrows, takes it.',
       examples: [
         { caption: 'Two people', view: () => <People initial={[ADA, ALAN]} /> },
         { caption: 'With help', view: () => <People label="Cc" initial={[GRACE]} help="Everyone here sees the others’ addresses." /> },

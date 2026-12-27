@@ -1899,6 +1899,8 @@
 .desk-token {
   position: relative;
   gap: var(--desk-space-1);
+  /* A control's edge, not the chip's rule: a token is pressed, selected and focused, so its edge holds 3:1 (HIG.md §2 Colour). */
+  border-color: var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
   min-width: 0;
   overflow-wrap: normal;
   cursor: default;
@@ -2017,10 +2019,18 @@
   white-space: nowrap;
 }
 
-/* A finger's row: a token and the text a finger tall (HIG.md §9 Touch), the × its own 44px (the chip's). */
+/*
+ * A finger's row: a token, the text and an edit a finger tall (HIG.md §9 Touch), the × its own 44px (the chip's), with
+ * room enough between tokens that one ×'s 44px doesn't run under the next token.
+ */
 @media (pointer: coarse) {
+  .desk-token-field {
+    gap: var(--desk-space-3);
+  }
+
   .desk-token,
-  .desk-token-input {
+  .desk-token-input,
+  .desk-token-edit {
     min-height: 44px;
   }
 }
