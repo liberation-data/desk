@@ -68,13 +68,14 @@ export function addCommandHandler<Args = unknown>(
     if (detail.command !== command) return
     event.stopPropagation()
     if (!enabled()) return
-    detail.handled = true
     if (options.endsEditing) {
       const at = event.target as Node
       announcePerform({ document: at.ownerDocument ?? (at as Document) })
-      // What was typed is now in the form, and may be what the command is closed by (a bad recipient blocks Send).
+      // What was typed is now in the form, and may be what the command is closed by (a bad recipient blocks Send):
+      // refused then, it was not handled.
       if (!enabled()) return
     }
+    detail.handled = true
     handler(detail.args as Args)
   }
 

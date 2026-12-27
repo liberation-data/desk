@@ -70,6 +70,9 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
   const panel = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const apple = isApplePlatform()
+  // The items as now drawn: a marked action is run as it stands once what was typed is in the form.
+  const itemsNow = useRef(items)
+  itemsNow.current = items
 
   // Whether it opened: with nothing to offer it does not, and the browser keeps its own menu.
   const show = useCallback(
@@ -104,7 +107,7 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
     setState(null)
     // Back to the item first, so a command starts its search for a responder from there.
     if (opener.isConnected) opener.focus({ preventScroll: true })
-    runMenuItem(desk, resolved.item)
+    runMenuItem(desk, resolved.item, () => [{ id: menuId, label: '', items: itemsNow.current() }])
   }
 
   const target: ContextMenuTargetProps = {

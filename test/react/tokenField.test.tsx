@@ -6,7 +6,7 @@ import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { perform } from '../../src/core/commands.js'
-import { DeskProvider, DragProvider, MenuBar, menuAction, menuCommand, TokenField, useCommand } from '../../src/react/index.js'
+import { DeskProvider, DragProvider, MenuBar, menuAction, menuCommand, TokenField, useCommand, useContextMenu } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
 import { inMedia, parse as parseCss } from '../stylesheet.js'
@@ -1775,6 +1775,49 @@ describe('TokenField: leaving the field, decided once focus settles (pass 8)', (
 })
 
 describe('TokenField: a command that acts on the form acts on what the field shows', () => {
+  it('a context menu Send marked endsEditing, chosen with text typed, sends the address typed', async () => {
+    const sends: string[][] = []
+    const splitC = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
+    function Composer() {
+      const [to, setTo] = useState<string[]>(['ada@x.org'])
+      const { target, menu } = useContextMenu({ label: 'Message', items: () => [menuAction('Send', () => sends.push(to), { endsEditing: true })] })
+      return (
+        <div tabIndex={-1} aria-label="Composer" {...target}>
+          <TokenField<string> label="To" value={to} onChange={setTo} parse={splitC} format={s => s} />
+          {menu}
+        </div>
+      )
+    }
+    render(<DeskProvider desk={createDesk()}><Composer /></DeskProvider>)
+    const user = userEvent.setup()
+    const input = screen.getByRole('combobox', { name: 'To' })
+    await user.click(input)
+    await user.keyboard('bob@x.org')
+    fireEvent.contextMenu(input, { clientX: 5, clientY: 5 })
+    await act(async () => void (await new Promise(resolve => setTimeout(resolve, 5))))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Send' }))
+    expect(sends).toEqual([['ada@x.org', 'bob@x.org']])
+  })
+
+  it('perform reports a command the re-check refused as not handled, as a first refusal is', async () => {
+    const ran: string[] = []
+    let result: boolean | undefined
+    const splitR = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
+    function App() {
+      const [to, setTo] = useState<string[]>([])
+      useCommand('mail.send', () => ran.push('sent'), { at: 'app', endsEditing: true, enabled: !to.includes('bad') })
+      return <TokenField<string> label="To" value={to} onChange={setTo} parse={splitR} format={s => s} />
+    }
+    const desk = createDesk()
+    render(<DeskProvider desk={desk}><App /></DeskProvider>)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: 'To' }))
+    await user.keyboard('bad')
+    act(() => void (result = perform(desk, 'mail.send')))
+    expect(ran).toEqual([])
+    expect(result).toBe(false)
+  })
+
   // The app decides what a bad token blocks (Mail: Send): asked again once the typed text is in the form.
   const isBad = (to: string[]) => to.some(a => !a.includes('@'))
   const splitG = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
