@@ -694,6 +694,17 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // one caret button; summary sits beside it folded or open;
                                                   // the body stays mounted while folded, so fields keep their values
 <Chip onRemove? removeLabel? className?>{a word or two}</Chip>               // one thing set or chosen; × only with onRemove
+<TokenField<T> label labelHidden? value={T[]} onChange={(items: T[]) => void} parse={(text) => T[]} format={(item) => string}
+               fullText?={(item) => string} validate?={(item) => string | null} suggest?={(text) => T[] | Promise<T[]>}
+               tokenMenu?={(item) => MenuItem[]} copyText?={(items) => string} placeholder? disabled? help?
+               dragType?={string | null} />
+                                                  // items typed as tokens (To/Cc/Bcc): Return, Tab, , ; or leaving the field commits;
+                                                  // a suggestion only by Return/Tab on a keyboard highlight or a click (list opens
+                                                  // unhighlighted, hover never highlights, typing clears it, no inline completion);
+                                                  // Tab still moves on; Escape closes the list, kept text; a bad item stays a token
+                                                  // (bad colour, mark, reason in aria-describedby); Backspace selects then removes;
+                                                  // Return/double-click edits in place; Copy = copyText; menu on Shift+F10/Menu key;
+                                                  // drag between fields sharing dragType (TOKEN_DRAG; payload TokenDrag: items, field, take())
 <CodeBlock code language?={'python'|'typescript'|'javascript'|'kotlin'|'yaml'|'shell'|'json'|'text'}
            label? copy?={true} highlight?={(code, language) => ReactNode} className? />
                                                   // code people copy: scrolls sideways, a named region that takes focus;

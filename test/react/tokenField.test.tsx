@@ -1,0 +1,662 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
+import { useState } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DragProvider, menuAction, TokenField } from '../../src/react/index.js'
+import type { TokenFieldProps } from '../../src/react/index.js'
+import { inMedia, parse as parseCss } from '../stylesheet.js'
+
+/*
+ * TokenField (desk#461). Every rule in the issue has a test here, and the hard one, that what is committed is exactly
+ * what the person chose, has one per path a suggestion could sneak in by.
+ */
+
+afterEach(cleanup)
+
+interface Person {
+  readonly name: string
+  readonly address: string
+}
+
+const ADA: Person = { name: 'Ada Lovelace', address: 'ada@example.org' }
+const ALAN: Person = { name: 'Alan Turing', address: 'alan@example.org' }
+const GRACE: Person = { name: 'Grace Hopper', address: 'grace@example.org' }
+const PEOPLE = [ADA, ALAN, GRACE]
+
+/** `Name <address>` or a bare address, comma, semicolon or line separated: as Mail would parse. */
+const parse = (text: string): Person[] =>
+  text
+    .split(/[,;\n]/)
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(part => {
+      const known = PEOPLE.find(person => fullText(person) === part)
+      if (known) return known
+      const named = /^(.*)<(.+)>$/.exec(part)
+      return named ? { name: named[1]!.trim(), address: named[2]!.trim() } : { name: '', address: part }
+    })
+const format = (person: Person) => person.name || person.address
+const fullText = (person: Person) => (person.name ? `${person.name} <${person.address}>` : person.address)
+const validate = (person: Person) => (person.address.includes('@') ? null : 'Add the part after the @.')
+const suggest = (text: string) => PEOPLE.filter(person => fullText(person).toLowerCase().includes(text.toLowerCase()))
+
+type Props = Partial<TokenFieldProps<Person>>
+
+/** No suggestions. */
+const NONE = () => []
+
+function Harness({ initial = [], onChange, ...props }: Props & { readonly initial?: Person[] }) {
+  const [value, setValue] = useState<Person[]>(initial)
+  return (
+    <>
+      <button type="button">Before</button>
+      <TokenField<Person>
+        label="To"
+        value={value}
+        onChange={items => {
+          onChange?.(items)
+          setValue(items)
+        }}
+        parse={parse}
+        format={format}
+        fullText={fullText}
+        validate={validate}
+        suggest={suggest}
+        {...props}
+      />
+      <button type="button">After</button>
+      <output data-testid="value">{value.map(fullText).join(' | ')}</output>
+    </>
+  )
+}
+
+const mount = (props: Props & { readonly initial?: Person[] } = {}) => {
+  const changed = vi.fn()
+  render(<Harness onChange={changed} {...props} />)
+  return { changed, user: userEvent.setup() }
+}
+
+const field = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'To' })
+const value = () => screen.getByTestId('value').textContent
+const tokens = () => within(screen.getByRole('list', { name: 'To' })).queryAllByRole('listitem')
+const token = (name: string) => within(screen.getByRole('list', { name: 'To' })).getByRole('listitem', { name })
+const options = () => screen.queryAllByRole('option')
+const highlighted = () => options().filter(option => option.getAttribute('aria-selected') === 'true')
+
+/** Types `text`, sees the list open with nothing highlighted, then highlights its `downs`th suggestion from the keyboard. */
+const highlight = async (user: ReturnType<typeof userEvent.setup>, text: string, downs = 1) => {
+  await user.keyboard(text)
+  expect(screen.getByRole('listbox')).toBeTruthy()
+  expect(highlighted()).toHaveLength(0)
+  await user.keyboard('{ArrowDown}'.repeat(downs))
+  expect(highlighted()).toHaveLength(1)
+}
+
+describe('TokenField: making tokens', () => {
+  it('makes a token of the typed text on Return, and keeps the focus in the field', async () => {
+    const { user } = mount({ suggest: NONE })
+    await user.click(field())
+    await user.keyboard('ada@example.org{Enter}')
+    expect(value()).toBe('ada@example.org')
+    expect(field()).toHaveProperty('value', '')
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('takes a typed comma or semicolon as a separator, which never shows', async () => {
+    const { user } = mount({ suggest: NONE })
+    await user.click(field())
+    await user.keyboard('a@x.org,b@x.org;c')
+    expect(value()).toBe('a@x.org | b@x.org')
+    expect(field()).toHaveProperty('value', 'c')
+  })
+
+  it('makes a token of the text when the field loses focus', async () => {
+    const { user } = mount({ suggest: NONE })
+    await user.click(field())
+    await user.keyboard('ada@example.org')
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    expect(value()).toBe('ada@example.org')
+  })
+
+  it('makes several tokens of pasted text with several items, and pastes one item as text to go on typing', async () => {
+    const { user } = mount({ suggest: NONE })
+    await user.click(field())
+    await user.paste('Ada Lovelace <ada@example.org>, alan@example.org')
+    expect(value()).toBe('Ada Lovelace <ada@example.org> | alan@example.org')
+    await user.paste('grace@exa')
+    expect(field()).toHaveProperty('value', 'grace@exa')
+    expect(tokens()).toHaveLength(2)
+  })
+
+  it('keeps blank text as nothing, and never drops text that parses to nothing', async () => {
+    const { user } = mount({ suggest: NONE, parse: text => (text === 'nothing' ? [] : parse(text)) })
+    await user.click(field())
+    await user.keyboard('   {Enter}nothing{Enter}')
+    expect(tokens()).toHaveLength(0)
+    expect(field()).toHaveProperty('value', '   nothing')
+  })
+})
+
+describe('TokenField: what is committed is exactly what the person chose', () => {
+  it('opens the list with nothing highlighted', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await user.keyboard('a')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    expect(options().length).toBeGreaterThan(0)
+    expect(highlighted()).toHaveLength(0)
+    expect(field().getAttribute('aria-activedescendant')).toBeNull()
+    expect(field().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('moves the highlight with the arrows, and commits nothing for them', async () => {
+    const { user, changed } = mount()
+    await user.click(field())
+    await highlight(user, 'a', 2)
+    await user.keyboard('{ArrowUp}')
+    expect(changed).not.toHaveBeenCalled()
+    expect(highlighted()).toHaveLength(1)
+    expect(field().getAttribute('aria-activedescendant')).toBe(highlighted()[0]!.id)
+    // Up from the first goes back to nothing highlighted.
+    await user.keyboard('{ArrowUp}')
+    expect(highlighted()).toHaveLength(0)
+    expect(field().getAttribute('aria-activedescendant')).toBeNull()
+  })
+
+  it('arrows, then a separator: the text as typed, never the suggestion', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await highlight(user, 'ad')
+    await user.keyboard(',')
+    expect(value()).toBe('ad')
+  })
+
+  it('arrows, then leaving the field: the text as typed, never the suggestion', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await highlight(user, 'ad')
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    expect(value()).toBe('ad')
+  })
+
+  it('hover, then Return: the text as typed; hovering never highlights', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await user.keyboard('ad')
+    await user.hover(screen.getByRole('option', { name: /Ada Lovelace/ }))
+    expect(highlighted()).toHaveLength(0)
+    await user.keyboard('{Enter}')
+    expect(value()).toBe('ad')
+  })
+
+  it('a highlight, then more typing, then Return: the new text as typed, never the earlier highlight', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await highlight(user, 'a')
+    expect(highlighted()).toHaveLength(1)
+    await user.keyboard('d')
+    expect(highlighted()).toHaveLength(0)
+    await user.keyboard('{Enter}')
+    expect(value()).toBe('ad')
+  })
+
+  it('Return with a keyboard highlight takes that suggestion, and keeps the focus in the field', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await highlight(user, 'a', 2)
+    await user.keyboard('{Enter}')
+    expect(value()).toBe(fullText(ALAN))
+    expect(field()).toHaveProperty('value', '')
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('Tab with no highlight makes a token of the typed text, and focus moves on', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await user.keyboard('ad')
+    await user.tab()
+    expect(value()).toBe('ad')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }))
+  })
+
+  it('Tab with a highlight takes that suggestion, and focus moves on', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await highlight(user, 'a')
+    await user.tab()
+    expect(value()).toBe(fullText(ADA))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }))
+  })
+
+  it('Shift+Tab with a highlight takes that suggestion, and focus moves back', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await highlight(user, 'a')
+    await user.tab({ shift: true })
+    expect(value()).toBe(fullText(ADA))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Before' }))
+  })
+
+  it('a click takes the clicked suggestion', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await user.keyboard('a')
+    await user.click(screen.getByRole('option', { name: /Grace Hopper/ }))
+    expect(value()).toBe(fullText(GRACE))
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('never completes the typed text inline', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await highlight(user, 'ad')
+    expect(field()).toHaveProperty('value', 'ad')
+    expect([field().selectionStart, field().selectionEnd]).toEqual([2, 2])
+    expect(field().getAttribute('aria-autocomplete')).toBe('list')
+  })
+
+  it('drops an async answer for older text: a later keystroke wins', async () => {
+    const answers: Record<string, (people: Person[]) => void> = {}
+    const { user } = mount({ suggest: text => new Promise<Person[]>(resolve => (answers[text] = resolve)) })
+    await user.click(field())
+    await user.keyboard('a')
+    await user.keyboard('l')
+    await act(async () => answers.al!([ALAN]))
+    await act(async () => answers.a!([ADA, ALAN, GRACE]))
+    expect(options().map(option => option.textContent)).toEqual([`Alan Turing${fullText(ALAN)}`])
+  })
+})
+
+describe('TokenField: Escape', () => {
+  it('closes the list and keeps the text, committing nothing', async () => {
+    const { user, changed } = mount()
+    await user.click(field())
+    await highlight(user, 'a')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(field()).toHaveProperty('value', 'a')
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('is not swallowed when the list is already closed', async () => {
+    const { user } = mount()
+    const heard = vi.fn()
+    const listen = (event: KeyboardEvent) => event.key === 'Escape' && heard(event.defaultPrevented)
+    document.addEventListener('keydown', listen)
+    try {
+      await user.click(field())
+      await user.keyboard('a')
+      expect(screen.getByRole('listbox')).toBeTruthy()
+      await user.keyboard('{Escape}')
+      expect(heard).not.toHaveBeenCalled()
+      expect(screen.queryByRole('listbox')).toBeNull()
+      await user.keyboard('{Escape}')
+      expect(heard).toHaveBeenCalledWith(false)
+    } finally {
+      document.removeEventListener('keydown', listen)
+    }
+  })
+
+  it('then leaving the field keeps the text as typed', async () => {
+    const { user } = mount()
+    await user.click(field())
+    await highlight(user, 'ad')
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    expect(value()).toBe('ad')
+  })
+})
+
+describe('TokenField: validation', () => {
+  it('keeps a bad item as a token, in the bad colour, with its reason in its description and under the field', async () => {
+    const { user } = mount({ suggest: NONE })
+    await user.click(field())
+    await user.keyboard('ada{Enter}')
+    expect(value()).toBe('ada')
+    const bad = token('ada')
+    expect(bad.hasAttribute('data-invalid')).toBe(true)
+    const described = (bad.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent)
+    expect(described).toContain('ada: Add the part after the @.')
+    expect(screen.getByText('ada: Add the part after the @.').className).toContain('desk-error')
+    expect(bad.querySelector('.desk-token-mark')?.textContent).toBe('!')
+  })
+})
+
+describe('TokenField: tokens', () => {
+  it('shows the label, and the full value on hover and in its description on focus', async () => {
+    const { user } = mount({ initial: [ADA] })
+    const ada = token('Ada Lovelace')
+    expect(ada.getAttribute('title')).toBe(fullText(ADA))
+    const described = (ada.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent)
+    expect(described).toContain(fullText(ADA))
+    await user.click(ada)
+    expect(document.activeElement).toBe(ada)
+    expect(screen.getByText(fullText(ADA), { selector: '.desk-help' })).toBeTruthy()
+  })
+
+  it('selects the token before the caret on Backspace at the start, and removes it on a second', async () => {
+    const { user } = mount({ initial: [ADA, ALAN] })
+    await user.click(field())
+    await user.keyboard('{Backspace}')
+    expect(document.activeElement).toBe(token('Alan Turing'))
+    expect(token('Alan Turing').hasAttribute('data-selected')).toBe(true)
+    expect(tokens()).toHaveLength(2)
+    await user.keyboard('{Backspace}')
+    expect(value()).toBe(fullText(ADA))
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('leaves Backspace to the text when the caret is not at its start', async () => {
+    const { user } = mount({ initial: [ADA], suggest: NONE })
+    await user.click(field())
+    await user.keyboard('ab{Backspace}')
+    expect(field()).toHaveProperty('value', 'a')
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('removes a selected token with Delete, whole', async () => {
+    const { user } = mount({ initial: [ADA, ALAN] })
+    await user.click(token('Ada Lovelace'))
+    await user.keyboard('{Delete}')
+    expect(value()).toBe(fullText(ALAN))
+  })
+
+  it('moves between tokens and the text with the arrows; Shift extends the selection, and Delete removes it', async () => {
+    const { user } = mount({ initial: [ADA, ALAN, GRACE] })
+    await user.click(field())
+    await user.keyboard('{ArrowLeft}')
+    expect(document.activeElement).toBe(token('Grace Hopper'))
+    await user.keyboard('{ArrowLeft}')
+    expect(document.activeElement).toBe(token('Alan Turing'))
+    expect(token('Grace Hopper').hasAttribute('data-selected')).toBe(false)
+    await user.keyboard('{ArrowRight}{ArrowRight}')
+    expect(document.activeElement).toBe(field())
+    await user.keyboard('{ArrowLeft}{Shift>}{ArrowLeft}{/Shift}')
+    expect(tokens().map(t => t.hasAttribute('data-selected'))).toEqual([false, true, true])
+    expect(screen.getByText('2 selected')).toBeTruthy()
+    await user.keyboard('{Delete}')
+    expect(value()).toBe(fullText(ADA))
+  })
+
+  it('selects several with Shift+click', async () => {
+    const { user } = mount({ initial: [ADA, ALAN, GRACE] })
+    await user.click(token('Ada Lovelace'))
+    await user.keyboard('{Shift>}')
+    await user.click(token('Alan Turing'))
+    await user.keyboard('{/Shift}')
+    expect(tokens().map(t => t.hasAttribute('data-selected'))).toEqual([true, true, false])
+  })
+
+  it('turns a token back into text on a double-click, and back into a token at the same place when done', async () => {
+    const { user } = mount({ initial: [ADA, ALAN, GRACE], suggest: NONE })
+    await user.dblClick(token('Alan Turing'))
+    const editor = screen.getByRole('combobox', { name: 'Edit Alan Turing' })
+    expect(document.activeElement).toBe(editor)
+    expect(editor).toHaveProperty('value', fullText(ALAN))
+    // The full value is in the text now: the line under the field that showed it for the focused token is gone.
+    expect(screen.queryByText(fullText(ALAN), { selector: '.desk-help' })).toBeNull()
+    await user.clear(editor)
+    await user.keyboard('Alan M. Turing <alan@example.org>{Enter}')
+    expect(value()).toBe([fullText(ADA), 'Alan M. Turing <alan@example.org>', fullText(GRACE)].join(' | '))
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('turns a selected token back into text on Return; leaving the edit finishes it', async () => {
+    const { user } = mount({ initial: [ADA, ALAN], suggest: NONE })
+    await user.click(token('Ada Lovelace'))
+    await user.keyboard('{Enter}')
+    const editor = screen.getByRole('combobox', { name: 'Edit Ada Lovelace' })
+    await user.clear(editor)
+    await user.keyboard('ada@example.org')
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    expect(value()).toBe(['ada@example.org', fullText(ALAN)].join(' | '))
+  })
+
+  it('takes a suggestion in a token being edited only as it would in the text', async () => {
+    const { user } = mount({ initial: [ADA, ALAN] })
+    await user.dblClick(token('Ada Lovelace'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Ada Lovelace' }))
+    await highlight(user, 'gr')
+    await user.keyboard(',')
+    expect(value()).toBe(['gr', fullText(ALAN)].join(' | '))
+    await user.dblClick(token('gr'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit gr' }))
+    await highlight(user, 'gr')
+    await user.tab()
+    expect(value()).toBe([fullText(GRACE), fullText(ALAN)].join(' | '))
+  })
+
+  it('removes a token with its Remove button, named for it', async () => {
+    const { user } = mount({ initial: [ADA, ALAN] })
+    await user.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }))
+    expect(value()).toBe(fullText(ALAN))
+  })
+
+  describe('the clipboard', () => {
+    const clipboard = (type: 'copy' | 'cut' | 'paste', text = '') => {
+      const data = new Map<string, string>([['text/plain', text]])
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { setData: (kind: string, v: string) => data.set(kind, v), getData: (kind: string) => data.get(kind) ?? '' } })
+      act(() => void document.activeElement!.dispatchEvent(event))
+      return { data, event }
+    }
+
+    it('copies the selected tokens as the app’s plain text', async () => {
+      const copyText = vi.fn((items: readonly Person[]) => items.map(fullText).join(', '))
+      const { user } = mount({ initial: [ADA, ALAN, GRACE], copyText })
+      await user.click(token('Ada Lovelace'))
+      await user.keyboard('{Shift>}{ArrowRight}{/Shift}')
+      fireEvent.keyDown(document.activeElement!, { key: 'c', ctrlKey: true })
+      const { data, event } = clipboard('copy')
+      expect(event.defaultPrevented).toBe(true)
+      expect(data.get('text/plain')).toBe(`${fullText(ADA)}, ${fullText(ALAN)}`)
+      expect(copyText).toHaveBeenCalledWith([ADA, ALAN])
+      expect(tokens()).toHaveLength(3)
+    })
+
+    it('cuts them: copied, then removed', async () => {
+      const { user } = mount({ initial: [ADA, ALAN] })
+      await user.click(token('Alan Turing'))
+      fireEvent.keyDown(document.activeElement!, { key: 'x', ctrlKey: true })
+      const { data } = clipboard('cut')
+      expect(data.get('text/plain')).toBe(fullText(ALAN))
+      expect(value()).toBe(fullText(ADA))
+    })
+
+    it('pastes over the selected tokens, parsed', async () => {
+      const { user } = mount({ initial: [ADA, ALAN] })
+      await user.click(token('Ada Lovelace'))
+      fireEvent.keyDown(document.activeElement!, { key: 'v', metaKey: true })
+      clipboard('paste', 'grace@example.org, b@x.org')
+      expect(value()).toBe(['grace@example.org', 'b@x.org', fullText(ALAN)].join(' | '))
+    })
+  })
+
+  describe('the token menu', () => {
+    const menu = (removed: (person: Person) => void) => (person: Person) => [menuAction('Copy address', () => {}), menuAction('Remove', () => removed(person))]
+
+    it.each([
+      ['Shift+F10', { key: 'F10', shiftKey: true }],
+      ['the Menu key', { key: 'ContextMenu' }],
+    ])('opens on %s with the app’s actions, and gives focus back', async (_, key) => {
+      const removed = vi.fn()
+      const { user } = mount({ initial: [ADA], tokenMenu: menu(removed) })
+      await user.click(token('Ada Lovelace'))
+      fireEvent.keyDown(token('Ada Lovelace'), key)
+      const opened = screen.getByRole('menu', { name: 'Actions for Ada Lovelace' })
+      expect(within(opened).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Copy address', 'Remove'])
+      await user.click(within(opened).getByRole('menuitem', { name: 'Remove' }))
+      expect(removed).toHaveBeenCalledWith(ADA)
+      expect(document.activeElement).toBe(token('Ada Lovelace'))
+    })
+
+    it('opens on a right-click', () => {
+      mount({ initial: [ADA], tokenMenu: menu(() => {}) })
+      fireEvent.contextMenu(token('Ada Lovelace'))
+      expect(screen.getByRole('menu', { name: 'Actions for Ada Lovelace' })).toBeTruthy()
+    })
+  })
+})
+
+describe('TokenField: dragging', () => {
+  beforeEach(() => {
+    Element.prototype.setPointerCapture = () => {}
+  })
+  const pointAt = (element: Element | null) => {
+    document.elementFromPoint = () => element
+  }
+  const move = (x: number, y: number) =>
+    act(() => void document.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true, cancelable: true })))
+  const release = (x: number, y: number) => act(() => void document.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y, bubbles: true })))
+
+  function Fields() {
+    const [to, setTo] = useState<Person[]>([ADA, ALAN])
+    const [cc, setCc] = useState<Person[]>([GRACE])
+    const props = { parse, format, fullText }
+    return (
+      <DragProvider>
+        <TokenField<Person> label="To" value={to} onChange={setTo} {...props} />
+        <TokenField<Person> label="Cc" value={cc} onChange={setCc} {...props} />
+        <output data-testid="to">{to.map(format).join(' | ')}</output>
+        <output data-testid="cc">{cc.map(format).join(' | ')}</output>
+      </DragProvider>
+    )
+  }
+
+  const group = (name: string) => screen.getByRole('group', { name })
+  const tokenIn = (field: string, name: string) => within(screen.getByRole('list', { name: field })).getByRole('listitem', { name })
+
+  it('moves a token to another field that shares its drag type: the source gives it up', () => {
+    render(<Fields />)
+    fireEvent.pointerDown(tokenIn('To', 'Ada Lovelace'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(group('Cc'))
+    move(200, 200)
+    release(200, 200)
+    expect(screen.getByTestId('to').textContent).toBe('Alan Turing')
+    expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper | Ada Lovelace')
+  })
+
+  it('puts a token dropped on another before it', () => {
+    render(<Fields />)
+    fireEvent.pointerDown(tokenIn('To', 'Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(tokenIn('Cc', 'Grace Hopper'))
+    move(200, 200)
+    release(200, 200)
+    expect(screen.getByTestId('cc').textContent).toBe('Alan Turing | Grace Hopper')
+    expect(screen.getByTestId('to').textContent).toBe('Ada Lovelace')
+  })
+
+  it('reorders within one field', () => {
+    render(<Fields />)
+    fireEvent.pointerDown(tokenIn('To', 'Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(tokenIn('To', 'Ada Lovelace'))
+    move(200, 200)
+    release(200, 200)
+    expect(screen.getByTestId('to').textContent).toBe('Alan Turing | Ada Lovelace')
+  })
+
+  it('works without a provider above it, within the field', () => {
+    mount({ initial: [ADA, ALAN] })
+    fireEvent.pointerDown(token('Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(token('Ada Lovelace'))
+    move(200, 200)
+    release(200, 200)
+    expect(value()).toBe([fullText(ALAN), fullText(ADA)].join(' | '))
+  })
+
+  it('selects the tokens a press on the field’s ground is carried across', () => {
+    mount({ initial: [ADA, ALAN, GRACE] })
+    fireEvent.pointerDown(screen.getByRole('group', { name: 'To' }), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(token('Ada Lovelace'))
+    move(20, 10)
+    pointAt(token('Alan Turing'))
+    move(60, 10)
+    release(60, 10)
+    expect(tokens().map(t => t.hasAttribute('data-selected'))).toEqual([true, true, false])
+    expect(document.activeElement).toBe(token('Alan Turing'))
+  })
+
+  it('carries none with dragType null', () => {
+    mount({ initial: [ADA, ALAN], dragType: null })
+    expect(token('Ada Lovelace').hasAttribute('data-desk-draggable')).toBe(false)
+  })
+})
+
+describe('TokenField: accessibility', () => {
+  it('is a group named by its label, its tokens a list, its text a combobox whose popup is a listbox', async () => {
+    const { user } = mount({ initial: [ADA] })
+    expect(screen.getByRole('group', { name: 'To' })).toBeTruthy()
+    expect(tokens()).toHaveLength(1)
+    expect(within(token('Ada Lovelace')).getByRole('button', { name: 'Remove Ada Lovelace' })).toBeTruthy()
+    expect(field().getAttribute('aria-expanded')).toBe('false')
+    expect(field().getAttribute('aria-controls')).toBeNull()
+    await user.click(field())
+    await user.keyboard('gr')
+    expect(field().getAttribute('aria-controls')).toBe(screen.getByRole('listbox').id)
+  })
+
+  it('takes nothing when disabled: no Remove, no text', () => {
+    mount({ initial: [ADA], disabled: true })
+    expect(field()).toHaveProperty('disabled', true)
+    expect(screen.queryByRole('button', { name: 'Remove Ada Lovelace' })).toBeNull()
+    expect(screen.getByRole('group', { name: 'To' }).getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('scrolls only once its tokens are past its height, so a token’s focus ring is not cut by a scroller', async () => {
+    const { user } = mount({ initial: [ADA], suggest: NONE })
+    const group = screen.getByRole('group', { name: 'To' })
+    expect(group.hasAttribute('data-overflow')).toBe(false)
+    Object.defineProperty(group, 'clientHeight', { configurable: true, value: 110 })
+    Object.defineProperty(group, 'scrollHeight', { configurable: true, value: 168 })
+    await user.click(field())
+    await user.keyboard('a@x.org{Enter}')
+    expect(group.hasAttribute('data-overflow')).toBe(true)
+  })
+
+  it('shows the placeholder only while the field holds nothing', async () => {
+    const { user } = mount({ placeholder: 'name@example.org', suggest: NONE })
+    expect(field().getAttribute('placeholder')).toBe('name@example.org')
+    await user.click(field())
+    await user.keyboard('a@x.org{Enter}')
+    expect(field().getAttribute('placeholder')).toBeNull()
+  })
+})
+
+describe('TokenField: its look', () => {
+  const rules = parseCss([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+  const find = (selector: string, media?: string) => rules.filter(rule => rule.opened.includes(selector) && (media ? inMedia(rule, media) : rule.at.length === 0))
+  const decl = (selector: string, name: string, media?: string) => find(selector, media).map(rule => rule.decls.get(name)).find(Boolean)
+
+  it('rings a focused token in the focus ring’s colour', () => {
+    expect(decl('.desk-token:focus-visible', 'outline')).toBe('2px solid var(--desk-focus-ring)')
+  })
+
+  it('wraps its tokens, and grows to a limit, then scrolls', () => {
+    expect(decl('.desk-token-field', 'flex-wrap')).toBe('wrap')
+    expect(decl('.desk-token-field', 'max-height')).toBeTruthy()
+    expect(decl('.desk-token-field[data-overflow]', 'overflow-y')).toBe('auto')
+    expect(decl('.desk-token-field', 'overflow-y')).toBeUndefined()
+  })
+
+  it('draws a bad token in the bad colour, and a dashed edge in forced colours', () => {
+    expect(decl('.desk-token[data-invalid]:not([data-selected])', 'color')).toBe('var(--desk-bad)')
+    expect(decl('.desk-token[data-invalid]', 'border-style', 'forced-colors')).toBe('dashed')
+  })
+
+  it('fills a selected token with Highlight in forced colours, out of the palette', () => {
+    expect(decl('.desk-token[data-selected]', 'background', 'forced-colors')).toBe('Highlight')
+    expect(decl('.desk-token[data-selected]', 'forced-color-adjust', 'forced-colors')).toBe('none')
+  })
+
+  it('makes a token and the text a finger tall on a coarse pointer, and keeps the chip’s 44px ×', () => {
+    expect(decl('.desk-token', 'min-height', 'pointer: coarse')).toBe('44px')
+    expect(find('.desk-chip-remove::after', 'pointer: coarse').length).toBeGreaterThan(0)
+  })
+
+  it('shows hover on a suggestion apart from the keyboard’s highlight', () => {
+    expect(decl('.desk-token-suggestion:hover:not([data-active])', 'background')).toMatch(/var\(--desk-ink\)/)
+  })
+})

@@ -1841,6 +1841,206 @@
 }
 
 /*
+ * A FIELD OF TOKENS (`TokenField`): drawn as a text field is, its edge, fill and focus the same, with each item a chip
+ * inside it. The tokens wrap onto more lines and the field grows with them, to a limit, then scrolls. The suggestions
+ * are a pop-up button's list, under the field: the keyboard's highlight is its accent fill, and the pointer's hover
+ * only a tint, since hovering never chooses (HIG.md §6, Token fields).
+ */
+.desk-token-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--desk-space-1);
+  box-sizing: border-box;
+  min-height: var(--desk-control-height);
+  /* About four rows of tokens, then it scrolls: a long list of people never pushes the message off the window. */
+  max-height: calc(var(--desk-control-height) * 4);
+  padding: 2px var(--desk-space-1);
+  border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
+  border-radius: var(--desk-control-radius);
+  background: var(--desk-field-bg);
+  color: var(--desk-ink);
+  font-family: var(--desk-font);
+  font-size: var(--desk-text-body);
+  cursor: text;
+}
+
+/* Only once the tokens are past its height (TokenField marks it): a scroller clips the focus ring round a token. */
+.desk-token-field[data-overflow] {
+  overflow-y: auto;
+}
+
+/* The field shows focus on its own edge while the text has it, as a text field does; a token has its own ring. */
+.desk-token-field:has(.desk-token-input:focus-visible) {
+  border-color: var(--desk-focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--desk-focus-ring) 28%, transparent);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.desk-field[data-invalid] .desk-token-field {
+  border-color: var(--desk-bad);
+}
+
+.desk-token-field[data-disabled] {
+  border-color: var(--desk-rule);
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+/* The list is the tokens' semantics only: they and the text share the field's one flow of lines. */
+.desk-token-list {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk-token {
+  position: relative;
+  gap: var(--desk-space-1);
+  min-width: 0;
+  overflow-wrap: normal;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.desk-token-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk-token:focus-visible {
+  outline: 2px solid var(--desk-focus-ring);
+  outline-offset: 2px;
+}
+
+/* In a field that scrolls, the ring is drawn close, inside the field's 2px inset, so its edge doesn't cut it. */
+.desk-field .desk-token-field[data-overflow] .desk-token:focus-visible {
+  outline-offset: 0;
+}
+
+/* Selected: the accent fill a chosen row has, white words on it. */
+.desk-token[data-selected] {
+  border-color: var(--desk-accent-filled);
+  background: var(--desk-accent-filled);
+  color: var(--desk-on-accent);
+}
+
+.desk-token[data-selected] .desk-chip-remove {
+  color: inherit;
+}
+
+/* A bad item: the bad colour, and a mark, so it is never told by colour alone. Its reason is under the field. */
+.desk-token[data-invalid]:not([data-selected]) {
+  border-color: var(--desk-bad);
+  color: var(--desk-bad);
+}
+
+.desk-token-mark {
+  font-weight: 700;
+}
+
+.desk-token[data-editing] {
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+
+.desk-token-input,
+.desk-token-edit {
+  min-width: 0;
+  min-height: var(--desk-control-height-small);
+  padding: 0 var(--desk-space-1);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+/* The text takes the rest of the last line, and a line of its own when too little is left. */
+.desk-token-input {
+  flex: 1 1 8ch;
+}
+
+.desk-token-input::placeholder {
+  color: var(--desk-muted);
+}
+
+.desk-token-field[data-disabled] .desk-token-input {
+  cursor: not-allowed;
+}
+
+/* A token being edited is its text, with a field's focus round it. */
+.desk-token-edit {
+  border-radius: var(--desk-control-radius);
+  box-shadow: 0 0 0 2px var(--desk-focus-ring);
+}
+
+/* Where a carried token would go: a bar before the token it is over. Only the field itself lights up as ready. */
+.desk-token[data-desk-drop][data-ready] {
+  outline: none;
+}
+
+.desk-token[data-desk-drop][data-over] {
+  outline: none;
+  box-shadow: -3px 0 0 0 var(--desk-accent-mark);
+}
+
+.desk-token[data-desk-drop][data-over]:dir(rtl) {
+  box-shadow: 3px 0 0 0 var(--desk-accent-mark);
+}
+
+/* Hover only shows an option. The keyboard's highlight, the one Return or Tab takes, is the fill. */
+.desk-token-suggestion:hover:not([data-active]) {
+  background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
+}
+
+.desk-token-problems {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk-token-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A finger's row: a token and the text a finger tall (HIG.md §9 Touch), the × its own 44px (the chip's). */
+@media (pointer: coarse) {
+  .desk-token,
+  .desk-token-input {
+    min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .desk-token-field:has(.desk-token-input:focus-visible) { outline: 2px solid Highlight; }
+  .desk-token[data-selected] { border-color: Highlight; background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .desk-token[data-selected] * { color: HighlightText; }
+  .desk-token[data-selected] .desk-chip-remove,
+  .desk-token[data-selected] .desk-chip-remove:hover { color: HighlightText; }
+  .desk-token[data-selected] .desk-chip-remove:focus-visible { outline-color: HighlightText; }
+  .desk-token[data-selected]:focus-visible { outline-color: Highlight; }
+  .desk-token[data-invalid] { border-style: dashed; }
+  .desk-token-edit { outline: 2px solid Highlight; }
+  .desk-token[data-desk-drop][data-over],
+  .desk-token[data-desk-drop][data-over]:dir(rtl) { outline: 2px solid Highlight; box-shadow: none; }
+  .desk-token-suggestion:hover:not([data-active]) { outline: 1px solid CanvasText; }
+}
+
+/*
  * CODE TO COPY (`CodeBlock`). On the page's ground, which is what the code tokens are measured
  * against, with Copy in a column of its own so it never sits over a line. Lines keep their length
  * and the block scrolls sideways: a wrapped command reads as two.

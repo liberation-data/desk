@@ -548,6 +548,35 @@ mounted while folded, so a field keeps its value. A chip is one thing that is se
 it ends in a × that takes it away, named by `removeLabel`.
 
 ```tsx
+import { TokenField } from '@liberation-data/desk/react'
+
+<TokenField<Person> label="To" value={to} onChange={setTo}
+  parse={parseAddresses}                         // text → items: "Ada <ada@x.org>, alan@x.org" is two
+  format={p => p.name || p.address}              // the token's label
+  fullText={p => `${p.name} <${p.address}>`}     // shown on hover and focus, and what editing starts from
+  validate={p => (isAddress(p.address) ? null : 'Add the part after the @.')}
+  suggest={text => contacts.search(text)}        // may be async: a later keystroke wins
+  tokenMenu={p => [menuAction('Copy address', …), menuAction('Move to Cc', …)]}
+  copyText={items => items.map(fullText).join(', ')} />
+```
+
+A token field holds a list of people or things typed into one field, as a mail app's To and Cc do: each item
+becomes one block. Return, Tab, a comma or a semicolon, a suggestion chosen, or leaving the field makes a token of
+the text, and pasting several items makes several. **What is committed is exactly what the person chose:** the
+suggestions open with nothing highlighted, the arrows only move the highlight, which clears when the text changes,
+and only Return or Tab on a highlight, or a click, takes a suggestion; hovering one only shows it, and a separator,
+leaving the field, or Escape and then leaving keeps the text as typed. Nothing is ever completed inline. Tab still
+moves on after it commits; only Return keeps the focus. A bad item stays a token, in the bad colour with a mark,
+its reason under the field and in its description. Backspace at the start of the text selects the token before it
+and a second removes it; the arrows move between tokens and the text, Shift with them (or a press on the field's
+ground carried across) selects several, and Delete, Cut and Copy act on the selection, Copy putting `copyText`'s
+plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a
+long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same
+`dragType` (`TOKEN_DRAG` unless set; `null` turns dragging off): the field it lands on inserts it and calls the
+`TokenDrag` payload's `take`, which removes it from where it came from. Fields pass tokens to each other under one
+`DragProvider` (a `DeskProvider` is one); a field with none above it still reorders its own.
+
+```tsx
 <CodeBlock language="shell" label="Install" code="npm install @liberation-data/desk" />
 <CodeBlock language="python" code={snippet} highlight={(code, language) => <Highlighted code={code} language={language} />} />
 ```

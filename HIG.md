@@ -605,6 +605,22 @@ at all. An app in a desktop window of its own (Electron, Tauri) is installed: it
   are fixing.
 - Put the error beside the field, in words that say how to fix it.
 
+### Token fields
+
+A list of people or things typed into one field (To, Cc and Bcc; invitations; tags) is a **token field**
+(`TokenField`): each item becomes one block, so nobody has to know that commas separate them.
+
+- **What is committed is exactly what the person chose.** A suggestion is taken only by Return or Tab while the
+  keyboard has it highlighted, or by a click. The list opens with nothing highlighted, the arrows only move the
+  highlight, and the highlight clears when the text changes. Hover only shows an option. A separator, leaving the
+  field, or Escape and then leaving, keeps the text as typed. Never complete the text inline.
+- Return, Tab, a comma or a semicolon, or leaving the field, makes a token. Tab still moves on, as it does
+  anywhere: only Return keeps the focus in the field. Escape closes the suggestions and keeps the text.
+- A bad item stays a token: drawn in the bad colour with a mark, its reason under the field and read with it. The
+  field never refuses or drops what was typed.
+- A token is whole: Backspace after it selects it, and a second removes it. Return or a double-click edits it, and
+  it goes back where it was. Its menu opens from the keyboard too.
+
 ### Code
 
 - Code people copy — a snippet to paste into a program, a command to run — is a **code block**: never a

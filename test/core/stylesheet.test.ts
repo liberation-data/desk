@@ -212,6 +212,7 @@ describe('a forced palette', () => {
     '.desk-sidebar-item': ['.desk-sidebar-icon', '.desk-sidebar-label', '.desk-sidebar-badge'],
     '.desk-icon-label': [],
     '.desk-shell-workspace': ['.desk-shell-mark'],
+    '.desk-token': ['.desk-token-mark', '.desk-token-label', '.desk-chip-remove'],
   }
   /** A property drawn in a colour; and the one a forced rule overrides it by, a longhand by its shorthand. */
   const COLOURED = /^(color|background(-color|-image)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|box-shadow|text-shadow|fill|stroke|text-decoration(-color)?|caret-color|accent-color)$/
