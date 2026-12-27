@@ -495,6 +495,8 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     { selector: '.desk-choice[data-chosen]', property: 'box-shadow', on: 'grounds' },
     { selector: '.desk-choice[data-chosen] .desk-choice-mark', property: 'color', on: 'grounds' },
     { selector: '[data-desk-drop][data-over]', property: 'outline', on: 0.12 },
+    { selector: '.desk-token[data-desk-drop][data-over]', property: 'box-shadow', on: 'grounds' },
+    { selector: '.desk-token[data-desk-drop][data-over]:dir(rtl)', property: 'box-shadow', on: 'grounds' },
     { selector: '.desk-stage[data-snap]::after', property: 'border', on: 'halo' },
     { at: '@keyframes desk-assisted', selector: '10%', property: 'outline-color', on: 'grounds' },
     { at: '@keyframes desk-assisted-still', selector: '10%', property: 'outline-color', on: 'grounds' },

@@ -8,7 +8,7 @@ import { parse } from '../stylesheet.js'
  * Forced colours drop the shadow, so the outline, clear otherwise, shows there.
  */
 const css = (part: string) => parse([{ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }])
-const FIELDS = [['controls', '.desk-input:focus-visible'], ['conversation', '.desk-composer-field:focus-visible'], ['editor', '.desk-editor:focus-within']] as const
+const FIELDS = [['controls', '.desk-input:focus-visible'], ['controls', '.desk-token-field:has(.desk-token-input:focus-visible)'], ['conversation', '.desk-composer-field:focus-visible'], ['editor', '.desk-editor:focus-within']] as const
 
 describe("a text field's focus (#346)", () => {
   it.each(FIELDS)('in %s, %s: the focus ring on its edge, a halo, and an outline only for forced colours', (part, selector) => {

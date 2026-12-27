@@ -10,6 +10,7 @@ import {
   focusedId,
   perform,
   STAGE_ATTRIBUTE,
+  WILL_PERFORM,
   WINDOW_ATTRIBUTE,
   windowElement,
 } from '../../src/core/index.js'
@@ -155,6 +156,41 @@ describe('perform', () => {
     remove()
     expect(perform(desk, 'zoom')).toBe(false)
     expect(handler).not.toHaveBeenCalled()
+  })
+})
+
+describe('endsEditing (desk#461)', () => {
+  // What the focused element heard, in order with the handlers.
+  let heard: string[]
+  beforeEach(() => {
+    heard = []
+    const listen = () => heard.push('announced')
+    field.addEventListener(WILL_PERFORM, listen)
+    removers.push(() => field.removeEventListener(WILL_PERFORM, listen))
+    desk.focus('notes')
+    field.focus()
+  })
+
+  it('tells what holds the focus to finish what is typed, before the handler runs', () => {
+    on(notes, 'mail.send', () => heard.push('sent'), { endsEditing: true })
+    expect(perform(desk, 'mail.send')).toBe(true)
+    expect(heard).toEqual(['announced', 'sent'])
+  })
+
+  it('says nothing for a command not marked, a disabled one, or one nothing handles', () => {
+    on(notes, 'edit.undo', () => heard.push('undone'))
+    on(notes, 'mail.save', () => heard.push('saved'), { endsEditing: true, enabled: () => false })
+    perform(desk, 'edit.undo')
+    perform(desk, 'mail.save')
+    expect(perform(desk, 'mail.nothing')).toBe(false)
+    expect(heard).toEqual(['undone'])
+  })
+
+  it('is said once, by the responder that handles it, not by one past it up the chain', () => {
+    on(notes, 'mail.send', () => heard.push('window'))
+    on(stage, 'mail.send', () => heard.push('stage'), { endsEditing: true })
+    perform(desk, 'mail.send')
+    expect(heard).toEqual(['window'])
   })
 })
 

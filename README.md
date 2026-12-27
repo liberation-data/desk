@@ -548,6 +548,45 @@ mounted while folded, so a field keeps its value. A chip is one thing that is se
 it ends in a × that takes it away, named by `removeLabel`.
 
 ```tsx
+import { TokenField } from '@liberation-data/desk/react'
+
+<TokenField<Person> label="To" value={to} onChange={setTo}
+  parse={parseAddresses}                         // text → items: "Ada <ada@x.org>, alan@x.org" is two
+  format={p => p.name || p.address}              // the token's label
+  fullText={p => `${p.name} <${p.address}>`}     // shown on hover and focus, and what editing starts from
+  validate={p => (isAddress(p.address) ? null : 'Add the part after the @.')}
+  suggest={text => contacts.search(text)}        // may be async: a later keystroke wins
+  tokenMenu={(p, token) => [menuAction('Copy address', …), menuAction('Remove', token.remove)]}
+  copyText={items => items.map(fullText).join(', ')}
+  itemKey={p => p.address}                       // optional: what makes an item the same one when the app makes it anew
+  accept={items => items.every(p => isAddress(p.address))} /> // optional: whether tokens dropped from another field may come in
+```
+
+A token field holds a list of people or things typed into one field, as a mail app's To and Cc do: each item
+becomes one block. Return, Tab, a comma or a semicolon, a suggestion chosen, leaving the field, or a command that
+acts on the form (one the app marks `endsEditing`, e.g. Send: see the responder chain below) makes a token of the
+text, and pasting several items makes several. **What is committed is exactly what the person chose:** the
+suggestions open with nothing highlighted, the arrows only move the highlight, which clears when the text changes,
+and only Return or Tab on a highlight, or a click, takes a suggestion; hovering one only shows it, and a separator,
+leaving the field, or Escape and then leaving keeps the text as typed. Nothing is ever completed inline. Tab still
+moves on after it commits; only Return keeps the focus. A bad item stays a token, in the bad colour with a mark,
+its reason under the field and in its description. Backspace at the start of the text selects the token before it
+and a second removes it; the arrows move between tokens and the text, Shift with them (or a press on the field's
+ground carried across) selects several, and Delete, Cut and Copy act on the selection, Copy putting `copyText`'s
+plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a
+long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same
+`dragType` (`TOKEN_DRAG` unless set; `null` turns dragging off): the field it lands on asks `accept` with the
+carried items, if given; refused, both fields stay as they were and it says "Can't add that here." Accepted, it
+inserts them and, once it has redrawn with them, calls the `TokenDrag` payload's `take`, which removes them from where they came from. The payload's `ids` say which tokens were
+carried, so of two equal tokens only the dragged one goes, and `take` removes only those still there. A field refuses a drop with `accept`; a target that takes the change but doesn't keep it still takes the tokens from their source. A token's
+menu gets `token` (`remove()`, `replace(items)`) bound to that token alone, never to an equal one beside it. A
+token's edit, the selection and the focus follow the token itself as the value changes from outside: moved, it
+keeps them; removed, its edit ends with nothing put back (its changed text moves into the field's text if that is
+empty, else it is dropped and announced). For an app that makes its items anew each time, `itemKey`
+says what makes one the same; without it, the same object, then the same place, decide. Fields pass tokens to each other under one
+`DragProvider` (a `DeskProvider` is one); a field with none above it still reorders its own.
+
+```tsx
 <CodeBlock language="shell" label="Install" code="npm install @liberation-data/desk" />
 <CodeBlock language="python" code={snippet} highlight={(code, language) => <Highlighted code={code} language={language} />} />
 ```
@@ -2715,6 +2754,31 @@ off a Mac and ⌘ on one; a shortcut nothing handles leaves
 the browser's default alone. The desk answers `DeskCommands` (close, minimize, zoom, arrange, next and previous
 window) at the stage, and any window can override them. A desk drawn inside another's window starts its chain in
 its own windows, even where the two share a window id; to find a desk's window yourself, `deskWindow(desk, id)`.
+
+A command that reads the form, such as Send, Save or Submit, is marked `endsEditing`, as AppKit's actions call
+`endEditing` first: before its handler runs, the field being typed in finishes what is typed, so an address typed in
+a `TokenField` becomes a token and the handler sees it. The menu bar never takes the focus, so without it nothing
+would. A menu action marks itself the same way, chosen or by its shortcut; a command item needs nothing more, since
+its handler says so.
+
+```tsx
+useCommand('mail.send', () => send(draft), { endsEditing: true })
+menuAction('Send', send, { shortcut: 'mod+enter', endsEditing: true })
+```
+
+Its gate is read once more after that commit, so a recipient that becomes a bad token can still close Send. Count typed
+text as something to send, too, as Mail enables Send once an address is being typed: a `TokenField`'s `onTextChange`
+gives the text not yet a token.
+
+```tsx
+const [typed, setTyped] = useState('')
+useCommand('mail.send', () => send(draft), { endsEditing: true, enabled: to.length > 0 || typed.trim() !== '' })
+<TokenField label="To" value={to} onChange={setTo} onTextChange={setTyped} … />
+```
+
+Leave it off Undo, formatting and navigation: they don't read the form, and would turn half-typed text into a token.
+An action run some other way can do the same with `announcePerform()` from the core, which sends `WILL_PERFORM` to
+the focused element.
 
 ## The core has no React in it
 

@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk } from '../../src/core/index.js'
+import { createDesk, WILL_PERFORM } from '../../src/core/index.js'
 import { Desktop, DeskProvider, menuAction, menuCommand, menuSeparator, Popover, useCommand, useContextMenu, useShortcuts } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -355,6 +355,35 @@ describe('useContextMenu, held by a finger (#186)', () => {
 })
 
 describe('useContextMenu', () => {
+  it('finishes what is typed before an item marked endsEditing, given the focus back first, and not before one unmarked (desk#461)', () => {
+    const heard: string[] = []
+    function Field() {
+      const { target, menu } = useContextMenu({
+        label: 'Actions for Draft',
+        items: () => [menuAction('Send', () => heard.push('send'), { endsEditing: true }), menuAction('Copy', () => heard.push('copy'))],
+      })
+      return (
+        <>
+          <button type="button" aria-label="Draft" {...target} />
+          {menu}
+        </>
+      )
+    }
+    render(<Field />)
+    const field = screen.getByRole('button', { name: 'Draft' })
+    const listen = (event: Event) => heard.push(`announced at ${(event.target as HTMLElement).getAttribute('aria-label')}`)
+    document.addEventListener(WILL_PERFORM, listen)
+    try {
+      fireEvent.contextMenu(field, { clientX: 10, clientY: 10 })
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Copy' }))
+      fireEvent.contextMenu(field, { clientX: 10, clientY: 10 })
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Send' }))
+      expect(heard).toEqual(['copy', 'announced at Draft', 'send'])
+    } finally {
+      document.removeEventListener(WILL_PERFORM, listen)
+    }
+  })
+
   it('opens where the pointer right-clicked, and runs what is chosen', () => {
     const onOpen = vi.fn()
     render(<RideLog onOpen={onOpen} onPin={() => {}} />)

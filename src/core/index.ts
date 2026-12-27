@@ -19,12 +19,14 @@ export type { Desk, FitResult } from './desk.js'
 export {
   addCommandHandler,
   addDeskCommands,
+  announcePerform,
   canPerform,
   chainStart,
   DeskCommands,
   deskWindow,
   perform,
   STAGE_ATTRIBUTE,
+  WILL_PERFORM,
   WINDOW_ATTRIBUTE,
   windowElement,
 } from './commands.js'

@@ -1,0 +1,122 @@
+import { useState } from 'react'
+import { menuAction, TokenField } from '../../../../src/react/index.js'
+import type { TokenFieldProps } from '../../../../src/react/index.js'
+import type { CatalogEntry } from '../types.js'
+
+/* People as a mail app's To and Cc hold them: a name, and an address. */
+interface Person {
+  readonly name: string
+  readonly address: string
+}
+
+const PEOPLE: readonly Person[] = [
+  { name: 'Ada Lovelace', address: 'ada@example.org' },
+  { name: 'Alan Turing', address: 'alan@example.org' },
+  { name: 'Grace Hopper', address: 'grace@example.org' },
+  { name: 'Katherine Johnson', address: 'katherine@example.org' },
+  { name: 'نور الهدى', address: 'nour@example.org' },
+]
+
+const fullText = (person: Person) => (person.name ? `${person.name} <${person.address}>` : person.address)
+
+/* `Name <address>` or a bare address, separated by commas, semicolons or lines. */
+const parse = (text: string): Person[] =>
+  text
+    .split(/[,;\n]/)
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(part => {
+      const known = PEOPLE.find(person => fullText(person) === part || person.address === part)
+      if (known) return known
+      const named = /^(.*)<(.+)>$/.exec(part)
+      return named ? { name: named[1]!.trim(), address: named[2]!.trim() } : { name: '', address: part }
+    })
+
+const suggest = (text: string) => PEOPLE.filter(person => fullText(person).toLowerCase().includes(text.toLowerCase()))
+
+/* A field that holds its people, as a page's would. */
+function People({ initial = [], label = 'To', ...props }: { readonly initial?: readonly Person[]; readonly label?: string } & Partial<TokenFieldProps<Person>>) {
+  const [people, setPeople] = useState<Person[]>([...initial])
+  return (
+    <TokenField<Person>
+      label={label}
+      value={people}
+      onChange={setPeople}
+      parse={parse}
+      format={person => person.name || person.address}
+      fullText={fullText}
+      validate={person => (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.address) ? null : 'Add the part after the @, as in name@example.org.')}
+      suggest={suggest}
+      tokenMenu={(person, token) => [
+        menuAction('Copy address', () => void navigator.clipboard?.writeText(person.address).catch(() => {})),
+        menuAction('Remove', token.remove),
+      ]}
+      copyText={items => items.map(fullText).join(', ')}
+      {...props}
+    />
+  )
+}
+
+const [ADA, ALAN, GRACE, KATHERINE, NOUR] = PEOPLE as [Person, Person, Person, Person, Person]
+
+const entry: CatalogEntry = {
+  name: 'TokenField',
+  summary: 'A field of tokens: each item typed, pasted or chosen from suggestions (an address, a person) becomes one block, so nobody has to know that commas separate them.',
+  states: {
+    rest: {
+      note: 'Type a name: the suggestions open with nothing highlighted. Only a click, or Return or Tab on one you reached with the arrows, takes it.',
+      examples: [
+        { caption: 'Two people', view: () => <People initial={[ADA, ALAN]} /> },
+        { caption: 'With help', view: () => <People label="Cc" initial={[GRACE]} help="Everyone here sees the others’ addresses." /> },
+      ],
+    },
+    empty: {
+      note: 'A placeholder is an example of what goes here, shown while the field holds nothing.',
+      examples: [{ caption: 'Nothing yet', view: () => <People placeholder="name@example.org" /> }],
+    },
+    disabled: {
+      examples: [{ caption: 'Holding two people', view: () => <People initial={[ADA, ALAN]} disabled /> }],
+    },
+    loading: { none: 'A token field has no loading state. Suggestions that take a while come when they come; the field takes typing meanwhile.' },
+    error: {
+      note: 'A bad item is still a token: in the bad colour, with a mark, and its reason under the field and in its description.',
+      examples: [{ caption: 'An address with no domain', view: () => <People initial={[ADA, { name: '', address: 'alan@' }]} /> }],
+    },
+    'long-text': {
+      examples: [
+        {
+          caption: 'Many people, wrapping to a limit, then scrolling',
+          view: () => (
+            <People
+              initial={[ADA, ALAN, GRACE, KATHERINE, ...['Margaret Hamilton', 'Edsger Dijkstra', 'Barbara Liskov', 'Donald Knuth', 'Frances Allen', 'Tim Berners-Lee', 'Radia Perlman', 'Leslie Lamport'].map(name => ({ name, address: `${name.split(' ')[0]!.toLowerCase()}@example.org` }))]}
+            />
+          ),
+        },
+        { caption: 'A long name', view: () => <People initial={[{ name: 'Augusta Ada King, Countess of Lovelace, of the Analytical Engine', address: 'ada@example.org' }]} /> },
+      ],
+    },
+    rtl: {
+      examples: [{ caption: 'إلى', view: () => <People label="إلى" initial={[NOUR, ADA]} /> }],
+    },
+    focus: {
+      note: 'Tab to the field, then press the Left arrow: the token before the text takes the focus ring. Shift with the arrows selects several; Backspace or Delete removes them; Return edits one.',
+      examples: [{ caption: 'Three people', view: () => <People initial={[ADA, ALAN, GRACE]} /> }],
+    },
+  },
+  hig: [
+    { section: 'Token fields', anchor: 'token-fields', rule: 'What is committed is exactly what the person chose: a suggestion is taken only by Return or Tab on a keyboard highlight, or a click.' },
+    { section: 'Token fields', anchor: 'token-fields', rule: 'A bad item stays a token, in the bad colour with its reason; the field never refuses or drops what was typed.' },
+    { section: 'Text input', anchor: 'text-input', rule: 'Every field has a visible label. A placeholder is an example, never the label.' },
+    { section: 'Menus', anchor: 'menus', rule: 'Context menus open from the keyboard too (the Menu key or Shift+F10), and give focus back to the item when they close.' },
+    { section: 'Accessibility', anchor: 'accessibility', rule: 'Touch targets are at least 44 × 44 px, even when the visible control is smaller.' },
+  ],
+  doDont: [
+    {
+      why: 'A token field is for a list of people or things. One value, or free text, is a text field.',
+      do: { caption: 'People to send to', view: () => <People initial={[ADA]} /> },
+      dont: { caption: 'One value as a token', view: () => <People label="Subject" initial={[{ name: 'Lunch on Friday', address: 'Lunch on Friday' }]} validate={() => null} suggest={() => []} /> },
+    },
+  ],
+}
+
+export default entry
