@@ -47,9 +47,9 @@ function People({ initial = [], label = 'To', ...props }: { readonly initial?: r
       fullText={fullText}
       validate={person => (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(person.address) ? null : 'Add the part after the @, as in name@example.org.')}
       suggest={suggest}
-      tokenMenu={person => [
+      tokenMenu={(person, token) => [
         menuAction('Copy address', () => void navigator.clipboard?.writeText(person.address).catch(() => {})),
-        menuAction('Remove', () => setPeople(current => current.filter(p => p !== person))),
+        menuAction('Remove', token.remove),
       ]}
       copyText={items => items.map(fullText).join(', ')}
       {...props}

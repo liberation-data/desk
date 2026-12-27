@@ -41,12 +41,20 @@ export const TOKEN_DRAG = 'desk.token'
  */
 export interface TokenDrag<T> {
   readonly items: readonly T[]
-  /** Where each of `items` is in the field they come from: of two equal items, only the one carried goes. */
-  readonly at: readonly number[]
+  /** Which tokens they are in the field they come from, opaque: of two equal items, only the one carried goes. */
+  readonly ids: readonly number[]
   /** The field they come from, an opaque id: a field dropped on itself moves them instead. */
   readonly field: string
-  /** Removes the items from the field they came from. */
+  /** Removes the items from the field they came from, those still there. */
   readonly take: () => void
+}
+
+/** What a token's menu acts on: that token, even beside an equal one. */
+export interface TokenMenuContext<T> {
+  /** Removes this token. */
+  readonly remove: () => void
+  /** Puts `items` in this token's place. */
+  readonly replace: (items: readonly T[]) => void
 }
 
 export interface TokenFieldProps<T> {
@@ -72,8 +80,8 @@ export interface TokenFieldProps<T> {
   readonly validate?: (item: T) => string | null
   /** Suggestions for the text typed so far. May be async; an answer for older text never replaces a newer one. */
   readonly suggest?: (text: string) => readonly T[] | Promise<readonly T[]>
-  /** A token's menu: right-click, a long press, the Menu key or Shift+F10. */
-  readonly tokenMenu?: (item: T) => readonly MenuItem[]
+  /** A token's menu: right-click, a long press, the Menu key or Shift+F10. `token` acts on this token alone. */
+  readonly tokenMenu?: (item: T, token: TokenMenuContext<T>) => readonly MenuItem[]
   /** Plain text for the clipboard when tokens are copied or cut. Default: each `fullText`, joined with ", ". */
   readonly copyText?: (items: readonly T[]) => string
   /** An example of what goes here, shown while the field holds nothing. Never the label. */
@@ -85,6 +93,11 @@ export interface TokenFieldProps<T> {
    * To, Cc and Bcc the same one, and fields of another kind of item another. `null` turns dragging off.
    */
   readonly dragType?: string | null
+  /**
+   * What makes an item the same one when the app makes it anew (an address): a token then keeps its edit, selection
+   * and focus through a value rebuilt in another order. Without it, the same object, then the same place, decide.
+   */
+  readonly itemKey?: (item: T) => string | number
 }
 
 /** A token field, with a place for drags of its own if nothing above it provides one. */
@@ -97,32 +110,70 @@ export function TokenField<T>(props: TokenFieldProps<T>) {
 const SEPARATOR_KEYS = new Set([',', ';'])
 const SEPARATOR = /[,;]/
 
-interface Range {
+/*
+ * WHICH TOKEN IS WHICH. Every token has an id that stays with it while the value changes: its edit, the selection, the
+ * focus, a drag and a menu all hold ids, never places or items, so none of them can land on another token (two equal
+ * items, a token moved or taken from under them). A place is read from an id only at the moment it is used.
+ */
+
+interface Ids<T> {
+  readonly items: readonly T[]
+  readonly ids: readonly number[]
+}
+
+/**
+ * Ids for `next`, from `prev`'s: the same object (at the same place first), then the same `itemKey`, then the same place
+ * if nothing else took that place's id (an item made anew where it was), else a new id. Exported for its tests.
+ */
+export function reconcileIds<T>(next: readonly T[], prev: Ids<T>, fresh: () => number, itemKey?: (item: T) => string | number): number[] {
+  const ids: (number | undefined)[] = []
+  const used = new Set<number>()
+  const match = (same: (old: T, item: T) => boolean, anywhere = true) =>
+    next.forEach((item, i) => {
+      if (ids[i] !== undefined) return
+      const at = i < prev.items.length && !used.has(i) && same(prev.items[i] as T, item) ? i : anywhere ? prev.items.findIndex((old, j) => !used.has(j) && same(old, item)) : -1
+      if (at < 0) return
+      used.add(at)
+      ids[i] = prev.ids[at]
+    })
+  match(Object.is)
+  if (itemKey) match((old, item) => Object.is(itemKey(old), itemKey(item)))
+  match(() => true, false)
+  return next.map((_, i) => ids[i] ?? fresh())
+}
+
+interface Selection {
   readonly anchor: number
   readonly focus: number
+  readonly ids: readonly number[]
 }
 
-interface Editing<T> {
-  readonly at: number
-  readonly item: T
+interface Editing {
+  readonly id: number
   readonly text: string
+  readonly startText: string
 }
 
-/** Where focus goes once the field has drawn: a token, the text (its caret at the start), or the token being edited. */
+/** Whose text a suggestion list is for: the field's own text, or the token being edited. */
+type Owner = 'main' | { readonly edit: number }
+
+const sameOwner = (a: Owner, b: Owner) => (a === 'main' || b === 'main' ? a === b : a.edit === b.edit)
+
+interface Suggestions<T> {
+  readonly owner: Owner
+  readonly forText: string
+  /** The ask it answers: any later ask, or the list closing, makes it stale. */
+  readonly generation: number
+  readonly items: readonly T[]
+  /** The keyboard's highlight, -1 for none. Only the arrows set it; the pointer never does. */
+  readonly active: number
+  readonly open: boolean
+}
+
+/** Where focus goes once the field has drawn: a token (by id), the text (its caret at the start), or the token being edited. */
 type FocusTarget = number | 'input' | 'edit'
 
 const NO_ITEMS = (): readonly MenuItem[] => []
-
-/** Where `items` are in `current`: each at its `at` if still there, else the first equal one not already counted. */
-function positionsOf<T>(current: readonly T[], items: readonly T[], at: readonly number[]): Set<number> {
-  const found = new Set<number>()
-  items.forEach((item, k) => {
-    const was = at[k] ?? -1
-    const where = Object.is(current[was], item) && !found.has(was) ? was : current.findIndex((other, i) => Object.is(other, item) && !found.has(i))
-    if (where >= 0) found.add(where)
-  })
-  return found
-}
 
 /*
  * Copy, Cut and Paste on tokens, which are no text: the key arms a listener for the clipboard event the browser sends
@@ -143,6 +194,8 @@ function onClipboard(type: 'copy' | 'cut' | 'paste', run: (data: DataTransfer | 
   }, 0)
 }
 
+const tokenSelector = (tokenId: number) => `[data-token-id="${tokenId}"]`
+
 function Field<T>({
   label,
   labelHidden,
@@ -159,6 +212,7 @@ function Field<T>({
   disabled = false,
   help,
   dragType = TOKEN_DRAG,
+  itemKey,
 }: TokenFieldProps<T>) {
   const id = useId()
   const labelId = `${id}-label`
@@ -172,47 +226,131 @@ function Field<T>({
   const input = useRef<HTMLInputElement>(null)
   const editInput = useRef<HTMLInputElement>(null)
 
-  // The latest of what handlers read, so two of them in one event (a Tab's keydown, then its blur) never act twice on
-  // text or an item already committed.
-  const latest = useRef({ value, onChange })
-  latest.current = { value, onChange }
+  // The app's latest onChange, for handlers that run later (a cut the clipboard event finishes).
+  const latest = useRef(onChange)
+  latest.current = onChange
+
+  /*
+   * The ids, matched to a new value as it is drawn (pure and repeatable: drawn twice, the second finds them made). A
+   * change the field made itself proposed its ids with it: the same value back takes them exactly, and a value the app
+   * rebuilt from it is matched against it, not against the value before.
+   */
+  const counter = useRef(0)
+  // Ids start at 1: none is ever 0, or used twice.
+  const fresh = () => ++counter.current
+  const proposed = useRef<Ids<T> | null>(null)
+  const known = useRef<Ids<T> | null>(null)
+  if (known.current?.items !== value) {
+    const base = proposed.current ?? known.current
+    proposed.current = null
+    known.current = {
+      items: value,
+      ids: base?.items === value ? base.ids : base ? reconcileIds(value, base, fresh, itemKey) : value.map(fresh),
+    }
+  }
+  const ids = known.current.ids
+  const indexOf = (tokenId: number) => known.current!.ids.indexOf(tokenId)
+  const itemOf = (tokenId: number) => known.current!.items[indexOf(tokenId)]
+
+  /** Every change the field makes: the items, each with the id it keeps. */
+  const change = (next: (readonly [T, number])[]) => {
+    const items = next.map(pair => pair[0])
+    proposed.current = { items, ids: next.map(pair => pair[1]) }
+    latest.current(items)
+  }
+  const pairs = () => known.current!.items.map((item, i) => [item, known.current!.ids[i] as number] as const)
+  /**
+   * `items` in the place of the tokens `gone` (the first of them still there), else at the end; nothing when none of
+   * `gone` is there and there is nothing to add. The first item keeps the id `keep` if given.
+   */
+  const splice = (gone: readonly number[], items: readonly T[], keep?: number) => {
+    const all = pairs()
+    const at = all.findIndex(pair => gone.includes(pair[1]))
+    if (at < 0 && !items.length) return
+    const rest = all.filter(pair => !gone.includes(pair[1]))
+    rest.splice(at < 0 ? rest.length : at, 0, ...items.map((item, k) => [item, k || keep === undefined ? fresh() : keep] as const))
+    change(rest)
+  }
+  const without = (gone: readonly number[]) => splice(gone, [])
+
   const [text, setTextState] = useState('')
   const textRef = useRef('')
   const setText = (next: string) => {
     textRef.current = next
     setTextState(next)
   }
-  const [editing, setEditingState] = useState<Editing<T> | null>(null)
-  const editingRef = useRef<Editing<T> | null>(null)
-  const setEditing = (next: Editing<T> | null) => {
+  const [editingState, setEditingState] = useState<Editing | null>(null)
+  const editingRef = useRef<Editing | null>(null)
+  const setEditing = (next: Editing | null) => {
     editingRef.current = next
     setEditingState(next)
   }
-  // A suggestion Tab took in the token being edited: its blur, which Tab causes, commits it. Any change of the highlight,
-  // the list closing among them, forgets it, so a Tab that moved no focus can't have a later blur take it.
-  const tabTook = useRef<{ item: T } | null>(null)
+  // An edit whose token is gone draws nothing; an effect below ends it.
+  const editing = editingState && ids.includes(editingState.id) ? editingState : null
 
-  const [selection, setSelection] = useState<Range | null>(null)
+  const [selectionState, setSelection] = useState<Selection | null>(null)
   const [focusedToken, setFocusedToken] = useState<number | null>(null)
   const pendingFocus = useRef<FocusTarget | null>(null)
+  // The ids last drawn, to find where a focused token that went was.
+  const drawn = useRef<readonly number[]>(ids)
 
-  const [suggestions, setSuggestions] = useState<readonly T[]>([])
-  const [open, setOpen] = useState(false)
-  // The keyboard's highlight in the list, -1 for none. Only the arrows set it; the pointer never does.
-  const [active, setActiveState] = useState(-1)
-  const setActive = (next: number) => {
-    tabTook.current = null
-    setActiveState(next)
+  // The selection as it stands: tokens gone leave it; its anchor gone, it anchors on its focus.
+  const selected = ids.filter(tokenId => selectionState?.ids.includes(tokenId))
+  const [anchorLeft, focusLeft] = [selectionState?.anchor, selectionState?.focus].map(tokenId => (selected.includes(tokenId as number) ? tokenId : undefined))
+  const selectionFocus = focusLeft ?? anchorLeft ?? selected[0]
+  const selectionAnchor = anchorLeft ?? selectionFocus
+  const selectedCount = selected.length
+
+  /*
+   * THE LIST: one at a time, for the text of its owner. An answer is taken only for the ask it answers, and only while
+   * its owner is still there; a choice from it commits only to that owner, and to nothing once the owner is gone.
+   */
+
+  const [list, setListState] = useState<Suggestions<T> | null>(null)
+  const listRef = useRef<Suggestions<T> | null>(null)
+  const setList = (next: Suggestions<T> | null) => {
+    listRef.current = next
+    setListState(next)
   }
-  const asked = useRef(0)
-  // The text `suggestions` was made for: the arrows reopen the list only for that text.
-  const suggestedFor = useRef<string | null>(null)
+  const generation = useRef(0)
+  // A suggestion Tab took in the token being edited: its blur, which Tab causes, commits it, if the list is still as Tab
+  // saw it. A Tab that moved no focus can't have a later blur take it once anything changed.
+  const tabTook = useRef<{ generation: number; active: number; item: T } | null>(null)
 
-  // A selection past the end (the value shrank under it) is no selection.
-  const range = selection && Math.max(selection.anchor, selection.focus) < value.length ? selection : null
-  const low = range ? Math.min(range.anchor, range.focus) : -1
-  const high = range ? Math.max(range.anchor, range.focus) : -1
-  const selectedCount = range ? high - low + 1 : 0
+  const live = (owner: Owner) => {
+    const now = editingRef.current
+    return owner === 'main' ? now === null : now?.id === owner.edit && indexOf(owner.edit) >= 0
+  }
+
+  const closeList = () => {
+    // Anything still on its way is for text that is gone.
+    generation.current++
+    const now = listRef.current
+    if (now) setList({ ...now, open: false, active: -1 })
+  }
+
+  const ask = (owner: Owner, typed: string) => {
+    const asking = ++generation.current
+    const now = listRef.current
+    if (!suggest || !typed.trim()) return setList(null)
+    if (now) setList({ ...now, active: -1 })
+    Promise.resolve(suggest(typed)).then(
+      found => {
+        // A later keystroke wins: an answer for older text, or for an owner gone, is dropped.
+        if (asking !== generation.current || !live(owner)) return
+        setList({ owner, forText: typed, generation: asking, items: found, active: -1, open: found.length > 0 })
+      },
+      () => {},
+    )
+  }
+
+  const shownList = list?.open && list.items.length > 0 ? list : null
+  // A layer, as every popup is: Escape closes the list and keeps the text; with the list closed, Escape goes on.
+  useLayer(listId, !!shownList, closeList)
+
+  /*
+   * FOCUS.
+   */
 
   useLayoutEffect(() => {
     const want = pendingFocus.current
@@ -225,19 +363,32 @@ function Field<T>({
       editInput.current?.focus()
       editInput.current?.select()
     } else {
-      box.current?.querySelector<HTMLElement>(`[data-token="${want}"]`)?.focus()
+      box.current?.querySelector<HTMLElement>(tokenSelector(want))?.focus()
     }
   })
 
   /*
-   * A focused token gone (its menu removed it, a drop took it) would leave the focus on nothing: it goes to the token now
-   * in its place, else the one before, else the text. Never taken back from somewhere else it went.
+   * The value changed under the field. An edit whose token went ends: nothing is put back, its text, if changed, goes to
+   * the field's text uncommitted, and the focus with it. A focus lost as tokens moved goes back to the same one; a
+   * focused token gone passes it to the token now in its place, else the one before, else the text. Never taken back
+   * from somewhere else it went.
    */
   useLayoutEffect(() => {
-    if (focusedToken === null || (document.activeElement && document.activeElement !== document.body)) return
-    const at = (index: number) => box.current?.querySelector<HTMLElement>(`[data-token="${index}"]`)
-    const next = at(focusedToken) ?? at(focusedToken - 1) ?? input.current
-    setFocusedToken(null)
+    const was = drawn.current
+    drawn.current = ids
+    if (editingState && !editing) {
+      dropEdit(editingState)
+      return
+    }
+    if (document.activeElement && document.activeElement !== document.body) return
+    if (editing) {
+      editInput.current?.focus()
+      return
+    }
+    if (focusedToken === null) return
+    const at = (tokenId: number | undefined) => (tokenId === undefined ? null : box.current?.querySelector<HTMLElement>(tokenSelector(tokenId)))
+    const old = was.indexOf(focusedToken)
+    const next = at(focusedToken) ?? (old >= 0 ? (at(ids[old]) ?? at(ids[old - 1])) : null) ?? input.current
     next?.focus()
   })
 
@@ -264,51 +415,16 @@ function Field<T>({
   }, [value.length])
 
   // The keyboard's highlight kept in view in a long list.
+  const active = shownList?.active ?? -1
   useLayoutEffect(() => {
     if (active >= 0) document.getElementById(optionId(active))?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
 
   /*
-   * THE LIST.
-   */
-
-  const closeList = () => {
-    // Anything still on its way is for text that is gone.
-    asked.current++
-    setOpen(false)
-    setActive(-1)
-  }
-
-  // A layer, as every popup is: Escape closes the list and keeps the text; with the list closed, Escape goes on.
-  useLayer(listId, open && suggestions.length > 0, closeList)
-
-  const ask = (typed: string) => {
-    const asking = ++asked.current
-    setActive(-1)
-    if (!suggest || !typed.trim()) {
-      setOpen(false)
-      setSuggestions([])
-      suggestedFor.current = null
-      return
-    }
-    Promise.resolve(suggest(typed)).then(
-      found => {
-        // A later keystroke wins: an answer for older text is dropped.
-        if (asking !== asked.current) return
-        setSuggestions(found)
-        suggestedFor.current = typed
-        setActive(-1)
-        setOpen(found.length > 0)
-      },
-      () => {},
-    )
-  }
-
-  /*
    * MAKING TOKENS.
    */
 
-  const append = (items: readonly T[]) => latest.current.onChange([...latest.current.value, ...items])
+  const append = (items: readonly T[]) => splice([], items)
 
   /** The typed text as tokens: whether it made any. Blank text, or text that parses to nothing, stays as it is. */
   const commitTyped = (): boolean => {
@@ -316,45 +432,63 @@ function Field<T>({
     if (!typed) return false
     const items = parse(typed)
     if (!items.length) return false
-    setText('')
-    closeList()
-    append(items)
+    take(items)
     return true
   }
 
-  const take = (item: T) => {
+  /** Items made of the text, or the suggestion chosen for it: the text goes. */
+  function take(items: readonly T[]) {
     setText('')
     closeList()
-    append([item])
+    append(items)
   }
 
-  const startEdit = (at: number) => {
-    const item = value[at]
+  const startEdit = (tokenId: number) => {
+    const item = itemOf(tokenId)
     if (disabled || item === undefined) return
     setSelection(null)
     setFocusedToken(null)
-    closeList()
-    // The list was for other text.
-    setSuggestions([])
-    suggestedFor.current = null
-    setEditing({ at, item, text: fullText(item) })
+    // The list was for other text, and anything still on its way.
+    generation.current++
+    setList(null)
+    const start = fullText(item)
+    setEditing({ id: tokenId, text: start, startText: start })
     pendingFocus.current = 'edit'
+  }
+
+  /** Ends an edit whose token is gone: nothing put back; changed text goes to the field's text, uncommitted. */
+  function dropEdit(now: Editing) {
+    if (editingRef.current !== now) return
+    setEditing(null)
+    closeList()
+    if (now.text !== now.startText) setText([textRef.current, now.text].filter(Boolean).join(', '))
+    // Its input gone, the focus it had is on nothing: it goes to the text.
+    if (!document.activeElement || document.activeElement === document.body) pendingFocus.current = 'input'
   }
 
   /** Puts the token being edited back: as `items`, or as its text parsed. Whether it finished: text that parses to nothing stays being edited. */
   const finishEdit = (items: readonly T[] | null): boolean => {
     const now = editingRef.current
     if (!now) return true
+    if (indexOf(now.id) < 0) {
+      dropEdit(now)
+      return true
+    }
     const typed = now.text.trim()
     const replacement = items ?? (typed ? parse(typed) : [])
     if (!items && typed && !replacement.length) return false
-    const { value: current, onChange: change } = latest.current
-    // At the same place: by where it was, or where it is now if something moved it meanwhile.
-    const at = current[now.at] === now.item ? now.at : current.indexOf(now.item)
     setEditing(null)
     closeList()
-    change(at < 0 ? [...current, ...replacement] : [...current.slice(0, at), ...replacement, ...current.slice(at + 1)])
+    splice([now.id], replacement, now.id)
     return true
+  }
+
+  /** A suggestion chosen: for its owner's text, if the owner is still there; otherwise the list closes and nothing is taken. */
+  const choose = (item: T) => {
+    const now = listRef.current
+    if (!now || !live(now.owner)) return closeList()
+    if (now.owner === 'main') take([item])
+    else if (finishEdit([item])) pendingFocus.current = 'input'
   }
 
   /*
@@ -364,27 +498,29 @@ function Field<T>({
   const onEntryKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>, entry: 'main' | 'edit') => {
     if (event.nativeEvent.isComposing) return
     const modified = event.altKey || event.ctrlKey || event.metaKey
-    const typed = entry === 'main' ? textRef.current : (editingRef.current?.text ?? '')
-    const highlighted = open && active >= 0 ? suggestions[active] : undefined
+    const now = editingRef.current
+    const owner: Owner = entry === 'main' || !now ? 'main' : { edit: now.id }
+    const typed = entry === 'main' ? textRef.current : (now?.text ?? '')
+    const shown = listRef.current
+    const mine = shown && sameOwner(shown.owner, owner) ? shown : null
+    const highlighted = mine?.open && mine.active >= 0 ? mine.items[mine.active] : undefined
     const field = event.currentTarget
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp': {
         if (modified) return
-        if (!open) {
+        if (!mine?.open || !mine.items.length) {
           // The list again, still with nothing highlighted: the one made for this text, else asked for anew.
           if (!suggest || !typed.trim()) return
           event.preventDefault()
-          if (suggestedFor.current === typed && suggestions.length) {
-            setOpen(true)
-            setActive(-1)
-          } else ask(typed)
+          if (mine?.forText === typed && mine.items.length) setList({ ...mine, generation: ++generation.current, open: true, active: -1 })
+          else ask(owner, typed)
           return
         }
         event.preventDefault()
-        const last = suggestions.length - 1
+        const last = mine.items.length - 1
         // Up from the first goes back to the text as typed: nothing highlighted.
-        setActive(event.key === 'ArrowDown' ? Math.min(active + 1, last) : active < 0 ? last : active - 1)
+        setList({ ...mine, active: event.key === 'ArrowDown' ? Math.min(mine.active + 1, last) : mine.active < 0 ? last : mine.active - 1 })
         return
       }
       case 'Enter': {
@@ -396,7 +532,7 @@ function Field<T>({
         }
         if (highlighted !== undefined) {
           event.preventDefault()
-          take(highlighted)
+          take([highlighted])
         } else if (commitTyped()) event.preventDefault()
         return
       }
@@ -404,23 +540,23 @@ function Field<T>({
         // Never held: Tab commits and focus moves on, as Tab does anywhere. Only Return keeps focus here.
         if (modified) return
         if (entry === 'edit') {
-          tabTook.current = highlighted !== undefined ? { item: highlighted } : null
+          tabTook.current = mine && highlighted !== undefined ? { generation: generation.current, active: mine.active, item: highlighted } : null
           return
         }
-        if (highlighted !== undefined) take(highlighted)
+        if (highlighted !== undefined) take([highlighted])
         else commitTyped()
         return
       }
       case 'Backspace':
       case 'ArrowLeft': {
         // At the very start of the text, the token before it is next: selected, never half removed.
-        if (entry !== 'main' || modified || !value.length) return
+        const last = ids[ids.length - 1]
+        if (entry !== 'main' || modified || last === undefined) return
         if (field.selectionStart !== 0 || field.selectionEnd !== 0) return
         if (event.key === 'Backspace' && event.shiftKey) return
         event.preventDefault()
         closeList()
-        setSelection({ anchor: value.length - 1, focus: value.length - 1 })
-        pendingFocus.current = value.length - 1
+        selectSpan(last)
         return
       }
       default:
@@ -433,11 +569,7 @@ function Field<T>({
       return
     }
     // Select All with nothing typed selects the tokens.
-    if (entry === 'main' && (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'a' && !typed && value.length) {
-      event.preventDefault()
-      setSelection({ anchor: 0, focus: value.length - 1 })
-      pendingFocus.current = value.length - 1
-    }
+    if (entry === 'main' && (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'a' && !typed && ids.length) selectAll(event)
   }
 
   const onMainChange = (next: string) => {
@@ -449,21 +581,20 @@ function Field<T>({
       if (items.length || !before) {
         const rest = next.slice(cut + 1)
         setText(rest)
-        ask(rest)
+        ask('main', rest)
         if (items.length) append(items)
         return
       }
     }
     setText(next)
-    ask(next)
+    ask('main', next)
   }
 
   const onEditChange = (next: string) => {
     const now = editingRef.current
     if (!now) return
-    tabTook.current = null
     setEditing({ ...now, text: next })
-    ask(next)
+    ask({ edit: now.id }, next)
   }
 
   // Pasted text with several items in it makes several tokens; one item is pasted as text, to go on typing.
@@ -475,13 +606,10 @@ function Field<T>({
     const current = textRef.current
     const whole = current.slice(0, field.selectionStart ?? current.length) + pasted + current.slice(field.selectionEnd ?? current.length)
     const items = whole.trim() ? parse(whole.trim()) : []
-    if (items.length) {
-      setText('')
-      closeList()
-      append(items)
-    } else {
+    if (items.length) take(items)
+    else {
       setText(whole)
-      ask(whole)
+      ask('main', whole)
     }
   }
 
@@ -494,74 +622,86 @@ function Field<T>({
   const onEditBlur = () => {
     const took = tabTook.current
     tabTook.current = null
-    finishEdit(took ? [took.item] : null)
+    // No ask, close or reopen since (each a new generation), and the same highlight: the list is as Tab saw it.
+    finishEdit(took && generation.current === took.generation && listRef.current?.active === took.active ? [took.item] : null)
   }
 
   /*
    * THE TOKENS.
    */
 
-  const select = (at: number, extend: boolean) => {
-    setSelection(extend && range ? { anchor: range.anchor, focus: at } : { anchor: at, focus: at })
-    pendingFocus.current = at
+  /** Selects the tokens from `anchor` to `focus`, where they are now, and focuses `focus`. */
+  function selectSpan(anchor: number, focus = anchor) {
+    const [from, to] = [indexOf(anchor), indexOf(focus)].sort((a, b) => a - b) as [number, number]
+    setSelection({ anchor, focus, ids: from < 0 ? [focus] : known.current!.ids.slice(from, to + 1) })
+    pendingFocus.current = focus
   }
 
-  const removeRange = (from: number, to: number) => {
-    const current = latest.current.value
-    latest.current.onChange([...current.slice(0, from), ...current.slice(to + 1)])
+  const select = (tokenId: number, extend: boolean) => selectSpan((extend && selectionAnchor) || tokenId, tokenId)
+
+  function selectAll(event: ReactKeyboardEvent) {
+    event.preventDefault()
+    selectSpan(ids[0] as number, ids[ids.length - 1])
+  }
+
+  /** No selection, and the focus to the text. */
+  function toText() {
     setSelection(null)
     pendingFocus.current = 'input'
   }
 
+  /** Removes the tokens `gone`, and the focus goes to the text. */
+  const remove = (gone: readonly number[]) => {
+    without(gone)
+    toText()
+  }
+
   const copyOf = (items: readonly T[]) => (copyText ? copyText(items) : items.map(fullText).join(', '))
 
-  const onTokenKeyDown = (event: ReactKeyboardEvent<HTMLElement>, index: number) => {
+  const onTokenKeyDown = (event: ReactKeyboardEvent<HTMLElement>, tokenId: number) => {
     if (event.defaultPrevented || disabled) return
     const mod = event.ctrlKey || event.metaKey
-    const last = value.length - 1
-    const at = range?.focus ?? index
-    const from = range ? low : index
-    const to = range ? high : index
+    const last = ids.length - 1
+    const at = indexOf(selectionFocus ?? tokenId)
+    // What the keys act on: the selection, else this token. Ids, so a cut or paste that lands later acts on these.
+    const targets = selected.length ? selected : [tokenId]
     switch (event.key) {
       case 'ArrowLeft':
       case 'ArrowRight': {
         // With ⌘, Ctrl or Alt an arrow is the browser's or the host's, not a step between tokens (HIG.md §9).
         if (mod || event.altKey) return
         event.preventDefault()
-        if (event.key === 'ArrowLeft') return select(Math.max(0, at - 1), event.shiftKey)
+        if (event.key === 'ArrowLeft') return select(ids[Math.max(0, at - 1)] as number, event.shiftKey)
         if (at >= last && !event.shiftKey) {
-          setSelection(null)
-          pendingFocus.current = 'input'
+          toText()
           return
         }
-        return select(Math.min(last, at + 1), event.shiftKey)
+        return select(ids[Math.min(last, at + 1)] as number, event.shiftKey)
       }
       case 'Home':
         event.preventDefault()
-        return select(0, event.shiftKey)
+        return select(ids[0] as number, event.shiftKey)
       case 'End':
         event.preventDefault()
-        if (event.shiftKey) return select(last, true)
-        setSelection(null)
-        pendingFocus.current = 'input'
+        if (event.shiftKey) return select(ids[last] as number, true)
+        toText()
         return
       case 'Backspace':
       case 'Delete':
         if (mod || event.altKey) return
         event.preventDefault()
-        return removeRange(from, to)
+        return remove(targets)
       case 'Enter':
-        if (mod || event.altKey || event.shiftKey || from !== to) return
+        if (mod || event.altKey || event.shiftKey || targets.length !== 1) return
         event.preventDefault()
-        return startEdit(from)
+        return startEdit(targets[0] as number)
       default:
     }
     if (mod && !event.altKey && !event.shiftKey) {
       const key = event.key.toLowerCase()
-      const items = value.slice(from, to + 1)
       if (key === 'c' || key === 'x') {
-        const plain = copyOf(items)
-        const cut = () => key === 'x' && removeRange(from, to)
+        const plain = copyOf(targets.map(itemOf) as T[])
+        const cut = () => key === 'x' && remove(targets)
         onClipboard(key === 'c' ? 'copy' : 'cut', data => {
           data?.setData('text/plain', plain)
           cut()
@@ -572,16 +712,10 @@ function Field<T>({
         onClipboard('paste', data => {
           const items = parse((data?.getData('text/plain') ?? '').trim())
           if (!items.length) return
-          const current = latest.current.value
-          latest.current.onChange([...current.slice(0, from), ...items, ...current.slice(to + 1)])
-          setSelection(null)
-          pendingFocus.current = 'input'
+          splice(targets, items)
+          toText()
         })
-      } else if (key === 'a') {
-        event.preventDefault()
-        setSelection({ anchor: 0, focus: last })
-        pendingFocus.current = last
-      }
+      } else if (key === 'a') selectAll(event)
       return
     }
     // A letter typed with a token selected goes to the text, as in any field.
@@ -591,15 +725,10 @@ function Field<T>({
     }
   }
 
-  const onTokenFocus = (index: number) => {
-    setFocusedToken(index)
+  const onTokenFocus = (tokenId: number) => {
+    setFocusedToken(tokenId)
     // Reached some other way (a screen reader's cursor, a click, a menu giving focus back): it alone, unless it is in the selection.
-    if (!range || index < low || index > high) setSelection({ anchor: index, focus: index })
-  }
-
-  const onTokenClick = (event: ReactMouseEvent<HTMLElement>, index: number) => {
-    if (disabled) return
-    select(index, event.shiftKey)
+    if (!selected.includes(tokenId)) selectSpan(tokenId)
   }
 
   // Focus leaving the field takes the selection with it.
@@ -617,40 +746,35 @@ function Field<T>({
 
   const source = useDragSource<TokenDrag<T>>({ type: dragType ?? TOKEN_DRAG, disabled: disabled || dragType === null })
 
-  const carried = (index: number): TokenDrag<T> => {
-    const [from, to] = range && index >= low && index <= high ? [low, high] : [index, index]
-    const items = value.slice(from, to + 1)
-    const at = items.map((_, k) => from + k)
-    return {
-      items,
-      at,
-      field: id,
-      take: () => {
-        const current = latest.current.value
-        const gone = positionsOf(current, items, at)
-        latest.current.onChange(current.filter((_, i) => !gone.has(i)))
-      },
-    }
+  const carried = (tokenId: number): TokenDrag<T> => {
+    const carriedIds = selected.includes(tokenId) ? selected : [tokenId]
+    return { items: carriedIds.map(itemOf) as T[], ids: carriedIds, field: id, take: () => without(carriedIds) }
   }
 
-  const dropAt = (drag: Drag<TokenDrag<T>>, at: number) => {
-    const { items, field } = drag.payload
-    const current = latest.current.value
+  /** What is carried, put before the token `target` (by id, where it is now), or at the end. */
+  const dropAt = (drag: Drag<TokenDrag<T>>, target: number | null) => {
+    const { items, ids: carriedIds, field } = drag.payload
+    const all = pairs()
+    const found = all.findIndex(pair => pair[1] === target)
+    const at = found < 0 ? all.length : found
     setSelection(null)
-    if (field === id) {
-      const gone = positionsOf(current, items, drag.payload.at)
-      const rest = current.filter((_, i) => !gone.has(i))
-      const before = at - [...gone].filter(i => i < at).length
-      latest.current.onChange([...rest.slice(0, before), ...items, ...rest.slice(before)])
+    if (field !== id) {
+      all.splice(at, 0, ...items.map(item => [item, fresh()] as const))
+      change(all)
+      drag.payload.take()
       return
     }
-    latest.current.onChange([...current.slice(0, at), ...items, ...current.slice(at)])
-    drag.payload.take()
+    // Within the field: the carried tokens still here move, by id.
+    const moving = all.filter(pair => carriedIds.includes(pair[1]))
+    if (!moving.length) return
+    const rest = all.filter(pair => !moving.includes(pair))
+    rest.splice(at - all.slice(0, at).filter(pair => moving.includes(pair)).length, 0, ...moving)
+    change(rest)
   }
 
   const { dropProps } = useDropTarget<TokenDrag<T>>({
     accepts: dragType ?? TOKEN_DRAG,
-    onDrop: drag => dropAt(drag, latest.current.value.length),
+    onDrop: drag => dropAt(drag, null),
     disabled: disabled || dragType === null,
   })
 
@@ -664,12 +788,11 @@ function Field<T>({
     let anchor: number | null = null
     const move = (moved: PointerEvent) => {
       if (anchor === null && !dragged(moved.clientX - x, moved.clientY - y)) return
-      const under = document.elementFromPoint(moved.clientX, moved.clientY)?.closest<HTMLElement>('[data-token]')
+      const under = document.elementFromPoint(moved.clientX, moved.clientY)?.closest<HTMLElement>('[data-token-id]')
       if (!under || !box.current?.contains(under)) return
-      const at = Number(under.dataset.token)
+      const at = Number(under.dataset.tokenId)
       anchor ??= at
-      setSelection({ anchor, focus: at })
-      pendingFocus.current = at
+      selectSpan(anchor, at)
     }
     const end = () => {
       document.removeEventListener('pointermove', move)
@@ -687,18 +810,20 @@ function Field<T>({
 
   const problems = value.map(item => validate?.(item) ?? null)
   const anyProblem = problems.some(Boolean)
-  const focusedItem = focusedToken !== null ? value[focusedToken] : undefined
+  const focusedItem = focusedToken !== null ? itemOf(focusedToken) : undefined
   const focusedFull = focusedItem !== undefined && fullText(focusedItem) !== format(focusedItem) ? fullText(focusedItem) : null
-  const listOpen = open && suggestions.length > 0
-  const combobox = (entry: 'main' | 'edit') => ({
-    role: 'combobox' as const,
-    'aria-autocomplete': 'list' as const,
-    'aria-expanded': listOpen && (entry === 'edit') === (editing !== null),
-    'aria-controls': listOpen ? listId : undefined,
-    'aria-activedescendant': listOpen && active >= 0 && (entry === 'edit') === (editing !== null) ? optionId(active) : undefined,
-    autoComplete: 'off',
-    spellCheck: false,
-  })
+  const combobox = (owner: Owner) => {
+    const expanded = !!shownList && sameOwner(shownList.owner, owner)
+    return {
+      role: 'combobox' as const,
+      'aria-autocomplete': 'list' as const,
+      'aria-expanded': expanded,
+      'aria-controls': shownList ? listId : undefined,
+      'aria-activedescendant': expanded && active >= 0 ? optionId(active) : undefined,
+      autoComplete: 'off',
+      spellCheck: false,
+    }
+  }
 
   return (
     <div ref={wrap} className="desk-field desk-token-field-wrap" data-invalid={anyProblem || undefined} onBlur={onWrapBlur}>
@@ -718,17 +843,18 @@ function Field<T>({
         >
           <ul className="desk-token-list" role="list" aria-labelledby={labelId}>
             {value.map((item, index) => {
+              const tokenId = ids[index] as number
               const tokenLabel = format(item)
-              if (editing && editing.at === index && editing.item === item) {
+              if (editing?.id === tokenId) {
                 return (
-                  <li key={index} className="desk-chip desk-token" data-editing>
+                  <li key={tokenId} className="desk-chip desk-token" data-editing>
                     <input
                       ref={editInput}
                       className="desk-token-edit"
                       aria-label={`Edit ${tokenLabel}`}
                       value={editing.text}
                       size={Math.max(4, editing.text.length)}
-                      {...combobox('edit')}
+                      {...combobox({ edit: tokenId })}
                       onChange={event => onEditChange(event.target.value)}
                       onKeyDown={event => onEntryKeyDown(event, 'edit')}
                       onBlur={onEditBlur}
@@ -737,28 +863,27 @@ function Field<T>({
                 )
               }
               const full = fullText(item)
-              const problem = problems[index] ?? null
               return (
                 <Token<T>
-                  key={index}
-                  index={index}
+                  key={tokenId}
+                  tokenId={tokenId}
                   label={tokenLabel}
                   full={full !== tokenLabel ? full : null}
-                  fullId={`${id}-full-${index}`}
-                  problem={problem}
-                  problemId={`${id}-problem-${index}`}
-                  selected={index >= low && index <= high}
+                  fullId={`${id}-full-${tokenId}`}
+                  problem={problems[index] ?? null}
+                  problemId={`${id}-problem-${tokenId}`}
+                  selected={selected.includes(tokenId)}
                   disabled={disabled}
-                  menu={tokenMenu ? () => tokenMenu(item) : null}
+                  menu={tokenMenu ? () => tokenMenu(item, { remove: () => without([tokenId]), replace: items => splice([tokenId], items) }) : null}
                   dragType={dragType}
-                  dragProps={dragType === null ? null : source.dragProps(carried(index), selectedPreview(range, low, high, index, value, format))}
-                  onDrop={drag => dropAt(drag, index)}
-                  onKeyDown={event => onTokenKeyDown(event, index)}
-                  onFocus={() => onTokenFocus(index)}
-                  onBlur={() => setFocusedToken(current => (current === index ? null : current))}
-                  onClick={event => onTokenClick(event, index)}
-                  onDoubleClick={() => startEdit(index)}
-                  onRemove={() => removeRange(index, index)}
+                  dragProps={dragType === null ? null : source.dragProps(carried(tokenId), <span className="desk-chip desk-token">{selected.includes(tokenId) && selectedCount > 1 ? `${selectedCount} items` : tokenLabel}</span>)}
+                  onDrop={drag => dropAt(drag, tokenId)}
+                  onKeyDown={event => onTokenKeyDown(event, tokenId)}
+                  onFocus={() => onTokenFocus(tokenId)}
+                  onBlur={() => setFocusedToken(current => (current === tokenId ? null : current))}
+                  onClick={event => !disabled && select(tokenId, event.shiftKey)}
+                  onDoubleClick={() => startEdit(tokenId)}
+                  onRemove={() => remove([tokenId])}
                 />
               )
             })}
@@ -779,9 +904,9 @@ function Field<T>({
             onBlur={onMainBlur}
           />
         </div>
-        {listOpen && (
+        {shownList && (
           <ul id={listId} role="listbox" aria-labelledby={labelId} className="desk-popup-list desk-token-suggestions" data-desk-surface="">
-            {suggestions.map((item, index) => {
+            {shownList.items.map((item, index) => {
               const shown = format(item)
               const full = fullText(item)
               return (
@@ -794,11 +919,7 @@ function Field<T>({
                   data-active={index === active || undefined}
                   // Keeps the focus in the text, so choosing is no blur (which would make a token of the text first).
                   onMouseDown={event => event.preventDefault()}
-                  onClick={() => {
-                    if (editingRef.current) {
-                      if (finishEdit([item])) pendingFocus.current = 'input'
-                    } else take(item)
-                  }}
+                  onClick={() => choose(item)}
                 >
                   <span className="desk-popup-text">
                     <span className="desk-popup-label">{shown}</span>
@@ -814,7 +935,7 @@ function Field<T>({
         <ul className="desk-token-problems">
           {value.map((item, index) =>
             problems[index] ? (
-              <li key={index} id={`${id}-problem-${index}`} className="desk-error">
+              <li key={ids[index]} id={`${id}-problem-${ids[index]}`} className="desk-error">
                 {format(item)}: {problems[index]}
               </li>
             ) : null,
@@ -833,14 +954,8 @@ function Field<T>({
   )
 }
 
-/** What follows the pointer: the token's label, or how many are carried. */
-function selectedPreview<T>(range: Range | null, low: number, high: number, index: number, value: readonly T[], format: (item: T) => string) {
-  const several = range && index >= low && index <= high && high > low
-  return <span className="desk-chip desk-token">{several ? `${high - low + 1} items` : format(value[index] as T)}</span>
-}
-
 interface TokenProps<T> {
-  readonly index: number
+  readonly tokenId: number
   readonly label: string
   readonly full: string | null
   readonly fullId: string
@@ -861,13 +976,13 @@ interface TokenProps<T> {
 }
 
 /** One token: its label, a Remove button, its menu, and a place to drop another token before it. */
-function Token<T>({ index, label, full, fullId, problem, problemId, selected, disabled, menu, dragType, dragProps, onDrop, onKeyDown, onFocus, onBlur, onClick, onDoubleClick, onRemove }: TokenProps<T>) {
+function Token<T>({ tokenId, label, full, fullId, problem, problemId, selected, disabled, menu, dragType, dragProps, onDrop, onKeyDown, onFocus, onBlur, onClick, onDoubleClick, onRemove }: TokenProps<T>) {
   const context = useContextMenu({ label: `Actions for ${label}`, items: menu ?? NO_ITEMS, disabled: !menu || disabled })
   // Dropped on, a token takes what is carried before it.
   const { dropProps } = useDropTarget<TokenDrag<T>>({ accepts: dragType ?? TOKEN_DRAG, onDrop, disabled: disabled || dragType === null })
   return (
     <li
-      data-token={index}
+      data-token-id={tokenId}
       tabIndex={-1}
       aria-label={label}
       aria-describedby={[full && fullId, problem && problemId].filter(Boolean).join(' ') || undefined}

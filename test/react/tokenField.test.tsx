@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DragProvider, menuAction, TokenField } from '../../src/react/index.js'
+import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps } from '../../src/react/index.js'
 import { inMedia, parse as parseCss } from '../stylesheet.js'
 
@@ -836,5 +837,369 @@ describe('TokenField: a Tab that moved no focus', () => {
     await user.keyboard(keys)
     await user.click(screen.getByRole('button', { name: 'After' }))
     expect(value()).toBe(['gr', fullText(ALAN)].join(' | '))
+  })
+})
+
+const WORDS = ['apple', 'avocado', 'banana', 'cherry', 'date']
+const suggestWords = (text: string) => WORDS.filter(w => w.startsWith(text))
+
+describe('TokenField: state follows its token, not its place', () => {
+  beforeEach(() => {
+    Element.prototype.setPointerCapture = () => {}
+  })
+  const move = (x: number, y: number) =>
+    act(() => void document.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, bubbles: true, cancelable: true })))
+  const release = (x: number, y: number) => act(() => void document.dispatchEvent(new PointerEvent('pointerup', { clientX: x, clientY: y, bubbles: true })))
+
+  function IdFields({ initial }: { readonly initial: string[] }) {
+    const [a, setA] = useState(initial)
+    const [b, setB] = useState<string[]>([])
+    const props = { parse: parseTags, format: same, suggest: suggestWords }
+    return (
+      <DragProvider>
+        <TokenField<string> label="A" value={a} onChange={setA} {...props} />
+        <TokenField<string> label="B" value={b} onChange={setB} {...props} />
+        <output data-testid="a">{a.join('|')}</output>
+        <output data-testid="b">{b.join('|')}</output>
+      </DragProvider>
+    )
+  }
+  const tokenIn = (field: string, name: string) => within(screen.getByRole('list', { name: field })).getByRole('listitem', { name })
+  const dragOut = (name: string) => {
+    fireEvent.pointerDown(tokenIn('A', name), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    document.elementFromPoint = () => screen.getByRole('group', { name: 'B' })
+    move(200, 200)
+    release(200, 200)
+  }
+
+  it('a token dragged out from before the selected one leaves the selection on the same item', async () => {
+    const user = userEvent.setup()
+    render(<IdFields initial={['p', 'q', 'r', 's']} />)
+    await user.click(tokenIn('A', 'r'))
+    expect(tokenIn('A', 'r').hasAttribute('data-selected')).toBe(true)
+    dragOut('p')
+    expect(screen.getByTestId('a').textContent).toBe('q|r|s')
+    // Fails: the selection (and the focus) moved onto 's', which the person never chose; Delete would now remove it.
+    expect(tokenIn('A', 's').hasAttribute('data-selected')).toBe(false)
+    expect(tokenIn('A', 'r').hasAttribute('data-selected')).toBe(true)
+  })
+
+  it('a token dragged out from before the one being edited keeps the edit, and a later suggestion click replaces nothing', async () => {
+    const user = userEvent.setup()
+    render(<IdFields initial={['p', 'q', 'r']} />)
+    await user.dblClick(tokenIn('A', 'q'))
+    const editor = screen.getByRole('combobox', { name: 'Edit q' })
+    await user.clear(editor)
+    await user.keyboard('q2')
+    // A press on another token doesn't take the focus from the edit (its mousedown is prevented), so it can be dragged.
+    dragOut('p')
+    expect(screen.getByTestId('b').textContent).toBe('p')
+    // Fails: the editor is gone (editing.at no longer matches), its typed text lost, `editing` stuck non-null.
+    const stillEditing = screen.queryByRole('combobox', { name: 'Edit q' })
+    // Then: type in the main text and click a suggestion.
+    await user.click(screen.getByRole('combobox', { name: 'A' }))
+    await user.keyboard('ban')
+    await user.click(screen.getByRole('option', { name: 'banana' }))
+    // Fails: the click went through finishEdit and replaced 'q' with 'banana' instead of adding it.
+    expect(screen.getByTestId('a').textContent).toMatch(/q/)
+    expect(stillEditing).not.toBeNull()
+  })
+})
+
+
+describe('reconcileIds', () => {
+  const counter = (start: number) => {
+    let next = start
+    return () => ++next
+  }
+  const a = { n: 'a' }
+  const b = { n: 'b' }
+  const c = { n: 'c' }
+  const copy = <T extends object>(item: T): T => ({ ...item })
+
+  it('keeps the ids of equal items, each at its own place', () => {
+    expect(reconcileIds(['x', 'y', 'x'], { items: ['x', 'y', 'x'], ids: [1, 2, 3] }, counter(3))).toEqual([1, 2, 3])
+  })
+
+  it('follows the same objects when they are reordered', () => {
+    expect(reconcileIds([c, a, b], { items: [a, b, c], ids: [1, 2, 3] }, counter(3))).toEqual([3, 1, 2])
+  })
+
+  it('takes an equal item at the same place first, then the first one free', () => {
+    expect(reconcileIds(['y', 'x', 'x'], { items: ['x', 'y', 'x'], ids: [1, 2, 3] }, counter(3))).toEqual([2, 1, 3])
+  })
+
+  it('drops the ids of items gone', () => {
+    expect(reconcileIds([a, c], { items: [a, b, c], ids: [1, 2, 3] }, counter(3))).toEqual([1, 3])
+  })
+
+  it('matches items the app made anew by their place', () => {
+    expect(reconcileIds([a, b, c].map(copy), { items: [a, b, c], ids: [1, 2, 3] }, counter(3))).toEqual([1, 2, 3])
+  })
+
+  it('matches one made anew in place only where no other item took that place’s id, else gives a new id', () => {
+    const d = { n: 'd' }
+    expect(reconcileIds([a, copy(b), d, c], { items: [a, b, c], ids: [1, 2, 3] }, counter(3))).toEqual([1, 2, 4, 3])
+  })
+
+  it('matches an app’s normalised copy of what the field proposed against that proposal', () => {
+    // The field proposed [c, a] with ids [3, 1]; the app gave back copies.
+    expect(reconcileIds([copy(c), copy(a)], { items: [c, a], ids: [3, 1] }, counter(3))).toEqual([3, 1])
+  })
+
+  it('follows items made anew and reordered by `itemKey`', () => {
+    const key = (item: { n: string }) => item.n
+    expect(reconcileIds([copy(c), copy(a), copy(b)], { items: [a, b, c], ids: [1, 2, 3] }, counter(3), key)).toEqual([3, 1, 2])
+  })
+
+  it('falls back to the place for an item `itemKey` doesn’t match, and a new id past the end', () => {
+    const key = (item: { n: string }) => item.n
+    const renamed = { n: 'b2' }
+    expect(reconcileIds([copy(a), renamed, copy(c), { n: 'e' }], { items: [a, b, c], ids: [1, 2, 3] }, counter(3), key)).toEqual([1, 2, 3, 4])
+  })
+
+  it('makes new ids for a first value', () => {
+    expect(reconcileIds(['x', 'y'], { items: [], ids: [] }, counter(0))).toEqual([1, 2])
+  })
+})
+
+describe('TokenField: ids through changes from outside', () => {
+  let outside: { readonly set: (change: (people: Person[]) => Person[]) => void; readonly tick: () => void }
+  function App({ initial, recreate = false, ...props }: Props & { readonly initial: Person[]; readonly recreate?: boolean }) {
+    const [people, setPeople] = useState(initial)
+    const [, setTick] = useState(0)
+    outside = { set: change => act(() => setPeople(change)), tick: () => act(() => setTick(t => t + 1)) }
+    // An app that makes its items anew each time it draws.
+    const shown = recreate ? people.map(person => ({ ...person })) : people
+    return (
+      <>
+        <TokenField<Person> label="To" value={shown} onChange={setPeople} parse={parse} format={format} fullText={fullText} validate={validate} suggest={suggest} {...props} />
+        <button type="button">After</button>
+        <output data-testid="value">{people.map(fullText).join(' | ')}</output>
+      </>
+    )
+  }
+  const selected = () => tokens().map(t => t.hasAttribute('data-selected'))
+  const rotate = ([first, ...rest]: Person[]) => [...rest, first!]
+
+  it('selects one of two equal items, not the other', async () => {
+    const user = userEvent.setup()
+    render(<TokenField<string> label="To" value={['x', 'y', 'x']} onChange={() => {}} parse={parseTags} format={same} />)
+    await user.click(tokens()[2]!)
+    expect(selected()).toEqual([false, false, true])
+    expect(document.activeElement).toBe(tokens()[2])
+  })
+
+  it('edits the second of two equal items in its place', async () => {
+    const user = userEvent.setup()
+    function Tags() {
+      const [v, setV] = useState(['x', 'y', 'x'])
+      return (
+        <>
+          <TokenField<string> label="To" value={v} onChange={setV} parse={parseTags} format={same} />
+          <output data-testid="value">{v.join('|')}</output>
+        </>
+      )
+    }
+    render(<Tags />)
+    await user.dblClick(tokens()[2]!)
+    await user.keyboard('{Control>}a{/Control}z{Enter}')
+    expect(value()).toBe('x|y|z')
+  })
+
+  it('keeps the selection, the focus and an edit while the app makes its items anew each time it draws', async () => {
+    const user = userEvent.setup()
+    render(<App initial={[ADA, ALAN, GRACE]} recreate suggest={NONE} />)
+    await user.click(token('Alan Turing'))
+    outside.tick()
+    expect(selected()).toEqual([false, true, false])
+    expect(document.activeElement).toBe(token('Alan Turing'))
+    await user.dblClick(token('Grace Hopper'))
+    const editor = screen.getByRole('combobox', { name: 'Edit Grace Hopper' })
+    await user.clear(editor)
+    await user.keyboard('g@x.org')
+    outside.tick()
+    expect(screen.getByRole('combobox', { name: 'Edit Grace Hopper' })).toHaveProperty('value', 'g@x.org')
+    await user.keyboard('{Enter}')
+    expect(value()).toBe([fullText(ADA), fullText(ALAN), 'g@x.org'].join(' | '))
+  })
+
+  it('keeps an edit, its text and its focus as its token moves, and puts it back where the token is now', async () => {
+    const user = userEvent.setup()
+    render(<App initial={[ADA, ALAN, GRACE]} suggest={NONE} />)
+    await user.dblClick(token('Alan Turing'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan Turing' }))
+    await user.keyboard('al@x.org')
+    outside.set(rotate)
+    const editor = screen.getByRole('combobox', { name: 'Edit Alan Turing' })
+    expect(editor).toHaveProperty('value', 'al@x.org')
+    expect(document.activeElement).toBe(editor)
+    await user.keyboard('{Enter}')
+    expect(value()).toBe(['al@x.org', fullText(GRACE), fullText(ADA)].join(' | '))
+  })
+
+  it('keeps the selection on its items as they move, made anew and matched by itemKey; Delete removes those', async () => {
+    const user = userEvent.setup()
+    render(<App initial={[ADA, ALAN, GRACE]} recreate itemKey={person => person.address} />)
+    await user.click(token('Ada Lovelace'))
+    await user.keyboard('{Shift>}')
+    await user.click(token('Alan Turing'))
+    await user.keyboard('{/Shift}')
+    outside.set(rotate)
+    // Alan, Grace, Ada: the two selected are no longer side by side.
+    expect(selected()).toEqual([true, false, true])
+    expect(screen.getByText('2 selected')).toBeTruthy()
+    act(() => token('Alan Turing').focus())
+    await user.keyboard('{Delete}')
+    expect(value()).toBe(fullText(GRACE))
+  })
+
+  it('keeps an edit when a token after it is dragged out, and puts it back in place', async () => {
+    Element.prototype.setPointerCapture = () => {}
+    const user = userEvent.setup()
+    function Two() {
+      const [a, setA] = useState(['p', 'q', 'r'])
+      const [b, setB] = useState<string[]>([])
+      return (
+        <DragProvider>
+          <TokenField<string> label="A" value={a} onChange={setA} parse={parseTags} format={same} />
+          <TokenField<string> label="B" value={b} onChange={setB} parse={parseTags} format={same} />
+          <output data-testid="a">{a.join('|')}</output>
+          <output data-testid="b">{b.join('|')}</output>
+        </DragProvider>
+      )
+    }
+    render(<Two />)
+    const inA = (name: string) => within(screen.getByRole('list', { name: 'A' })).getByRole('listitem', { name })
+    await user.dblClick(inA('q'))
+    await user.keyboard('{Control>}a{/Control}q2')
+    fireEvent.pointerDown(inA('r'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    document.elementFromPoint = () => screen.getByRole('group', { name: 'B' })
+    act(() => void document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200, bubbles: true, cancelable: true })))
+    act(() => void document.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200, bubbles: true })))
+    expect(screen.getByTestId('b').textContent).toBe('r')
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Edit q' }))
+    await user.keyboard('{Enter}')
+    expect(screen.getByTestId('a').textContent).toBe('p|q2')
+  })
+
+  it('passes the focus of a token removed from outside to the one now in its place', async () => {
+    const user = userEvent.setup()
+    render(<App initial={[ADA, ALAN, GRACE]} />)
+    await user.click(token('Alan Turing'))
+    outside.set(people => people.filter(person => person !== ALAN))
+    expect(document.activeElement).toBe(token('Grace Hopper'))
+  })
+
+  it('ends an edit whose token is removed from outside: nothing put back, its text left in the field uncommitted', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<App initial={[ADA, ALAN, GRACE]} suggest={NONE} onChange={changed} />)
+    await user.dblClick(token('Alan Turing'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan Turing' }))
+    await user.keyboard('zed')
+    outside.set(people => people.filter(person => person !== ALAN))
+    expect(screen.queryByRole('combobox', { name: /^Edit/ })).toBeNull()
+    expect(value()).toBe([fullText(ADA), fullText(GRACE)].join(' | '))
+    expect(field()).toHaveProperty('value', 'zed')
+    expect(document.activeElement).toBe(field())
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  describe('the clipboard, late', () => {
+    const clipboard = (type: 'cut' | 'paste', text = '') => {
+      const data = new Map<string, string>([['text/plain', text]])
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { setData: (kind: string, v: string) => data.set(kind, v), getData: (kind: string) => data.get(kind) ?? '' } })
+      act(() => void document.dispatchEvent(event))
+      return data
+    }
+
+    it('cuts the tokens selected at the key, even if they moved before the cut landed', async () => {
+      const user = userEvent.setup()
+      render(<App initial={[ADA, ALAN, GRACE]} />)
+      await user.click(token('Ada Lovelace'))
+      fireEvent.keyDown(document.activeElement!, { key: 'x', ctrlKey: true })
+      outside.set(rotate)
+      expect(clipboard('cut').get('text/plain')).toBe(fullText(ADA))
+      expect(value()).toBe([fullText(ALAN), fullText(GRACE)].join(' | '))
+    })
+
+    it('pastes over the tokens selected at the key, even if others went before the paste landed', async () => {
+      const user = userEvent.setup()
+      render(<App initial={[ADA, ALAN, GRACE]} />)
+      await user.click(token('Alan Turing'))
+      fireEvent.keyDown(document.activeElement!, { key: 'v', ctrlKey: true })
+      outside.set(people => people.filter(person => person !== ADA))
+      clipboard('paste', 'b@x.org')
+      expect(value()).toBe(['b@x.org', fullText(GRACE)].join(' | '))
+    })
+  })
+
+  it('a suggestion clicked after its edit is gone commits nothing', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<App initial={[ADA, ALAN]} onChange={changed} />)
+    await user.dblClick(token('Alan Turing'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan Turing' }))
+    await user.keyboard('gr')
+    const option = screen.getByRole('option', { name: /Grace Hopper/ })
+    outside.set(people => people.filter(person => person !== ALAN))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    fireEvent.click(option)
+    expect(value()).toBe(fullText(ADA))
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('an answer that comes after its edit is gone opens no list', async () => {
+    const answers: Record<string, (people: Person[]) => void> = {}
+    const user = userEvent.setup()
+    render(<App initial={[ADA, ALAN]} suggest={text => new Promise<Person[]>(resolve => (answers[text] = resolve))} />)
+    await user.dblClick(token('Alan Turing'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan Turing' }))
+    await user.keyboard('gr')
+    outside.set(people => people.filter(person => person !== ALAN))
+    await act(async () => answers.gr!([GRACE]))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(value()).toBe(fullText(ADA))
+  })
+})
+
+describe('TokenField: a token’s menu acts on that token', () => {
+  function Tags() {
+    const [v, setV] = useState(['x', 'y', 'x'])
+    return (
+      <>
+        <TokenField<string>
+          label="Tags"
+          value={v}
+          onChange={setV}
+          parse={parseTags}
+          format={same}
+          tokenMenu={(_, token) => [menuAction('Remove', token.remove), menuAction('Make it z', () => token.replace(['z']))]}
+        />
+        <output data-testid="value">{v.join('|')}</output>
+      </>
+    )
+  }
+  const tagTokens = () => within(screen.getByRole('list', { name: 'Tags' })).getAllByRole('listitem')
+  const choose = async (user: ReturnType<typeof userEvent.setup>, at: number, action: string) => {
+    await user.click(tagTokens()[at]!)
+    fireEvent.keyDown(tagTokens()[at]!, { key: 'F10', shiftKey: true })
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: action }))
+  }
+
+  it('Remove on the second of two equal items removes that one', async () => {
+    const user = userEvent.setup()
+    render(<Tags />)
+    await choose(user, 2, 'Remove')
+    expect(screen.getByTestId('value').textContent).toBe('x|y')
+  })
+
+  it('replace on the first of two equal items replaces that one', async () => {
+    const user = userEvent.setup()
+    render(<Tags />)
+    await choose(user, 0, 'Make it z')
+    expect(screen.getByTestId('value').textContent).toBe('z|y|x')
   })
 })

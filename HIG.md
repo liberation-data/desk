@@ -619,7 +619,10 @@ A list of people or things typed into one field (To, Cc and Bcc; invitations; ta
 - A bad item stays a token: drawn in the bad colour with a mark, its reason under the field and read with it. The
   field never refuses or drops what was typed.
 - A token is whole: Backspace after it selects it, and a second removes it. Return or a double-click edits it, and
-  it goes back where it was. Its menu opens from the keyboard too.
+  it goes back where it was. Its menu opens from the keyboard too, and acts on that token alone.
+- What the field holds on a token (its edit, the selection, the focus, a drag) stays on that token while the list
+  changes, never on whatever is now in its place or on an equal item beside it. A token removed from under its edit
+  ends the edit and puts nothing back; a suggestion for text that is gone takes nothing.
 
 ### Code
 

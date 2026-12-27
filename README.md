@@ -556,8 +556,9 @@ import { TokenField } from '@liberation-data/desk/react'
   fullText={p => `${p.name} <${p.address}>`}     // shown on hover and focus, and what editing starts from
   validate={p => (isAddress(p.address) ? null : 'Add the part after the @.')}
   suggest={text => contacts.search(text)}        // may be async: a later keystroke wins
-  tokenMenu={p => [menuAction('Copy address', …), menuAction('Move to Cc', …)]}
-  copyText={items => items.map(fullText).join(', ')} />
+  tokenMenu={(p, token) => [menuAction('Copy address', …), menuAction('Remove', token.remove)]}
+  copyText={items => items.map(fullText).join(', ')}
+  itemKey={p => p.address} />                    // optional: what makes an item the same one when the app makes it anew
 ```
 
 A token field holds a list of people or things typed into one field, as a mail app's To and Cc do: each item
@@ -573,7 +574,12 @@ ground carried across) selects several, and Delete, Cut and Copy act on the sele
 plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a
 long press, the Menu key or Shift+F10. A token dragged moves within its field, or to another field with the same
 `dragType` (`TOKEN_DRAG` unless set; `null` turns dragging off): the field it lands on inserts it and calls the
-`TokenDrag` payload's `take`, which removes it from where it came from. The payload's `at` holds the positions the items were dragged from, so of two equal tokens only the dragged one goes. Fields pass tokens to each other under one
+`TokenDrag` payload's `take`, which removes it from where it came from. The payload's `ids` say which tokens were
+carried, so of two equal tokens only the dragged one goes, and `take` removes only those still there. A token's
+menu gets `token` (`remove()`, `replace(items)`) bound to that token alone, never to an equal one beside it. A
+token's edit, the selection and the focus follow the token itself as the value changes from outside: moved, it
+keeps them; removed, its edit ends with nothing put back. For an app that makes its items anew each time, `itemKey`
+says what makes one the same; without it, the same object, then the same place, decide. Fields pass tokens to each other under one
 `DragProvider` (a `DeskProvider` is one); a field with none above it still reorders its own.
 
 ```tsx
