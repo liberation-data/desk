@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
-import { useState } from 'react'
+import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DragProvider, menuAction, TokenField } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
@@ -1330,5 +1330,69 @@ describe('TokenField: late and stale answers (review)', () => {
     expect(screen.queryByRole('combobox', { name: /^Edit/ })).toBeNull()
     expect(value()).toBe('a|c')
     expect(field()).toHaveProperty('value', 'b2')
+  })
+
+  const status = () => document.querySelector('.desk-token-status')!.textContent
+
+  it('the dropped-edit notice is not said again, stale, after a multi-selection ends', async () => {
+    const user = userEvent.setup()
+    render(<Tags initial={['w', 'x', 'y']} />)
+    await user.click(field())
+    await user.keyboard('c')
+    await user.dblClick(tokens()[2]!)
+    await user.keyboard('{Control>}a{/Control}zz')
+    outside.set(v => v.filter(t => t !== 'y'))
+    expect(status()).toBe('The item being edited was removed elsewhere.')
+    await user.click(tokens()[0]!)
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}')
+    expect(status()).toBe('2 selected')
+    await user.keyboard('{ArrowLeft}')
+    expect(tokens().filter(t => t.hasAttribute('data-selected'))).toHaveLength(1)
+    expect(status()).toBe('')
+  })
+
+  it('the dropped-edit notice, said twice, is announced both times', async () => {
+    const user = userEvent.setup()
+    render(<Tags initial={['x', 'y', 'z']} />)
+    await user.click(field())
+    await user.keyboard('c')
+    for (const round of [1, 2]) {
+      await user.dblClick(tokens().at(-1)!)
+      // Said, then cleared: the live region changes again for the same notice.
+      expect(status()).toBe('')
+      await user.keyboard('{Control>}a{/Control}zz')
+      outside.set(v => v.slice(0, -1))
+      expect(status(), `round ${round}`).toBe('The item being edited was removed elsewhere.')
+    }
+  })
+})
+
+describe('TokenField: an answer that comes later', () => {
+  const tokensIn = (name: string) => within(screen.getByRole('list', { name })).queryAllByRole('listitem')
+  function AsyncFields({ async: isAsync }: { readonly async: boolean }) {
+    const [a, setA] = useState(['x', 'y', 'x'])
+    const [b, setB] = useState<string[]>([])
+    const later = (set: (v: string[]) => void) => (items: readonly string[]) =>
+      isAsync ? void Promise.resolve().then(() => set([...items])) : set([...items])
+    return (
+      <DragProvider>
+        <TokenField<string> label="A" value={a} onChange={later(setA)} parse={parseTags} format={same} />
+        <TokenField<string> label="B" value={b} onChange={later(setB)} parse={parseTags} format={same} />
+        <output data-testid="a">{a.join('|')}</output>
+      </DragProvider>
+    )
+  }
+
+  it.each([false, true])('a focused equal token dragged out passes the focus to the one now in its place (async onChange: %s)', async isAsync => {
+    Element.prototype.setPointerCapture = () => {}
+    render(<StrictMode><AsyncFields async={isAsync} /></StrictMode>)
+    act(() => tokensIn('A')[0]!.focus())
+    fireEvent.pointerDown(tokensIn('A')[0]!, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    document.elementFromPoint = () => screen.getByRole('group', { name: 'B' })
+    act(() => void document.dispatchEvent(new PointerEvent('pointermove', { clientX: 200, clientY: 200, bubbles: true, cancelable: true })))
+    act(() => void document.dispatchEvent(new PointerEvent('pointerup', { clientX: 200, clientY: 200, bubbles: true })))
+    await act(async () => {})
+    expect(screen.getByTestId('a').textContent).toBe('y|x')
+    expect(document.activeElement).toBe(tokensIn('A')[0])
   })
 })

@@ -1,4 +1,4 @@
-import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type {
   ClipboardEvent as ReactClipboardEvent,
   FocusEvent as ReactFocusEvent,
@@ -233,37 +233,32 @@ function Field<T>({
 
   /*
    * The ids, matched to a new value as it is drawn (pure and repeatable: drawn twice, the second finds them made). A
-   * change the field made itself proposed its ids with it: the same value back takes them exactly, and a value the app
-   * rebuilt from it is matched against it, not against the value before. A proposal counts only for the draw that answers
-   * it: one the app ignored is cleared after that draw, so a later value is matched against what is on screen.
+   * change the field made itself proposed its ids with it: the same value back takes them exactly, whenever it comes. A
+   * value the app rebuilt from it is matched against it only as its answer: the first new value, before anything else is
+   * done in the field. Once passed over (one the app ignored), a later value is matched against what is on screen.
    */
   const counter = useRef(0)
   // Ids start at 1: none is ever 0, or used twice.
   const fresh = () => ++counter.current
-  const proposed = useRef<Ids<T> | null>(null)
+  const proposed = useRef<(Ids<T> & { open: boolean }) | null>(null)
   const known = useRef<Ids<T> | null>(null)
   if (known.current?.items !== value) {
-    const base = proposed.current ?? known.current
+    const offer = proposed.current
+    const base = offer && (offer.open || offer.items === value) ? offer : known.current
+    if (offer) offer.open = false
     known.current = {
       items: value,
       ids: base?.items === value ? base.ids : base ? reconcileIds(value, base, fresh, itemKey) : value.map(fresh),
     }
   }
   const ids = known.current.ids
-  // Before the effects below, any of which may propose anew (a focus moved makes a blur commit the text).
-  useLayoutEffect(() => {
-    proposed.current = null
-  })
-  // A change the app ignores still draws once, so its proposal is cleared.
-  const [, redraw] = useState(0)
   const indexOf = (tokenId: number) => known.current!.ids.indexOf(tokenId)
   const itemOf = (tokenId: number) => known.current!.items[indexOf(tokenId)]
 
   /** Every change the field makes: the items, each with the id it keeps. */
   const change = (next: (readonly [T, number])[]) => {
     const items = next.map(pair => pair[0])
-    proposed.current = { items, ids: next.map(pair => pair[1]) }
-    redraw(n => n + 1)
+    proposed.current = { items, ids: next.map(pair => pair[1]), open: true }
     latest.current(items)
   }
   const pairs = () => known.current!.items.map((item, i) => [item, known.current!.ids[i] as number] as const)
@@ -316,8 +311,18 @@ function Field<T>({
    * its owner is still there; a choice from it commits only to that owner, and to nothing once the owner is gone.
    */
 
-  // What the polite live region says when nothing is selected.
+  // What the polite live region says when nothing is selected: said once, then cleared, so a repeat is said again.
   const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 5000)
+    return () => clearTimeout(timer)
+  }, [notice])
+  // Anything the person does in the field: the notice has been said, and a proposal not yet answered is passed over.
+  const acted = () => {
+    setNotice('')
+    if (proposed.current) proposed.current.open = false
+  }
   const [list, setListState] = useState<Suggestions<T> | null>(null)
   const listRef = useRef<Suggestions<T> | null>(null)
   const setList = (next: Suggestions<T> | null) => {
@@ -851,7 +856,7 @@ function Field<T>({
   }
 
   return (
-    <div ref={wrap} className="desk-field desk-token-field-wrap" data-invalid={anyProblem || undefined} onBlur={onWrapBlur}>
+    <div ref={wrap} className="desk-field desk-token-field-wrap" data-invalid={anyProblem || undefined} onBlur={onWrapBlur} onPointerDownCapture={acted} onKeyDownCapture={acted}>
       <label id={labelId} htmlFor={inputId} className="desk-label" data-hidden={labelHidden || undefined}>
         {label}
       </label>
