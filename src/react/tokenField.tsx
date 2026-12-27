@@ -588,6 +588,8 @@ function Field<T>({
           // The list again, still with nothing highlighted: the one made for this text, else asked for anew.
           if (!suggest || !typed.trim()) return
           event.preventDefault()
+          // Asked for: its answer is said, even the same count as before ("No suggestions" again).
+          counted.current = null
           if (mine?.forText === typed && mine.items.length) {
             setList({ ...mine, generation: ++generation.current, open: true, active: -1 })
             sayCount(mine.items.length)

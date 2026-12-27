@@ -591,8 +591,8 @@ and `undefined` keeps `fullText`. `suggestionIcon` draws a picture before each o
 24px and hidden from assistive technology, so an option's name stays its label and its second line. `markMatch`
 marks the typed letters, the first match of the trimmed text in any case, in bold in the row's own ink, cut from
 plain text and never read as HTML. As the list opens and its count changes, the field says it politely: "4
-suggestions", "1 suggestion", or "No suggestions" when a search finds none; never again while the count stays the
-same. For an app that makes its items anew each time, `itemKey`
+suggestions", "1 suggestion", or "No suggestions" when a search finds none. Typing on says nothing while the count
+stays the same; the list reopened, or asked for with Down, says it again. For an app that makes its items anew each time, `itemKey`
 says what makes one the same; without it, the same object, then the same place, decide. Fields pass tokens to each other under one
 `DragProvider` (a `DeskProvider` is one); a field with none above it still reorders its own.
 

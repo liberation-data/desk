@@ -2098,6 +2098,24 @@ describe('TokenField: a command that acts on the form acts on what the field sho
  * count said aloud. All optional: a field that gives none draws its suggestions as before.
  */
 describe('TokenField: what a suggestion shows', () => {
+  it('Down asking again for text with no suggestions says "No suggestions" again', async () => {
+    const people = ['Ada', 'Alan', 'Grace']
+    render(<TokenField<string> label="To" value={[]} onChange={() => {}} parse={t => [t]} format={s => s} suggest={t => people.filter(p => p.toLowerCase().includes(t.toLowerCase()))} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: 'To' }))
+    await user.keyboard('z')
+    await act(async () => {})
+    const region = document.querySelector('.desk-token-status')!
+    expect(region.textContent).toBe('No suggestions')
+    const said: string[] = []
+    const heard = new MutationObserver(() => said.push(region.textContent ?? ''))
+    heard.observe(region, { childList: true, characterData: true, subtree: true })
+    await user.keyboard('{ArrowDown}')
+    await act(async () => {})
+    heard.disconnect()
+    expect(said).toContain('No suggestions')
+  })
+
   it('says the count again when the list reopens after focus left without a press or key inside the field', async () => {
     const people = ['Ada', 'Alan', 'Grace']
     render(<TokenField<string> label="To" value={[]} onChange={() => {}} parse={t => [t]} format={s => s} suggest={t => people.filter(p => p.toLowerCase().includes(t.toLowerCase()))} />)
