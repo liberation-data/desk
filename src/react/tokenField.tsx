@@ -1,7 +1,6 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type {
   ClipboardEvent as ReactClipboardEvent,
-  FocusEvent as ReactFocusEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
@@ -37,8 +36,8 @@ export const TOKEN_DRAG = 'desk.token'
 /**
  * What a token field carries when a token is dragged (`Drag.payload`, under the field's `dragType`). The field it is
  * dropped on, once it accepts the drop, inserts `items` and, once it has redrawn with them, calls `take`, which removes
- * them from the field they came from. An app's own drop target that takes tokens does the same; a field that may refuse
- * says so with `accept`.
+ * them from the field they came from. An app's own drop target that takes tokens does the same. A field refuses a drop
+ * with `accept`; a target that takes the change but doesn't keep it still takes the tokens from their source.
  */
 export interface TokenDrag<T> {
   readonly items: readonly T[]
@@ -639,22 +638,44 @@ function Field<T>({
     }
   }
 
-  // Leaving the field makes a token of the text as typed. Focus moving to a token keeps it as text.
-  const onMainBlur = (event: ReactFocusEvent<HTMLInputElement>) => {
-    closeList()
-    if (!wrap.current?.contains(event.relatedTarget as Node | null)) commitTyped()
-  }
-
-  const onEditBlur = () => {
+  /** Ends the edit as its blur does: a suggestion Tab took is taken; text that parses to nothing keeps its token. */
+  const endEdit = () => {
     const took = tabTook.current
     tabTook.current = null
     editFocused.current = null
-    // No ask, close or reopen since (each a new generation), and the same highlight: the list is as Tab saw it. Text that
-    // parses to nothing ends the edit too, its token kept as it was.
+    // No ask, close or reopen since (each a new generation), and the same highlight: the list is as Tab saw it.
     if (finishEdit(took && generation.current === took.generation && listRef.current?.active === took.active ? [took.item] : null)) return
     setEditing(null)
     closeList()
   }
+
+  /*
+   * LEAVING. Any blur in the field, its token menu's included, checks once the focus has settled (a task later: during
+   * a blur nothing has it yet) whether it is still in the field or a menu opened from it. Left, an open edit ends as on
+   * its blur, the typed text becomes tokens as typed, never a suggestion, and the selection goes.
+   */
+  const menuOpen = useRef(false)
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const leaveCheck = useRef(() => {})
+  leaveCheck.current = () => {
+    const at = document.activeElement
+    // Switching to another window blurs the field but leaves it the active element: not leaving, so half-typed text stays text.
+    if (wrap.current?.contains(at) || (menuOpen.current && at?.closest('[role="menu"]'))) return
+    if (editingRef.current) endEdit()
+    commitTyped()
+    setSelection(null)
+  }
+  const checkLeft = () => {
+    clearTimeout(leaveTimer.current)
+    leaveTimer.current = setTimeout(() => leaveCheck.current(), 0)
+  }
+  const stayed = () => clearTimeout(leaveTimer.current)
+  useEffect(() => stayed, [])
+  // A token's menu open, stable for the token's effect: closing it, the focus may have gone with it.
+  const [onMenu] = useState(() => (open: boolean) => {
+    menuOpen.current = open
+    if (!open) checkLeft()
+  })
 
   /*
    * THE TOKENS.
@@ -761,16 +782,6 @@ function Field<T>({
     if (!selected.includes(tokenId)) selectSpan(tokenId)
   }
 
-  // Focus leaving the field takes the selection with it, and makes a token of text left by way of a token, as leaving
-  // from the text does (an edit ends on its own blur).
-  const onWrapBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
-    if (!wrap.current?.contains(event.relatedTarget as Node | null)) {
-      setSelection(null)
-      setFocusedToken(null)
-      if (!editingRef.current && event.target !== editInput.current) commitTyped()
-    }
-  }
-
   /*
    * DRAGGING. A token pressed and carried moves: within the field, or to another sharing its drag type. Pressed on the
    * field's own ground and carried across tokens, the pointer selects them instead.
@@ -872,7 +883,7 @@ function Field<T>({
   }
 
   return (
-    <div ref={wrap} className="desk-field desk-token-field-wrap" data-invalid={anyProblem || undefined} onBlur={onWrapBlur} onPointerDownCapture={acted} onKeyDownCapture={acted}>
+    <div ref={wrap} className="desk-field desk-token-field-wrap" data-invalid={anyProblem || undefined} onBlur={checkLeft} onFocus={stayed} onPointerDownCapture={acted} onKeyDownCapture={acted}>
       <label id={labelId} htmlFor={inputId} className="desk-label" data-hidden={labelHidden || undefined}>
         {label}
       </label>
@@ -904,7 +915,7 @@ function Field<T>({
                       onChange={event => onEditChange(event.target.value)}
                       onKeyDown={event => onEntryKeyDown(event, 'edit')}
                       onFocus={() => (editFocused.current = tokenId)}
-                      onBlur={onEditBlur}
+                      onBlur={endEdit}
                     />
                   </li>
                 )
@@ -927,6 +938,7 @@ function Field<T>({
                   onDrop={drag => dropAt(drag, tokenId)}
                   onKeyDown={event => onTokenKeyDown(event, tokenId)}
                   onFocus={() => onTokenFocus(tokenId)}
+                  onMenu={onMenu}
                   onBlur={() => setFocusedToken(current => (current === tokenId ? null : current))}
                   onClick={event => !disabled && select(tokenId, event.shiftKey)}
                   onDoubleClick={() => startEdit(tokenId)}
@@ -948,7 +960,7 @@ function Field<T>({
             onKeyDown={event => onEntryKeyDown(event, 'main')}
             onPaste={onMainPaste}
             onFocus={() => setFocusedToken(null)}
-            onBlur={onMainBlur}
+            onBlur={closeList}
           />
         </div>
         {shownList && (
@@ -1017,16 +1029,22 @@ interface TokenProps<T> {
   readonly onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void
   readonly onFocus: () => void
   readonly onBlur: () => void
+  readonly onMenu: (open: boolean) => void
   readonly onClick: (event: ReactMouseEvent<HTMLElement>) => void
   readonly onDoubleClick: () => void
   readonly onRemove: () => void
 }
 
 /** One token: its label, a Remove button, its menu, and a place to drop another token before it. */
-function Token<T>({ tokenId, label, full, fullId, problem, problemId, selected, disabled, menu, dragType, dragProps, onDrop, onKeyDown, onFocus, onBlur, onClick, onDoubleClick, onRemove }: TokenProps<T>) {
+function Token<T>({ tokenId, label, full, fullId, problem, problemId, selected, disabled, menu, dragType, dragProps, onDrop, onKeyDown, onFocus, onBlur, onMenu, onClick, onDoubleClick, onRemove }: TokenProps<T>) {
   const context = useContextMenu({ label: `Actions for ${label}`, items: menu ?? NO_ITEMS, disabled: !menu || disabled })
   // Dropped on, a token takes what is carried before it.
   const { dropProps } = useDropTarget<TokenDrag<T>>({ accepts: dragType ?? TOKEN_DRAG, onDrop, disabled: disabled || dragType === null })
+  useLayoutEffect(() => {
+    if (!context.open) return
+    onMenu(true)
+    return () => onMenu(false)
+  }, [context.open, onMenu])
   return (
     <li
       data-token-id={tokenId}

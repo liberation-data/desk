@@ -1559,3 +1559,177 @@ describe('TokenField: an answer that comes later', () => {
     expect(document.activeElement).toBe(tokensIn('A')[0])
   })
 })
+
+describe('TokenField: leaving the field, decided once focus settles (pass 8)', () => {
+  const split = (t: string) => t.split(/[,;\n]/).map(s => s.trim()).filter(Boolean)
+  const same = (s: string) => s
+  const changes = vi.fn()
+  beforeEach(() => changes.mockClear())
+  function H({ initial, suggest }: { initial: string[]; suggest?: (t: string) => string[] }) {
+    const [v, setV] = useState(initial)
+    return (
+      <>
+        <TokenField<string>
+          label="To"
+          value={v}
+          onChange={next => {
+            changes(next)
+            setV(next)
+          }}
+          parse={split}
+          format={same}
+          {...(suggest && { suggest })}
+          tokenMenu={(_: string, t: TokenMenuContext<string>) => [menuAction('Remove', t.remove), menuAction('Nothing', () => {})]}
+        />
+        <button type="button">After</button>
+        <output data-testid="value">{v.join(' | ')}</output>
+      </>
+    )
+  }
+  const settle = () => act(async () => void (await new Promise(resolve => setTimeout(resolve, 0))))
+  const openMenu = (name: string) => fireEvent.keyDown(token(name), { key: 'F10', shiftKey: true })
+
+  it('switching to another window is not leaving the field: half-typed text stays text', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a']} />)
+    await user.click(field())
+    await user.keyboard('bob@exa')
+    // The window loses focus: the input is blurred but stays the document's active element.
+    fireEvent.blur(field())
+    await settle()
+    expect(document.activeElement).toBe(field())
+    expect(changes).not.toHaveBeenCalled()
+    expect(value()).toBe('a')
+  })
+
+  it('opening a token menu is not leaving the field: typed text stays text', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.click(field())
+    await user.keyboard('bob{Home}{ArrowLeft}')
+    expect(document.activeElement).toBe(token('b'))
+    openMenu('b')
+    await settle()
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(value()).toBe('a | b')
+    expect(field().value).toBe('bob')
+  })
+
+  it('leaving the field from a token edit makes a token of the field text too', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.click(field())
+    await user.keyboard('bob')
+    await user.dblClick(token('a'))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit a')
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    expect(value()).toBe('a | b | bob')
+  })
+
+  it('menu Remove keeps focus in the field', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.click(token('a'))
+    openMenu('a')
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Remove' }))
+    expect(value()).toBe('b')
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('closing the token menu with Escape gives the focus back to the token and commits nothing', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.click(field())
+    await user.keyboard('bob{Home}{ArrowLeft}')
+    openMenu('b')
+    await settle()
+    await user.keyboard('{Escape}')
+    await settle()
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(token('b'))
+    expect(changes).not.toHaveBeenCalled()
+    expect(field().value).toBe('bob')
+  })
+
+  it('a menu action chosen, then leaving, commits the typed text once', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.click(field())
+    await user.keyboard('bob{Home}{ArrowLeft}')
+    openMenu('b')
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Nothing' }))
+    await settle()
+    expect(changes).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    await settle()
+    expect(changes).toHaveBeenCalledTimes(1)
+    expect(value()).toBe('a | b | bob')
+  })
+
+  it('a right-click on a token with text typed commits nothing', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.click(field())
+    await user.keyboard('bob')
+    await user.pointer({ keys: '[MouseRight]', target: token('a') })
+    await settle()
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(changes).not.toHaveBeenCalled()
+    expect(field().value).toBe('bob')
+  })
+
+  it('leaving by a click away while the token menu is open commits the typed text once', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.click(field())
+    await user.keyboard('bob{Home}{ArrowLeft}')
+    openMenu('b')
+    await settle()
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    await settle()
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(changes).toHaveBeenCalledTimes(1)
+    expect(value()).toBe('a | b | bob')
+  })
+
+  it('focus moving token → text → token never commits', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.click(field())
+    await user.keyboard('bob{Home}{ArrowLeft}')
+    expect(document.activeElement).toBe(token('b'))
+    await user.keyboard('{ArrowRight}')
+    expect(document.activeElement).toBe(field())
+    await user.keyboard('{Home}{ArrowLeft}')
+    expect(document.activeElement).toBe(token('b'))
+    await settle()
+    expect(changes).not.toHaveBeenCalled()
+    expect(field().value).toBe('bob')
+  })
+
+  it('leaving with an edit open and text typed: the edit finishes first, then the text becomes a token, none lost', async () => {
+    const user = userEvent.setup()
+    render(<H initial={['a', 'b']} />)
+    await user.click(field())
+    await user.keyboard('bob')
+    await user.dblClick(token('a'))
+    await user.keyboard('{Control>}a{/Control}z')
+    await user.click(screen.getByRole('button', { name: 'After' }))
+    await settle()
+    expect(changes.mock.calls.map(call => call[0].join(' | '))).toEqual(['z | b', 'z | b | bob'])
+    expect(value()).toBe('z | b | bob')
+  })
+
+  it('Tab out with a suggestion highlighted commits it once, and nothing else', async () => {
+    const user = userEvent.setup()
+    render(<H initial={[]} suggest={t => ['carol', 'carla'].filter(s => s.startsWith(t))} />)
+    await user.click(field())
+    await user.keyboard('car')
+    await settle()
+    await user.keyboard('{ArrowDown}{ArrowDown}{Tab}')
+    await settle()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'After' }))
+    expect(changes).toHaveBeenCalledTimes(1)
+    expect(value()).toBe('carla')
+  })
+})
