@@ -1775,6 +1775,51 @@ describe('TokenField: leaving the field, decided once focus settles (pass 8)', (
 })
 
 describe('TokenField: a command that acts on the form acts on what the field shows', () => {
+  const splitP = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
+  function Made({ sent, items }: { readonly sent: (to: string[]) => void; readonly items: 'function' | 'ticking' }) {
+    const [to, setTo] = useState<string[]>([])
+    const [n, setN] = useState(0)
+    ticks = () => setN(x => x + 1)
+    const send = () => [menuAction('Send', () => sent(to), { endsEditing: true, shortcut: 'mod+enter' })]
+    return (
+      <>
+        <MenuBar menus={[{ id: 'message', label: 'Message', items: items === 'function' ? send : send() }]} />
+        <TokenField<string> label="To" value={to} onChange={setTo} parse={splitP} format={s => s} />
+        <span>{n} new</span>
+      </>
+    )
+  }
+  let ticks: () => void = () => {}
+  const typeTo = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('combobox', { name: 'To' }))
+    await user.keyboard('ada@x.org')
+  }
+  const chooseSend = async (user: ReturnType<typeof userEvent.setup>, between: () => void = () => {}) => {
+    await user.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Message' }))
+    act(between)
+    await user.click(screen.getByRole('menuitem', { name: /^Send/ }))
+  }
+
+  it('a marked action in a menu whose items is a function sends the address typed, clicked or by its shortcut', async () => {
+    const sends: string[][] = []
+    render(<DeskProvider desk={createDesk()}><Made items="function" sent={t => sends.push(t)} /></DeskProvider>)
+    const user = userEvent.setup()
+    await typeTo(user)
+    await chooseSend(user)
+    await user.click(screen.getByRole('combobox', { name: 'To' }))
+    await user.keyboard('bo@x.org{Control>}{Enter}{/Control}')
+    expect(sends).toEqual([['ada@x.org'], ['ada@x.org', 'bo@x.org']])
+  })
+
+  it('a marked action chosen after the app redrew with its menu open sends the address typed', async () => {
+    const sends: string[][] = []
+    render(<DeskProvider desk={createDesk()}><Made items="ticking" sent={t => sends.push(t)} /></DeskProvider>)
+    const user = userEvent.setup()
+    await typeTo(user)
+    await chooseSend(user, () => ticks())
+    expect(sends).toEqual([['ada@x.org']])
+  })
+
   it('a marked menu action written as a plain closure over state sends the address typed: clicked or by its shortcut', async () => {
     const split2 = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
     function Plain({ sent }: { readonly sent: (to: string[]) => void }) {

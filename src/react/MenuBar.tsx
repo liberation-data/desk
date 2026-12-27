@@ -230,13 +230,15 @@ export const runMenuItem = (desk: Desk | null, item: MenuItem, menus?: () => rea
   if (!item.endsEditing) return item.onSelect()
   // The field's commit redraws the app, so the item now in the same place holds an onSelect that sees the new value:
   // run that one, not the one drawn before it.
-  const items = (all: readonly Menu[]) => all.map(m => (typeof m.items === 'function' ? m.items() : m.items))
-  const before = menus ? items(menus()) : []
-  const m = before.findIndex(list => list.includes(item))
-  const i = m < 0 ? -1 : before[m]!.indexOf(item)
+  // Found again by what it is, not by identity: a menu's items may be made anew on every call or every render.
+  const same = (it: MenuItem) => it.type === 'action' && it.label === item.label && it.shortcut === item.shortcut
+  const matches = () => (menus?.() ?? []).map(m => (typeof m.items === 'function' ? m.items() : m.items).filter(same))
+  const before = matches()
+  const m = before.findIndex(list => list.length > 0)
   announcePerform()
-  const now = menus && m >= 0 ? items(menus())[m]?.[i] : undefined
-  ;(now?.type === 'action' && now.label === item.label ? now : item).onSelect()
+  // Among items alike, the first: the one the menu shows first, as its shortcut would run.
+  const now = m >= 0 ? matches()[m]?.[0] : undefined
+  ;(now?.type === 'action' ? now : item).onSelect()
 }
 
 interface MenuRowProps {
