@@ -1775,6 +1775,42 @@ describe('TokenField: leaving the field, decided once focus settles (pass 8)', (
 })
 
 describe('TokenField: a command that acts on the form acts on what the field shows', () => {
+  it('Send enabled by the typed text (onTextChange) sends the address typed into an empty To, by shortcut or command', async () => {
+    const sends: string[][] = []
+    const splitE = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)
+    function App() {
+      const [to, setTo] = useState<string[]>([])
+      const [typed, setTyped] = useState('')
+      const can = to.length > 0 || typed.trim() !== ''
+      useCommand('mail.send', () => sends.push(to), { at: 'app', endsEditing: true, enabled: can })
+      return (
+        <>
+          <MenuBar menus={[{ id: 'm', label: 'Message', items: [menuAction('Send', () => sends.push(to), { endsEditing: true, shortcut: 'mod+enter', disabled: !can })] }]} />
+          <TokenField<string> label="To" value={to} onChange={setTo} onTextChange={setTyped} parse={splitE} format={s => s} />
+        </>
+      )
+    }
+    const desk = createDesk()
+    render(<DeskProvider desk={desk}><App /></DeskProvider>)
+    const user = userEvent.setup()
+    const field = screen.getByRole<HTMLInputElement>('combobox', { name: 'To' })
+    await user.click(field)
+    await user.keyboard('ada@x.org{Control>}{Enter}{/Control}')
+    await user.keyboard('bo@x.org')
+    act(() => void perform(desk, 'mail.send'))
+    expect(sends).toEqual([['ada@x.org'], ['ada@x.org', 'bo@x.org']])
+    expect(field.value).toBe('')
+  })
+
+  it('onTextChange hears the typed text, and the empty text once it becomes a token', async () => {
+    const heard: string[] = []
+    render(<TokenField<string> label="To" value={[]} onChange={() => {}} onTextChange={t => heard.push(t)} parse={t => [t]} format={s => s} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: 'To' }))
+    await user.keyboard('ab{Enter}')
+    expect(heard).toEqual(['a', 'ab', ''])
+  })
+
   it('a context menu Send marked endsEditing, chosen with text typed, sends the address typed', async () => {
     const sends: string[][] = []
     const splitC = (t: string) => t.split(/[,;]/).map(s => s.trim()).filter(Boolean)

@@ -87,6 +87,11 @@ export interface TokenFieldProps<T> {
   readonly tokenMenu?: (item: T, token: TokenMenuContext<T>) => readonly MenuItem[]
   /** Plain text for the clipboard when tokens are copied or cut. Default: each `fullText`, joined with ", ". */
   readonly copyText?: (items: readonly T[]) => string
+  /**
+   * The text typed and not yet a token, as it changes. For a command that acts on the form: Send enabled while the
+   * field holds items or typed text (`to.length > 0 || typed.trim() !== ''`), as choosing it makes the text tokens.
+   */
+  readonly onTextChange?: (text: string) => void
   /** An example of what goes here, shown while the field holds nothing. Never the label. */
   readonly placeholder?: string
   readonly disabled?: boolean
@@ -215,6 +220,7 @@ function Field<T>({
   tokenMenu,
   copyText,
   placeholder,
+  onTextChange,
   disabled = false,
   help,
   dragType = TOKEN_DRAG,
@@ -283,9 +289,13 @@ function Field<T>({
 
   const [text, setTextState] = useState('')
   const textRef = useRef('')
+  const textHeard = useRef(onTextChange)
+  textHeard.current = onTextChange
   const setText = (next: string) => {
+    const was = textRef.current
     textRef.current = next
     setTextState(next)
+    if (next !== was) textHeard.current?.(next)
   }
   const [editingState, setEditingState] = useState<Editing | null>(null)
   const editingRef = useRef<Editing | null>(null)

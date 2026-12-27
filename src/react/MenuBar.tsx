@@ -452,7 +452,7 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
          or one from an older model, does nothing. */
       const [now] = item ? resolveMenuItems(desk, [item]) : []
       if (!now || !selectable(now)) return
-      const menu = latest.current.menuOf.get(id)
+      const menu = latest.current.menuOf?.get(id)
       runMenuItem(desk, now.item, () => [...latest.current.menus, ...latest.current.status].filter(m => m.id === menu))
     }
     document.addEventListener('focusin', refresh)

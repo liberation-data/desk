@@ -2766,6 +2766,16 @@ useCommand('mail.send', () => send(draft), { endsEditing: true })
 menuAction('Send', send, { shortcut: 'mod+enter', endsEditing: true })
 ```
 
+Its gate is read once more after that commit, so a recipient that becomes a bad token can still close Send. Count typed
+text as something to send, too, as Mail enables Send once an address is being typed: a `TokenField`'s `onTextChange`
+gives the text not yet a token.
+
+```tsx
+const [typed, setTyped] = useState('')
+useCommand('mail.send', () => send(draft), { endsEditing: true, enabled: to.length > 0 || typed.trim() !== '' })
+<TokenField label="To" value={to} onChange={setTo} onTextChange={setTyped} … />
+```
+
 Leave it off Undo, formatting and navigation: they don't read the form, and would turn half-typed text into a token.
 An action run some other way can do the same with `announcePerform()` from the core, which sends `WILL_PERFORM` to
 the focused element.

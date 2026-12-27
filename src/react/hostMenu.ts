@@ -34,7 +34,7 @@ export interface HostMenuModel {
   readonly model: readonly HostMenu[]
   readonly run: ReadonlyMap<string, MenuItem>
   /** Each item's menu id, by item id: where a chosen item is found again once what was typed is in the form. */
-  readonly menuOf: ReadonlyMap<string, string>
+  readonly menuOf?: ReadonlyMap<string, string>
 }
 
 /**

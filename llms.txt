@@ -432,7 +432,7 @@ interface HostMenu { id; label; primary?; status?; icon?: DeskIcon; badge?: stri
 // leading/trailing do not cross; a status menu crosses with its label, not its title. Default: host owns `mod` shortcuts.
 // An action's shortcut crosses showOnly: the host shows it, the page binds it (mod or not, unless ownsShortcut says the host owns it). shortcuts={false} stops the page binding, not the host.
 // Republished on render and focus move only; a choice is re-checked before it runs.
-hostMenuModel(menus, status, canPerform): { model: HostMenu[]; run: Map<id, MenuItem> }  // the same data, for a host built by hand
+hostMenuModel(menus, status, canPerform): { model: HostMenu[]; run: Map<id, MenuItem>; menuOf?: Map<id, menuId> }  // the same data, for a host built by hand
 hasModKey(shortcut): boolean  // the default ownsShortcut, for commands (an action is bound unless ownsShortcut is given and says so): has `mod` or `super` in it
 useWindowMenus(menus: Menu[])  // inside a window: its menus join the bar while it is in front, after the app's own, before menus with ids 'window'/'help'; drawn bar and host alike
 // A window's item never takes the app's shortcut (or Desk's mod+comma): it keeps its label, loses the key, and the clash is warned once.
@@ -701,7 +701,9 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                fullText?={(item) => string} validate?={(item) => string | null} suggest?={(text) => T[] | Promise<T[]>}
                tokenMenu?={(item, token: { remove(), replace(items) }) => MenuItem[]} copyText?={(items) => string}
                placeholder? disabled? help? dragType?={string | null} itemKey?={(item) => string | number}
-               accept?={(items) => boolean} />
+               accept?={(items) => boolean} onTextChange?={(text) => void} />
+                                                  // onTextChange: the typed text not yet a token, e.g. to enable Send
+                                                  // while an address is being typed (to.length || typed.trim())
                                                   // items typed as tokens (To/Cc/Bcc): Return, Tab, , ; leaving the field, or a command
                                                   // marked endsEditing (Send) commits, as typed;
                                                   // a suggestion only by Return/Tab on a keyboard highlight or a click (list opens
