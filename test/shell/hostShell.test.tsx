@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys, workspaceMenuItems } from '../../src/shell/index.js'
 import { openOverview, overviewPhase } from '../../src/shell/HostOverview.js'
+import { heldFrames } from './heldFrames.js'
 import { createPinchFeed } from '../../src/shell/pinch.js'
 import type { HostShellHandle, HostShellProps, OverviewRequest, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
 
@@ -181,6 +182,9 @@ describe('the shell’s dock', () => {
 
   describe('telling the host a stack shows', () => {
     const shell = () => screen.getByRole('toolbar', { name: 'Garage dock' }).closest('.desk-shell')!
+    let painted: ReturnType<typeof heldFrames>
+    beforeEach(() => void (painted = heldFrames()))
+    afterEach(() => vi.unstubAllGlobals())
 
     it('says open as a stack opens and closed as it closes, marking the shell meanwhile, with or without onDockStackOpenChange', () => {
       const { rerender } = mount({ current: 'garage' })
@@ -193,6 +197,7 @@ describe('the shell’s dock', () => {
       act(() => rerender({ onDockStackOpenChange }))
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
       expect(shell().hasAttribute('data-stack-open')).toBe(true)
+      painted()
       expect(onDockStackOpenChange.mock.calls).toEqual([[true]])
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
       expect(shell().hasAttribute('data-stack-open')).toBe(false)
@@ -203,13 +208,16 @@ describe('the shell’s dock', () => {
       const onDockStackOpenChange = vi.fn()
       const { onCommand } = mount({ current: 'garage', onDockStackOpenChange })
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      painted()
       fireEvent.click(screen.getByText('Lift'))
       expect(onCommand).toHaveBeenCalled()
       expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      painted()
       fireEvent.pointerDown(document.body)
       expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false], [true], [false]])
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      painted()
       cleanup()
       expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false], [true], [false], [true], [false]])
     })
@@ -218,6 +226,7 @@ describe('the shell’s dock', () => {
       const onDockStackOpenChange = vi.fn()
       const { rerender } = mount({ current: 'garage', onDockStackOpenChange })
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      painted()
       act(() => rerender({ current: 'notes' }))
       expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
       expect(screen.getByRole('toolbar', { name: 'Notes dock' }).closest('.desk-shell')!.hasAttribute('data-stack-open')).toBe(false)
@@ -228,6 +237,7 @@ describe('the shell’s dock', () => {
       const other = chrome([{ type: 'stack', id: 'tools', label: 'Pens', items: [{ type: 'item', id: 'p1', label: 'Quill', running: false, focused: false, minimized: false }] }])
       const { rerender } = mount({ current: 'garage', chrome: { ...CHROME, notes: other }, onDockStackOpenChange })
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      painted()
       act(() => rerender({ current: 'notes' }))
       expect(screen.queryByText('Quill')).toBeNull()
       expect(onDockStackOpenChange.mock.calls).toEqual([[true], [false]])
@@ -238,6 +248,7 @@ describe('the shell’s dock', () => {
       const other = chrome([{ type: 'stack', id: 'tools', label: 'Pens', items: [{ type: 'item', id: 'p1', label: 'Quill', running: false, focused: false, minimized: false }] }])
       const { rerender } = mount({ current: 'garage', chrome: { ...CHROME, mail: other }, onDockStackOpenChange })
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      painted()
       // The garage closes: the mail moves up to its place as it comes to the front.
       act(() => rerender({ workspaces: WORKSPACES.filter(w => w.id !== 'garage'), current: 'mail' }))
       expect(screen.queryByText('Quill')).toBeNull()
@@ -255,13 +266,18 @@ describe('the shell’s dock', () => {
      */
     let keyboard = false
     const matches = Element.prototype.matches
+    let painted: ReturnType<typeof heldFrames>
     beforeEach(() => {
       keyboard = false
+      painted = heldFrames()
       vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
         return selector === ':focus-visible' ? keyboard && this === document.activeElement : matches.call(this, selector)
       })
     })
-    afterEach(() => vi.restoreAllMocks())
+    afterEach(() => {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    })
 
     /*
      * The pointer moving from one element to another, as a browser says it: out of the one and over the other, each
@@ -278,6 +294,7 @@ describe('the shell’s dock', () => {
       const notebook = screen.getByRole('button', { name: 'Notebook' })
       const search = screen.getByRole('button', { name: 'Search' })
       move(document.body, notebook)
+      painted()
       expect(onDockHoverChange.mock.calls).toEqual([[true]])
       expect(shell().hasAttribute('data-dock-hover')).toBe(true)
       // Item to item, over the separator and the dock's own gaps between them: still the dock.
@@ -290,6 +307,7 @@ describe('the shell’s dock', () => {
       expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
       expect(shell().hasAttribute('data-dock-hover')).toBe(false)
       move(shell(), search)
+      painted()
       expect(onDockHoverChange.mock.calls).toEqual([[true], [false], [true]])
     })
 
@@ -310,6 +328,7 @@ describe('the shell’s dock', () => {
       keyboard = true
       await user.tab()
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notebook' }))
+      painted()
       expect(onDockHoverChange.mock.calls).toEqual([[true]])
       expect(shell().hasAttribute('data-dock-hover')).toBe(true)
       await user.keyboard('{ArrowDown}')
@@ -325,6 +344,7 @@ describe('the shell’s dock', () => {
       const onDockHoverChange = vi.fn()
       mount({ onDockHoverChange })
       act(() => screen.getByRole('button', { name: 'Notebook' }).focus())
+      painted()
       expect(onDockHoverChange).not.toHaveBeenCalled()
       expect(shell().hasAttribute('data-dock-hover')).toBe(false)
     })
@@ -335,6 +355,7 @@ describe('the shell’s dock', () => {
       mount({ onDockHoverChange, switcher: false })
       keyboard = true
       await user.tab()
+      painted()
       move(document.body, screen.getByRole('button', { name: 'Search' }))
       move(screen.getByRole('button', { name: 'Search' }), document.body)
       expect(onDockHoverChange.mock.calls).toEqual([[true]])
@@ -350,6 +371,7 @@ describe('the shell’s dock', () => {
       const { rerender } = mount({ onDockHoverChange, switcher: false })
       keyboard = true
       await user.tab()
+      painted()
       expect(onDockHoverChange.mock.calls).toEqual([[true]])
       rerender({ onDockHoverChange, switcher: false, current: 'garage', chrome: { notes: CHROME.notes } })
       const garage = screen.getByRole('toolbar', { name: 'Garage dock' })
@@ -365,6 +387,7 @@ describe('the shell’s dock', () => {
       fireEvent.pointerEnter(dock(), { pointerType: 'mouse' })
       fireEvent.pointerEnter(dock(), { pointerType: 'touch' })
       fireEvent.pointerLeave(dock(), { pointerType: 'touch' })
+      painted()
       expect(onDockHoverChange.mock.calls).toEqual([[true]])
       fireEvent.pointerLeave(dock(), { pointerType: 'mouse' })
       expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
@@ -383,6 +406,7 @@ describe('the shell’s dock', () => {
       const onDockHoverChange = vi.fn()
       mount({ onDockHoverChange })
       move(document.body, screen.getByRole('button', { name: 'Notebook' }))
+      painted()
       cleanup()
       expect(onDockHoverChange.mock.calls).toEqual([[true], [false]])
     })
@@ -1843,6 +1867,9 @@ describe('the menu bar', () => {
   })
 
   describe('telling the host a menu shows', () => {
+    let painted: ReturnType<typeof heldFrames>
+    beforeEach(() => void (painted = heldFrames()))
+    afterEach(() => vi.unstubAllGlobals())
     // Each call, and whether a menu was drawn as it came.
     function told(overrides: Partial<HostShellProps> = {}) {
       const opened: string[] = []
@@ -1855,19 +1882,21 @@ describe('the menu bar', () => {
       return { ...shell, opened, again: (more: Partial<HostShellProps>) => shell.rerender({ onMenuBarOpenChange, ...more }) }
     }
 
-    it('says open before the first menu is drawn, nothing between titles, and closed before onMenuBarClose', () => {
+    it('says open once the first menu is painted, nothing between titles, and closed before onMenuBarClose', () => {
       const { log, opened } = told()
       fireEvent.click(title('Host'))
-      expect(opened).toEqual(['true none'])
+      painted()
+      expect(opened).toEqual(['true drawn'])
       expect(screen.getByRole('menu')).toBeTruthy()
       // Moving along, by pointer or by key, is still a menu showing.
       fireEvent.pointerEnter(title('Edit'), { pointerType: 'mouse' })
       key('ArrowRight')
       key('ArrowLeft')
       expect(title('Edit').getAttribute('aria-expanded')).toBe('true')
-      expect(opened).toEqual(['true none'])
+      painted()
+      expect(opened).toEqual(['true drawn'])
       fireEvent.click(row('Bold'))
-      expect(opened).toEqual(['true none', 'false drawn'])
+      expect(opened).toEqual(['true drawn', 'false drawn'])
       expect(log).toEqual(['open true', 'open false', 'command notes menu edit:1:Bold', 'close choice'])
     })
 
@@ -1885,6 +1914,7 @@ describe('the menu bar', () => {
       act(() => rerender({ onMenuBarOpenChange }))
       fireEvent.click(title('Edit'))
       expect(shell().hasAttribute('data-menu-open')).toBe(true)
+      painted()
       fireEvent.pointerDown(document.body)
       expect(shell().hasAttribute('data-menu-open')).toBe(false)
       expect(onMenuBarOpenChange.mock.calls).toEqual([[true], [false]])
@@ -1895,6 +1925,7 @@ describe('the menu bar', () => {
       const cycle = (close: () => void) => {
         log.length = 0
         fireEvent.click(title('Edit'))
+        painted()
         close()
         expect(screen.queryByRole('menu')).toBeNull()
         return log.filter(line => line.startsWith('open') || line.startsWith('close'))
@@ -1905,11 +1936,13 @@ describe('the menu bar', () => {
       act(() => again({ current: 'notes' }))
       log.length = 0
       fireEvent.click(title('Edit'))
+      painted()
       const view = render(<HostOverview workspaces={WORKSPACES} current="notes" snapshots={{}} request={{ kind: 'open' }} insets={{ top: 0, right: 0, bottom: 0, left: 0 }} onWantCapture={async () => ''} onArrive={vi.fn()} onDismiss={vi.fn()} />)
       expect(log).toEqual(['open true', 'open false', 'close away'])
       view.unmount()
       log.length = 0
       fireEvent.click(title('Edit'))
+      painted()
       cleanup()
       expect(log).toEqual(['open true', 'open false'])
     })
@@ -2268,5 +2301,161 @@ describe('a workspace that is not running says so to assistive technology (desk#
     expect(within(switcher).getByRole('button', { name: 'Notes' })).toBeTruthy()
     expect(within(switcher).getByRole('button', { name: 'Mail, asleep' })).toBeTruthy()
     expect(within(switcher).getByRole('button', { name: 'Maps, closed' })).toBeTruthy()
+  })
+})
+
+/*
+ * An opening is told to the host once the page has painted it, two frames on, and a closing at once (desk#490): a host
+ * lifts its page over its apps' views on an opening, and lifted before the shell's ground cleared over them, the page's
+ * last frame would cover them for a frame or two. The menu bar, a dock's stack and the dock's hover tell alike.
+ */
+describe('telling the host of an opening once it is painted (desk#490)', () => {
+  const MENUS: readonly HostMenu[] = [{ id: 'host', label: 'Host', items: [{ type: 'item', id: 'about', label: 'About This Host' }] }]
+  const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  const CASES = [
+    {
+      name: 'a menu',
+      prop: 'onMenuBarOpenChange',
+      mark: 'data-menu-open',
+      props: { menuBar: true, hostMenus: MENUS },
+      open: () => fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Host' })),
+      close: escape,
+    },
+    {
+      name: 'a stack',
+      prop: 'onDockStackOpenChange',
+      mark: 'data-stack-open',
+      props: { current: 'garage' },
+      open: () => fireEvent.click(screen.getByRole('button', { name: 'Tools' })),
+      close: escape,
+    },
+    {
+      name: 'the dock’s hover',
+      prop: 'onDockHoverChange',
+      mark: 'data-dock-hover',
+      props: {},
+      open: () => fireEvent.pointerEnter(screen.getByRole('toolbar', { name: 'Notes dock' }), { pointerType: 'mouse' }),
+      close: () => fireEvent.pointerLeave(screen.getByRole('toolbar', { name: 'Notes dock' }), { pointerType: 'mouse' }),
+    },
+  ] as const
+  const shell = () => document.querySelector('.desk-shell')!
+  function told({ prop, props }: (typeof CASES)[number]) {
+    const tell = vi.fn()
+    mount({ ...props, [prop]: tell })
+    return tell
+  }
+
+  let painted: ReturnType<typeof heldFrames>
+  beforeEach(() => void (painted = heldFrames()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(CASES)('marks the shell at once for $name, and tells the host it opened only after two frames', c => {
+    const tell = told(c)
+    c.open()
+    expect(shell().hasAttribute(c.mark)).toBe(true)
+    expect(tell).not.toHaveBeenCalled()
+    painted(1)
+    expect(tell).not.toHaveBeenCalled()
+    painted(1)
+    expect(tell.mock.calls).toEqual([[true]])
+    painted()
+    expect(tell.mock.calls).toEqual([[true]])
+  })
+
+  it.each(CASES)('tells the host at once that $name closed', c => {
+    const tell = told(c)
+    c.open()
+    painted()
+    c.close()
+    expect(shell().hasAttribute(c.mark)).toBe(false)
+    expect(tell.mock.calls).toEqual([[true], [false]])
+  })
+
+  it.each(CASES)('tells the host nothing of $name closed before its frames ran, neither open nor closed', c => {
+    const tell = told(c)
+    c.open()
+    painted(1)
+    c.close()
+    expect(shell().hasAttribute(c.mark)).toBe(false)
+    painted()
+    expect(tell).not.toHaveBeenCalled()
+    // The next opening is told as ever.
+    c.open()
+    painted()
+    expect(tell.mock.calls).toEqual([[true]])
+  })
+
+  it.each(CASES)('tells nothing of $name reopened and closed, and waits two frames of its own for the next', c => {
+    const tell = told(c)
+    c.open()
+    painted()
+    c.close()
+    c.open()
+    painted(1)
+    c.close()
+    expect(tell.mock.calls).toEqual([[true], [false]])
+    c.open()
+    painted(1)
+    expect(tell.mock.calls).toEqual([[true], [false]])
+    painted(1)
+    expect(tell.mock.calls).toEqual([[true], [false], [true]])
+  })
+
+  it.each(CASES)('tells the host at once that $name opened where there are no animation frames', c => {
+    vi.stubGlobal('requestAnimationFrame', undefined)
+    const tell = told(c)
+    c.open()
+    expect(tell.mock.calls).toEqual([[true]])
+  })
+
+  // A hidden page paints nothing and is given no frames.
+  it.each(CASES)('tells the host at once that $name opened while the page is hidden', c => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    try {
+      const tell = told(c)
+      c.open()
+      expect(tell.mock.calls).toEqual([[true]])
+      c.close()
+      expect(tell.mock.calls).toEqual([[true], [false]])
+    } finally {
+      hidden.mockRestore()
+    }
+  })
+
+  // A host often passes a new function each render: the one given when the frames run is told, and only it.
+  it.each(CASES)('tells the callback given since $name opened, not the one given at the opening', c => {
+    const first = vi.fn()
+    const later = vi.fn()
+    const props: HostShellProps = { workspaces: WORKSPACES, current: 'notes', chrome: CHROME, onSwitch: vi.fn(), onCommand: vi.fn(), ...c.props }
+    const view = render(<HostShell {...props} {...{ [c.prop]: first }} />)
+    c.open()
+    view.rerender(<HostShell {...props} {...{ [c.prop]: later }} />)
+    painted()
+    c.close()
+    expect(first).not.toHaveBeenCalled()
+    expect(later.mock.calls).toEqual([[true], [false]])
+  })
+
+  // StrictMode runs the shell's effects twice as it mounts: an opening after that is told once, as ever.
+  it.each(CASES)('tells the host of $name once under StrictMode', c => {
+    const tell = vi.fn()
+    render(
+      <StrictMode>
+        <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} {...c.props} {...{ [c.prop]: tell }} />
+      </StrictMode>,
+    )
+    c.open()
+    painted()
+    expect(tell.mock.calls).toEqual([[true]])
+    c.close()
+    expect(tell.mock.calls).toEqual([[true], [false]])
+  })
+
+  it.each(CASES)('tells the host nothing after unmounting with $name opening', c => {
+    const tell = told(c)
+    c.open()
+    cleanup()
+    painted()
+    expect(tell).not.toHaveBeenCalled()
   })
 })

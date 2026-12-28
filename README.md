@@ -2129,18 +2129,21 @@ const shell = useRef<HostShellHandle>(null)
   menu was dismissed (Escape, or its open title clicked) or Escape left a title, and `'away'` when the person
   clicked, tabbed or switched elsewhere. Put the focus back into the app's view on the first two, never on
   `'away'`. A menu opens down over the apps' views, so a host lifts its page above them while one is open:
-  `onMenuBarOpenChange(true)` comes as the first menu opens, before it is drawn, and `false` as the last
-  closes, before `onMenuBarClose`; moving between titles says nothing. Desk clears the page's ground over the
+  `onMenuBarOpenChange(true)` comes once the page has painted the first menu, and `false` at once as the last
+  closes, before `onMenuBarClose`; moving between titles says nothing. Every opening (a menu, a stack, a hover) is
+  told two animation frames after it happens, once the page has painted it with its ground cleared, and a host lifts
+  the page then: lifted sooner, the page's last frame, ground and all, would cover the apps for a frame or two. A
+  closing is told at once, and one that comes before its opening was told says nothing. Desk clears the page's ground over the
   apps' area by itself while a menu is open (the shell carries `data-menu-open`, and its ground stays only in
   the bar's and the dock's room), so the apps still show and a host only raises its page.
   A dock stack's panel, the Workspaces folder's and a dock item's menu open over the apps' views too, menu bar or
-  not: `onDockStackOpenChange(true)` comes as the first opens and `false` as the last closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
+  not: `onDockStackOpenChange(true)` comes once the first is painted and `false` at once as the last closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
   moving from one stack to another says nothing. The shell carries `data-stack-open` meanwhile and clears its
   ground as it does for a menu. A host lifts its page while either a menu or a stack is open.
   Hovering the dock reaches past its room as well: an item's tip shows beside it, toward the apps, and the item
   itself grows and moves that way, so under the apps' views only a sliver of either would show.
-  `onDockHoverChange(true)` comes as the pointer comes over the dock, or keyboard focus (focus-visible) lands on one
-  of its items, and `false` once neither holds, or the dock goes while hovered; moving along the dock says
+  `onDockHoverChange(true)` comes once the page has painted the pointer coming over the dock, or keyboard focus
+  (focus-visible) landing on one of its items, and `false` at once when neither holds, or the dock goes while hovered; moving along the dock says
   nothing, and a touch is not a hover. The shell carries `data-dock-hover` meanwhile and clears its ground as for a
   stack, with no frost, as nothing of glass opens over the apps. A host lifts its page while the dock is hovered
   too, so every tip and the magnified item are drawn whole. An app's stack is drawn from its members' pictures, 2×2,
