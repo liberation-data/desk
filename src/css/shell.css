@@ -214,8 +214,9 @@
   background: var(--desk-accent);
 }
 
-/* Asleep or closed: there, and a visit away, but not running. */
-.desk-shell-workspace:not([data-state="live"]) span {
+/* Asleep or closed: there, and a visit away, but not running. Its mark or icon dims; its title, already muted, never
+   does, since muted is the quietest text still read in full (desk#475). */
+.desk-shell-workspace:not([data-state="live"]) :is(img, .desk-shell-mark) {
   opacity: 0.7;
 }
 
