@@ -143,13 +143,14 @@ export interface HostOverviewProps {
   /**
    * The overlay covers the desktop: its pictures are painted over the live views, which may be hidden now. Told once
    * the page has painted them (two animation frames on), so a hidden view never shows what is under it (desk#491).
+   * Never after `onArrive` or `onDismiss`.
    */
   readonly onCover?: () => void
   /**
    * Once per showing: the overlay's first frame over the live views is painted, two animation frames after a move begins, with HostShell's
    * ground cleared over the apps' area meanwhile: a host whose page sits under its apps' views lifts it now, not as it
    * asks for the overview, so the page's last frame never covers the apps (desk#491). Not told for a jump (a hidden page),
-   * which paints nothing.
+   * which paints nothing, nor after `onArrive` or `onDismiss`.
    */
   readonly onOver?: () => void
   readonly onArrive: (id: string) => void
