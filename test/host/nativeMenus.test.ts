@@ -449,6 +449,17 @@ describe('a page item and a role: which stands in the role’s place', () => {
       expect(menuOf(built, 'Message')[0]).toMatchObject({ label: sublabels ? 'Send' : 'Send (to 3)', accelerator: 'CmdOrCtrl+Shift+D' })
     }
   })
+
+  it('lets a page item on the role’s key stand in for it whatever comes before it: a keyless item of its name follows', () => {
+    const copy: HostMenuItem = { type: 'item', id: 'edit:0:Copy', label: 'Copy', enabled: true }
+    const markdown: HostMenuItem = { type: 'item', id: 'edit:1:Copy as Markdown', label: 'Copy as Markdown', enabled: true, shortcut: 'mod+c' }
+    for (const order of [[copy, markdown], [markdown, copy]]) {
+      const bar = app.template({ menus: [{ id: 'edit', label: 'Edit', items: order }], items: (l) => nativeMenuItems(l, noop) })
+      const edit = menuOf(bar, 'Edit')
+      expect(names(edit).slice(3, 6)).toEqual(['cut', 'Copy as Markdown', 'Copy'])
+      expect(edit.find((i) => i.label === 'Copy as Markdown')?.accelerator).toBe('CmdOrCtrl+C')
+    }
+  })
 })
 
 /*

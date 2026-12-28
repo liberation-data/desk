@@ -349,7 +349,9 @@ const joined = (list: readonly NativeMenuItem[][]): NativeMenuItem[] =>
  * match style), and a group with no such item goes before the app's items (pageFirst) or after them.
  */
 function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], { pageFirst = false, ...rule }: { pageFirst?: boolean; inTextField?: boolean; rolesStay?: boolean } = {}): NativeMenuItem[] {
-  const slots = own.map((item) => ({ item, after: [] as NativeMenuItem[], taken: false }))
+  // A slot is taken once a page item stands there; the items that gave the role its place wait in `dropped`, and
+  // follow a later page item that takes it after all, as they would have had it come first.
+  const slots = own.map((item) => ({ item, after: [] as NativeMenuItem[], dropped: [] as NativeMenuItem[], taken: false }))
   const rest: NativeMenuItem[][] = []
   for (const group of groups(page)) {
     let last: (typeof slots)[number] | null = null
@@ -361,8 +363,11 @@ function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], 
         left.push(item)
         continue
       }
-      if (match(slot) === 'item') slot.item = item
-      slot.taken = true
+      if (match(slot) === 'item') {
+        slot.item = item
+        slot.taken = true
+        slot.after.unshift(...slot.dropped)
+      } else slot.dropped.push(item)
       last = slot
     }
     if (last) last.after.push(...left)
