@@ -237,6 +237,9 @@ function onClipboard(type: 'copy' | 'cut' | 'paste', run: (data: DataTransfer | 
 
 const tokenSelector = (tokenId: number) => `[data-token-id="${tokenId}"]`
 
+// dir="auto" only once the text has a letter: with none (empty, spaces, digits) it is left to right, even in a right-to-left page.
+const textDir = (text: string) => (/\p{L}/u.test(text) ? 'auto' : undefined)
+
 function Field<T>({
   label,
   labelHidden,
@@ -1004,7 +1007,7 @@ function Field<T>({
                     <input
                       ref={editInput}
                       className="desk-token-edit"
-                      dir={editing.text ? 'auto' : undefined}
+                      dir={textDir(editing.text)}
                       aria-label={`Edit ${tokenLabel}`}
                       value={editing.text}
                       size={Math.max(4, editing.text.length)}
@@ -1049,8 +1052,7 @@ function Field<T>({
             ref={input}
             id={inputId}
             className="desk-token-input"
-            // Only with text: an empty dir="auto" input is left to right, even in a right-to-left page.
-            dir={text ? 'auto' : undefined}
+            dir={textDir(text)}
             value={text}
             placeholder={value.length ? undefined : placeholder}
             disabled={disabled}

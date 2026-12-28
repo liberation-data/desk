@@ -2386,3 +2386,21 @@ describe('TokenField: a name written right to left keeps its own direction (desk
     expect(screen.getByRole('combobox', { name: 'Edit ندى!' }).getAttribute('dir')).toBe('auto')
   })
 })
+
+describe('TokenField: text with no letters keeps the page’s direction (desk#472)', () => {
+  it('sets no direction on the field for spaces or digits alone, in the field and in a token being edited', async () => {
+    const { user } = mount({ initial: [{ name: 'ندى!', address: 'nada@example.org' }], suggest: NONE })
+    await user.type(field(), ' ')
+    expect(field().hasAttribute('dir')).toBe(false)
+    await user.type(field(), '12')
+    expect(field().hasAttribute('dir')).toBe(false)
+    await user.type(field(), 'ن')
+    expect(field().getAttribute('dir')).toBe('auto')
+    await user.clear(field())
+    await user.dblClick(token('ندى!'))
+    const edit = screen.getByRole('combobox', { name: 'Edit ندى!' })
+    await user.clear(edit)
+    await user.type(edit, ' 1')
+    expect(edit.hasAttribute('dir')).toBe(false)
+  })
+})
