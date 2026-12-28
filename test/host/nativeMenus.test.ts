@@ -16,6 +16,7 @@ import {
   type NativeMenuItem,
   type NativeMenusOptions,
 } from '../../src/host/index.js'
+import { seeded } from '../seeded.js'
 
 /** Mail's options: Message acts on the selection but for Send, Attach files… opens a chooser, ⌘R is Reply. */
 const MAIL: Omit<NativeMenusOptions, 'platform'> = {
@@ -460,6 +461,19 @@ describe('a page item and a role: which stands in the role’s place', () => {
       expect(edit.find((i) => i.label === 'Copy as Markdown')?.accelerator).toBe('CmdOrCtrl+C')
     }
   })
+
+  it('gives a page item named for one role and on another’s key the keyed role’s place, whatever comes before it: Delete ⌘A is Select All', () => {
+    // Seeds 1184, 3295, 3352 and 4039 of the random run: Delete ⌘A stood in Delete's place and lost ⌘A to Select All,
+    // unless a Delete with no key came first and took that place.
+    const keyless: HostMenuItem = { type: 'item', id: 'edit:0:Delete', label: 'Delete', enabled: true }
+    const onA: HostMenuItem = { type: 'item', id: 'edit:1:Delete', label: 'Delete', enabled: true, shortcut: 'mod+a' }
+    for (const order of [[keyless, onA], [onA, keyless], [onA]]) {
+      const edit = menuOf(app.template({ menus: [{ id: 'edit', label: 'Edit', items: order }], items: (l) => nativeMenuItems(l, noop) }), 'Edit')
+      expect(edit.filter((i) => i.role === 'selectAll')).toEqual([])
+      expect(edit.at(-1)).toMatchObject({ label: 'Delete', accelerator: 'CmdOrCtrl+A' })
+      expect(names(edit).filter((n) => n === 'delete' || n === 'Delete')).toHaveLength(2)
+    }
+  })
 })
 
 /*
@@ -799,5 +813,123 @@ describe('nativeWindowTitle', () => {
     expect(nativeWindowTitle('“invoices” — Liberation Mail', 'Liberation Mail')).toBe('“invoices”')
     expect(nativeWindowTitle('Liberation Mail', 'Liberation Mail')).toBe('Liberation Mail')
     expect(nativeWindowTitle('“invoices” | Mail', 'Mail', ' | ')).toBe('“invoices”')
+  })
+})
+
+/*
+ * Edit, View and Window built at random: page items named like roles or not, keyed or not, some disabled, headers and
+ * separators, out of a field and in one. A failure names its seed and the page's menus, and replays the same.
+ */
+describe('Edit, View and Window, built at random', () => {
+  const NAMES = ['Copy', 'Paste', 'Zoom', 'Zoom out', 'Delete', 'Undo', 'Select All', 'Maximize', 'Minimize', 'Reload', 'Archive', 'Copy as Markdown']
+  // No key of the app menu's roles (⌘H, ⌘Q), which the page's Edit, View and Window never stand in for. Each at most once
+  // a page: two page items on one key are the page's to sort out, and the first in the bar has it.
+  const KEYS = ['mod+c', 'mod+v', 'mod+x', 'mod+z', 'mod+shift+z', 'mod+a', 'mod+-', 'mod+=', 'mod+0', 'mod+m', 'mod+r', 'mod+shift+r', 'mod+alt+i', 'mod+ctrl+f', 'mod+ctrl+z', 'mod+shift+c', 'mod+backspace', 'mod+alt+shift+v', 'mod+shift+k', 'mod+alt+k']
+  const norm = (acc: string | undefined) => {
+    if (!acc) return null
+    const parts = acc.split('+')
+    const key = (parts.pop() ?? '').toUpperCase()
+    const mods = parts.map((p) => (/^(cmdorctrl|command|cmd)$/i.test(p) ? 'cmd' : /^(control|ctrl)$/i.test(p) ? 'ctrl' : p.toLowerCase()))
+    return [...new Set(mods)].sort().concat(key === '=' ? 'PLUS' : key).join('+')
+  }
+  /** Whether a field uses the key: none without ⌘, ⌘ with an editing key, ⌘A/X/C/V, ⌘Z and ⇧⌘Z. */
+  const fieldKey = (acc: string) => {
+    const parts = (norm(acc) ?? '').split('+')
+    const key = parts.pop() ?? ''
+    if (!parts.includes('cmd')) return true
+    const shift = parts.includes('shift')
+    if (parts.some((m) => m !== 'cmd' && m !== 'shift')) return false
+    return ['BACKSPACE', 'DELETE', 'LEFT', 'RIGHT', 'UP', 'DOWN'].includes(key) || key === 'Z' || (!shift && ['A', 'X', 'C', 'V'].includes(key))
+  }
+
+  type Groups = HostMenuItem[][]
+  function generate(random: () => number) {
+    const pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)] as T
+    const keys = [...KEYS]
+    let n = 0
+    const menu = (label: string): Groups =>
+      Array.from({ length: 1 + Math.floor(random() * 3) }, () =>
+        Array.from({ length: 1 + Math.floor(random() * 4) }, (): HostMenuItem => {
+          const name = pick(NAMES)
+          if (random() < 0.1) return { type: 'header', label: name }
+          const shortcut = keys.length && random() < 0.5 ? keys.splice(Math.floor(random() * keys.length), 1)[0] : undefined
+          return { type: 'item', id: `${label}:${n++}:${name}`, label: name, enabled: random() >= 0.2, ...(shortcut ? { shortcut } : {}) }
+        }),
+      )
+    return { zoomRoles: random() < 0.5, reload: random() < 0.5, menus: { Edit: menu('Edit'), View: menu('View'), Window: menu('Window') } }
+  }
+  const shuffled = <T,>(list: readonly T[], random: () => number) => {
+    const out = [...list]
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1))
+      ;[out[i], out[j]] = [out[j] as T, out[i] as T]
+    }
+    return out
+  }
+  const asMenus = (menus: Record<string, Groups>): HostMenu[] =>
+    Object.entries(menus).map(([label, list]) => ({ id: label.toLowerCase(), label, items: list.flatMap((g, i): HostMenuItem[] => (i ? [{ type: 'separator' }, ...g] : g)) }))
+
+  /** Each key in the bar, by who holds it: a role's name or a page item's id; and the ids of the page items in the bar. */
+  function build(options: { zoomRoles: boolean; reload: boolean }, menus: HostMenu[], inTextField: boolean) {
+    let chosen = ''
+    const app = createNativeMenus({ platform: 'darwin', name: 'App', ...options })
+    const bar = app.template({ menus, items: (l) => nativeMenuItems(l, (id) => (chosen = id)), inTextField }) ?? []
+    const holders = new Map<string, string[]>()
+    const shown = new Set<string>()
+    const idOf = (i: NativeMenuItem) => {
+      if (i.role) return `role:${i.role}`
+      chosen = ''
+      i.click?.()
+      return chosen
+    }
+    for (const menu of bar) {
+      for (const i of menu.submenu ?? []) {
+        const id = i.role || i.click ? idOf(i) : ''
+        if (id && !i.role) shown.add(id)
+        const key = norm(i.accelerator ?? (i.role ? NATIVE_ROLES[i.role]?.accelerator : undefined))
+        if (key && id) holders.set(key, [...(holders.get(key) ?? []), id])
+      }
+    }
+    return { bar, holders, shown }
+  }
+
+  // Seeded, so a failure comes back the same. 400 seeds keep it well under a second; for a deeper search raise the
+  // count for a run (Delete ⌘A, the row above, first failed at seed 1184; 20,000 found nothing more).
+  function check(seed: number) {
+    const random = seeded(seed)
+    const { menus, ...options } = generate(random)
+    for (const inTextField of [false, true]) {
+      const where = `seed ${seed}${inTextField ? ', in a field' : ''}: ${JSON.stringify({ options, menus })}`
+      const { bar, holders, shown } = build(options, asMenus(menus), inTextField)
+      // Each key at most once in the bar.
+      for (const [key, ids] of holders) expect(ids, `${where}\n${key}`).toHaveLength(1)
+      // No page item's key is lost unless a role holds it (the item gave way, or a role elsewhere has it first), the
+      // field uses it, or the item gave its place to a role with no key (a disabled Delete, Window's Zoom).
+      for (const [label, list] of Object.entries(menus)) {
+        for (const page of list.flat()) {
+          if (page.type !== 'item' || !page.shortcut) continue
+          const key = norm(shortcutAccelerator(page.shortcut)) as string
+          const id = String(page.id)
+          const holder = holders.get(key)?.[0]
+          if (holder === id || (inTextField && fieldKey(key))) continue
+          const gaveWay = !shown.has(id) && (label === 'Window' || page.enabled === false)
+          expect(holder?.startsWith('role:') || gaveWay, `${where}\n${id} lost ${key} to ${holder}`).toBe(true)
+        }
+      }
+      // Window keeps one Zoom, the system's.
+      const window = menuOf(bar, 'Window')
+      expect(window.filter((i) => i.role === 'zoom'), where).toHaveLength(1)
+      expect(window.filter((i) => !i.role && i.click && /^(zoom|maximize)$/i.test(String(i.label))), where).toHaveLength(0)
+      // Reordering the items within each group, the groups, or the menus as published gives every key to the same item.
+      for (let again = 0; again < 3; again++) {
+        const reordered = Object.fromEntries(shuffled(Object.entries(menus), random).map(([label, list]) => [label, shuffled(list.map((g) => shuffled(g, random)), random)]))
+        const other = build(options, asMenus(reordered), inTextField)
+        expect(Object.fromEntries(other.holders), `${where}\nreordered: ${JSON.stringify(reordered)}`).toEqual(Object.fromEntries(holders))
+      }
+    }
+  }
+
+  it('keeps each key once, no page item’s key lost but to a role, one Zoom in Window, and the same holders in any order', () => {
+    for (let seed = 1; seed <= 400; seed++) check(seed)
   })
 })

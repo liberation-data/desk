@@ -1977,7 +1977,8 @@ same bar.
   or null off a Mac. The page's app menu (its primary: About, Settings… ⌘,) joins the one named for the app. File
   comes next, then Edit and View, then the page's other menus, then Window. Edit and View merge the page's items
   with Electron's roles, so the bar has one of each. A page item is a role when it has the role's key, or, where
-  either has no key, the role's name (its detail aside: Zoom, Maximize, Delete). It stands in for the role while it is
+  either has no key, the role's name (its detail aside: Zoom, Maximize, Delete), the role on its key first (Delete ⌘A is
+  Select All). It stands in for the role while it is
   enabled (an Undo Archive) and has a key of its own where the role has one, and the role comes back while it isn't
   or hasn't. A header is never a role. Window keeps the system's Minimize and Zoom,
   and the page's other Window items follow them. Each key goes to one item in the whole bar, the roles' first.

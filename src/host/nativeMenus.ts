@@ -344,8 +344,8 @@ const joined = (list: readonly NativeMenuItem[][]): NativeMenuItem[] =>
 
 /**
  * One menu from the app's own (Edit's roles) and the page's menu of the same name, so the bar has one of each. A page
- * item that is a role has the role's place, and it or the role stands there, as matchRole says; the role goes to the
- * focused field, as Electron's roles do. The rest of that item's group follows it (Paste as quotation after Paste and
+ * item that is a role (the one on its key, where it is two: Delete ⌘A) has the role's place, and it or the role stands
+ * there, as matchRole says; the role goes to the focused field, as Electron's roles do. The rest of that item's group follows it (Paste as quotation after Paste and
  * match style), and a group with no such item goes before the app's items (pageFirst) or after them.
  */
 function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], { pageFirst = false, ...rule }: { pageFirst?: boolean; inTextField?: boolean; rolesStay?: boolean } = {}): NativeMenuItem[] {
@@ -358,7 +358,11 @@ function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], 
     const left: NativeMenuItem[] = []
     for (const item of group) {
       const match = (s: (typeof slots)[number]) => (s.item.role && !s.taken ? matchRole(item, s.item.role, rule) : null)
-      const slot = slots.find((s) => match(s) !== null)
+      // A role on the item's key before one of its name (Delete ⌘A is Select All), so the slot is the same whichever
+      // item of that name took Delete's first.
+      const key = keyName(item.accelerator)
+      const onKey = (s: (typeof slots)[number]) => key !== null && s.item.role !== undefined && keyName(NATIVE_ROLES[s.item.role]?.accelerator) === key
+      const slot = slots.find((s) => onKey(s) && match(s) !== null) ?? slots.find((s) => match(s) !== null)
       if (!slot) {
         left.push(item)
         continue
