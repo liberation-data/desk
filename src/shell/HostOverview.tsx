@@ -699,8 +699,9 @@ export function HostOverview(props: HostOverviewProps) {
   }
   // By value: keys written inline are new each render, and would add the listeners again each time.
   const keys = useMemo(() => (props.keys === undefined ? switchKeys(pagePlatform()) : props.keys), [JSON.stringify(props.keys)])
-  // A chord held from before it opened, or into the next time, is not this one's.
-  useEffect(() => void (chord.current = null), [open])
+  // A chord held from before it opened, or into the next time, is not this one's. Cleared in the commit that opens or
+  // closes it, before the keys below are live: a key pressed then is this one's (desk#499).
+  useLayoutEffect(() => void (chord.current = null), [open])
   /*
    * Its keys from outside as from in, from the start of an open (#379), not only once open. Tab, capturing: modal
    * (#380, #382), it brings the focus to the tile highlighted, from the tiles or the dock alike; while it still opens,
