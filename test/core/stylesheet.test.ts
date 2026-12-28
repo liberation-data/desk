@@ -512,6 +512,9 @@ describe('a forced palette', () => {
     expect(states.filter(selector => !dimmed(selector) && !grey(selector))).toEqual([])
     // A menu row's text, dimmed, is a faint CanvasText under the palette: its GrayText reads as disabled.
     expect(grey('.desk-menu-item[aria-disabled="true"]')).toBe(true)
+    // So is a pop-up's disabled option, and the reason under it (desk#473).
+    expect(grey('.desk-popup-option[aria-disabled]')).toBe(true)
+    expect(grey('.desk-popup-option[aria-disabled] .desk-help')).toBe(true)
   })
 })
 
