@@ -942,6 +942,13 @@
   outline: none;
 }
 
+/* Its highlighted row is where the keyboard is, so the list needs no ring of its own; but with none it can take (every
+   option disabled, or the one it was on disabled while open), the ring is the only sign it has the focus (desk#473). */
+.desk-popup-list:focus-visible:not([aria-activedescendant]) {
+  outline: 2px solid var(--desk-focus-ring);
+  outline-offset: 2px;
+}
+
 .desk-popup-option {
   display: flex;
   align-items: flex-start;
@@ -1703,6 +1710,9 @@
   .desk-table tbody tr[data-selected] :is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring) { forced-color-adjust: auto; }
   .desk-popup-option[data-active] .desk-help,
   .desk-sidebar-item[data-current] .desk-sidebar-icon { color: HighlightText; }
+  /* A disabled option in GrayText, as a disabled menu item is (menus.css): its opacity alone is lost on the palette. */
+  .desk-popup-option[aria-disabled],
+  .desk-popup-option[aria-disabled] .desk-help { color: GrayText; opacity: 1; }
   .desk-sidebar-item[data-current] .desk-sidebar-badge { background: none; }
   .desk-table tbody tr[data-selected] td { border-bottom-color: CanvasText; }
   .desk-table tbody tr[data-selected]:focus-visible,
