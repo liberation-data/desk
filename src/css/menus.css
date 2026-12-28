@@ -338,8 +338,12 @@
   color: var(--desk-on-accent);
 }
 
+/* Dimmed, all but its detail, which is read in full muted (desk#475). */
 .desk-menu-item[aria-disabled="true"] {
   color: var(--desk-muted);
+}
+
+.desk-menu-item[aria-disabled="true"] > :not(.desk-menu-detail) {
   opacity: .55;
 }
 

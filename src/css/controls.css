@@ -587,9 +587,15 @@
   box-shadow: 0 0 0 1px var(--desk-accent-mark);
 }
 
+/* Dimmed, all but its description, which says why it can't be chosen and is read in full muted (desk#475). Its edge
+   is already the rule's (above). */
 .desk-choice[data-disabled] {
-  opacity: .45;
   cursor: not-allowed;
+}
+
+.desk-choice[data-disabled] > :not(.desk-choice-text),
+.desk-choice[data-disabled] .desk-choice-label {
+  opacity: .45;
 }
 
 .desk-choice:has(:focus-visible) {
@@ -970,7 +976,10 @@
   color: var(--desk-on-accent);
 }
 
-.desk-popup-option[aria-disabled] {
+/* A disabled option is dimmed, but not the reason under it, which says why and is read in full muted (4.5:1 on every
+   layer): a dimmed reason was under 3:1 (desk#475). */
+.desk-popup-option[aria-disabled] > :not(.desk-popup-text),
+.desk-popup-option[aria-disabled] .desk-popup-label {
   opacity: .5;
 }
 
@@ -1613,13 +1622,13 @@
   font-size: var(--desk-text-body);
 }
 
-/* Quieter than the label: it arrived second and it is the smaller fact. */
+/* Quieter than the label, in muted and smaller: it arrived second and it is the smaller fact. Never dimmed further, as
+   muted is the quietest text still read in full (desk#475). */
 .desk-loading-slow {
   max-width: 44ch;
   margin: 0;
   color: var(--desk-muted);
   font-size: var(--desk-text-small);
-  opacity: 0.85;
 }
 
 /*
