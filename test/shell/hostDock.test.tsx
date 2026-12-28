@@ -53,15 +53,15 @@ const labels = () => [...dock().querySelectorAll<HTMLElement>('.desk-dock-item, 
 describe('one dock for every workspace (#252)', () => {
   it("draws an icon for each workspace in the switcher's order, the front one's own items under it set apart by rules", () => {
     mount()
-    expect(labels()).toEqual(['Worlds', '|', 'Fornax4j Studio', 'Models', 'Logs', 'Help', 'Runs', '|', 'Drivine Studio', 'Later'])
+    expect(labels()).toEqual(['Worlds', '|', 'Fornax4j Studio', 'Models', 'Logs', 'Help', 'Runs', '|', 'Drivine Studio, asleep', 'Later, closed'])
   })
 
   it('moves the items to the workspace in front, the primary included', () => {
     const { rerender } = mount()
     rerender({ current: 'drivine' })
-    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio', 'Graph', '|', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio, asleep', 'Graph', '|', 'Later, closed'])
     rerender({ current: 'worlds' })
-    expect(labels()).toEqual(['Worlds', 'Chat', '|', 'Fornax4j Studio', 'Drivine Studio', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'Chat', '|', 'Fornax4j Studio', 'Drivine Studio, asleep', 'Later, closed'])
   })
 
   it('gives the primary an icon of its own, which switches to it with a slide', () => {
@@ -79,10 +79,10 @@ describe('one dock for every workspace (#252)', () => {
 
   it("leaves the front workspace's own items out with place: false", () => {
     mount({ dockWorkspaces: { place: false } })
-    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', 'Drivine Studio', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', 'Drivine Studio, asleep', 'Later, closed'])
     cleanup()
     mount({ dockWorkspaces: { place: false }, hostDock: [item('home', 'Home')], current: 'worlds' })
-    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', 'Drivine Studio', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', 'Drivine Studio, asleep', 'Later, closed'])
   })
 
   it("draws the host's own items under the primary's while it is in front, and asks onHostDock for them", () => {
@@ -102,8 +102,8 @@ describe('one dock for every workspace (#252)', () => {
   it("draws each workspace with its app's own picture, and its dot from its state", () => {
     mount()
     const studio = within(dock()).getByRole('button', { name: 'Fornax4j Studio' })
-    const drivine = within(dock()).getByRole('button', { name: 'Drivine Studio' })
-    const later = within(dock()).getByRole('button', { name: 'Later' })
+    const drivine = within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' })
+    const later = within(dock()).getByRole('button', { name: 'Later, closed' })
     for (const b of [studio, drivine, later]) expect(b.hasAttribute('data-app')).toBe(true)
     expect(studio.querySelector('img')?.getAttribute('src')).toBe(PNG)
     // In front: running, the ink dot. Suspended: a hollow dot. Not started: no dot.
@@ -116,7 +116,7 @@ describe('one dock for every workspace (#252)', () => {
 
   it('switches to a workspace with a slide on a click, and does nothing for the one in front', () => {
     const { onSwitch } = mount()
-    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' }))
     expect(onSwitch).toHaveBeenCalledWith('drivine', 'slide')
     onSwitch.mockClear()
     fireEvent.click(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
@@ -202,10 +202,10 @@ describe('one dock for every workspace (#252)', () => {
     cleanup()
     mount()
     // Drivine lists no settings; Later has sent nothing.
-    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' }))
     expect(within(screen.getByRole('menu')).queryByText(/Settings…/)).toBeNull()
     act(() => { fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }) })
-    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Later' }))
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Later, closed' }))
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
@@ -222,8 +222,8 @@ describe('one dock for every workspace (#252)', () => {
     const panel = screen.getByRole('dialog', { name: 'Workspaces' })
     expect(panel.hasAttribute('data-folder')).toBe(true)
     expect([...panel.querySelectorAll('.desk-stack-label')].map(l => l.textContent)).toEqual(['Drivine Studio', 'Later', 'Overview'])
-    expect(within(panel).getByRole('button', { name: 'Drivine Studio' }).hasAttribute('data-app')).toBe(true)
-    fireEvent.click(within(panel).getByRole('button', { name: 'Drivine Studio' }))
+    expect(within(panel).getByRole('button', { name: 'Drivine Studio, asleep' }).hasAttribute('data-app')).toBe(true)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Drivine Studio, asleep' }))
     expect(onSwitch).toHaveBeenCalledWith('drivine', 'slide')
     fireEvent.click(folder)
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Workspaces' })).getByRole('button', { name: 'Overview' }))
@@ -239,7 +239,7 @@ describe('one dock for every workspace (#252)', () => {
   it('keeps every workspace in the dock for an inDock that is not a number, and none for 0 or less', () => {
     mount({ dockWorkspaces: { inDock: Number.NaN } })
     expect(within(dock()).queryByRole('button', { name: 'Workspaces' })).toBeNull()
-    expect(labels().filter(l => ['Worlds', 'Fornax4j Studio', 'Drivine Studio', 'Later'].includes(l))).toEqual(['Worlds', 'Fornax4j Studio', 'Drivine Studio', 'Later'])
+    expect(labels().filter(l => ['Worlds', 'Fornax4j Studio', 'Drivine Studio, asleep', 'Later, closed'].includes(l))).toEqual(['Worlds', 'Fornax4j Studio', 'Drivine Studio, asleep', 'Later, closed'])
     for (const inDock of [0, -2]) {
       cleanup()
       // The primary, and the one in front, stay.
@@ -250,13 +250,13 @@ describe('one dock for every workspace (#252)', () => {
 
   it('keeps the workspace in front out of the folder, in its place in the dock, so the folder never has the ink dot', () => {
     const { rerender } = mount({ dockWorkspaces: { inDock: 1 }, current: 'drivine' })
-    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio', 'Graph', '|', 'Workspaces'])
+    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio, asleep', 'Graph', '|', 'Workspaces'])
     const folder = () => within(dock()).getByRole('button', { name: 'Workspaces' })
     expect(folder().hasAttribute('data-focused')).toBe(false)
     fireEvent.click(folder())
     expect([...screen.getByRole('dialog', { name: 'Workspaces' }).querySelectorAll('.desk-stack-label')].map(l => l.textContent)).toEqual(['Later', 'Overview'])
     rerender({ current: 'later' })
-    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', 'Later', 'Workspaces'])
+    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', 'Later, closed', 'Workspaces'])
     expect(folder().hasAttribute('data-focused')).toBe(false)
   })
 
@@ -294,18 +294,18 @@ describe('one dock for every workspace (#252)', () => {
 
   it("draws the host's items under the primary's icon while it is in front, then its app's own", () => {
     mount({ hostDock: [item('home', 'Home')], current: 'worlds' })
-    expect(labels()).toEqual(['Worlds', 'Home', 'Chat', '|', 'Fornax4j Studio', 'Drivine Studio', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'Home', 'Chat', '|', 'Fornax4j Studio', 'Drivine Studio, asleep', 'Later, closed'])
   })
 
   it('draws no rule at either end, or around a front workspace with no items', () => {
     mount({ workspaces: WORKSPACES.filter(w => w.id !== 'later'), current: 'drivine' })
-    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio', 'Graph'])
+    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio, asleep', 'Graph'])
     cleanup()
     mount({ workspaces: WORKSPACES.filter(w => w.primary), current: 'worlds' })
     expect(labels()).toEqual(['Worlds', 'Chat'])
     cleanup()
     mount({ current: 'later' })
-    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', 'Drivine Studio', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', 'Drivine Studio, asleep', 'Later, closed'])
   })
 
   it("opens a workspace's menu from the keyboard, and gives focus back to it as the menu closes", () => {
@@ -370,7 +370,7 @@ describe('one dock for every workspace (#252)', () => {
         fireEvent.keyDown(models, chord)
         expect(onSwitch).toHaveBeenCalledExactlyOnceWith('drivine', 'slide')
         rerender({ keys, dockSide, current: 'drivine' })
-        const drivine = within(dock()).getByRole('button', { name: 'Drivine Studio' })
+        const drivine = within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' })
         expect(document.activeElement).toBe(drivine)
         expect([...dock().querySelectorAll<HTMLElement>('[data-rove]')].filter(b => b.tabIndex === 0)).toEqual([drivine])
         cleanup()
@@ -431,14 +431,14 @@ describe('folding a full host dock into More (desk#274)', () => {
   it("folds only the front workspace's windows in the one dock, leaving its stacks and every workspace's icon", () => {
     tight()
     mount({ hostDock: [item('home', 'Home')], onHostDock: vi.fn(), workspacesButton: 'dock' })
-    expect(labels()).toEqual(['Worlds', '|', 'Fornax4j Studio', 'More, 3 items', 'Runs', '|', 'Drivine Studio', 'Later', '|', expect.stringMatching(/^Workspaces/)])
+    expect(labels()).toEqual(['Worlds', '|', 'Fornax4j Studio', 'More, 3 items', 'Runs', '|', 'Drivine Studio, asleep', 'Later, closed', '|', expect.stringMatching(/^Workspaces/)])
     expect(folded('Dock')).toEqual(['Models', 'Logs', 'Help'])
   })
 
   it("folds the host's items with the primary's own while the primary is in front", () => {
     tight()
     mount({ hostDock: [item('home', 'Home')], onHostDock: vi.fn(), current: 'worlds' })
-    expect(labels()).toEqual(['Worlds', 'More, 2 items', '|', 'Fornax4j Studio', 'Drivine Studio', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'More, 2 items', '|', 'Fornax4j Studio', 'Drivine Studio, asleep', 'Later, closed'])
     expect(folded('Dock')).toEqual(['Home', 'Chat'])
   })
 
@@ -462,7 +462,7 @@ describe('folding a full host dock into More (desk#274)', () => {
     expect(screen.getByRole('dialog')).toBeTruthy()
     rerender({ chrome: { ...CHROME, drivine: three }, current: 'drivine' })
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio', 'More, 3 items', '|', 'Later'])
+    expect(labels()).toEqual(['Worlds', 'Fornax4j Studio', '|', 'Drivine Studio, asleep', 'More, 3 items', '|', 'Later, closed'])
   })
 })
 
@@ -496,7 +496,7 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
 
   it('chooses a workspace through the overview: it zooms in there once, and the one in front never shows between', async () => {
     const s = await open()
-    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' }))
     await gone()
     expect(s.onArrive.mock.calls).toEqual([['drivine']])
     expect(s.onSwitch).not.toHaveBeenCalled()
@@ -608,7 +608,7 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
       }
     }
     // Each kind of entry was there to walk.
-    expect(walked).toEqual(expect.arrayContaining(['Home', 'Chat', 'Logs', 'Runs › Run: Qwen3-VL 4B', 'Workspaces › Overview', 'Workspaces › Later', 'Drivine Studio', 'Worlds menu › Home', 'Fornax4j Studio menu › Fornax4j Studio Settings…']))
+    expect(walked).toEqual(expect.arrayContaining(['Home', 'Chat', 'Logs', 'Runs › Run: Qwen3-VL 4B', 'Workspaces › Overview', 'Workspaces › Later', 'Drivine Studio, asleep', 'Worlds menu › Home', 'Fornax4j Studio menu › Fornax4j Studio Settings…']))
     expect(walked.some(name => /^Workspaces: /.test(name))).toBe(true)
   })
 
@@ -677,9 +677,9 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
   it("takes no click while it is still opening: no workspace, no item, no window from another workspace's menu", async () => {
     const s = spies()
     render(<Host start="studio" spies={s} />)
-    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' }))
     fireEvent.click(within(dock()).getByRole('button', { name: 'Logs' }))
-    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' }))
     fireEvent.click(within(screen.getByRole('menu')).getByText('Graph'))
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Fornax4j Studio'), { timeout: 2000 })
     expect(s.onSwitch).not.toHaveBeenCalled()
@@ -693,7 +693,7 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
     feed.push({ type: 'pinch', phase: 'move', scale: 0.85 })
     const s = spies()
     render(<Host start="studio" spies={s} request={{ kind: 'pinch', feed }} />)
-    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' }))
     expect(s.onSwitch).toHaveBeenCalledExactlyOnceWith('drivine', 'slide')
     fireEvent.click(within(dock()).getByRole('button', { name: 'Logs' }))
     expect(s.onCommand).toHaveBeenCalledExactlyOnceWith('studio', 'dock', 'logs')
@@ -708,7 +708,7 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
         <HostOverview workspaces={WORKSPACES} current="studio" request={null} pose={{ zoom: 0.5, centre: 1, fog: 0.5, opacity: 1 }} onArrive={vi.fn()} />
       </>,
     )
-    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' }))
     expect(onSwitch).toHaveBeenCalledExactlyOnceWith('drivine', 'slide')
     fireEvent.click(within(dock()).getByRole('button', { name: 'Logs' }))
     expect(onCommand).toHaveBeenCalledExactlyOnceWith('studio', 'dock', 'logs')
@@ -717,7 +717,7 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
   it('closes a menu open in the dock on a Tab, and brings the focus into the overview after it', async () => {
     await open()
     const user = userEvent.setup()
-    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' }))
     screen.getByRole('menu').focus()
     await user.keyboard('{Tab}')
     await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Fornax4j Studio'))
@@ -727,7 +727,7 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
 
   it('leaves the focus where it went when the overview closes before the menu has', async () => {
     await open()
-    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio' }))
+    fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' }))
     const menu = screen.getByRole('menu')
     menu.focus()
     fireEvent.keyDown(menu, { key: 'Tab' })
@@ -746,5 +746,22 @@ describe('the dock while the overview is open (#382): as in Mission Control, eve
     within(dock()).getByRole('button', { name: 'Logs' }).focus()
     await userEvent.setup().keyboard('{Control>}{Tab}')
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Drivine Studio')
+  })
+})
+
+describe('a workspace not running, in the dock (desk#482)', () => {
+  it('is named and tipped with its state, as in the switcher, while its label is unchanged', () => {
+    mount({ dockWorkspaces: { place: false } })
+    const asleep = within(dock()).getByRole('button', { name: 'Drivine Studio, asleep' })
+    expect(within(dock()).getByRole('button', { name: 'Later, closed' })).toBeTruthy()
+    expect(within(dock()).getByRole('button', { name: 'Worlds' })).toBeTruthy()
+    expect(asleep.querySelector('.desk-dock-tip')?.textContent).toBe('Drivine Studio, asleep')
+  })
+
+  it('adds no words to what is shown in the Workspaces folder, only to the name', async () => {
+    mount({ dockWorkspaces: { inDock: 1 } })
+    fireEvent.click(within(dock()).getByRole('button', { name: 'Workspaces' }))
+    const member = await within(await screen.findByRole('dialog', { name: 'Workspaces' })).findByRole('button', { name: 'Drivine Studio, asleep' })
+    expect(member.querySelector('.desk-stack-label')?.textContent).toBe('Drivine Studio')
   })
 })
