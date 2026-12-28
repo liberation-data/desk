@@ -157,6 +157,8 @@ export function PopUpButton<T extends string>({
   }
 
   const iconColumn = options.some(o => o.icon)
+  // An option disabled while the list is open loses the highlight too; the arrows still move on from where it was.
+  const lit = options[active]?.disabled ? -1 : active
   return (
     <div className="desk-field" data-popup>
       <span id={`${id}-label`} className="desk-label" data-hidden={labelHidden || undefined}>
@@ -187,7 +189,7 @@ export function PopUpButton<T extends string>({
             role="listbox"
             tabIndex={-1}
             aria-labelledby={`${id}-label`}
-            aria-activedescendant={options[active] ? `${id}-option-${active}` : undefined}
+            aria-activedescendant={options[lit] ? `${id}-option-${lit}` : undefined}
             className="desk-popup-list"
             // Its own opaque surface: opened from a popup button in a menu bar's `trailing`, it keeps its states' colours (desk#409).
             data-desk-surface=""
@@ -201,7 +203,7 @@ export function PopUpButton<T extends string>({
                 aria-selected={option.value === value}
                 aria-disabled={option.disabled || undefined}
                 className="desk-popup-option"
-                data-active={index === active || undefined}
+                data-active={index === lit || undefined}
                 onPointerMove={() => !option.disabled && setActive(index)}
                 onClick={() => choose(index)}
               >

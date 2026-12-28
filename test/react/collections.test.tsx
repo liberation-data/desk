@@ -162,6 +162,21 @@ describe('PopUpButton with disabled options (desk#473)', () => {
     await user.keyboard('{Home}')
     expect(highlighted()).toEqual(['A'])
   })
+
+  it('drops the highlight from an option disabled while the list is open, and never gives it to one under the pointer', async () => {
+    const user = userEvent.setup()
+    const options = (wanOff: boolean) => [{ value: 'wan', label: 'Wan', disabled: wanOff }, { value: 'ltx', label: 'LTX', disabled: true }, { value: 'hun', label: 'Hunyuan' }]
+    const { rerender } = render(<PopUpButton label="Model" options={options(false)} value={null} onChange={() => {}} />)
+    await user.click(trigger())
+    expect(highlighted()).toEqual(['Wan'])
+    await user.hover(screen.getByRole('option', { name: 'LTX' }))
+    expect(highlighted()).toEqual(['Wan'])
+    rerender(<PopUpButton label="Model" options={options(true)} value={null} onChange={() => {}} />)
+    expect(highlighted()).toEqual([])
+    expect(activeId()).toBeNull()
+    await user.keyboard('{ArrowDown}')
+    expect(highlighted()).toEqual(['Hunyuan'])
+  })
 })
 
 describe('PopUpButton icons', () => {
