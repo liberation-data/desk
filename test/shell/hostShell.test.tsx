@@ -2421,6 +2421,35 @@ describe('telling the host of an opening once it is painted (desk#490)', () => {
     }
   })
 
+  // A host often passes a new function each render: the one given when the frames run is told, and only it.
+  it.each(CASES)('tells the callback given since $name opened, not the one given at the opening', c => {
+    const first = vi.fn()
+    const later = vi.fn()
+    const props: HostShellProps = { workspaces: WORKSPACES, current: 'notes', chrome: CHROME, onSwitch: vi.fn(), onCommand: vi.fn(), ...c.props }
+    const view = render(<HostShell {...props} {...{ [c.prop]: first }} />)
+    c.open()
+    view.rerender(<HostShell {...props} {...{ [c.prop]: later }} />)
+    painted()
+    c.close()
+    expect(first).not.toHaveBeenCalled()
+    expect(later.mock.calls).toEqual([[true], [false]])
+  })
+
+  // StrictMode runs the shell's effects twice as it mounts: an opening after that is told once, as ever.
+  it.each(CASES)('tells the host of $name once under StrictMode', c => {
+    const tell = vi.fn()
+    render(
+      <StrictMode>
+        <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} {...c.props} {...{ [c.prop]: tell }} />
+      </StrictMode>,
+    )
+    c.open()
+    painted()
+    expect(tell.mock.calls).toEqual([[true]])
+    c.close()
+    expect(tell.mock.calls).toEqual([[true], [false]])
+  })
+
   it.each(CASES)('tells the host nothing after unmounting with $name opening', c => {
     const tell = told(c)
     c.open()

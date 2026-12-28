@@ -2137,13 +2137,13 @@ const shell = useRef<HostShellHandle>(null)
   apps' area by itself while a menu is open (the shell carries `data-menu-open`, and its ground stays only in
   the bar's and the dock's room), so the apps still show and a host only raises its page.
   A dock stack's panel, the Workspaces folder's and a dock item's menu open over the apps' views too, menu bar or
-  not: `onDockStackOpenChange(true)` comes as the first opens and `false` as the last closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
+  not: `onDockStackOpenChange(true)` comes once the first is painted and `false` at once as the last closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
   moving from one stack to another says nothing. The shell carries `data-stack-open` meanwhile and clears its
   ground as it does for a menu. A host lifts its page while either a menu or a stack is open.
   Hovering the dock reaches past its room as well: an item's tip shows beside it, toward the apps, and the item
   itself grows and moves that way, so under the apps' views only a sliver of either would show.
-  `onDockHoverChange(true)` comes as the pointer comes over the dock, or keyboard focus (focus-visible) lands on one
-  of its items, and `false` once neither holds, or the dock goes while hovered; moving along the dock says
+  `onDockHoverChange(true)` comes once the page has painted the pointer coming over the dock, or keyboard focus
+  (focus-visible) landing on one of its items, and `false` at once when neither holds, or the dock goes while hovered; moving along the dock says
   nothing, and a touch is not a hover. The shell carries `data-dock-hover` meanwhile and clears its ground as for a
   stack, with no frost, as nothing of glass opens over the apps. A host lifts its page while the dock is hovered
   too, so every tip and the magnified item are drawn whole. An app's stack is drawn from its members' pictures, 2×2,
