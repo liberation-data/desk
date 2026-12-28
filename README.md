@@ -2286,7 +2286,8 @@ and does what the overlay says:
   picture by then it goes on with the one it holds, and a late one restarts nothing. A promise returned by
   `onWantCapture` says when the picture is ready, so an unchanged workspace, which captures the same
   picture as last time, needn't wait the 100 ms out; without one, only a changed picture in `snapshots`
-  counts. The fog comes in from the first frame. `onCover` and `onArrive` are each said once per move; a request that comes mid-flight
+  counts. The views are covered once the current tile shows that picture, decoded, waited for at most
+  `CAPTURE_WAIT_MS` more, so keep it in `snapshots` under the same URL. The fog comes in from the first frame. `onCover` and `onArrive` are each said once per move; a request that comes mid-flight
   carries on from where the tiles are, with no new capture, and a move cut short by a cleared request or
   an unmount arrives nowhere. The pictures stay the host's: revoke an object URL once its replacement is
   passed in.

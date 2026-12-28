@@ -1076,6 +1076,20 @@ describe('telling the host once the page has painted (desk#491)', () => {
     expect(late.onCover).toHaveBeenCalledTimes(1)
   })
 
+  it('waits at most CAPTURE_WAIT_MS after the capture for its picture to decode and show, not twice that', async () => {
+    // A picture that never finishes decoding: the tile shows it, and covering waits for it no longer than the capture wait.
+    // jsdom has no decode(): give images one for this test.
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: () => new Promise(() => {}) })
+    try {
+      const view = mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: PICTURE }, onWantCapture: () => Promise.resolve(PICTURE) })
+      await wait(CAPTURE_WAIT_MS + 40)
+      painted()
+      expect(view.onCover).toHaveBeenCalledTimes(1)
+    } finally {
+      delete (HTMLImageElement.prototype as { decode?: unknown }).decode
+    }
+  })
+
   it.each([
     { name: 'cleared', end: (view: ReturnType<typeof mount>) => act(() => view.rerender({ request: null })) },
     { name: 'taken by a held pose', end: (view: ReturnType<typeof mount>) => act(() => view.rerender({ pose: { zoom: 0.5, centre: 0, fog: 0.5, opacity: 1 } })) },

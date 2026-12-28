@@ -32,7 +32,8 @@ import type { OverviewPose } from './zoom.js'
  *                      again if covered, clear `request`
  *
  * Input to first motion is kept short: the fog starts fading in at once, the tiles already held are
- * used, and only the current workspace is captured, waited for at most CAPTURE_WAIT_MS.
+ * used, and only the current workspace is captured, waited for at most CAPTURE_WAIT_MS, then its tile showing the
+ * picture for at most CAPTURE_WAIT_MS more.
  */
 
 /**
@@ -186,8 +187,9 @@ const prefersLessMotion = () => typeof matchMedia === 'function' && matchMedia('
 const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 
 /**
- * Resolves once `image()` shows `url`, decoded, or after `ms` regardless: the tile's own picture comes from the host's
- * `snapshots`, a render after its capture, and covering before it shows would leave a blank tile over hidden views (desk#491).
+ * Resolves once `image()` shows `url`, decoded and ready to draw without a blank frame, or after `ms` regardless: the
+ * tile's own picture comes from the host's `snapshots`, a render after its capture, and covering before it shows would
+ * leave a blank tile over hidden views (desk#491).
  */
 function showing(image: () => HTMLImageElement | null | undefined, url: string | undefined, ms: number): Promise<void> {
   if (!url) return Promise.resolve()
@@ -196,24 +198,16 @@ function showing(image: () => HTMLImageElement | null | undefined, url: string |
     const look = () => {
       const now = image()
       if (now?.getAttribute('src') === url) {
-        const left = Math.max(0, until - Date.now())
         const decode = typeof now.decode === 'function' ? now.decode().catch(() => {}) : Promise.resolve()
-        void Promise.race([decode, new Promise<void>(done => setTimeout(done, left))]).then(() => resolve())
+        let timer: ReturnType<typeof setTimeout> | undefined
+        void Promise.race([decode, new Promise<void>(done => (timer = setTimeout(done, Math.max(0, until - Date.now()))))])
+          .finally(() => clearTimeout(timer))
+          .then(() => resolve())
       } else if (Date.now() >= until) resolve()
       else setTimeout(look, 16)
     }
     look()
   })
-}
-
-/** Resolves once a picture is decoded and ready to draw without a blank frame, or after `ms` regardless. */
-function decoded(url: string | undefined, ms: number): Promise<void> {
-  if (!url || typeof Image === 'undefined') return Promise.resolve()
-  const image = new Image()
-  image.src = url
-  const decode = typeof image.decode === 'function' ? image.decode().catch(() => {}) : Promise.resolve()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  return Promise.race([decode, new Promise<void>(resolve => (timer = setTimeout(resolve, ms)))]).finally(() => clearTimeout(timer))
 }
 
 /** A button's centre in a layer's own pixels, and the distance from it to the layer's farthest corner. */
@@ -338,8 +332,9 @@ export function HostOverview(props: HostOverviewProps) {
   }
 
   /**
-   * Asks the host for a workspace's picture. Ready once it is in and decoded: the promise the host
-   * returned, or a changed `snapshots` entry; or at CAPTURE_WAIT_MS whatever has come.
+   * Asks the host for a workspace's picture. Ready once it is in (the promise the host returned, or a changed
+   * `snapshots` entry; or at CAPTURE_WAIT_MS whatever has come) and its tile shows it decoded, waited for at most
+   * CAPTURE_WAIT_MS more.
    */
   const askCapture = (id: string): { readonly ready: Promise<void>; stop(): void } => {
     const before = latest.current.snapshots?.[id]
@@ -370,7 +365,7 @@ export function HostOverview(props: HostOverviewProps) {
     }
     const url = () => given ?? latest.current.snapshots?.[id]
     const tile = () => tiles.current[indexOf(id)]?.querySelector('img')
-    return { ready: arrived.then(() => (stop(), decoded(url(), CAPTURE_WAIT_MS))).then(() => showing(tile, url(), CAPTURE_WAIT_MS)), stop }
+    return { ready: arrived.then(() => (stop(), showing(tile, url(), CAPTURE_WAIT_MS))), stop }
   }
 
   /**
