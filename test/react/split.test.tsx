@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Split } from '../../src/react/index.js'
 
 /*
@@ -97,6 +97,29 @@ describe('a split', () => {
     expect(size()).toBe('min(300px, 50%)')
   })
 
+  it('ignores a remembered width that is no positive size, and opens at its size', () => {
+    for (const stored of ['0', '-40', 'Infinity', '']) {
+      localStorage.setItem('desk.split.w', stored)
+      const { unmount } = render(<Split side={<p>side</p>} remember="w" size={300}><p>main</p></Split>)
+      expect(size()).toBe('min(300px, 50%)')
+      unmount()
+    }
+  })
+
+  it('opens a remembered width below its minimum at the minimum, not back at its size (desk#497)', () => {
+    localStorage.setItem('desk.split.w', '150')
+    render(<Split side={<p>side</p>} remember="w" size={300} min={200}><p>main</p></Split>)
+    expect(size()).toBe('min(200px, 50%)')
+  })
+
+  it('widens a panel drawn narrower when its minimum is raised', () => {
+    const { rerender } = render(<Split side={<p>side</p>} size={210} min={200}><p>main</p></Split>)
+    expect(size()).toBe('min(210px, 50%)')
+    rerender(<Split side={<p>side</p>} size={210} min={240}><p>main</p></Split>)
+    expect(size()).toBe('min(240px, 50%)')
+    expect(edge().getAttribute('aria-valuemin')).toBe('240')
+  })
+
   it('moves with the arrow keys, goes to its narrowest on Home, and back to its size on Enter or a double-click', () => {
     render(<Split side={<p>side</p>} min={200} max="420px"><p>main</p></Split>)
     act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
@@ -151,5 +174,38 @@ describe('a split one above the other', () => {
     expect(size()).toBe('min(256px, 50%)')
     act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
     expect(size()).toBe('min(256px, 50%)')
+  })
+})
+
+describe('a split whose side panel scrolls (desk#497)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  // A scroll bar that takes 15 px, as Windows' does: the probe's content is 15 px narrower than the probe.
+  const classicBars = () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(85)
+  }
+
+  it('adds the bar’s room to its minimum, and to a size below that', () => {
+    classicBars()
+    render(<Split side={<p>side</p>} size={210} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+    expect(size()).toBe('min(215px, 50%)')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
+    act(() => void fireEvent.keyDown(edge(), { key: 'Home' }))
+    expect(size()).toBe('min(215px, 50%)')
+  })
+
+  it('keeps its size where that is already wide enough', () => {
+    classicBars()
+    render(<Split side={<p>side</p>} size={280} min={200} sideScrolls><p>main</p></Split>)
+    expect(size()).toBe('min(280px, 50%)')
+  })
+
+  it('adds nothing unless asked', () => {
+    classicBars()
+    render(<Split side={<p>side</p>} size={210} min={200}><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('200')
+    expect(size()).toBe('min(210px, 50%)')
   })
 })

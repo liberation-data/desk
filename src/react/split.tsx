@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { scrollBarWidth, watchZoom } from '../core/scrollBar.js'
 import { deskStorageKey } from '../core/storageKey.js'
 import { useStorageScope } from './context.js'
 
@@ -27,8 +28,18 @@ export interface SplitProps {
   readonly orientation?: 'horizontal' | 'vertical'
   /** The side panel's width, or height when vertical, in px, until it is dragged. Default 280. */
   readonly size?: number
-  /** The narrowest it can be dragged to. Default 200. */
+  /**
+   * The narrowest it can be dragged to. Default 200. With `sideScrolls`, a scroll bar's room is added to it. A
+   * remembered size below it opens at it, so raising `min` keeps people who sat at the old narrowest there.
+   */
   readonly min?: number
+  /**
+   * The side panel scrolls, as a long `Sidebar` does: where scroll bars take room of their own (Windows', GNOME's
+   * with overlay scrolling off), their width (`scrollBarWidth`, measured again as the zoom changes) is added to
+   * `min`, and to `size` where that is below it, so what `min` was chosen to hold still fits once a bar shows.
+   * Where bars are drawn over the content (a Mac's) it adds nothing. Default false.
+   */
+  readonly sideScrolls?: boolean
   /**
    * The most of the window it may take, as CSS: `50%` (the default), `420px`. A size remembered from
    * a big screen never leaves a small one without room for the rest.
@@ -48,8 +59,9 @@ function recall(name: string | undefined, scope: string, fallback: number, min: 
   if (!name) return fallback
   try {
     const stored = Number(globalThis.localStorage?.getItem(deskStorageKey(scope, 'split', name)))
-    // Storage is outside the program: anything that is not a usable size is none.
-    return Number.isFinite(stored) && stored >= min ? stored : fallback
+    // Storage is outside the program: anything that is not a usable size is none. One below `min`, left before
+    // `min` was raised, opens at the narrowest, where it was left, not back at the default.
+    return Number.isFinite(stored) && stored > 0 ? Math.max(min, stored) : fallback
   } catch {
     return fallback
   }
@@ -64,14 +76,22 @@ function keep(name: string | undefined, scope: string, extent: number) {
   }
 }
 
-export function Split({ side, children, at = 'start', orientation = 'horizontal', size = 280, min = 200, max = '50%', remember, label = 'Resize', className }: SplitProps) {
+/** No scroll bar before there is a page: measured once one is there. */
+const noBar = () => 0
+
+export function Split({ side, children, at = 'start', orientation = 'horizontal', size = 280, min: least = 200, max = '50%', remember, sideScrolls = false, label = 'Resize', className }: SplitProps) {
   const vertical = orientation === 'vertical'
+  // A Sidebar's bar: its own scroll-bar styles, if the app gave it any, count.
+  const bar = useSyncExternalStore(watchZoom, sideScrolls ? () => scrollBarWidth('desk-sidebar') : noBar, noBar)
+  const min = least + bar
   const measure = (box: DOMRect | undefined) => (vertical ? box?.height : box?.width)
   const initial = Math.max(min, size)
   // The side panel's width, or its height when vertical.
   // Under the desk's scope, where there is a desk: a Split works outside one too.
   const scope = useStorageScope()
-  const [extent, setExtent] = useState(() => recall(remember, scope, initial, min))
+  const [kept, setExtent] = useState(() => recall(remember, scope, initial, min))
+  // Never narrower than `min` as it is now: a bar that showed, or a `min` raised, widens a panel drawn narrower.
+  const extent = Math.max(min, kept)
   const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const length = (px: number) => `min(${px}px, ${max})`

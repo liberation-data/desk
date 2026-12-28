@@ -15,8 +15,16 @@ export interface SidebarItem {
 }
 
 export interface SidebarSection {
+  /** Also on the section as `data-section`, for an app's own styles. */
   readonly id: string
+  /** The heading over the section's items, in small capitals unless `asWritten`. None, no heading. */
   readonly label?: string
+  /**
+   * The heading reads as written: no capitals, no tracking, still the caption's size, weight and muted colour.
+   * Capitals are for short labels (HIG §2 Type); use this for a name the app doesn't choose, such as an account's
+   * or a folder's. Default false.
+   */
+  readonly asWritten?: boolean
   readonly items: readonly SidebarItem[]
 }
 
@@ -58,8 +66,12 @@ export function Sidebar({ sections, value, onChange, label, footer, className, f
   return (
     <nav ref={nav} className={['desk-sidebar', className].filter(Boolean).join(' ')} aria-label={label} onKeyDown={onKeyDown}>
       {sections.map(section => (
-        <div key={section.id} className="desk-sidebar-section">
-          {section.label && <p className="desk-sidebar-heading">{section.label}</p>}
+        <div key={section.id} className="desk-sidebar-section" data-section={section.id}>
+          {section.label && (
+            <p className="desk-sidebar-heading" data-as-written={section.asWritten || undefined}>
+              {section.label}
+            </p>
+          )}
           <ul>
             {section.items.map(item => {
               const current = item.id === value
