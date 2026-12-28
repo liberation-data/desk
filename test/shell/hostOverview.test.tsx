@@ -581,6 +581,42 @@ describe('the switching keys in the open overview', () => {
     expect(focused()).toBe('Notes')
   })
 
+  /**
+   * Opens it and presses `key` as soon as it says it is open, before any passive effect: outside act, so React runs its
+   * passive effects when it will, the observer acting in the task the status changes. Then `after`, still outside act.
+   */
+  async function pressAsItOpens(key: string, after: (m: ReturnType<typeof mount>) => Promise<void>) {
+    const flag = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
+    const was = flag.IS_REACT_ACT_ENVIRONMENT
+    flag.IS_REACT_ACT_ENVIRONMENT = false
+    const taken: boolean[] = []
+    const watcher = new MutationObserver(() => {
+      if (screen.queryByRole('status')?.textContent === 'Overview, 3 workspaces' && !taken.length) taken.push(press(key))
+    })
+    try {
+      watcher.observe(document.body, { subtree: true, childList: true, characterData: true })
+      const m = mount({ kind: 'open' })
+      await waitFor(() => expect(taken).toEqual([false]), { timeout: 2000 })
+      await after(m)
+    } finally {
+      watcher.disconnect()
+      flag.IS_REACT_ACT_ENVIRONMENT = was
+    }
+  }
+
+  it('takes a switching key pressed as soon as it says it is open, before any passive effect (desk#499)', () =>
+    pressAsItOpens('ArrowUp', async ({ onArrive }) => {
+      await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes'), { timeout: 2000 })
+    }))
+
+  it('keeps the chord of a move pressed as soon as it says it is open, its release going there (desk#499)', () =>
+    pressAsItOpens('ArrowRight', async ({ onArrive, rerender }) => {
+      // Past the commit's passive effects, which React runs before it renders again: the chord is still this one's.
+      rerender({})
+      fireEvent.keyUp(window, { key: 'Control', metaKey: true })
+      await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage'), { timeout: 2000 })
+    }))
+
   it('close it with ↑ again, back where it was opened from', async () => {
     const { onArrive } = await opened()
     expect(press('ArrowUp')).toBe(false)

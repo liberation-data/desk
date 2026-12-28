@@ -699,18 +699,20 @@ export function HostOverview(props: HostOverviewProps) {
   }
   // By value: keys written inline are new each render, and would add the listeners again each time.
   const keys = useMemo(() => (props.keys === undefined ? switchKeys(pagePlatform()) : props.keys), [JSON.stringify(props.keys)])
-  // A chord held from before it opened, or into the next time, is not this one's.
-  useEffect(() => void (chord.current = null), [open])
+  // A chord held from before it opened, or into the next time, is not this one's. Cleared in the commit that opens or
+  // closes it, before the keys below are live: a key pressed then is this one's (desk#499).
+  useLayoutEffect(() => void (chord.current = null), [open])
   /*
    * Its keys from outside as from in, from the start of an open (#379), not only once open. Tab, capturing: modal
    * (#380, #382), it brings the focus to the tile highlighted, from the tiles or the dock alike; while it still opens,
    * the focus stays on the layer for an Escape. Escape, bubbling: it goes back, from where the move has got to while it
    * opens; heard as it bubbles, and only if no one took it on the way, so a menu or stack open in the dock (a layer,
    * which takes it on the way down) or a drag carried (on the document) folds first, and the overview stays the bottom
-   * layer. The switching keys, capturing so it hears them before HostShell does, are taken once it is open.
+   * layer. The switching keys, capturing so it hears them before HostShell does, are taken once it is open. Laid in a
+   * layout effect, so they are live from the commit that says it is open, not a moment after (desk#499).
    */
   const live = !props.pose && (open || request?.kind === 'open')
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!live) return
     /*
      * A Tab from a dock menu waits for the menu to close: the menu closes on it, giving the focus back to its opener, and
