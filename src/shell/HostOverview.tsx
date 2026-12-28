@@ -147,10 +147,11 @@ export interface HostOverviewProps {
    */
   readonly onCover?: () => void
   /**
-   * Once per showing: the overlay's first frame over the live views is painted, two animation frames after a move begins, with HostShell's
+   * The overlay's first frame over the live views is painted, two animation frames after a move begins, with HostShell's
    * ground cleared over the apps' area meanwhile: a host whose page sits under its apps' views lifts it now, not as it
    * asks for the overview, so the page's last frame never covers the apps (desk#491). Not told for a jump (a hidden page),
    * which paints nothing, nor after `onArrive` or `onDismiss`.
+   * A new move asked for before `onCover` can tell it again.
    */
   readonly onOver?: () => void
   readonly onArrive: (id: string) => void

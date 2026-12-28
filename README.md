@@ -2298,8 +2298,8 @@ and does what the overlay says:
   asks for the overview. `onOver` comes two animation frames after a move begins, once the overlay's first
   frame over the live views is painted; until it covers them, `HostShell` carries `data-overview-over` and clears
   its ground over the apps' area as for an open menu, so the fog comes in over the live apps, not over a bare
-  ground. Lifted sooner, the page's last frame would cover the apps. It is said once per showing, and not for a
-  jump, which paints nothing, nor for a move that ends (`onArrive`, `onDismiss`) or a request cleared before its frames.
+  ground. Lifted sooner, the page's last frame would cover the apps. A new move asked for before `onCover` can say it
+  again, and lifting a page already lifted changes nothing. It is not said for a jump, which paints nothing, nor for a move that ends (`onArrive`, `onDismiss`) or a request cleared before its frames.
 - One thing moves at a time, so nothing travels on a diagonal: a desktop zooms out about its own centre,
   the row moves along at one scale, and the chosen workspace zooms in about its own centre. A click on
   another workspace is out, across and in, about 650 ms (`ZOOM_OUT_MS`, `ZOOM_ACROSS_MS`, `ZOOM_IN_MS`). A row
