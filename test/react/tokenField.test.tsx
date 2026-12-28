@@ -1108,7 +1108,7 @@ describe('reconcileIds', () => {
 
   it('matches as the quadratic way did, for any lists: duplicates, NaN, 0 and -0, with a key and without (desk#470)', () => {
     let seed = 470
-    const random = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed % n)
+    const random = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0), Math.floor((seed / 2 ** 32) * n))
     const objects = [a, b, c, copy(a), copy(b)]
     const values: unknown[] = ['x', 'y', 'x', 0, -0, NaN, 1, ...objects]
     const keyOf = (item: unknown) => (typeof item === 'object' && item ? (item as { n: string }).n : String(item))
