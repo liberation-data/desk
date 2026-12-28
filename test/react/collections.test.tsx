@@ -201,6 +201,9 @@ describe('PopUpButton with disabled options (desk#473)', () => {
     await user.keyboard('{ArrowUp}')
     expect(highlighted()).toEqual(['C'])
     // A key pressed while all are disabled forgets the place: Down then starts from the top.
+    // From B, not the last, so that a remembered place would send Down to C.
+    await user.keyboard('{ArrowUp}')
+    expect(highlighted()).toEqual(['B'])
     rerender(<PopUpButton label="Model" options={options(true)} value={null} onChange={() => {}} />)
     await user.keyboard('{End}')
     rerender(<PopUpButton label="Model" options={options(false)} value={null} onChange={() => {}} />)
