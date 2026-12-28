@@ -593,7 +593,7 @@
   cursor: not-allowed;
 }
 
-.desk-choice[data-disabled] > :not(.desk-choice-text),
+.desk-choice[data-disabled] > :not(.desk-choice-text, .desk-choice-input),
 .desk-choice[data-disabled] .desk-choice-label {
   opacity: .45;
 }

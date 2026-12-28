@@ -30,7 +30,7 @@ import {
   TokenField,
 } from '../../src/react/index.js'
 import { HostShell } from '../../src/shell/index.js'
-import { inMedia, parse, PARTS, SEPARATE, subject } from '../stylesheet.js'
+import { beats, inMedia, parse, PARTS, SEPARATE, subject } from '../stylesheet.js'
 import type { Rule } from '../stylesheet.js'
 
 /*
@@ -345,5 +345,28 @@ describe('the words that say why, never dimmed (desk#475)', () => {
     }
     expect(rows).toBeGreaterThan(8)
     expect(missed).toEqual([])
+  })
+})
+
+describe('what is hidden stays hidden in a disabled card (desk#475)', () => {
+  it('keeps a disabled ChoiceGroup card\'s native radio at no opacity, under the rule that dims its parts', () => {
+    render(
+      <ChoiceGroup label="Map source" value="offline" onChange={noop} options={[
+        { value: 'offline', label: 'Offline', disabled: true },
+        { value: 'online', label: 'Online', disabled: true },
+      ]} />,
+    )
+    const radios = [...document.querySelectorAll<HTMLElement>('.desk-choice-input')]
+    expect(radios).toHaveLength(2)
+    for (const radio of radios) {
+      // The rule that wins the cascade for the radio's opacity, outside forced colours, which undim by design.
+      const candidates = RULES.flatMap(rule =>
+        rule.decls.has('opacity') && rule.at.length === 0
+          ? rule.selectors.filter(selector => radio.matches(selector)).map(selector => ({ selector, order: rule.order, value: rule.decls.get('opacity') }))
+          : [],
+      )
+      const winner = candidates.reduce((a, b) => (beats(b, a) ? b : a))
+      expect(winner.value).toBe('0')
+    }
   })
 })

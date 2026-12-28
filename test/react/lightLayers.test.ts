@@ -506,6 +506,8 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     { selector: '.desk-editor-text blockquote', property: 'border-inline-start', on: 'grounds' },
     { selector: '.desk-wizard-dot[data-state="now"]', property: 'background', on: 'grounds' },
     { selector: '.desk-wizard-glyph', property: 'color', on: 'grounds' },
+    // A workspace that is not running: its mark hollow, the edge a mark in Desk's accent when it has none of its own (desk#475).
+    { selector: '.desk-shell-workspace:not([data-state="live"]) .desk-shell-mark', property: 'border', on: 'grounds' },
   ]
   const markRule = (mark: (typeof MARKS)[number]) =>
     all.find(rule => rule.opened.includes(mark.selector) && rule.decls.has(mark.property) && (mark.at ? rule.at.at(-1) === mark.at : rule.at.length === 0))
