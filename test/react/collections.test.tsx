@@ -177,6 +177,17 @@ describe('PopUpButton with disabled options (desk#473)', () => {
     await user.keyboard('{ArrowDown}')
     expect(highlighted()).toEqual(['Hunyuan'])
   })
+
+  it('Up from no highlight goes to the last enabled option, once options are enabled in an open list', async () => {
+    const user = userEvent.setup()
+    const options = (off: boolean) => ['A', 'B', 'C'].map(label => ({ value: label, label, disabled: off }))
+    const { rerender } = render(<PopUpButton label="Model" options={options(true)} value={null} onChange={() => {}} />)
+    await user.click(trigger())
+    rerender(<PopUpButton label="Model" options={options(false)} value={null} onChange={() => {}} />)
+    expect(highlighted()).toEqual([])
+    await user.keyboard('{ArrowUp}')
+    expect(highlighted()).toEqual(['C'])
+  })
 })
 
 describe('PopUpButton icons', () => {
