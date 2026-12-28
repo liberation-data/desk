@@ -522,11 +522,11 @@ describe('a forced palette', () => {
     // are the control (its label, mark, icon), never on the row that holds the reason. Muted is the quietest text still
     // read in full (4.5:1 on every layer, test/react/lightLayers.test.ts), so nothing muted is dimmed further.
     const dims = (selector: string) => RULES.some(rule => !inMedia(rule, FORCED) && Number(rule.decls.get('opacity') ?? 1) < 1 && rule.selectors.includes(selector))
-    for (const row of ['.desk-popup-option[aria-disabled]', '.desk-choice[data-disabled]', '.desk-menu-item[aria-disabled="true"]', '.desk-popup-option[aria-disabled] .desk-help', '.desk-choice[data-disabled] .desk-help', '.desk-stack-item:disabled', '.desk-loading-slow', '.desk-help']) {
+    for (const row of ['.desk-popup-option[aria-disabled]', '.desk-choice[data-disabled]', '.desk-menu-item[aria-disabled="true"]', '.desk-popup-option[aria-disabled] .desk-help', '.desk-choice[data-disabled] .desk-help', '.desk-stack-item:disabled', '.desk-icon-cell[aria-disabled="true"]', '.desk-loading-slow', '.desk-help']) {
       expect(dims(row), row).toBe(false)
     }
     // Still dimmed: the label, as a disabled control is.
-    for (const label of ['.desk-popup-option[aria-disabled] .desk-popup-label', '.desk-choice[data-disabled] .desk-choice-label', '.desk-menu-item[aria-disabled="true"] > :not(.desk-menu-detail)', '.desk-stack-item:disabled > :not(.desk-stack-description)']) {
+    for (const label of ['.desk-popup-option[aria-disabled] .desk-popup-label', '.desk-choice[data-disabled] .desk-choice-label', '.desk-menu-item[aria-disabled="true"] > :not(.desk-menu-detail)', '.desk-stack-item:disabled > :not(.desk-stack-description)', '.desk-icon-cell[aria-disabled="true"] > :not(.desk-icon-subtitle)']) {
       expect(dims(label), label).toBe(true)
     }
     // Its edge, no longer dimmed with it, is the rule's, chosen or not: the later rule wins over a chosen card's accent

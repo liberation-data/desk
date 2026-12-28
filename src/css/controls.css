@@ -1471,7 +1471,8 @@
   outline: none;
 }
 
-.desk-icon-cell[aria-disabled="true"] {
+/* Dimmed, all but its subtitle, which is read in full muted (desk#475). */
+.desk-icon-cell[aria-disabled="true"] > :not(.desk-icon-subtitle) {
   opacity: .45;
 }
 
