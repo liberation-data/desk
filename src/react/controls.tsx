@@ -459,7 +459,8 @@ export function ChoiceGroup<T extends string>({ options, value, onChange, label,
             />
             {option.icon && <span className="desk-choice-icon" aria-hidden="true">{option.icon}</span>}
             <span className="desk-choice-text">
-              <span className="desk-choice-label">{option.label}{option.tag && <span className="desk-choice-tag">{option.tag}</span>}</span>
+              {/* The tag beside the label, not in it: a disabled card dims its label, never the tag, which may say why (desk#475). */}
+              <span className="desk-choice-head"><span className="desk-choice-label">{option.label}</span>{option.tag && <span className="desk-choice-tag">{option.tag}</span>}</span>
               {option.description && <span id={`${id}-description`} className="desk-help">{option.description}</span>}
             </span>
             {/* The chosen card's ✓, as the selection Table's: the edge alone would say it in colour only. The radio says it to assistive technology. */}

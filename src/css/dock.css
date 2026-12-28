@@ -129,10 +129,18 @@
 }
 
 .desk-dock-item:disabled,
-.desk-dock-item[aria-disabled="true"],
-.desk-stack-item:disabled {
+.desk-dock-item[aria-disabled="true"] {
   opacity: .45;
   cursor: not-allowed;
+}
+
+/* Dimmed, all but its description, which is read in full muted (desk#475). */
+.desk-stack-item:disabled {
+  cursor: not-allowed;
+}
+
+.desk-stack-item:disabled > :not(.desk-stack-description) {
+  opacity: .45;
 }
 
 .desk-dock-item:focus-visible,

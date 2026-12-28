@@ -824,8 +824,10 @@ describe('a disabled item in a stack', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'B' }))
 
     const css = readFileSync('src/css/dock.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    const dimmed = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find(([, list]) => list!.split(',').map(s => s.trim()).includes('.desk-stack-item:disabled'))
-    expect(dimmed?.[2]).toMatch(/opacity: \.45;[\s\S]*cursor: not-allowed;/)
+    const rule = (selector: string) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].find(([, list]) => list!.split(',').map(s => s.trim()).includes(selector))?.[2]
+    // Its parts dimmed, not its description, which is read in full muted (desk#475).
+    expect(rule('.desk-stack-item:disabled')).toMatch(/cursor: not-allowed;/)
+    expect(rule('.desk-stack-item:disabled > :not(.desk-stack-description)')).toMatch(/opacity: \.45;/)
   })
 })
 

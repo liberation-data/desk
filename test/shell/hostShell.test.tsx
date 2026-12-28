@@ -2233,3 +2233,30 @@ describe('the menu bar', () => {
     expect(document.activeElement).toBe(document.body)
   })
 })
+
+describe('a workspace that is not running reads so by shape, not only paler (desk#475)', () => {
+  it('hands the mark its accent as a variable, so a state can draw it hollow', () => {
+    mount()
+    const marks = [...document.querySelectorAll<HTMLElement>('.desk-shell-mark')]
+    const notes = marks.find(mark => mark.style.getPropertyValue('--desk-accent') === '#5b57f5')
+    expect(notes).toBeTruthy()
+    expect(marks.every(mark => mark.style.background === '')).toBe(true)
+  })
+
+  it('draws an asleep or closed workspace\'s mark hollow in its accent, and never dims its title', () => {
+    const css = readFileSync('src/css/shell.css', 'utf8')
+    // Every block that opens with the selector, as one: .desk-shell-mark opens two.
+    const rule = (selector: string) => {
+      const blocks = css.split(`\n${selector} {`).slice(1).map(rest => rest.slice(0, rest.indexOf('}')))
+      expect(blocks.length, selector).toBeGreaterThan(0)
+      return blocks.join('\n')
+    }
+    const hollow = rule('.desk-shell-workspace:not([data-state="live"]) .desk-shell-mark')
+    expect(hollow).toContain('border: 1.5px solid var(--desk-accent-mark)')
+    expect(hollow).toContain('background: none')
+    expect(hollow).not.toContain('opacity')
+    // Its icon grey, not only paler, beside workspaces each in a colour of its own.
+    expect(rule('.desk-shell-workspace:not([data-state="live"]) img')).toContain('filter: grayscale(1)')
+    expect(rule('.desk-shell-mark')).toContain('background: var(--desk-accent)')
+  })
+})

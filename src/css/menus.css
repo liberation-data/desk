@@ -338,8 +338,13 @@
   color: var(--desk-on-accent);
 }
 
+/* Dimmed, all but its detail and shortcut, muted already and read in full (desk#475), as the forced palette shows
+   them alike (below). */
 .desk-menu-item[aria-disabled="true"] {
   color: var(--desk-muted);
+}
+
+.desk-menu-item[aria-disabled="true"] > :not(.desk-menu-detail, .desk-menu-shortcut) {
   opacity: .55;
 }
 
@@ -409,6 +414,7 @@
   .desk-menu-separator { background: CanvasText; }
   .desk-menu-item[aria-disabled="true"],
   .desk-menu-item[aria-disabled="true"] :is(.desk-menu-detail, .desk-menu-shortcut) { color: GrayText; opacity: 1; }
+  .desk-menu-item[aria-disabled="true"] > :not(.desk-menu-detail, .desk-menu-shortcut) { opacity: 1; }
   :root .desk-menubar-title[aria-expanded="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   :root .desk-menubar-title[aria-expanded="true"] * { color: HighlightText; border-color: HighlightText; }
   :root .desk-menubar-title[aria-expanded="true"]:focus-visible { outline-color: HighlightText; }

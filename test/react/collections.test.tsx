@@ -438,7 +438,8 @@ describe('Table', () => {
  */
 describe('PopUpButton list', () => {
   const css = readFileSync('src/css/controls.css', 'utf8')
-  const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
+  // The rule whose selector is [selector] alone, from the start of its line: not a longer one ending in it.
+  const rule = (selector: string) => { const at = css.indexOf(`\n${selector} {`); return at < 0 ? '' : css.slice(at, css.indexOf('}', at)) }
   const LONG = [{ value: 'world', label: 'Your world', description: 'Everything you can open' }, { value: 'mine', label: 'Mine' }] as const
 
   it('is as wide as its widest option, and an option is one line', () => {

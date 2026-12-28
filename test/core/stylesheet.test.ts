@@ -93,6 +93,8 @@ describe('a forced palette', () => {
     '.desk-sidebar-item[data-current]',
     '.desk-icon-cell[aria-selected="true"] .desk-icon-label',
     '.desk-shell-workspace[aria-current="true"]',
+    // A running workspace's mark, beside the hollow one of a workspace not running (desk#475).
+    '.desk-shell-workspace[data-state="live"] .desk-shell-mark',
     '.desk-shell-dots > span[data-current]',
     '.desk-shell-dot',
     '.desk-shell-pip::before',
@@ -105,6 +107,10 @@ describe('a forced palette', () => {
 
   it('gives each part that is only a fill a system colour', () => {
     for (const selector of FILLS) expect(forcedRule(selector)?.decls.get('background'), selector).toMatch(SYSTEM)
+  })
+
+  it('fills the current running workspace\'s mark in the highlight\'s text, on its pill in the highlight (desk#475)', () => {
+    expect(forcedRule('.desk-shell-workspace[data-state="live"][aria-current="true"] .desk-shell-mark')?.decls.get('background')).toBe('HighlightText')
   })
 
   it('gives the text on a fill in the highlight the highlight’s text, not the palette’s ink', () => {
@@ -447,7 +453,7 @@ describe('a forced palette', () => {
       '.desk-progress', '.desk-window-progress-track', '.desk-tour-progress',
     ],
     'decorative beside text, or a drop’s marks, left so on purpose': [
-      '.desk-page-dot', '.desk-wizard-dot', '.desk-wizard-dot[data-state="done"]', '.desk-shell-mark',
+      '.desk-page-dot', '.desk-wizard-dot', '.desk-wizard-dot[data-state="done"]',
       '.desk-dock-item[data-desk-drop][data-ready]', '.desk-dock-item[data-desk-drop][data-over]',
       '.desk-dock:not([data-side="bottom"]) .desk-dock-item[data-desk-drop][data-over]',
     ],
@@ -515,6 +521,16 @@ describe('a forced palette', () => {
     // So is a pop-up's disabled option, and the reason under it (desk#473).
     expect(grey('.desk-popup-option[aria-disabled]')).toBe(true)
     expect(grey('.desk-popup-option[aria-disabled] .desk-help')).toBe(true)
+  })
+
+  it('dims nothing in a disabled row the palette undims: its parts, as the row, are GrayText in full (desk#475)', () => {
+    // A row the palette shows in GrayText at full opacity; then what in it is dimmed by a rule of its own is undimmed too.
+    const undimmed = (selector: string) => forced.some(rule => rule.selectors.includes(selector) && rule.decls.get('opacity') === '1')
+    const rows = forced.filter(rule => rule.decls.get('opacity') === '1').flatMap(rule => rule.selectors)
+    const parts = RULES.filter(rule => !inMedia(rule, FORCED) && Number(rule.decls.get('opacity') ?? 1) < 1).flatMap(rule => rule.selectors)
+      .filter(selector => rows.some(row => selector.startsWith(`${row} `)))
+    expect(parts.length).toBeGreaterThan(2)
+    expect(parts.filter(part => !undimmed(part))).toEqual([])
   })
 })
 
