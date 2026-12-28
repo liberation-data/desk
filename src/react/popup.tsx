@@ -45,7 +45,8 @@ export function PopUpButton<T extends string>({
 }: PopUpButtonProps<T>) {
   const id = useId()
   const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
+  // The option the keyboard is on, drawn highlighted; -1 for none, as when every option is disabled.
+  const [active, setActive] = useState(-1)
   const button = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const typed = useRef({ text: '', at: 0 })
@@ -53,9 +54,13 @@ export function PopUpButton<T extends string>({
   const selectable = options.filter(o => !o.disabled)
   const selected = options.find(o => o.value === value) ?? null
 
+  /*
+   * Opens on the chosen option, or the first enabled one when that is disabled or none is chosen, and on none when
+   * every option is disabled: a disabled option never takes the highlight, whose accent would drown its dimmed name (desk#473).
+   */
   const show = (from: 'first' | 'selected' = 'selected') => {
-    const start = from === 'selected' && selected ? options.indexOf(selected) : options.findIndex(o => !o.disabled)
-    setActive(Math.max(0, start))
+    const chosen = from === 'selected' && selected && !selected.disabled ? options.indexOf(selected) : -1
+    setActive(chosen >= 0 ? chosen : options.findIndex(o => !o.disabled))
     setOpen(true)
   }
 
@@ -109,12 +114,15 @@ export function PopUpButton<T extends string>({
     if (over > 0) element.style.left = `${-Math.min(over, Math.max(box.left - left, 0))}px`
   }, [open])
 
+  /** The next enabled option from [from] in [delta]'s direction, wrapping (back to [from] itself if it is the only one); -1, none, when none is enabled. */
   const step = (from: number, delta: 1 | -1) => {
+    // From none, Up starts past the end, as End does, so it lands on the last enabled option rather than the one before it.
+    if (from < 0 && delta < 0) from = options.length
     for (let i = 1; i <= options.length; i++) {
       const index = (from + delta * i + options.length * 2) % options.length
       if (!options[index]?.disabled) return index
     }
-    return from
+    return -1
   }
 
   const onListKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {

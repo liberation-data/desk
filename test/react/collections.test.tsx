@@ -105,6 +105,65 @@ describe('PopUpButton', () => {
   })
 })
 
+describe('PopUpButton with disabled options (desk#473)', () => {
+  // The option drawn with the highlight (the accent): the keyboard's place in the list.
+  const highlighted = () => [...screen.getByRole('listbox').querySelectorAll('[role="option"][data-active]')].map(o => o.textContent)
+  const activeId = () => screen.getByRole('listbox').getAttribute('aria-activedescendant')
+
+  function Pick({ options, initial = null }: { options: { value: string; label: string; disabled?: boolean }[]; initial?: string | null }) {
+    const [value, setValue] = useState<string | null>(initial)
+    return <PopUpButton label="Model" options={options} value={value} onChange={setValue} placeholder="Choose a model" />
+  }
+  const trigger = () => screen.getByRole('button', { name: /Model/ })
+
+  it('opens on the first enabled option when the first is disabled', async () => {
+    const user = userEvent.setup()
+    render(<Pick options={[{ value: 'ltx', label: 'LTX', disabled: true }, { value: 'wan', label: 'Wan' }]} />)
+    await user.click(trigger())
+    expect(highlighted()).toEqual(['Wan'])
+  })
+
+  it('never highlights the chosen option when it is disabled, and Enter there chooses the highlighted one', async () => {
+    const user = userEvent.setup()
+    render(<Pick initial="ltx" options={[{ value: 'wan', label: 'Wan' }, { value: 'ltx', label: 'LTX', disabled: true }]} />)
+    trigger().focus()
+    await user.keyboard('{ArrowDown}')
+    expect(highlighted()).toEqual(['Wan'])
+    await user.keyboard('{Enter}')
+    expect(trigger().textContent).toContain('Wan')
+  })
+
+  it('highlights nothing when every option is disabled, whatever key is pressed, and Enter chooses nothing', async () => {
+    const user = userEvent.setup()
+    const options = [{ value: 'ltx', label: 'LTX', disabled: true }, { value: 'hun', label: 'Hunyuan', disabled: true }]
+    render(<Pick options={options} />)
+    await user.click(trigger())
+    expect(highlighted()).toEqual([])
+    expect(activeId()).toBeNull()
+    for (const key of ['{ArrowDown}', '{ArrowUp}', '{Home}', '{End}', 'l']) {
+      await user.keyboard(key)
+      expect(highlighted()).toEqual([])
+      expect(activeId()).toBeNull()
+    }
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    expect(trigger().textContent).toContain('Choose a model')
+  })
+
+  it('Up from the first wraps past disabled options to the last enabled one, and End and Home skip them too', async () => {
+    const user = userEvent.setup()
+    render(<Pick options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B', disabled: true }, { value: 'c', label: 'C' }, { value: 'd', label: 'D', disabled: true }]} />)
+    await user.click(trigger())
+    expect(highlighted()).toEqual(['A'])
+    await user.keyboard('{ArrowUp}')
+    expect(highlighted()).toEqual(['C'])
+    await user.keyboard('{End}')
+    expect(highlighted()).toEqual(['C'])
+    await user.keyboard('{Home}')
+    expect(highlighted()).toEqual(['A'])
+  })
+})
+
 describe('PopUpButton icons', () => {
   const lamp = (state: string) => <i data-testid={`lamp-${state}`} />
   const icons = () => [...screen.getByRole('listbox').querySelectorAll('[role="option"]')].map(o => o.querySelector('.desk-popup-icon'))
