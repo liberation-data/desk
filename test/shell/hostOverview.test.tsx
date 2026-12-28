@@ -6,6 +6,9 @@ import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, switchKeys, ZOOM_ACROSS_M
 import { overviewPhase } from '../../src/shell/HostOverview.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
 
+// Two animation frames and a little: onCover is told once the page has painted what covers the views (desk#491).
+const PAINTED_MS = 40
+
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -117,7 +120,7 @@ describe('switching through the overview', () => {
     const onWantCapture = vi.fn(() => Promise.resolve(same))
     mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: same }, onWantCapture, onCover })
     expect(onWantCapture).toHaveBeenCalledWith('notes')
-    await act(() => vi.advanceTimersByTimeAsync(5))
+    await act(() => vi.advanceTimersByTimeAsync(PAINTED_MS))
     // Covered at once, not after waiting out CAPTURE_WAIT_MS for a change that never comes.
     expect(onCover).toHaveBeenCalledTimes(1)
   })
@@ -129,7 +132,7 @@ describe('switching through the overview', () => {
     mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: same }, onCover })
     await act(() => vi.advanceTimersByTimeAsync(5))
     expect(onCover).not.toHaveBeenCalled()
-    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS))
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + PAINTED_MS))
     expect(onCover).toHaveBeenCalledTimes(1)
   })
 
@@ -137,7 +140,7 @@ describe('switching through the overview', () => {
     vi.useFakeTimers()
     const onCover = vi.fn()
     mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.reject(new Error('no capture')), onCover })
-    await act(() => vi.advanceTimersByTimeAsync(5))
+    await act(() => vi.advanceTimersByTimeAsync(PAINTED_MS))
     expect(onCover).toHaveBeenCalledTimes(1)
   })
 
@@ -155,7 +158,7 @@ describe('switching through the overview', () => {
     await act(() => vi.advanceTimersByTimeAsync(5))
     // The new request's own capture has not come, so it waits it out.
     expect(onCover).not.toHaveBeenCalled()
-    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS))
+    await act(() => vi.advanceTimersByTimeAsync(CAPTURE_WAIT_MS + PAINTED_MS))
     expect(onCover).toHaveBeenCalledTimes(1)
   })
 

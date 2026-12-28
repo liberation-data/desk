@@ -12,8 +12,9 @@ import type { DockEntry, DockItem, DockSide } from '../react/Dock.js'
 import { TOUCH, useMediaQuery } from '../react/mediaQuery.js'
 import { DrawnMenuBar, menuAction, menuHeader, menuSeparator } from '../react/MenuBar.js'
 import type { Menu, MenuBarClose, MenuBarHandle, MenuItem } from '../react/MenuBar.js'
-import { openOverview, overviewPhase, overviewTook, watchOverview } from './HostOverview.js'
+import { openOverview, overviewCovers, overviewPhase, overviewTook, watchOverview } from './HostOverview.js'
 import type { OverviewHandle } from './HostOverview.js'
+import { afterPaint, framesShow } from './paint.js'
 import { neighbour, pagePlatform, switchKeyAction, switchKeys, switchKeysHint, workspaceMenuAction } from './keys.js'
 import type { SwitchKeys } from './keys.js'
 
@@ -344,9 +345,8 @@ function useTelling(mark: (on: boolean) => void, tell: ((on: boolean) => void) |
       heard.current = true
       latest.current?.(true)
     }
-    if (typeof requestAnimationFrame !== 'function' || document.hidden) told()
-    // A first frame whose opening has closed since asks for no second.
-    else requestAnimationFrame(() => void (turn.current === mine && requestAnimationFrame(told)))
+    if (framesShow()) afterPaint(told, () => turn.current === mine)
+    else told()
   }, [mark])
 }
 
@@ -547,6 +547,9 @@ function Shell(props: HostShellProps) {
   useImperativeHandle(props.ref, () => ({ focusMenuBar: () => bar.current?.focus() }))
   // Shows, open or moving or pinching: the menu bar is inert under it, and the Workspaces control expanded.
   const overview = useSyncExternalStore(watchOverview, overviewPhase, () => 'closed') !== 'closed'
+  // Showing over the live views it has not yet covered: they still show through, as under an open menu (desk#491).
+  const overviewCovering = useSyncExternalStore(watchOverview, overviewCovers, () => false)
+  const overviewOver = overview && !overviewCovering
   // A menu shows: the ground clears over the apps' area (shell.css), so a host that lifts this page above them only lifts it.
   const [menuOpen, setMenuOpen] = useState(false)
   const [stackOpen, setStackOpen] = useState(false)
@@ -592,6 +595,7 @@ function Shell(props: HostShellProps) {
       data-menu-open={(menus && menuOpen) || undefined}
       data-stack-open={stackOpen || undefined}
       data-dock-hover={dockHover || undefined}
+      data-overview-over={overviewOver || undefined}
       data-frost={frost || undefined}
       data-draws-wallpaper={props.drawsWallpaper || undefined}
       // How many dots there are, for their room beside a bottom dock.

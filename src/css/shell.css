@@ -56,17 +56,20 @@
  * drops, or the stack's panel rises, over them:
  * the ground then stays only around the apps' area (the insets, set by HostShell), which shows through.
  * A layer under the shell's own, cut by the even-odd rule, so the open menu and the rest of the chrome
- * draw as ever; under forced colours it takes Canvas as the ground did.
+ * draw as ever; under forced colours it takes Canvas as the ground did. The same while an overview shows over the live
+ * views and has not yet covered them (data-overview-over): its fog comes in over the apps, not over the ground (desk#491).
  */
 .desk-shell[data-menu-open],
 .desk-shell[data-stack-open],
-.desk-shell[data-dock-hover] {
+.desk-shell[data-dock-hover],
+.desk-shell[data-overview-over] {
   background: transparent;
 }
 
 .desk-shell[data-menu-open]::before,
 .desk-shell[data-stack-open]::before,
-.desk-shell[data-dock-hover]::before {
+.desk-shell[data-dock-hover]::before,
+.desk-shell[data-overview-over]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -145,7 +148,8 @@
 
 .desk-shell[data-draws-wallpaper][data-menu-open]::after,
 .desk-shell[data-draws-wallpaper][data-stack-open]::after,
-.desk-shell[data-draws-wallpaper][data-dock-hover]::after {
+.desk-shell[data-draws-wallpaper][data-dock-hover]::after,
+.desk-shell[data-draws-wallpaper][data-overview-over]::after {
   --l: var(--desk-shell-inset-left, 0px);
   --t: var(--desk-shell-inset-top, 0px);
   --r: calc(100% - var(--desk-shell-inset-right, 0px));
