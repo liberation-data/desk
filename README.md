@@ -1969,7 +1969,7 @@ so a budget is per Linux machine size, measured where the nightly runs.
 A Desk app in an Electron window has the system's menu bar on a Mac and none elsewhere. On a Mac the page publishes
 its menus through a `MenuHost` (`<MenuBar host={…}>`) as plain data, and the app's main process builds the bar from
 them. Off a Mac the page draws Desk's own bar, and the main process answers only the keys the bar's roles would have:
-Ctrl+Q, F11, Ctrl+Shift+I. `createNativeMenus`, from `@liberation-data/desk/host`, is that code, so every Electron
+Ctrl+Q, F11, Ctrl+Shift+I, and with `reload` Ctrl+R and Ctrl+Shift+R. `createNativeMenus`, from `@liberation-data/desk/host`, is that code, so every Electron
 app built on Desk builds the same bar.
 
 - **The bar.** `template({ menus, items, showLog?, inTextField? })` gives the template for `Menu.buildFromTemplate`,
@@ -2020,6 +2020,7 @@ const { createNativeMenus, menuBarKey, nativeMenuItems, rebuildsMenuBar, showsSu
 
 const menus = createNativeMenus({ platform: process.platform, name: app.getName(), actsOnSelection: ['Message'], actsOnTheWindow: ['Send'] })
 const sublabels = showsSublabels(process.platform, process.getSystemVersion?.() ?? '')
+const logPath = require('node:path').join(app.getPath('logs'), 'main.log')
 
 function setMenu(win = null, published = [], inTextField = false) {
   const choose = id => {
@@ -2050,7 +2051,7 @@ function answerKeys(win) {
     menus.runKey(win, action, () => app.quit())
   })
 }
-setMenu()   // the app's own menus, the system's About among them, while the page loads
+app.whenReady().then(() => setMenu())   // the app's own menus, the system's About among them, while the page loads
 ```
 
 **The preload is the app's.** A sandboxed preload can `require` only Electron, so it can't load this entry, and the

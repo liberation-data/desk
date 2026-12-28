@@ -1,4 +1,5 @@
 import type { HostMenu, HostMenuItem } from '../core/hosted.js'
+import { parseShortcut } from '../core/shortcuts.js'
 
 /*
  * AN ELECTRON APP'S NATIVE MENUS.
@@ -163,30 +164,26 @@ export function showsSublabels(platform: string, systemVersion: string): boolean
 /** Electron takes a single & in a label for the key that opens it, and drops it: a folder named R&D keeps its &. */
 const plain = (label: unknown): string => String(label).replaceAll('&', '&&')
 
-/** Desk's names for keys an accelerator names otherwise; any other single character is itself, a letter upper-cased. */
+/** Electron's names for keys `parseShortcut` reads otherwise; any other single character is itself, a letter upper-cased. */
 const KEYS: Readonly<Record<string, string>> = {
   arrowup: 'Up', arrowdown: 'Down', arrowleft: 'Left', arrowright: 'Right', backspace: 'Backspace', delete: 'Delete',
-  escape: 'Escape', esc: 'Escape', enter: 'Return', return: 'Return', tab: 'Tab', ' ': 'Space', space: 'Space',
-  comma: ',', backquote: '`', '+': 'Plus', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown',
+  escape: 'Escape', enter: 'Return', tab: 'Tab', ' ': 'Space', '+': 'Plus', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown',
 }
 
 /**
  * A Desk shortcut ('mod+shift+v', 'mod+alt+arrowright') as an Electron accelerator ('CmdOrCtrl+Shift+V',
- * 'CmdOrCtrl+Alt+Right'); undefined for a key Electron has no name for (any outside ASCII: accelerator_util.cc refuses
- * them), which then gets none rather than a wrong one.
+ * 'CmdOrCtrl+Alt+Right'), read by `parseShortcut` as Desk's own menus read it; undefined for a key Electron has no
+ * name for (any outside ASCII: accelerator_util.cc refuses them), which then gets none rather than a wrong one.
  */
 export function shortcutAccelerator(shortcut: string): string | undefined {
-  const parts = String(shortcut).toLowerCase().split('+')
-  // 'mod++' is mod and the + key.
-  const key = parts.at(-1) === '' && parts.at(-2) === '' ? (parts.splice(-2), '+') : (parts.pop() ?? '')
+  const text = String(shortcut)
+  // 'mod++' is mod and the + key, which parseShortcut, splitting at each +, reads as no key.
+  const plus = /(^|\+)\+$/.test(text)
+  const s = parseShortcut(plus ? text.slice(0, -1) : text)
+  const key = plus ? '+' : s.key
   const name = KEYS[key] ?? (/^f([1-9]|1[0-9]|2[0-4])$/.test(key) || /^[!-~]$/.test(key) ? key.toUpperCase() : undefined)
   if (!name) return undefined
-  const mods = [
-    parts.includes('mod') || parts.includes('super') ? 'CmdOrCtrl' : '',
-    parts.includes('ctrl') ? 'Ctrl' : '',
-    parts.includes('alt') || parts.includes('option') ? 'Alt' : '',
-    parts.includes('shift') ? 'Shift' : '',
-  ]
+  const mods = [s.mod || s.super ? 'CmdOrCtrl' : '', s.ctrl ? 'Ctrl' : '', s.alt ? 'Alt' : '', s.shift ? 'Shift' : '']
   return [...mods.filter(Boolean), name].join('+')
 }
 

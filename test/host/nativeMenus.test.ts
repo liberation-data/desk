@@ -181,6 +181,19 @@ describe('shortcutAccelerator', () => {
     expect(shortcutAccelerator('mod+scrollwheel')).toBeUndefined()
   })
 
+  it('reads a key by the names Desk’s own shortcuts give it (parseShortcut), and + alone as the + key', () => {
+    expect(shortcutAccelerator('mod+esc')).toBe('CmdOrCtrl+Escape')
+    expect(shortcutAccelerator('mod+escape')).toBe('CmdOrCtrl+Escape')
+    expect(shortcutAccelerator('mod+return')).toBe('CmdOrCtrl+Return')
+    expect(shortcutAccelerator('mod+enter')).toBe('CmdOrCtrl+Return')
+    expect(shortcutAccelerator('mod+shift+space')).toBe('CmdOrCtrl+Shift+Space')
+    expect(shortcutAccelerator('ctrl+backquote')).toBe('Ctrl+`')
+    expect(shortcutAccelerator('Mod+Shift+V')).toBe('CmdOrCtrl+Shift+V')
+    expect(shortcutAccelerator('mod+shift++')).toBe('CmdOrCtrl+Shift+Plus')
+    expect(shortcutAccelerator('+')).toBe('Plus')
+    expect(shortcutAccelerator('mod+')).toBeUndefined()
+  })
+
   it('gives none for a key outside ASCII, which Electron refuses', () => {
     expect(shortcutAccelerator('mod+é')).toBeUndefined()
     expect(shortcutAccelerator('mod+ß')).toBeUndefined()
