@@ -176,8 +176,6 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
     }
   }, [fromHost])
   useEffect(() => (fromHost || !textSizeKeys ? undefined : watchTextSizeKeys()), [fromHost, textSizeKeys])
-  // How much room a scroll bar takes here, as `--desk-scroll-bar` (desk#497): this page's own, at its zoom.
-  useLayoutEffect(() => showScrollBar(), [])
   // On the root, not the desk: menus and popovers are portalled out of it, and are chrome too.
   useLayoutEffect(() => {
     watchThemeChanges()
@@ -186,6 +184,9 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
       delete document.documentElement.dataset.look
     }
   }, [resolved])
+  // How much room a scroll bar takes here, as `--desk-scroll-bar` (desk#497): this page's own, at its zoom. After
+  // the look, so the one layout the measure forces is not undone by a change to the root straight after it.
+  useLayoutEffect(() => showScrollBar(), [])
   // "Settings…" and ⌘, perform this; it answers at the top of the chain, so a window can still take it.
   const latestApp = useRef(app ?? null)
   latestApp.current = app ?? null

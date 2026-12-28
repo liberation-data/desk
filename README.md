@@ -490,7 +490,7 @@ the window it may take, as CSS (`50%`), so a width remembered from a big screen 
 small one. A remembered width below `min` opens at `min`, so raising `min` keeps people who sat at the old
 narrowest there. `sideScrolls` says the side section scrolls, as a long `Sidebar` does: where scroll bars take
 room of their own (Windows', GNOME's with overlay scrolling off), the bar's width is added to `min`, so what `min`
-was chosen to hold still fits once the bar shows. `scrollBarWidth(className?)` in core is that width for a list
+was chosen to hold still fits once the bar shows (side by side only). `scrollBarWidth(className?)` in core is that width for a list
 of your own, and `--desk-scroll-bar` holds it as a token (0px where bars are drawn over the content). `at="end"` puts it on the right. `orientation="vertical"` puts one above the other instead, such as an
 editor over the results it runs: `at` is then the top or the bottom, the sizes are heights, and the edge moves up
 and down. Dragging from one section to the other is the ordinary

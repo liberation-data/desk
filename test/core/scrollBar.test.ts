@@ -110,6 +110,17 @@ describe('showScrollBar', () => {
     expect(listeners.size).toBe(0)
   })
 
+  it('stays while another still keeps it', () => {
+    bar(15)
+    ratio(1.3)
+    const first = showScrollBar()
+    const second = showScrollBar()
+    first()
+    expect(document.documentElement.style.getPropertyValue(SCROLL_BAR_TOKEN)).toBe('15px')
+    second()
+    expect(document.documentElement.style.getPropertyValue(SCROLL_BAR_TOKEN)).toBe('')
+  })
+
   it('is this page’s own: a theme passed on leaves it out', () => {
     bar(15)
     ratio(1.75)

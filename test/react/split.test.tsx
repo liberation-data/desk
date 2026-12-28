@@ -202,6 +202,13 @@ describe('a split whose side panel scrolls (desk#497)', () => {
     expect(size()).toBe('min(280px, 50%)')
   })
 
+  it('adds nothing one above the other, where the bar takes width, not the height that is sized', () => {
+    classicBars()
+    render(<Split side={<p>side</p>} orientation="vertical" size={210} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('200')
+    expect(size()).toBe('min(210px, 50%)')
+  })
+
   it('adds nothing unless asked', () => {
     classicBars()
     render(<Split side={<p>side</p>} size={210} min={200}><p>main</p></Split>)

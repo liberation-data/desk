@@ -378,7 +378,7 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 <Toolbar label?={string} trailing?={ReactNode}>{controls}</Toolbar>   // className="desk-grow" takes spare room
 <Split side={ReactNode} at?={'start'|'end'} orientation?={'horizontal'|'vertical'} size?={280} min?={200} max?={'50%'} remember?={key} sideScrolls? label?={string}>{rest}</Split>
 // sideScrolls: the side panel scrolls (a long Sidebar), so a scroll bar's room (scrollBarWidth, 0 for overlay bars)
-// is added to min. A remembered size below min opens at min; one that isn't a positive number opens at size.
+// is added to min (side by side only). A remembered size below min opens at min; one that isn't a positive number opens at size.
 // two sections of one app in one window, with a draggable edge between them (arrow keys, Home, Enter or
 // double-click to reset); remember keeps the width in localStorage. Drag and drop between the sections is
 // useDragSource/useDropTarget as anywhere else. orientation="vertical" stacks them (at=start is the top) and

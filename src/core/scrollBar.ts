@@ -62,12 +62,17 @@ export function watchZoom(listener: () => void): () => void {
   return () => query?.removeEventListener('change', changed)
 }
 
+/** How many are keeping the token on each root: it comes off as the last of them stops. */
+const holders = new WeakMap<HTMLElement, number>()
+
 /**
  * Keeps `--desk-scroll-bar` on the root at a plain box's scroll-bar width (`scrollBarWidth()`), measured again as
- * the zoom changes, until the returned function is called; then it is taken off, back to tokens.css's `0px`.
+ * the zoom changes, until the returned function is called; then, once no one else keeps it there (a second
+ * `DeskProvider` on the page), it is taken off, back to tokens.css's `0px`.
  * `DeskProvider` does it for every Desk app; a page without one calls it itself.
  */
 export function showScrollBar(root: HTMLElement = document.documentElement): () => void {
+  holders.set(root, (holders.get(root) ?? 0) + 1)
   const show = () => root.style.setProperty(SCROLL_BAR_TOKEN, `${scrollBarWidth()}px`)
   const doc = root.ownerDocument
   // Before the body there is nothing to measure in: once it is there.
@@ -78,6 +83,8 @@ export function showScrollBar(root: HTMLElement = document.documentElement): () 
   return () => {
     stop()
     if (early) doc.removeEventListener('DOMContentLoaded', show)
-    root.style.removeProperty(SCROLL_BAR_TOKEN)
+    const left = holders.get(root)! - 1
+    holders.set(root, left)
+    if (!left) root.style.removeProperty(SCROLL_BAR_TOKEN)
   }
 }

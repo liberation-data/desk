@@ -499,3 +499,19 @@ describe('Text size, further', () => {
     expect(scale()).toBe('1.1')
   })
 })
+
+describe('The scroll bar’s room (desk#497)', () => {
+  const token = () => document.documentElement.style.getPropertyValue('--desk-scroll-bar')
+
+  it('stays on the root while another DeskProvider on the page still holds it, StrictMode too', () => {
+    const desk = createDesk({ stage: () => ({ width: 1200, height: 800 }) })
+    const view = () => <StrictMode><DeskProvider desk={desk} app={BASE} host={null}>{null}</DeskProvider></StrictMode>
+    const outer = render(view())
+    const inner = render(view())
+    expect(token()).toBe('0px')
+    inner.unmount()
+    expect(token(), 'the first provider still holds it').toBe('0px')
+    outer.unmount()
+    expect(token()).toBe('')
+  })
+})

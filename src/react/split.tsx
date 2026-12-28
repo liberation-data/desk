@@ -37,7 +37,8 @@ export interface SplitProps {
    * The side panel scrolls, as a long `Sidebar` does: where scroll bars take room of their own (Windows', GNOME's
    * with overlay scrolling off), their width (`scrollBarWidth`, measured again as the zoom changes) is added to
    * `min`, and to `size` where that is below it, so what `min` was chosen to hold still fits once a bar shows.
-   * Where bars are drawn over the content (a Mac's) it adds nothing. Default false.
+   * Where bars are drawn over the content (a Mac's) it adds nothing, and so it does one above the other, where the
+   * bar takes width, not the height that is sized. Default false.
    */
   readonly sideScrolls?: boolean
   /**
@@ -78,11 +79,14 @@ function keep(name: string | undefined, scope: string, extent: number) {
 
 /** No scroll bar before there is a page: measured once one is there. */
 const noBar = () => 0
+const noWatch = () => () => {}
 
 export function Split({ side, children, at = 'start', orientation = 'horizontal', size = 280, min: least = 200, max = '50%', remember, sideScrolls = false, label = 'Resize', className }: SplitProps) {
   const vertical = orientation === 'vertical'
-  // A Sidebar's bar: its own scroll-bar styles, if the app gave it any, count.
-  const bar = useSyncExternalStore(watchZoom, sideScrolls ? () => scrollBarWidth('desk-sidebar') : noBar, noBar)
+  // A Sidebar's bar: its own scroll-bar styles, if the app gave it any, count. Only side by side: one above the
+  // other, the bar takes width, not the height that is sized.
+  const scrolls = sideScrolls && !vertical
+  const bar = useSyncExternalStore(scrolls ? watchZoom : noWatch, scrolls ? () => scrollBarWidth('desk-sidebar') : noBar, noBar)
   const min = least + bar
   const measure = (box: DOMRect | undefined) => (vertical ? box?.height : box?.width)
   const initial = Math.max(min, size)
