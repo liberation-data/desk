@@ -53,7 +53,9 @@ const plain = (rule: Rule) => !inMedia(rule, FORCED) && !rule.at.some(at => at.s
  * subject that is the class alone, or an :is() of classes alone), and .desk-help, the line under a control. Not the
  * controls a rule dims, by their own class, when disabled (a tab, a segment), whose muted is their resting look and
  * whose dimming is a disabled control's. Of these, what is drawn counts when it holds words: a glyph hidden from assistive
- * technology (a chevron, an icon) dims with its control.
+ * technology (a chevron, an icon) dims with its control. Nor a field's placeholder (::placeholder, a PopUpButton's
+ * [data-placeholder]): a hint for typing or choosing, which can't happen while the field is disabled, so it is part
+ * of the disabled look and dims with its field (desk#479).
  */
 const DISABLED = /:disabled|\[aria-disabled|\[data-disabled/
 const dimmedWhole = new Set(RULES.filter(rule => plain(rule) && dims(rule)).flatMap(rule => rule.selectors.filter(s => DISABLED.test(s)).map(subject)).flatMap(s => s.match(/^\.[\w-]+/) ?? []))

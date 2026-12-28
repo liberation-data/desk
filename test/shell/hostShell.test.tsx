@@ -2260,3 +2260,13 @@ describe('a workspace that is not running reads so by shape, not only paler (des
     expect(rule('.desk-shell-mark')).toContain('background: var(--desk-accent)')
   })
 })
+
+describe('a workspace that is not running says so to assistive technology (desk#478)', () => {
+  it('names one asleep or closed by its title and its state, and one running by its title alone', () => {
+    mount({ workspaces: [...WORKSPACES, { id: 'maps', title: 'Maps', state: 'discarded' }] })
+    const switcher = screen.getByRole('toolbar', { name: 'Workspaces' })
+    expect(within(switcher).getByRole('button', { name: 'Notes' })).toBeTruthy()
+    expect(within(switcher).getByRole('button', { name: 'Mail, asleep' })).toBeTruthy()
+    expect(within(switcher).getByRole('button', { name: 'Maps, closed' })).toBeTruthy()
+  })
+})

@@ -713,6 +713,8 @@ function WorkspaceRow({ workspaces, current, onChoose }: { readonly workspaces: 
           tabIndex={w.id === stop ? 0 : -1}
           aria-current={w.id === current ? 'true' : undefined}
           data-state={w.state}
+          // Not running says so to the ear too, as its hollow mark does to the eye; its name still starts with its title (desk#478).
+          aria-label={w.state === 'live' ? undefined : `${w.title}, ${w.state === 'suspended' ? 'asleep' : 'closed'}`}
           onClick={() => onChoose(w.id)}
         >
           {w.icon ? <img src={w.icon} alt="" draggable={false} /> : <span className="desk-shell-mark" style={w.accent ? ({ '--desk-accent': w.accent } as CSSProperties) : undefined} aria-hidden="true" />}
