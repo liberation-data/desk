@@ -75,8 +75,11 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
   /*
    * A resize is checked at the next frame, not in the observer's report: folding changes the bar, and a
    * change to what is watched, made while the observer is telling of one, is an error in the browser. One
-   * observer for the bar's life, calling whichever check is current. A new text size or theme is checked
-   * the same way: it changes what the bar needs with no render here, and often no change to its width.
+   * observer for the bar's life, calling whichever check is current. A new text size or theme is checked at
+   * once: it changes what the bar needs with no render here, and often no change to its width, and Desk fires
+   * desk-themechange once the root has the new styles, so the bar measures as drawn. A frame later, the new
+   * text would show for that frame in the old room, cut (desk#496), and longer still in a hidden window,
+   * whose frames wait.
    */
   useLayoutEffect(() => {
     const element = bar.current
@@ -86,11 +89,15 @@ export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, 
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => latest.current())
     }
+    const now = () => {
+      cancelAnimationFrame(frame)
+      latest.current()
+    }
     const watcher = (observer.current = new ResizeObserver(later))
     watcher.observe(element)
-    document.addEventListener(THEME_CHANGE, later)
+    document.addEventListener(THEME_CHANGE, now)
     return () => {
-      document.removeEventListener(THEME_CHANGE, later)
+      document.removeEventListener(THEME_CHANGE, now)
       watcher.disconnect()
       // A new observer (StrictMode sets this up twice) watches nothing yet, so the actions are watched again.
       observer.current = watched.current = null

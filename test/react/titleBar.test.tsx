@@ -312,6 +312,28 @@ describe('a title bar whose steps change while folded', () => {
     }
   })
 
+  it('folds for larger text as the theme change is told, not a frame later, so no label shows cut meanwhile (desk#496)', () => {
+    const desk = createDesk()
+    desk.open('rides')
+    render(<DeskProvider desk={desk}><Rides actions /></DeskProvider>)
+    resize(NEED + ACTIONS + 30)
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+    // Frames held back, as in a hidden window: only what the theme change does itself counts.
+    const held: FrameRequestCallback[] = []
+    globalThis.requestAnimationFrame = callback => (held.push(callback), held.length)
+    globalThis.cancelAnimationFrame = () => {}
+    const size = document.createElement('style')
+    size.textContent = '.desk-title { font-size: 20px }'
+    document.head.append(size)
+    try {
+      extra = 60
+      act(() => void document.dispatchEvent(new CustomEvent(THEME_CHANGE)))
+      expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
+    } finally {
+      size.remove()
+    }
+  })
+
   it('stops listening for theme changes once the window goes', () => {
     const desk = createDesk()
     desk.open('rides')
