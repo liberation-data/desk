@@ -1969,8 +1969,9 @@ so a budget is per Linux machine size, measured where the nightly runs.
 A Desk app in an Electron window has the system's menu bar on a Mac and none elsewhere. On a Mac the page publishes
 its menus through a `MenuHost` (`<MenuBar host={…}>`) as plain data, and the app's main process builds the bar from
 them. Off a Mac the page draws Desk's own bar, and the main process answers only the keys the bar's roles would have:
-Ctrl+Q, F11, Ctrl+Shift+I, and with `reload` Ctrl+R and Ctrl+Shift+R. `createNativeMenus`, from `@liberation-data/desk/host`, is that code, so every Electron
-app built on Desk builds the same bar.
+Ctrl+Q, F11, Ctrl+Shift+I, with `reload` Ctrl+R and Ctrl+Shift+R, and with `zoomRoles` Ctrl+0, Ctrl+= and Ctrl+-.
+`createNativeMenus`, from `@liberation-data/desk/host`, is that code, so every Electron app built on Desk builds the
+same bar.
 
 - **The bar.** `template({ menus, items, showLog?, inTextField? })` gives the template for `Menu.buildFromTemplate`,
   or null off a Mac. The page's app menu (its primary: About, Settings… ⌘,) joins the one named for the app. File
@@ -1987,7 +1988,8 @@ app built on Desk builds the same bar.
 - **A text field.** Electron gives the page each key first and the bar only what the page leaves, so a key the field
   doesn't take would reach the bar while the person types. With `inTextField` the bar leaves the field its keys: no
   page item keeps a key a field uses (⌘A, ⌘Z, ⌘←…), and the menus in `actsOnSelection` lose all theirs but the items
-  in `actsOnTheWindow`. Every item stays shown and enabled, to click.
+  in `actsOnTheWindow`. A page item that would stand in for a role on such a key gives the role its place back, and
+  every other item stays shown and enabled, to click.
 - **Building it again.** `rebuildsMenuBar(drawn, next)` says when the page's menus call for a new bar. Building it
   closes a menu open in it, so it builds only when the window, the menus (`menuBarKey(menus)`, status menus left
   out) or the focus in a field have changed. A status menu in a `Tray` waits with `whileMenuClosed(apply)`: what
@@ -2006,7 +2008,7 @@ no menus that act on the selection, and no file choosers.
 | --- | --- |
 | `platform`, `name` | `process.platform`, and the app's menu's name. |
 | `actsOnSelection` | Labels of menus whose items act on what is selected (Mail's Message). Their keys go while a field has focus. |
-| `actsOnTheWindow` | Labels of items in those menus that act on the thing being written instead (Mail's Send), which keep their keys. |
+| `actsOnTheWindow` | Labels of items in those menus that act on the thing being written instead (Mail's Send), which keep their keys, unless the field uses them. |
 | `choosers` | `{ menu, label }` items that open a file chooser (`{ menu: 'file', label: 'Attach files…' }`). A page may open one only from what the person has just done, which a choice in the system's bar isn't, so `opensChooser(id)` tells the app to say they did. |
 | `reload` | View's Reload and Force Reload, ⌘R and ⇧⌘R (Ctrl off a Mac). True by default. False for a page that has those keys itself (Mail's Reply and Reply all). |
 | `zoomRoles` | Electron's zoom in View, ⌘0, ⌘= and ⌘- (Ctrl off a Mac). False by default, because those are Desk's text size keys unless the page's `DeskProvider` has `textSizeKeys={false}`. |
@@ -2044,6 +2046,7 @@ ipcMain.on('app:menus', (event, published, inTextField) => {
 
 // For each window, off a Mac, where the page draws the bar: the keys its roles had.
 function answerKeys(win) {
+  if (process.platform === 'darwin') return   // a Mac's bar answers them
   win.webContents.on('before-input-event', (event, input) => {
     const action = menus.offMacKey(input)
     if (!action) return

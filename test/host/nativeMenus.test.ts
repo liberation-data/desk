@@ -367,6 +367,11 @@ it('with only the page’s app menu and Window, keeps the system’s Edit and Vi
   }
 })
 
+it('keeps a page header named like a role, which stands in for none', () => {
+  const menus: HostMenu[] = [{ id: 'window', label: 'Window', items: [{ type: 'header', label: 'Zoom' }, item('window:0:Arrange', 'Arrange')] }]
+  expect(names(menuOf(mailBar(menus), 'Window'))).toEqual(['minimize', 'zoom', '|', 'Zoom', 'Arrange', '|', 'front', '|', 'window'])
+})
+
 /*
  * Focus in a text field (search, a compose field, a message's body). Electron gives the page a key first and the menu
  * only what the page leaves unhandled: a key the field doesn't take reaches the bar.
@@ -420,6 +425,12 @@ describe('the menu bar while typing in a text field', () => {
     const qa = createNativeMenus({ platform: 'darwin', name: 'App', actsOnSelection: ['Q&A'], actsOnTheWindow: ['R&D'] })
     const menu = menuOf(qa.template({ menus, items: (l) => nativeMenuItems(l, noop), inTextField: true }), 'Q&&A')
     expect(menu.map((i) => i.accelerator)).toEqual([undefined, 'CmdOrCtrl+Shift+J'])
+  })
+
+  it('keeps an actsOnTheWindow item its key when its detail follows the label, before macOS 14.4', () => {
+    const menus: HostMenu[] = [{ id: 'message', label: 'Message', items: [{ type: 'item', id: 'message:0:Send', label: 'Send', detail: 'to 3', enabled: true, shortcut: 'mod+shift+d' }] }]
+    const built = mail().template({ menus, items: (l) => nativeMenuItems(l, noop, { sublabels: false }), inTextField: true })
+    expect(menuOf(built, 'Message')[0]).toMatchObject({ label: 'Send (to 3)', accelerator: 'CmdOrCtrl+Shift+D' })
   })
 
   it('keeps View › Show Bcc field’s key (⌥⌘B) in a field: it acts on the message being written', () => {

@@ -110,7 +110,7 @@ export interface NativeMenusOptions {
   readonly actsOnSelection?: readonly string[]
   /**
    * The labels of items in those menus that act on the thing in front instead, and keep their keys in a field (Mail's
-   * `Send`, which sends the message being written). None by default.
+   * `Send`, which sends the message being written), unless the field uses the key. None by default.
    */
   readonly actsOnTheWindow?: readonly string[]
   /**
@@ -164,6 +164,9 @@ export function showsSublabels(platform: string, systemVersion: string): boolean
 /** Electron takes a single & in a label for the key that opens it, and drops it: a folder named R&D keeps its &. */
 const plain = (label: unknown): string => String(label).replaceAll('&', '&&')
 
+/** A label with its detail after it, where no sublabel is drawn. */
+const withDetail = (label: unknown, detail: unknown): string => `${String(label)} (${String(detail)})`
+
 /** Electron's names for keys `parseShortcut` reads otherwise; any other single character is itself, a letter upper-cased. */
 const KEYS: Readonly<Record<string, string>> = {
   arrowup: 'Up', arrowdown: 'Down', arrowleft: 'Left', arrowright: 'Right', backspace: 'Backspace', delete: 'Delete',
@@ -203,7 +206,7 @@ export function nativeMenuItems(items: readonly HostMenuItem[], choose: (id: str
     const key = item.shortcut ? shortcutAccelerator(item.shortcut) : undefined
     const checked = item.checked
     return {
-      label: plain(detail && !sublabels ? `${String(item.label)} (${detail})` : String(item.label)),
+      label: plain(detail && !sublabels ? withDetail(item.label, detail) : item.label),
       enabled: item.enabled !== false,
       ...(typeof checked === 'boolean' ? { type: 'checkbox' as const, checked } : {}),
       ...(key ? { accelerator: key, ...(item.showOnly ? { registerAccelerator: false } : {}) } : {}),
@@ -269,7 +272,8 @@ const withoutKey = ({ accelerator: _, registerAccelerator: __, ...keyless }: Nat
  * the field doesn't take (⌃⌘A, ⇧⌘L) reaches the bar and acts on what is selected while the person types, and on a Mac
  * Blink binds no ⌘A, ⌘Z, ⌘X/C/V (editing_behavior.cc): the field has those only through the Edit menu's roles. While a
  * field has focus, then, the menus that act on the selection lose their keys, every page item loses a key a field
- * uses, and no page item on such a key stands in for an editing role (merge); all stay shown, enabled, to click.
+ * uses, and no page item on such a key stands in for an editing role (merge), which has its place back; the rest stay
+ * shown, enabled, to click.
  */
 const EDITING_KEYS = new Set(['BACKSPACE', 'DELETE', 'LEFT', 'RIGHT', 'UP', 'DOWN', 'HOME', 'END', 'PAGEUP', 'PAGEDOWN', 'RETURN', 'ENTER', 'TAB', 'SPACE'])
 
@@ -285,10 +289,13 @@ function typingKey(acc: string | undefined): boolean {
   return !others.length && (EDITING_KEYS.has(key) || key === 'Z' || (!shift && ['A', 'X', 'C', 'V'].includes(key)))
 }
 
-/** Whether a page item does what a role does: the same key, or, with no key, the same name ('Zoom', 'Maximize'). */
+/**
+ * Whether a page item does what a role does: the same key, or, with no key, the same name ('Zoom', 'Maximize'). A header,
+ * which nothing chooses (no click), does nothing.
+ */
 function sameAsRole(item: NativeMenuItem, role: NativeRole): boolean {
   const known = NATIVE_ROLES[role]
-  if (!known || item.type === 'separator' || item.role) return false
+  if (!known || !item.click || item.role) return false
   if (item.accelerator) return keyName(item.accelerator) === keyName(known.accelerator)
   const label = String(item.label).toLowerCase()
   return [known.label, ...(known.aliases ?? [])].some((name) => name.toLowerCase() === label)
@@ -384,11 +391,11 @@ export function createNativeMenus(options: NativeMenusOptions): NativeMenus {
   const choosers = options.choosers ?? []
 
   /** The bar as it stands while a text field has focus: the same items, some without their keys. */
-  const leaveFieldKeys = (bar: readonly NativeMenuItem[]): NativeMenuItem[] =>
+  const leaveFieldKeys = (bar: readonly NativeMenuItem[], onTheWindow: ReadonlySet<string>): NativeMenuItem[] =>
     bar.map((menu) => ({
       ...menu,
       submenu: (menu.submenu ?? []).map((item) => {
-        const onSelection = actsOnSelection.has(String(menu.label)) && !actsOnTheWindow.has(String(item.label))
+        const onSelection = actsOnSelection.has(String(menu.label)) && !onTheWindow.has(String(item.label))
         if (item.role || !item.accelerator || !(onSelection || typingKey(item.accelerator))) return item
         return withoutKey(item)
       }),
@@ -447,7 +454,10 @@ export function createNativeMenus(options: NativeMenusOptions): NativeMenus {
           submenu: [...merge(roles(['minimize', 'zoom']), pageWindow ? items(pageWindow.items) : [], { rolesStay: true }), ...roles(['|', 'front', '|', 'window'])],
         },
       ])
-      return inTextField ? leaveFieldKeys(bar) : bar
+      if (!inTextField) return bar
+      // An item's label may have its detail after it (nativeMenuItems), and is the same item.
+      const detailed = pageMenus.flatMap((menu) => menu.items).filter((item) => item.detail && actsOnTheWindow.has(plain(item.label)))
+      return leaveFieldKeys(bar, new Set([...actsOnTheWindow, ...detailed.map((item) => plain(withDetail(item.label, item.detail)))]))
     },
 
     // Desk's item ids are its menu's id, its place there and its label (hostMenuModel).
