@@ -610,9 +610,9 @@ describe('the switching keys in the open overview', () => {
     }))
 
   it('keeps the chord of a move pressed as soon as it says it is open, its release going there (desk#499)', () =>
-    pressAsItOpens('ArrowRight', async ({ onArrive }) => {
-      // Past the commit's passive effects: the chord is still this one's.
-      await new Promise(resolve => setTimeout(resolve, 50))
+    pressAsItOpens('ArrowRight', async ({ onArrive, rerender }) => {
+      // Past the commit's passive effects, which React runs before it renders again: the chord is still this one's.
+      rerender({})
       fireEvent.keyUp(window, { key: 'Control', metaKey: true })
       await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('garage'), { timeout: 2000 })
     }))
