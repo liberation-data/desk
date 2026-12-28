@@ -11,6 +11,7 @@ import { pinchOpens, pinchSpeed, pinchZoom } from './pinch.js'
 import type { PinchFeed } from './pinch.js'
 import { pagePlatform, switchKeyAction, switchKeys, switchKeysHint } from './keys.js'
 import type { SwitchKey, SwitchKeys } from './keys.js'
+import { afterPaint, framesShow } from './paint.js'
 import { CAPTURE_WAIT_MS, overviewTiles, planZoom, poseAt, ZOOM_FADE_MS, ZOOM_OUT_MS } from './zoom.js'
 import type { OverviewPose } from './zoom.js'
 
@@ -31,7 +32,8 @@ import type { OverviewPose } from './zoom.js'
  *                      again if covered, clear `request`
  *
  * Input to first motion is kept short: the fog starts fading in at once, the tiles already held are
- * used, and only the current workspace is captured, waited for at most CAPTURE_WAIT_MS.
+ * used, and only the current workspace is captured, waited for at most CAPTURE_WAIT_MS, then its tile showing the
+ * picture for at most CAPTURE_WAIT_MS more.
  */
 
 /**
@@ -56,10 +58,17 @@ export interface OverviewHandle {
   key(action: 'previous' | 'next' | 'overview', key: SwitchKey): void
 }
 let phase: OverviewPhase = 'closed'
+let covering = false
 let handle: OverviewHandle | null = null
 let owner: OverviewHandle | null = null
 const watchers = new Set<() => void>()
 export const overviewPhase = (): OverviewPhase => phase
+/**
+ * Whether the showing overview has said `onCover`: its pictures stand over the live views, which the host may hide.
+ * Showing and not yet covering, the live views are still what the person sees under it, so HostShell clears its
+ * ground over the apps' area meanwhile, as for an open menu (desk#491). False while closed.
+ */
+export const overviewCovers = (): boolean => covering
 /** The open overview's handle: null in any phase but open. */
 export const openOverview = (): OverviewHandle | null => handle
 export const watchOverview = (watcher: () => void): (() => void) => {
@@ -67,12 +76,14 @@ export const watchOverview = (watcher: () => void): (() => void) => {
   return () => void watchers.delete(watcher)
 }
 /** An overview's phase now, `by` its handle; closed by one that is no longer the page's (gone as another came) changes nothing. */
-const publish = (by: OverviewHandle, now: OverviewPhase) => {
+const publish = (by: OverviewHandle, now: OverviewPhase, covers: boolean) => {
   if (now === 'closed' && owner !== by) return
   owner = now === 'closed' ? null : by
   handle = now === 'open' ? by : null
-  if (phase === now) return
+  const coversNow = now !== 'closed' && covers
+  if (phase === now && covering === coversNow) return
   phase = now
+  covering = coversNow
   watchers.forEach(watcher => watcher())
 }
 
@@ -130,7 +141,20 @@ export interface HostOverviewProps {
    * changed picture instead, which an unchanged workspace never gives, so it waits out CAPTURE_WAIT_MS.
    */
   readonly onWantCapture?: (id: string) => void | PromiseLike<string | void>
+  /**
+   * The overlay covers the desktop: its pictures are painted over the live views, which may be hidden now. Told once
+   * the page has painted them (two animation frames on), so a hidden view never shows what is under it (desk#491).
+   * Never after `onArrive` or `onDismiss`.
+   */
   readonly onCover?: () => void
+  /**
+   * The overlay's first frame over the live views is painted, two animation frames after a move begins, with HostShell's
+   * ground cleared over the apps' area meanwhile: a host whose page sits under its apps' views lifts it now, not as it
+   * asks for the overview, so the page's last frame never covers the apps (desk#491). Not told for a jump (a hidden page),
+   * which paints nothing, nor after `onArrive` or `onDismiss`.
+   * A new move asked for before `onCover` can tell it again.
+   */
+  readonly onOver?: () => void
   readonly onArrive: (id: string) => void
   /**
    * A pinch was cancelled (the window lost focus, or its app the front), or let go short with nothing
@@ -162,14 +186,26 @@ const NONE: ShellInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 const prefersLessMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 
-/** Resolves once a picture is decoded and ready to draw without a blank frame, or after `ms` regardless. */
-function decoded(url: string | undefined, ms: number): Promise<void> {
-  if (!url || typeof Image === 'undefined') return Promise.resolve()
-  const image = new Image()
-  image.src = url
-  const decode = typeof image.decode === 'function' ? image.decode().catch(() => {}) : Promise.resolve()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  return Promise.race([decode, new Promise<void>(resolve => (timer = setTimeout(resolve, ms)))]).finally(() => clearTimeout(timer))
+/**
+ * Resolves once `image()` shows `url`, decoded and ready to draw without a blank frame, or after `ms` regardless: the
+ * tile's own picture comes from the host's `snapshots`, a render after its capture, and covering before it shows would
+ * leave a blank tile over hidden views (desk#491).
+ */
+function showing(image: () => HTMLImageElement | null | undefined, url: string | undefined, ms: number): Promise<void> {
+  if (!url) return Promise.resolve()
+  return new Promise<void>(resolve => {
+    // Timed by a timer, not the wall clock, which can be set back mid-wait.
+    let poll: ReturnType<typeof setTimeout> | undefined
+    const deadline = setTimeout(() => finish(), ms)
+    const finish = () => (clearTimeout(deadline), clearTimeout(poll), resolve())
+    const look = () => {
+      const now = image()
+      if (now?.getAttribute('src') !== url) poll = setTimeout(look, 16)
+      else if (typeof now.decode === 'function') now.decode().then(finish, finish)
+      else finish()
+    }
+    look()
+  })
 }
 
 /** A button's centre in a layer's own pixels, and the distance from it to the layer's farthest corner. */
@@ -202,6 +238,48 @@ export function HostOverview(props: HostOverviewProps) {
   const captured = useRef<(() => void) | null>(null)
   // Whether onCover has been said since the overlay last cleared: a move asked for mid-flight carries on.
   const covered = useRef(false)
+  // The same, for HostShell's ground (overviewCovers): a render, so it is published with the commit that paints it.
+  const [covers, setCovers] = useState(false)
+  // A cover decided and not yet told (its token), and the opening whose onOver is still to be told.
+  const pendingCover = useRef<object | null>(null)
+  const pendingOver = useRef<object | null>(null)
+  const markCovered = (now: boolean) => {
+    covered.current = now
+    pendingCover.current = null
+    pendingOver.current = null
+    setCovers(now)
+  }
+  const tellCover = () => {
+    pendingCover.current = null
+    setCovers(true)
+    latest.current.onCover?.()
+  }
+  /**
+   * The views are covered: told the host (onCover, and HostShell's ground through overviewCovers) once the page has
+   * painted what covers them, two frames on, so a host never hides a live view before its picture stands over it
+   * (desk#491). `now` tells at once, flushing one still waiting: a path that arrives in the same tick, as onArrive must
+   * never come before onCover.
+   */
+  const coverViews = (now: boolean) => {
+    if (covered.current) {
+      if (now && pendingCover.current) tellCover()
+      return
+    }
+    covered.current = true
+    if (now || !framesShow()) tellCover()
+    else afterPaint(pendingCover, tellCover)
+  }
+  /** The overlay's first frame over the live views is painted, two frames on: the host may lift the page now (onOver, desk#491). */
+  const overViews = () => framesShow() && afterPaint(pendingOver, () => latest.current.onOver?.())
+  /**
+   * The one way the overlay tells the host it is done (onArrive, onDismiss): an onCover still waiting for its frames is
+   * told first and an onOver still waiting is dropped, so neither ever comes after it, whichever path ends the move (desk#491).
+   */
+  const done = (tell: (host: HostOverviewProps) => void) => {
+    if (pendingCover.current) tellCover()
+    pendingOver.current = null
+    tell(latest.current)
+  }
   // Where the focus was before the overlay, to give it back when it clears.
   const returnTo = useRef<HTMLElement | null>(null)
   // How Escape goes back while an open is still moving in (#379): set while it moves, null once open or gone.
@@ -252,8 +330,9 @@ export function HostOverview(props: HostOverviewProps) {
   }
 
   /**
-   * Asks the host for a workspace's picture. Ready once it is in and decoded: the promise the host
-   * returned, or a changed `snapshots` entry; or at CAPTURE_WAIT_MS whatever has come.
+   * Asks the host for a workspace's picture. Ready once it is in (the promise the host returned, or a changed
+   * `snapshots` entry; or at CAPTURE_WAIT_MS whatever has come) and its tile shows it decoded, waited for at most
+   * CAPTURE_WAIT_MS more.
    */
   const askCapture = (id: string): { readonly ready: Promise<void>; stop(): void } => {
     const before = latest.current.snapshots?.[id]
@@ -282,7 +361,9 @@ export function HostOverview(props: HostOverviewProps) {
       // Only this ask's: a later one may have put its own in since.
       if (captured.current === hook) captured.current = null
     }
-    return { ready: arrived.then(() => (stop(), decoded(given ?? latest.current.snapshots?.[id], CAPTURE_WAIT_MS))), stop }
+    const url = () => given ?? latest.current.snapshots?.[id]
+    const tile = () => tiles.current[indexOf(id)]?.querySelector('img')
+    return { ready: arrived.then(() => (stop(), showing(tile, url(), CAPTURE_WAIT_MS))), stop }
   }
 
   /**
@@ -302,16 +383,9 @@ export function HostOverview(props: HostOverviewProps) {
     const follow = () => !still && !settling && paint(posed(zoom))
     paint({ ...posed(0), opacity: 0 })
     const asked = askCapture(latest.current.current)
-    const arrive = () => {
-      cover()
-      latest.current.onArrive(latest.current.current)
-    }
+    const arrive = () => done(host => host.onArrive(host.current))
     /** Gone with nothing covered or moved: dismissed, or, for a host with no `onDismiss`, arrived back. */
-    const leave = () => {
-      const dismiss = latest.current.onDismiss
-      if (dismiss) dismiss()
-      else latest.current.onArrive(latest.current.current)
-    }
+    const leave = () => done(host => (host.onDismiss ? host.onDismiss() : host.onArrive(host.current)))
     /** Springs the pinch's zoom to `to`, then `then`; at once if it is there already. */
     const spinTo = (to: number, velocity: number, durationMs: number, then: () => void) => {
       running.current?.stop()
@@ -450,7 +524,7 @@ export function HostOverview(props: HostOverviewProps) {
   useLayoutEffect(() => {
     if (!request || props.pose) {
       running.current?.stop()
-      covered.current = false
+      markCovered(false)
       setOpen(false)
       setSaid('')
       pose.current = { ...CLOSED, centre: indexOf(current) }
@@ -465,19 +539,16 @@ export function HostOverview(props: HostOverviewProps) {
     // A move asked for while the overview is open: the tiles take no clicks on the way.
     setOpen(false)
     let cancelled = false
-    const cover = () => {
-      if (covered.current) return
-      covered.current = true
-      latest.current.onCover?.()
-    }
-    /** Open: covering, the tiles taking clicks, and said. */
+    /** Open: covering (told at once: the overview is whole on screen), the tiles taking clicks, and said. */
     const opened = () => {
-      cover()
+      coverViews(true)
       setOpen(true)
       setSaid(`Overview, ${workspaces.length} workspaces`)
     }
     const reduced = latest.current.reducedMotion ?? prefersLessMotion()
     const jump = pageHidden() || latest.current.visible === false
+    // A jump paints nothing to wait for.
+    const cover = () => coverViews(jump)
     const here = indexOf(current)
     // Only a moving open grows out of its button: under less motion it fades in place, as every move does.
     origin.current = request.kind === 'open' && request.from && !reduced && !jump && !covered.current ? originIn(layer.current, request.from) : null
@@ -486,7 +557,8 @@ export function HostOverview(props: HostOverviewProps) {
     // A pinch starts with the views shown: the one before it arrived or was dismissed, which uncovers
     // them, even when the host asks for this one in the same batch and the overlay never saw it clear.
     if (request.kind === 'pinch') {
-      covered.current = false
+      markCovered(false)
+      if (!jump) overViews()
       driven.current = true
       const stop = pinch(request.feed, { here, reduced, jump, cover, opened: () => ((driven.current = false), opened()), isCancelled: () => cancelled, cancel: () => void (cancelled = true) })
       return () => {
@@ -495,14 +567,16 @@ export function HostOverview(props: HostOverviewProps) {
       }
     }
 
+    // Every move but a jump paints over the live views from its first frame; asked mid-flight, it is over them already.
+    if (!jump && !covered.current) overViews()
     // A switch with nothing to see, or a reduced-motion switch, needs no capture of where we are.
     if (request.kind === 'switch' && (jump || reduced)) {
       // A jump waits a microtask too, after any cleanup, so StrictMode's rerun arrives once.
       if (!jump) paint({ zoom: 0, centre: target, fog: 0, opacity: 0 })
       void (jump ? Promise.resolve() : move({ zoom: 0, centre: target, fog: 0, opacity: 1 }, true)).then(() => {
         if (cancelled) return
-        cover()
-        latest.current.onArrive(request.to)
+        coverViews(true)
+        done(host => host.onArrive(request.to))
       })
       return () => void (cancelled = true)
     }
@@ -526,7 +600,8 @@ export function HostOverview(props: HostOverviewProps) {
         }
         if (request.kind === 'switch') {
           await move({ zoom: 0, centre: target, fog: 1, opacity: 1 }, false)
-          if (!cancelled) latest.current.onArrive(request.to)
+          // Frames stalled, the move ends on its watchdog before onCover's frames: done tells it first.
+          if (!cancelled) done(host => host.onArrive(request.to))
           return
         }
         await move({ zoom: 1, centre: here, fog: 1, opacity: 1 }, reduced)
@@ -548,7 +623,7 @@ export function HostOverview(props: HostOverviewProps) {
         haze?.stop()
         asked?.stop()
         const { current: id } = latest.current
-        if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: indexOf(id), opacity: 0 }), latest.current.onArrive(id))
+        if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: indexOf(id), opacity: 0 }), done(host => host.onArrive(id)))
         // Covered, it goes back the way a close goes, from where it stands.
         land(indexOf(id))
       }
@@ -577,7 +652,8 @@ export function HostOverview(props: HostOverviewProps) {
     setOpen(false)
     const id = latest.current.workspaces[i]!.id
     // Cleared or replaced on the way (the move stopped): the host has moved on, so no arrival.
-    void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && latest.current.onArrive(id))
+    // Covered whenever it lands: an onCover still waiting for its frames is told first (done).
+    void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && done(host => host.onArrive(id)))
   }
   const choose = (i: number) => void (open && land(i))
 
@@ -684,8 +760,9 @@ export function HostOverview(props: HostOverviewProps) {
 
   // Its phase for HostShell, after every commit, once the effects above have said whether a pinch drives it.
   const [self] = useState<OverviewHandle>(() => ({ choose: id => chooseId.current(id), close: () => back.current(), key: (action, key) => takeKey.current(action, key) }))
-  useLayoutEffect(() => publish(self, !shown ? 'closed' : props.pose || driven.current ? 'pinching' : open ? 'open' : 'moving'))
-  useLayoutEffect(() => () => publish(self, 'closed'), [])
+  useLayoutEffect(() => publish(self, !shown ? 'closed' : props.pose || driven.current ? 'pinching' : open ? 'open' : 'moving', covers))
+  // Gone, it tells nothing more: an onCover or onOver still waiting for its frames is dropped.
+  useLayoutEffect(() => () => ((pendingCover.current = null), (pendingOver.current = null), publish(self, 'closed', false)), [])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Escape and Tab are the window's listeners' (above); the other keys wait for it to be open.

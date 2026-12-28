@@ -420,7 +420,7 @@ describe('a forced palette', () => {
     'a ground, a scrim or a surface: what is on it is drawn': [
       '.desk-stage', '.desk-app-frame-page', '.desk-sheet-scrim', '.desk-alert-scrim', '.desk-inputbar-scrim', '.desk-search-scrim',
       '.desk-window[data-mode="floating"]', '.desk-widget[data-front]', '.desk-widget[data-front] > .desk-widget-surface', '.desk-segmented',
-      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow',
+      '.desk-dock-preview > span', '.desk-shell', '.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before', '.desk-shell[data-overview-over]::before', '.desk-shell:has(> .desk-shell-menubar)::after', '.desk-overview-fog', '.desk-overview-shadow',
       // The wallpaper under the apps' own picture, which forced colours leave under the opaque menus and panels.
       '.desk-shell[data-draws-wallpaper] .desk-shell-backdrop',
       // The assistant's sign over a page with no Desk window: its label and Stop on the surface, the frame round them.

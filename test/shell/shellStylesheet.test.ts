@@ -96,19 +96,20 @@ describe('the menu bar’s room', () => {
   })
 })
 
-describe('the ground while a menu of the bar or a stack of the dock shows, or the dock is hovered', () => {
+describe('the ground while a menu of the bar or a stack of the dock shows, the dock is hovered, or an overview has not yet covered the views', () => {
   it('stays only around the apps’ area, the insets HostShell sets, cut out of a layer under the chrome', () => {
     expect(find(['.desk-shell'])[0]?.decls.get('background')).toBe('var(--desk-ground)')
-    expect(find(['.desk-shell[data-menu-open]', '.desk-shell[data-stack-open]', '.desk-shell[data-dock-hover]'])[0]?.decls.get('background')).toBe('transparent')
-    // One rule for all three, so a stack's panel, a menu and a hovered dock's tips clear the same ground.
-    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before'])[0]!.decls
+    expect(find(['.desk-shell[data-menu-open]', '.desk-shell[data-stack-open]', '.desk-shell[data-dock-hover]', '.desk-shell[data-overview-over]'])[0]?.decls.get('background')).toBe('transparent')
+    // One rule for all four, so a stack's panel, a menu, a hovered dock's tips and an overview not yet covering the
+    // live views (desk#491) clear the same ground.
+    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before', '.desk-shell[data-overview-over]::before'])[0]!.decls
     expect(ground.get('background')).toBe('var(--desk-ground)')
     expect([ground.get('position'), ground.get('inset'), ground.get('z-index'), ground.get('pointer-events')]).toEqual(['absolute', '0', '-1', 'none'])
     // The page's edge, then the apps' area, as a hole by the even-odd rule.
     expect(ground.get('clip-path')).toMatch(/^polygon\(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var\(--l\) var\(--t\), var\(--l\) var\(--b\), var\(--r\) var\(--b\), var\(--r\) var\(--t\), var\(--l\) var\(--t\)\)$/)
     for (const edge of ['top', 'right', 'bottom', 'left']) expect([...ground.values()].join(' ')).toContain(`var(--desk-shell-inset-${edge}, 0px)`)
     // A forced palette sets no ground of its own that would cover the hole.
-    expect(RULES.filter(rule => FORCED(rule) && rule.selectors.some(s => /^\.desk-shell\[data-(menu-open|stack-open|dock-hover)\]/.test(s)))).toEqual([])
+    expect(RULES.filter(rule => FORCED(rule) && rule.selectors.some(s => /^\.desk-shell\[data-(menu-open|stack-open|dock-hover|overview-over)\]/.test(s)))).toEqual([])
   })
 
   it('has the host’s backdrop over it and under the chrome and the bar’s strip, never taking a pointer', () => {
@@ -150,9 +151,9 @@ describe('the wallpaper the host draws whole (drawsWallpaper)', () => {
   })
 
   it('is cut out over the apps’ room while lifted, by the even-odd rule the ground uses, so the live apps show', () => {
-    // Lifted for an open menu or stack and for the dock's hover alike: the three marks the ground's cut takes.
-    const lifted = find(['.desk-shell[data-draws-wallpaper][data-menu-open]::after', '.desk-shell[data-draws-wallpaper][data-stack-open]::after', '.desk-shell[data-draws-wallpaper][data-dock-hover]::after'])[0]!.decls
-    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before'])[0]!.decls
+    // Lifted for an open menu or stack, the dock's hover and an uncovered overview alike: the four marks the ground's cut takes.
+    const lifted = find(['.desk-shell[data-draws-wallpaper][data-menu-open]::after', '.desk-shell[data-draws-wallpaper][data-stack-open]::after', '.desk-shell[data-draws-wallpaper][data-dock-hover]::after', '.desk-shell[data-draws-wallpaper][data-overview-over]::after'])[0]!.decls
+    const ground = find(['.desk-shell[data-menu-open]::before', '.desk-shell[data-stack-open]::before', '.desk-shell[data-dock-hover]::before', '.desk-shell[data-overview-over]::before'])[0]!.decls
     for (const name of ['--l', '--t', '--r', '--b', 'clip-path']) expect(lifted.get(name)).toBe(ground.get(name))
   })
 
@@ -160,7 +161,7 @@ describe('the wallpaper the host draws whole (drawsWallpaper)', () => {
     // An app host lifts this whole page over its apps' views: a painted root would fill the cut and hide them.
     // jsdom cascades no pseudo-element, so the cut above is checked as written; the root it cascades.
     document.head.innerHTML = `<style>${CSS}</style>`
-    for (const lifted of ['', 'data-menu-open', 'data-stack-open', 'data-dock-hover']) {
+    for (const lifted of ['', 'data-menu-open', 'data-stack-open', 'data-dock-hover', 'data-overview-over']) {
       document.body.innerHTML = `<div class="desk-shell" data-draws-wallpaper ${lifted}></div>`
       const root = getComputedStyle(document.documentElement)
       expect(root.getPropertyValue('background')).not.toMatch(/--desk-wallpaper|--desk-ground|Canvas/)

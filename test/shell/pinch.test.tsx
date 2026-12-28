@@ -51,7 +51,8 @@ describe('a pinch cut off by its app losing the front', () => {
       <HostOverview
         workspaces={WORKSPACES}
         current="notes"
-        snapshots={SNAPSHOTS}
+        // The host keeps each capture as its snapshot, as a real one does: the tile then shows it (desk#491).
+        snapshots={{ ...SNAPSHOTS, notes: 'data:image/png;base64,CCCC' }}
         request={request}
         reducedMotion={state.reduced}
         onWantCapture={() => Promise.resolve('data:image/png;base64,CCCC')}
@@ -500,7 +501,8 @@ describe('a pinch on the overview', () => {
     // The first's capture comes in late; then the second's picture arrives in `snapshots`, before its promise.
     await act(async () => answers[0]!('data:image/png;base64,OLD'))
     view.rerender(<HostOverview {...props} snapshots={{ ...SNAPSHOTS, notes: 'data:image/png;base64,NEW' }} request={second} />)
-    await wait(20)
+    // Two frames on, once its picture is painted (desk#491).
+    await wait(50)
     // Covered by the snapshot, well inside CAPTURE_WAIT_MS: the second's hook was still listening.
     expect(onCover).toHaveBeenCalledTimes(1)
   })

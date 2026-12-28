@@ -2459,3 +2459,33 @@ describe('telling the host of an opening once it is painted (desk#490)', () => {
     expect(tell).not.toHaveBeenCalled()
   })
 })
+
+/*
+ * While an overview shows over the live views and has not yet covered them, the shell clears its ground over the
+ * apps' area, as for an open menu, so the fog comes in over the apps and not over a bare ground (desk#491).
+ */
+describe('the ground under an overview that has not covered the views (desk#491)', () => {
+  const shell = () => document.querySelector('.desk-shell')!
+  const both = (request: OverviewRequest | null) => (
+    <>
+      <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} />
+      <HostOverview workspaces={WORKSPACES} current="notes" snapshots={{ notes: 'data:image/png;base64,CCCC' }} request={request} reducedMotion={false} onWantCapture={() => Promise.resolve('data:image/png;base64,CCCC')} onArrive={vi.fn()} />
+    </>
+  )
+  let painted: ReturnType<typeof heldFrames>
+  beforeEach(() => void (painted = heldFrames()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    { name: 'once its pictures are painted over them', end: () => painted() },
+    { name: 'when it closes before covering', end: (view: ReturnType<typeof render>) => view.rerender(both(null)) },
+  ])('marks the shell data-overview-over while it shows uncovered, and not $name', async ({ end }) => {
+    const view = render(both({ kind: 'switch', to: 'garage' }))
+    expect(shell().hasAttribute('data-overview-over')).toBe(true)
+    // The capture in, covering is decided; the shell keeps its mark until onCover is told, two frames on.
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    expect(shell().hasAttribute('data-overview-over')).toBe(true)
+    end(view)
+    expect(shell().hasAttribute('data-overview-over')).toBe(false)
+  })
+})
