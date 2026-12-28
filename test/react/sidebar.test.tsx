@@ -29,6 +29,12 @@ describe('a sidebar’s sections', () => {
     expect(heading('work')!.hasAttribute('data-as-written')).toBe(true)
     expect(heading('places')!.hasAttribute('data-as-written')).toBe(false)
   })
+
+  it('draw no heading for a section with no label, asWritten or not', () => {
+    render(<Sidebar label="Mailboxes" sections={[{ id: 'bare', asWritten: true, items: [{ id: 'inbox', label: 'Inbox' }] }]} value="inbox" onChange={() => {}} />)
+    expect(document.querySelector('[data-section="bare"] .desk-sidebar-heading')).toBeNull()
+    expect(document.querySelector('[data-as-written]')).toBeNull()
+  })
 })
 
 describe('a sidebar heading’s case (controls.css)', () => {

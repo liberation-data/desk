@@ -17,8 +17,8 @@ const measured = new Map<string, number>()
 
 /**
  * The width, in px, of the scroll bar a box with `className` draws here (the class's own scroll-bar styles count):
- * 0 where bars are drawn over the content, and 0 with no page to measure in. Measured once per class and zoom, in a
- * box out of sight that is removed again.
+ * 0 where bars are drawn over the content, and 0 with no page to measure in or while it is hidden (asked again
+ * then). Measured once per class and zoom, in a box out of sight that is removed again.
  */
 export function scrollBarWidth(className = ''): number {
   if (typeof document === 'undefined' || !document.body) return 0
@@ -31,8 +31,9 @@ export function scrollBarWidth(className = ''): number {
   box.style.cssText = 'position:absolute;inset-block-start:-1000px;inline-size:100px;block-size:100px;overflow:scroll;visibility:hidden;border:0;padding:0'
   document.body.append(box)
   const width = Math.max(0, box.offsetWidth - box.clientWidth)
+  // A box with no width was not laid out (the page hidden, `display: none`): its 0 is not kept, so it is asked again.
+  if (box.offsetWidth) measured.set(key, width)
   box.remove()
-  measured.set(key, width)
   return width
 }
 
@@ -80,7 +81,11 @@ export function showScrollBar(root: HTMLElement = document.documentElement): () 
   if (early) doc.addEventListener('DOMContentLoaded', show, { once: true })
   else show()
   const stop = watchZoom(show)
+  let stopped = false
   return () => {
+    // Stopped twice counts once, so it never comes off while another still keeps it.
+    if (stopped) return
+    stopped = true
     stop()
     if (early) doc.removeEventListener('DOMContentLoaded', show)
     const left = holders.get(root)! - 1

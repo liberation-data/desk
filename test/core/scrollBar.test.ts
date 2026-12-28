@@ -60,6 +60,15 @@ describe('scrollBarWidth', () => {
     expect(probes).toHaveBeenCalledTimes(3)
   })
 
+  it('keeps no 0 measured while the page is hidden, and measures again once it shows', () => {
+    // A box in a page that is `display: none` is not laid out: no width at all, its bar's included.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(0)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(0)
+    expect(scrollBarWidth('hidden first')).toBe(0)
+    bar(15)
+    expect(scrollBarWidth('hidden first')).toBe(15)
+  })
+
   it('is 0 with no page to measure in', () => {
     vi.stubGlobal('document', undefined)
     expect(scrollBarWidth('no page')).toBe(0)
@@ -119,6 +128,56 @@ describe('showScrollBar', () => {
     expect(document.documentElement.style.getPropertyValue(SCROLL_BAR_TOKEN)).toBe('15px')
     second()
     expect(document.documentElement.style.getPropertyValue(SCROLL_BAR_TOKEN)).toBe('')
+  })
+
+  it('stopped twice, counts once: it stays while another still keeps it', () => {
+    bar(15)
+    ratio(1.4)
+    const first = showScrollBar()
+    const second = showScrollBar()
+    first()
+    first()
+    expect(document.documentElement.style.getPropertyValue(SCROLL_BAR_TOKEN)).toBe('15px')
+    second()
+    expect(document.documentElement.style.getPropertyValue(SCROLL_BAR_TOKEN)).toBe('')
+  })
+
+  it('measures once for all who keep it when the zoom changes', () => {
+    const listeners = new Set<() => void>()
+    vi.stubGlobal('matchMedia', () => ({ addEventListener: (_: string, listener: () => void) => listeners.add(listener), removeEventListener: (_: string, listener: () => void) => listeners.delete(listener) }))
+    bar(15)
+    ratio(1.6)
+    const first = showScrollBar()
+    const second = showScrollBar()
+    const probes = vi.spyOn(document, 'createElement')
+    ratio(0.6)
+    for (const listener of [...listeners]) listener()
+    expect(probes).toHaveBeenCalledTimes(1)
+    first()
+    second()
+  })
+
+  it('before the body, waits for it, and once stopped first, sets nothing when it comes', () => {
+    bar(15)
+    ratio(1.9)
+    const body = document.body
+    body.remove()
+    try {
+      const stop = showScrollBar()
+      expect(document.documentElement.style.getPropertyValue(SCROLL_BAR_TOKEN)).toBe('')
+      stop()
+      document.documentElement.append(body)
+      document.dispatchEvent(new Event('DOMContentLoaded'))
+      expect(document.documentElement.style.getPropertyValue(SCROLL_BAR_TOKEN)).toBe('')
+      body.remove()
+      const kept = showScrollBar()
+      document.documentElement.append(body)
+      document.dispatchEvent(new Event('DOMContentLoaded'))
+      expect(document.documentElement.style.getPropertyValue(SCROLL_BAR_TOKEN)).toBe('15px')
+      kept()
+    } finally {
+      if (!body.isConnected) document.documentElement.append(body)
+    }
   })
 
   it('is this page’s own: a theme passed on leaves it out', () => {

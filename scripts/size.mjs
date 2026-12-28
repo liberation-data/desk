@@ -109,6 +109,9 @@
  * `react` went from 99.6 to 100.7 on 2026-12-29 with Split's `sideScrolls` (#497): a scroll bar's room added to `min`, measured
  *   again as the zoom changes, a remembered size below `min` clamped to it, and DeskProvider keeping `--desk-scroll-bar`
  *   on the root; with Sidebar's `data-section` and `asWritten` (99.7 measured, 0.1 over).
+ * `core` went from 32.9 to 34 on 2026-12-29 with `scrollBarWidth` and `showScrollBar` (#497): a bar's room measured per class
+ *   and zoom, not kept while the page is hidden, and held on the root, counted per holder, a stop said twice counting once
+ *   (32.91 measured, 0.01 over).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -141,7 +144,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 32.9, assist: 11.1, react: 100.7, css: 19.5, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 34, assist: 11.1, react: 100.7, css: 19.5, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
