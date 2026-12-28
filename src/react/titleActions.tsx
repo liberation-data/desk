@@ -30,8 +30,8 @@ function lacking(bar: HTMLElement): number {
 /**
  * How many of a bar's `steps` are folded. One more folds while the bar lacks room, and the last unfolds
  * once the bar is as wide as it needed before that fold: measured, not guessed, so nothing flickers at the
- * edge or stays folded in a bar with room for it. Both happen before the browser paints, or, when the bar
- * is resized, by the next frame.
+ * edge or stays folded in a bar with room for it. Both happen before the browser paints, as the bar renders
+ * and as a new text size or theme is put on it, or, when the bar is resized, by the next frame.
  */
 export function useTitleFold(bar: RefObject<HTMLElement | null>, steps: number, content: string): number {
   const [folded, setFolded] = useState(0)

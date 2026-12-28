@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createDesk, THEME_CHANGE } from '../../src/core/index.js'
+import { createDesk, setTextScale, showTextScale, THEME_CHANGE } from '../../src/core/index.js'
 import type { Look } from '../../src/core/look.js'
 import { StrictMode, useState } from 'react'
 import { Button, Desktop, DeskProvider, useWindowBack, useWindowNote, useWindowProgress } from '../../src/react/index.js'
@@ -331,6 +331,32 @@ describe('a title bar whose steps change while folded', () => {
       expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
     } finally {
       size.remove()
+    }
+  })
+
+  it('folds for larger text from Ctrl+= before the browser can paint: by the end of the key press, its microtasks too (desk#496)', async () => {
+    const desk = createDesk()
+    desk.open('rides')
+    render(<DeskProvider desk={desk}><Rides actions /></DeskProvider>)
+    resize(NEED + ACTIONS + 30)
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+    globalThis.requestAnimationFrame = () => 1
+    globalThis.cancelAnimationFrame = () => {}
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
+    const acting = env.IS_REACT_ACT_ENVIRONMENT
+    // Not in act, which would flush any update however React scheduled it: only the key's task and its microtasks run.
+    env.IS_REACT_ACT_ENVIRONMENT = false
+    try {
+      extra = 60
+      dispatchEvent(new KeyboardEvent('keydown', { key: '=', ctrlKey: true }))
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+      expect(screen.queryByRole('button', { name: 'More actions' })).toBeTruthy()
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = acting
+      await act(async () => {
+        setTextScale(1)
+        showTextScale(1)
+      })
     }
   })
 
