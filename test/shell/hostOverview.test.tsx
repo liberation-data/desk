@@ -1103,6 +1103,56 @@ describe('telling the host once the page has painted (desk#491)', () => {
     expect(view.onCover.mock.invocationCallOrder[0]).toBeLessThan(view.onArrive.mock.invocationCallOrder[0]!)
   })
 
+  /*
+   * The order by construction, for every way a move ends: whatever path tells onArrive or onDismiss, no onCover or onOver
+   * comes after it, even with the frames painted later and a host that has not yet cleared its request (as one that
+   * clears it over IPC). A new ending is added here, and passes only if it goes through the one way of telling the host.
+   */
+  const pinchTo = (end: 'end' | 'cancel', picture: boolean) => async (more: Partial<HostOverviewProps>) => {
+    const feed = createPinchFeed()
+    mount({ kind: 'pinch', feed }, { ...more, onWantCapture: () => (picture ? Promise.resolve(PICTURE) : new Promise(() => {})) })
+    act(() => feed.push({ type: 'pinch', phase: 'begin', scale: 1 }))
+    act(() => feed.push({ type: 'pinch', phase: 'move', scale: 0.9 }))
+    await wait(20)
+    act(() => feed.push({ type: 'pinch', phase: end, scale: 0.9, velocity: 0 }))
+  }
+  const ENDINGS: readonly { name: string; start: (more: Partial<HostOverviewProps>) => Promise<void> }[] = [
+    { name: 'a pinch let go short', start: pinchTo('end', true) },
+    { name: 'a pinch cancelled once covered', start: pinchTo('cancel', true) },
+    { name: 'a pinch cancelled before its picture', start: pinchTo('cancel', false) },
+    { name: 'a switch', start: async more => void mount({ kind: 'switch', to: 'garage' }, { ...more, onWantCapture: () => Promise.resolve(PICTURE) }) },
+    { name: 'a reduced-motion switch', start: async more => void mount({ kind: 'switch', to: 'garage' }, { ...more, reducedMotion: true }) },
+    {
+      name: 'an open turned back with Escape once covered',
+      start: async more => {
+        mount({ kind: 'open' }, { ...more, onWantCapture: () => Promise.resolve(PICTURE) })
+        await wait(20)
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      },
+    },
+    {
+      name: 'an open turned back with Escape before its picture',
+      start: async more => {
+        mount({ kind: 'open' }, { ...more, onWantCapture: () => new Promise(() => {}) })
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      },
+    },
+  ]
+  it.each(ENDINGS.flatMap(ending => [{ ...ending, dismisses: true }, { ...ending, dismisses: false }]))(
+    'tells nothing after the end of $name (onDismiss given: $dismisses)',
+    async ({ start, dismisses }) => {
+      const told: string[] = []
+      const record = (name: string) => () => void told.push(name)
+      await start({ onCover: record('cover'), onOver: record('over'), onArrive: record('arrive'), ...(dismisses ? { onDismiss: record('dismiss') } : {}) })
+      await waitFor(() => expect(told.some(name => name === 'arrive' || name === 'dismiss')).toBe(true), { timeout: 2000 })
+      painted()
+      await wait(20)
+      painted()
+      const end = told.findIndex(name => name === 'arrive' || name === 'dismiss')
+      expect(told.slice(end + 1).filter(name => name === 'cover' || name === 'over')).toEqual([])
+    },
+  )
+
   // Dismissed on the watchdog with onCover still waiting: told first, so it never comes after, hiding views the host showed again.
   it('tells onCover before onDismiss in a pinch cancelled once covered', async () => {
     const feed = createPinchFeed()

@@ -256,6 +256,15 @@ export function HostOverview(props: HostOverviewProps) {
   }
   /** The overlay's first frame over the live views is painted, two frames on: the host may lift the page now (onOver, desk#491). */
   const overViews = () => framesShow() && afterPaint(pendingOver, () => latest.current.onOver?.())
+  /**
+   * The one way the overlay tells the host it is done (onArrive, onDismiss): an onCover still waiting for its frames is
+   * told first and an onOver still waiting is dropped, so neither ever comes after it, whichever path ends the move (desk#491).
+   */
+  const done = (tell: (host: HostOverviewProps) => void) => {
+    if (pendingCover.current) tellCover()
+    pendingOver.current = null
+    tell(latest.current)
+  }
   // Where the focus was before the overlay, to give it back when it clears.
   const returnTo = useRef<HTMLElement | null>(null)
   // How Escape goes back while an open is still moving in (#379): set while it moves, null once open or gone.
@@ -344,7 +353,7 @@ export function HostOverview(props: HostOverviewProps) {
    * let go, it settles open or closed on the spring. Under reduced motion nothing follows, and it
    * fades open, or closes at once. Returns the effect's cleanup.
    */
-  const pinch = (feed: PinchFeed, at: { here: number; reduced: boolean; jump: boolean; cover: () => void; coverNow: () => void; opened: () => void; isCancelled: () => boolean; cancel: () => void }) => {
+  const pinch = (feed: PinchFeed, at: { here: number; reduced: boolean; jump: boolean; cover: () => void; opened: () => void; isCancelled: () => boolean; cancel: () => void }) => {
     const { here, reduced, jump, cover, opened } = at
     const still = reduced || jump
     let zoom = 0
@@ -356,18 +365,9 @@ export function HostOverview(props: HostOverviewProps) {
     const follow = () => !still && !settling && paint(posed(zoom))
     paint({ ...posed(0), opacity: 0 })
     const asked = askCapture(latest.current.current)
-    const arrive = () => {
-      at.coverNow()
-      latest.current.onArrive(latest.current.current)
-    }
+    const arrive = () => done(host => host.onArrive(host.current))
     /** Gone with nothing covered or moved: dismissed, or, for a host with no `onDismiss`, arrived back. */
-    const leave = () => {
-      // Covered on the way (the spin back ended on its watchdog): an onCover still waiting is told first, never after.
-      if (covered.current) at.coverNow()
-      const dismiss = latest.current.onDismiss
-      if (dismiss) dismiss()
-      else latest.current.onArrive(latest.current.current)
-    }
+    const leave = () => done(host => (host.onDismiss ? host.onDismiss() : host.onArrive(host.current)))
     /** Springs the pinch's zoom to `to`, then `then`; at once if it is there already. */
     const spinTo = (to: number, velocity: number, durationMs: number, then: () => void) => {
       running.current?.stop()
@@ -542,7 +542,7 @@ export function HostOverview(props: HostOverviewProps) {
       markCovered(false)
       if (!jump) overViews()
       driven.current = true
-      const stop = pinch(request.feed, { here, reduced, jump, cover, coverNow: () => coverViews(true), opened: () => ((driven.current = false), opened()), isCancelled: () => cancelled, cancel: () => void (cancelled = true) })
+      const stop = pinch(request.feed, { here, reduced, jump, cover, opened: () => ((driven.current = false), opened()), isCancelled: () => cancelled, cancel: () => void (cancelled = true) })
       return () => {
         driven.current = false
         stop()
@@ -558,7 +558,7 @@ export function HostOverview(props: HostOverviewProps) {
       void (jump ? Promise.resolve() : move({ zoom: 0, centre: target, fog: 0, opacity: 1 }, true)).then(() => {
         if (cancelled) return
         coverViews(true)
-        latest.current.onArrive(request.to)
+        done(host => host.onArrive(request.to))
       })
       return () => void (cancelled = true)
     }
@@ -582,8 +582,8 @@ export function HostOverview(props: HostOverviewProps) {
         }
         if (request.kind === 'switch') {
           await move({ zoom: 0, centre: target, fog: 1, opacity: 1 }, false)
-          // Frames stalled, the move ends on its watchdog before onCover's frames: told first (coverViews flushes it).
-          if (!cancelled) coverViews(true), latest.current.onArrive(request.to)
+          // Frames stalled, the move ends on its watchdog before onCover's frames: done tells it first.
+          if (!cancelled) done(host => host.onArrive(request.to))
           return
         }
         await move({ zoom: 1, centre: here, fog: 1, opacity: 1 }, reduced)
@@ -605,7 +605,7 @@ export function HostOverview(props: HostOverviewProps) {
         haze?.stop()
         asked?.stop()
         const { current: id } = latest.current
-        if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: indexOf(id), opacity: 0 }), latest.current.onArrive(id))
+        if (!covered.current) return void (running.current?.stop(), paint({ ...CLOSED, centre: indexOf(id), opacity: 0 }), done(host => host.onArrive(id)))
         // Covered, it goes back the way a close goes, from where it stands.
         land(indexOf(id))
       }
@@ -634,8 +634,8 @@ export function HostOverview(props: HostOverviewProps) {
     setOpen(false)
     const id = latest.current.workspaces[i]!.id
     // Cleared or replaced on the way (the move stopped): the host has moved on, so no arrival.
-    // Covered whenever it lands: an onCover still waiting for its frames is told first.
-    void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && (coverViews(true), latest.current.onArrive(id)))
+    // Covered whenever it lands: an onCover still waiting for its frames is told first (done).
+    void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && done(host => host.onArrive(id)))
   }
   const choose = (i: number) => void (open && land(i))
 
