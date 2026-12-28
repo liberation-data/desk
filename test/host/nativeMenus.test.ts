@@ -152,6 +152,18 @@ describe('template', () => {
     expect(names(menuOf(bar, 'View'))).toEqual(['reload', 'forceReload', 'toggleDevTools', '|', 'resetZoom', 'zoomIn', 'zoomOut', '|', 'togglefullscreen'])
   })
 
+  it('keeps a role’s key from a page item of its name that has none: Zoom out keeps ⌘-, Copy keeps ⌘C in a field', () => {
+    const page: HostMenu[] = [
+      { id: 'edit', label: 'Edit', items: [{ type: 'item', id: 'edit:0:Copy', label: 'Copy', enabled: true }] },
+      { id: 'view', label: 'View', items: [{ type: 'item', id: 'view:0:Zoom out', label: 'Zoom out', enabled: true }] },
+    ]
+    for (const inTextField of [false, true]) {
+      const bar = createNativeMenus({ platform: 'darwin', name: 'App', zoomRoles: true }).template({ menus: page, items: (l) => nativeMenuItems(l, noop), inTextField })
+      expect(names(menuOf(bar, 'Edit'))).toEqual(['undo', 'redo', '|', 'cut', 'copy', 'paste', 'pasteAndMatchStyle', 'delete', 'selectAll'])
+      expect(names(menuOf(bar, 'View'))).toEqual(['reload', 'forceReload', 'toggleDevTools', '|', 'resetZoom', 'zoomIn', 'zoomOut', '|', 'togglefullscreen'])
+    }
+  })
+
   it('takes a page item’s ⌘R away while the bar has Reload, which keeps it', () => {
     const reply: HostMenu = { id: 'message', label: 'Message', items: [{ type: 'item', id: 'message:0:Reply', label: 'Reply', enabled: true, shortcut: 'mod+r' }] }
     const build = (reload: boolean) => createNativeMenus({ platform: 'darwin', name: 'App', reload }).template({ menus: [reply], items: (l) => nativeMenuItems(l, noop) })

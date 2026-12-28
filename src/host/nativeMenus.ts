@@ -319,7 +319,8 @@ const joined = (list: readonly NativeMenuItem[][]): NativeMenuItem[] =>
  * One menu from the app's own (Edit's roles) and the page's menu of the same name, so the bar has one of each. A page
  * item that does what a role does takes the role's place while the page can do it, which then goes to whatever in the
  * page is responsible (an Undo Archive; an editor's Paste and match style); while it can't, the role stays and goes to
- * the focused field, as Electron's roles do, and in a text field it always does for a key the field uses. The rest of
+ * the focused field, as Electron's roles do, and in a text field it always does for a key the field uses, as it does
+ * for an item of its name with no key while the role has one, which would take its key away. The rest of
  * that item's group follows it (Paste as quotation after Paste and match style), and a group with no such item goes
  * before the app's items (pageFirst) or after them. rolesStay: such a page item always gives way to the role, which is
  * then the only one (Window's Minimize and Zoom: the page's act on whichever window is in front, a Desk window inside
@@ -338,7 +339,7 @@ function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], 
         continue
       }
       slot.taken = true
-      if (!rolesStay && item.enabled !== false && !(inTextField && typingKey(item.accelerator))) slot.item = item
+      if (!rolesStay && item.enabled !== false && !(inTextField && typingKey(item.accelerator)) && (item.accelerator || !itemKey(slot.item))) slot.item = item
       last = slot
     }
     if (last) last.after.push(...left)
