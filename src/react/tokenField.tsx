@@ -1091,9 +1091,10 @@ function Field<T>({
                       {suggestionIcon(item)}
                     </span>
                   )}
+                  {/* Each in its own direction, so a right-to-left name keeps its punctuation at its own end (desk#472). */}
                   <span className="desk-popup-text">
-                    <span className="desk-popup-label">{mark(shown)}</span>
-                    {detail && <span className="desk-help">{mark(detail)}</span>}
+                    <span className="desk-popup-label" dir="auto">{mark(shown)}</span>
+                    {detail && <span className="desk-help" dir="auto">{mark(detail)}</span>}
                   </span>
                 </li>
               )
@@ -1106,7 +1107,7 @@ function Field<T>({
           {value.map((item, index) =>
             problems[index] ? (
               <li key={ids[index]} id={`${id}-problem-${ids[index]}`} className="desk-error">
-                {format(item)}: {problems[index]}
+                <bdi>{format(item)}</bdi>: {problems[index]}
               </li>
             ) : null,
           )}
@@ -1208,7 +1209,7 @@ function Token<T>({ tokenId, label, full, fullId, problem, problemId, selected, 
     >
       {/* Not the colour alone: a bad token carries a mark, and its reason is under the field and in its description. */}
       {problem && <span className="desk-token-mark" aria-hidden="true">!</span>}
-      <span className="desk-token-label">{label}</span>
+      <span className="desk-token-label" dir="auto">{label}</span>
       {full && <span id={fullId} hidden>{full}</span>}
       {!disabled && (
         <button

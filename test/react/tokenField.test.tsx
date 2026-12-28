@@ -334,7 +334,8 @@ describe('TokenField: validation', () => {
     expect(bad.hasAttribute('data-invalid')).toBe(true)
     const described = (bad.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent)
     expect(described).toContain('ada: Add the part after the @.')
-    expect(screen.getByText('ada: Add the part after the @.').className).toContain('desk-error')
+    // The name sits in its own <bdi> (desk#472), so the line is found by its whole text.
+    expect(screen.getByText((_, element) => element?.tagName === 'LI' && element.textContent === 'ada: Add the part after the @.').className).toContain('desk-error')
     expect(bad.querySelector('.desk-token-mark')?.textContent).toBe('!')
   })
 })
@@ -2351,5 +2352,26 @@ describe('TokenField: what a suggestion shows', () => {
       expect(decl('.desk-token-match', 'background')).toBe('none')
       expect(decl('.desk-token-match', 'text-decoration', 'forced-colors')).toBe('underline')
     })
+  })
+})
+
+describe('TokenField: a name written right to left keeps its own direction (desk#472)', () => {
+  const NADA: Person = { name: 'ندى!', address: 'nada@example.org' }
+  const BAD: Person = { name: 'ندى!', address: 'nada' }
+
+  it('isolates a suggestion’s label and detail, each in its own direction', async () => {
+    const { user } = mount({ suggest: () => [NADA], suggestionDetail: person => `${person.address} (عمل)` })
+    await user.click(field())
+    await user.keyboard('n')
+    const option = screen.getByRole('option')
+    expect(option.querySelector('.desk-popup-label')?.getAttribute('dir')).toBe('auto')
+    expect(option.querySelector('.desk-help')?.getAttribute('dir')).toBe('auto')
+  })
+
+  it('isolates a token’s label, and its name in the problem under the field', () => {
+    mount({ initial: [NADA, BAD] })
+    for (const label of document.querySelectorAll('.desk-token-label')) expect(label.getAttribute('dir')).toBe('auto')
+    const problem = document.querySelector('.desk-token-problems .desk-error')!
+    expect(problem.querySelector('bdi')?.textContent).toBe('ندى!')
   })
 })
