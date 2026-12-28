@@ -210,9 +210,10 @@
   flex: none;
 }
 
-/* In the workspace's own accent (`--desk-shell-mark`, set from it), else the host's. */
+/* In the workspace's own accent, which HostShell sets on the mark as --desk-accent, else the host's: so its mark accent,
+   held to 3:1 (tokens.css), is worked out from it there (desk#475). */
 .desk-shell-mark {
-  background: var(--desk-shell-mark, var(--desk-accent));
+  background: var(--desk-accent);
 }
 
 /* Asleep or closed: there, and a visit away, but not running. Its mark is hollow, as the dock's dot is for a suspended
@@ -220,7 +221,7 @@
    Its title, already muted, is never dimmed, since muted is the quietest text still read in full (desk#475). */
 .desk-shell-workspace:not([data-state="live"]) .desk-shell-mark {
   box-sizing: border-box;
-  border: 1.5px solid var(--desk-shell-mark, var(--desk-accent-mark));
+  border: 1.5px solid var(--desk-accent-mark);
   background: none;
 }
 

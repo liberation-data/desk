@@ -2238,7 +2238,7 @@ describe('a workspace that is not running reads so by shape, not only paler (des
   it('hands the mark its accent as a variable, so a state can draw it hollow', () => {
     mount()
     const marks = [...document.querySelectorAll<HTMLElement>('.desk-shell-mark')]
-    const notes = marks.find(mark => mark.style.getPropertyValue('--desk-shell-mark') === '#5b57f5')
+    const notes = marks.find(mark => mark.style.getPropertyValue('--desk-accent') === '#5b57f5')
     expect(notes).toBeTruthy()
     expect(marks.every(mark => mark.style.background === '')).toBe(true)
   })
@@ -2252,9 +2252,11 @@ describe('a workspace that is not running reads so by shape, not only paler (des
       return blocks.join('\n')
     }
     const hollow = rule('.desk-shell-workspace:not([data-state="live"]) .desk-shell-mark')
-    expect(hollow).toContain('border: 1.5px solid var(--desk-shell-mark, var(--desk-accent-mark))')
+    expect(hollow).toContain('border: 1.5px solid var(--desk-accent-mark)')
     expect(hollow).toContain('background: none')
     expect(hollow).not.toContain('opacity')
-    expect(rule('.desk-shell-mark')).toContain('background: var(--desk-shell-mark, var(--desk-accent))')
+    // Its icon grey, not only paler, beside workspaces each in a colour of its own.
+    expect(rule('.desk-shell-workspace:not([data-state="live"]) img')).toContain('filter: grayscale(1)')
+    expect(rule('.desk-shell-mark')).toContain('background: var(--desk-accent)')
   })
 })

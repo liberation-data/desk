@@ -122,8 +122,6 @@ describe('appliedTheme, with Desk’s stylesheet on the page', () => {
       '--desk-wallpaper',
       // HostShell's frosted glass and workspace dots, and the overview's own geometry: the host's, not a palette's.
       '--desk-frost-blur', '--desk-frost-tint', '--desk-shell-dots-backing', '--desk-shell-dots-ink',
-      // A workspace's own accent for its mark, which HostShell sets on it (desk#475).
-      '--desk-shell-mark',
       '--desk-overview-depth', '--desk-overview-page-top', '--desk-overview-page-right', '--desk-overview-page-bottom', '--desk-overview-page-left',
       // Insets and sizes each page works out for its own layout.
       '--desk-shell-inset-top', '--desk-shell-inset-right', '--desk-shell-inset-bottom', '--desk-shell-inset-left', '--desk-wizard-height',

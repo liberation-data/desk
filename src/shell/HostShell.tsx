@@ -715,7 +715,7 @@ function WorkspaceRow({ workspaces, current, onChoose }: { readonly workspaces: 
           data-state={w.state}
           onClick={() => onChoose(w.id)}
         >
-          {w.icon ? <img src={w.icon} alt="" draggable={false} /> : <span className="desk-shell-mark" style={w.accent ? ({ '--desk-shell-mark': w.accent } as CSSProperties) : undefined} aria-hidden="true" />}
+          {w.icon ? <img src={w.icon} alt="" draggable={false} /> : <span className="desk-shell-mark" style={w.accent ? ({ '--desk-accent': w.accent } as CSSProperties) : undefined} aria-hidden="true" />}
           <span>{w.title}</span>
         </button>
       ))}
