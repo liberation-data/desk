@@ -1045,7 +1045,7 @@ describe('telling the host once the page has painted (desk#491)', () => {
   })
 
   it('tells onCover only two frames after the picture stands over the live views, and once', async () => {
-    const { onCover } = mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.resolve(PICTURE) })
+    const { onCover } = mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: PICTURE }, onWantCapture: () => Promise.resolve(PICTURE) })
     // The capture is in and the picture painted over the view: covering is decided, the frames still to come.
     await wait(20)
     expect(onCover).not.toHaveBeenCalled()
@@ -1057,12 +1057,31 @@ describe('telling the host once the page has painted (desk#491)', () => {
     expect(onCover).toHaveBeenCalledTimes(1)
   })
 
+  it('covers only once the tile itself shows the captured picture, or after the capture wait without it', async () => {
+    // A host whose snapshot comes a render after its capture answers: until the tile shows it, covering would leave a
+    // blank tile over hidden views (desk#491).
+    const view = mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.resolve(PICTURE) })
+    await wait(40)
+    painted()
+    expect(view.onCover).not.toHaveBeenCalled()
+    act(() => view.rerender({ snapshots: { ...SNAPSHOTS, notes: PICTURE } }))
+    await wait(40)
+    painted()
+    expect(view.onCover).toHaveBeenCalledTimes(1)
+    // Never shown, it covers anyway once the capture wait is out.
+    cleanup()
+    const late = mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.resolve(PICTURE) })
+    await wait(CAPTURE_WAIT_MS + 40)
+    painted()
+    expect(late.onCover).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     { name: 'cleared', end: (view: ReturnType<typeof mount>) => act(() => view.rerender({ request: null })) },
     { name: 'taken by a held pose', end: (view: ReturnType<typeof mount>) => act(() => view.rerender({ pose: { zoom: 0.5, centre: 0, fog: 0.5, opacity: 1 } })) },
     { name: 'unmounted', end: (view: ReturnType<typeof mount>) => view.unmount() },
   ])('never tells onCover for a request $name between covering and its frames', async ({ end }) => {
-    const view = mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.resolve(PICTURE) })
+    const view = mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: PICTURE }, onWantCapture: () => Promise.resolve(PICTURE) })
     await wait(20)
     painted(1)
     end(view)
@@ -1077,7 +1096,7 @@ describe('telling the host once the page has painted (desk#491)', () => {
       name: 'a pinch let go short',
       start: async () => {
         const feed = createPinchFeed()
-        const view = mount({ kind: 'pinch', feed }, { onWantCapture: () => Promise.resolve(PICTURE) })
+        const view = mount({ kind: 'pinch', feed }, { snapshots: { ...SNAPSHOTS, notes: PICTURE }, onWantCapture: () => Promise.resolve(PICTURE) })
         act(() => feed.push({ type: 'pinch', phase: 'begin', scale: 1 }))
         act(() => feed.push({ type: 'pinch', phase: 'move', scale: 0.9 }))
         await wait(20)
@@ -1086,11 +1105,11 @@ describe('telling the host once the page has painted (desk#491)', () => {
       },
     },
     { name: 'a reduced-motion switch', start: async () => ({ view: mount({ kind: 'switch', to: 'garage' }, { reducedMotion: true }), to: 'garage' }) },
-    { name: 'a switch', start: async () => ({ view: mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.resolve(PICTURE) }), to: 'garage' }) },
+    { name: 'a switch', start: async () => ({ view: mount({ kind: 'switch', to: 'garage' }, { snapshots: { ...SNAPSHOTS, notes: PICTURE }, onWantCapture: () => Promise.resolve(PICTURE) }), to: 'garage' }) },
     {
       name: 'an open turned back with Escape once covered',
       start: async () => {
-        const view = mount({ kind: 'open' }, { onWantCapture: () => Promise.resolve(PICTURE) })
+        const view = mount({ kind: 'open' }, { snapshots: { ...SNAPSHOTS, notes: PICTURE }, onWantCapture: () => Promise.resolve(PICTURE) })
         await wait(20)
         fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
         return { view, to: 'notes' }
@@ -1157,7 +1176,7 @@ describe('telling the host once the page has painted (desk#491)', () => {
   it('tells onCover before onDismiss in a pinch cancelled once covered', async () => {
     const feed = createPinchFeed()
     const onDismiss = vi.fn()
-    const view = mount({ kind: 'pinch', feed }, { onDismiss, onWantCapture: () => Promise.resolve(PICTURE) })
+    const view = mount({ kind: 'pinch', feed }, { onDismiss, snapshots: { ...SNAPSHOTS, notes: PICTURE }, onWantCapture: () => Promise.resolve(PICTURE) })
     act(() => feed.push({ type: 'pinch', phase: 'begin', scale: 1 }))
     act(() => feed.push({ type: 'pinch', phase: 'move', scale: 0.9 }))
     await wait(20)

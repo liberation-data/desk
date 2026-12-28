@@ -185,6 +185,27 @@ const NONE: ShellInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 const prefersLessMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 const pageHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 
+/**
+ * Resolves once `image()` shows `url`, decoded, or after `ms` regardless: the tile's own picture comes from the host's
+ * `snapshots`, a render after its capture, and covering before it shows would leave a blank tile over hidden views (desk#491).
+ */
+function showing(image: () => HTMLImageElement | null | undefined, url: string | undefined, ms: number): Promise<void> {
+  if (!url) return Promise.resolve()
+  const until = Date.now() + ms
+  return new Promise<void>(resolve => {
+    const look = () => {
+      const now = image()
+      if (now?.getAttribute('src') === url) {
+        const left = Math.max(0, until - Date.now())
+        const decode = typeof now.decode === 'function' ? now.decode().catch(() => {}) : Promise.resolve()
+        void Promise.race([decode, new Promise<void>(done => setTimeout(done, left))]).then(() => resolve())
+      } else if (Date.now() >= until) resolve()
+      else setTimeout(look, 16)
+    }
+    look()
+  })
+}
+
 /** Resolves once a picture is decoded and ready to draw without a blank frame, or after `ms` regardless. */
 function decoded(url: string | undefined, ms: number): Promise<void> {
   if (!url || typeof Image === 'undefined') return Promise.resolve()
@@ -347,7 +368,9 @@ export function HostOverview(props: HostOverviewProps) {
       // Only this ask's: a later one may have put its own in since.
       if (captured.current === hook) captured.current = null
     }
-    return { ready: arrived.then(() => (stop(), decoded(given ?? latest.current.snapshots?.[id], CAPTURE_WAIT_MS))), stop }
+    const url = () => given ?? latest.current.snapshots?.[id]
+    const tile = () => tiles.current[indexOf(id)]?.querySelector('img')
+    return { ready: arrived.then(() => (stop(), decoded(url(), CAPTURE_WAIT_MS))).then(() => showing(tile, url(), CAPTURE_WAIT_MS)), stop }
   }
 
   /**

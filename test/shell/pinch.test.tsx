@@ -51,7 +51,8 @@ describe('a pinch cut off by its app losing the front', () => {
       <HostOverview
         workspaces={WORKSPACES}
         current="notes"
-        snapshots={SNAPSHOTS}
+        // The host keeps each capture as its snapshot, as a real one does: the tile then shows it (desk#491).
+        snapshots={{ ...SNAPSHOTS, notes: 'data:image/png;base64,CCCC' }}
         request={request}
         reducedMotion={state.reduced}
         onWantCapture={() => Promise.resolve('data:image/png;base64,CCCC')}

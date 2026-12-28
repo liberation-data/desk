@@ -2469,7 +2469,7 @@ describe('the ground under an overview that has not covered the views (desk#491)
   const both = (request: OverviewRequest | null) => (
     <>
       <HostShell workspaces={WORKSPACES} current="notes" chrome={CHROME} onSwitch={vi.fn()} onCommand={vi.fn()} />
-      <HostOverview workspaces={WORKSPACES} current="notes" request={request} reducedMotion={false} onWantCapture={() => Promise.resolve('data:image/png;base64,CCCC')} onArrive={vi.fn()} />
+      <HostOverview workspaces={WORKSPACES} current="notes" snapshots={{ notes: 'data:image/png;base64,CCCC' }} request={request} reducedMotion={false} onWantCapture={() => Promise.resolve('data:image/png;base64,CCCC')} onArrive={vi.fn()} />
     </>
   )
   let painted: ReturnType<typeof heldFrames>
