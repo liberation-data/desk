@@ -707,10 +707,11 @@ export function HostOverview(props: HostOverviewProps) {
    * the focus stays on the layer for an Escape. Escape, bubbling: it goes back, from where the move has got to while it
    * opens; heard as it bubbles, and only if no one took it on the way, so a menu or stack open in the dock (a layer,
    * which takes it on the way down) or a drag carried (on the document) folds first, and the overview stays the bottom
-   * layer. The switching keys, capturing so it hears them before HostShell does, are taken once it is open.
+   * layer. The switching keys, capturing so it hears them before HostShell does, are taken once it is open. Laid in a
+   * layout effect, so they are live from the commit that says it is open, not a moment after (desk#499).
    */
   const live = !props.pose && (open || request?.kind === 'open')
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!live) return
     /*
      * A Tab from a dock menu waits for the menu to close: the menu closes on it, giving the focus back to its opener, and

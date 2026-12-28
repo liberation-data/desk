@@ -581,6 +581,26 @@ describe('the switching keys in the open overview', () => {
     expect(focused()).toBe('Notes')
   })
 
+  it('takes a switching key pressed as soon as it says it is open, before any passive effect (desk#499)', async () => {
+    // Outside act, so React runs its passive effects when it will; the observer acts in the task the status changes.
+    const flag = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const was = flag.IS_REACT_ACT_ENVIRONMENT
+    flag.IS_REACT_ACT_ENVIRONMENT = false
+    const taken: boolean[] = []
+    const watcher = new MutationObserver(() => {
+      if (screen.queryByRole('status')?.textContent === 'Overview, 3 workspaces' && !taken.length) taken.push(press('ArrowUp'))
+    })
+    try {
+      watcher.observe(document.body, { subtree: true, childList: true, characterData: true })
+      const { onArrive } = mount({ kind: 'open' })
+      await waitFor(() => expect(taken).toEqual([false]), { timeout: 2000 })
+      await waitFor(() => expect(onArrive).toHaveBeenCalledExactlyOnceWith('notes'), { timeout: 2000 })
+    } finally {
+      watcher.disconnect()
+      flag.IS_REACT_ACT_ENVIRONMENT = was
+    }
+  })
+
   it('close it with ↑ again, back where it was opened from', async () => {
     const { onArrive } = await opened()
     expect(press('ArrowUp')).toBe(false)
