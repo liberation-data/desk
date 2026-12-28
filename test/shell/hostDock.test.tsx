@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome } from '../../src/core/index.js'
 import { createPinchFeed, HostOverview, HostShell, switchKeys } from '../../src/shell/index.js'
 import { openOverview, overviewPhase } from '../../src/shell/HostOverview.js'
+import { heldFrames } from './heldFrames.js'
 import { fakeDockLayout } from '../dockLayout.js'
 import type { HostShellProps, OverviewRequest, ShellWorkspace, SwitchKeys } from '../../src/shell/index.js'
 
@@ -48,28 +49,6 @@ function mount(overrides: { readonly [K in keyof HostShellProps]?: HostShellProp
 }
 
 const dock = () => screen.getByRole('toolbar', { name: 'Dock' })
-
-/*
- * The page's animation frames, held until painted() runs them: the shell tells the host a workspace's menu opened two
- * frames on, once the page has painted it (desk#490). Each round runs the frames asked for before it, so the nested
- * second frame runs in the next. Installed in a beforeEach, undone by vi.unstubAllGlobals.
- */
-function heldFrames() {
-  const held = new Map<number, FrameRequestCallback>()
-  let last = 0
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-    held.set(++last, callback)
-    return last
-  })
-  vi.stubGlobal('cancelAnimationFrame', (id: number) => void held.delete(id))
-  return (rounds = 3) => act(() => {
-    for (let round = 0; round < rounds; round++) {
-      const due = [...held.values()]
-      held.clear()
-      for (const frame of due) frame(performance.now())
-    }
-  })
-}
 const labels = () => [...dock().querySelectorAll<HTMLElement>('.desk-dock-item, .desk-dock-separator')].map(e => e.getAttribute('aria-label') ?? '|')
 
 describe('one dock for every workspace (#252)', () => {

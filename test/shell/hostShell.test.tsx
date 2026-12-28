@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome, HostMenu } from '../../src/core/index.js'
 import { HostOverview, HostShell, shownMenus, switchKeys, workspaceMenuItems } from '../../src/shell/index.js'
 import { openOverview, overviewPhase } from '../../src/shell/HostOverview.js'
+import { heldFrames } from './heldFrames.js'
 import { createPinchFeed } from '../../src/shell/pinch.js'
 import type { HostShellHandle, HostShellProps, OverviewRequest, ShellWorkspace, ShownMenu, WorkspacesButton } from '../../src/shell/index.js'
 
@@ -42,29 +43,6 @@ function mount(overrides: Partial<HostShellProps> = {}) {
   const props: HostShellProps = { workspaces: WORKSPACES, current: 'notes', chrome: CHROME, onSwitch, onCommand, ...overrides }
   const view = render(<HostShell {...props} />)
   return { onSwitch, onCommand, rerender: (more: Partial<HostShellProps>) => view.rerender(<HostShell {...props} {...more} />) }
-}
-
-/*
- * The page's animation frames, held until painted() runs them. The shell tells the host of an opening two frames on,
- * once the page has painted it (desk#490), so a test calls painted() where the page would have painted. Each round runs
- * the frames asked for before it: the frames they ask for run in the next round, as two nested frames do. Installed in
- * a beforeEach of the blocks that tell the host, undone by vi.unstubAllGlobals.
- */
-function heldFrames() {
-  const held = new Map<number, FrameRequestCallback>()
-  let last = 0
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-    held.set(++last, callback)
-    return last
-  })
-  vi.stubGlobal('cancelAnimationFrame', (id: number) => void held.delete(id))
-  return (rounds = 3) => act(() => {
-    for (let round = 0; round < rounds; round++) {
-      const due = [...held.values()]
-      held.clear()
-      for (const frame of due) frame(performance.now())
-    }
-  })
 }
 
 describe('the shell’s dock', () => {
@@ -2404,6 +2382,13 @@ describe('telling the host of an opening once it is painted (desk#490)', () => {
     // The next opening is told as ever.
     c.open()
     painted()
+    expect(tell.mock.calls).toEqual([[true]])
+  })
+
+  it.each(CASES)('tells the host at once that $name opened where there are no animation frames', c => {
+    vi.stubGlobal('requestAnimationFrame', undefined)
+    const tell = told(c)
+    c.open()
     expect(tell.mock.calls).toEqual([[true]])
   })
 
