@@ -147,20 +147,41 @@ interface Ids<T> {
 export function reconcileIds<T>(next: readonly T[], prev: Ids<T>, fresh: () => number, itemKey?: (item: T) => string | number): number[] {
   const ids: (number | undefined)[] = []
   const used = new Set<number>()
-  const match = (same: (old: T, item: T) => boolean, anywhere = true) =>
+  // Each way of matching in one pass (desk#470): the old places of each key, earliest first, and how far into them
+  // are taken, so the first not yet taken is found without scanning them all again for every token.
+  const match = (key: (item: T) => unknown, anywhere = true) => {
+    const places = new Map<unknown, number[]>()
+    const from = new Map<unknown, number>()
+    prev.items.forEach((old, j) => {
+      const k = sameKey(key(old))
+      places.get(k)?.push(j) ?? places.set(k, [j])
+    })
     next.forEach((item, i) => {
       if (ids[i] !== undefined) return
-      const at = i < prev.items.length && !used.has(i) && same(prev.items[i] as T, item) ? i : anywhere ? prev.items.findIndex((old, j) => !used.has(j) && same(old, item)) : -1
+      const k = sameKey(key(item))
+      let at = i < prev.items.length && !used.has(i) && Object.is(sameKey(key(prev.items[i] as T)), k) ? i : -1
+      if (at < 0 && anywhere) {
+        const list = places.get(k) ?? []
+        let n = from.get(k) ?? 0
+        while (n < list.length && used.has(list[n]!)) n++
+        from.set(k, n)
+        at = list[n] ?? -1
+      }
       if (at < 0) return
       used.add(at)
       ids[i] = prev.ids[at]
     })
-  match(Object.is)
+  }
+  match(item => item)
   // With `itemKey`, a different key is a different item, even in the same place.
-  if (itemKey) match((old, item) => Object.is(itemKey(old), itemKey(item)))
-  else match(() => true, false)
+  if (itemKey) match(itemKey)
+  else match(() => 0, false)
   return next.map((_, i) => ids[i] ?? fresh())
 }
+
+/** A Map key that tells what Object.is tells: a Map takes -0 for 0, which Object.is does not. */
+const MINUS_ZERO = Symbol('-0')
+const sameKey = (value: unknown) => (Object.is(value, -0) ? MINUS_ZERO : value)
 
 interface Selection {
   readonly anchor: number
