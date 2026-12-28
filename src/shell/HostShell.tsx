@@ -149,21 +149,21 @@ export interface HostShellProps {
    */
   readonly onMenuBarClose?: (reason: MenuBarClose) => void
   /**
-   * A menu of the bar opens (`true`), before it is drawn, or the last one closes (`false`), before
-   * `onMenuBarClose`; not as the person moves between titles. A menu drops over the apps' views: lift the
+   * A menu of the bar opens (`true`), once the page has painted it, or the last one closes (`false`), at once and before
+   * `onMenuBarClose`; not as the person moves between titles, and not at all for one closed before it was painted. A menu drops over the apps' views: lift the
    * page above them while one is open. The shell clears its ground over the apps' area meanwhile, so they still show.
    */
   readonly onMenuBarOpenChange?: (open: boolean) => void
   /**
-   * A stack of the dock, the Workspaces folder or a dock item's menu opens (`true`), as it is put on the page and before
-   * it is painted, or the last one closes (`false`); not as the person moves from one to another. Each rises over the apps' views:
+   * A stack of the dock, the Workspaces folder or a dock item's menu opens (`true`), once the page has painted it,
+   * or the last one closes (`false`), at once; not as the person moves from one to another. Each rises over the apps' views:
    * lift the page above them while one is open, as for a menu. The shell clears its ground over the apps' area
    * meanwhile, so they still show.
    */
   readonly onDockStackOpenChange?: (open: boolean) => void
   /**
-   * The pointer comes over the dock, or keyboard focus (focus-visible) onto one of its items (`true`), or neither holds
-   * any more (`false`), including when the dock goes while hovered; not as the pointer or the focus moves from one item
+   * The pointer comes over the dock, or keyboard focus (focus-visible) onto one of its items (`true`, once the page has
+   * painted the hover), or neither holds any more (`false`, at once), including when the dock goes while hovered; not as the pointer or the focus moves from one item
    * to another. A host whose page sits under its apps' views lifts the page while the dock is hovered, so tips and the
    * magnified item, which reach past the dock's room toward the apps, are drawn whole. The shell clears its ground over
    * the apps' area meanwhile, as for a stack, so they still show.
@@ -317,10 +317,37 @@ export function HostShell(props: HostShellProps) {
   )
 }
 
-/** Marks the shell with a change of the chrome's, and passes it on to the host. */
-const telling = (mark: (on: boolean) => void, tell: ((on: boolean) => void) | undefined) => (on: boolean) => {
-  mark(on)
-  tell?.(on)
+/**
+ * Marks the shell with a change of the chrome's at once, and passes it on to the host: a close at once, an open once the
+ * page has painted the mark, two animation frames on (desk#490). A host lifts this page above its apps' views on an open,
+ * and lifted before the mark is painted, the page's last frame, its ground not yet cleared over the apps' area, would
+ * cover them for a frame or two. A close before the host has heard the open tells it nothing; a hidden page, which
+ * paints nothing and is given no frames, tells at once.
+ */
+function useTelling(mark: (on: boolean) => void, tell: ((on: boolean) => void) | undefined): (on: boolean) => void {
+  const latest = useRef(tell)
+  latest.current = tell
+  // Each change takes a turn, and a frame waiting on an older turn tells nothing; whether the host has heard the open.
+  const turn = useRef(0)
+  const heard = useRef(false)
+  useEffect(() => () => void turn.current++, [])
+  return useMemo(() => (on: boolean) => {
+    mark(on)
+    const mine = ++turn.current
+    if (!on) {
+      if (heard.current) latest.current?.(false)
+      heard.current = false
+      return
+    }
+    const told = () => {
+      if (turn.current !== mine) return
+      heard.current = true
+      latest.current?.(true)
+    }
+    if (typeof requestAnimationFrame !== 'function' || document.hidden) told()
+    // A first frame whose opening has closed since asks for no second.
+    else requestAnimationFrame(() => void (turn.current === mine && requestAnimationFrame(told)))
+  }, [mark])
 }
 
 const rectOf = (element: Element | null | undefined): ShellRect | undefined => {
@@ -524,6 +551,9 @@ function Shell(props: HostShellProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [stackOpen, setStackOpen] = useState(false)
   const [dockHover, setDockHover] = useState(false)
+  const tellMenu = useTelling(setMenuOpen, props.onMenuBarOpenChange)
+  const tellStack = useTelling(setStackOpen, props.onDockStackOpenChange)
+  const tellHover = useTelling(setDockHover, props.onDockHoverChange)
   const { menuBar, hostMenus, onHostMenu } = props
   const menus = useMemo(() => {
     if (!menuBar) return null
@@ -590,7 +620,7 @@ function Shell(props: HostShellProps) {
           inert={overview}
           handle={bar}
           {...(props.onMenuBarClose ? { onClose: props.onMenuBarClose } : {})}
-          onOpenChange={telling(setMenuOpen, props.onMenuBarOpenChange)}
+          onOpenChange={tellMenu}
         />
       ) : props.switcher !== false && (
         <div className="desk-shell-bar">
@@ -604,8 +634,8 @@ function Shell(props: HostShellProps) {
         foldKey={current}
         side={dockSide}
         label={together ? 'Dock' : `${workspaces.find(w => w.id === current)?.title ?? 'App'} dock`}
-        onStackOpenChange={telling(setStackOpen, props.onDockStackOpenChange)}
-        onHoverChange={telling(setDockHover, props.onDockHoverChange)}
+        onStackOpenChange={tellStack}
+        onHoverChange={tellHover}
       />
       {button && place !== 'dock' && (
         <button

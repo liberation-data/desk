@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { StrictMode, useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeskChrome } from '../../src/core/index.js'
 import { createPinchFeed, HostOverview, HostShell, switchKeys } from '../../src/shell/index.js'
 import { openOverview, overviewPhase } from '../../src/shell/HostOverview.js'
@@ -48,9 +48,35 @@ function mount(overrides: { readonly [K in keyof HostShellProps]?: HostShellProp
 }
 
 const dock = () => screen.getByRole('toolbar', { name: 'Dock' })
+
+/*
+ * The page's animation frames, held until painted() runs them: the shell tells the host a workspace's menu opened two
+ * frames on, once the page has painted it (desk#490). Each round runs the frames asked for before it, so the nested
+ * second frame runs in the next. Installed in a beforeEach, undone by vi.unstubAllGlobals.
+ */
+function heldFrames() {
+  const held = new Map<number, FrameRequestCallback>()
+  let last = 0
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    held.set(++last, callback)
+    return last
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => void held.delete(id))
+  return (rounds = 3) => act(() => {
+    for (let round = 0; round < rounds; round++) {
+      const due = [...held.values()]
+      held.clear()
+      for (const frame of due) frame(performance.now())
+    }
+  })
+}
 const labels = () => [...dock().querySelectorAll<HTMLElement>('.desk-dock-item, .desk-dock-separator')].map(e => e.getAttribute('aria-label') ?? '|')
 
 describe('one dock for every workspace (#252)', () => {
+  let painted: ReturnType<typeof heldFrames>
+  beforeEach(() => void (painted = heldFrames()))
+  afterEach(() => vi.unstubAllGlobals())
+
   it("draws an icon for each workspace in the switcher's order, the front one's own items under it set apart by rules", () => {
     mount()
     expect(labels()).toEqual(['Worlds', '|', 'Fornax4j Studio', 'Models', 'Logs', 'Help', 'Runs', '|', 'Drivine Studio, asleep', 'Later, closed'])
@@ -131,7 +157,8 @@ describe('one dock for every workspace (#252)', () => {
     const rows = [...menu.querySelectorAll('[role^="menuitem"]')].map(r => [r.textContent, r.getAttribute('aria-checked')])
     // Running windows only, stacks opened out; Help, not running, is left out.
     expect(rows).toEqual([['✓Models', 'true'], ['Logs', 'false'], ['Run: Qwen3-VL 4B', 'false'], ['Fornax4j Studio Settings…', null]])
-    // It rises over the apps as a stack does: the host lifts its page.
+    // It rises over the apps as a stack does: the host lifts its page, once it is painted.
+    painted()
     expect(onDockStackOpenChange).toHaveBeenLastCalledWith(true)
     fireEvent.click(within(menu).getByText('Fornax4j Studio Settings…'))
     expect(onAppSettings).toHaveBeenCalledWith('studio')
@@ -287,6 +314,7 @@ describe('one dock for every workspace (#252)', () => {
   it('tells the host the dock is no longer over the apps when a workspace goes with its menu open', () => {
     const { onDockStackOpenChange, rerender } = mount()
     fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
+    painted()
     expect(onDockStackOpenChange).toHaveBeenLastCalledWith(true)
     rerender({ workspaces: WORKSPACES.filter(w => w.id !== 'studio'), current: 'drivine' })
     expect(onDockStackOpenChange).toHaveBeenLastCalledWith(false)
@@ -315,6 +343,7 @@ describe('one dock for every workspace (#252)', () => {
       studio.focus()
       fireEvent.keyDown(studio, key)
       expect(screen.getByRole('menu')).toBeTruthy()
+      painted()
       expect(onDockStackOpenChange).toHaveBeenLastCalledWith(true)
       act(() => { fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }) })
       expect(screen.queryByRole('menu')).toBeNull()
@@ -332,6 +361,7 @@ describe('one dock for every workspace (#252)', () => {
       </StrictMode>,
     )
     fireEvent.contextMenu(within(dock()).getByRole('button', { name: 'Fornax4j Studio' }))
+    painted()
     expect(onDockStackOpenChange).toHaveBeenLastCalledWith(true)
     act(() => { fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }) })
     expect(onDockStackOpenChange).toHaveBeenLastCalledWith(false)

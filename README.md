@@ -2129,8 +2129,11 @@ const shell = useRef<HostShellHandle>(null)
   menu was dismissed (Escape, or its open title clicked) or Escape left a title, and `'away'` when the person
   clicked, tabbed or switched elsewhere. Put the focus back into the app's view on the first two, never on
   `'away'`. A menu opens down over the apps' views, so a host lifts its page above them while one is open:
-  `onMenuBarOpenChange(true)` comes as the first menu opens, before it is drawn, and `false` as the last
-  closes, before `onMenuBarClose`; moving between titles says nothing. Desk clears the page's ground over the
+  `onMenuBarOpenChange(true)` comes once the page has painted the first menu, and `false` at once as the last
+  closes, before `onMenuBarClose`; moving between titles says nothing. Every opening (a menu, a stack, a hover) is
+  told two animation frames after it happens, once the page has painted it with its ground cleared, and a host lifts
+  the page then: lifted sooner, the page's last frame, ground and all, would cover the apps for a frame or two. A
+  closing is told at once, and one that comes before its opening was told says nothing. Desk clears the page's ground over the
   apps' area by itself while a menu is open (the shell carries `data-menu-open`, and its ground stays only in
   the bar's and the dock's room), so the apps still show and a host only raises its page.
   A dock stack's panel, the Workspaces folder's and a dock item's menu open over the apps' views too, menu bar or
