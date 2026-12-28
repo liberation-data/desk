@@ -474,6 +474,18 @@ describe('a page item and a role: which stands in the role’s place', () => {
       expect(names(edit).filter((n) => n === 'delete' || n === 'Delete')).toHaveLength(2)
     }
   })
+
+  it('gives each page item the role it is, whatever another item on its key does: Delete ⌘A is Select All after a Select All ⌘A too', () => {
+    // Two page items on one key are the page's to sort out, but neither is Delete: the system's Delete stays.
+    const selectAll: HostMenuItem = { type: 'item', id: 'edit:0:Select All', label: 'Select All', enabled: true, shortcut: 'mod+a' }
+    const onA: HostMenuItem = { type: 'item', id: 'edit:1:Delete', label: 'Delete', enabled: true, shortcut: 'mod+a' }
+    for (const order of [[selectAll, onA], [onA, selectAll]]) {
+      const edit = menuOf(app.template({ menus: [{ id: 'edit', label: 'Edit', items: order }], items: (l) => nativeMenuItems(l, noop) }), 'Edit')
+      expect(edit.filter((i) => i.role === 'delete')).toEqual([{ role: 'delete' }])
+      expect(edit.filter((i) => i.role === 'selectAll')).toEqual([])
+      expect(edit.slice(-2).map((i) => i.label)).toEqual(order.map((i) => i.label))
+    }
+  })
 })
 
 /*
@@ -890,17 +902,43 @@ describe('Edit, View and Window, built at random', () => {
         if (key && id) holders.set(key, [...(holders.get(key) ?? []), id])
       }
     }
-    return { bar, holders, shown }
+    // Who has each role's place in Edit, View and Window: the role, or the page item standing in for it. A keyed role's
+    // stand-in holds its key; a keyless one's (Delete) is the first item of its name in the menu not on a role's key there.
+    const places = new Map<string, string>()
+    const pageById = new Map(menus.flatMap((m) => m.items).map((i) => [String(i.id), i] as const))
+    for (const label of ['Edit', 'View', 'Window']) {
+      const menu = menuOf(bar, label)
+      const own = menuOf(app.template({ menus: [], items: asLabels }) ?? [], label).flatMap((i) => (i.role && NATIVE_ROLES[i.role] ? [i.role] : []))
+      const roleKeys = new Set(own.map((r) => norm(NATIVE_ROLES[r]?.accelerator)).filter(Boolean))
+      for (const role of own) {
+        const known = NATIVE_ROLES[role]
+        const key = norm(known?.accelerator)
+        let holder = menu.some((i) => i.role === role) ? `role:${role}` : key ? holders.get(key)?.[0] : undefined
+        if (!holder) {
+          const named = [known?.label, ...(known?.aliases ?? [])].map((n) => String(n).toLowerCase())
+          holder = menu
+            .filter((i) => !i.role && i.click)
+            .map(idOf)
+            .find((id) => {
+              const page = pageById.get(id)
+              return named.includes(String(page?.label).toLowerCase()) && !roleKeys.has(norm(page?.shortcut ? shortcutAccelerator(page.shortcut) : undefined))
+            })
+        }
+        places.set(role, holder ?? '(none)')
+      }
+    }
+    return { bar, holders, shown, places }
   }
 
   // Seeded, so a failure comes back the same. 400 seeds keep it well under a second; for a deeper search raise the
-  // count for a run (Delete ⌘A, the row above, first failed at seed 1184; 20,000 found nothing more).
+  // count for a run (Delete ⌘A, the row above, first failed at seed 1184; 20,000 found nothing more, nor did they once
+  // role places were checked too).
   function check(seed: number) {
     const random = seeded(seed)
     const { menus, ...options } = generate(random)
     for (const inTextField of [false, true]) {
       const where = `seed ${seed}${inTextField ? ', in a field' : ''}: ${JSON.stringify({ options, menus })}`
-      const { bar, holders, shown } = build(options, asMenus(menus), inTextField)
+      const { bar, holders, shown, places } = build(options, asMenus(menus), inTextField)
       // Each key at most once in the bar.
       for (const [key, ids] of holders) expect(ids, `${where}\n${key}`).toHaveLength(1)
       // No page item's key is lost unless a role holds it (the item gave way, or a role elsewhere has it first), the
@@ -920,16 +958,30 @@ describe('Edit, View and Window, built at random', () => {
       const window = menuOf(bar, 'Window')
       expect(window.filter((i) => i.role === 'zoom'), where).toHaveLength(1)
       expect(window.filter((i) => !i.role && i.click && /^(zoom|maximize)$/i.test(String(i.label))), where).toHaveLength(0)
+      // Each role's place has the role or a page item.
+      for (const [role, holder] of places) expect(holder, `${where}\n${role}`).not.toBe('(none)')
       // Reordering the items within each group, the groups, or the menus as published gives every key to the same item.
       for (let again = 0; again < 3; again++) {
         const reordered = Object.fromEntries(shuffled(Object.entries(menus), random).map(([label, list]) => [label, shuffled(list.map((g) => shuffled(g, random)), random)]))
         const other = build(options, asMenus(reordered), inTextField)
-        expect(Object.fromEntries(other.holders), `${where}\nreordered: ${JSON.stringify(reordered)}`).toEqual(Object.fromEntries(holders))
+        const context = `${where}\nreordered: ${JSON.stringify(reordered)}`
+        expect(Object.fromEntries(other.holders), context).toEqual(Object.fromEntries(holders))
+        expect([...other.shown].sort(), context).toEqual([...shown].sort())
+        // The same role or page item in each role's place. Where two items stand in for one role, the first the page
+        // lists does (README "The bar"), so a reorder may change which: then each is first in its own order.
+        const order = (list: Record<string, Groups>) => Object.values(list).flatMap((g) => g.flat().map((i) => String(i.id)))
+        for (const [role, holder] of places) {
+          const now = other.places.get(role) as string
+          if (now === holder) continue
+          const before = (list: Record<string, Groups>, a: string, b: string) => order(list).indexOf(a) < order(list).indexOf(b)
+          const isItem = (h: string) => !h.startsWith('role:') && h !== '(none)'
+          expect(isItem(holder) && isItem(now) && before(menus, holder, now) && before(reordered, now, holder), `${context}\n${role}: ${holder}, then ${now}`).toBe(true)
+        }
       }
     }
   }
 
-  it('keeps each key once, no page item’s key lost but to a role, one Zoom in Window, and the same holders in any order', () => {
+  it('keeps each key once, no page item’s key lost but to a role, one Zoom in Window, and the same holders and role places in any order', () => {
     for (let seed = 1; seed <= 400; seed++) check(seed)
   })
 })

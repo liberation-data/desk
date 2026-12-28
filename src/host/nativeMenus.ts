@@ -345,39 +345,45 @@ const joined = (list: readonly NativeMenuItem[][]): NativeMenuItem[] =>
 /**
  * One menu from the app's own (Edit's roles) and the page's menu of the same name, so the bar has one of each. A page
  * item that is a role (the one on its key, where it is two: Delete ⌘A) has the role's place, and it or the role stands
- * there, as matchRole says; the role goes to the focused field, as Electron's roles do. The rest of that item's group follows it (Paste as quotation after Paste and
- * match style), and a group with no such item goes before the app's items (pageFirst) or after them.
+ * there, as matchRole says; the role goes to the focused field, as Electron's roles do. The rest of that item's group
+ * follows it (Paste as quotation after Paste and match style), and a group with no such item goes before the app's
+ * items (pageFirst) or after them.
+ *
+ * In two passes, so that no item changes what another is: first the role each item is, by the item alone, and who
+ * stands in each role's place (the first item the page lists that stands in for it, else the role); then the menu.
  */
 function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], { pageFirst = false, ...rule }: { pageFirst?: boolean; inTextField?: boolean; rolesStay?: boolean } = {}): NativeMenuItem[] {
-  // A slot is taken once a page item stands there; the items that gave the role its place wait in `dropped`, and
-  // follow a later page item that takes it after all, as they would have had it come first.
-  const slots = own.map((item) => ({ item, after: [] as NativeMenuItem[], dropped: [] as NativeMenuItem[], taken: false }))
+  // The role a page item is, as an index into own: the one on its key before one of its name (Delete ⌘A is Select
+  // All); and whether it stands there.
+  const roleOf = (item: NativeMenuItem): { readonly at: number; readonly stands: boolean } | null => {
+    const key = keyName(item.accelerator)
+    const matches = own.map((s) => (s.role ? matchRole(item, s.role, rule) : null))
+    const onKey = matches.findIndex((m, i) => m !== null && key !== null && keyName(NATIVE_ROLES[own[i]?.role as NativeRole]?.accelerator) === key)
+    const at = onKey >= 0 ? onKey : matches.findIndex((m) => m !== null)
+    return at < 0 ? null : { at, stands: matches[at] === 'item' }
+  }
+  const pageGroups = groups(page).map((group) => group.map((item) => ({ item, role: roleOf(item) })))
+  const holders = own.map((): NativeMenuItem | null => null)
+  for (const { item, role } of pageGroups.flat()) if (role?.stands && !holders[role.at]) holders[role.at] = item
+  // A role's place has its holder, then, while a page item holds it, the page's other items that are that role (a
+  // disabled Undo after Undo Archive); while the role holds it, they give way to it. Then the rest of each group, after
+  // the last role among its items.
+  const after = own.map((): NativeMenuItem[] => [])
   const rest: NativeMenuItem[][] = []
-  for (const group of groups(page)) {
-    let last: (typeof slots)[number] | null = null
+  for (const group of pageGroups) {
+    let last = -1
     const left: NativeMenuItem[] = []
-    for (const item of group) {
-      const match = (s: (typeof slots)[number]) => (s.item.role && !s.taken ? matchRole(item, s.item.role, rule) : null)
-      // A role on the item's key before one of its name (Delete ⌘A is Select All), so the slot is the same whichever
-      // item of that name took Delete's first.
-      const key = keyName(item.accelerator)
-      const onKey = (s: (typeof slots)[number]) => key !== null && s.item.role !== undefined && keyName(NATIVE_ROLES[s.item.role]?.accelerator) === key
-      const slot = slots.find((s) => onKey(s) && match(s) !== null) ?? slots.find((s) => match(s) !== null)
-      if (!slot) {
-        left.push(item)
-        continue
+    for (const { item, role } of group) {
+      if (!role) left.push(item)
+      else {
+        last = role.at
+        if (holders[role.at] && holders[role.at] !== item) after[role.at]?.push(item)
       }
-      if (match(slot) === 'item') {
-        slot.item = item
-        slot.taken = true
-        slot.after.unshift(...slot.dropped)
-      } else slot.dropped.push(item)
-      last = slot
     }
-    if (last) last.after.push(...left)
+    if (last >= 0) after[last]?.push(...left)
     else rest.push(left)
   }
-  const merged = slots.flatMap((s) => [s.item, ...s.after])
+  const merged = own.flatMap((s, i) => [holders[i] ?? s, ...(after[i] ?? [])])
   return pageFirst ? joined([...rest, merged]) : joined([merged, ...rest])
 }
 

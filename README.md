@@ -1980,7 +1980,8 @@ same bar.
   either has no key, the role's name (its detail aside: Zoom, Maximize, Delete), the role on its key first (Delete ⌘A is
   Select All). It stands in for the role while it is
   enabled (an Undo Archive) and has a key of its own where the role has one, and the role comes back while it isn't
-  or hasn't. A header is never a role. Window keeps the system's Minimize and Zoom,
+  or hasn't. Which role an item is, and whether it stands in, is the item's alone, whatever else the page lists;
+  where several stand in for one role, the first the page lists does. A header is never a role. Window keeps the system's Minimize and Zoom,
   and the page's other Window items follow them. Each key goes to one item in the whole bar, the roles' first.
   Status menus are not the bar's: an app draws them as a menu bar extra of its own.
 - **Items.** `nativeMenuItems(items, choose, { sublabels })` makes a page menu's items a template.
