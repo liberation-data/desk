@@ -126,6 +126,10 @@
  *   review (#83): payload sizes counting only plain data and stopping past the limit, the cap on an app's
  *   subscriptions, the limit on topics, and chrome taken away whatever the host's gesture callback does (7.8 measured).
  *
+ * `menus` is the host entry's native menus (#489): an Electron app's main process turning the menus its page
+ *   publishes into native ones, shared from the apps' copies. No page loads it, so it is measured apart from
+ *   `host`, which is what a host's page loads (4.5 measured with the review's rule table, within the 5.2 set at 4.2 + 1).
+ *
  * `themes` is named themes (#86): the picker, rotation and wallpaper rows, applying a theme and its head
  * script (6.6 measured). Its rows import the controls from `react`, counted there; an app without named
  * themes loads none of it.
@@ -134,7 +138,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 32.9, assist: 11.1, react: 99.6, css: 19.5, fx: 4, host: 23.1, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 32.9, assist: 11.1, react: 99.6, css: 19.5, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -151,7 +155,8 @@ const measured = {
   assist: sizeOf(js.filter(path => path.includes('/assist/'))),
   react: sizeOf(js.filter(path => path.includes('/react/'))),
   fx: sizeOf(js.filter(path => path.includes('/fx/'))),
-  host: sizeOf(js.filter(path => path.includes('/host/'))),
+  host: sizeOf(js.filter(path => path.includes('/host/') && !path.endsWith('/host/nativeMenus.js'))),
+  menus: sizeOf(js.filter(path => path.endsWith('/host/nativeMenus.js'))),
   backend: sizeOf(js.filter(path => path.includes('/backend/'))),
   memory: sizeOf(js.filter(path => path.includes('/memory/'))),
   themes: sizeOf(js.filter(path => path.includes('/themes/'))),

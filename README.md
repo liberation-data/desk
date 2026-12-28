@@ -1964,6 +1964,121 @@ Both throw `MemoryUnmeasurable` when the main process has no `/proc` entry, or n
 macOS and Windows have none, and their own numbers (a footprint, a working set) are not PSS,
 so a budget is per Linux machine size, measured where the nightly runs.
 
+### An Electron app's native menus
+
+A Desk app in an Electron window has the system's menu bar on a Mac and none elsewhere. On a Mac the page publishes
+its menus through a `MenuHost` (`<MenuBar host={…}>`) as plain data, and the app's main process builds the bar from
+them. Off a Mac the page draws Desk's own bar, and the main process answers only the keys the bar's roles would have:
+Ctrl+Q, F11, Ctrl+Shift+I, with `reload` Ctrl+R and Ctrl+Shift+R, and with `zoomRoles` Ctrl+0, Ctrl+= and Ctrl+-.
+`createNativeMenus`, from `@liberation-data/desk/host`, is that code, so every Electron app built on Desk builds the
+same bar.
+
+- **The bar.** `template({ menus, items, showLog?, inTextField? })` gives the template for `Menu.buildFromTemplate`,
+  or null off a Mac. The page's app menu (its primary: About, Settings… ⌘,) joins the one named for the app. File
+  comes next, then Edit and View, then the page's other menus, then Window. Edit and View merge the page's items
+  with Electron's roles, so the bar has one of each. A page item is a role when it has the role's key, or, where
+  either has no key, the role's name (its detail aside: Zoom, Maximize, Delete), the role on its key first (Delete ⌘A is
+  Select All). It stands in for the role while it is
+  enabled (an Undo Archive) and has a key of its own where the role has one, and the role comes back while it isn't
+  or hasn't. Which role an item is, and whether it stands in, is the item's alone, whatever else the page lists;
+  where several stand in for one role, the first the page lists does. A header is never a role. The roles keep the
+  system's order, and each group of the page's keeps its other items together, in the page's order: a group with roles
+  among its items follows the last of their places, and one with none goes after the roles (in View, before them), such
+  groups in the page's order. Window keeps the system's Minimize and Zoom,
+  and the page's other Window items follow them. Each key goes to one item in the whole bar, the roles' first.
+  Status menus are not the bar's: an app draws them as a menu bar extra of its own.
+- **Items.** `nativeMenuItems(items, choose, { sublabels })` makes a page menu's items a template.
+  `shortcutAccelerator` turns Desk's shortcuts into accelerators, and a key outside ASCII, which Electron
+  refuses, gets none. A `&` is doubled, so it stays in the label. An item's detail shows as a sublabel from macOS
+  14.4 (`showsSublabels(process.platform, process.getSystemVersion())`) and after the label before it. An action's
+  key (`showOnly`) is shown with `registerAccelerator: false`, because the page binds it.
+- **A text field.** Electron gives the page each key first and the bar only what the page leaves, so a key the field
+  doesn't take would reach the bar while the person types. With `inTextField` the bar leaves the field its keys: no
+  page item keeps a key a field uses (⌘A, ⌘Z, ⌘←…), and the menus in `actsOnSelection` lose all theirs but the items
+  in `actsOnTheWindow`. A page item that would stand in for a role on such a key gives the role its place back, and
+  every other item stays shown and enabled, to click.
+- **Building it again.** `rebuildsMenuBar(drawn, next)` says when the page's menus call for a new bar. Building it
+  closes a menu open in it, so it builds only when the window, the menus (`menuBarKey(menus)`, status menus left
+  out) or the focus in a field have changed. A status menu in a `Tray` waits with `whileMenuClosed(apply)`: what
+  comes while it is open is applied once it closes, the latest only.
+- **Off a Mac.** `offMacKey(input)` reads Electron's `before-input-event` input by the key pressed, on any layout
+  (Russian's Ctrl+Й is Ctrl+Q). It names the role that key would have run, and `runKey(win, action, quit)` runs it.
+  A key it doesn't name (null) is the page's.
+- **The window's title.** `nativeWindowTitle(pageTitle, app.getName())` takes off the app's name, which
+  `useDocumentTitle` adds for a browser tab. `nextZoomLevel(level, 'in' | 'out' | 'actual', { least?, most? })`
+  is a View › Zoom in the page's own menu, half a level a step.
+
+What differs between apps is an option. With none, a plain app gets View's Reload and Force Reload, no zoom roles,
+no menus that act on the selection, and no file choosers.
+
+| Option | What it does |
+| --- | --- |
+| `platform`, `name` | `process.platform`, and the app's menu's name. |
+| `actsOnSelection` | Labels of menus whose items act on what is selected (Mail's Message). Their keys go while a field has focus. |
+| `actsOnTheWindow` | Labels of items in those menus that act on the thing being written instead (Mail's Send), which keep their keys, unless the field uses them. |
+| `choosers` | `{ menu, label }` items that open a file chooser (`{ menu: 'file', label: 'Attach files…' }`). A page may open one only from what the person has just done, which a choice in the system's bar isn't, so `opensChooser(id)` tells the app to say they did. |
+| `reload` | View's Reload and Force Reload, ⌘R and ⇧⌘R (Ctrl off a Mac). True by default. False for a page that has those keys itself (Mail's Reply and Reply all). |
+| `zoomRoles` | Electron's zoom in View, ⌘0, ⌘= and ⌘- (Ctrl off a Mac). False by default, because those are Desk's text size keys unless the page's `DeskProvider` has `textSizeKeys={false}`. |
+
+The module imports no Electron. It returns templates and decisions, and the app's main process calls Electron with
+them, so a test drives it without one. A sketch of a main process (`main.cjs`; `require()` loads the entry):
+
+```js
+const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron')
+const { createNativeMenus, menuBarKey, nativeMenuItems, rebuildsMenuBar, showsSublabels } = require('@liberation-data/desk/host')
+
+const menus = createNativeMenus({ platform: process.platform, name: app.getName(), actsOnSelection: ['Message'], actsOnTheWindow: ['Send'] })
+const sublabels = showsSublabels(process.platform, process.getSystemVersion?.() ?? '')
+const logPath = require('node:path').join(app.getPath('logs'), 'main.log')
+
+function setMenu(win = null, published = [], inTextField = false) {
+  const choose = id => {
+    if (!win || win.isDestroyed()) return
+    // A choice in the system's bar is no gesture in the page: a call with one lets the page open its file chooser.
+    if (menus.opensChooser(id)) win.webContents.executeJavaScript('void 0', true).catch(() => {})
+    win.webContents.send('app:menu', id)
+  }
+  const template = menus.template({ menus: published, items: list => nativeMenuItems(list, choose, { sublabels }), showLog: () => shell.showItemInFolder(logPath), inTextField })
+  Menu.setApplicationMenu(template && Menu.buildFromTemplate(template))
+}
+
+let drawn = { win: null, bar: null, inTextField: false }
+ipcMain.on('app:menus', (event, published, inTextField) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (process.platform !== 'darwin' || !win || !Array.isArray(published)) return   // check the sender is your page, too
+  const next = { win, bar: menuBarKey(published), inTextField: inTextField === true }
+  if (rebuildsMenuBar(drawn, next)) setMenu(win, published, next.inTextField)
+  drawn = next
+})
+
+// For each window, off a Mac, where the page draws the bar: the keys its roles had.
+function answerKeys(win) {
+  if (process.platform === 'darwin') return   // a Mac's bar answers them
+  win.webContents.on('before-input-event', (event, input) => {
+    const action = menus.offMacKey(input)
+    if (!action) return
+    event.preventDefault()
+    menus.runKey(win, action, () => app.quit())
+  })
+}
+app.whenReady().then(() => setMenu())   // the app's own menus, the system's About among them, while the page loads
+```
+
+**The preload is the app's.** A sandboxed preload can `require` only Electron, so it can't load this entry, and the
+`MenuHost` it lends the page is a few lines of its own. Mail's:
+
+- `publish(menus)` keeps the menus and sends them over IPC (`app:menus` above), with whether focus is in a text field
+  now: a `textarea`, an editable element, or an `input` that takes text (not a checkbox, radio, button, range,
+  colour, file, image or hidden one).
+- It tells the main process again whenever that changes. It listens to `focusin` and, a turn after `focusout`, sends
+  the menus it kept only if being in a field changed. Desk publishes again on focus only when an item changed, and
+  focus that drops to nothing (a field removed, a click on no control) has no `focusin` at all.
+- `onSelect(listener)` hears the ids the main process sends (`app:menu`) and returns an unsubscribe. It passes the id
+  alone, never Electron's event, which carries `ipcRenderer`.
+
+It exposes these with `contextBridge.exposeInMainWorld`, and the page passes them to `<MenuBar host={…}>` on a Mac
+only.
+
 ### The host's logs
 
 A hosted app may show the logs of what its host runs: the host itself, a server it starts for the app, another
