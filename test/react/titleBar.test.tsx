@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createDesk, THEME_CHANGE } from '../../src/core/index.js'
+import { createDesk, setTextScale, showTextScale, THEME_CHANGE } from '../../src/core/index.js'
 import type { Look } from '../../src/core/look.js'
 import { StrictMode, useState } from 'react'
 import { Button, Desktop, DeskProvider, useWindowBack, useWindowNote, useWindowProgress } from '../../src/react/index.js'
@@ -290,7 +290,7 @@ describe('a title bar whose steps change while folded', () => {
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
   })
 
-  it('starts again when the text gets smaller, so a bar folded at a larger size unfolds', () => {
+  it('starts again when the text gets smaller, so a bar folded at a larger size unfolds', async () => {
     const desk = createDesk()
     desk.open('rides')
     render(<DeskProvider desk={desk}><Rides actions /></DeskProvider>)
@@ -305,10 +305,64 @@ describe('a title bar whose steps change while folded', () => {
       // Smaller text needs less, but the bar is no wider and nothing renders: only the theme change says so.
       extra = 0
       size.textContent = '.desk-title { font-size: 14px }'
-      act(() => void document.dispatchEvent(new CustomEvent(THEME_CHANGE)))
+      await act(async () => void document.dispatchEvent(new CustomEvent(THEME_CHANGE)))
       expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
     } finally {
       size.remove()
+    }
+  })
+
+  it('folds for larger text as the theme change is told, not a frame later, so no label shows cut meanwhile (desk#496)', async () => {
+    const desk = createDesk()
+    desk.open('rides')
+    render(<DeskProvider desk={desk}><Rides actions /></DeskProvider>)
+    resize(NEED + ACTIONS + 30)
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+    // Frames held back, as in a hidden window: only what the theme change does itself counts.
+    const held: FrameRequestCallback[] = []
+    globalThis.requestAnimationFrame = callback => (held.push(callback), held.length)
+    globalThis.cancelAnimationFrame = () => {}
+    const size = document.createElement('style')
+    size.textContent = '.desk-title { font-size: 20px }'
+    document.head.append(size)
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
+    const acting = env.IS_REACT_ACT_ENVIRONMENT
+    // Not in act, which would flush the fold however late React left it: a host's theme comes with no other render.
+    env.IS_REACT_ACT_ENVIRONMENT = false
+    try {
+      extra = 60
+      document.dispatchEvent(new CustomEvent(THEME_CHANGE))
+      await Promise.resolve()
+      expect(screen.queryByRole('button', { name: 'More actions' })).toBeTruthy()
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = acting
+      size.remove()
+    }
+  })
+
+  it('folds for larger text from Ctrl+= before the browser can paint: by the end of the key press, its microtasks too (desk#496)', async () => {
+    const desk = createDesk()
+    desk.open('rides')
+    render(<DeskProvider desk={desk}><Rides actions /></DeskProvider>)
+    resize(NEED + ACTIONS + 30)
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
+    globalThis.requestAnimationFrame = () => 1
+    globalThis.cancelAnimationFrame = () => {}
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
+    const acting = env.IS_REACT_ACT_ENVIRONMENT
+    // Not in act, which would flush any update however React scheduled it: only the key's task and its microtasks run.
+    env.IS_REACT_ACT_ENVIRONMENT = false
+    try {
+      extra = 60
+      dispatchEvent(new KeyboardEvent('keydown', { key: '=', ctrlKey: true }))
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+      expect(screen.queryByRole('button', { name: 'More actions' })).toBeTruthy()
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = acting
+      await act(async () => {
+        setTextScale(1)
+        showTextScale(1)
+      })
     }
   })
 
