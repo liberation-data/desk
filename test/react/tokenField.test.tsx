@@ -2374,4 +2374,11 @@ describe('TokenField: a name written right to left keeps its own direction (desk
     const problem = document.querySelector('.desk-token-problems .desk-error')!
     expect(problem.querySelector('bdi')?.textContent).toBe('ندى!')
   })
+
+  it('takes the direction of what is typed, in the field and in a token being edited', async () => {
+    const { user } = mount({ initial: [NADA], suggest: NONE })
+    expect(field().getAttribute('dir')).toBe('auto')
+    await user.dblClick(token('ندى!'))
+    expect(screen.getByRole('combobox', { name: 'Edit ندى!' }).getAttribute('dir')).toBe('auto')
+  })
 })
