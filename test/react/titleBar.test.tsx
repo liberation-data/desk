@@ -290,7 +290,7 @@ describe('a title bar whose steps change while folded', () => {
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
   })
 
-  it('starts again when the text gets smaller, so a bar folded at a larger size unfolds', () => {
+  it('starts again when the text gets smaller, so a bar folded at a larger size unfolds', async () => {
     const desk = createDesk()
     desk.open('rides')
     render(<DeskProvider desk={desk}><Rides actions /></DeskProvider>)
@@ -305,14 +305,14 @@ describe('a title bar whose steps change while folded', () => {
       // Smaller text needs less, but the bar is no wider and nothing renders: only the theme change says so.
       extra = 0
       size.textContent = '.desk-title { font-size: 14px }'
-      act(() => void document.dispatchEvent(new CustomEvent(THEME_CHANGE)))
+      await act(async () => void document.dispatchEvent(new CustomEvent(THEME_CHANGE)))
       expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy()
     } finally {
       size.remove()
     }
   })
 
-  it('folds for larger text as the theme change is told, not a frame later, so no label shows cut meanwhile (desk#496)', () => {
+  it('folds for larger text as the theme change is told, not a frame later, so no label shows cut meanwhile (desk#496)', async () => {
     const desk = createDesk()
     desk.open('rides')
     render(<DeskProvider desk={desk}><Rides actions /></DeskProvider>)
@@ -325,11 +325,17 @@ describe('a title bar whose steps change while folded', () => {
     const size = document.createElement('style')
     size.textContent = '.desk-title { font-size: 20px }'
     document.head.append(size)
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }
+    const acting = env.IS_REACT_ACT_ENVIRONMENT
+    // Not in act, which would flush the fold however late React left it: a host's theme comes with no other render.
+    env.IS_REACT_ACT_ENVIRONMENT = false
     try {
       extra = 60
-      act(() => void document.dispatchEvent(new CustomEvent(THEME_CHANGE)))
-      expect(screen.getByRole('button', { name: 'More actions' })).toBeTruthy()
+      document.dispatchEvent(new CustomEvent(THEME_CHANGE))
+      await Promise.resolve()
+      expect(screen.queryByRole('button', { name: 'More actions' })).toBeTruthy()
     } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = acting
       size.remove()
     }
   })
