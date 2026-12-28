@@ -30,7 +30,10 @@ export interface DockItem {
   readonly window?: WindowId
   /** One line under the label inside a stack. */
   readonly description?: string
-  /** Its name to assistive technology and in its tooltip, where that says more than its label: a workspace asleep. */
+  /**
+   * Its name to assistive technology and in its tooltip, where that says more than its label: a workspace asleep. A
+   * hosted app's dock does not send it to its host.
+   */
   readonly name?: string
   readonly badge?: ReactNode
   /** Replaces the default of opening the item's window. */
