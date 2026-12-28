@@ -19,10 +19,12 @@ export const NOTHING_TYPED: Typed = { text: '', at: 0 }
  * index, or -1 when no row starts with what was typed; and what has been typed, to hand back next time.
  */
 export function typeahead(labels: readonly (string | null)[], from: number, typed: Typed, key: string, now: number): { index: number; typed: Typed } {
-  const text = (now - typed.at < TYPED_MS ? typed.text : '') + key.toLowerCase()
+  const letter = key.toLowerCase()
+  const text = (now - typed.at < TYPED_MS ? typed.text : '') + letter
   // One letter, or one letter again and again: the next row it starts. A word: the first from here that it starts.
-  const cycling = [...text].every(letter => letter === text[0])
-  const search = cycling ? text[0]! : text
+  // Whole letters are compared, not code units: İ's lower case is two.
+  const cycling = text.replaceAll(letter, '') === ''
+  const search = cycling ? letter : text
   const start = cycling ? from + 1 : Math.max(from, 0)
   for (let i = 0; i < labels.length; i++) {
     const index = (start + i) % labels.length

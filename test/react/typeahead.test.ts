@@ -41,4 +41,13 @@ describe('typeahead (desk#474)', () => {
   it('reads letters in any case', () => {
     expect(typing(MODELS, -1, 'Q', 50)).toEqual([3])
   })
+
+  it('cycles a letter whose lower case is two characters, as İ is, like any other', () => {
+    expect(typing(['İzmir', 'Ankara', 'İstanbul'], -1, 'İİİ', 50)).toEqual([0, 2, 0])
+  })
+
+  it('looks for the whole word once another letter follows repeated ones', () => {
+    expect(typing(['Gemma', 'Granite', 'Ggr'], -1, 'ggr', 50)).toEqual([0, 1, 2])
+    expect(typing(MODELS, -1, 'ggr', 50)).toEqual([0, 1, -1])
+  })
 })
