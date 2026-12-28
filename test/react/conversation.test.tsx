@@ -71,8 +71,8 @@ describe('Thread', () => {
     expect(block('.desk-message[data-state="sending"] .desk-bubble')).not.toMatch(/opacity/)
     expect(block('@keyframes desk-sending')).toMatch(/from \{ opacity: \.6; \}\s*to \{ opacity: 1; \}/)
     expect(block('.desk-message[data-state="failed"] .desk-bubble')).not.toMatch(/opacity|animation/)
-    // Not taken away by reduced motion, as a step is not motion: the dim would then last as long as the send.
-    expect(css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))).not.toMatch(/desk-message/)
+    // Stopped under reduced motion, as every animation is: then it is never dimmed, and "Sending…" alone says so.
+    expect(css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))).toMatch(/\.desk-message\[data-state="sending"\] \.desk-bubble,/)
   })
 
   it('shows a typing indicator, and an empty state only when there is nothing at all', () => {

@@ -97,8 +97,8 @@
 }
 
 /* Sending dims it, but only for a moment: held at .6, it steps back to full strength after 3 s, so a send the app
-   leaves pending reads in full, with its "Sending…" still under it. A failed one is never dimmed (below). Not motion,
-   so reduced motion keeps it (desk#475). */
+   leaves pending reads in full, with its "Sending…" still under it. A failed one is never dimmed (below). Under
+   reduced motion, as every animation, it stops, so it is never dimmed (desk#475). */
 .desk-message[data-state="sending"] .desk-bubble {
   animation: desk-sending 3s step-end forwards;
 }
@@ -278,6 +278,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* A sending message too: not dimmed at all, its "Sending…" alone says so. */
+  .desk-message[data-state="sending"] .desk-bubble,
   .desk-typing-dots i,
   .desk-inputbar-scrim,
   .desk-inputbar[data-mode="summoned"] {

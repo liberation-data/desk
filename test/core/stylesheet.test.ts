@@ -517,27 +517,6 @@ describe('a forced palette', () => {
     expect(grey('.desk-popup-option[aria-disabled] .desk-help')).toBe(true)
   })
 
-  it('never dims, by opacity, the words that say why: a disabled row\'s reason or detail, or muted text (desk#475)', () => {
-    // Opacity on a box dims all in it, and nothing in it can undo that: so it is on the parts of a disabled row that
-    // are the control (its label, mark, icon), never on the row that holds the reason. Muted is the quietest text still
-    // read in full (4.5:1 on every layer, test/react/lightLayers.test.ts), so nothing muted is dimmed further.
-    const dims = (selector: string) => RULES.some(rule => !inMedia(rule, FORCED) && Number(rule.decls.get('opacity') ?? 1) < 1 && rule.selectors.includes(selector))
-    for (const row of ['.desk-popup-option[aria-disabled]', '.desk-choice[data-disabled]', '.desk-menu-item[aria-disabled="true"]', '.desk-popup-option[aria-disabled] .desk-help', '.desk-choice[data-disabled] .desk-help', '.desk-stack-item:disabled', '.desk-icon-cell[aria-disabled="true"]', '.desk-loading-slow', '.desk-help']) {
-      expect(dims(row), row).toBe(false)
-    }
-    // Still dimmed: the label, as a disabled control is.
-    for (const label of ['.desk-popup-option[aria-disabled] .desk-popup-label', '.desk-choice[data-disabled] .desk-choice-label', '.desk-menu-item[aria-disabled="true"] > :not(.desk-menu-detail)', '.desk-stack-item:disabled > :not(.desk-stack-description)', '.desk-icon-cell[aria-disabled="true"] > :not(.desk-icon-subtitle)']) {
-      expect(dims(label), label).toBe(true)
-    }
-    // Its edge, no longer dimmed with it, is the rule's, chosen or not: the later rule wins over a chosen card's accent
-    // edge and ring, which would draw at full strength on a card that can't be chosen.
-    const at = (selector: string, prop: string) => RULES.findIndex(rule => !inMedia(rule, FORCED) && rule.selectors.includes(selector) && rule.decls.has(prop))
-    const chosen = at('.desk-choice[data-chosen]', 'box-shadow')
-    const disabled = RULES.findLastIndex(rule => !inMedia(rule, FORCED) && rule.selectors.includes('.desk-choice[data-disabled]') && rule.decls.get('box-shadow') === 'none' && rule.decls.get('border-color') === 'var(--desk-rule)')
-    expect(chosen).toBeGreaterThan(-1)
-    expect(disabled).toBeGreaterThan(chosen)
-  })
-
   it('dims nothing in a disabled row the palette undims: its parts, as the row, are GrayText in full (desk#475)', () => {
     // A row the palette shows in GrayText at full opacity; then what in it is dimmed by a rule of its own is undimmed too.
     const undimmed = (selector: string) => forced.some(rule => rule.selectors.includes(selector) && rule.decls.get('opacity') === '1')

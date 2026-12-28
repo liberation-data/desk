@@ -577,16 +577,14 @@
   border-color: color-mix(in srgb, var(--desk-accent) 50%, var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface))));
 }
 
+/* Before the chosen one, which keeps the accent. */
+.desk-choice[data-disabled] {
+  border-color: var(--desk-rule);
+}
+
 .desk-choice[data-chosen] {
   border-color: var(--desk-accent-mark);
   box-shadow: 0 0 0 1px var(--desk-accent-mark);
-}
-
-/* After the chosen one: a disabled card's edge is the rule's even when chosen, whose dimmed ✓ and radio then say so. The
-   card is no longer dimmed as a whole (desk#475, below), so the accent edge and ring would draw at full strength. */
-.desk-choice[data-disabled] {
-  border-color: var(--desk-rule);
-  box-shadow: none;
 }
 
 /* Dimmed, all but its description, which says why it can't be chosen and is read in full muted (desk#475). Its edge
