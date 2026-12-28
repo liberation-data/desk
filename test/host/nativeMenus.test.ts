@@ -15,6 +15,7 @@ import {
   type NativeKeyInput,
   type NativeMenuItem,
   type NativeMenusOptions,
+  type NativeRole,
 } from '../../src/host/index.js'
 import { seeded } from '../seeded.js'
 
@@ -891,11 +892,46 @@ describe('Edit, View and Window, built at random', () => {
   const asMenus = (menus: Record<string, Groups>): HostMenu[] =>
     Object.entries(menus).map(([label, list]) => ({ id: label.toLowerCase(), label, items: list.flatMap((g, i): HostMenuItem[] => (i ? [{ type: 'separator' }, ...g] : g)) }))
 
+  // Each page item and header by a name of its own, which the bar's items are traced back to: an item's id, a header's
+  // number. A header has no id, and is the same object in any order the page lists it.
+  const tokens = new WeakMap<HostMenuItem, string>()
+  let headers = 0
+  const tokenOf = (page: HostMenuItem): string => {
+    const known = tokens.get(page)
+    if (known) return known
+    const token = page.type === 'item' ? String(page.id) : `header:${headers++}`
+    tokens.set(page, token)
+    return token
+  }
+  /**
+   * The role a page item is among a menu's roles (README "The bar"), from the item alone: the role on its key, else, where
+   * either has no key, the role of its name. A header is none.
+   */
+  const roleOfPage = (page: HostMenuItem, own: readonly NativeRole[]): NativeRole | null => {
+    if (page.type !== 'item') return null
+    const key = norm(page.shortcut ? shortcutAccelerator(page.shortcut) : undefined)
+    const onKey = key ? own.find((r) => norm(NATIVE_ROLES[r]?.accelerator) === key) : undefined
+    return (
+      onKey ??
+      own.find((r) => {
+        const known = NATIVE_ROLES[r]
+        return !(key && known?.accelerator) && [known?.label, ...(known?.aliases ?? [])].some((n) => String(n).toLowerCase() === String(page.label).toLowerCase())
+      }) ??
+      null
+    )
+  }
+
   /** Each key in the bar, by who holds it: a role's name or a page item's id; and the ids of the page items in the bar. */
   function build(options: { zoomRoles: boolean; reload: boolean }, menus: HostMenu[], inTextField: boolean) {
     let chosen = ''
     const app = createNativeMenus({ platform: 'darwin', name: 'App', ...options })
-    const bar = app.template({ menus, items: (l) => nativeMenuItems(l, (id) => (chosen = id)), inTextField }) ?? []
+    const traced = new Map<NativeMenuItem, string>()
+    const items = (l: readonly HostMenuItem[]) => {
+      const out = nativeMenuItems(l, (id) => (chosen = id))
+      l.forEach((page, i) => page.type !== 'separator' && out[i] && traced.set(out[i], tokenOf(page)))
+      return out
+    }
+    const bar = app.template({ menus, items, inTextField }) ?? []
     const holders = new Map<string, string[]>()
     const shown = new Set<string>()
     const idOf = (i: NativeMenuItem) => {
@@ -915,10 +951,15 @@ describe('Edit, View and Window, built at random', () => {
     // Who has each role's place in Edit, View and Window: the role, or the page item standing in for it. A keyed role's
     // stand-in holds its key; a keyless one's (Delete) is the first item of its name in the menu not on a role's key there.
     const places = new Map<string, string>()
+    // Each menu as who is where in it: a role, a page item or header (tokenOf), a separator (|); and its roles, in order.
+    const sequences = new Map<string, string[]>()
+    const ownRoles = new Map<string, NativeRole[]>()
     const pageById = new Map(menus.flatMap((m) => m.items).map((i) => [String(i.id), i] as const))
     for (const label of ['Edit', 'View', 'Window']) {
       const menu = menuOf(bar, label)
       const own = menuOf(app.template({ menus: [], items: asLabels }) ?? [], label).flatMap((i) => (i.role && NATIVE_ROLES[i.role] ? [i.role] : []))
+      ownRoles.set(label, own)
+      sequences.set(label, menu.map((i) => (i.type === 'separator' ? '|' : i.role ? `role:${i.role}` : (traced.get(i) ?? idOf(i)))))
       const roleKeys = new Set(own.map((r) => norm(NATIVE_ROLES[r]?.accelerator)).filter(Boolean))
       for (const role of own) {
         const known = NATIVE_ROLES[role]
@@ -937,18 +978,62 @@ describe('Edit, View and Window, built at random', () => {
         places.set(role, holder ?? '(none)')
       }
     }
-    return { bar, holders, shown, places }
+    return { bar, holders, shown, places, sequences, ownRoles }
+  }
+
+  /**
+   * Where the page's items go (README "The bar"): the roles' places in the system's order; each group's items that are
+   * no role together, in the page's order; a group with roles right after the last of its roles' places (in Window, after
+   * Minimize and Zoom), nothing but page items between; one with none after the roles (in View before them), the
+   * groups in the page's order.
+   */
+  function placement(menus: Record<string, Groups>, built: ReturnType<typeof build>, where: string) {
+    for (const label of ['Edit', 'View', 'Window']) {
+      const seq = built.sequences.get(label) ?? []
+      const own = built.ownRoles.get(label) ?? []
+      const context = `${where}\n${label}: ${seq.join(', ')}`
+      const at = (role: NativeRole) => seq.indexOf(built.places.get(role) ?? '(none)')
+      const placeAt = own.map(at)
+      expect(placeAt.every((p, i) => p >= 0 && (i === 0 || p > (placeAt[i - 1] as number))), `${context}\nroles out of order`).toBe(true)
+      // Window's Bring All to Front and window list are the system's, after the page's items: not merged.
+      const merged = label === 'Window' ? own.filter((r) => r === 'minimize' || r === 'zoom') : own
+      const placeTokens = new Set(own.map((r) => built.places.get(r)))
+      let lastFree = -1
+      for (const group of menus[label] ?? []) {
+        const roles = group.map((p) => roleOfPage(p, merged)).filter((r): r is NativeRole => r !== null)
+        const others = group.filter((p) => !roleOfPage(p, merged)).map(tokenOf)
+        if (!others.length) continue
+        const pos = others.map((t) => seq.indexOf(t))
+        const what = `${context}\ngroup ${others.join(', ')}`
+        expect(pos.every((p, i) => p >= 0 && (i === 0 || p === (pos[i - 1] as number) + 1)), `${what}: not together in the page's order`).toBe(true)
+        const first = pos[0] as number
+        if (roles.length) {
+          const last = label === 'Window' ? (merged.at(-1) as NativeRole) : (merged[Math.max(...roles.map((r) => merged.indexOf(r)))] as NativeRole)
+          const from = at(last)
+          const between = seq.slice(from + 1, first)
+          expect(first > from && between.every((t) => t !== '|' && !t.startsWith('role:') && !placeTokens.has(t)), `${what}: not right after ${last}`).toBe(true)
+        } else {
+          if (label === 'View') expect(pos.at(-1) as number, `${what}: not before the roles`).toBeLessThan(at(merged[0] as NativeRole))
+          else expect(first, `${what}: not after the roles`).toBeGreaterThan(at(merged.at(-1) as NativeRole))
+          expect(first, `${what}: not in the page's group order`).toBeGreaterThan(lastFree)
+          lastFree = pos.at(-1) as number
+        }
+      }
+    }
   }
 
   // Seeded, so a failure comes back the same. 400 seeds keep it well under a second; for a deeper search raise the
   // count for a run (Delete ⌘A, the row above, first failed at seed 1184; 20,000 found nothing more, nor did they once
-  // role places were checked too).
+  // role places were checked too, nor once placement was, which fails at seed 1 with a group's items after the first of
+  // its roles' places).
   function check(seed: number) {
     const random = seeded(seed)
     const { menus, ...options } = generate(random)
     for (const inTextField of [false, true]) {
       const where = `seed ${seed}${inTextField ? ', in a field' : ''}: ${JSON.stringify({ options, menus })}`
-      const { bar, holders, shown, places } = build(options, asMenus(menus), inTextField)
+      const built = build(options, asMenus(menus), inTextField)
+      const { bar, holders, shown, places } = built
+      placement(menus, built, where)
       // Each key at most once in the bar.
       for (const [key, ids] of holders) expect(ids, `${where}\n${key}`).toHaveLength(1)
       // No page item's key is lost unless a role holds it (the item gave way, or a role elsewhere has it first), the
@@ -975,6 +1060,7 @@ describe('Edit, View and Window, built at random', () => {
         const reordered = Object.fromEntries(shuffled(Object.entries(menus), random).map(([label, list]) => [label, shuffled(list.map((g) => shuffled(g, random)), random)]))
         const other = build(options, asMenus(reordered), inTextField)
         const context = `${where}\nreordered: ${JSON.stringify(reordered)}`
+        placement(reordered, other, context)
         expect(Object.fromEntries(other.holders), context).toEqual(Object.fromEntries(holders))
         expect([...other.shown].sort(), context).toEqual([...shown].sort())
         // The same role or page item in each role's place. Where two items stand in for one role, the first the page
@@ -991,7 +1077,7 @@ describe('Edit, View and Window, built at random', () => {
     }
   }
 
-  it('keeps each key once, no page item’s key lost but to a role, one Zoom in Window, and the same holders and role places in any order', () => {
+  it('keeps each key once, no page item’s key lost but to a role, one Zoom in Window, the same holders and role places in any order, and each group where the README puts it', () => {
     for (let seed = 1; seed <= 400; seed++) check(seed)
   })
 })
