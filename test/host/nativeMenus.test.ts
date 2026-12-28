@@ -385,6 +385,73 @@ it('keeps a page header named like a role, which stands in for none', () => {
 })
 
 /*
+ * ITEM AND ROLE (matchRole): one row a case, each built out of a text field and in one. 'role': only the role stands
+ * there; 'item': only the page's item, in the role's place; 'apart': both, as the item is not the role.
+ */
+describe('a page item and a role: which stands in the role’s place', () => {
+  type Row = {
+    readonly case: string
+    readonly menu: 'Edit' | 'View' | 'Window'
+    readonly role: string
+    readonly item: Partial<HostMenuItem>
+    readonly sublabels?: boolean
+    readonly out: 'role' | 'item' | 'apart'
+    readonly inField: 'role' | 'item' | 'apart'
+  }
+  const ROWS: Row[] = [
+    { case: 'on its key, enabled: the page’s (Undo Archive); in a field the field’s', menu: 'Edit', role: 'undo', item: { label: 'Undo Archive', shortcut: 'mod+z' }, out: 'item', inField: 'role' },
+    { case: 'on its key, disabled: the role', menu: 'Edit', role: 'undo', item: { label: 'Undo', shortcut: 'mod+z', enabled: false }, out: 'role', inField: 'role' },
+    { case: 'on its key, which no field uses: the page’s in a field too', menu: 'Edit', role: 'pasteAndMatchStyle', item: { label: 'Paste and match style', shortcut: 'mod+alt+shift+v' }, out: 'item', inField: 'item' },
+    { case: 'its name on another key is another item', menu: 'Edit', role: 'copy', item: { label: 'Copy', shortcut: 'mod+shift+c' }, out: 'apart', inField: 'apart' },
+    { case: 'another name on another key is another item', menu: 'Edit', role: 'copy', item: { label: 'Copy link', shortcut: 'mod+alt+c' }, out: 'apart', inField: 'apart' },
+    { case: 'hole 3: its name with no key gives a keyed role its place (Copy keeps ⌘C)', menu: 'Edit', role: 'copy', item: { label: 'Copy' }, out: 'role', inField: 'role' },
+    { case: 'hole 3: Zoom out with no key keeps ⌘-', menu: 'View', role: 'zoomOut', item: { label: 'Zoom out' }, out: 'role', inField: 'role' },
+    { case: 'its name in any case, with no key, where the role has none: the page’s', menu: 'Edit', role: 'delete', item: { label: 'delete' }, out: 'item', inField: 'item' },
+    { case: 'hole 4: its name with the detail after it is still its name', menu: 'Edit', role: 'delete', item: { label: 'Delete', detail: '3 messages' }, sublabels: false, out: 'item', inField: 'item' },
+    { case: 'its name, disabled: the role', menu: 'Edit', role: 'delete', item: { label: 'Delete', enabled: false }, out: 'role', inField: 'role' },
+    { case: 'its name on a key, where the role has none: the page’s; in a field the field’s', menu: 'Edit', role: 'delete', item: { label: 'Delete', shortcut: 'mod+backspace' }, out: 'item', inField: 'role' },
+    { case: 'Window: the role always (Minimize ⌘M)', menu: 'Window', role: 'minimize', item: { label: 'Minimize', shortcut: 'mod+m' }, out: 'role', inField: 'role' },
+    { case: 'Window: Zoom with no key', menu: 'Window', role: 'zoom', item: { label: 'Zoom' }, out: 'role', inField: 'role' },
+    { case: 'Window: Zoom on a key of its own is still Zoom', menu: 'Window', role: 'zoom', item: { label: 'Zoom', shortcut: 'mod+ctrl+z' }, out: 'role', inField: 'role' },
+    { case: 'hole 4: Window’s Zoom with its detail after it', menu: 'Window', role: 'zoom', item: { label: 'Zoom', detail: '2 windows' }, sublabels: false, out: 'role', inField: 'role' },
+    { case: 'hole 4: Maximize, Zoom’s alias, with its detail after it', menu: 'Window', role: 'zoom', item: { label: 'Maximize', detail: 'this window' }, sublabels: false, out: 'role', inField: 'role' },
+    { case: 'with its detail as a sublabel', menu: 'Window', role: 'zoom', item: { label: 'Zoom', detail: '2 windows' }, out: 'role', inField: 'role' },
+    { case: 'hole 2: a header named like a role is no role', menu: 'Window', role: 'zoom', item: { type: 'header', label: 'Zoom' }, out: 'apart', inField: 'apart' },
+    { case: 'hole 2: nor in Edit', menu: 'Edit', role: 'copy', item: { type: 'header', label: 'Copy' }, out: 'apart', inField: 'apart' },
+  ]
+  const app = createNativeMenus({ platform: 'darwin', name: 'App', zoomRoles: true })
+
+  for (const row of ROWS) {
+    for (const inTextField of [false, true]) {
+      it(`${row.case}${inTextField ? ', in a field' : ''}`, () => {
+        const page = { type: 'item', id: `${row.menu}:0`, enabled: true, ...row.item } as HostMenuItem
+        const menus: HostMenu[] = [{ id: row.menu.toLowerCase(), label: row.menu, items: [page] }]
+        const bar = app.template({ menus, items: (l) => nativeMenuItems(l, noop, { sublabels: row.sublabels ?? true }), inTextField })
+        const menu = menuOf(bar, row.menu)
+        const hasRole = menu.some((i) => i.role === row.role)
+        const ours = menu.filter((i) => !i.role && i.type !== 'separator')
+        const outcome = hasRole && ours.length ? 'apart' : hasRole ? 'role' : 'item'
+        expect(outcome).toBe(inTextField ? row.inField : row.out)
+        expect(ours.length).toBeLessThanOrEqual(1)
+        // The item in the role's place is where the role was, with its own key.
+        if (outcome === 'item') {
+          expect(menu.indexOf(ours[0] as NativeMenuItem)).toBe(names(menuOf(app.template({ menus: [], items: asLabels }), row.menu)).indexOf(row.role))
+          expect(ours[0]?.accelerator).toBe(row.item.shortcut ? shortcutAccelerator(row.item.shortcut) : undefined)
+        }
+      })
+    }
+  }
+
+  it('hole 1: an item of actsOnTheWindow keeps its key in a field, its detail after or under its label', () => {
+    for (const sublabels of [false, true]) {
+      const menus: HostMenu[] = [{ id: 'message', label: 'Message', items: [{ type: 'item', id: 'message:0:Send', label: 'Send', detail: 'to 3', enabled: true, shortcut: 'mod+shift+d' }] }]
+      const built = mail().template({ menus, items: (l) => nativeMenuItems(l, noop, { sublabels }), inTextField: true })
+      expect(menuOf(built, 'Message')[0]).toMatchObject({ label: sublabels ? 'Send' : 'Send (to 3)', accelerator: 'CmdOrCtrl+Shift+D' })
+    }
+  })
+})
+
+/*
  * Focus in a text field (search, a compose field, a message's body). Electron gives the page a key first and the menu
  * only what the page leaves unhandled: a key the field doesn't take reaches the bar.
  */
@@ -437,12 +504,6 @@ describe('the menu bar while typing in a text field', () => {
     const qa = createNativeMenus({ platform: 'darwin', name: 'App', actsOnSelection: ['Q&A'], actsOnTheWindow: ['R&D'] })
     const menu = menuOf(qa.template({ menus, items: (l) => nativeMenuItems(l, noop), inTextField: true }), 'Q&&A')
     expect(menu.map((i) => i.accelerator)).toEqual([undefined, 'CmdOrCtrl+Shift+J'])
-  })
-
-  it('keeps an actsOnTheWindow item its key when its detail follows the label, before macOS 14.4', () => {
-    const menus: HostMenu[] = [{ id: 'message', label: 'Message', items: [{ type: 'item', id: 'message:0:Send', label: 'Send', detail: 'to 3', enabled: true, shortcut: 'mod+shift+d' }] }]
-    const built = mail().template({ menus, items: (l) => nativeMenuItems(l, noop, { sublabels: false }), inTextField: true })
-    expect(menuOf(built, 'Message')[0]).toMatchObject({ label: 'Send (to 3)', accelerator: 'CmdOrCtrl+Shift+D' })
   })
 
   it('keeps View › Show Bcc field’s key (⌥⌘B) in a field: it acts on the message being written', () => {

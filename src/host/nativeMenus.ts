@@ -164,8 +164,14 @@ export function showsSublabels(platform: string, systemVersion: string): boolean
 /** Electron takes a single & in a label for the key that opens it, and drops it: a folder named R&D keeps its &. */
 const plain = (label: unknown): string => String(label).replaceAll('&', '&&')
 
-/** A label with its detail after it, where no sublabel is drawn. */
-const withDetail = (label: unknown, detail: unknown): string => `${String(label)} (${String(detail)})`
+/**
+ * Each item nativeMenuItems made, by the page's own label: what it is named, whatever its detail and its & make of the
+ * label drawn. What a page item is matched by, against a role (matchRole) or an option (actsOnTheWindow).
+ */
+const pageNames = new WeakMap<NativeMenuItem, string>()
+
+/** A page item's name: its page label where nativeMenuItems made it, else its label as drawn, a doubled & read as one. */
+const nameOf = (item: NativeMenuItem): string => pageNames.get(item) ?? String(item.label ?? '').replaceAll('&&', '&')
 
 /** Electron's names for keys `parseShortcut` reads otherwise; any other single character is itself, a letter upper-cased. */
 const KEYS: Readonly<Record<string, string>> = {
@@ -205,8 +211,8 @@ export function nativeMenuItems(items: readonly HostMenuItem[], choose: (id: str
     const detail = item.detail ? String(item.detail) : ''
     const key = item.shortcut ? shortcutAccelerator(item.shortcut) : undefined
     const checked = item.checked
-    return {
-      label: plain(detail && !sublabels ? withDetail(item.label, detail) : item.label),
+    const native: NativeMenuItem = {
+      label: plain(detail && !sublabels ? `${String(item.label)} (${detail})` : item.label),
       enabled: item.enabled !== false,
       ...(typeof checked === 'boolean' ? { type: 'checkbox' as const, checked } : {}),
       ...(key ? { accelerator: key, ...(item.showOnly ? { registerAccelerator: false } : {}) } : {}),
@@ -218,6 +224,8 @@ export function nativeMenuItems(items: readonly HostMenuItem[], choose: (id: str
         choose(String(item.id))
       },
     }
+    pageNames.set(native, String(item.label))
+    return native
   })
 }
 
@@ -263,7 +271,13 @@ function keyName(acc: string | undefined): string | null {
 /** An item's key as keyName gives it, a role's included, or null. */
 const itemKey = (item: NativeMenuItem): string | null => keyName(item.accelerator ?? (item.role ? NATIVE_ROLES[item.role]?.accelerator : undefined))
 
-const withoutKey = ({ accelerator: _, registerAccelerator: __, ...keyless }: NativeMenuItem): NativeMenuItem => keyless
+/** An item without its key, the same item still: it keeps its name. */
+function withoutKey(item: NativeMenuItem): NativeMenuItem {
+  const { accelerator: _, registerAccelerator: __, ...keyless } = item
+  const name = pageNames.get(item)
+  if (name !== undefined) pageNames.set(keyless, name)
+  return keyless
+}
 
 /*
  * Focus in a text field: Electron gives the page each key first and the menu only one it leaves unhandled (Chromium's
@@ -290,15 +304,28 @@ function typingKey(acc: string | undefined): boolean {
 }
 
 /**
- * Whether a page item does what a role does: the same key, or, with no key, the same name ('Zoom', 'Maximize'). A header,
- * which nothing chooses (no click), does nothing.
+ * ITEM AND ROLE: the one rule for a page item in a menu that has Electron's roles (merge). Null where the item is not the
+ * role; else which of the two has the role's place, label, key and click, the other left out of the bar.
+ *
+ * The same: a page item, which a click makes (a header has none) and no role of its own, with the role's key where
+ * both have one, else with the role's name or an alias, by its name (nameOf: its detail and & aside), in any case. So
+ * Copy ⇧⌘C is not Copy, and Zoom ⌃⌘Z, or Zoom with its detail after it, is Zoom.
+ *
+ * The role wins in Window (rolesStay: the page's Minimize and Zoom act on whichever window is in front, a Desk window
+ * inside included; the roles on the app's window), while the page can't do it (disabled), in a text field on a key the
+ * field uses (typingKey), and over an item with no key while the role has one, which would take its key away. Else
+ * the item wins: what the page is doing (an Undo Archive; an editor's Paste and match style) is the page's to answer.
  */
-function sameAsRole(item: NativeMenuItem, role: NativeRole): boolean {
+function matchRole(item: NativeMenuItem, role: NativeRole, { inTextField = false, rolesStay = false } = {}): 'item' | 'role' | null {
   const known = NATIVE_ROLES[role]
-  if (!known || !item.click || item.role) return false
-  if (item.accelerator) return keyName(item.accelerator) === keyName(known.accelerator)
-  const label = String(item.label).toLowerCase()
-  return [known.label, ...(known.aliases ?? [])].some((name) => name.toLowerCase() === label)
+  if (!known || !item.click || item.role) return null
+  const key = keyName(item.accelerator)
+  const roleKey = keyName(known.accelerator)
+  const name = nameOf(item).toLowerCase()
+  const same = key && roleKey ? key === roleKey : [known.label, ...(known.aliases ?? [])].some((n) => n.toLowerCase() === name)
+  if (!same) return null
+  const roleWins = rolesStay || item.enabled === false || (key ? inTextField && typingKey(item.accelerator) : roleKey !== null)
+  return roleWins ? 'role' : 'item'
 }
 
 /** A template's items split at its separators, empty groups left out. */
@@ -317,29 +344,25 @@ const joined = (list: readonly NativeMenuItem[][]): NativeMenuItem[] =>
 
 /**
  * One menu from the app's own (Edit's roles) and the page's menu of the same name, so the bar has one of each. A page
- * item that does what a role does takes the role's place while the page can do it, which then goes to whatever in the
- * page is responsible (an Undo Archive; an editor's Paste and match style); while it can't, the role stays and goes to
- * the focused field, as Electron's roles do, and in a text field it always does for a key the field uses, as it does
- * for an item of its name with no key while the role has one, which would take its key away. The rest of
- * that item's group follows it (Paste as quotation after Paste and match style), and a group with no such item goes
- * before the app's items (pageFirst) or after them. rolesStay: such a page item always gives way to the role, which is
- * then the only one (Window's Minimize and Zoom: the page's act on whichever window is in front, a Desk window inside
- * included; the roles act on the app's window).
+ * item that is a role has the role's place, and it or the role stands there, as matchRole says; the role goes to the
+ * focused field, as Electron's roles do. The rest of that item's group follows it (Paste as quotation after Paste and
+ * match style), and a group with no such item goes before the app's items (pageFirst) or after them.
  */
-function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], { pageFirst = false, inTextField = false, rolesStay = false } = {}): NativeMenuItem[] {
+function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], { pageFirst = false, ...rule }: { pageFirst?: boolean; inTextField?: boolean; rolesStay?: boolean } = {}): NativeMenuItem[] {
   const slots = own.map((item) => ({ item, after: [] as NativeMenuItem[], taken: false }))
   const rest: NativeMenuItem[][] = []
   for (const group of groups(page)) {
     let last: (typeof slots)[number] | null = null
     const left: NativeMenuItem[] = []
     for (const item of group) {
-      const slot = slots.find((s) => s.item.role && !s.taken && sameAsRole(item, s.item.role))
+      const match = (s: (typeof slots)[number]) => (s.item.role && !s.taken ? matchRole(item, s.item.role, rule) : null)
+      const slot = slots.find((s) => match(s) !== null)
       if (!slot) {
         left.push(item)
         continue
       }
+      if (match(slot) === 'item') slot.item = item
       slot.taken = true
-      if (!rolesStay && item.enabled !== false && !(inTextField && typingKey(item.accelerator)) && (item.accelerator || !itemKey(slot.item))) slot.item = item
       last = slot
     }
     if (last) last.after.push(...left)
@@ -388,15 +411,15 @@ function keyOf(input: NativeKeyInput): string {
 export function createNativeMenus(options: NativeMenusOptions): NativeMenus {
   const { platform, name, reload = true, zoomRoles = false } = options
   const actsOnSelection = new Set((options.actsOnSelection ?? []).map(plain))
-  const actsOnTheWindow = new Set((options.actsOnTheWindow ?? []).map(plain))
+  const actsOnTheWindow = new Set(options.actsOnTheWindow ?? [])
   const choosers = options.choosers ?? []
 
   /** The bar as it stands while a text field has focus: the same items, some without their keys. */
-  const leaveFieldKeys = (bar: readonly NativeMenuItem[], onTheWindow: ReadonlySet<string>): NativeMenuItem[] =>
+  const leaveFieldKeys = (bar: readonly NativeMenuItem[]): NativeMenuItem[] =>
     bar.map((menu) => ({
       ...menu,
       submenu: (menu.submenu ?? []).map((item) => {
-        const onSelection = actsOnSelection.has(String(menu.label)) && !onTheWindow.has(String(item.label))
+        const onSelection = actsOnSelection.has(String(menu.label)) && !actsOnTheWindow.has(nameOf(item))
         if (item.role || !item.accelerator || !(onSelection || typingKey(item.accelerator))) return item
         return withoutKey(item)
       }),
@@ -455,10 +478,7 @@ export function createNativeMenus(options: NativeMenusOptions): NativeMenus {
           submenu: [...merge(roles(['minimize', 'zoom']), pageWindow ? items(pageWindow.items) : [], { rolesStay: true }), ...roles(['|', 'front', '|', 'window'])],
         },
       ])
-      if (!inTextField) return bar
-      // An item's label may have its detail after it (nativeMenuItems), and is the same item.
-      const detailed = pageMenus.flatMap((menu) => menu.items).filter((item) => item.detail && actsOnTheWindow.has(plain(item.label)))
-      return leaveFieldKeys(bar, new Set([...actsOnTheWindow, ...detailed.map((item) => plain(withDetail(item.label, item.detail)))]))
+      return inTextField ? leaveFieldKeys(bar) : bar
     },
 
     // Desk's item ids are its menu's id, its place there and its label (hostMenuModel).
