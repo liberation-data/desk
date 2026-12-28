@@ -2377,7 +2377,11 @@ describe('TokenField: a name written right to left keeps its own direction (desk
 
   it('takes the direction of what is typed, in the field and in a token being edited', async () => {
     const { user } = mount({ initial: [NADA], suggest: NONE })
+    // Empty, it keeps the page's direction: dir="auto" would make it left to right.
+    expect(field().hasAttribute('dir')).toBe(false)
+    await user.type(field(), 'ن')
     expect(field().getAttribute('dir')).toBe('auto')
+    await user.clear(field())
     await user.dblClick(token('ندى!'))
     expect(screen.getByRole('combobox', { name: 'Edit ندى!' }).getAttribute('dir')).toBe('auto')
   })

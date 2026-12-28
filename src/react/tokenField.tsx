@@ -1004,7 +1004,7 @@ function Field<T>({
                     <input
                       ref={editInput}
                       className="desk-token-edit"
-                      dir="auto"
+                      dir={editing.text ? 'auto' : undefined}
                       aria-label={`Edit ${tokenLabel}`}
                       value={editing.text}
                       size={Math.max(4, editing.text.length)}
@@ -1049,7 +1049,8 @@ function Field<T>({
             ref={input}
             id={inputId}
             className="desk-token-input"
-            dir="auto"
+            // Only with text: an empty dir="auto" input is left to right, even in a right-to-left page.
+            dir={text ? 'auto' : undefined}
             value={text}
             placeholder={value.length ? undefined : placeholder}
             disabled={disabled}
