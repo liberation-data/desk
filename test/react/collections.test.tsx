@@ -87,6 +87,19 @@ describe('PopUpButton', () => {
     expect(document.activeElement).toBe(trigger())
   })
 
+  it('moves to the next option starting with a letter each time it is typed again (desk#474)', async () => {
+    const user = userEvent.setup()
+    render(<PopUpButton label="Model" options={[{ value: 'gemma', label: 'Gemma' }, { value: 'granite', label: 'Granite' }, { value: 'llama', label: 'Llama' }]} value={null} onChange={() => {}} />)
+    await user.click(screen.getByRole('button', { name: /Model/ }))
+    const highlighted = () => [...screen.getByRole('listbox').querySelectorAll('[data-active]')].map(o => o.textContent)
+    // It opens on Gemma, so the first g moves on, as a native select's does.
+    expect(highlighted()).toEqual(['Gemma'])
+    await user.keyboard('g')
+    expect(highlighted()).toEqual(['Granite'])
+    await user.keyboard('g')
+    expect(highlighted()).toEqual(['Gemma'])
+  })
+
   it('jumps to an option by typing', async () => {
     const user = userEvent.setup()
     render(<Harness />)

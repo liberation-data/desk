@@ -68,6 +68,18 @@ describe('IconView', () => {
     expect(onOpen).toHaveBeenCalledWith(ITEMS[2])
   })
 
+  it('moves on to the next icon a letter starts each time it is typed again, however fast (desk#474)', () => {
+    view({})
+    icon('Weather').focus()
+    // Typed fast, "rr" is no word: it cycles Ride Log, then Route Planner, rather than finding nothing.
+    fireEvent.keyDown(document.activeElement!, { key: 'r' })
+    expect(document.activeElement).toBe(icon('Ride Log'))
+    fireEvent.keyDown(document.activeElement!, { key: 'r' })
+    expect(document.activeElement).toBe(icon('Route Planner'))
+    fireEvent.keyDown(document.activeElement!, { key: 'r' })
+    expect(document.activeElement).toBe(icon('Ride Log'))
+  })
+
   it('selects and offers its menu on a finger held on an icon, and lifting the finger does not open it', () => {
     vi.useFakeTimers()
     try {
