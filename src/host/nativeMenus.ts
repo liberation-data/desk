@@ -346,8 +346,8 @@ const joined = (list: readonly NativeMenuItem[][]): NativeMenuItem[] =>
  * One menu from the app's own (Edit's roles) and the page's menu of the same name, so the bar has one of each. A page
  * item that is a role (the one on its key, where it is two: Delete ⌘A) has the role's place, and it or the role stands
  * there, as matchRole says; the role goes to the focused field, as Electron's roles do. The rest of that item's group
- * follows it (Paste as quotation after Paste and match style), and a group with no such item goes before the app's
- * items (pageFirst) or after them.
+ * follows the last of its roles' places (Paste as quotation after Paste and match style, Arrange after Minimize and
+ * Zoom), and a group with no such item goes before the app's items (pageFirst) or after them.
  *
  * In two passes, so that no item changes what another is: first the role each item is, by the item alone, and who
  * stands in each role's place (the first item the page lists that stands in for it, else the role); then the menu.
@@ -367,7 +367,7 @@ function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], 
   for (const { item, role } of pageGroups.flat()) if (role?.stands && !holders[role.at]) holders[role.at] = item
   // A role's place has its holder, then, while a page item holds it, the page's other items that are that role (a
   // disabled Undo after Undo Archive); while the role holds it, they give way to it. Then the rest of each group, after
-  // the last role among its items.
+  // the last of its roles' places in the menu, whatever order the page lists them in.
   const after = own.map((): NativeMenuItem[] => [])
   const rest: NativeMenuItem[][] = []
   for (const group of pageGroups) {
@@ -376,11 +376,12 @@ function merge(own: readonly NativeMenuItem[], page: readonly NativeMenuItem[], 
     for (const { item, role } of group) {
       if (!role) left.push(item)
       else {
-        last = role.at
+        last = Math.max(last, role.at)
         if (holders[role.at] && holders[role.at] !== item) after[role.at]?.push(item)
       }
     }
-    if (last >= 0) after[last]?.push(...left)
+    // In Window the roles all stay, and the page's other items follow them all (rolesStay).
+    if (last >= 0) after[rule.rolesStay ? own.length - 1 : last]?.push(...left)
     else rest.push(left)
   }
   const merged = own.flatMap((s, i) => [holders[i] ?? s, ...(after[i] ?? [])])

@@ -385,6 +385,16 @@ it('keeps a page header named like a role, which stands in for none', () => {
   expect(names(menuOf(mailBar(menus), 'Window'))).toEqual(['minimize', 'zoom', '|', 'Zoom', 'Arrange', '|', 'front', '|', 'window'])
 })
 
+it('puts the page’s other Window items after the system’s Minimize and Zoom, whichever of them the page lists', () => {
+  const minimize: HostMenuItem = { type: 'item', id: 'window:0:Minimize', label: 'Minimize', enabled: true, shortcut: 'mod+m' }
+  const zoom = item('window:1:Zoom', 'Zoom')
+  const arrange = item('window:2:Arrange', 'Arrange')
+  for (const items of [[minimize, arrange], [zoom, arrange, minimize]]) {
+    const menus: HostMenu[] = [{ id: 'window', label: 'Window', items }]
+    expect(names(menuOf(mailBar(menus), 'Window'))).toEqual(['minimize', 'zoom', 'Arrange', '|', 'front', '|', 'window'])
+  }
+})
+
 /*
  * ITEM AND ROLE (matchRole): one row a case, each built out of a text field and in one. 'role': only the role stands
  * there; 'item': only the page's item, in the role's place; 'apart': both, as the item is not the role.
