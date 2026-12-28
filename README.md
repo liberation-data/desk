@@ -2146,7 +2146,8 @@ const shell = useRef<HostShellHandle>(null)
   (focus-visible) landing on one of its items, and `false` at once when neither holds, or the dock goes while hovered; moving along the dock says
   nothing, and a touch is not a hover. The shell carries `data-dock-hover` meanwhile and clears its ground as for a
   stack, with no frost, as nothing of glass opens over the apps. A host lifts its page while the dock is hovered
-  too, so every tip and the magnified item are drawn whole. An app's stack is drawn from its members' pictures, 2×2,
+  too, so every tip and the magnified item are drawn whole. A `HostOverview` showing over the live views and not yet
+  covering them marks the shell `data-overview-over` and clears its ground the same way (see `onOver` below). An app's stack is drawn from its members' pictures, 2×2,
   as a stack without an icon is, even when it has a picture of its own; that picture (else its initial) when none of
   its first four members has one.
   Lifted, the page's glass cannot frost the apps beneath, which are other views: `backdrop-filter` sees only the
@@ -2172,7 +2173,7 @@ const shell = useRef<HostShellHandle>(null)
   drawsWallpaper: true })`): the shell draws the theme's wallpaper (`--desk-wallpaper`, else the ground) across the
   whole page, under the dock, the bar and the apps' room, sized to the page (`center / cover`), and the apps'
   views leave their ground transparent over it, so the dock, the bar and the apps sit on one picture, and apps
-  slide over a still wallpaper as the workspace changes. While a menu or a stack is open, or the dock is hovered, the part over the apps'
+  slide over a still wallpaper as the workspace changes. While a menu or a stack is open, the dock is hovered, or an overview has not yet covered the views, the part over the apps'
   room is cut out, as the ground's is, so the live apps show; what shows beneath their transparent ground then is
   whatever lies under the apps' views, which is the host's to draw. The shell leaves the page's root unpainted, since
   an app host lifts the whole page over its views and a painted root would hide them. So a page that frames its
@@ -2270,7 +2271,8 @@ and does what the overlay says:
   drawsWallpaper                              // optional: the host draws the wallpaper, so each tile draws it under its picture
   request={{ kind: 'switch', to: 'garage' }}  // or { kind: 'open', from? }, or { kind: 'pinch', feed }; a new object starts a new move, null clears
   onWantCapture={id => …}                     // capture this workspace's view now, pass it in `snapshots`, and return a promise of its URL
-  onCover={() => …}                           // the overlay covers the desktop: the live views may hide
+  onOver={() => …}                            // optional: its first frame over the live views is painted: lift the page now
+  onCover={() => …}                           // the overlay covers the desktop, its pictures painted: the live views may hide
   onArrive={id => …}                          // a full-size picture of it shows: swap its view in, clear `request`
   onDismiss={() => …}                         // a pinch went nowhere: show the views again if covered, clear `request`
   keys={switchKeys(platform, desktop)}        // optional: HostShell's `keys`, which keep working while it is open
@@ -2288,6 +2290,16 @@ and does what the overlay says:
   carries on from where the tiles are, with no new capture, and a move cut short by a cleared request or
   an unmount arrives nowhere. The pictures stay the host's: revoke an object URL once its replacement is
   passed in.
+- `onCover` comes two animation frames after the pictures stand over the live views, once the page has painted
+  them, so a view hidden then never shows what is under it; at once when the overview opens, or for a jump.
+  `onArrive` never comes before it, and a request cleared or an overlay unmounted before those frames tells
+  nothing.
+- A host whose page sits under its apps' views (an app host) lifts the page above them on `onOver`, not as it
+  asks for the overview. `onOver` comes two animation frames after a move begins, once the overlay's first
+  frame over the live views is painted; until it covers them, `HostShell` carries `data-overview-over` and clears
+  its ground over the apps' area as for an open menu, so the fog comes in over the live apps, not over a bare
+  ground. Lifted sooner, the page's last frame would cover the apps. It is not said for a jump, which paints
+  nothing, nor for a request cleared before its frames.
 - One thing moves at a time, so nothing travels on a diagonal: a desktop zooms out about its own centre,
   the row moves along at one scale, and the chosen workspace zooms in about its own centre. A click on
   another workspace is out, across and in, about 650 ms (`ZOOM_OUT_MS`, `ZOOM_ACROSS_MS`, `ZOOM_IN_MS`). A row

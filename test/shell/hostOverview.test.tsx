@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CAPTURE_WAIT_MS, HostOverview, overviewTiles, switchKeys, ZOOM_ACROSS_MS, ZOOM_IN_MS, ZOOM_OUT_MS, ZOOM_SLIDE_MS } from '../../src/shell/index.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CAPTURE_WAIT_MS, createPinchFeed, HostOverview, overviewTiles, switchKeys, ZOOM_ACROSS_MS, ZOOM_IN_MS, ZOOM_OUT_MS, ZOOM_SLIDE_MS } from '../../src/shell/index.js'
 import { overviewPhase } from '../../src/shell/HostOverview.js'
 import type { HostOverviewProps, OverviewRequest, ShellWorkspace } from '../../src/shell/index.js'
+import { heldFrames } from './heldFrames.js'
 
 // Two animation frames and a little: onCover is told once the page has painted what covers the views (desk#491).
 const PAINTED_MS = 40
@@ -991,5 +992,104 @@ describe('Escape as the overview opens, racing the rest', () => {
     expect(late).toHaveBeenCalledExactlyOnceWith('notes')
     expect(lateCover).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('status').textContent).toBe('')
+  })
+})
+
+/*
+ * The host is told once the page has painted (desk#491): onOver two frames after a move begins, with the overlay's first
+ * frame over the live views, so a host whose page sits under its apps lifts it then; onCover two frames after the
+ * picture stands over them, so a hidden view never shows what is under it. Never onArrive before onCover.
+ */
+describe('telling the host once the page has painted (desk#491)', () => {
+  const MOVES = [
+    { name: 'an open', request: (): OverviewRequest => ({ kind: 'open' }) },
+    { name: 'a switch', request: (): OverviewRequest => ({ kind: 'switch', to: 'garage' }) },
+    { name: 'a pinch', request: (): OverviewRequest => ({ kind: 'pinch', feed: createPinchFeed() }) },
+  ] as const
+  const PICTURE = 'data:image/png;base64,CCCC'
+
+  let painted: ReturnType<typeof heldFrames>
+  beforeEach(() => void (painted = heldFrames()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(MOVES)('tells onOver once, two frames after $name begins', ({ request }) => {
+    const onOver = vi.fn()
+    mount(request(), { onOver })
+    expect(onOver).not.toHaveBeenCalled()
+    painted(1)
+    expect(onOver).not.toHaveBeenCalled()
+    painted(1)
+    expect(onOver).toHaveBeenCalledTimes(1)
+    painted()
+    expect(onOver).toHaveBeenCalledTimes(1)
+  })
+
+  // A jump paints nothing over the live views: there is no frame to lift the page for.
+  it.each(MOVES)('tells no onOver for $name that jumps, the overlay not visible', ({ request }) => {
+    const onOver = vi.fn()
+    mount(request(), { onOver, visible: false })
+    painted()
+    expect(onOver).not.toHaveBeenCalled()
+  })
+
+  it.each(MOVES.flatMap(move => [
+    { ...move, gone: 'is cleared', end: (view: ReturnType<typeof mount>) => act(() => view.rerender({ request: null })) },
+    { ...move, gone: 'is unmounted', end: (view: ReturnType<typeof mount>) => view.unmount() },
+  ]))('tells no onOver for $name that $gone before its frames', ({ request, end }) => {
+    const onOver = vi.fn()
+    const view = mount(request(), { onOver })
+    painted(1)
+    end(view)
+    painted()
+    expect(onOver).not.toHaveBeenCalled()
+  })
+
+  it('tells onCover only two frames after the picture stands over the live views, and once', async () => {
+    const { onCover } = mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.resolve(PICTURE) })
+    // The capture is in and the picture painted over the view: covering is decided, the frames still to come.
+    await wait(20)
+    expect(onCover).not.toHaveBeenCalled()
+    painted(1)
+    expect(onCover).not.toHaveBeenCalled()
+    painted(1)
+    expect(onCover).toHaveBeenCalledTimes(1)
+    painted()
+    expect(onCover).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { name: 'cleared', end: (view: ReturnType<typeof mount>) => act(() => view.rerender({ request: null })) },
+    { name: 'taken by a held pose', end: (view: ReturnType<typeof mount>) => act(() => view.rerender({ pose: { zoom: 0.5, centre: 0, fog: 0.5, opacity: 1 } })) },
+    { name: 'unmounted', end: (view: ReturnType<typeof mount>) => view.unmount() },
+  ])('never tells onCover for a request $name between covering and its frames', async ({ end }) => {
+    const view = mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.resolve(PICTURE) })
+    await wait(20)
+    painted(1)
+    end(view)
+    painted()
+    await wait(20)
+    expect(view.onCover).not.toHaveBeenCalled()
+  })
+
+  // Frames held throughout, the move ends on its watchdog: onArrive still waits for nothing, and onCover comes first.
+  it.each([
+    {
+      name: 'a pinch let go short',
+      start: async () => {
+        const feed = createPinchFeed()
+        const view = mount({ kind: 'pinch', feed }, { onWantCapture: () => Promise.resolve(PICTURE) })
+        act(() => feed.push({ type: 'pinch', phase: 'begin', scale: 1 }))
+        act(() => feed.push({ type: 'pinch', phase: 'move', scale: 0.9 }))
+        await wait(20)
+        act(() => feed.push({ type: 'pinch', phase: 'end', scale: 0.9, velocity: 0 }))
+        return { view, to: 'notes' }
+      },
+    },
+    { name: 'a reduced-motion switch', start: async () => ({ view: mount({ kind: 'switch', to: 'garage' }, { reducedMotion: true }), to: 'garage' }) },
+  ])('tells onCover before onArrive in $name', async ({ start }) => {
+    const { view, to } = await start()
+    await waitFor(() => expect(view.onArrive).toHaveBeenCalledWith(to), { timeout: 2000 })
+    expect(view.onCover).toHaveBeenCalledTimes(1)
+    expect(view.onCover.mock.invocationCallOrder[0]).toBeLessThan(view.onArrive.mock.invocationCallOrder[0]!)
   })
 })

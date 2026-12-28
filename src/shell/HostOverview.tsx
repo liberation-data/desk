@@ -251,21 +251,11 @@ export function HostOverview(props: HostOverviewProps) {
       return
     }
     covered.current = true
-    if (now || !framesShow()) return tellCover()
-    const mine = {}
-    pendingCover.current = mine
-    afterPaint(tellCover, () => pendingCover.current === mine)
+    if (now || !framesShow()) tellCover()
+    else afterPaint(pendingCover, tellCover)
   }
   /** The overlay's first frame over the live views is painted, two frames on: the host may lift the page now (onOver, desk#491). */
-  const overViews = () => {
-    if (!framesShow()) return
-    const mine = {}
-    pendingOver.current = mine
-    afterPaint(() => {
-      pendingOver.current = null
-      latest.current.onOver?.()
-    }, () => pendingOver.current === mine)
-  }
+  const overViews = () => framesShow() && afterPaint(pendingOver, () => latest.current.onOver?.())
   // Where the focus was before the overlay, to give it back when it clears.
   const returnTo = useRef<HTMLElement | null>(null)
   // How Escape goes back while an open is still moving in (#379): set while it moves, null once open or gone.
@@ -749,7 +739,8 @@ export function HostOverview(props: HostOverviewProps) {
   // Its phase for HostShell, after every commit, once the effects above have said whether a pinch drives it.
   const [self] = useState<OverviewHandle>(() => ({ choose: id => chooseId.current(id), close: () => back.current(), key: (action, key) => takeKey.current(action, key) }))
   useLayoutEffect(() => publish(self, !shown ? 'closed' : props.pose || driven.current ? 'pinching' : open ? 'open' : 'moving', covers))
-  useLayoutEffect(() => () => publish(self, 'closed', false), [])
+  // Gone, it tells nothing more: an onCover or onOver still waiting for its frames is dropped.
+  useLayoutEffect(() => () => ((pendingCover.current = null), (pendingOver.current = null), publish(self, 'closed', false)), [])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Escape and Tab are the window's listeners' (above); the other keys wait for it to be open.

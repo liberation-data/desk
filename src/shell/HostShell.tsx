@@ -328,24 +328,23 @@ export function HostShell(props: HostShellProps) {
 function useTelling(mark: (on: boolean) => void, tell: ((on: boolean) => void) | undefined): (on: boolean) => void {
   const latest = useRef(tell)
   latest.current = tell
-  // Each change takes a turn, and a frame waiting on an older turn tells nothing; whether the host has heard the open.
-  const turn = useRef(0)
+  // The opening still waiting for its frames, and whether the host has heard the open.
+  const pending = useRef<object | null>(null)
   const heard = useRef(false)
-  useEffect(() => () => void turn.current++, [])
+  useEffect(() => () => void (pending.current = null), [])
   return useMemo(() => (on: boolean) => {
     mark(on)
-    const mine = ++turn.current
+    pending.current = null
     if (!on) {
       if (heard.current) latest.current?.(false)
       heard.current = false
       return
     }
     const told = () => {
-      if (turn.current !== mine) return
       heard.current = true
       latest.current?.(true)
     }
-    if (framesShow()) afterPaint(told, () => turn.current === mine)
+    if (framesShow()) afterPaint(pending, told)
     else told()
   }, [mark])
 }

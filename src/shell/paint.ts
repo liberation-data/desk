@@ -6,6 +6,13 @@
 /** Whether this page is given animation frames: shown, and with requestAnimationFrame. A hidden page paints nothing. */
 export const framesShow = (): boolean => typeof requestAnimationFrame === 'function' && !(typeof document !== 'undefined' && document.hidden)
 
-/** Runs `then` two animation frames on, once what the page shows now is painted; nothing, and asks no second frame, once `still()` is false. */
-export const afterPaint = (then: () => void, still: () => boolean): void =>
-  void requestAnimationFrame(() => void (still() && requestAnimationFrame(() => still() && then())))
+/**
+ * Runs `then` two animation frames on, once what the page shows now is painted, while `slot` still holds this wait:
+ * a later wait in the same slot, or a slot set to null, drops it, and it then asks for no second frame.
+ */
+export const afterPaint = (slot: { current: object | null }, then: () => void): void => {
+  const mine = {}
+  slot.current = mine
+  const still = () => slot.current === mine
+  requestAnimationFrame(() => void (still() && requestAnimationFrame(() => still() && ((slot.current = null), then()))))
+}
