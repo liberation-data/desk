@@ -96,8 +96,16 @@
   border-bottom-left-radius: 5px;
 }
 
+/* Sending dims it, but only for a moment: held at .6, it steps back to full strength after 3 s, so a send the app
+   leaves pending reads in full, with its "Sending…" still under it. A failed one is never dimmed (below). Not motion,
+   so reduced motion keeps it (desk#475). */
 .desk-message[data-state="sending"] .desk-bubble {
-  opacity: .6;
+  animation: desk-sending 3s step-end forwards;
+}
+
+@keyframes desk-sending {
+  from { opacity: .6; }
+  to { opacity: 1; }
 }
 
 .desk-message[data-state="failed"] .desk-bubble {

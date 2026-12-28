@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
 import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Composer, Thread } from '../../src/react/index.js'
@@ -54,6 +55,24 @@ describe('Thread', () => {
     expect(screen.getByText('Not sent')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(onRetry).toHaveBeenCalledWith('9')
+  })
+
+  it('dims a message only while it is sending, briefly, and never one that failed (desk#475)', () => {
+    // Its words are read: dimmed for the moment a send takes, then in full however long the app leaves it pending, with
+    // "Sending…" under it; a failed one is in full, with "Not sent" and Retry.
+    const { rerender } = render(<Thread messages={[{ id: '9', from: 'me', body: 'Send this', state: 'sending' }]} />)
+    expect(screen.getByText('Sending…')).toBeTruthy()
+    rerender(<Thread messages={[{ id: '9', from: 'me', body: 'Send this', state: 'failed' }]} onRetry={() => {}} />)
+    expect(screen.queryByText('Sending…')).toBeNull()
+    const css = readFileSync('src/css/conversation.css', 'utf8')
+    const block = (head: string) => css.slice(css.indexOf(`${head} {`), css.indexOf('\n}', css.indexOf(`${head} {`)))
+    // Held, not faded: a step back to full at the end, kept there, and no opacity of its own that would outlast it.
+    expect(block('.desk-message[data-state="sending"] .desk-bubble')).toMatch(/animation: desk-sending \d+(\.\d+)?s step-end forwards;/)
+    expect(block('.desk-message[data-state="sending"] .desk-bubble')).not.toMatch(/opacity/)
+    expect(block('@keyframes desk-sending')).toMatch(/from \{ opacity: \.6; \}\s*to \{ opacity: 1; \}/)
+    expect(block('.desk-message[data-state="failed"] .desk-bubble')).not.toMatch(/opacity|animation/)
+    // Not taken away by reduced motion, as a step is not motion: the dim would then last as long as the send.
+    expect(css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))).not.toMatch(/desk-message/)
   })
 
   it('shows a typing indicator, and an empty state only when there is nothing at all', () => {
