@@ -193,18 +193,16 @@ const pageHidden = () => typeof document !== 'undefined' && document.visibilityS
  */
 function showing(image: () => HTMLImageElement | null | undefined, url: string | undefined, ms: number): Promise<void> {
   if (!url) return Promise.resolve()
-  const until = Date.now() + ms
   return new Promise<void>(resolve => {
+    // Timed by a timer, not the wall clock, which can be set back mid-wait.
+    let poll: ReturnType<typeof setTimeout> | undefined
+    const deadline = setTimeout(() => finish(), ms)
+    const finish = () => (clearTimeout(deadline), clearTimeout(poll), resolve())
     const look = () => {
       const now = image()
-      if (now?.getAttribute('src') === url) {
-        const decode = typeof now.decode === 'function' ? now.decode().catch(() => {}) : Promise.resolve()
-        let timer: ReturnType<typeof setTimeout> | undefined
-        void Promise.race([decode, new Promise<void>(done => (timer = setTimeout(done, Math.max(0, until - Date.now()))))])
-          .finally(() => clearTimeout(timer))
-          .then(() => resolve())
-      } else if (Date.now() >= until) resolve()
-      else setTimeout(look, 16)
+      if (now?.getAttribute('src') !== url) poll = setTimeout(look, 16)
+      else if (typeof now.decode === 'function') now.decode().then(finish, finish)
+      else finish()
     }
     look()
   })

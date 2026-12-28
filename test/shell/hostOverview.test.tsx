@@ -1076,6 +1076,21 @@ describe('telling the host once the page has painted (desk#491)', () => {
     expect(late.onCover).toHaveBeenCalledTimes(1)
   })
 
+  it('covers after the capture wait though the wall clock is set back while the tile waits for its picture', async () => {
+    // The wall clock can jump back an hour (a time sync): the wait is timed by timers, not by it.
+    const real = Date.now
+    let read = 0
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (read++ ? real() - 3_600_000 : real()))
+    try {
+      const view = mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.resolve(PICTURE) })
+      await wait(CAPTURE_WAIT_MS + 40)
+      painted()
+      expect(view.onCover).toHaveBeenCalledTimes(1)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('waits at most CAPTURE_WAIT_MS after the capture for its picture to decode and show, not twice that', async () => {
     // A picture that never finishes decoding: the tile shows it, and covering waits for it no longer than the capture wait.
     // jsdom has no decode(): give images one for this test.
