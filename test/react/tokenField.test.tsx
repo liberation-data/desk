@@ -1087,6 +1087,60 @@ describe('reconcileIds', () => {
   it('makes new ids for a first value', () => {
     expect(reconcileIds(['x', 'y'], { items: [], ids: [] }, counter(0))).toEqual([1, 2])
   })
+
+  /** The quadratic matching this replaced (desk#470), kept as the reference the linear one must agree with. */
+  function quadratic<T>(next: readonly T[], prev: { items: readonly T[]; ids: readonly number[] }, fresh: () => number, itemKey?: (item: T) => string | number): number[] {
+    const ids: (number | undefined)[] = []
+    const used = new Set<number>()
+    const match = (same: (old: T, item: T) => boolean, anywhere = true) =>
+      next.forEach((item, i) => {
+        if (ids[i] !== undefined) return
+        const at = i < prev.items.length && !used.has(i) && same(prev.items[i] as T, item) ? i : anywhere ? prev.items.findIndex((old, j) => !used.has(j) && same(old, item)) : -1
+        if (at < 0) return
+        used.add(at)
+        ids[i] = prev.ids[at]
+      })
+    match(Object.is)
+    if (itemKey) match((old, item) => Object.is(itemKey(old), itemKey(item)))
+    else match(() => true, false)
+    return next.map((_, i) => ids[i] ?? fresh())
+  }
+
+  it('matches as the quadratic way did, for any lists: duplicates, NaN, 0 and -0, with a key and without (desk#470)', () => {
+    let seed = 470
+    const random = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0), Math.floor((seed / 2 ** 32) * n))
+    const objects = [a, b, c, copy(a), copy(b)]
+    const values: unknown[] = ['x', 'y', 'x', 0, -0, NaN, 1, ...objects]
+    const keyOf = (item: unknown) => (typeof item === 'object' && item ? (item as { n: string }).n : String(item))
+    for (let run = 0; run < 2000; run++) {
+      const prevItems = Array.from({ length: random(8) }, () => values[random(values.length)])
+      const next = Array.from({ length: random(8) }, () => (random(3) ? prevItems[random(prevItems.length || 1)] : values[random(values.length)]) ?? 'z')
+      const prev = { items: prevItems, ids: prevItems.map((_, i) => i + 1) }
+      for (const key of [undefined, keyOf]) {
+        expect(reconcileIds(next, prev, counter(100), key), JSON.stringify({ prevItems, next, key: !!key })).toEqual(quadratic(next, prev, counter(100), key))
+      }
+    }
+  })
+
+  it('settles a pasted list of 20,000 in linear time, by identity and by key (desk#470)', () => {
+    const items = Array.from({ length: 20_000 }, (_, i) => ({ n: `person${i}@example.com` }))
+    const prev = { items, ids: items.map((_, i) => i + 1) }
+    const start = performance.now()
+    // Reversed: no token at its own place, so each is found among the rest.
+    const byIdentity = reconcileIds([...items].reverse(), prev, counter(0))
+    const byKey = reconcileIds(items.map(copy).reverse(), prev, counter(0), item => item.n)
+    // And many of the same, none at its own place: two keys with 10,000 places each, taken in turn.
+    const was = Array.from({ length: 20_000 }, (_, i) => (i % 2 ? 'y@example.com' : 'x@example.com'))
+    const now = was.map(address => (address === 'x@example.com' ? 'y@example.com' : 'x@example.com'))
+    const byPlaces = reconcileIds(now, { items: was, ids: was.map((_, i) => i + 1) }, counter(0))
+    const took = performance.now() - start
+    expect(byIdentity[0]).toBe(20_000)
+    expect(byKey[19_999]).toBe(1)
+    expect(byPlaces.slice(0, 4)).toEqual([2, 1, 4, 3])
+    // All three take about 30 ms; the quadratic way took seconds, and scanning a key's places from its first each time
+    // (no cursor) over half a second for the last alone.
+    expect(took).toBeLessThan(250)
+  })
 })
 
 describe('TokenField: ids through changes from outside', () => {
