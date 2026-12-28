@@ -2385,6 +2385,22 @@ describe('telling the host of an opening once it is painted (desk#490)', () => {
     expect(tell.mock.calls).toEqual([[true]])
   })
 
+  it.each(CASES)('tells nothing of $name reopened and closed, and waits two frames of its own for the next', c => {
+    const tell = told(c)
+    c.open()
+    painted()
+    c.close()
+    c.open()
+    painted(1)
+    c.close()
+    expect(tell.mock.calls).toEqual([[true], [false]])
+    c.open()
+    painted(1)
+    expect(tell.mock.calls).toEqual([[true], [false]])
+    painted(1)
+    expect(tell.mock.calls).toEqual([[true], [false], [true]])
+  })
+
   it.each(CASES)('tells the host at once that $name opened where there are no animation frames', c => {
     vi.stubGlobal('requestAnimationFrame', undefined)
     const tell = told(c)
