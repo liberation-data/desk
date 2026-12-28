@@ -2292,7 +2292,7 @@ and does what the overlay says:
   passed in.
 - `onCover` comes two animation frames after the pictures stand over the live views, once the page has painted
   them, so a view hidden then never shows what is under it; at once when the overview opens, or for a jump.
-  `onArrive` never comes before it, and a request cleared or an overlay unmounted before those frames tells
+  Neither `onArrive` nor `onDismiss` comes before it, and a request cleared or an overlay unmounted before those frames tells
   nothing.
 - A host whose page sits under its apps' views (an app host) lifts the page above them on `onOver`, not as it
   asks for the overview. `onOver` comes two animation frames after a move begins, once the overlay's first

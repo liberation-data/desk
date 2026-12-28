@@ -1102,4 +1102,20 @@ describe('telling the host once the page has painted (desk#491)', () => {
     expect(view.onCover).toHaveBeenCalledTimes(1)
     expect(view.onCover.mock.invocationCallOrder[0]).toBeLessThan(view.onArrive.mock.invocationCallOrder[0]!)
   })
+
+  // Dismissed on the watchdog with onCover still waiting: told first, so it never comes after, hiding views the host showed again.
+  it('tells onCover before onDismiss in a pinch cancelled once covered', async () => {
+    const feed = createPinchFeed()
+    const onDismiss = vi.fn()
+    const view = mount({ kind: 'pinch', feed }, { onDismiss, onWantCapture: () => Promise.resolve(PICTURE) })
+    act(() => feed.push({ type: 'pinch', phase: 'begin', scale: 1 }))
+    act(() => feed.push({ type: 'pinch', phase: 'move', scale: 0.9 }))
+    await wait(20)
+    act(() => feed.push({ type: 'pinch', phase: 'cancel', scale: 0.9 }))
+    await waitFor(() => expect(onDismiss).toHaveBeenCalledTimes(1), { timeout: 2000 })
+    painted()
+    expect(view.onCover).toHaveBeenCalledTimes(1)
+    expect(view.onCover.mock.invocationCallOrder[0]).toBeLessThan(onDismiss.mock.invocationCallOrder[0]!)
+    expect(view.onArrive).not.toHaveBeenCalled()
+  })
 })

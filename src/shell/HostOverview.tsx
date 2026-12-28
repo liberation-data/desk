@@ -362,6 +362,8 @@ export function HostOverview(props: HostOverviewProps) {
     }
     /** Gone with nothing covered or moved: dismissed, or, for a host with no `onDismiss`, arrived back. */
     const leave = () => {
+      // Covered on the way (the spin back ended on its watchdog): an onCover still waiting is told first, never after.
+      if (covered.current) at.coverNow()
       const dismiss = latest.current.onDismiss
       if (dismiss) dismiss()
       else latest.current.onArrive(latest.current.current)
