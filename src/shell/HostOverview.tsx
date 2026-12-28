@@ -146,7 +146,7 @@ export interface HostOverviewProps {
    */
   readonly onCover?: () => void
   /**
-   * The overlay's first frame over the live views is painted, two animation frames after a move begins, with HostShell's
+   * Once per showing: the overlay's first frame over the live views is painted, two animation frames after a move begins, with HostShell's
    * ground cleared over the apps' area meanwhile: a host whose page sits under its apps' views lifts it now, not as it
    * asks for the overview, so the page's last frame never covers the apps (desk#491). Not told for a jump (a hidden page),
    * which paints nothing.
@@ -547,8 +547,8 @@ export function HostOverview(props: HostOverviewProps) {
       }
     }
 
-    // Every move but a jump paints over the live views from its first frame.
-    if (!jump) overViews()
+    // Every move but a jump paints over the live views from its first frame; asked mid-flight, it is over them already.
+    if (!jump && !covered.current) overViews()
     // A switch with nothing to see, or a reduced-motion switch, needs no capture of where we are.
     if (request.kind === 'switch' && (jump || reduced)) {
       // A jump waits a microtask too, after any cleanup, so StrictMode's rerun arrives once.
@@ -580,7 +580,8 @@ export function HostOverview(props: HostOverviewProps) {
         }
         if (request.kind === 'switch') {
           await move({ zoom: 0, centre: target, fog: 1, opacity: 1 }, false)
-          if (!cancelled) latest.current.onArrive(request.to)
+          // Frames stalled, the move ends on its watchdog before onCover's frames: told first (coverViews flushes it).
+          if (!cancelled) coverViews(true), latest.current.onArrive(request.to)
           return
         }
         await move({ zoom: 1, centre: here, fog: 1, opacity: 1 }, reduced)
@@ -631,7 +632,8 @@ export function HostOverview(props: HostOverviewProps) {
     setOpen(false)
     const id = latest.current.workspaces[i]!.id
     // Cleared or replaced on the way (the move stopped): the host has moved on, so no arrival.
-    void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && latest.current.onArrive(id))
+    // Covered whenever it lands: an onCover still waiting for its frames is told first.
+    void move({ zoom: 0, centre: i, fog: 1, opacity: 1 }, reduced()).then(how => how !== 'stopped' && (coverViews(true), latest.current.onArrive(id)))
   }
   const choose = (i: number) => void (open && land(i))
 

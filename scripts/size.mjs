@@ -105,7 +105,7 @@
  *   going back from mid-move (22.0 measured).
  * `shell` went to 24 on 2026-12-28 with telling the host once the page has painted (#490, #491): a mark-and-tell
  *   callback's opening told two frames on, the ground cleared under an overview that has not covered the views, and
- *   onOver and a painted onCover (23.1 measured, after one shared after-paint helper for all three).
+ *   onOver and a painted onCover (23.2 measured, after one shared after-paint helper for all three).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).

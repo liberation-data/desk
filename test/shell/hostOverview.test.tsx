@@ -1086,6 +1086,16 @@ describe('telling the host once the page has painted (desk#491)', () => {
       },
     },
     { name: 'a reduced-motion switch', start: async () => ({ view: mount({ kind: 'switch', to: 'garage' }, { reducedMotion: true }), to: 'garage' }) },
+    { name: 'a switch', start: async () => ({ view: mount({ kind: 'switch', to: 'garage' }, { onWantCapture: () => Promise.resolve(PICTURE) }), to: 'garage' }) },
+    {
+      name: 'an open turned back with Escape once covered',
+      start: async () => {
+        const view = mount({ kind: 'open' }, { onWantCapture: () => Promise.resolve(PICTURE) })
+        await wait(20)
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+        return { view, to: 'notes' }
+      },
+    },
   ])('tells onCover before onArrive in $name', async ({ start }) => {
     const { view, to } = await start()
     await waitFor(() => expect(view.onArrive).toHaveBeenCalledWith(to), { timeout: 2000 })
