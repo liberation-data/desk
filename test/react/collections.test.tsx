@@ -159,15 +159,16 @@ describe('PopUpButton with disabled options (desk#473)', () => {
 
   it('Up from the first wraps past disabled options to the last enabled one, and End and Home skip them too', async () => {
     const user = userEvent.setup()
-    render(<Pick options={[{ value: 'x', label: 'X', disabled: true }, { value: 'a', label: 'A' }, { value: 'b', label: 'B', disabled: true }, { value: 'c', label: 'C' }, { value: 'd', label: 'D', disabled: true }]} />)
+    render(<Pick options={[{ value: 'x', label: 'X', disabled: true }, { value: 'a', label: 'A' }, { value: 'b', label: 'B', disabled: true }, { value: 'c', label: 'C' }, { value: 'e', label: 'E' }, { value: 'd', label: 'D', disabled: true }]} />)
     await user.click(trigger())
     expect(highlighted()).toEqual(['A'])
     await user.keyboard('{ArrowUp}')
-    expect(highlighted()).toEqual(['C'])
-    await user.keyboard('{Home}')
+    expect(highlighted()).toEqual(['E'])
+    // Pressed from the middle and twice over: one arrow step could land where Home or End does, a second could not.
+    await user.keyboard('{ArrowUp}{Home}{Home}')
     expect(highlighted()).toEqual(['A'])
-    await user.keyboard('{End}')
-    expect(highlighted()).toEqual(['C'])
+    await user.keyboard('{ArrowDown}{End}{End}')
+    expect(highlighted()).toEqual(['E'])
   })
 
   it('drops the highlight from an option disabled while the list is open, and never gives it to one under the pointer', async () => {
