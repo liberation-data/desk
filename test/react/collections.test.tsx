@@ -123,6 +123,13 @@ describe('PopUpButton with disabled options (desk#473)', () => {
     expect(highlighted()).toEqual(['Wan'])
   })
 
+  it('opens on the chosen option when it is enabled, not the first', async () => {
+    const user = userEvent.setup()
+    render(<Pick initial="wan" options={[{ value: 'ltx', label: 'LTX' }, { value: 'wan', label: 'Wan' }]} />)
+    await user.click(trigger())
+    expect(highlighted()).toEqual(['✓Wan'])
+  })
+
   it('never highlights the chosen option when it is disabled, and Enter there chooses the highlighted one', async () => {
     const user = userEvent.setup()
     render(<Pick initial="ltx" options={[{ value: 'wan', label: 'Wan' }, { value: 'ltx', label: 'LTX', disabled: true }]} />)
