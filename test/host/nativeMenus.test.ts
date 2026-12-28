@@ -1,0 +1,695 @@
+// The native menus' specs, from the copies the Electron apps built on Desk carried before this module (#489).
+import { describe, expect, it, vi } from 'vitest'
+import type { HostMenu, HostMenuItem } from '../../src/core/hosted.js'
+import {
+  createNativeMenus,
+  menuBarKey,
+  NATIVE_ROLES,
+  nativeMenuItems,
+  nativeWindowTitle,
+  nextZoomLevel,
+  rebuildsMenuBar,
+  shortcutAccelerator,
+  showsSublabels,
+  whileMenuClosed,
+  type NativeKeyInput,
+  type NativeMenuItem,
+  type NativeMenusOptions,
+} from '../../src/host/index.js'
+
+/** Mail's options: Message acts on the selection but for Send, Attach files… opens a chooser, ⌘R is Reply. */
+const MAIL: Omit<NativeMenusOptions, 'platform'> = {
+  name: 'Liberation Mail',
+  actsOnSelection: ['Message'],
+  actsOnTheWindow: ['Send'],
+  choosers: [{ menu: 'file', label: 'Attach files…' }],
+  reload: false,
+}
+const mail = (platform = 'darwin') => createNativeMenus({ platform, ...MAIL })
+const noop = () => {}
+
+describe('showsSublabels', () => {
+  it('is true on a Mac from macOS 14.4, where Electron draws a sublabel', () => {
+    expect(['14.4', '14.4.1', '15.0', '26.1'].map((v) => showsSublabels('darwin', v))).toEqual([true, true, true, true])
+    expect(['13.6', '14.3.1', '14'].map((v) => showsSublabels('darwin', v))).toEqual([false, false, false])
+    expect(showsSublabels('linux', '15.0')).toBe(false)
+  })
+})
+
+describe('nativeMenuItems', () => {
+  it('puts a detail under the label as a sublabel where the Mac shows one, else after it', () => {
+    const item: HostMenuItem = { type: 'item', id: 'm:0:Inbox', label: 'Inbox', enabled: false, checked: true, detail: '3 unread' }
+    expect(nativeMenuItems([item], noop)[0]).toMatchObject({ label: 'Inbox', sublabel: '3 unread', enabled: false, type: 'checkbox', checked: true })
+    expect(nativeMenuItems([item], noop, { sublabels: false })[0]?.label).toBe('Inbox (3 unread)')
+  })
+
+  it('tells choose the id of the item clicked, keeps a separator, and doubles an &', () => {
+    const choose = vi.fn()
+    const [item, separator, amp] = nativeMenuItems(
+      [
+        { type: 'item', id: 'message:0:Reply', label: 'Reply', enabled: true, shortcut: 'mod+r' },
+        { type: 'separator' },
+        { type: 'item', id: 'mailbox:R&D', label: 'R&D', enabled: true },
+      ],
+      choose,
+    )
+    expect(item).toMatchObject({ label: 'Reply', enabled: true, accelerator: 'CmdOrCtrl+R' })
+    expect(separator).toEqual({ type: 'separator' })
+    expect(amp?.label).toBe('R&&D')
+    item?.click?.()
+    expect(choose).toHaveBeenCalledWith('message:0:Reply')
+  })
+
+  it('gives a shortcut the page answers itself (showOnly) no key, only its place beside the item', () => {
+    const [item] = nativeMenuItems([{ type: 'item', id: 'a:0:Next', label: 'Next', enabled: true, shortcut: 'mod+alt+]', showOnly: true }], noop)
+    expect(item).toMatchObject({ accelerator: 'CmdOrCtrl+Alt+]', registerAccelerator: false })
+  })
+
+  it('keeps an item checked as the page says when clicked, as Electron flips a checkbox before its click', () => {
+    const [item] = nativeMenuItems([{ type: 'item', id: 'v:Threads', label: 'Threads', enabled: true, checked: true }], noop)
+    const drawn = { checked: false }
+    item?.click?.(drawn)
+    expect(drawn.checked).toBe(true)
+  })
+
+  it('draws a header as a label nothing chooses', () => {
+    const choose = vi.fn()
+    const [header] = nativeMenuItems([{ type: 'header', label: 'R&D' }], choose)
+    expect(header).toEqual({ label: 'R&&D', enabled: false })
+  })
+})
+
+describe('opensChooser', () => {
+  it('takes only the items named in choosers, by their menu’s id and label, at any place', () => {
+    const menus = mail()
+    expect(menus.opensChooser('file:4:Attach files…')).toBe(true)
+    expect(menus.opensChooser('file:12:Attach files…')).toBe(true)
+    for (const id of ['file:0:New message', 'message:2:Archive', 'window:5:Attach files…', 'file:4:', 'file:x:Attach files…', 'files:4:Attach files…', 'undefined']) {
+      expect(menus.opensChooser(id), id).toBe(false)
+    }
+  })
+
+  it('takes none by default', () => {
+    expect(createNativeMenus({ platform: 'darwin', name: 'App' }).opensChooser('file:4:Attach files…')).toBe(false)
+  })
+})
+
+const item = (id: string, label: string): HostMenuItem => ({ type: 'item', id, label, enabled: true })
+const labels = (menu: NativeMenuItem | undefined) => (menu?.submenu ?? []).map((i) => i.label ?? i.role ?? i.type)
+const menuOf = (bar: NativeMenuItem[] | null, label: string): NativeMenuItem[] => bar?.find((m) => m.label === label)?.submenu ?? []
+const names = (items: NativeMenuItem[]) => items.map((i) => i.role ?? i.label ?? '|')
+const asLabels = (l: readonly HostMenuItem[]): NativeMenuItem[] => l.map((i) => ({ label: String(i.label), click: noop }))
+
+describe('template', () => {
+  const menus: HostMenu[] = [
+    { id: 'app', label: 'Mail', primary: true, items: [item('app:0', 'About Mail'), item('app:1', 'Settings…')] },
+    { id: 'file', label: 'File', items: [item('file:0', 'New message')] },
+    { id: 'message', label: 'Message', items: [item('message:0', 'Reply')] },
+    { id: 'window', label: 'Window', items: [item('window:0', 'Minimize')] },
+    { id: 'status', label: 'Connected', status: true, items: [item('status:0', 'Disconnect')] },
+  ]
+  const template = (list: HostMenu[], options: Partial<NativeMenusOptions> = {}) =>
+    createNativeMenus({ platform: 'darwin', ...MAIL, name: 'Mail', ...options }).template({ menus: list, items: asLabels, showLog: noop })
+
+  it('puts Desk’s About and Settings… first in the app menu, and the page’s menus among the app’s own, status menus left out', () => {
+    const bar = template(menus) ?? []
+    expect(bar.map((menu) => menu.label)).toEqual(['Mail', 'File', 'Edit', 'View', 'Message', 'Window'])
+    expect(labels(bar[0])).toEqual(['About Mail', 'Settings…', 'separator', 'Open log file', 'separator', 'services', 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit'])
+    // The page's Minimize gives way to the system's.
+    expect(labels(bar[5])).toEqual(['minimize', 'zoom', 'separator', 'front', 'separator', 'window'])
+  })
+
+  it('has the app’s own menus, with the system’s About, before the page has sent any', () => {
+    const bar = template([]) ?? []
+    expect(bar.map((menu) => menu.label)).toEqual(['Mail', 'Edit', 'View', 'Window'])
+    expect(labels(bar[0])[0]).toBe('about')
+  })
+
+  it('has no Open log file without showLog', () => {
+    const bar = createNativeMenus({ platform: 'darwin', name: 'App' }).template({ menus: [], items: asLabels })
+    expect(labels(bar?.[0])).toEqual(['about', 'separator', 'services', 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit'])
+  })
+
+  it('opens the log file from the app menu', () => {
+    const showLog = vi.fn()
+    const bar = createNativeMenus({ platform: 'darwin', name: 'App' }).template({ menus: [], items: asLabels, showLog })
+    bar?.[0]?.submenu?.find((i) => i.label === 'Open log file')?.click?.()
+    expect(showLog).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives View no Reload with reload: false, whose ⌘R and ⇧⌘R are Mail’s Reply and Reply all', () => {
+    const roles = names(menuOf(template([]), 'View'))
+    expect(roles).toEqual(['toggleDevTools', '|', 'togglefullscreen'])
+  })
+
+  it('gives a plain app Reload and Force Reload, and no zoom: its ⌘=, ⌘- and ⌘0 are Desk’s text size', () => {
+    const bar = createNativeMenus({ platform: 'darwin', name: 'App' }).template({ menus: [], items: asLabels })
+    expect(names(menuOf(bar, 'View'))).toEqual(['reload', 'forceReload', 'toggleDevTools', '|', 'togglefullscreen'])
+  })
+
+  it('gives View Electron’s zoom with zoomRoles, as Drivine Studio’s has it', () => {
+    const bar = createNativeMenus({ platform: 'darwin', name: 'App', zoomRoles: true }).template({ menus: [], items: asLabels })
+    expect(names(menuOf(bar, 'View'))).toEqual(['reload', 'forceReload', 'toggleDevTools', '|', 'resetZoom', 'zoomIn', 'zoomOut', '|', 'togglefullscreen'])
+  })
+
+  it('takes a page item’s ⌘R away while the bar has Reload, which keeps it', () => {
+    const reply: HostMenu = { id: 'message', label: 'Message', items: [{ type: 'item', id: 'message:0:Reply', label: 'Reply', enabled: true, shortcut: 'mod+r' }] }
+    const build = (reload: boolean) => createNativeMenus({ platform: 'darwin', name: 'App', reload }).template({ menus: [reply], items: (l) => nativeMenuItems(l, noop) })
+    expect(menuOf(build(true), 'Message')[0]?.accelerator).toBeUndefined()
+    expect(menuOf(build(false), 'Message')[0]?.accelerator).toBe('CmdOrCtrl+R')
+  })
+
+  for (const platform of ['linux', 'win32']) {
+    it(`has no native bar on ${platform}: the page draws Desk’s, the only Edit and View`, () => {
+      expect(createNativeMenus({ platform, name: 'App' }).template({ menus, items: asLabels })).toBeNull()
+    })
+  }
+})
+
+describe('shortcutAccelerator', () => {
+  it('reads Desk’s shortcuts as Electron’s accelerators', () => {
+    expect(shortcutAccelerator('mod+shift+v')).toBe('CmdOrCtrl+Shift+V')
+    expect(shortcutAccelerator('mod+alt+shift+v')).toBe('CmdOrCtrl+Alt+Shift+V')
+    expect(shortcutAccelerator('mod+comma')).toBe('CmdOrCtrl+,')
+    expect(shortcutAccelerator('mod+ctrl+a')).toBe('CmdOrCtrl+Ctrl+A')
+    expect(shortcutAccelerator('mod+alt+arrowright')).toBe('CmdOrCtrl+Alt+Right')
+    expect(shortcutAccelerator('mod+backspace')).toBe('CmdOrCtrl+Backspace')
+    expect(shortcutAccelerator("mod+alt+'")).toBe("CmdOrCtrl+Alt+'")
+    expect(shortcutAccelerator('mod++')).toBe('CmdOrCtrl+Plus')
+    expect(shortcutAccelerator('super+mod+arrowleft')).toBe('CmdOrCtrl+Left')
+    expect(shortcutAccelerator('f11')).toBe('F11')
+    expect(shortcutAccelerator('mod+scrollwheel')).toBeUndefined()
+  })
+
+  it('gives none for a key outside ASCII, which Electron refuses', () => {
+    expect(shortcutAccelerator('mod+é')).toBeUndefined()
+    expect(shortcutAccelerator('mod+ß')).toBeUndefined()
+  })
+})
+
+/*
+ * Mail's page menus as Desk's HostedMenuBar publishes them on a Mac (About and Settings… placed by Desk): with a
+ * message's body in focus (editing), Mail's Undo is off and the editor's pastes are on; elsewhere the other way.
+ */
+function mailMenus(editing: boolean): HostMenu[] {
+  let n = 0
+  const it = (menu: string, label: string, shortcut?: string, extra: Partial<HostMenuItem> = {}): HostMenuItem => ({
+    type: 'item',
+    id: `${menu}:${n++}:${label}`,
+    label,
+    enabled: true,
+    ...(shortcut ? { shortcut } : {}),
+    ...extra,
+  })
+  const sep: HostMenuItem = { type: 'separator' }
+  return [
+    { id: 'app', label: 'Liberation Mail', primary: true, items: [it('app', 'About Liberation Mail'), sep, it('app', 'Settings…', 'mod+comma')] },
+    { id: 'file', label: 'File', items: [it('file', 'New message', 'mod+n'), sep, it('file', 'Close window', 'mod+w')] },
+    {
+      id: 'edit',
+      label: 'Edit',
+      items: [
+        it('edit', editing ? 'Undo' : 'Undo Archive', 'mod+z', { enabled: !editing }),
+        sep,
+        it('edit', 'Paste and match style', 'mod+alt+shift+v', { enabled: editing }),
+        it('edit', 'Paste as quotation', 'mod+shift+v', { enabled: editing }),
+        sep,
+        it('edit', 'Find in mail…', 'mod+alt+f'),
+      ],
+    },
+    {
+      id: 'view',
+      label: 'View',
+      items: [
+        it('view', 'Show unread only', 'mod+shift+u', { checked: false }),
+        it('view', 'Media', 'mod+alt+t'),
+        sep,
+        it('view', 'Show Bcc field', 'mod+alt+b', { checked: false, enabled: editing }),
+        sep,
+        it('view', 'Expand all messages', 'mod+alt+arrowright'),
+        it('view', 'Collapse all messages', 'mod+alt+arrowleft'),
+        sep,
+        it('view', 'Make text bigger', 'mod+=', { showOnly: true }),
+        it('view', 'Default text size', 'mod+0', { showOnly: true }),
+        sep,
+        it('view', 'Zoom out'),
+      ],
+    },
+    { id: 'format', label: 'Format', items: [it('format', 'Bold', 'mod+b'), it('format', 'Italic', 'mod+i'), sep, it('format', 'Increase quote level', "mod+'")] },
+    {
+      id: 'message',
+      label: 'Message',
+      items: [
+        it('message', 'Send', 'mod+shift+d', { enabled: editing }),
+        sep,
+        it('message', 'Reply', 'mod+r'),
+        it('message', 'Reply all', 'mod+shift+r'),
+        it('message', 'Archive', 'mod+ctrl+a'),
+        it('message', 'Move to Trash', 'mod+backspace'),
+      ],
+    },
+    { id: 'window', label: 'Window', items: [it('window', 'Minimize', 'mod+m'), it('window', 'Zoom'), it('window', 'Arrange', 'mod+alt+a'), sep, it('window', 'Liberation Mail', 'mod+alt+0')] },
+  ]
+}
+
+const mailBar = (menus: HostMenu[], inTextField = false, choose: (id: string) => void = noop, platform = 'darwin') =>
+  mail(platform).template({ menus, items: (list) => nativeMenuItems(list, choose), showLog: noop, inTextField })
+
+describe('the menu bar on each platform: one Edit, one View', () => {
+  const build = (platform: string, editing: boolean) => {
+    const chosen: string[] = []
+    return { bar: mailBar(mailMenus(editing), false, (id) => chosen.push(id), platform), chosen }
+  }
+  // Each page item's id, by choosing every item the bar holds that isn't a role.
+  const pageIds = ({ bar, chosen }: ReturnType<typeof build>) => {
+    chosen.length = 0
+    for (const i of (bar ?? []).flatMap((menu) => menu.submenu ?? [])) if (!i.role && i.click && i.label !== 'Open log file') i.click()
+    return [...chosen]
+  }
+  // On a Mac: Cmd, Option, Control, Shift and the key, in any order and spelling.
+  const keyOf = (i: NativeMenuItem) => {
+    const acc = i.accelerator ?? (i.role ? NATIVE_ROLES[i.role]?.accelerator : undefined)
+    if (!acc) return null
+    const parts = acc.split('+')
+    const key = (parts.pop() ?? '').toUpperCase()
+    return [...new Set(parts.map((p) => (/^(cmdorctrl|command|cmd)$/i.test(p) ? 'cmd' : /^(control|ctrl)$/i.test(p) ? 'ctrl' : p.toLowerCase())))].sort().concat(key).join('+')
+  }
+
+  for (const editing of [false, true]) {
+    describe(`darwin, ${editing ? 'in a message’s body' : 'in the message list'}`, () => {
+      const built = build('darwin', editing)
+      const bar = built.bar ?? []
+
+      it('has one of each menu: the app’s, File, Edit, View, Format, Message, Window', () => {
+        expect(bar.map((m) => m.label)).toEqual(['Liberation Mail', 'File', 'Edit', 'View', 'Format', 'Message', 'Window'])
+      })
+
+      it('puts each of the page’s items in the bar once', () => {
+        const ids = pageIds(built)
+        expect(new Set(ids).size).toBe(ids.length)
+        // All but the page's items that a role stands for while the page can't do them, and Window's Minimize and
+        // Zoom, which always give way to the system's.
+        const standIn = [editing ? 'Undo' : 'Paste and match style', 'Minimize', 'Zoom']
+        const all = mailMenus(editing)
+          .flatMap((m) => m.items)
+          .filter((i) => i.type === 'item' && !standIn.includes(String(i.label)))
+          .map((i) => String(i.id))
+        expect(ids.sort()).toEqual(all.sort())
+      })
+
+      it('has the system’s editing roles in Edit, with the page’s items where Apple Mail has them', () => {
+        expect(names(menuOf(bar, 'Edit'))).toEqual(
+          editing
+            ? ['undo', 'redo', '|', 'cut', 'copy', 'paste', 'Paste and match style', 'Paste as quotation', 'delete', 'selectAll', '|', 'Find in mail…']
+            : ['Undo Archive', 'redo', '|', 'cut', 'copy', 'paste', 'pasteAndMatchStyle', 'Paste as quotation', 'delete', 'selectAll', '|', 'Find in mail…'],
+        )
+        expect(menuOf(bar, 'Edit').find((i) => i.label === 'Paste as quotation')).toMatchObject({ accelerator: 'CmdOrCtrl+Shift+V', enabled: editing })
+      })
+
+      it('has the page’s View items first, then the app’s developer tools and full screen', () => {
+        expect(names(menuOf(bar, 'View'))).toEqual([
+          'Show unread only', 'Media', '|', 'Show Bcc field', '|', 'Expand all messages', 'Collapse all messages', '|',
+          'Make text bigger', 'Default text size', '|', 'Zoom out', '|',
+          'toggleDevTools', '|', 'togglefullscreen',
+        ])
+      })
+
+      it('gives each key to one item in the whole bar', () => {
+        const keys = bar.flatMap((m) => m.submenu ?? []).map(keyOf).filter(Boolean)
+        expect(keys.length).toBeGreaterThan(20)
+        expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([])
+      })
+
+      it('has one Minimize (⌘M) and one Zoom in Window, the system’s, then the page’s items, Bring All to Front and the window list', () => {
+        const window = menuOf(bar, 'Window')
+        expect(names(window)).toEqual(['minimize', 'zoom', 'Arrange', '|', 'Liberation Mail', '|', 'front', '|', 'window'])
+        expect(window.filter((i) => /^minimize$/i.test(i.role ?? i.label ?? ''))).toEqual([{ role: 'minimize' }])
+        expect(window.filter((i) => /^(zoom|maximize)$/i.test(i.role ?? i.label ?? ''))).toEqual([{ role: 'zoom' }])
+        // ⌘M is the role's, the system's Minimize, and no page item's anywhere in the bar.
+        expect(bar.flatMap((m) => m.submenu ?? []).filter((i) => keyOf(i) === 'cmd+M')).toEqual([{ role: 'minimize' }])
+        expect(window.find((i) => i.label === 'Arrange')).toMatchObject({ accelerator: 'CmdOrCtrl+Alt+A' })
+      })
+    })
+  }
+
+  for (const platform of ['linux', 'win32']) {
+    it(`has no native bar on ${platform}: the page draws Desk’s, the only Edit and View`, () => {
+      expect(build(platform, false).bar).toBeNull()
+    })
+  }
+})
+
+it('with only the page’s app menu and Window, keeps the system’s Edit and View, and ⌘W in Window', () => {
+  const closeWindow: HostMenuItem = { type: 'item', id: 'Close window', label: 'Close window', enabled: true, shortcut: 'mod+w' }
+  const menus = mailMenus(false)
+    .filter((m) => ['app', 'window'].includes(m.id))
+    .map((m) => (m.id === 'window' ? { ...m, items: [closeWindow, ...m.items] } : m))
+  for (const inTextField of [false, true]) {
+    const bar = mailBar(menus, inTextField) ?? []
+    expect(bar.map((m) => m.label)).toEqual(['Liberation Mail', 'Edit', 'View', 'Window'])
+    expect(names(menuOf(bar, 'Edit'))).toEqual(['undo', 'redo', '|', 'cut', 'copy', 'paste', 'pasteAndMatchStyle', 'delete', 'selectAll'])
+    expect(names(menuOf(bar, 'View'))).toEqual(['toggleDevTools', '|', 'togglefullscreen'])
+    expect(names(menuOf(bar, 'Window'))).toEqual(['minimize', 'zoom', 'Close window', 'Arrange', '|', 'Liberation Mail', '|', 'front', '|', 'window'])
+    expect(menuOf(bar, 'Window').find((i) => i.label === 'Close window')).toMatchObject({ accelerator: 'CmdOrCtrl+W' })
+  }
+})
+
+/*
+ * Focus in a text field (search, a compose field, a message's body). Electron gives the page a key first and the menu
+ * only what the page leaves unhandled: a key the field doesn't take reaches the bar.
+ */
+describe('the menu bar while typing in a text field', () => {
+  const bar = (menus: HostMenu[], inTextField = true) => mailBar(menus, inTextField) ?? []
+  const all = (b: NativeMenuItem[]) => b.flatMap((m) => (m.submenu ?? []).map((i) => ({ menu: m.label, item: i })))
+  const TEXT_KEYS = ['Cmd+A', 'Cmd+Z', 'Shift+Cmd+Z', 'Cmd+X', 'Cmd+C', 'Cmd+V', 'Cmd+Backspace', 'Alt+Backspace', 'Cmd+Left', 'Cmd+Right', 'Alt+Left', 'Alt+Right', 'Return', 'Delete', 'Backspace']
+  const norm = (acc: string) =>
+    acc
+      .split('+')
+      .map((p) => p.toLowerCase().replace(/^(cmdorctrl|command)$/, 'cmd'))
+      .sort()
+      .join('+')
+
+  for (const editing of [false, true]) {
+    it(`leaves no item acting on the selection a key, and no page item a key the field uses (${editing ? 'body' : 'search'})`, () => {
+      const items = all(bar(mailMenus(editing)))
+      for (const { item: i } of items.filter(({ menu, item: i }) => menu === 'Message' && i.label && i.label !== 'Send')) {
+        expect(i.accelerator, i.label).toBeUndefined()
+        expect(i.enabled, i.label).toBe(true)
+      }
+      const pageKeys = items.filter(({ item: i }) => !i.role && i.accelerator).map(({ item: i }) => norm(String(i.accelerator)))
+      for (const key of TEXT_KEYS) expect(pageKeys, key).not.toContain(norm(key))
+      // The field keeps the system's own: the roles still have theirs.
+      expect(items.find(({ item: i }) => i.role === 'undo')).toBeDefined()
+      expect(items.find(({ item: i }) => i.role === 'selectAll')).toBeDefined()
+    })
+  }
+
+  it('keeps an item of actsOnTheWindow its key in a field (Send, ⇧⌘D): it acts on the message being written, not the selection', () => {
+    for (const inField of [true, false]) {
+      const message = menuOf(bar(mailMenus(true), inField), 'Message')
+      expect(message[0]).toMatchObject({ label: 'Send', accelerator: 'CmdOrCtrl+Shift+D', enabled: true })
+      expect(message[1]).toEqual({ type: 'separator' })
+      // Reply's goes in a field still: it would answer the message selected behind the one being written.
+      expect(message.find((i) => i.label === 'Reply')?.accelerator).toBe(inField ? undefined : 'CmdOrCtrl+R')
+    }
+  })
+
+  it('leaves a menu not in actsOnSelection its keys in a field, as a plain app has none there', () => {
+    const plainApp = createNativeMenus({ platform: 'darwin', name: 'Liberation Mail', reload: false })
+    const message = menuOf(plainApp.template({ menus: mailMenus(true), items: (l) => nativeMenuItems(l, noop), inTextField: true }), 'Message')
+    expect(message.find((i) => i.label === 'Reply')?.accelerator).toBe('CmdOrCtrl+R')
+    // A key a field uses goes all the same.
+    expect(message.find((i) => i.label === 'Move to Trash')?.accelerator).toBeUndefined()
+  })
+
+  it('matches actsOnSelection and actsOnTheWindow by the label as given, an & included', () => {
+    const menus: HostMenu[] = [{ id: 'q', label: 'Q&A', items: [{ type: 'item', id: 'q:0:Ask', label: 'Ask', enabled: true, shortcut: 'mod+shift+k' }, { type: 'item', id: 'q:1:R&D', label: 'R&D', enabled: true, shortcut: 'mod+shift+j' }] }]
+    const qa = createNativeMenus({ platform: 'darwin', name: 'App', actsOnSelection: ['Q&A'], actsOnTheWindow: ['R&D'] })
+    const menu = menuOf(qa.template({ menus, items: (l) => nativeMenuItems(l, noop), inTextField: true }), 'Q&&A')
+    expect(menu.map((i) => i.accelerator)).toEqual([undefined, 'CmdOrCtrl+Shift+J'])
+  })
+
+  it('keeps View › Show Bcc field’s key (⌥⌘B) in a field: it acts on the message being written', () => {
+    for (const inField of [true, false]) {
+      expect(menuOf(bar(mailMenus(true), inField), 'View').find((i) => i.label === 'Show Bcc field')).toMatchObject({ accelerator: 'CmdOrCtrl+Alt+B', type: 'checkbox', checked: false })
+    }
+  })
+
+  it('keeps the keys of items that act on the field or the app (Bold, Paste as quotation, Settings…)', () => {
+    const items = all(bar(mailMenus(true))).map(({ item: i }) => i)
+    expect(items.find((i) => i.label === 'Bold')?.accelerator).toBe('CmdOrCtrl+B')
+    expect(items.find((i) => i.label === 'Paste as quotation')?.accelerator).toBe('CmdOrCtrl+Shift+V')
+    expect(items.find((i) => i.label === 'Settings…')?.accelerator).toBe('CmdOrCtrl+,')
+  })
+
+  it('never lets a page item take an editing role’s key from the field, even one left enabled', () => {
+    // Undo Archive enabled, as if the page forgot the field.
+    expect(names(menuOf(bar(mailMenus(false)), 'Edit'))[0]).toBe('undo')
+  })
+
+  it('lets the editor’s Paste and match style stand in for the role in a message’s body: no field uses its key', () => {
+    expect(names(menuOf(bar(mailMenus(true)), 'Edit'))).toEqual(['undo', 'redo', '|', 'cut', 'copy', 'paste', 'Paste and match style', 'Paste as quotation', 'delete', 'selectAll', '|', 'Find in mail…'])
+  })
+
+  it('draws the Window menu the same in a field as outside it: one Minimize (⌘M) and one Zoom, the system’s', () => {
+    for (const editing of [false, true]) {
+      // Each item as drawn (its click, a new function each build, left out).
+      const drawn = (b: NativeMenuItem[]) => JSON.stringify(menuOf(b, 'Window'))
+      expect(drawn(bar(mailMenus(editing)))).toBe(drawn(bar(mailMenus(editing), false)))
+      expect(names(menuOf(bar(mailMenus(editing)), 'Window'))).toEqual(['minimize', 'zoom', 'Arrange', '|', 'Liberation Mail', '|', 'front', '|', 'window'])
+    }
+  })
+
+  it('lets a page’s Maximize, Desk’s name for Zoom in another look, give way to the system’s Zoom too', () => {
+    const menus: HostMenu[] = [
+      {
+        id: 'window',
+        label: 'Window',
+        items: [
+          { type: 'item', id: 'window:0', label: 'Minimize', enabled: true, shortcut: 'mod+m' },
+          { type: 'item', id: 'window:1', label: 'Maximize', enabled: true },
+          { type: 'item', id: 'window:2', label: 'Arrange', enabled: true, shortcut: 'mod+alt+a' },
+        ],
+      },
+    ]
+    expect(names(menuOf(bar(menus, false), 'Window'))).toEqual(['minimize', 'zoom', 'Arrange', '|', 'front', '|', 'window'])
+  })
+
+  it('gives the items their keys back outside a field', () => {
+    const items = all(bar(mailMenus(false), false)).map(({ item: i }) => i)
+    expect(items.find((i) => i.label === 'Move to Trash')?.accelerator).toBe('CmdOrCtrl+Backspace')
+    expect(items.find((i) => i.label === 'Archive')?.accelerator).toBe('CmdOrCtrl+Ctrl+A')
+  })
+})
+
+describe('rebuildsMenuBar', () => {
+  it('builds the bar again only when the window or its menus change', () => {
+    const win = {}
+    const drawn = { win, bar: '[bar]' }
+    expect(rebuildsMenuBar(drawn, { win: {}, bar: '[bar]' })).toBe(true)
+    expect(rebuildsMenuBar(drawn, { win, bar: '[other]' })).toBe(true)
+    expect(rebuildsMenuBar(drawn, { win, bar: '[bar]' })).toBe(false)
+  })
+
+  it('builds it again when focus moves into or out of a text field, and only then', () => {
+    const win = {}
+    const drawn = { win, bar: '[bar]', inTextField: false }
+    expect(rebuildsMenuBar(drawn, { win, bar: '[bar]', inTextField: true })).toBe(true)
+    expect(rebuildsMenuBar({ ...drawn, inTextField: true }, { win, bar: '[bar]', inTextField: false })).toBe(true)
+    expect(rebuildsMenuBar(drawn, { win, bar: '[bar]', inTextField: false })).toBe(false)
+  })
+
+  it('builds nothing when only a status menu changed: menuBarKey leaves them out', () => {
+    const status = (label: string): HostMenu => ({ id: 'status', label, status: true, items: [] })
+    const file: HostMenu = { id: 'file', label: 'File', items: [item('file:0:New', 'New')] }
+    const win = {}
+    expect(menuBarKey([file, status('Connected')])).toBe(menuBarKey([file, status('Disconnected')]))
+    expect(rebuildsMenuBar({ win, bar: menuBarKey([file, status('Connected')]) }, { win, bar: menuBarKey([file, status('Disconnected')]) })).toBe(false)
+    expect(menuBarKey([file])).not.toBe(menuBarKey([]))
+  })
+})
+
+describe('whileMenuClosed', () => {
+  const setup = () => {
+    const applied: string[] = []
+    const queued: (() => void)[] = []
+    const held = whileMenuClosed<string>((v) => applied.push(v), (fn) => queued.push(fn))
+    const flush = () => queued.splice(0).forEach((fn) => fn())
+    return { applied, held, flush }
+  }
+
+  it('applies a value at once while the menu is closed', () => {
+    const { applied, held } = setup()
+    held.set('a')
+    held.set('b')
+    expect(applied).toEqual(['a', 'b'])
+  })
+
+  it('holds what comes while it is open, and applies the latest once it has closed and the click is handled', () => {
+    const { applied, held, flush } = setup()
+    held.opened()
+    held.set('a')
+    held.set('b')
+    expect(applied).toEqual([])
+    held.closed()
+    expect(applied).toEqual([])
+    flush()
+    expect(applied).toEqual(['b'])
+    flush()
+    expect(applied).toEqual(['b'])
+  })
+
+  it('applies nothing on closing when nothing came while it was open', () => {
+    const { applied, held, flush } = setup()
+    held.opened()
+    held.closed()
+    flush()
+    expect(applied).toEqual([])
+  })
+
+  it('drops a held value once a newer one is applied, and holds still if it opened again before the turn', () => {
+    const { applied, held, flush } = setup()
+    held.opened()
+    held.set('old')
+    held.closed()
+    held.set('new')
+    flush()
+    expect(applied).toEqual(['new'])
+
+    held.opened()
+    held.set('x')
+    held.closed()
+    held.opened()
+    flush()
+    expect(applied).toEqual(['new'])
+    held.closed()
+    flush()
+    expect(applied).toEqual(['new', 'x'])
+  })
+
+  it('applies a held value on the next turn by default', async () => {
+    const applied: number[] = []
+    const held = whileMenuClosed<number>((v) => applied.push(v))
+    held.opened()
+    held.set(1)
+    held.closed()
+    expect(applied).toEqual([])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(applied).toEqual([1])
+  })
+})
+
+describe('offMacKey', () => {
+  const key = (k: string, mods: Partial<NativeKeyInput> = {}): NativeKeyInput => ({ type: 'keyDown', key: k, control: false, shift: false, alt: false, meta: false, ...mods })
+  const offMac = mail('linux')
+
+  it('answers the keys the native bar answered, with no menu bar off a Mac', () => {
+    expect(offMac.offMacKey(key('q', { control: true }))).toBe('quit')
+    expect(offMac.offMacKey(key('I', { control: true, shift: true }))).toBe('toggleDevTools')
+    expect(offMac.offMacKey(key('F11'))).toBe('togglefullscreen')
+  })
+
+  it('answers them by the key pressed on a layout that types no Latin letter there', () => {
+    expect(offMac.offMacKey(key('й', { control: true, code: 'KeyQ' }))).toBe('quit')
+    expect(offMac.offMacKey(key('Ш', { control: true, shift: true, code: 'KeyI' }))).toBe('toggleDevTools')
+    expect(offMac.offMacKey(key('a', { control: true, code: 'KeyQ' }))).toBeNull()
+  })
+
+  it('leaves Desk the text size’s keys (Ctrl+=, Ctrl+-, Ctrl+0), and with reload: false the page its Ctrl+R and Ctrl+Shift+R', () => {
+    for (const k of [
+      key('r', { control: true }), key('R', { control: true, shift: true }), key('к', { control: true, code: 'KeyR' }),
+      key(',', { control: true }), key('0', { control: true, alt: true }), key('m', { control: true }), key('q'),
+      key('0', { control: true }), key('=', { control: true }), key('+', { control: true, shift: true }), key('-', { control: true }),
+      key('r', { meta: true }), key('F11', { control: true }), { ...key('q', { control: true }), type: 'keyUp' },
+    ]) {
+      expect(offMac.offMacKey(k)).toBeNull()
+    }
+    expect(offMac.offMacKey(undefined)).toBeNull()
+  })
+
+  it('answers Ctrl+R and Ctrl+Shift+R as Reload and Force Reload for a plain app, on any layout', () => {
+    const plainApp = createNativeMenus({ platform: 'linux', name: 'App' })
+    expect(plainApp.offMacKey(key('r', { control: true }))).toBe('reload')
+    expect(plainApp.offMacKey(key('R', { control: true, shift: true }))).toBe('forceReload')
+    expect(plainApp.offMacKey(key('к', { control: true, code: 'KeyR' }))).toBe('reload')
+    expect(plainApp.offMacKey(key('0', { control: true }))).toBeNull()
+  })
+
+  it('answers the zoom keys with zoomRoles, by the key printed there where the layout types no digit', () => {
+    const zooms = createNativeMenus({ platform: 'linux', name: 'App', zoomRoles: true })
+    expect(zooms.offMacKey(key('0', { control: true }))).toBe('resetZoom')
+    expect(zooms.offMacKey(key('à', { control: true, code: 'Digit0' }))).toBe('resetZoom')
+    expect(zooms.offMacKey(key('=', { control: true }))).toBe('zoomIn')
+    expect(zooms.offMacKey(key('+', { control: true, shift: true }))).toBe('zoomIn')
+    expect(zooms.offMacKey(key('-', { control: true }))).toBe('zoomOut')
+    expect(zooms.offMacKey(key('-', { control: true, shift: true }))).toBeNull()
+    // AZERTY types ) where US has -: not Ctrl+-.
+    expect(zooms.offMacKey(key(')', { control: true, code: 'Minus' }))).toBeNull()
+  })
+})
+
+describe('runKey', () => {
+  const window = () => {
+    let full = false
+    let level = 0
+    return {
+      webContents: {
+        toggleDevTools: vi.fn(),
+        reload: vi.fn(),
+        reloadIgnoringCache: vi.fn(),
+        getZoomLevel: () => level,
+        setZoomLevel: vi.fn((l: number) => {
+          level = l
+        }),
+      },
+      isFullScreen: () => full,
+      setFullScreen: vi.fn((f: boolean) => {
+        full = f
+      }),
+    }
+  }
+
+  it('does what the native bar’s role did for each key offMacKey names', () => {
+    const win = window()
+    const quit = vi.fn()
+    const menus = createNativeMenus({ platform: 'linux', name: 'App', zoomRoles: true })
+    for (const action of ['toggleDevTools', 'togglefullscreen', 'reload', 'forceReload'] as const) menus.runKey(win, action, quit)
+    expect(win.webContents.toggleDevTools).toHaveBeenCalledTimes(1)
+    expect(win.setFullScreen).toHaveBeenCalledWith(true)
+    expect(win.webContents.reload).toHaveBeenCalledTimes(1)
+    expect(win.webContents.reloadIgnoringCache).toHaveBeenCalledTimes(1)
+    expect(quit).not.toHaveBeenCalled()
+    menus.runKey(win, 'quit', quit)
+    expect(quit).toHaveBeenCalledTimes(1)
+  })
+
+  it('zooms half a level a step, as Electron’s zoom roles', () => {
+    const win = window()
+    const menus = createNativeMenus({ platform: 'linux', name: 'App', zoomRoles: true })
+    menus.runKey(win, 'zoomIn', noop)
+    menus.runKey(win, 'zoomIn', noop)
+    expect(win.webContents.getZoomLevel()).toBe(1)
+    menus.runKey(win, 'zoomOut', noop)
+    expect(win.webContents.getZoomLevel()).toBe(0.5)
+    menus.runKey(win, 'resetZoom', noop)
+    expect(win.webContents.getZoomLevel()).toBe(0)
+  })
+})
+
+describe('nextZoomLevel', () => {
+  // Mail's limits: its window's controls sit over the page's top row on a Mac, and its View must stay in the window.
+  const MAIL_LIMITS = (platform: string) => ({ most: 4, ...(platform === 'darwin' ? { least: -3 } : {}) })
+  const eightOut = (platform: string) => Array.from({ length: 8 }).reduce<number[]>((levels) => [...levels, nextZoomLevel(levels.at(-1) ?? 0, 'out', MAIL_LIMITS(platform))], [0]).slice(1)
+
+  it('goes half a level a step, and back to none', () => {
+    expect([nextZoomLevel(0, 'in'), nextZoomLevel(1, 'out'), nextZoomLevel(2.5, 'actual'), nextZoomLevel(1, 'else')]).toEqual([0.5, 0.5, 0, 1])
+    expect(eightOut('linux').at(-1)).toBe(-4)
+  })
+
+  it('has no limits by default', () => {
+    expect([nextZoomLevel(9, 'in'), nextZoomLevel(-9, 'out')]).toEqual([9.5, -9.5])
+  })
+
+  it('stops zooming in at most', () => {
+    expect([nextZoomLevel(3.5, 'in', MAIL_LIMITS('linux')), nextZoomLevel(4, 'in', MAIL_LIMITS('linux'))]).toEqual([4, 4])
+  })
+
+  it('stops zooming out at least', () => {
+    expect(eightOut('darwin')).toEqual([-0.5, -1, -1.5, -2, -2.5, -3, -3, -3])
+  })
+})
+
+describe('nativeWindowTitle', () => {
+  it('is the thing shown, without the app’s name the browser tab adds', () => {
+    expect(nativeWindowTitle('“invoices” — Mail', 'Mail')).toBe('“invoices”')
+    expect(nativeWindowTitle('Mail — Mail', 'Mail')).toBe('Mail')
+    expect(nativeWindowTitle('Tess Morgan — Mail', 'Mail')).toBe('Tess Morgan')
+    expect(nativeWindowTitle('Mail', 'Mail')).toBe('Mail')
+    expect(nativeWindowTitle('', 'Mail')).toBe('Mail')
+    expect(nativeWindowTitle(undefined, 'Mail')).toBe('Mail')
+    expect(nativeWindowTitle('A — Mailbox', 'Mail')).toBe('A — Mailbox')
+    expect(nativeWindowTitle('“invoices” — Liberation Mail', 'Liberation Mail')).toBe('“invoices”')
+    expect(nativeWindowTitle('Liberation Mail', 'Liberation Mail')).toBe('Liberation Mail')
+    expect(nativeWindowTitle('“invoices” | Mail', 'Mail', ' | ')).toBe('“invoices”')
+  })
+})

@@ -18,3 +18,6 @@ export { prewarm, PREWARM_TIMEOUT_MS, slide, SLIDE_TIMEOUT_MS } from './slide.js
 export type { SlideMotion, SlideOptions, SlideResult, SlideView } from './slide.js'
 export { createFrameViews, FRAME_CAPABILITIES, FRAME_SANDBOX } from './frameViews.js'
 export type { FrameViews, FrameViewsOptions, FrameWorkspace } from './frameViews.js'
+// An Electron app's native menus: the Mac's menu bar from the page's published menus, and its keys off a Mac.
+export { createNativeMenus, menuBarKey, NATIVE_ROLES, nativeMenuItems, nativeWindowTitle, nextZoomLevel, rebuildsMenuBar, shortcutAccelerator, showsSublabels, whileMenuClosed } from './nativeMenus.js'
+export type { MenuWhileClosed, NativeChooserItem, NativeKeyAction, NativeKeyInput, NativeKeyWindow, NativeMenuBarInput, NativeMenuBarState, NativeMenuItem, NativeMenus, NativeMenusOptions, NativeRole, ZoomLimits } from './nativeMenus.js'
