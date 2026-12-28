@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Composer, Thread } from '../../src/react/index.js'
+import { inMedia, parse } from '../stylesheet.js'
 import type { Message } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -64,15 +65,17 @@ describe('Thread', () => {
     expect(screen.getByText('Sending…')).toBeTruthy()
     rerender(<Thread messages={[{ id: '9', from: 'me', body: 'Send this', state: 'failed' }]} onRetry={() => {}} />)
     expect(screen.queryByText('Sending…')).toBeNull()
-    const css = readFileSync('src/css/conversation.css', 'utf8')
-    const block = (head: string) => css.slice(css.indexOf(`${head} {`), css.indexOf('\n}', css.indexOf(`${head} {`)))
+    const rules = parse([{ part: 'conversation', css: readFileSync('src/css/conversation.css', 'utf8') }])
+    const SENDING = '.desk-message[data-state="sending"] .desk-bubble'
+    const of = (selector: string, reduced = false) => rules.filter(rule => rule.selectors.includes(selector) && inMedia(rule, 'prefers-reduced-motion: reduce') === reduced)
     // Held, not faded: a step back to full at the end, kept there, and no opacity of its own that would outlast it.
-    expect(block('.desk-message[data-state="sending"] .desk-bubble')).toMatch(/animation: desk-sending \d+(\.\d+)?s step-end forwards;/)
-    expect(block('.desk-message[data-state="sending"] .desk-bubble')).not.toMatch(/opacity/)
-    expect(block('@keyframes desk-sending')).toMatch(/from \{ opacity: \.6; \}\s*to \{ opacity: 1; \}/)
-    expect(block('.desk-message[data-state="failed"] .desk-bubble')).not.toMatch(/opacity|animation/)
+    expect(of(SENDING).map(rule => rule.decls.get('animation'))).toEqual(['desk-sending 3s step-end forwards'])
+    expect(of(SENDING).some(rule => rule.decls.has('opacity'))).toBe(false)
+    const frames = rules.filter(rule => rule.at.includes('@keyframes desk-sending'))
+    expect(frames.map(rule => [rule.selectors.join(), rule.decls.get('opacity')])).toEqual([['from', '.6'], ['to', '1']])
+    expect(of('.desk-message[data-state="failed"] .desk-bubble').some(rule => rule.decls.has('opacity') || rule.decls.has('animation'))).toBe(false)
     // Stopped under reduced motion, as every animation is: then it is never dimmed, and "Sending…" alone says so.
-    expect(css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))).toMatch(/\.desk-message\[data-state="sending"\] \.desk-bubble,/)
+    expect(of(SENDING, true).map(rule => rule.decls.get('animation'))).toEqual(['none'])
   })
 
   it('shows a typing indicator, and an empty state only when there is nothing at all', () => {
