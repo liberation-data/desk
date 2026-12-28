@@ -2076,6 +2076,8 @@ const shell = useRef<HostShellHandle>(null)
   keys, the Workspaces button and the overview stay. Its height is `--desk-shell-top`, set on the page's
   root: a registered length, so `getComputedStyle(document.documentElement)` reads it in px, and 0 with
   no switcher (the menu bar's height with `menuBar`). A host's own CSS uses `var(--desk-shell-top)` rather than a number.
+  Each workspace shows its `icon`, else a square mark in its `accent` (else the host's). One not `live` keeps its
+  title in full: its mark goes hollow, its icon grey (desk#475).
 - **The host's menu bar** (`menuBar`) is one bar along the top, the same in every workspace, for a host on
   Linux or Windows, whose systems have no menu bar for an app's menus. On a Mac the host puts the menus in
   the system's own bar and leaves `menuBar` off. It shows, in order, the host's own menus (`hostMenus`, one

@@ -313,6 +313,10 @@
   .desk-shell-workspace[aria-current="true"]:focus-visible { outline-color: Highlight; }
   .desk-shell-workspace[aria-current="true"] * { color: HighlightText; }
   .desk-shell-workspace[aria-current="true"] .desk-shell-mark { forced-color-adjust: auto; }
+  /* A running workspace's mark was only a fill, which the palette takes: it would read emptier than the hollow one of a
+     workspace not running (desk#475). */
+  .desk-shell-workspace[data-state="live"] .desk-shell-mark { background: ButtonText; }
+  .desk-shell-workspace[data-state="live"][aria-current="true"] .desk-shell-mark { background: HighlightText; }
 }
 
 .desk-shell-workspaces {
