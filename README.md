@@ -2196,7 +2196,8 @@ const shell = useRef<HostShellHandle>(null)
   default, when the dock is the front app's own. On, it draws:
   - one item per workspace, the primary included, in the switcher's order, drawn with its `icon` full size (its
     title's initial on a plate without one). Its dot is its `state`: running when `live`, the ink dot when it is
-    `current`, a hollow dot when `suspended`, none when `discarded`. A click asks `onSwitch(id, 'slide')`; starting a
+    `current`, a hollow dot when `suspended`, none when `discarded`. Its name and tooltip say so as the switcher does ("Drivine Studio, asleep", "Later, closed"; a
+    dock item's `name`), while its label stays the title (desk#482). A click asks `onSwitch(id, 'slide')`; starting a
     discarded app is the host's, as on any visit;
   - under the front workspace's item, between rules, its own items: for the primary, the host's (`hostDock`, chosen
     through `onHostDock`) and then the primary app's own; for any other, its app's own, chosen through `onCommand`.

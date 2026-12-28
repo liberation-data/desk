@@ -407,6 +407,7 @@ function Shell(props: HostShellProps) {
       return {
         id: JSON.stringify([w.id]),
         label: w.title,
+        ...(w.state === 'live' ? {} : { name: stateName(w)! }),
         icon: imageIcon(w.title, w.icon),
         appIcon: true,
         status: { running: w.state !== 'discarded', focused: w.id === current, minimized: w.state === 'suspended' },
@@ -638,6 +639,12 @@ function Shell(props: HostShellProps) {
 }
 
 const WORKSPACES_ITEM = 'desk-workspaces'
+/**
+ * A workspace not running, named so to the ear as its hollow mark or dot shows it to the eye, in the switcher and the
+ * dock alike: "Mail, asleep", "Maps, closed"; still starting with its title (desk#478, desk#482). Undefined when live.
+ */
+const stateName = (w: ShellWorkspace) => (w.state === 'live' ? undefined : `${w.title}, ${w.state === 'suspended' ? 'asleep' : 'closed'}`)
+
 /** The ids of a dock that `dockWorkspaces` draws: its rules', and the Workspaces folder's. */
 const WORKSPACE_ITEMS = 'desk-workspace'
 const WORKSPACES_FOLDER = 'desk-workspaces-folder'
@@ -713,8 +720,7 @@ function WorkspaceRow({ workspaces, current, onChoose }: { readonly workspaces: 
           tabIndex={w.id === stop ? 0 : -1}
           aria-current={w.id === current ? 'true' : undefined}
           data-state={w.state}
-          // Not running says so to the ear too, as its hollow mark does to the eye; its name still starts with its title (desk#478).
-          aria-label={w.state === 'live' ? undefined : `${w.title}, ${w.state === 'suspended' ? 'asleep' : 'closed'}`}
+          aria-label={stateName(w)}
           onClick={() => onChoose(w.id)}
         >
           {w.icon ? <img src={w.icon} alt="" draggable={false} /> : <span className="desk-shell-mark" style={w.accent ? ({ '--desk-accent': w.accent } as CSSProperties) : undefined} aria-hidden="true" />}

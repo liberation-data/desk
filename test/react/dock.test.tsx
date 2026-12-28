@@ -983,3 +983,17 @@ describe('hostDockModel', () => {
     ).toEqual(['rides', 'a', 'log'])
   })
 })
+
+describe('an item whose name says more than its label (desk#482)', () => {
+  it('is named and tipped by its name, in the dock and in a stack, while a stack shows its label', async () => {
+    mount([
+      dockItem({ id: 'mail', label: 'Mail', name: 'Mail, asleep', icon }),
+      dockStack({ id: 'more', label: 'More', items: [{ id: 'maps', label: 'Maps', name: 'Maps, closed', icon }] }),
+    ])
+    const mail = within(dock()).getByRole('button', { name: 'Mail, asleep' })
+    expect(mail.querySelector('.desk-dock-tip')?.textContent).toBe('Mail, asleep')
+    fireEvent.click(within(dock()).getByRole('button', { name: 'More' }))
+    const maps = await within(await screen.findByRole('dialog', { name: 'More' })).findByRole('button', { name: 'Maps, closed' })
+    expect(maps.querySelector('.desk-stack-label')?.textContent).toBe('Maps')
+  })
+})

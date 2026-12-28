@@ -30,6 +30,8 @@ export interface DockItem {
   readonly window?: WindowId
   /** One line under the label inside a stack. */
   readonly description?: string
+  /** Its name to assistive technology and in its tooltip, where that says more than its label: a workspace asleep. */
+  readonly name?: string
   readonly badge?: ReactNode
   /** Replaces the default of opening the item's window. */
   readonly onSelect?: () => void
@@ -666,7 +668,7 @@ function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
       data-rove
       tabIndex={tabIndex}
       className="desk-dock-item"
-      aria-label={item.label}
+      aria-label={item.name ?? item.label}
       aria-describedby={badged ? badgeId : undefined}
       data-running={running || undefined}
       data-focused={focused || undefined}
@@ -693,7 +695,7 @@ function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
       </span>
       {badged && <Badge id={badgeId}>{item.badge}</Badge>}
       <span className="desk-dock-tip" aria-hidden="true">
-        {item.label}
+        {item.name ?? item.label}
       </span>
     </button>
     {context.menu}
@@ -886,6 +888,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
                   data-minimized={status.minimized || undefined}
                   data-app={item.appIcon || undefined}
                   disabled={item.disabled}
+                  aria-label={item.name}
                   aria-describedby={hasBadge(item.badge) ? badgeId : undefined}
                   onClick={() => select(item)}
                 >
