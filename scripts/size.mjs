@@ -128,7 +128,7 @@
  *
  * `menus` is the host entry's native menus (#489): an Electron app's main process turning the menus its page
  *   publishes into native ones, shared from the apps' copies. No page loads it, so it is measured apart from
- *   `host`, which is what a host's page loads (4.2 measured; 4.2 + 1 = 5.2).
+ *   `host`, which is what a host's page loads (4.4 measured with the review's rule table, within the 5.2 set at 4.2 + 1).
  *
  * `themes` is named themes (#86): the picker, rotation and wallpaper rows, applying a theme and its head
  * script (6.6 measured). Its rows import the controls from `react`, counted there; an app without named
