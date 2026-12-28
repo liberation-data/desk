@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { useContextMenu } from './contextMenu.js'
 import { useDragSource } from './dnd.js'
+import { NOTHING_TYPED, typeahead } from './typeahead.js'
+import type { Typed } from './typeahead.js'
 import type { MenuItem } from './MenuBar.js'
 
 /*
@@ -64,7 +66,7 @@ export function IconView<T extends IconViewItem>({
     onSelectionChange?.(id)
   }
   const list = useRef<HTMLUListElement>(null)
-  const typed = useRef({ text: '', at: 0 })
+  const typed = useRef<Typed>(NOTHING_TYPED)
   const source = useDragSource<unknown>({ type: drag?.type ?? 'desk.icon', disabled: !drag })
 
   // The one that takes Tab: the selected item, or the first.
@@ -108,14 +110,11 @@ export function IconView<T extends IconViewItem>({
         break
       default: {
         if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return
-        // Typing a name finds it: letters typed close together build one search, as in a Finder.
-        const now = Date.now()
-        typed.current = { text: (now - typed.current.at < 700 ? typed.current.text : '') + event.key.toLowerCase(), at: now }
-        const search = typed.current.text
-        const order = [...items.slice(index + (search.length === 1 ? 1 : 0)), ...items.slice(0, index + (search.length === 1 ? 1 : 0))]
-        const found = order.find(i => i.label.toLowerCase().startsWith(search))
-        if (!found) return
-        focusAt(items.indexOf(found))
+        // Typing a name finds it, as in a Finder (typeahead.ts): a word its icon, the same letter again the next.
+        const found = typeahead(items.map(i => i.label), index, typed.current, event.key, Date.now())
+        typed.current = found.typed
+        if (found.index < 0) return
+        focusAt(found.index)
       }
     }
     event.preventDefault()

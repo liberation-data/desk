@@ -1,6 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { useAssistField } from './assistField.js'
+import { NOTHING_TYPED, typeahead } from './typeahead.js'
+import type { Typed } from './typeahead.js'
 import type { KeyboardEvent, ReactNode } from 'react'
 
 /*
@@ -49,9 +51,8 @@ export function PopUpButton<T extends string>({
   const [active, setActive] = useState(-1)
   const button = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
-  const typed = useRef({ text: '', at: 0 })
+  const typed = useRef<Typed>(NOTHING_TYPED)
 
-  const selectable = options.filter(o => !o.disabled)
   const selected = options.find(o => o.value === value) ?? null
 
   /*
@@ -137,12 +138,10 @@ export function PopUpButton<T extends string>({
       case 'Tab': close(); break
       default: {
         if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return
-        // Typeahead: letters typed close together look for a word, a single letter cycles.
-        const now = Date.now()
-        typed.current = { text: now - typed.current.at < 800 ? typed.current.text + event.key : event.key, at: now }
-        const search = typed.current.text.toLowerCase()
-        const found = selectable.find(o => o.label.toLowerCase().startsWith(search))
-        if (found) setActive(options.indexOf(found))
+        // Typeahead (typeahead.ts): a word finds its option, the same letter again the next; never a disabled one.
+        const found = typeahead(options.map(o => (o.disabled ? null : o.label)), active, typed.current, event.key, Date.now())
+        typed.current = found.typed
+        if (found.index >= 0) setActive(found.index)
         break
       }
     }
