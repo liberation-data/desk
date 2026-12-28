@@ -1129,15 +1129,17 @@ describe('reconcileIds', () => {
     // Reversed: no token at its own place, so each is found among the rest.
     const byIdentity = reconcileIds([...items].reverse(), prev, counter(0))
     const byKey = reconcileIds(items.map(copy).reverse(), prev, counter(0), item => item.n)
-    const took = performance.now() - start
-    expect(byIdentity[0]).toBe(20_000)
-    expect(byKey[19_999]).toBe(1)
     // And many of the same, none at its own place: two keys with 10,000 places each, taken in turn.
     const was = Array.from({ length: 20_000 }, (_, i) => (i % 2 ? 'y@example.com' : 'x@example.com'))
     const now = was.map(address => (address === 'x@example.com' ? 'y@example.com' : 'x@example.com'))
-    expect(reconcileIds(now, { items: was, ids: was.map((_, i) => i + 1) }, counter(0)).slice(0, 4)).toEqual([2, 1, 4, 3])
-    // The quadratic way took seconds; this is well under one, even on a loaded machine.
-    expect(took).toBeLessThan(1000)
+    const byPlaces = reconcileIds(now, { items: was, ids: was.map((_, i) => i + 1) }, counter(0))
+    const took = performance.now() - start
+    expect(byIdentity[0]).toBe(20_000)
+    expect(byKey[19_999]).toBe(1)
+    expect(byPlaces.slice(0, 4)).toEqual([2, 1, 4, 3])
+    // All three take about 30 ms; the quadratic way took seconds, and scanning a key's places from its first each time
+    // (no cursor) over half a second for the last alone.
+    expect(took).toBeLessThan(250)
   })
 })
 
