@@ -3270,7 +3270,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 20.5, backend 3, themes 7
+npm run size        # the budget, gzipped without comments: core 32.9 KiB, assist 11.1, react 100.7, css 19.5, fx 4, host 23.1, menus 5.2, shell 24, backend 3, memory 3, themes 7, editor 10.3
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:dock-tips  # no dock item's name tip while a stack or a menu is open, along the bottom and the left, in headless Chrome
