@@ -285,6 +285,60 @@ describe('a split whose side panel scrolls (desk#497)', () => {
     expect(watch.watched.at(-1), 'the Sidebar, once it is there').toBe(document.querySelector('.desk-sidebar'))
   })
 
+  it('follows a scroller swapped deeper in the side, and lets go of one taken away', async () => {
+    shown = 15
+    const watch = observer()
+    let set = (_: 'loading' | 'ready' | 'gone') => {}
+    function Side() {
+      const [state, setState] = useState<'loading' | 'ready' | 'gone'>('loading')
+      set = setState
+      return <div className="wrap"><header>title</header>{state === 'ready' ? <nav className="desk-sidebar">rows</nav> : state === 'loading' ? <p>loading</p> : null}</div>
+    }
+    render(<Split side={<Side />} min={200} sideScrolls><p>main</p></Split>)
+    expect(watch.watched).toEqual([document.querySelector('.wrap')])
+    await act(async () => set('ready'))
+    expect(watch.watched.at(-1), 'the Sidebar inside the wrapper').toBe(document.querySelector('.desk-sidebar'))
+    const disconnected = watch.disconnected
+    await act(async () => set('gone'))
+    expect(watch.watched.at(-1), 'back to the first element').toBe(document.querySelector('.wrap'))
+    expect(watch.disconnected).toBe(disconnected + 1)
+  })
+
+  it('lets both observers go when sideScrolls turns off, and drops the bar from its minimum', async () => {
+    shown = 15
+    const watch = observer()
+    let swaps = 0
+    const Real = MutationObserver
+    vi.stubGlobal('MutationObserver', class extends Real {
+      constructor(callback: MutationCallback) { super(callback); swaps += 1 }
+      override disconnect() { swaps -= 1; super.disconnect() }
+    })
+    let swap = () => {}
+    function Side() {
+      const [ready, setReady] = useState(false)
+      swap = () => setReady(true)
+      return ready ? <nav className="desk-sidebar">rows</nav> : <p>loading</p>
+    }
+    const { rerender } = render(<Split side={<Side />} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+    expect(swaps).toBe(1)
+    rerender(<Split side={<Side />} min={200}><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('200')
+    expect(swaps).toBe(0)
+    expect(watch.disconnected).toBe(watch.watched.length)
+    const watched = watch.watched.length
+    await act(async () => swap())
+    expect(watch.watched, 'nothing armed once off').toHaveLength(watched)
+  })
+
+  it('still measures where there is no MutationObserver', () => {
+    shown = 15
+    observer()
+    vi.stubGlobal('MutationObserver', undefined)
+    render(<Split side={sidebar} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+  })
+
   it('keeps a remembered width between its minimum and its minimum with the bar at the latter, without storing it', () => {
     shown = 15
     observer()
