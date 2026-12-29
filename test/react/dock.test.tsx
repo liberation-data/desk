@@ -703,6 +703,34 @@ describe('telling a host a stack shows', () => {
     expect(told.mock.calls).toEqual([[true], [false]])
   })
 
+  // A menu from the dock is lifted with it, as a panel is: an item's menu and a stack's own say so alike (desk#508).
+  it('says open while an item’s menu or a stack’s own menu is open, and closed as it goes', () => {
+    const menu = () => [{ type: 'action' as const, label: 'Remove', onSelect: () => {} }]
+    const told = vi.fn()
+    render(
+      view(
+        [
+          dockItem({ id: 'music', label: 'Music', icon, contextMenu: menu }),
+          dockStack({ id: 'tools', label: 'Tools', items: [{ id: 'find', label: 'Find', icon }], contextMenu: menu }),
+        ],
+        told,
+      ),
+    )
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(told.mock.calls).toEqual([[true], [false]])
+    const tools = screen.getByRole('button', { name: 'Tools' })
+    fireEvent.contextMenu(tools, { clientX: 30, clientY: 30 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(tools.hasAttribute('data-menu-open')).toBe(true)
+    expect(told.mock.calls).toEqual([[true], [false], [true]])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(tools.hasAttribute('data-menu-open')).toBe(false)
+    expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+  })
+
   it('says each change once under StrictMode, to the latest callback', () => {
     const first = vi.fn()
     const latest = vi.fn()
