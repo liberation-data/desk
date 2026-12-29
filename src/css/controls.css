@@ -1375,11 +1375,14 @@
   text-transform: none;
 }
 
-/* A heading a section folds under (desk#513): the whole line is the disclosure button, its text in the heading's own style. */
+/* A heading a section folds under (desk#513): the whole line is the disclosure button, its text in the heading's own style.
+   The button takes its rows' inset, from the spacing scale (HIG §2), and the heading drops its margin, so its words sit as
+   far from the first item as a plain heading's do. */
 .desk-sidebar-heading[data-collapsible] {
   display: flex;
   align-items: center;
   gap: var(--desk-space-1);
+  margin-bottom: 0;
   padding: 0;
 }
 
@@ -1389,7 +1392,7 @@
   align-items: center;
   gap: var(--desk-space-1);
   min-width: 0;
-  padding: 2px var(--desk-space-2);
+  padding: var(--desk-space-1) var(--desk-space-2);
   padding-inline-end: calc(var(--desk-scroll-room) - var(--desk-space-2));
   border: 0;
   border-radius: 7px;
@@ -1463,10 +1466,6 @@
 .desk-sidebar-section[data-folded] .desk-sidebar-items {
   grid-template-rows: 0fr;
   visibility: hidden;
-}
-
-.desk-sidebar-section[data-folded] .desk-sidebar-heading {
-  margin-bottom: 0;
 }
 
 .desk-sidebar-item {

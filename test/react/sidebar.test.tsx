@@ -343,6 +343,12 @@ describe('a folding heading’s chevron and motion (controls.css, looks.css)', (
   const find = (selector: string, name: string) => rules.filter(rule => rule.selectors.includes(selector) && rule.decls.has(name))
   const plain = (selector: string, name: string) => find(selector, name).filter(rule => rule.at.length === 0)
 
+  it('insets the heading by the spacing scale, its words as far from the first item as a plain heading’s (HIG §2)', () => {
+    expect(plain('.desk-sidebar-fold', 'padding')[0]?.decls.get('padding')).toBe('var(--desk-space-1) var(--desk-space-2)')
+    expect(plain('.desk-sidebar-heading', 'margin')[0]?.decls.get('margin')).toBe('0 0 var(--desk-space-1)')
+    expect(plain('.desk-sidebar-heading[data-collapsible]', 'margin-bottom')[0]?.decls.get('margin-bottom')).toBe('0')
+  })
+
   it('hides the chevron on a Mac until the heading is hovered or focused', () => {
     expect(plain('.desk-sidebar-fold .desk-disclosure-caret', 'opacity')[0]?.decls.get('opacity')).toBe('0')
     expect(plain('.desk-sidebar-heading:hover .desk-disclosure-caret', 'opacity')[0]?.decls.get('opacity')).toBe('1')
