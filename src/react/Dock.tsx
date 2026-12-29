@@ -381,6 +381,7 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
             open={openStack === entry.id}
             setOpenStack={setOpenStack}
             pins={pins}
+            setMenus={setMenus}
           />
         )
       })}
@@ -642,8 +643,17 @@ interface DockButtonProps {
   readonly item: DockItem
   readonly tabIndex: number
   readonly pins: DockPins | undefined
-  /** Counts the items' menus open in this dock, so the dock can say one is. */
+  /** Counts the menus open in this dock, so the dock can say one is. */
   readonly setMenus?: (change: (open: number) => number) => void
+}
+
+/** Counts a menu in `setMenus` while it is open, so the dock tells its host, as it does for a stack's panel. */
+function useCountMenu(open: boolean, setMenus: DockButtonProps['setMenus']) {
+  useLayoutEffect(() => {
+    if (!open || !setMenus) return
+    setMenus(count => count + 1)
+    return () => setMenus(count => count - 1)
+  }, [open, setMenus])
 }
 
 function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
@@ -652,11 +662,7 @@ function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
   const badgeId = useId()
   const badged = hasBadge(item.badge)
   const context = useContextMenu({ label: item.label, items: item.contextMenu ?? (() => []), disabled: !item.contextMenu })
-  useLayoutEffect(() => {
-    if (!context.open || !setMenus) return
-    setMenus(open => open + 1)
-    return () => setMenus(open => open - 1)
-  }, [context.open, setMenus])
+  useCountMenu(context.open, setMenus)
   // Only kept items take drops, so something carried lands among them and never splits the fixed ones.
   const droppable = Boolean(pins && item.movable)
   const { dropProps } = useDropTarget({ accepts: pinAccepts(pins), onDrop: drag => deliver(pins, drag, item.id), disabled: !droppable })
@@ -713,6 +719,8 @@ interface StackButtonProps {
   /** The dock's own state setter: stable across renders, so effects below do not re-run. */
   readonly setOpenStack: (id: string | null) => void
   readonly pins: DockPins | undefined
+  /** Counts the menus open in this dock: a stack's own menu is one, as an item's is. */
+  readonly setMenus?: DockButtonProps['setMenus']
 }
 
 /**
@@ -750,7 +758,7 @@ function fitInView(el: HTMLElement): string {
   return x === 0 && y === 0 ? '' : `${x}px ${y}px`
 }
 
-function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonProps) {
+function StackButton({ stack, tabIndex, open, setOpenStack, pins, setMenus }: StackButtonProps) {
   const desk = useDesk()
   const state = useDeskState()
   const { running, focused, minimized } = statusOf(state, stack.items)
@@ -800,6 +808,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
   // as one number.
   const badges = stack.attention === undefined ? stackBadge(stack.items) : null
   const context = useContextMenu({ label: stack.label, items: stack.contextMenu ?? (() => []), disabled: !stack.contextMenu })
+  useCountMenu(context.open, setMenus)
   // A kept stack sits among the kept items: something carried lands in front of it, and it can be carried.
   const droppable = Boolean(pins && stack.movable)
   const { dropProps } = useDropTarget({ accepts: pinAccepts(pins), onDrop: drag => deliver(pins, drag, stack.id), disabled: !droppable })
