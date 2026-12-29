@@ -21,7 +21,7 @@ export interface SidebarSection {
   readonly label?: string
   /**
    * The heading reads as written: no capitals, no tracking, still the caption's size, weight and muted colour.
-   * Capitals are for short labels (HIG §2 Type); use this for a name the app doesn't choose, such as an account's
+   * Capitals are for short labels (HIG §2 Typography); use this for a name the app doesn't choose, such as an account's
    * or a folder's. Default false.
    */
   readonly asWritten?: boolean

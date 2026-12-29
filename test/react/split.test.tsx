@@ -339,7 +339,7 @@ describe('a split whose side panel scrolls (desk#497)', () => {
     expect(edge().getAttribute('aria-valuemin')).toBe('215')
   })
 
-  it('keeps a remembered width between its minimum and its minimum with the bar at the latter, without storing it', () => {
+  it('opens a width remembered between its minimum and the minimum with the bar at the latter, without storing it', () => {
     shown = 15
     observer()
     localStorage.setItem('desk.split.w', '205')

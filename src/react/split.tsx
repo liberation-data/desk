@@ -38,8 +38,8 @@ export interface SplitProps {
    * below it, so what `min` was chosen to hold still fits once a bar shows. It is measured again as that element
    * changes size (a bar showing, the zoom changing its width), and once seen it is kept, so a panel widened until it
    * no longer scrolls stays wide enough. Where bars are drawn over the content (a Mac's, GNOME's with overlay
-   * scrolling) it adds nothing, and so it does one above the other, where the bar takes width, not the height that
-   * is sized. Default false.
+   * scrolling) it adds nothing, nor does it one above the other, where the bar takes width, not the height that is
+   * sized. Default false.
    */
   readonly sideScrolls?: boolean
   /**

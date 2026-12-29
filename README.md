@@ -492,7 +492,8 @@ narrowest there. `sideScrolls` says the side section scrolls, as a long `Sidebar
 (Windows', GNOME's with overlay scrolling off), measured on the side's own scroller (its `Sidebar`, else the panel's
 first element), is added to `min`, so what `min` was chosen to hold still fits once the bar shows (side by side only;
 nothing where bars are drawn over the content). Once seen it is kept, so
-widening the panel until it no longer scrolls doesn't narrow it again. `at="end"` puts it on the right. `orientation="vertical"` puts one above the other instead, such as an
+widening the panel until it no longer scrolls doesn't narrow it again. `at="end"` puts the side section on the
+right. `orientation="vertical"` puts one above the other instead, such as an
 editor over the results it runs: `at` is then the top or the bottom, the sizes are heights, and the edge moves up
 and down. Dragging from one section to the other is the ordinary
 `useDragSource` and `useDropTarget` (see [Dragging between windows](#dragging-between-windows)), which
