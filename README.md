@@ -2187,7 +2187,7 @@ const shell = useRef<HostShellHandle>(null)
   menuBarSearch={<SearchField />}           // optional: at the trailing end, before the status menus
   onMenuBarClose={reason => reason !== 'away' && focusAppView()}
   onMenuBarOpenChange={open => liftPage(open)}  // the page over the apps' views while a menu shows
-  onDockStackOpenChange={open => liftPage(open)} // and while a dock stack's panel shows (with the menus: lift while either is open)
+  onDockStackOpenChange={open => liftPage(open)} // and while a dock stack's panel or a dock menu shows (with the menu bar's: lift while either is open)
   onDockHoverChange={hovered => liftPage(hovered)} // and while the dock is hovered, so its tips and magnified item draw whole
   backdrop={picture}                        // optional: the front app's view, captured as one opens, for their glass to frost
   drawsWallpaper                            // optional: one wallpaper across the whole page, the apps' ground transparent over it
@@ -2260,7 +2260,7 @@ const shell = useRef<HostShellHandle>(null)
   closing is told at once, and one that comes before its opening was told says nothing. Desk clears the page's ground over the
   apps' area by itself while a menu is open (the shell carries `data-menu-open`, and its ground stays only in
   the bar's and the dock's room), so the apps still show and a host only raises its page.
-  A dock stack's panel, the Workspaces folder's and a dock item's menu open over the apps' views too, menu bar or
+  A dock stack's panel, the Workspaces folder's and a dock item's or stack's menu open over the apps' views too, menu bar or
   not: `onDockStackOpenChange(true)` comes once the first is painted and `false` at once as the last closes (an item chosen, Escape, a click away, the window losing focus, the front app changing, unmounting);
   moving from one stack to another says nothing. The shell carries `data-stack-open` meanwhile and clears its
   ground as it does for a menu. A host lifts its page while either a menu or a stack is open.
