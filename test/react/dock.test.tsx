@@ -851,7 +851,7 @@ describe('a stack’s glyph', () => {
 
   // The card edges behind a stack's own glyph (#216) read as a rendering glitch and went (#227): a stack's own
   // picture is drawn as an item's, and its badge, where it has one, sits on its corner as on any item.
-  it('keeps a preview\'s cells square for a stack of one or two: two rows always, as two columns', () => {
+  it('keeps a preview\'s cells square for a stack of two: two rows always, as two columns', () => {
     const css = readFileSync('src/css/dock.css', 'utf8')
     const rule = css.slice(css.indexOf('.desk-dock-preview {'), css.indexOf('}', css.indexOf('.desk-dock-preview {')))
     expect(rule).toMatch(/grid-template-columns: 1fr 1fr;/)
