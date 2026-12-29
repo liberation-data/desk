@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { StrictMode, useState } from 'react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Split } from '../../src/react/index.js'
 
 /*
@@ -97,6 +99,29 @@ describe('a split', () => {
     expect(size()).toBe('min(300px, 50%)')
   })
 
+  it('ignores a remembered width that is no positive size, and opens at its size', () => {
+    for (const stored of ['0', '-40', 'Infinity', '']) {
+      localStorage.setItem('desk.split.w', stored)
+      const { unmount } = render(<Split side={<p>side</p>} remember="w" size={300}><p>main</p></Split>)
+      expect(size()).toBe('min(300px, 50%)')
+      unmount()
+    }
+  })
+
+  it('opens a remembered width below its minimum at the minimum, not back at its size (desk#497)', () => {
+    localStorage.setItem('desk.split.w', '150')
+    render(<Split side={<p>side</p>} remember="w" size={300} min={200}><p>main</p></Split>)
+    expect(size()).toBe('min(200px, 50%)')
+  })
+
+  it('widens a panel drawn narrower when its minimum is raised', () => {
+    const { rerender } = render(<Split side={<p>side</p>} size={210} min={200}><p>main</p></Split>)
+    expect(size()).toBe('min(210px, 50%)')
+    rerender(<Split side={<p>side</p>} size={210} min={240}><p>main</p></Split>)
+    expect(size()).toBe('min(240px, 50%)')
+    expect(edge().getAttribute('aria-valuemin')).toBe('240')
+  })
+
   it('moves with the arrow keys, goes to its narrowest on Home, and back to its size on Enter or a double-click', () => {
     render(<Split side={<p>side</p>} min={200} max="420px"><p>main</p></Split>)
     act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
@@ -151,5 +176,201 @@ describe('a split one above the other', () => {
     expect(size()).toBe('min(256px, 50%)')
     act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
     expect(size()).toBe('min(256px, 50%)')
+  })
+})
+
+describe('a split whose side panel scrolls (desk#497)', () => {
+  // The room a bar takes in whatever is measured: jsdom has no layout, so each box is 100 px with `shown` taken.
+  let shown = 0
+  beforeEach(() => {
+    shown = 0
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => 100)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 100 - shown)
+  })
+  // A ResizeObserver the test drives: what it watches, whether it was let go, and `resize()` to report a new size.
+  const observer = () => {
+    let callback = () => {}
+    const seen = { resize: () => act(() => callback()), watched: [] as Element[], disconnected: 0 }
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(report: () => void) { callback = report }
+      observe(target: Element) { seen.watched.push(target) }
+      disconnect() { seen.disconnected += 1 }
+    })
+    return seen
+  }
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  const sidebar = <nav className="desk-sidebar"><p>rows</p></nav>
+
+  it('adds the bar’s room to its minimum, and to a size below that, for Home too', () => {
+    shown = 15
+    observer()
+    render(<Split side={sidebar} size={210} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+    expect(size()).toBe('min(215px, 50%)')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
+    act(() => void fireEvent.keyDown(edge(), { key: 'Home' }))
+    expect(size()).toBe('min(215px, 50%)')
+  })
+
+  it('keeps its size where that is already wide enough', () => {
+    shown = 15
+    observer()
+    render(<Split side={sidebar} size={280} min={200} sideScrolls><p>main</p></Split>)
+    expect(size()).toBe('min(280px, 50%)')
+  })
+
+  it('measures the side’s Sidebar, and keeps the bar once seen when it goes', () => {
+    const watch = observer()
+    render(<Split side={<div className="wrap">{sidebar}</div>} min={200} sideScrolls><p>main</p></Split>)
+    expect(watch.watched).toEqual([document.querySelector('.desk-sidebar')])
+    expect(edge().getAttribute('aria-valuemin'), 'no bar yet').toBe('200')
+    shown = 15
+    watch.resize()
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+    shown = 0
+    watch.resize()
+    expect(edge().getAttribute('aria-valuemin'), 'kept while it no longer scrolls').toBe('215')
+    shown = 12
+    watch.resize()
+    expect(edge().getAttribute('aria-valuemin'), 'a new reading replaces it').toBe('212')
+  })
+
+  it('takes away the scroller’s own borders, and never reads below 0', () => {
+    shown = 17
+    observer()
+    render(<Split side={<nav className="desk-sidebar" style={{ borderLeftWidth: '1px', borderRightWidth: '1px', borderStyle: 'solid' }} />} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+    cleanup()
+    shown = -4
+    render(<Split side={sidebar} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('200')
+  })
+
+  it('measures the panel’s first element where there is no Sidebar', () => {
+    shown = 15
+    const watch = observer()
+    render(<Split side={<ul className="mine"><li>one</li></ul>} min={200} sideScrolls><p>main</p></Split>)
+    expect(watch.watched).toEqual([document.querySelector('.mine')])
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+  })
+
+  it('arms its observer again only for another scroller, lets it go on unmount, and works in StrictMode', () => {
+    const watch = observer()
+    const view = (inner: ReactNode) => <StrictMode><Split side={inner} min={200} sideScrolls><p>main</p></Split></StrictMode>
+    const { rerender, unmount } = render(view(<nav className="desk-sidebar">one</nav>))
+    const armed = watch.watched.length
+    expect(watch.disconnected, 'StrictMode’s rehearsal let its first one go').toBe(armed - 1)
+    rerender(view(<nav className="desk-sidebar">two</nav>))
+    expect(watch.watched, 'the same element, not watched again').toHaveLength(armed)
+    rerender(view(<section className="desk-sidebar">three</section>))
+    expect(watch.watched).toHaveLength(armed + 1)
+    expect(watch.disconnected).toBe(armed)
+    unmount()
+    expect(watch.disconnected).toBe(armed + 1)
+  })
+
+  it('follows a scroller the side swaps itself, without the split drawing again', async () => {
+    shown = 15
+    const watch = observer()
+    let load = () => {}
+    function Side() {
+      const [ready, setReady] = useState(false)
+      load = () => setReady(true)
+      return ready ? <nav className="desk-sidebar">rows</nav> : <p className="loading">loading</p>
+    }
+    render(<Split side={<Side />} min={200} sideScrolls><p>main</p></Split>)
+    expect(watch.watched).toEqual([document.querySelector('.loading')])
+    await act(async () => load())
+    expect(watch.watched.at(-1), 'the Sidebar, once it is there').toBe(document.querySelector('.desk-sidebar'))
+  })
+
+  it('follows a scroller swapped deeper in the side, and lets go of one taken away', async () => {
+    shown = 15
+    const watch = observer()
+    let set = (_: 'loading' | 'ready' | 'gone') => {}
+    function Side() {
+      const [state, setState] = useState<'loading' | 'ready' | 'gone'>('loading')
+      set = setState
+      return <div className="wrap"><header>title</header>{state === 'ready' ? <nav className="desk-sidebar">rows</nav> : state === 'loading' ? <p>loading</p> : null}</div>
+    }
+    render(<Split side={<Side />} min={200} sideScrolls><p>main</p></Split>)
+    expect(watch.watched).toEqual([document.querySelector('.wrap')])
+    await act(async () => set('ready'))
+    expect(watch.watched.at(-1), 'the Sidebar inside the wrapper').toBe(document.querySelector('.desk-sidebar'))
+    const disconnected = watch.disconnected
+    await act(async () => set('gone'))
+    expect(watch.watched.at(-1), 'back to the first element').toBe(document.querySelector('.wrap'))
+    expect(watch.disconnected).toBe(disconnected + 1)
+  })
+
+  it('lets both observers go when sideScrolls turns off, and drops the bar from its minimum', async () => {
+    shown = 15
+    const watch = observer()
+    let swaps = 0
+    const Real = MutationObserver
+    vi.stubGlobal('MutationObserver', class extends Real {
+      constructor(callback: MutationCallback) { super(callback); swaps += 1 }
+      override disconnect() { swaps -= 1; super.disconnect() }
+    })
+    let swap = () => {}
+    function Side() {
+      const [ready, setReady] = useState(false)
+      swap = () => setReady(true)
+      return ready ? <nav className="desk-sidebar">rows</nav> : <p>loading</p>
+    }
+    const { rerender } = render(<Split side={<Side />} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+    expect(swaps).toBe(1)
+    rerender(<Split side={<Side />} min={200}><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('200')
+    expect(swaps).toBe(0)
+    expect(watch.disconnected).toBe(watch.watched.length)
+    const watched = watch.watched.length
+    await act(async () => swap())
+    expect(watch.watched, 'nothing armed once off').toHaveLength(watched)
+  })
+
+  it('still measures where there is no MutationObserver', () => {
+    shown = 15
+    observer()
+    vi.stubGlobal('MutationObserver', undefined)
+    render(<Split side={sidebar} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+  })
+
+  it('opens a width remembered between its minimum and the minimum with the bar at the latter, without storing it', () => {
+    shown = 15
+    observer()
+    localStorage.setItem('desk.split.w', '205')
+    render(<Split side={sidebar} remember="w" min={200} sideScrolls><p>main</p></Split>)
+    expect(size()).toBe('min(215px, 50%)')
+    expect(edge().getAttribute('aria-valuenow')).toBe('215')
+    expect(localStorage.getItem('desk.split.w')).toBe('205')
+  })
+
+  it('takes one reading where there is no ResizeObserver', () => {
+    shown = 15
+    vi.stubGlobal('ResizeObserver', undefined)
+    render(<Split side={sidebar} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+  })
+
+  it('adds nothing one above the other, where the bar takes width, not the height that is sized', () => {
+    shown = 15
+    const watch = observer()
+    render(<Split side={sidebar} orientation="vertical" size={210} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('200')
+    expect(size()).toBe('min(210px, 50%)')
+    expect(watch.watched).toEqual([])
+  })
+
+  it('adds nothing unless asked', () => {
+    shown = 15
+    const watch = observer()
+    render(<Split side={sidebar} size={210} min={200}><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('200')
+    expect(size()).toBe('min(210px, 50%)')
+    expect(watch.watched).toEqual([])
   })
 })

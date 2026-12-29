@@ -376,7 +376,10 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 <PaneHeader title={ReactNode} beside?={ReactNode} actions?={ReactNode} />   // the pane's title, a control beside it (outside the heading), and its Refresh, on one row
 <Section title={ReactNode} actions?={ReactNode}>{content}</Section>   // a titled group inside a pane
 <Toolbar label?={string} trailing?={ReactNode}>{controls}</Toolbar>   // className="desk-grow" takes spare room
-<Split side={ReactNode} at?={'start'|'end'} orientation?={'horizontal'|'vertical'} size?={280} min?={200} max?={'50%'} remember?={key} label?={string}>{rest}</Split>
+<Split side={ReactNode} at?={'start'|'end'} orientation?={'horizontal'|'vertical'} size?={280} min?={200} max?={'50%'} remember?={key} sideScrolls? label?={string}>{rest}</Split>
+// sideScrolls: the side panel scrolls (a long Sidebar), so a classic scroll bar's room, measured on the side's own scroller
+// (its .desk-sidebar, else the panel's first element, found again as the side changes; ResizeObserver; 0 for overlay bars; kept once seen)
+// is added to min (side by side only). A remembered size below min opens at min; one that isn't a positive number opens at size.
 // two sections of one app in one window, with a draggable edge between them (arrow keys, Home, Enter or
 // double-click to reset); remember keeps the width in localStorage. Drag and drop between the sections is
 // useDragSource/useDropTarget as anywhere else. orientation="vertical" stacks them (at=start is the top) and
@@ -775,8 +778,10 @@ is no determinate bar for a wait: a bar needs a fraction the browser can see; wo
 interface Column<Row> { key; header; render?; align?; numeric?; sortable?; width? }
 interface Sort { key: string; direction: 'ascending' | 'descending' }
 
-<Sidebar sections={{ id, label?, items: { id, label, icon?, badge?, disabled? }[] }[]}
+<Sidebar sections={{ id, label?, asWritten?, items: { id, label, icon?, badge?, disabled? }[] }[]}
          value onChange label footer? focusOnly? />   // focusOnly: arrows move focus only, Enter/click chooses (a list shown alone)
+// each section is .desk-sidebar-section[data-section=id]; its heading is small capitals, or with asWritten as written
+// (no capitals or tracking, same size/weight/colour): for a name the app doesn't choose, an account's or a folder's (HIG §2).
 
 <Outline rows={{ id, label, depth, disabled? }[]} value={string | null} onChange showing? label />
 ```

@@ -487,7 +487,13 @@ in this browser, so the section opens the way it was left (under the desk's `sto
 
 `size` is where the side section starts (280px), `min` the narrowest it goes (200px), and `max` the most of
 the window it may take, as CSS (`50%`), so a width remembered from a big screen still leaves room on a
-small one. `at="end"` puts it on the right. `orientation="vertical"` puts one above the other instead, such as an
+small one. A remembered width below `min` opens at `min`, so raising `min` keeps people who sat at the old
+narrowest there. `sideScrolls` says the side section scrolls, as a long `Sidebar` does: a classic scroll bar's room
+(Windows', GNOME's with overlay scrolling off), measured on the side's own scroller (its `Sidebar`, else the panel's
+first element), is added to `min`, so what `min` was chosen to hold still fits once the bar shows (side by side only;
+nothing where bars are drawn over the content). Once seen it is kept, so
+widening the panel until it no longer scrolls doesn't narrow it again. `at="end"` puts the side section on the
+right. `orientation="vertical"` puts one above the other instead, such as an
 editor over the results it runs: `at` is then the top or the bottom, the sizes are heights, and the edge moves up
 and down. Dragging from one section to the other is the ordinary
 `useDragSource` and `useDropTarget` (see [Dragging between windows](#dragging-between-windows)), which
@@ -966,7 +972,9 @@ A **table** renders what it is given — no paging, no fetching — and is one t
 selection, Enter or a double click opens a row, and a sortable heading says which way it is sorted. With
 `chooseOn="key"` the arrows only move, and Space, Return or a click choose (a double click still opens). A
 **sidebar** is navigation, so where you are is `aria-current` and stays put. Shown alone, where choosing
-takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. An **outline** is a
+takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. Each section
+carries its `id` as `data-section`, for your own styles. Its heading is in small capitals; a name you don't choose, such as an
+account's or a folder's, takes `asWritten` and reads as it is written (capitals are for short labels). An **outline** is a
 hierarchy — a document's headings, a schema — given as a flat list in reading order with a `depth` on each
 row. It is a tree to the keyboard: up and down through the rows, left out to the parent, right in to the first
 child. Depth shows as weight, colour and a small indent, and stops changing at the fourth level, so a deep

@@ -1369,6 +1369,12 @@
   color: var(--desk-muted);
 }
 
+/* A name the app doesn't choose (an account's, a folder's) reads as written: capitals are for short labels (HIG §2). */
+.desk-sidebar-heading[data-as-written] {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 .desk-sidebar-item {
   display: flex;
   align-items: center;
