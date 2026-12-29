@@ -437,7 +437,8 @@ the stage.
 - The dock **makes its own room**: the desk beside it starts where it ends, so no window opens, fills or is
   arranged underneath it.
 - Everything that opens from the dock opens **toward the desk** — labels, stacks — and magnification grows
-  toward the desk too. The running dot sits on the side nearest the edge of the screen.
+  toward the desk too. The running dot sits on the side nearest the edge of the screen. While a stack or an
+  item's menu is open, no item shows its label, as a Mac's dock shows none: it would draw over what is open.
 - The dock holds **what people return to**: the few windows used most, stacks for the rest, then pins.
   Order: core windows, a separator, stacks, a separator, pins.
 - **A host's dock**, in a host that gives each of its apps a workspace, is one dock, the same in every

@@ -3273,6 +3273,7 @@ npm run example     # the Garage sample in examples/garage
 npm run size        # the budget, gzipped without comments: core 25 KiB, react 82.5, css 15.5, fx 4, host 9, shell 20.5, backend 3, themes 7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
+npm run check:dock-tips  # no dock item's name tip while a stack or a menu is open, along the bottom and the left, in headless Chrome
 npm run check:titlebar  # narrow title bars in every look, laid out and measured in headless Chrome
 npm run check:menubar   # a host's menu bar crowded by an app's menus, in every look, measured in headless Chrome
 npm run check:menubar-contrast  # the menu bar's glass over wallpapers: its text at 4.5:1, in headless Chrome
