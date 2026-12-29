@@ -121,6 +121,14 @@ describe('template', () => {
     expect(labels(bar[5])).toEqual(['minimize', 'zoom', 'separator', 'front', 'separator', 'window'])
   })
 
+  it('puts the page’s Help last, after Window, as the system’s Help menu (desk#504)', () => {
+    const help: HostMenu = { id: 'help', label: 'Help', items: [item('help:0', 'Fornax4j on the web')] }
+    const bar = template([...menus.slice(0, 3), help, ...menus.slice(3)]) ?? []
+    expect(bar.map((menu) => menu.label)).toEqual(['Mail', 'File', 'Edit', 'View', 'Message', 'Window', 'Help'])
+    expect(bar.at(-1)?.role).toBe('help')
+    expect(labels(bar.at(-1))).toEqual(['Fornax4j on the web'])
+  })
+
   it('has the app’s own menus, with the system’s About, before the page has sent any', () => {
     const bar = template([]) ?? []
     expect(bar.map((menu) => menu.label)).toEqual(['Mail', 'Edit', 'View', 'Window'])
@@ -379,6 +387,17 @@ it('with only the page’s app menu and Window, keeps the system’s Edit and Vi
     expect(names(menuOf(bar, 'Window'))).toEqual(['minimize', 'zoom', 'Close window', 'Arrange', '|', 'Liberation Mail', '|', 'front', '|', 'window'])
     expect(menuOf(bar, 'Window').find((i) => i.label === 'Close window')).toMatchObject({ accelerator: 'CmdOrCtrl+W' })
   }
+})
+
+it('gives the page’s Help items the bar’s key rules, and keeps a Help with no items last (desk#504)', () => {
+  const key = (id: string, label: string, shortcut: string): HostMenuItem => ({ ...item(id, label), shortcut })
+  const help: HostMenu = { id: 'help', label: 'Help', items: [key('help:0:Quit help', 'Quit help', 'mod+q'), key('help:1:Back', 'Back', 'mod+arrowleft'), key('help:2:Tips', 'Tips', 'mod+shift+/')] }
+  const keys = (inTextField: boolean) => menuOf(mailBar([help], inTextField), 'Help').map((i) => i.accelerator ?? null)
+  // ⌘Q is Quit's, the role's first; in a field ⌘← is the field's.
+  expect(keys(false)).toEqual([null, 'CmdOrCtrl+Left', 'CmdOrCtrl+Shift+/'])
+  expect(keys(true)).toEqual([null, null, 'CmdOrCtrl+Shift+/'])
+  const empty = mailBar([{ id: 'help', label: 'Help', items: [] }]) ?? []
+  expect(empty.at(-1)).toEqual({ label: 'Help', role: 'help', submenu: [] })
 })
 
 it('keeps a page header named like a role, which stands in for none', () => {

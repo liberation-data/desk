@@ -48,6 +48,7 @@ export type NativeRole =
   | 'zoom'
   | 'front'
   | 'window'
+  | 'help'
 
 /** One entry of an Electron menu template, as this module makes them: what `Menu.buildFromTemplate` takes. */
 export interface NativeMenuItem {
@@ -458,16 +459,17 @@ export function createNativeMenus(options: NativeMenusOptions): NativeMenus {
      * leads Edit and View, and the rest stand between them and Window. The page's Edit and View are merged into the
      * app's own (merge), so the bar has one of each. So is a Window menu of the page's, whose Minimize and Zoom give way
      * to the system's: one Minimize, ⌘M, and one Zoom, for the app's window; the page's other Window items follow, then
-     * Bring All to Front and the system's window list. Status menus are not the bar's: an app that has them draws them
-     * as a menu bar extra (a Tray), through whileMenuClosed.
+     * Bring All to Front and the system's window list. A Help menu of the page's comes last, after Window, with
+     * Electron's help role, which gives it the system's search field. Status menus are not the bar's: an app that has them
+     * draws them as a menu bar extra (a Tray), through whileMenuClosed.
      */
     template({ menus, items, showLog, inTextField = false }) {
       if (platform !== 'darwin') return null
       const pageMenus = menus.filter((menu) => !menu.status)
       const appMenu = pageMenus.find((menu) => menu.primary)
       const named = (label: string) => pageMenus.find((menu) => menu !== appMenu && menu.label === label)
-      const [fileMenu, editMenu, viewMenu, pageWindow] = ['File', 'Edit', 'View', 'Window'].map(named)
-      const others = pageMenus.filter((menu) => ![appMenu, fileMenu, editMenu, viewMenu, pageWindow].includes(menu))
+      const [fileMenu, editMenu, viewMenu, pageWindow, helpMenu] = ['File', 'Edit', 'View', 'Window', 'Help'].map(named)
+      const others = pageMenus.filter((menu) => ![appMenu, fileMenu, editMenu, viewMenu, pageWindow, helpMenu].includes(menu))
       const bar = uniqueKeys([
         {
           label: name,
@@ -493,6 +495,8 @@ export function createNativeMenus(options: NativeMenusOptions): NativeMenus {
           label: 'Window',
           submenu: [...merge(roles(['minimize', 'zoom']), pageWindow ? items(pageWindow.items) : [], { rolesStay: true }), ...roles(['|', 'front', '|', 'window'])],
         },
+        // Help is a Mac's last menu, after Window, and its role gives it the system's search field (desk#504).
+        ...(helpMenu ? [{ label: 'Help', role: 'help' as const, submenu: items(helpMenu.items) }] : []),
       ])
       return inTextField ? leaveFieldKeys(bar) : bar
     },
