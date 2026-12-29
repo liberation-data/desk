@@ -279,6 +279,15 @@
   gap: 3px;
 }
 
+/* A stack of one: its one picture stands centred, at a cell's size, rather than in the grid's top-left cell (#507). */
+.desk-dock-preview > span:only-child {
+  box-sizing: border-box;
+  grid-area: 1 / 1 / -1 / -1;
+  place-self: center;
+  width: calc(50% - 1.5px);
+  height: calc(50% - 1.5px);
+}
+
 .desk-dock-preview > span {
   display: grid;
   place-items: center;
