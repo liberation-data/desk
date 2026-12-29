@@ -271,6 +271,10 @@ describe('moving over a sidebar with folded sections (desk#513)', () => {
     mail(changing('home', { defaultCollapsed: true }), 'inbox', onChange)
     fireEvent.keyDown(item('inbox'), { key: 'End' })
     expect(onChange).toHaveBeenLastCalledWith('work-sent')
+    cleanup()
+    mail(changing('places', { collapsible: true, defaultCollapsed: true }), 'home-inbox', onChange)
+    fireEvent.keyDown(item('home-inbox'), { key: 'Home' })
+    expect(onChange).toHaveBeenLastCalledWith('work-inbox')
   })
 
   it('moves from a heading into its own items, or past them when it is folded', () => {

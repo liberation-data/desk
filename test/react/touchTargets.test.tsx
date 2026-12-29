@@ -77,6 +77,10 @@ describe('touch targets (HIG.md §9)', () => {
     expect(coarseFor('.desk-slider-track').some(rule => rule.decls.get('height') === '44px')).toBe(true)
   })
 
+  it('draws a folding sidebar heading a finger tall: an area grown past it would take the taps of the rows beside it', () => {
+    expect(coarseFor('.desk-sidebar-fold').some(rule => rule.decls.get('min-height') === '44px')).toBe(true)
+  })
+
   it('puts a checkbox in the span that carries its area, which passes a tap on to it, with its labels unchanged', () => {
     const onChange = vi.fn()
     const { container } = render(<Checkbox checked={false} onChange={onChange} label="Include commutes" />)

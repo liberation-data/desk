@@ -1959,8 +1959,13 @@
   }
 }
 
-/* No hover to show it on a touch screen: a folding heading's caret always shows there (HIG §9). */
+/* No hover to show it on a touch screen: a folding heading's caret always shows there, and the heading is a finger tall,
+   drawn so, since a hit area grown past its one line would take the taps of the rows beside it (HIG §9). */
 @media (pointer: coarse) {
+  .desk-sidebar-fold {
+    min-height: 44px;
+  }
+
   .desk-sidebar-fold .desk-disclosure-caret {
     opacity: 1;
   }
