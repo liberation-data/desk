@@ -201,13 +201,14 @@ describe('a sidebar section that folds (desk#513)', () => {
     expect(folded('work')).toBe(true)
   })
 
-  it('shows its summary beside the heading only while folded, outside the button', () => {
+  it('shows its summary beside the heading only while folded, in the heading’s button before the chevron', () => {
     mail(changing('work', { summary: <span data-testid="unread">3</span> }))
     expect(document.querySelector('[data-testid="unread"]')).toBeNull()
     fireEvent.click(fold('work')!)
     const summary = document.querySelector('[data-testid="unread"]')!
-    expect(heading('work')!.contains(summary)).toBe(true)
-    expect(fold('work')!.contains(summary)).toBe(false)
+    // In the button, so the selected tint of a heading holding the chosen item covers it, and the chevron ends the line.
+    expect(fold('work')!.contains(summary)).toBe(true)
+    expect(fold('work')!.lastElementChild!.classList.contains('desk-disclosure-caret')).toBe(true)
     fireEvent.click(fold('work')!)
     expect(document.querySelector('[data-testid="unread"]')).toBeNull()
   })

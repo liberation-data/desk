@@ -974,7 +974,24 @@ selection, Enter or a double click opens a row, and a sortable heading says whic
 **sidebar** is navigation, so where you are is `aria-current` and stays put. Shown alone, where choosing
 takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. Each section
 carries its `id` as `data-section`, for your own styles. Its heading is in small capitals; a name you don't choose, such as an
-account's or a folder's, takes `asWritten` and reads as it is written (capitals are for short labels). An **outline** is a
+account's or a folder's, takes `asWritten` and reads as it is written (capitals are for short labels). When there are many
+sections, one per account, a section marked `collapsible` folds away under its heading, as a Mac's Finder and Mail sidebars
+do: the heading is a disclosure button (a click, Space or Return, and Left to fold or Right to unfold while it has focus),
+with Disclosure's chevron at its end, shown on hover and focus in the Mac look and always in the GNOME and Windows looks and
+on a touch screen. It folds over 200 ms, with no movement under reduced motion. Hold the state yourself with `collapsed` and
+`onCollapsedChange`, or leave it to the section, folded at first with `defaultCollapsed`, remembered in this browser under
+`remember`. A `summary` (an unread count) shows beside a folded heading, before the chevron. The arrow keys walk past a folded section's items.
+Folding the section that holds the chosen item leaves the choice where it is: the heading takes the selected tint and says
+which place it holds. Each folding heading is a Tab stop of its own, as a disclosure is.
+
+```tsx
+const ACCOUNTS = accounts.map(account => ({
+  id: account.id, label: account.address, asWritten: true, collapsible: true, remember: `mail.${account.id}`,
+  summary: account.unread || undefined, items: account.mailboxes,
+}))
+```
+
+An **outline** is a
 hierarchy — a document's headings, a schema — given as a flat list in reading order with a `depth` on each
 row. It is a tree to the keyboard: up and down through the rows, left out to the parent, right in to the first
 child. Depth shows as weight, colour and a small indent, and stops changing at the fourth level, so a deep
