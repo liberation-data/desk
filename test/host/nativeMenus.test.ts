@@ -389,6 +389,17 @@ it('with only the page’s app menu and Window, keeps the system’s Edit and Vi
   }
 })
 
+it('gives the page’s Help items the bar’s key rules, and keeps a Help with no items last (desk#504)', () => {
+  const key = (id: string, label: string, shortcut: string): HostMenuItem => ({ ...item(id, label), shortcut })
+  const help: HostMenu = { id: 'help', label: 'Help', items: [key('help:0:Quit help', 'Quit help', 'mod+q'), key('help:1:Back', 'Back', 'mod+arrowleft'), key('help:2:Tips', 'Tips', 'mod+shift+/')] }
+  const keys = (inTextField: boolean) => menuOf(mailBar([help], inTextField), 'Help').map((i) => i.accelerator ?? null)
+  // ⌘Q is Quit's, the role's first; in a field ⌘← is the field's.
+  expect(keys(false)).toEqual([null, 'CmdOrCtrl+Left', 'CmdOrCtrl+Shift+/'])
+  expect(keys(true)).toEqual([null, null, 'CmdOrCtrl+Shift+/'])
+  const empty = mailBar([{ id: 'help', label: 'Help', items: [] }]) ?? []
+  expect(empty.at(-1)).toEqual({ label: 'Help', role: 'help', submenu: [] })
+})
+
 it('keeps a page header named like a role, which stands in for none', () => {
   const menus: HostMenu[] = [{ id: 'window', label: 'Window', items: [{ type: 'header', label: 'Zoom' }, item('window:0:Arrange', 'Arrange')] }]
   expect(names(menuOf(mailBar(menus), 'Window'))).toEqual(['minimize', 'zoom', '|', 'Zoom', 'Arrange', '|', 'front', '|', 'window'])

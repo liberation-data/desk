@@ -1983,7 +1983,8 @@ same bar.
 
 - **The bar.** `template({ menus, items, showLog?, inTextField? })` gives the template for `Menu.buildFromTemplate`,
   or null off a Mac. The page's app menu (its primary: About, Settings… ⌘,) joins the one named for the app. File
-  comes next, then Edit and View, then the page's other menus, then Window. Edit and View merge the page's items
+  comes next, then Edit and View, then the page's other menus, then Window, and the page's Help last, as the
+  system's Help menu, with its search field. Edit and View merge the page's items
   with Electron's roles, so the bar has one of each. A page item is a role when it has the role's key, or, where
   either has no key, the role's name (its detail aside: Zoom, Maximize, Delete), the role on its key first (Delete ⌘A is
   Select All). It stands in for the role while it is
