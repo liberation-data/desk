@@ -121,6 +121,14 @@ describe('template', () => {
     expect(labels(bar[5])).toEqual(['minimize', 'zoom', 'separator', 'front', 'separator', 'window'])
   })
 
+  it('puts the page’s Help last, after Window, as the system’s Help menu (desk#504)', () => {
+    const help: HostMenu = { id: 'help', label: 'Help', items: [item('help:0', 'Fornax4j on the web')] }
+    const bar = template([...menus.slice(0, 3), help, ...menus.slice(3)]) ?? []
+    expect(bar.map((menu) => menu.label)).toEqual(['Mail', 'File', 'Edit', 'View', 'Message', 'Window', 'Help'])
+    expect(bar.at(-1)?.role).toBe('help')
+    expect(labels(bar.at(-1))).toEqual(['Fornax4j on the web'])
+  })
+
   it('has the app’s own menus, with the system’s About, before the page has sent any', () => {
     const bar = template([]) ?? []
     expect(bar.map((menu) => menu.label)).toEqual(['Mail', 'Edit', 'View', 'Window'])

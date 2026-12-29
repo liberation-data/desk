@@ -48,6 +48,7 @@ export type NativeRole =
   | 'zoom'
   | 'front'
   | 'window'
+  | 'help'
 
 /** One entry of an Electron menu template, as this module makes them: what `Menu.buildFromTemplate` takes. */
 export interface NativeMenuItem {
@@ -466,8 +467,8 @@ export function createNativeMenus(options: NativeMenusOptions): NativeMenus {
       const pageMenus = menus.filter((menu) => !menu.status)
       const appMenu = pageMenus.find((menu) => menu.primary)
       const named = (label: string) => pageMenus.find((menu) => menu !== appMenu && menu.label === label)
-      const [fileMenu, editMenu, viewMenu, pageWindow] = ['File', 'Edit', 'View', 'Window'].map(named)
-      const others = pageMenus.filter((menu) => ![appMenu, fileMenu, editMenu, viewMenu, pageWindow].includes(menu))
+      const [fileMenu, editMenu, viewMenu, pageWindow, helpMenu] = ['File', 'Edit', 'View', 'Window', 'Help'].map(named)
+      const others = pageMenus.filter((menu) => ![appMenu, fileMenu, editMenu, viewMenu, pageWindow, helpMenu].includes(menu))
       const bar = uniqueKeys([
         {
           label: name,
@@ -493,6 +494,8 @@ export function createNativeMenus(options: NativeMenusOptions): NativeMenus {
           label: 'Window',
           submenu: [...merge(roles(['minimize', 'zoom']), pageWindow ? items(pageWindow.items) : [], { rolesStay: true }), ...roles(['|', 'front', '|', 'window'])],
         },
+        // Help is a Mac's last menu, after Window, and its role gives it the system's search field (desk#504).
+        ...(helpMenu ? [{ label: 'Help', role: 'help' as const, submenu: items(helpMenu.items) }] : []),
       ])
       return inTextField ? leaveFieldKeys(bar) : bar
     },
