@@ -844,6 +844,7 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins }: StackButtonP
         data-running={running || undefined}
         data-focused={focused || undefined}
         data-minimized={minimized || undefined}
+        data-menu-open={context.open || undefined}
         {...dropProps}
         {...(drag ?? {})}
         onPointerDown={event => {

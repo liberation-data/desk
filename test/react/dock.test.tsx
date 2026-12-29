@@ -8,7 +8,7 @@ import { createDesk, focusedId } from '../../src/core/index.js'
 import { Desktop, Dock, DeskProvider, dockAbout, dockItem, dockSeparator, dockSettings, dockStack, Sheet } from '../../src/react/index.js'
 import type { DockEntry, DockSide } from '../../src/react/index.js'
 import { hostDockModel, selectDockItem } from '../../src/react/hostDock.js'
-import { inMedia, parse } from '../stylesheet.js'
+import { beats, inMedia, parse, PARTS, SEPARATE, subject } from '../stylesheet.js'
 
 // A drag swallows the click that ends it, until a zero-delay timer drops the listener: let that timer run, so a
 // test that drags cannot eat the first click of the test after it.
@@ -995,5 +995,75 @@ describe('an item whose name says more than its label (desk#482)', () => {
     fireEvent.click(within(dock()).getByRole('button', { name: 'More' }))
     const maps = await within(await screen.findByRole('dialog', { name: 'More' })).findByRole('button', { name: 'Maps, closed' })
     expect(maps.querySelector('.desk-stack-label')?.textContent).toBe('Maps')
+  })
+})
+
+// With a stack or an item's menu open, no item shows its name tip, as a Mac's dock shows none (desk#506): another
+// item's tip drew over the open panel. The rule keys on the dock holding an open item; each keeps its accessible name.
+describe('the name tips while a stack or a menu is open', () => {
+  const OPEN = '.desk-dock:has(.desk-dock-item:is([aria-expanded="true"], [data-menu-open]))'
+  const rules = parse([{ part: 'dock', css: readFileSync('src/css/dock.css', 'utf8') }])
+
+  it('hides every tip in the dock, over every rule in any part that shows one', () => {
+    const hidden = rules.find(r => !r.at.length && r.selectors.includes(`${OPEN} .desk-dock-tip`))
+    expect(hidden?.decls.get('opacity')).toBe('0')
+    // Every part, in desk.css's order: a rule there that sets a tip's opacity and wins would bring it back.
+    const all = parse([...PARTS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+    const hiding = all.find(r => !r.at.length && r.selectors.includes(`${OPEN} .desk-dock-tip`))!
+    const showing = all.flatMap(r =>
+      r === hiding || !r.decls.has('opacity') ? [] : r.selectors.filter(s => subject(s).startsWith('.desk-dock-tip')).map(selector => ({ selector, order: r.order })),
+    )
+    expect(showing.map(s => s.selector)).toContain('.desk-dock-item:hover .desk-dock-tip')
+    expect(showing.map(s => s.selector)).toContain('.desk-dock-item:focus-visible .desk-dock-tip')
+    expect(showing.filter(s => !beats({ selector: `${OPEN} .desk-dock-tip`, order: hiding.order }, s))).toEqual([])
+  })
+
+  it('marks the dock as holding an open stack while it is open, and keeps every item named', () => {
+    mount(ENTRIES)
+    expect(dock().matches(OPEN)).toBe(false)
+    const garage = within(dock()).getByRole('button', { name: 'Garage' })
+    fireEvent.click(garage)
+    expect(screen.getByRole('dialog', { name: 'Garage' })).toBeTruthy()
+    expect(dock().matches(OPEN)).toBe(true)
+    // Named by aria-label, not the tip, which is hidden from assistive tech: the name holds while the tips are hidden.
+    for (const name of ['Rides', 'Service', 'Garage']) {
+      const button = within(dock()).getByRole('button', { name })
+      expect(button.getAttribute('aria-label')).toBe(name)
+      expect(button.querySelector('.desk-dock-tip')?.getAttribute('aria-hidden')).toBe('true')
+    }
+    fireEvent.click(garage)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(dock().matches(OPEN)).toBe(false)
+  })
+
+  it('marks the dock as holding an open menu while an item’s menu is open', () => {
+    mount([
+      dockItem({ id: 'music', label: 'Music', icon, contextMenu: () => [{ type: 'action', label: 'Open', onSelect: () => {} }] }),
+      dockItem({ id: 'rides', label: 'Rides', icon }),
+    ])
+    expect(dock().matches(OPEN)).toBe(false)
+    const music = within(dock()).getByRole('button', { name: 'Music' })
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(dock().matches(OPEN)).toBe(true)
+    expect(within(dock()).getByRole('button', { name: 'Rides' })).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(dock().matches(OPEN)).toBe(false)
+  })
+
+  it('marks the dock as holding an open menu while a stack’s own menu is open', () => {
+    mount([
+      dockStack({ id: 'tools', label: 'Tools', items: [{ id: 'find', label: 'Find', icon }], contextMenu: () => [{ type: 'action', label: 'Remove', onSelect: () => {} }] }),
+      dockItem({ id: 'rides', label: 'Rides', icon }),
+    ])
+    const tools = within(dock()).getByRole('button', { name: 'Tools' })
+    fireEvent.contextMenu(tools, { clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(dock().matches(OPEN)).toBe(true)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(dock().matches(OPEN)).toBe(false)
   })
 })
