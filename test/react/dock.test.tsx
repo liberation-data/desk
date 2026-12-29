@@ -858,6 +858,44 @@ describe('a stack’s glyph', () => {
     expect(rule).toMatch(/grid-template-rows: 1fr 1fr;/)
   })
 
+  // A stack of one has one cell: left in the 2×2 grid's first cell it sits in the tile's top-left corner (#507).
+  // It stands centred instead, at a cell's size; a stack of two, three or four fills the grid's cells in order.
+  it('draws a stack of one’s picture centred in the tile, at a cell’s size, and leaves stacks of two to four in their cells', () => {
+    const style = document.head.appendChild(document.createElement('style'))
+    style.textContent = readFileSync('src/css/dock.css', 'utf8')
+    const members = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `${n}-${i}`, label: `M${n}-${i}`, icon: <svg /> }))
+    try {
+      render(
+        <DeskProvider desk={createDesk()}>
+          <Dock entries={[1, 2, 3, 4].map(n => dockStack({ id: `s${n}`, label: `Stack of ${n}`, items: members(n) }))} />
+        </DeskProvider>,
+      )
+      const cells = (n: number) => [...screen.getByRole('button', { name: `Stack of ${n}` }).querySelectorAll<HTMLElement>('.desk-dock-preview > span')]
+      const placed = (cell: HTMLElement) => {
+        const s = getComputedStyle(cell)
+        // jsdom keeps a shorthand as written, without its longhands: the grid's whole area, centred in it.
+        return {
+          area: s.getPropertyValue('grid-area'),
+          place: s.getPropertyValue('place-self'),
+          width: s.getPropertyValue('width'),
+          height: s.getPropertyValue('height'),
+          sizing: s.getPropertyValue('box-sizing'),
+        }
+      }
+      // Half the preview, less half its 3px gap: the size each cell of the 2×2 grid has.
+      const cell = 'calc(50% - 1.5px)'
+      const [one] = cells(1)
+      expect(cells(1)).toHaveLength(1)
+      expect(placed(one!)).toEqual({ area: '1 / 1 / -1 / -1', place: 'center', width: cell, height: cell, sizing: 'border-box' })
+      for (const n of [2, 3, 4]) {
+        expect(cells(n)).toHaveLength(n)
+        for (const each of cells(n)) expect(placed(each), `a cell of a stack of ${n}`).toEqual({ area: '', place: '', width: 'auto', height: 'auto', sizing: 'content-box' })
+      }
+    } finally {
+      style.remove()
+    }
+  })
+
   it('draws no card edges behind a stack, with its own glyph or with a preview, forced colours included', () => {
     const css = readFileSync('src/css/dock.css', 'utf8')
     expect(css).not.toMatch(/\[data-stack\][^{]*::(before|after)/)
