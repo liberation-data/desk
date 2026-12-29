@@ -273,7 +273,7 @@
   width: 100%;
   height: 100%;
   display: grid;
-  /* Two rows always, so a stack of one or two keeps square cells rather than stretching them down the tile. */
+  /* Two rows always, so a stack of two keeps square cells rather than stretching them down the tile (one stands centred: below). */
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
   gap: 3px;
