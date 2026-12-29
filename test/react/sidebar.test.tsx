@@ -12,7 +12,7 @@ afterEach(cleanup)
 
 const SECTIONS: SidebarSection[] = [
   { id: 'places', label: 'Places', items: [{ id: 'inbox', label: 'Inbox' }] },
-  { id: 'work', label: 'jasper@example.com', asWritten: true, items: [{ id: 'sent', label: 'Sent' }] },
+  { id: 'work', label: 'ada@example.com', asWritten: true, items: [{ id: 'sent', label: 'Sent' }] },
 ]
 
 const draw = () => render(<Sidebar label="Mailboxes" sections={SECTIONS} value="inbox" onChange={() => {}} />)
