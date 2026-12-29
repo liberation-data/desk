@@ -2,7 +2,6 @@ import type { Look } from './look.js'
 import { sayingNewScale, TEXT_SCALE_TOKEN, textScaleOf } from './textSize.js'
 import { drawnTheme, themeChanged, watchThemeChanges } from './themeChange.js'
 import { assetName, hostAsset } from './hosted.js'
-import { SCROLL_BAR_TOKEN } from './scrollBar.js'
 
 /*
  * A LOOK ONE APP LENDS TO OTHERS.
@@ -244,8 +243,7 @@ function rootTokens(root: HTMLElement): Set<string> {
 /**
  * The theme this page wears now, as data another page can wear: light or dark and the look as drawn,
  * and Desk's tokens as they apply on the root, with the inputs set there (`THEME_INPUTS`) but not the tokens
- * Desk works out on each part (`DERIVED_TOKENS`), which the page wearing it works out again, nor `--desk-scroll-bar`,
- * which each page measures for itself (`showScrollBar`). Only what
+ * Desk works out on each part (`DERIVED_TOKENS`), which the page wearing it works out again. Only what
  * `checkTheme` would pass is taken: a token that loads something (`url(…)`) is left out, and so are fonts,
  * which the page loads its own way, except the host's own assets a worn theme named (`asset:<name>`), which go
  * by name.
@@ -256,8 +254,6 @@ export function appliedTheme(root: HTMLElement = document.documentElement): Desk
   const tokens: Record<string, string> = {}
   const names = rootTokens(root)
   for (const name of DERIVED_TOKENS) names.delete(name)
-  // Measured on each page, at its own zoom (showScrollBar): another page's would be wrong there.
-  names.delete(SCROLL_BAR_TOKEN)
   for (const name of THEME_INPUTS) names.add(name)
   for (const name of [...names].sort()) {
     const value = computed.getPropertyValue(name).trim()

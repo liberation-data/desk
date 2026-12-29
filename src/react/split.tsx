@@ -1,6 +1,5 @@
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { scrollBarWidth, watchZoom } from '../core/scrollBar.js'
 import { deskStorageKey } from '../core/storageKey.js'
 import { useStorageScope } from './context.js'
 
@@ -34,11 +33,13 @@ export interface SplitProps {
    */
   readonly min?: number
   /**
-   * The side panel scrolls, as a long `Sidebar` does: where scroll bars take room of their own (Windows', GNOME's
-   * with overlay scrolling off), their width (`scrollBarWidth`, measured again as the zoom changes) is added to
-   * `min`, and to `size` where that is below it, so what `min` was chosen to hold still fits once a bar shows.
-   * Where bars are drawn over the content (a Mac's) it adds nothing, and so it does one above the other, where the
-   * bar takes width, not the height that is sized. Default false.
+   * The side panel scrolls, as a long `Sidebar` does: a classic scroll bar's room, measured on the side's own
+   * scroller (its `.desk-sidebar`, else the panel's first element), is added to `min`, and to `size` where that is
+   * below it, so what `min` was chosen to hold still fits once a bar shows. It is measured again as that element
+   * changes size (a bar showing, the zoom changing its width), and once seen it is kept, so a panel widened until it
+   * no longer scrolls stays wide enough. Where bars are drawn over the content (a Mac's, GNOME's with overlay
+   * scrolling) it adds nothing, and so it does one above the other, where the bar takes width, not the height that
+   * is sized. Default false.
    */
   readonly sideScrolls?: boolean
   /**
@@ -77,17 +78,31 @@ function keep(name: string | undefined, scope: string, extent: number) {
   }
 }
 
-/** No scroll bar before there is a page: measured once one is there. */
-const noBar = () => 0
-const noWatch = () => () => {}
+/** The element in the side panel that scrolls: its `Sidebar`, else whatever the panel holds. */
+function scrollerOf(panel: HTMLElement | null): HTMLElement | null {
+  const found = panel?.querySelector('.desk-sidebar') ?? panel?.firstElementChild
+  return found instanceof HTMLElement ? found : null
+}
+
+/**
+ * The room a classic scroll bar takes in `element`, in px: its border box less its padding box. 0 for a bar drawn
+ * over the content, and while it doesn't scroll.
+ */
+function barOf(element: HTMLElement): number {
+  // In the element's own window: a Split can be drawn in another document (a window popped out).
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+  // A border drawn with no style takes no room, whatever width it is given.
+  const edge = (width?: string, kind?: string) => (!kind || kind === 'none' || kind === 'hidden' ? 0 : parseFloat(width ?? '') || 0)
+  const borders = edge(style?.borderLeftWidth, style?.borderLeftStyle) + edge(style?.borderRightWidth, style?.borderRightStyle)
+  return Math.max(0, Math.round(element.offsetWidth - element.clientWidth - borders))
+}
 
 export function Split({ side, children, at = 'start', orientation = 'horizontal', size = 280, min: least = 200, max = '50%', remember, sideScrolls = false, label = 'Resize', className }: SplitProps) {
   const vertical = orientation === 'vertical'
-  // A Sidebar's bar: its own scroll-bar styles, if the app gave it any, count. Only side by side: one above the
-  // other, the bar takes width, not the height that is sized.
+  // Only side by side: one above the other, the bar takes width, not the height that is sized.
   const scrolls = sideScrolls && !vertical
-  const bar = useSyncExternalStore(scrolls ? watchZoom : noWatch, scrolls ? () => scrollBarWidth('desk-sidebar') : noBar, noBar)
-  const min = least + bar
+  const [bar, setBar] = useState(0)
+  const min = least + (scrolls ? bar : 0)
   const measure = (box: DOMRect | undefined) => (vertical ? box?.height : box?.width)
   const initial = Math.max(min, size)
   // The side panel's width, or its height when vertical.
@@ -99,6 +114,36 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const length = (px: number) => `min(${px}px, ${max})`
+
+  /*
+   * The bar is measured on the side's own scroller, in its own document and styles, before paint and again whenever
+   * that element's size changes: its content box shrinks as a bar appears, and the zoom changes the bar's CSS width.
+   * A bar once seen is kept: a 0 reading doesn't drop it, or widening the panel until it stops scrolling would
+   * narrow it again. The observer is armed again only when the scroller is another element.
+   */
+  const watching = useRef<{ readonly target: HTMLElement; readonly stop: () => void } | null>(null)
+  useLayoutEffect(() => {
+    const target = scrolls ? scrollerOf(panel.current) : null
+    if (watching.current?.target === target) return
+    watching.current?.stop()
+    watching.current = null
+    if (!target) return
+    const read = () => {
+      const seen = barOf(target)
+      if (seen > 0) setBar(seen)
+    }
+    read()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read)
+    observer?.observe(target)
+    watching.current = { target, stop: () => observer?.disconnect() }
+  })
+  useLayoutEffect(
+    () => () => {
+      watching.current?.stop()
+      watching.current = null
+    },
+    [],
+  )
 
   const commit = (next: number) => {
     const clamped = Math.max(min, Math.round(next))

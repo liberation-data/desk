@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { StrictMode } from 'react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Split } from '../../src/react/index.js'
 
@@ -178,17 +180,32 @@ describe('a split one above the other', () => {
 })
 
 describe('a split whose side panel scrolls (desk#497)', () => {
-  afterEach(() => vi.restoreAllMocks())
-
-  // A scroll bar that takes 15 px, as Windows' does: the probe's content is 15 px narrower than the probe.
-  const classicBars = () => {
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100)
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(85)
+  // The room a bar takes in whatever is measured: jsdom has no layout, so each box is 100 px with `shown` taken.
+  let shown = 0
+  beforeEach(() => {
+    shown = 0
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => 100)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 100 - shown)
+  })
+  // A ResizeObserver the test drives: what it watches, whether it was let go, and `resize()` to report a new size.
+  const observer = () => {
+    let callback = () => {}
+    const seen = { resize: () => act(() => callback()), watched: [] as Element[], disconnected: 0 }
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(report: () => void) { callback = report }
+      observe(target: Element) { seen.watched.push(target) }
+      disconnect() { seen.disconnected += 1 }
+    })
+    return seen
   }
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-  it('adds the bar’s room to its minimum, and to a size below that', () => {
-    classicBars()
-    render(<Split side={<p>side</p>} size={210} min={200} sideScrolls><p>main</p></Split>)
+  const sidebar = <nav className="desk-sidebar"><p>rows</p></nav>
+
+  it('adds the bar’s room to its minimum, and to a size below that, for Home too', () => {
+    shown = 15
+    observer()
+    render(<Split side={sidebar} size={210} min={200} sideScrolls><p>main</p></Split>)
     expect(edge().getAttribute('aria-valuemin')).toBe('215')
     expect(size()).toBe('min(215px, 50%)')
     act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
@@ -197,22 +214,84 @@ describe('a split whose side panel scrolls (desk#497)', () => {
   })
 
   it('keeps its size where that is already wide enough', () => {
-    classicBars()
-    render(<Split side={<p>side</p>} size={280} min={200} sideScrolls><p>main</p></Split>)
+    shown = 15
+    observer()
+    render(<Split side={sidebar} size={280} min={200} sideScrolls><p>main</p></Split>)
     expect(size()).toBe('min(280px, 50%)')
   })
 
+  it('measures the side’s Sidebar, and keeps the bar once seen when it goes', () => {
+    const watch = observer()
+    render(<Split side={<div className="wrap">{sidebar}</div>} min={200} sideScrolls><p>main</p></Split>)
+    expect(watch.watched).toEqual([document.querySelector('.desk-sidebar')])
+    expect(edge().getAttribute('aria-valuemin'), 'no bar yet').toBe('200')
+    shown = 15
+    watch.resize()
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+    shown = 0
+    watch.resize()
+    expect(edge().getAttribute('aria-valuemin'), 'kept while it no longer scrolls').toBe('215')
+    shown = 12
+    watch.resize()
+    expect(edge().getAttribute('aria-valuemin'), 'a new reading replaces it').toBe('212')
+  })
+
+  it('takes away the scroller’s own borders, and never reads below 0', () => {
+    shown = 17
+    observer()
+    render(<Split side={<nav className="desk-sidebar" style={{ borderLeftWidth: '1px', borderRightWidth: '1px', borderStyle: 'solid' }} />} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+    cleanup()
+    shown = -4
+    render(<Split side={sidebar} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('200')
+  })
+
+  it('measures the panel’s first element where there is no Sidebar', () => {
+    shown = 15
+    const watch = observer()
+    render(<Split side={<ul className="mine"><li>one</li></ul>} min={200} sideScrolls><p>main</p></Split>)
+    expect(watch.watched).toEqual([document.querySelector('.mine')])
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+  })
+
+  it('arms its observer again only for another scroller, lets it go on unmount, and works in StrictMode', () => {
+    const watch = observer()
+    const view = (inner: ReactNode) => <StrictMode><Split side={inner} min={200} sideScrolls><p>main</p></Split></StrictMode>
+    const { rerender, unmount } = render(view(<nav className="desk-sidebar">one</nav>))
+    const armed = watch.watched.length
+    expect(watch.disconnected, 'StrictMode’s rehearsal let its first one go').toBe(armed - 1)
+    rerender(view(<nav className="desk-sidebar">two</nav>))
+    expect(watch.watched, 'the same element, not watched again').toHaveLength(armed)
+    rerender(view(<section className="desk-sidebar">three</section>))
+    expect(watch.watched).toHaveLength(armed + 1)
+    expect(watch.disconnected).toBe(armed)
+    unmount()
+    expect(watch.disconnected).toBe(armed + 1)
+  })
+
+  it('takes one reading where there is no ResizeObserver', () => {
+    shown = 15
+    vi.stubGlobal('ResizeObserver', undefined)
+    render(<Split side={sidebar} min={200} sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+  })
+
   it('adds nothing one above the other, where the bar takes width, not the height that is sized', () => {
-    classicBars()
-    render(<Split side={<p>side</p>} orientation="vertical" size={210} min={200} sideScrolls><p>main</p></Split>)
+    shown = 15
+    const watch = observer()
+    render(<Split side={sidebar} orientation="vertical" size={210} min={200} sideScrolls><p>main</p></Split>)
     expect(edge().getAttribute('aria-valuemin')).toBe('200')
     expect(size()).toBe('min(210px, 50%)')
+    expect(watch.watched).toEqual([])
   })
 
   it('adds nothing unless asked', () => {
-    classicBars()
-    render(<Split side={<p>side</p>} size={210} min={200}><p>main</p></Split>)
+    shown = 15
+    const watch = observer()
+    render(<Split side={sidebar} size={210} min={200}><p>main</p></Split>)
     expect(edge().getAttribute('aria-valuemin')).toBe('200')
     expect(size()).toBe('min(210px, 50%)')
+    expect(watch.watched).toEqual([])
   })
 })

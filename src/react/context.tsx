@@ -11,7 +11,6 @@ import type { DeskTheme } from '../core/theme.js'
 import { deviceLook, resolveLook } from '../core/look.js'
 import { watchThemeChanges } from '../core/themeChange.js'
 import { showTextScale, watchTextSizeKeys } from '../core/textSize.js'
-import { showScrollBar } from '../core/scrollBar.js'
 import { deskDrawsWindows } from '../core/location.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
@@ -184,9 +183,6 @@ export function DeskProvider({ desk, options, look: appLook = 'auto', services, 
       delete document.documentElement.dataset.look
     }
   }, [resolved])
-  // How much room a scroll bar takes here, as `--desk-scroll-bar` (desk#497): this page's own, at its zoom. After
-  // the look, so the one layout the measure forces is not undone by a change to the root straight after it.
-  useLayoutEffect(() => showScrollBar(), [])
   // "Settings…" and ⌘, perform this; it answers at the top of the chain, so a window can still take it.
   const latestApp = useRef(app ?? null)
   latestApp.current = app ?? null

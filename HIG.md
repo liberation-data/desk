@@ -56,8 +56,8 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
   shortcut) ends at least `--desk-scroll-room` (18 px) from the list's edge, the list's own padding included. The
   row's highlight may still run under it. Desk's lists, menus and tables do this; an app's own list uses the token.
   The room is kept on every platform, so a list reads the same wherever it runs; under a scroll bar that takes its own
-  room it is a little extra margin. That bar's own room (`--desk-scroll-bar`, 0 on a Mac) comes out of the panel's
-  width: a side panel whose narrowest width was chosen to hold its rows adds it (`Split` `sideScrolls`).
+  room it is a little extra margin. That bar's own room (none on a Mac) comes out of the panel's width, so a side
+  panel whose narrowest width was chosen to hold its rows has the bar's own room added instead (`Split` `sideScrolls`).
 - Siblings are laid out with `gap`, not margins.
 - Running text is at most **68 characters** wide (`--desk-measure`), because a longer line loses the eye on its
   way back to the start of the next.
