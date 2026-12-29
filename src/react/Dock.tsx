@@ -321,7 +321,7 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const [openStack, setOpenStack] = useState<string | null>(null)
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
-  // An item's menu rises over the apps as a stack's panel does: counted, as several can be mid-change at once.
+  // An item's or stack's menu rises over the apps as a stack's panel does: counted, as several can be mid-change at once.
   const [menus, setMenus] = useState(0)
   useTellWhile(openStack !== null || menus > 0, onStackOpenChange)
   // Hover is the dock's, not an item's, so moving along it says nothing.
