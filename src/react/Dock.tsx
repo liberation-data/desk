@@ -129,7 +129,7 @@ export interface DockProps {
   readonly className?: string
   readonly pins?: DockPins
   /**
-   * A stack or an item's menu opens (`true`), as its panel is put on the page and before it is painted, or the last
+   * A stack, a stack's own menu or an item's menu opens (`true`), as its panel is put on the page and before it is painted, or the last
    * one closes (`false`), including when the dock goes with one open; not as the person moves from one to another.
    * A host whose page sits under its apps' views lifts it while one is open, as the panel or menu rises over them.
    */

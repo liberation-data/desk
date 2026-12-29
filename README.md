@@ -287,7 +287,7 @@ of the real one.
 
 The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side), Enter opens,
 Escape folds a stack away and returns focus to it. `onStackOpenChange(open)` says `true` as a stack opens (its
-panel on the page, not yet painted) and `false` as the last one closes or the dock goes, nothing between stacks,
+panel on the page, not yet painted) or an item's or stack's menu does, and `false` as the last one closes or the dock goes, nothing between stacks,
 for a host whose page sits under its apps' views to lift it meanwhile. `onHoverChange(hovered)` says `true` as the
 pointer comes over the dock or keyboard focus (focus-visible) lands on one of its items, and `false` once neither
 holds or the dock goes; moving along the dock says nothing, and a touch is not a hover. Such a host lifts its page
