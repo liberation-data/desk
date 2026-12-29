@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Sidebar } from '../../src/react/index.js'
@@ -213,11 +213,44 @@ describe('a sidebar section that folds (desk#513)', () => {
     expect(document.querySelector('[data-testid="unread"]')).toBeNull()
   })
 
+  it('reads a count in its summary in words, as the docs show it (HIG §6)', () => {
+    mail(changing('work', { defaultCollapsed: true, summary: <span role="img" aria-label="3 unread">3</span> }))
+    expect(screen.getByRole('button', { name: /^ada@work\.example\s*3 unread$/ })).toBe(fold('work'))
+  })
+
   it('needs a heading to fold: a collapsible section with no label just shows its items', () => {
     render(<Sidebar label="Mailboxes" sections={[{ id: 'bare', collapsible: true, defaultCollapsed: true, items: [{ id: 'inbox', label: 'Inbox' }] }]} value="inbox" onChange={() => {}} />)
     expect(document.querySelector('[data-section="bare"] button.desk-sidebar-item')).not.toBeNull()
     expect(document.querySelector('[data-section="bare"] .desk-sidebar-heading')).toBeNull()
     expect(list('bare').hasAttribute('inert')).toBe(false)
+  })
+
+  it('stays open when controlled with no onCollapsedChange: a click asks no one, and nothing folds', () => {
+    mail(changing('work', { collapsed: false }))
+    fireEvent.click(fold('work')!)
+    expect(folded('work')).toBe(false)
+  })
+
+  it('neither reads nor writes its memory while the app holds the state', () => {
+    localStorage.setItem('desk.sidebar.mail.work', 'folded')
+    mail(changing('work', { collapsed: false, remember: 'mail.work', onCollapsedChange: () => {} }))
+    expect(folded('work')).toBe(false)
+    fireEvent.click(fold('work')!)
+    expect(localStorage.getItem('desk.sidebar.mail.work')).toBe('folded')
+  })
+
+  it('takes focus to its heading when it folds over the focused item, never leaving it in the inert rows', () => {
+    const { rerender } = mail(changing('work', { collapsed: false }), 'work-sent')
+    act(() => item('work-sent').focus())
+    rerender(<Sidebar label="Mailboxes" sections={changing('work', { collapsed: true })} value="work-sent" onChange={() => {}} />)
+    expect(document.activeElement).toBe(fold('work'))
+  })
+
+  it('takes focus to its heading when a click folds it with focus still in its rows (Safari does not focus a clicked button)', () => {
+    mail(ACCOUNTS, 'work-sent')
+    act(() => item('work-sent').focus())
+    fireEvent.click(fold('work')!)
+    expect(document.activeElement).toBe(fold('work'))
   })
 })
 

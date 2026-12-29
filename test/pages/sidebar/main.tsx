@@ -23,7 +23,7 @@ function Page() {
   const [homeFolded, setHomeFolded] = useState(true)
   const sections: SidebarSection[] = [
     { id: 'work', label: 'ada@work.example', asWritten: true, collapsible: true, items: [mailbox('work', 'inbox', 'Inbox', 12), mailbox('work', 'drafts', 'Drafts'), mailbox('work', 'sent', 'Sent'), mailbox('work', 'archive', 'Archive')] },
-    { id: 'home', label: 'ada@home.example', asWritten: true, collapsible: true, collapsed: homeFolded, onCollapsedChange: setHomeFolded, summary: 3, items: [mailbox('home', 'inbox', 'Inbox', 3), mailbox('home', 'sent', 'Sent')] },
+    { id: 'home', label: 'ada@home.example', asWritten: true, collapsible: true, collapsed: homeFolded, onCollapsedChange: setHomeFolded, summary: <span role="img" aria-label="3 unread">3</span>, items: [mailbox('home', 'inbox', 'Inbox', 3), mailbox('home', 'sent', 'Sent')] },
     { id: 'lists', label: 'Smart mailboxes', collapsible: true, items: [mailbox('lists', 'flagged', 'Flagged'), mailbox('lists', 'today', 'Today')] },
   ]
   return (

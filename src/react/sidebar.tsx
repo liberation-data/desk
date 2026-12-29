@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { deskStorageKey } from '../core/storageKey.js'
 import { useStorageScope } from './context.js'
@@ -53,7 +53,7 @@ export interface SidebarSection {
   /**
    * Beside the heading while folded, and only then: what is folded away, said briefly, such as Mail's unread count. It
    * is drawn in the heading's button, before the chevron, so it is read with the heading's name; nothing in it may be a
-   * control.
+   * control. A count is said in words too (HIG §6), as PageDots says its place: `<span role="img" aria-label="3 unread">3</span>`.
    */
   readonly summary?: ReactNode
 }
@@ -110,6 +110,13 @@ export function Sidebar({ sections, value, onChange, label, footer, className, f
     }
     section.onCollapsedChange?.(folded)
   }
+
+  // Folded over the focused item, by the app or by a click that left focus where it was (Safari): take focus to the
+  // heading before the inert rows drop it to the page.
+  useLayoutEffect(() => {
+    const rows = document.activeElement?.closest('.desk-sidebar-items[inert]')
+    if (rows && nav.current?.contains(rows)) rows.parentElement?.querySelector<HTMLElement>('.desk-sidebar-fold')?.focus()
+  })
 
   const reachable = (section: SidebarSection) => (isFolded(section) ? [] : section.items.filter(item => !item.disabled))
   const items = sections.flatMap(reachable)

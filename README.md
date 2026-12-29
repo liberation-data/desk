@@ -980,14 +980,15 @@ do: the heading is a disclosure button (a click, Space or Return, and Left to fo
 with Disclosure's chevron at its end, shown on hover and focus in the Mac look and always in the GNOME and Windows looks and
 on a touch screen. It folds over 200 ms, with no movement under reduced motion. Hold the state yourself with `collapsed` and
 `onCollapsedChange`, or leave it to the section, folded at first with `defaultCollapsed`, remembered in this browser under
-`remember`. A `summary` (an unread count) shows beside a folded heading, before the chevron. The arrow keys walk past a folded section's items.
+`remember`. A `summary` (an unread count) shows beside a folded heading, before the chevron; a count is said in words too. The arrow keys walk past a folded section's items.
 Folding the section that holds the chosen item leaves the choice where it is: the heading takes the selected tint and says
 which place it holds. Each folding heading is a Tab stop of its own, as a disclosure is.
 
 ```tsx
 const ACCOUNTS = accounts.map(account => ({
   id: account.id, label: account.address, asWritten: true, collapsible: true, remember: `mail.${account.id}`,
-  summary: account.unread || undefined, items: account.mailboxes,
+  summary: account.unread ? <span role="img" aria-label={`${account.unread} unread`}>{account.unread}</span> : undefined,
+  items: account.mailboxes,
 }))
 ```
 

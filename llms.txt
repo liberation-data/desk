@@ -784,7 +784,7 @@ interface Sort { key: string; direction: 'ascending' | 'descending' }
 // (no capitals or tracking, same size/weight/colour): for a name the app doesn't choose, an account's or a folder's (HIG §2).
 // a section may fold under its heading (desk#513): collapsible?: boolean (needs label); collapsed?: boolean + onCollapsedChange?(collapsed)
 // to control it, or defaultCollapsed?: boolean + remember?: string (localStorage desk[.scope].sidebar.<remember>); summary?: ReactNode
-// beside the heading only while folded, in its button before the chevron (an unread count; no controls in it). The heading is button.desk-sidebar-fold[aria-expanded][aria-controls]:
+// beside the heading only while folded, in its button before the chevron (an unread count, said in words: <span role="img" aria-label="3 unread">3</span>; no controls in it). The heading is button.desk-sidebar-fold[aria-expanded][aria-controls]:
 // click/Space/Return toggle, Left folds, Right unfolds. Folded items are inert and skipped by the arrows. The chosen item's section
 // folded: value unchanged, the heading gets data-holds-current, an aria-description naming the place. Each folding heading is a Tab stop.
 
