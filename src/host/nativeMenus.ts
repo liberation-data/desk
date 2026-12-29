@@ -460,8 +460,8 @@ export function createNativeMenus(options: NativeMenusOptions): NativeMenus {
      * app's own (merge), so the bar has one of each. So is a Window menu of the page's, whose Minimize and Zoom give way
      * to the system's: one Minimize, ⌘M, and one Zoom, for the app's window; the page's other Window items follow, then
      * Bring All to Front and the system's window list. A Help menu of the page's comes last, after Window, with
-     * Electron's help role, which gives it the system's search field. Status menus are not the bar's: an app that has them draws them
-     * as a menu bar extra (a Tray), through whileMenuClosed.
+     * Electron's help role, which gives it the system's search field. Status menus are not the bar's: an app that has them
+     * draws them as a menu bar extra (a Tray), through whileMenuClosed.
      */
     template({ menus, items, showLog, inTextField = false }) {
       if (platform !== 'darwin') return null
