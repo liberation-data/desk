@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Split } from '../../src/react/index.js'
@@ -268,6 +268,31 @@ describe('a split whose side panel scrolls (desk#497)', () => {
     expect(watch.disconnected).toBe(armed)
     unmount()
     expect(watch.disconnected).toBe(armed + 1)
+  })
+
+  it('follows a scroller the side swaps itself, without the split drawing again', async () => {
+    shown = 15
+    const watch = observer()
+    let load = () => {}
+    function Side() {
+      const [ready, setReady] = useState(false)
+      load = () => setReady(true)
+      return ready ? <nav className="desk-sidebar">rows</nav> : <p className="loading">loading</p>
+    }
+    render(<Split side={<Side />} min={200} sideScrolls><p>main</p></Split>)
+    expect(watch.watched).toEqual([document.querySelector('.loading')])
+    await act(async () => load())
+    expect(watch.watched.at(-1), 'the Sidebar, once it is there').toBe(document.querySelector('.desk-sidebar'))
+  })
+
+  it('keeps a remembered width between its minimum and its minimum with the bar at the latter, without storing it', () => {
+    shown = 15
+    observer()
+    localStorage.setItem('desk.split.w', '205')
+    render(<Split side={sidebar} remember="w" min={200} sideScrolls><p>main</p></Split>)
+    expect(size()).toBe('min(215px, 50%)')
+    expect(edge().getAttribute('aria-valuenow')).toBe('215')
+    expect(localStorage.getItem('desk.split.w')).toBe('205')
   })
 
   it('takes one reading where there is no ResizeObserver', () => {

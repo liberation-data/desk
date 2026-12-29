@@ -119,10 +119,11 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
    * The bar is measured on the side's own scroller, in its own document and styles, before paint and again whenever
    * that element's size changes: its content box shrinks as a bar appears, and the zoom changes the bar's CSS width.
    * A bar once seen is kept: a 0 reading doesn't drop it, or widening the panel until it stops scrolling would
-   * narrow it again. The observer is armed again only when the scroller is another element.
+   * narrow it again. The observer is armed again only when the scroller is another element: as the split draws, or
+   * as the side swaps it itself (a Sidebar drawn once its rows load), which the split doesn't see.
    */
   const watching = useRef<{ readonly target: HTMLElement; readonly stop: () => void } | null>(null)
-  useLayoutEffect(() => {
+  const follow = () => {
     const target = scrolls ? scrollerOf(panel.current) : null
     if (watching.current?.target === target) return
     watching.current?.stop()
@@ -136,14 +137,18 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read)
     observer?.observe(target)
     watching.current = { target, stop: () => observer?.disconnect() }
-  })
-  useLayoutEffect(
-    () => () => {
+  }
+  useLayoutEffect(follow)
+  useLayoutEffect(() => {
+    const box = panel.current
+    const swaps = scrolls && box && typeof MutationObserver !== 'undefined' ? new MutationObserver(follow) : null
+    swaps?.observe(box!, { childList: true, subtree: true })
+    return () => {
+      swaps?.disconnect()
       watching.current?.stop()
       watching.current = null
-    },
-    [],
-  )
+    }
+  }, [scrolls])
 
   const commit = (next: number) => {
     const clamped = Math.max(min, Math.round(next))
