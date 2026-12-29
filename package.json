@@ -103,6 +103,7 @@
     "check:browser": "node scripts/browser-check.mjs",
     "check:dock-fit": "node scripts/dock-fit-check.mjs",
     "check:dock-clicks": "node scripts/dock-clicks-check.mjs",
+    "check:dock-tips": "node scripts/dock-tips-check.mjs",
     "check:titlebar": "node scripts/titlebar-check.mjs",
     "check:menubar": "node scripts/menubar-check.mjs",
     "check:menubar-contrast": "node scripts/menubar-contrast.mjs",
