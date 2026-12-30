@@ -204,7 +204,10 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   useLayoutEffect(() => {
     const at = scrim.current
     const sheet = panel.current
-    if (!open || !host || level !== 'window' || !at || !sheet) return
+    if (!open || !host || !at || !sheet) return
+    // A desk-level sheet is attached to the body, which is no window: what floats beside a window's control closes
+    // under it as under the window's own (desk#538), while the chain and the window's commands are as they were.
+    if (level === 'desk') return attachSheet(host, id, sheet)
     // The barrier first: attaching has a host's bar ask again at once, and what the sheet doesn't answer must stop by then.
     const pass = addCommandBarrier(at, () => host.parentElement)
     const detach = attachSheet(host, id, sheet)

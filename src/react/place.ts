@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
-import { attachedSheet, subscribeSheets, WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { attachedSheet, deskSheetOver, subscribeSheets, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { WindowContext } from './context.js'
 
 /*
@@ -28,7 +28,7 @@ export interface Follow {
   readonly onHidden?: () => void
   /** Placed again as this changes size: content that grows after opening (a live note) still fits, or scrolls. */
   readonly content?: Element | null | undefined
-  /** Hidden too as it is made inert: a desk-level sheet or alert opening over it, whose scrim it would be drawn over. */
+  /** Hidden too as it is made inert: an alert opening over it (a desk-level sheet closes it as closeUnderSheet does). */
   readonly held?: boolean
 }
 
@@ -36,7 +36,8 @@ export interface Follow {
  * Places `panel` now, and again as the viewport resizes, as anything under it scrolls, and as a window around `anchor`
  * moves or zooms: from the keyboard or a host's menu that fires neither, so each window's frame is watched, every one
  * out to the page's, as desks nest. Drawn above every window, it would sit over one brought in front of its own, or
- * over a desk that no longer shows its window, or over a sheet that opens in its window (desk#536): `onHidden` is told.
+ * over a desk that no longer shows its window, or over a sheet that opens in its window (desk#536) or over the whole desk
+ * (desk#538): `onHidden` is told.
  * Returns how to stop.
  */
 export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void, { anchor, owner, control, onHidden, content, held }: Follow = {}) {
@@ -75,13 +76,16 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
  * opens one: drawn above every window, it would sit over that sheet. A sheet `owner` is in isn't covering it
  * (attachedSheet), so what opened in a sheet stays open as that sheet, or another window's, attaches, and closes as a
  * second attaches over it. Nor is one up already as it opens (an action sheet drawn beside the sheet whose button opened
- * it), until another takes its place. The focus it held goes to `control` first, so the sheet gives it back there as it
- * closes (desk#536). Returns how to stop.
+ * it), until another takes its place. A desk-level sheet covers every window, and what was opened outside any (desk#538).
+ * The focus it held goes to `control` first, so the sheet gives it back there as it closes (desk#536). Returns how to
+ * stop.
  */
 export function closeUnderSheet(panel: RefObject<HTMLElement | null>, owner: () => Element | null | undefined, control: () => Element | null | undefined, close: () => void): () => void {
-  const under = attachedSheet(owner() ?? null)
+  // A desk-level sheet first: it covers a window's sheet too.
+  const covering = () => deskSheetOver(owner() ?? null) ?? attachedSheet(owner() ?? null)
+  const under = covering()
   return subscribeSheets(() => {
-    const over = attachedSheet(owner() ?? null)
+    const over = covering()
     if (!over || over === under) return
     if (panel.current?.contains(document.activeElement)) (control() as HTMLElement | null | undefined)?.focus?.({ preventScroll: true })
     close()

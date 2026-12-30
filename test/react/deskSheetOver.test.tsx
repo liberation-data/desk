@@ -2,8 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useRef, useState, useSyncExternalStore } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
-import { createDesk } from '../../src/core/index.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { canPerform, createDesk, DeskCommands } from '../../src/core/index.js'
 import { ActionSheet, Alert, Desktop, DeskProvider, menuAction, Popover, PopUpButton, Sheet, useContextMenu } from '../../src/react/index.js'
 
 /*
@@ -14,6 +14,24 @@ import { ActionSheet, Alert, Desktop, DeskProvider, menuAction, Popover, PopUpBu
  */
 
 afterEach(cleanup)
+afterEach(() => void vi.restoreAllMocks())
+
+/**
+ * Focus as a browser gives it, which jsdom doesn't: what is inert can't take it, and loses it as it is made inert. A
+ * popover closing under the desk sheet gives the focus back to its button, which the desk sheet holds inert by then.
+ */
+beforeEach(() => {
+  const focus = HTMLElement.prototype.focus
+  const setAttribute = Element.prototype.setAttribute
+  vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+    if (!this.closest('[inert]')) focus.call(this, options)
+  })
+  vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name: string, value: string) {
+    setAttribute.call(this, name, value)
+    const active = document.activeElement
+    if (name === 'inert' && active instanceof HTMLElement && this.contains(active)) active.blur()
+  })
+})
 
 /** Whether the desk sheet is open, kept outside React so a test opens it as a timer or a host would. */
 const deskSheet = (() => {
@@ -33,12 +51,13 @@ const deskSheet = (() => {
 })()
 afterEach(() => void deskSheet.set(false))
 
-type Inside = 'popover' | 'action' | 'contextMenu' | 'popup' | 'alertInPopover'
+type Inside = 'popover' | 'action' | 'contextMenu' | 'popup' | 'alertInPopover' | 'popoverInSheet' | 'alertOverPopup' | 'actionBesideSheet'
 
 function Window({ inside }: { readonly inside: Inside }) {
   const [popover, setPopover] = useState(false)
   const [asking, setAsking] = useState(false)
   const [alerting, setAlerting] = useState(false)
+  const [later, setLater] = useState(false)
   const unload = useRef<HTMLButtonElement>(null)
   const { target, menu } = useContextMenu({ label: 'Actions for row', items: () => [menuAction('Open', () => {})] })
   return (
@@ -66,7 +85,28 @@ function Window({ inside }: { readonly inside: Inside }) {
           {menu}
         </>
       )}
-      {inside === 'popup' && <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} value="road" onChange={() => {}} />}
+      {inside === 'popoverInSheet' && (
+        <Sheet open onDismiss={() => {}} title="Edit ride">
+          <Popover open={popover} onOpenChange={setPopover} label="Filter" trigger={props => <button type="button" {...props}>Filter</button>}>
+            <button type="button">Clear</button>
+          </Popover>
+        </Sheet>
+      )}
+      {inside === 'actionBesideSheet' && (
+        <>
+          <Sheet open onDismiss={() => {}} title="Edit ride">
+            <button type="button" onClick={() => setAsking(true)}>Remove</button>
+          </Sheet>
+          <ActionSheet open={asking} onDismiss={() => setAsking(false)} title="Remove" actions={[{ label: 'Remove ride', onSelect: () => {} }]} />
+        </>
+      )}
+      {inside === 'alertOverPopup' && (
+        <>
+          <button type="button" onClick={() => setTimeout(() => setLater(true))}>Ask later</button>
+          <Alert open={later} title="Ride saved elsewhere" confirmLabel="OK" onConfirm={() => setLater(false)} onCancel={() => setLater(false)} />
+        </>
+      )}
+      {(inside === 'popup' || inside === 'alertOverPopup') && <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} value="road" onChange={() => {}} />}
     </>
   )
 }
@@ -163,6 +203,50 @@ describe('A desk-level sheet opening over what floats beside a window’s contro
     expect(sheet()?.contains(document.activeElement)).toBe(true)
     await user.keyboard('{Escape}')
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /Bike/ }))
+  })
+
+  it('closes a popover drawn in a window’s sheet, which the desk sheet covers too', async () => {
+    const user = userEvent.setup()
+    mount('popoverInSheet')
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeTruthy()
+    await act(async () => deskSheet.set(true))
+    expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull()
+    await user.keyboard('{Escape}')
+    expect(sheet()).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filter' }))
+  })
+
+  it('closes an action sheet drawn beside the window’s sheet whose button opened it', async () => {
+    const user = userEvent.setup()
+    mount('actionBesideSheet')
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(screen.getByRole('menu', { name: 'Remove' })).toBeTruthy()
+    await act(async () => deskSheet.set(true))
+    expect(screen.queryByRole('menu', { name: 'Remove' })).toBeNull()
+    expect(sheet()?.contains(document.activeElement)).toBe(true)
+  })
+
+  it('closes a pop-up button’s list as a desk-level alert opens over it, from a timer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      mount('alertOverPopup')
+      fireEvent.click(screen.getByRole('button', { name: 'Ask later' }))
+      fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+      expect(screen.getByRole('listbox', { name: 'Bike' })).toBeTruthy()
+      await act(async () => void vi.runAllTimers())
+      expect(screen.getByRole('alertdialog', { name: 'Ride saved elsewhere' })).toBeTruthy()
+      expect(screen.queryByRole('listbox')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves the key window’s commands as they were: the desk sheet covers no window for the chain (desk#531)', async () => {
+    const desk = mount('popover')
+    expect(canPerform(desk, DeskCommands.closeWindow)).toBe(true)
+    await act(async () => deskSheet.set(true))
+    expect(canPerform(desk, DeskCommands.closeWindow)).toBe(true)
   })
 
   it('leaves open a popover drawn inside the desk sheet, as that sheet is up', async () => {

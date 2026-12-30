@@ -160,6 +160,15 @@ export function attachedSheet(element: Element | null): Element | null {
   return found
 }
 
+/**
+ * The top desk-level sheet, one drawn outside every window and modal to the whole page, unless `element` is in it. It
+ * is attached to the body, which is no window: attachedSheet, isCovered and the chain never see it (desk#538).
+ */
+export const deskSheetOver = (element: Element | null): Element | null => {
+  const top = element && topSheet(element.ownerDocument.body)
+  return top && !top.contains(element) ? top : null
+}
+
 /** Whether `desk`'s key window, on `stage`, is there and no sheet covers it: what the desk does to it waits till then. */
 export const keyWindowFree = (desk: Desk, stage: ParentNode): boolean => {
   const id = focusedId(desk.getState())

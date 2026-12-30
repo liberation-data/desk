@@ -557,8 +557,8 @@ open.
   responsible for what each one shows.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
-  and give focus back to the item when they close; a sheet opening in their window closes them, and takes the
-  first Escape. A workspace's dock menu is the example: its windows are
+  and give focus back to the item when they close; a sheet opening in their window, or over the whole desk,
+  closes them, and takes the first Escape. A workspace's dock menu is the example: its windows are
   also in the app's Window menu, its Settings also behind ⌘, and the app menu.
 
 ### Standard shortcuts
@@ -789,7 +789,7 @@ From least to most interrupting — use the least that works:
 | **Inline** | the result belongs next to what caused it: a saved tick, a field error |
 | **Badge** | something is waiting, and the person will come to it |
 | **Toast** | a background action finished; it disappears on its own and offers Undo |
-| **Popover** | a small task tied to one control; dismissed by pressing outside, as its window goes behind another, or as a sheet opens in its window |
+| **Popover** | a small task tied to one control; dismissed by pressing outside, as its window goes behind another, or as a sheet opens in its window or over the whole desk |
 | **Action sheet** | one thing that can be done several ways, or a destructive choice that deserves a moment, asked beside the control |
 | **Sheet** | a task that belongs to one window and blocks only that window: its commands too, from the keyboard and the menus, but not the app's; and keys typed in it reach nothing it covers |
 | **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred, it blocks the whole desk until it is done |

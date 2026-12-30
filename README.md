@@ -1036,7 +1036,7 @@ const toast = useToast()
 toast.show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: restore } })
 ```
 
-A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. It follows its window as that moves, and closes, as an action sheet does, when the window is minimized or another comes in front; the focus then stays with the window in front. It closes too as a sheet opens in its window, from a shortcut, say, rather than float over it: the focus goes into the sheet, and back to the popover's control as the sheet closes. So a sheet a popover's button opens is rendered beside the `Popover`, not inside it, where closing would take it away. A **sheet** belongs to one window
+A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. It follows its window as that moves, and closes, as an action sheet does, when the window is minimized or another comes in front; the focus then stays with the window in front. It closes too as a sheet opens in its window, from a shortcut, say, or a desk-level sheet opens over the whole desk, from a timer, rather than float over it: the focus goes into the sheet, and back to the popover's control as the sheet closes. One inside that desk-level sheet stays open. So a sheet a popover's button opens is rendered beside the `Popover`, not inside it, where closing would take it away. A **sheet** belongs to one window
 and blocks only that window — it renders inside it, so the rest of the desk stays usable. Rendered outside any
 window, for a form that comes before one ("New …"), it is the desk's sheet instead: centred, modal to the whole
 desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. Return
@@ -1053,7 +1053,7 @@ when there is no room beside it, in a narrow window, or with no anchor. Cancel i
 focus starts on the first action that isn't destructive, and the arrow keys move between them. All of
 these but the toast trap focus, give it back on close (never into a window gone behind another), and answer Escape
 topmost-first. An action sheet, as a popover, closes as its window is minimized or another comes in front, or a sheet
-opens in it.
+opens in it or over the whole desk.
 
 ## Menu bar
 
@@ -2641,7 +2641,7 @@ that gives its own right-click for the press doesn't open it twice. The Menu key
 item, with the first item ready. `target` carries `onPointerDown` for the long press: chain your own through it,
 as with `onKeyDown`. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
-gives focus back; as a sheet opens over it, in its window (or over the sheet it is in), it closes and the focus goes
+gives focus back; as a sheet opens over it, in its window (or over the sheet it is in) or over the whole desk, it closes and the focus goes
 into the sheet, which gives it back to the item; a shortcut pressed while it is open closes it too, and runs from that item (a character typed
 alone is the menu's, as typing is in a Mac's, and so are Backspace and Delete, which correct it). Only the page's shortcuts hear it: the menu is drawn outside the item,
 so a keymap bound on an element round it (`useShortcuts`' `target`) does not. `onOpenChange(open)` is called in the event
