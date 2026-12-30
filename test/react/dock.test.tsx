@@ -948,7 +948,7 @@ describe('telling a host a stack shows', () => {
     rerender(view(MENUED(menu).filter(e => e.id !== 'tools'), told))
     expect(screen.queryByRole('menu')).toBeNull()
     expect(told.mock.calls).toEqual([[true], [false]])
-    // The count is back at 0, not stuck: the next menu says open, and closing it says closed.
+    // The layer is clear, not stuck: the next menu says open, and closing it says closed.
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
