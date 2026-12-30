@@ -751,6 +751,194 @@ describe('telling a host a stack shows', () => {
     expect(told.mock.calls).toEqual([[true], [false]])
   })
 
+  // An item's menu opened over a stack's open panel takes over from it, as a stack's own menu does: no closed in
+  // between, or a host that lifts its page for either would drop it for a moment (desk#511).
+  it('says open once as an item\u2019s menu takes over from an open stack\u2019s panel, and closed as the menu goes', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
+  // A mouse's right-click presses first: the press on an item that opens its menu leaves the panel for the menu to take
+  // over, and a left press outside still folds it (desk#511).
+  // As a real browser orders a right-click: the press moves focus to the item at mousedown, before the right-click
+  // comes, so the panel must not fold on that focus move (seen in Chrome; jsdom moves no focus on a press).
+  it('keeps the panel through a right-click as a browser orders it: press, focus to the item, then the menu', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    const music = screen.getByRole('button', { name: 'Music' })
+    fireEvent.pointerDown(music, { button: 2, pointerType: 'mouse', clientX: 30, clientY: 30 })
+    act(() => music.focus())
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    fireEvent.pointerUp(music, { button: 2, pointerType: 'mouse' })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true]])
+  })
+
+  it('keeps the panel through a right press on an item, so its menu takes over without a closed between', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    const music = screen.getByRole('button', { name: 'Music' })
+    fireEvent.pointerDown(music, { button: 2, clientX: 30, clientY: 30 })
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    fireEvent.pointerDown(document.body, { button: 0 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+  })
+
+  // A press on the panel's title leaves focus nowhere, so no focus leaving the panel folds it: the right-click does.
+  it('folds the panel as an item\u2019s menu opens even with focus already out of the panel', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    ;(document.activeElement as HTMLElement).blur()
+    expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+    const music = screen.getByRole('button', { name: 'Music' })
+    fireEvent.pointerDown(music, { button: 2, clientX: 30, clientY: 30 })
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true]])
+  })
+
+  // A press elsewhere in the dock waits for its release: a right-click or a long press there opens a menu first, which
+  // takes over from the panel. A press outside the dock folds it at once (desk#511, #520).
+  it('folds the panel at the release of a press elsewhere in the dock, and at once for a press outside it', () => {
+    vi.useFakeTimers()
+    try {
+      const told = vi.fn()
+      render(view(MENUED(), told))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      const music = screen.getByRole('button', { name: 'Music' })
+      fireEvent.pointerDown(music, { button: 0, pointerType: 'mouse' })
+      expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+      fireEvent.pointerUp(music, { button: 0, pointerType: 'mouse' })
+      act(() => vi.runAllTimers())
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // A press held in the dock keeps the panel only for its release: a cancelled press folds it as a release does, and
+  // switching away folds it at once, held or not.
+  it('folds the panel as a press held in the dock is cancelled, and at once as the window loses focus while held', () => {
+    vi.useFakeTimers()
+    try {
+      const told = vi.fn()
+      render(view(MENUED(), told))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      const music = screen.getByRole('button', { name: 'Music' })
+      fireEvent.pointerDown(music, { button: 0, pointerType: 'touch' })
+      fireEvent.pointerCancel(music, { pointerType: 'touch' })
+      act(() => vi.runAllTimers())
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      fireEvent.pointerDown(music, { button: 0, pointerType: 'mouse' })
+      act(() => music.focus())
+      expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+      fireEvent(window, new Event('blur'))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // The system's own menu, as at a right press on the dock's rule, can keep the release: the next press starts over.
+  it('forgets a press in the dock whose release never came, at the next press in the panel', () => {
+    vi.useFakeTimers()
+    try {
+      render(view(MENUED(), vi.fn()))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      fireEvent.pointerDown(screen.getByRole('toolbar'), { button: 2, pointerType: 'mouse' })
+      const title = within(screen.getByRole('dialog', { name: 'Tools' })).getByText('Tools')
+      fireEvent.pointerDown(title, { button: 0, pointerType: 'mouse' })
+      fireEvent.pointerUp(title, { button: 0, pointerType: 'mouse' })
+      act(() => vi.runAllTimers())
+      expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says open once as a long press on an item opens its menu over the panel (desk#520)', () => {
+    vi.useFakeTimers()
+    try {
+      const told = vi.fn()
+      render(view(MENUED(), told))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      const music = screen.getByRole('button', { name: 'Music' })
+      fireEvent.pointerDown(music, { button: 0, pointerType: 'touch', isPrimary: true, clientX: 30, clientY: 30 })
+      act(() => vi.advanceTimersByTime(1000))
+      expect(screen.getByRole('menu')).toBeTruthy()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.pointerUp(music, { button: 0, pointerType: 'touch' })
+      act(() => vi.runAllTimers())
+      expect(screen.getByRole('menu')).toBeTruthy()
+      expect(told.mock.calls).toEqual([[true]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // With nothing to open, the right-click is the browser's own, and the panel goes at the release, as for any press.
+  it('folds the panel at a right-click on an item with no menu, or an empty one', () => {
+    vi.useFakeTimers()
+    try {
+      for (const entries of [
+        [dockItem({ id: 'music', label: 'Music', icon }), ...MENUED().slice(1)],
+        MENUED(() => []),
+      ]) {
+        const told = vi.fn()
+        const { unmount } = render(view(entries, told))
+        fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+        const music = screen.getByRole('button', { name: 'Music' })
+        fireEvent.pointerDown(music, { button: 2, pointerType: 'mouse' })
+        fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+        fireEvent.pointerUp(music, { button: 2, pointerType: 'mouse' })
+        act(() => vi.runAllTimers())
+        expect(screen.queryByRole('menu')).toBeNull()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(told.mock.calls).toEqual([[true], [false]])
+        unmount()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says closed as the dock goes with an item\u2019s menu open over where the panel was', () => {
+    const told = vi.fn()
+    const { unmount } = render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+    unmount()
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
   it('says closed when a stack leaves the dock with its own menu open, and open again for the next menu', () => {
     const told = vi.fn()
     const menu = () => [{ type: 'action' as const, label: 'Remove', onSelect: () => {} }]
@@ -760,7 +948,7 @@ describe('telling a host a stack shows', () => {
     rerender(view(MENUED(menu).filter(e => e.id !== 'tools'), told))
     expect(screen.queryByRole('menu')).toBeNull()
     expect(told.mock.calls).toEqual([[true], [false]])
-    // The count is back at 0, not stuck: the next menu says open, and closing it says closed.
+    // The layer is clear, not stuck: the next menu says open, and closing it says closed.
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
