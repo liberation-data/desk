@@ -716,7 +716,10 @@ describe('useContextMenu', () => {
       expect(told.mock.calls).toEqual([[true], [false]])
     }
     told.mockClear()
-    fireEvent.contextMenu(button)
+    fireEvent.contextMenu(button, { clientX: 10, clientY: 10 })
+    // Opened again at another place while open, it is still the one open.
+    fireEvent.contextMenu(button, { clientX: 40, clientY: 40 })
+    expect(told.mock.calls).toEqual([[true]])
     unmount()
     expect(told.mock.calls).toEqual([[true], [false]])
   })
