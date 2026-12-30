@@ -146,10 +146,12 @@ function useModalToDesk(scrim: RefObject<HTMLElement | null>, active: boolean) {
 
 /**
  * Ends a key's way up React's tree at a sheet, so React handlers of what the sheet covers (a list's Delete, its Return)
- * don't hear what is typed in it (desk#528); the sheet's own, and those inside it, already have. Only React's walk stops:
- * its `stopPropagation` stops the native event too, at React's root, and a window's sheet must leave the key to the
- * window's and the document's listeners (the shortcuts, the menus), for what answers in it (desk#526). A desk sheet's
- * key goes no further at all, the native event's either (useModalToDesk).
+ * don't hear what is typed in it (desk#528); the sheet's own, and those inside it, already have. Only React's walk stops,
+ * as the second half of React's own `stopPropagation` does: its first half stops the native event too, at the window the
+ * sheet is drawn in (React listens there, a portal's container), and a window's sheet must leave the key to the window's
+ * and the document's listeners (the shortcuts, the menus), for what answers in it (desk#526). Capture handlers around
+ * it (`onKeyDownCapture`) have heard the key already. A desk sheet's and an Alert's keydown goes no further at all, the
+ * native event's either (useModalToDesk); their keyup and keypress stop here.
  */
 const keepFromCovered = (event: SyntheticEvent) => {
   event.isPropagationStopped = () => true
@@ -422,7 +424,7 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
   if (!open) return null
 
   return createPortal(
-    <div ref={scrim} className="desk-alert-scrim" onKeyDown={onKeyDown}>
+    <div ref={scrim} className="desk-alert-scrim" onKeyDown={onKeyDown} onKeyUp={keepFromCovered} onKeyPress={keepFromCovered}>
       <div
         ref={panel}
         role="alertdialog"
