@@ -711,7 +711,7 @@ describe('MenuBar', () => {
     }
   }
 
-  it('marks every panel of Desk’s own that opens inside the bar as a surface of its own: its open menu and a popup list in `trailing` (desk#409)', () => {
+  it('marks every panel of Desk’s own that opens from the bar as a surface of its own: its open menu, and a popup list in `trailing`, drawn in the body as from the shell (desk#409, desk#529)', () => {
     render(
       <div data-look="gnome">
         <DeskProvider desk={createDesk()}>
@@ -730,13 +730,18 @@ describe('MenuBar', () => {
       opened.push(...bar.querySelectorAll('.desk-menu'))
       fireEvent.click(screen.getByRole('menuitem', { name: title }))
     }
-    fireEvent.click(within(bar as HTMLElement).getByRole('button', { name: /Account/ }))
-    opened.push(...bar.querySelectorAll('.desk-popup-list'))
-    // Each is drawn inside the bar, not portalled out of it, so it is the bar's rules that reach it.
-    expect(opened.map(el => el.className)).toEqual(['desk-menu', 'desk-menu', 'desk-popup-list'])
+    // The menus are drawn inside the bar, so it is the bar's rules that reach them.
+    expect(opened.map(el => el.className)).toEqual(['desk-menu', 'desk-menu'])
     for (const el of opened) expect(el.hasAttribute('data-desk-surface'), el.className).toBe(true)
     // And the bar itself, and its own words, are not one.
-    expect(bar.querySelectorAll('[data-desk-surface]')).toHaveLength(1)
+    expect(bar.querySelectorAll('[data-desk-surface]')).toHaveLength(0)
+    // A popup list is drawn in the body, as a popover is (desk#529): still a surface of its own, and marked as opened from
+    // the shell, so it takes GNOME's dark set there, as the bar's own menus have it.
+    fireEvent.click(within(bar as HTMLElement).getByRole('button', { name: /Account/ }))
+    const list = screen.getByRole('listbox', { name: 'Account' })
+    expect(bar.contains(list)).toBe(false)
+    expect(list.hasAttribute('data-desk-surface')).toBe(true)
+    expect(list.hasAttribute('data-desk-shell')).toBe(true)
   })
 
   it('marks a menu opened from the keyboard, and one that gave way for room or a status menu that did, as a surface of its own too (desk#409)', () => {

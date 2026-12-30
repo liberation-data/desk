@@ -923,13 +923,12 @@
 }
 
 .desk-popup-list {
-  position: absolute;
-  z-index: 1200;
-  top: calc(100% + 4px);
-  left: 0;
-  /* As wide as the widest option, as a menu is; never narrower than the button, nor past the screen. */
+  /* Fixed, in the body, placed by script beside its control (place.ts), as a popover is: what scrolls round the control
+     (a sheet's body, a popover's panel) never cuts it off. Above a popover (1350), which it may open from; beneath an alert. */
+  position: fixed;
+  z-index: 1360;
+  /* As wide as the widest option, as a menu is; never narrower than its control (set by script), nor past the screen. */
   width: max-content;
-  min-width: 100%;
   max-width: min(360px, calc(100vw - 32px));
   box-sizing: border-box;
   max-height: 40vh;
@@ -941,7 +940,11 @@
   border-radius: 10px;
   background: var(--desk-surface);
   box-shadow: var(--desk-shadow-floating);
+  /* In the body, outside the app's root: its ink and type come with it. */
+  color: var(--desk-ink);
+  font-family: var(--desk-font);
   animation: desk-menu-in .12s var(--desk-ease);
+  overscroll-behavior: contain;
 }
 
 .desk-popup-list:focus {

@@ -6,7 +6,7 @@ import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { perform } from '../../src/core/commands.js'
-import { DeskProvider, DragProvider, MenuBar, menuAction, menuCommand, TokenField, useCommand, useContextMenu } from '../../src/react/index.js'
+import { DeskProvider, Desktop, DragProvider, MenuBar, menuAction, menuCommand, Popover, Sheet, TokenField, useCommand, useContextMenu, useDeskState } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
 import { inMedia, parse as parseCss } from '../stylesheet.js'
@@ -2351,5 +2351,180 @@ describe('TokenField: what a suggestion shows', () => {
       expect(decl('.desk-token-match', 'background')).toBe('none')
       expect(decl('.desk-token-match', 'text-decoration', 'forced-colors')).toBe('underline')
     })
+  })
+})
+
+/*
+ * In a sheet or a popover, the suggestions are drawn in the body, beside the field, not inside the sheet's body or the
+ * popover's panel, which scroll and so cut the list off (desk#529). jsdom can't measure the clipping; where the list is
+ * drawn is its cause.
+ */
+describe('TokenField in a Sheet or a Popover (desk#529)', () => {
+  function InSheet({ onDismiss = () => {} }: { readonly onDismiss?: () => void }) {
+    return (
+      <Sheet open title="New message" onDismiss={onDismiss}>
+        <Harness />
+      </Sheet>
+    )
+  }
+
+  function InPopover({ onOpenChange = () => {} }: { readonly onOpenChange?: (open: boolean) => void }) {
+    const [open, setOpen] = useState(true)
+    return (
+      <Popover open={open} onOpenChange={next => { onOpenChange(next); setOpen(next) }} label="Share" trigger={props => <button type="button" {...props}>Share</button>}>
+        <Harness />
+      </Popover>
+    )
+  }
+
+  it('draws its suggestions outside the sheet’s scrolling body', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    await user.click(field())
+    await user.keyboard('a')
+    const list = screen.getByRole('listbox')
+    expect(list.closest('.desk-sheet-body')).toBeNull()
+    expect(list.closest('.desk-sheet')).toBeNull()
+  })
+
+  it('draws its suggestions outside the popover’s panel', async () => {
+    const user = userEvent.setup()
+    render(<InPopover />)
+    await user.click(field())
+    await user.keyboard('a')
+    const list = screen.getByRole('listbox')
+    expect(list.closest('.desk-popover')).toBeNull()
+  })
+
+  it('in a popover, a click on a suggestion takes it, keeps the focus in the field, and leaves the popover open', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<InPopover onOpenChange={changed} />)
+    await user.click(field())
+    await user.keyboard('gra')
+    await user.click(screen.getByRole('option', { name: /Grace/ }))
+    expect(value()).toBe(fullText(GRACE))
+    expect(document.activeElement).toBe(field())
+    expect(changed).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Share' })).toBeTruthy()
+  })
+
+  it('in a popover, Escape closes the suggestions alone, then the popover', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<InPopover onOpenChange={changed} />)
+    await user.click(field())
+    await user.keyboard('a')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(changed).not.toHaveBeenCalled()
+    await user.keyboard('{Escape}')
+    expect(changed).toHaveBeenCalledWith(false)
+  })
+
+  it('in a desk-level sheet, the list is not inert, and the arrows and Return take a suggestion with the focus kept in the field', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    await user.click(field())
+    await user.keyboard('a')
+    expect(screen.getByRole('listbox').closest('[inert]')).toBeNull()
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(value()).toBe(fullText(ADA))
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('is at least as wide as the field, and placed again as its suggestions change', async () => {
+    const user = userEvent.setup()
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const box = this.matches('.desk-token-field') ? { left: 20, right: 260, top: 10, bottom: 42 } : { left: 0, right: 0, top: 0, bottom: 0 }
+      return { ...box, width: box.right - box.left, height: box.bottom - box.top, x: box.left, y: box.top, toJSON: () => ({}) } as DOMRect
+    })
+    try {
+      render(<InSheet />)
+      await user.click(field())
+      await user.keyboard('a')
+      const list = screen.getByRole('listbox')
+      expect([list.style.minWidth, list.style.left, list.style.top]).toEqual(['240px', '20px', '46px'])
+      list.style.top = ''
+      await user.keyboard('l')
+      expect(screen.getByRole('listbox').style.top).toBe('46px')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+/* Its suggestions are the topmost layer in a sheet too: Escape closes them alone; a second Escape closes the sheet (desk#532). */
+describe('TokenField: Escape in a Sheet (desk#532)', () => {
+  function Form() {
+    const [open, setOpen] = useState(true)
+    return (
+      <Sheet open={open} title="New message" onDismiss={() => setOpen(false)}>
+        <Harness />
+      </Sheet>
+    )
+  }
+
+  it('closes only the suggestions; the sheet and the typed text stay, and a second Escape closes the sheet', async () => {
+    const user = userEvent.setup()
+    render(<Form />)
+    await user.click(field())
+    await user.keyboard('a')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'New message' })).toBeTruthy()
+    expect(field()).toHaveProperty('value', 'a')
+    expect(document.activeElement).toBe(field())
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'New message' })).toBeNull()
+  })
+})
+
+describe('TokenField in a window that is minimized (desk#529)', () => {
+  // Its window reads the desk, so it renders again in the commit that minimizes it or moves the focus.
+  function Reading() {
+    useDeskState()
+    return <Harness />
+  }
+  for (const how of ['minimized', 'behind another'] as const) {
+    it(`closes its suggestions in a window that reads the desk, ${how}`, async () => {
+      const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+      render(
+        <DeskProvider desk={desk}>
+          <Desktop title={id => id} renderWindow={id => (id === 'mail' ? <Reading /> : <p>Notes</p>)} />
+        </DeskProvider>,
+      )
+      act(() => {
+        // Minimized alone: another window would take the focus, and the field's blur would close the list by itself.
+        if (how === 'behind another') desk.open('notes')
+        desk.open('mail')
+      })
+      const user = userEvent.setup()
+      await user.click(field())
+      await highlight(user, 'a')
+      await act(async () => (how === 'minimized' ? desk.minimize('mail') : desk.focus('notes')))
+      expect(screen.queryByRole('listbox')).toBeNull()
+    })
+  }
+
+  it('closes its suggestions, which take nothing, and keeps the text: restored, the field is as it was left', async () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <Harness />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('mail'))
+    const user = userEvent.setup()
+    await user.click(field())
+    await highlight(user, 'a')
+    await act(async () => desk.minimize('mail'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await act(async () => desk.focus('mail'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(value()).toBe('')
+    expect(field()).toHaveProperty('value', 'a')
   })
 })

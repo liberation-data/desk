@@ -1,5 +1,5 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { WILL_PERFORM } from '../core/commands.js'
 import type {
   ClipboardEvent as ReactClipboardEvent,
@@ -14,6 +14,7 @@ import type { DraggableResult } from './dnd.js'
 import { DragContext, DragProvider, dragged } from './dragContext.js'
 import type { Drag } from './dragContext.js'
 import { useLayer } from './layers.js'
+import { useControlList } from './place.js'
 import type { MenuItem } from './MenuBar.js'
 
 /*
@@ -432,6 +433,10 @@ function Field<T>({
   const shownList = list?.open && list.items.length > 0 ? list : null
   // A layer, as every popup is: Escape closes the list and keeps the text; with the list closed, Escape goes on.
   useLayer(listId, !!shownList, closeList)
+  // Drawn as a popover is, in the body beside the field, so a sheet's or a popover's scrolling body never cuts it off
+  // (desk#529); placed again as its suggestions change.
+  const suggestions = useRef<HTMLUListElement>(null)
+  useControlList(!!shownList, box, suggestions, closeList, shownList?.items)
 
   /*
    * FOCUS.
@@ -1060,8 +1065,9 @@ function Field<T>({
             onBlur={closeList}
           />
         </div>
-        {shownList && (
+        {shownList && createPortal(
           <ul
+            ref={suggestions}
             id={listId}
             role="listbox"
             aria-labelledby={labelId}
@@ -1098,7 +1104,8 @@ function Field<T>({
                 </li>
               )
             })}
-          </ul>
+          </ul>,
+          document.body,
         )}
       </div>
       {anyProblem && (

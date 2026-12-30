@@ -788,7 +788,7 @@ From least to most interrupting — use the least that works:
 | **Inline** | the result belongs next to what caused it: a saved tick, a field error |
 | **Badge** | something is waiting, and the person will come to it |
 | **Toast** | a background action finished; it disappears on its own and offers Undo |
-| **Popover** | a small task tied to one control; dismissed by pressing outside |
+| **Popover** | a small task tied to one control; dismissed by pressing outside, or as its window goes behind another |
 | **Action sheet** | one thing that can be done several ways, or a destructive choice that deserves a moment, asked beside the control |
 | **Sheet** | a task that belongs to one window and blocks only that window: its commands too, from the keyboard and the menus, but not the app's |
 | **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred, it blocks the whole desk until it is done |
@@ -894,7 +894,8 @@ reach an empty desktop without knowing what to do next.
 - Tab moves between groups; arrow keys move within a group (the dock, a toolbar, a segmented control, a list).
   An arrow with a modifier held is not a step within the group: it is left to the keys of the host or system,
   such as the ones that switch workspaces.
-- Escape dismisses the topmost transient thing: a menu, a stack, a popover, a sheet — in that order.
+- Escape dismisses the topmost transient thing: a menu, a stack, a pop-up button's list or a token field's suggestions, a
+  popover, a sheet — in that order. A list open in a sheet closes alone; the sheet, and what was typed in it, stay.
 - Return performs the default button.
 
 ### Pointer

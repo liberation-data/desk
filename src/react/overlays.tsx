@@ -5,6 +5,7 @@ import { addCommandBarrier, attachSheet, deskWindow, WINDOW_ATTRIBUTE } from '..
 import { Button, returnPerformsDefault } from './controls.js'
 import { useOptionalDesk, useWindowId, WindowContext } from './context.js'
 import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
+import { followAnchor, placePopover, windowBounds } from './place.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
 
@@ -56,18 +57,13 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
     if (anchor && element) placePopover(anchor, element, placement, align)
   }, [placement, align])
 
-  // Measured once it exists, then kept beside its control while anything under it scrolls, and placed again
-  // when what it shows changes size: content that grows after opening (a live note) still fits, or scrolls.
+  // Measured once it exists, then kept beside its control as it moves, and placed again when what it shows changes
+  // size; closed as its window is minimized or another comes in front (followAnchor).
+  const hide = useRef(onOpenChange)
+  hide.current = onOpenChange
   useLayoutEffect(() => {
     if (!open) return
-    const unfollow = followAnchor(panel, place)
-    const content = panel.current?.firstElementChild
-    const observer = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())
-    if (observer && content) observer.observe(content)
-    return () => {
-      unfollow()
-      observer?.disconnect()
-    }
+    return followAnchor(panel, place, { anchor: button.current, onHidden: () => hide.current(false), content: panel.current?.firstElementChild })
   }, [open, place])
 
   return (
@@ -103,72 +99,6 @@ function useDismissOutside(id: string, open: boolean, panel: RefObject<HTMLEleme
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   }, [id, open, panel, control])
-}
-
-/** Places `panel` now, and again when the viewport resizes or anything under it scrolls; returns how to stop. */
-function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void) {
-  place()
-  // Scrolling under it moves its control, so it follows. Its own scrolling doesn't: placing it again then would
-  // lose where it was scrolled to (see placePopover), so a panel that scrolls could never be scrolled.
-  const onScroll = (event: Event) => {
-    if (!panel.current?.contains(event.target as Node)) place()
-  }
-  addEventListener('resize', place)
-  document.addEventListener('scroll', onScroll, true)
-  return () => {
-    removeEventListener('resize', place)
-    document.removeEventListener('scroll', onScroll, true)
-  }
-}
-
-const POPOVER_GAP = 6
-const POPOVER_MARGIN = 8
-
-/** The room inside the window `anchor` is in (or the viewport, without one) and inside the viewport, less a margin. */
-function windowBounds(anchor: Element | null) {
-  const frame = anchor?.closest(`[${WINDOW_ATTRIBUTE}]`)?.getBoundingClientRect()
-  return {
-    left: Math.max(frame?.left ?? 0, 0) + POPOVER_MARGIN,
-    top: Math.max(frame?.top ?? 0, 0) + POPOVER_MARGIN,
-    right: Math.min(frame?.right ?? innerWidth, innerWidth) - POPOVER_MARGIN,
-    bottom: Math.min(frame?.bottom ?? innerHeight, innerHeight) - POPOVER_MARGIN,
-  }
-}
-
-/*
- * A popover floats OVER its window rather than inside it. Drawn in the window's content it made that
- * content taller or wider, so opening an (i) grew a scrollbar or pushed the layout — the window
- * changed size to make room for a note about it. Here it is fixed to the viewport, kept inside the
- * window it belongs to and inside the viewport (a window can reach past the screen's foot), flipped to
- * the other side when its side has no room, and held to the room its side has: what doesn't fit scrolls
- * within it, never off the screen.
- */
-function placePopover(anchor: HTMLElement, element: HTMLElement, placement: 'below' | 'above', align: 'start' | 'end'): boolean {
-  const box = anchor.getBoundingClientRect()
-  const bounds = windowBounds(anchor)
-  // Measured at its full height, which means letting go of its limit for a moment: that would reset where it is
-  // scrolled to, so that is kept and given back.
-  const scrolled = element.scrollTop
-  element.style.maxHeight = ''
-  const { width, height } = element.getBoundingClientRect()
-  const roomBelow = bounds.bottom - box.bottom - POPOVER_GAP
-  const roomAbove = box.top - bounds.top - POPOVER_GAP
-  const fits = (side: 'below' | 'above') => height <= (side === 'below' ? roomBelow : roomAbove)
-  const other = placement === 'below' ? 'above' : 'below'
-  const side = fits(placement) ? placement : fits(other) ? other : roomBelow >= roomAbove ? 'below' : 'above'
-  const below = side === 'below'
-  const room = Math.max(below ? roomBelow : roomAbove, 0)
-  const shown = Math.min(height, room)
-  const preferred = align === 'start' ? box.left : box.right - width
-  const left = Math.max(bounds.left, Math.min(preferred, bounds.right - width))
-  element.style.left = `${left}px`
-  element.style.top = `${below ? box.bottom + POPOVER_GAP : box.top - POPOVER_GAP - shown}px`
-  // Always held to its room, not only when it overflows now: content that grows later scrolls inside it.
-  element.style.maxHeight = `${room}px`
-  element.scrollTop = scrolled
-  element.dataset.side = side
-  // Whether it is shown whole, beside its control: an action sheet that isn't goes to the window's foot instead.
-  return shown === height && width <= bounds.right - bounds.left
 }
 
 /* ── Sheet: a task that belongs to one window, and blocks only that window; with no window, the desk's ── */
@@ -369,10 +299,13 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
 
   useDismissOutside(id, open, panel, anchor, onDismiss)
 
+  const dismiss = useRef(onDismiss)
+  dismiss.current = onDismiss
+  const place = useRef(() => {})
   useLayoutEffect(() => {
     const element = panel.current
     if (!open || !element) return
-    const place = () => {
+    ;(place.current = () => {
       // Measured as it would hang beside its control, under that mode's width cap, not the foot's full width.
       // Placing it resets where it is scrolled to; a long sheet someone has scrolled keeps its place.
       const scrolled = element.scrollTop
@@ -383,10 +316,12 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
       // Without a control, the foot of the window it is drawn for, found as Sheet finds it.
       if (!beside) footOfWindow(anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), element)
       element.scrollTop = scrolled
-    }
-    return followAnchor(panel, place)
+    })()
     // Placed again when what it shows changes: more actions are taller, and at the foot that must move it up.
   }, [open, narrow, anchor, windowId, actions, title, message])
+  // Its window's frame watched, as a popover's is: found as Sheet finds it when there is no control. Only as it opens,
+  // so a commit that changes the frame and what it shows (a window that reads the desk) can't slip between two watches.
+  useLayoutEffect(() => (open ? followAnchor(panel, () => place.current(), { anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), onHidden: () => dismiss.current() }) : undefined), [open, anchor, windowId, desk])
 
   if (!open || typeof document === 'undefined') return null
   // Closed, and focus given back, before the action runs, as a menu does: focus the action moves (a field to

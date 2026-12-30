@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Checkbox, PopUpButton, Sidebar, Slider, Table } from '../../src/react/index.js'
+import { bindShortcuts, createDesk, DeskCommands, focusedId, perform } from '../../src/core/index.js'
+import { Checkbox, Desktop, DeskProvider, Popover, PopUpButton, Sheet, Sidebar, Slider, Table, TextField, useCommand, useDeskState } from '../../src/react/index.js'
 import type { Column, Sort } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -115,6 +116,51 @@ describe('PopUpButton', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(trigger().textContent).toContain('Choose a bike')
+  })
+})
+
+// A long list held to its room scrolls: the chosen option is in sight as it opens, and the one the arrows reach as they
+// move (desk#529: in a small sheet the chosen date sat cut off at the list's foot).
+describe('PopUpButton keeps its highlighted option in sight', () => {
+  const DATES = Array.from({ length: 17 }, (_, i) => ({ value: `d${i}`, label: `Date ${i}` }))
+  function Harness() {
+    const [value, setValue] = useState<string | null>('d8')
+    return <PopUpButton label="Received" options={DATES} value={value} onChange={setValue} />
+  }
+
+  it('scrolls the chosen option into view as it opens, and the highlighted one as the arrows move', async () => {
+    const seen: string[] = []
+    const scroll = vi.fn(function (this: Element) { seen.push(this.textContent ?? '') })
+    const had = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scroll
+    try {
+      const user = userEvent.setup()
+      render(<Harness />)
+      await user.click(screen.getByRole('button', { name: /Received/ }))
+      expect(seen.at(-1)).toContain('Date 8')
+      await user.keyboard('{ArrowDown}')
+      expect(seen.at(-1)).toContain('Date 9')
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' })
+    } finally {
+      Element.prototype.scrollIntoView = had
+    }
+  })
+
+  it('never scrolls the option the pointer rests on, as a menu doesn’t: it would jump out from under it', async () => {
+    const scroll = vi.fn()
+    const had = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scroll
+    try {
+      const user = userEvent.setup()
+      render(<Harness />)
+      await user.click(screen.getByRole('button', { name: /Received/ }))
+      scroll.mockClear()
+      fireEvent.pointerMove(screen.getByRole('option', { name: 'Date 16' }))
+      expect(screen.getByRole('option', { name: 'Date 16' }).hasAttribute('data-active')).toBe(true)
+      expect(scroll).not.toHaveBeenCalled()
+    } finally {
+      Element.prototype.scrollIntoView = had
+    }
   })
 })
 
@@ -433,48 +479,485 @@ describe('Table', () => {
 })
 
 /*
- * jsdom lays nothing out, so the list's width is checked where it is decided — the stylesheet — and its
- * move away from the window's edge with the boxes a browser would measure.
+ * jsdom lays nothing out, so the list's width is checked where it is decided — the stylesheet and its placing — and its
+ * place with the boxes a browser would measure.
  */
 describe('PopUpButton list', () => {
   const css = readFileSync('src/css/controls.css', 'utf8')
   // The rule whose selector is [selector] alone, from the start of its line: not a longer one ending in it.
   const rule = (selector: string) => { const at = css.indexOf(`\n${selector} {`); return at < 0 ? '' : css.slice(at, css.indexOf('}', at)) }
   const LONG = [{ value: 'world', label: 'Your world', description: 'Everything you can open' }, { value: 'mine', label: 'Mine' }] as const
+  afterEach(() => vi.restoreAllMocks())
 
   it('is as wide as its widest option, and an option is one line', () => {
     expect(rule('.desk-popup-list')).toMatch(/width: max-content/)
-    expect(rule('.desk-popup-list')).toMatch(/min-width: 100%/)
     expect(rule('.desk-popup-list')).toMatch(/max-width: min\(360px, calc\(100vw - 32px\)\)/)
+    expect(rule('.desk-popup-list')).toMatch(/position: fixed/)
     expect(rule('.desk-popup-label')).toMatch(/white-space: nowrap/)
     render(<PopUpButton label="Show" size="small" options={LONG} value="mine" onChange={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: /Show/ }))
     expect(screen.getByText('Your world').className).toBe('desk-popup-label')
   })
 
-  function measured(list: { left: number; right: number }) {
+  type Box = { left: number; right: number; top?: number; bottom?: number }
+  /** Opens the list in a window 300 wide and 400 tall, with the button and the list measured as given. */
+  function measured(button: Box, list: Box, dir?: 'rtl') {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const box = this.matches('[data-desk-window]') ? { left: 0, right: 300 } : this.matches('.desk-popup-list') ? list : { left: 0, right: 0 }
-      return { ...box, top: 0, bottom: 0, width: box.right - box.left, height: 0, x: box.left, y: 0, toJSON: () => ({}) } as DOMRect
+      const box: Box = this.matches('[data-desk-window]') ? { left: 0, right: 300, top: 0, bottom: 400 } : this.matches('.desk-popup-list') ? list : this.matches('.desk-popup-button') ? button : { left: 0, right: 0 }
+      const [top, bottom] = [box.top ?? 0, box.bottom ?? 0]
+      return { ...box, top, bottom, width: box.right - box.left, height: bottom - top, x: box.left, y: top, toJSON: () => ({}) } as DOMRect
     })
-    render(<div data-desk-window="w"><PopUpButton label="Show" options={LONG} value="mine" onChange={() => {}} /></div>)
+    render(<div data-desk-window="w" dir={dir}><PopUpButton label="Show" options={LONG} value="mine" onChange={() => {}} /></div>)
     fireEvent.click(screen.getByRole('button', { name: /Show/ }))
     return screen.getByRole('listbox')
   }
+  const BUTTON = { left: 100, right: 180, top: 40, bottom: 64 }
 
-  it('moves left to stay inside its window', () => {
-    expect(measured({ left: 200, right: 420 }).style.left).toBe('-128px')
-    vi.restoreAllMocks()
+  it('hangs below its button, at its start, at least as wide as it', () => {
+    const list = measured(BUTTON, { left: 0, right: 120, top: 0, bottom: 100 })
+    expect([list.style.left, list.style.top, list.style.minWidth]).toEqual(['100px', '68px', '80px'])
+    expect(list.dataset.side).toBe('below')
   })
 
-  it('never past the window\'s left edge', () => {
-    expect(measured({ left: 40, right: 420 }).style.left).toBe('-32px')
-    vi.restoreAllMocks()
+  it('moves left to stay inside its window, never past its left edge', () => {
+    expect(measured(BUTTON, { left: 0, right: 220 }).style.left).toBe('72px')
+    cleanup()
+    expect(measured(BUTTON, { left: 0, right: 400 }).style.left).toBe('8px')
   })
 
-  it('stays where it is when it fits', () => {
-    expect(measured({ left: 20, right: 200 }).style.left).toBe('')
-    vi.restoreAllMocks()
+  it('opens above its button where there is room above and none below', () => {
+    const list = measured({ left: 100, right: 180, top: 320, bottom: 344 }, { left: 0, right: 120, top: 0, bottom: 100 })
+    expect(list.dataset.side).toBe('above')
+    expect(list.style.top).toBe('216px')
+  })
+
+  it('in a right-to-left layout, starts at its button’s right edge and reads right to left', () => {
+    const list = measured(BUTTON, { left: 0, right: 120, top: 0, bottom: 100 }, 'rtl')
+    expect(list.style.left).toBe('60px')
+    expect(list.dir).toBe('rtl')
+  })
+})
+
+/*
+ * In a sheet, the list is drawn in the body, beside its button, not inside the sheet's body, which scrolls and so cut a
+ * long list off at its foot (desk#529). jsdom can't measure the clipping; where the list is drawn is its cause.
+ */
+describe('PopUpButton in a Sheet (desk#529)', () => {
+  const OPTIONS = [{ value: 'road', label: 'Road' }, { value: 'gravel', label: 'Gravel' }, { value: 'mtb', label: 'MTB' }] as const
+
+  function InSheet({ onDismiss = () => {} }: { readonly onDismiss?: () => void }) {
+    const [value, setValue] = useState<(typeof OPTIONS)[number]['value']>('road')
+    return (
+      <Sheet open title="New ride" onDismiss={onDismiss}>
+        <PopUpButton label="Bike" options={OPTIONS} value={value} onChange={setValue} />
+      </Sheet>
+    )
+  }
+
+  it('draws its open list outside the sheet’s scrolling body', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    const list = screen.getByRole('listbox', { name: 'Bike' })
+    expect(list.closest('.desk-sheet-body')).toBeNull()
+    expect(list.closest('.desk-sheet')).toBeNull()
+  })
+
+  it('keeps its keys: the arrows, type-to-select and Return choose, and the focus goes back to the button', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    const button = screen.getByRole('button', { name: /Bike/ })
+    button.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(screen.getByRole('listbox'))
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(button.textContent).toContain('Gravel')
+    expect(document.activeElement).toBe(button)
+    await user.keyboard('{Enter}')
+    await user.keyboard('m{Enter}')
+    expect(button.textContent).toContain('MTB')
+  })
+
+  it('Tab closes it and gives the focus back to its button, which the sheet’s focus trap leaves alone', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    const button = screen.getByRole('button', { name: /Bike/ })
+    await user.click(button)
+    await user.keyboard('{Tab}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('is not made inert by a desk-level sheet, which holds the rest of the page', async () => {
+    const user = userEvent.setup()
+    render(<><button type="button">Behind</button><InSheet /></>)
+    expect(screen.getByText('Behind').closest('[inert]')).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    const list = screen.getByRole('listbox')
+    expect(list.closest('[inert]')).toBeNull()
+    await user.click(within(list).getByRole('option', { name: 'MTB' }))
+    expect(screen.getByRole('button', { name: /Bike/ }).textContent).toContain('MTB')
+  })
+
+  it('a press on the list is not outside it; a press outside closes it and leaves the sheet', async () => {
+    const user = userEvent.setup()
+    const dismissed = vi.fn()
+    render(<InSheet onDismiss={dismissed} />)
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    fireEvent.pointerDown(screen.getByRole('listbox'))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    fireEvent.pointerDown(screen.getByRole('heading', { name: 'New ride' }))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(dismissed).not.toHaveBeenCalled()
+  })
+})
+
+describe('PopUpButton in a Popover (desk#529)', () => {
+  function InPopover({ onOpenChange }: { readonly onOpenChange: (open: boolean) => void }) {
+    const [open, setOpen] = useState(true)
+    const [bike, setBike] = useState<'road' | 'mtb'>('road')
+    return (
+      <Popover open={open} onOpenChange={next => { onOpenChange(next); setOpen(next) }} label="Filter" trigger={props => <button type="button" {...props}>Filter</button>}>
+        <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} value={bike} onChange={setBike} />
+      </Popover>
+    )
+  }
+
+  it('draws its list outside the popover, and a press or a choice in it keeps the popover open', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<InPopover onOpenChange={changed} />)
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    const list = screen.getByRole('listbox')
+    expect(list.closest('.desk-popover')).toBeNull()
+    await user.click(within(list).getByRole('option', { name: 'MTB' }))
+    expect(changed).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Bike/ }).textContent).toContain('MTB')
+  })
+
+  it('Escape closes the list alone, then the popover', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<InPopover onOpenChange={changed} />)
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(changed).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Bike/ }))
+    await user.keyboard('{Escape}')
+    expect(changed).toHaveBeenCalledWith(false)
+  })
+})
+
+/*
+ * The open list is the topmost layer, as a popover or a context menu is: Escape closes it alone and leaves the focus on its
+ * button; the sheet under it, and what was typed there, stay (desk#532).
+ */
+describe('PopUpButton: Escape in a Sheet (desk#532)', () => {
+  function Form() {
+    const [open, setOpen] = useState(true)
+    const [bike, setBike] = useState<'road' | 'mtb'>('road')
+    return (
+      <Sheet open={open} title="New ride" onDismiss={() => setOpen(false)}>
+        <TextField label="Name" />
+        <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} value={bike} onChange={setBike} />
+      </Sheet>
+    )
+  }
+
+  it('closes only the list; the sheet and its typed text stay, and a second Escape closes the sheet', async () => {
+    const user = userEvent.setup()
+    render(<Form />)
+    await user.click(screen.getByRole('textbox', { name: 'Name' }))
+    await user.keyboard('Morning loop')
+    const button = screen.getByRole('button', { name: /Bike/ })
+    await user.click(button)
+    expect(screen.getByRole('listbox', { name: 'Bike' })).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'New ride' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'Morning loop')
+    expect(document.activeElement).toBe(button)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'New ride' })).toBeNull()
+  })
+})
+
+/*
+ * Drawn in the body, the list no longer moves or hides with its window: a window moved, zoomed or arranged from the
+ * keyboard or the host's menus fires no scroll or resize, and a minimized one stays mounted (desk#529).
+ */
+describe('PopUpButton in a window that moves or is minimized (desk#529)', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const OPTIONS = [{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }] as const
+
+  function mount() {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <PopUpButton label="Bike" options={OPTIONS} value="road" onChange={() => {}} />} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('rides')
+      desk.float('rides', { x: 100, y: 100, width: 400, height: 300 })
+    })
+    return desk
+  }
+
+  it('follows its button as its window moves', async () => {
+    // The button measured where its window is: the window's inline left and top, as a browser would lay it out.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const frame = this.closest<HTMLElement>('[data-desk-window]')
+      const [x, y] = [parseFloat(frame?.style.left ?? '') || 0, parseFloat(frame?.style.top ?? '') || 0]
+      const box = this.matches('[data-desk-window]') ? { left: x, top: y, right: x + 400, bottom: y + 300 } : this.matches('.desk-popup-button') ? { left: x + 20, top: y + 40, right: x + 120, bottom: y + 64 } : { left: 0, top: 0, right: 0, bottom: 0 }
+      return { ...box, width: box.right - box.left, height: box.bottom - box.top, x: box.left, y: box.top, toJSON: () => ({}) } as DOMRect
+    })
+    const desk = mount()
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox').style.left).toBe('120px')
+    await act(async () => desk.float('rides', { x: 300, y: 100, width: 400, height: 300 }))
+    expect(screen.getByRole('listbox').style.left).toBe('320px')
+  })
+
+  it('closes as its window is minimized, rather than staying on the desk without it', async () => {
+    const desk = mount()
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await act(async () => desk.minimize('rides'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('goes from the body with its button', () => {
+    const desk = mount()
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    act(() => desk.close('rides'))
+    expect(document.querySelector('.desk-popup-list')).toBeNull()
+  })
+})
+
+/*
+ * Where a browser would lay a control out in nested windows: each frame's inline left and top, added up from the
+ * outermost frame in, and the button 20 in and 40 down from its window's corner.
+ */
+function measureByFrames() {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    let [x, y] = [0, 0]
+    for (let frame = this.closest<HTMLElement>('[data-desk-window]'); frame; frame = frame.parentElement?.closest<HTMLElement>('[data-desk-window]') ?? null) {
+      x += parseFloat(frame.style.left) || 0
+      y += parseFloat(frame.style.top) || 0
+    }
+    const box = this.matches('[data-desk-window]') ? { left: x, top: y, right: x + 400, bottom: y + 300 } : this.matches('.desk-popup-button') ? { left: x + 20, top: y + 40, right: x + 120, bottom: y + 64 } : { left: 0, top: 0, right: 0, bottom: 0 }
+    return { ...box, width: box.right - box.left, height: box.bottom - box.top, x: box.left, y: box.top, toJSON: () => ({}) } as DOMRect
+  })
+}
+
+// Desks nest: a desk drawn in another's window. Its window moves with the outer one, and the list with both (desk#529).
+describe('PopUpButton in a window of a desk inside another desk’s window (desk#529)', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const OPTIONS = [{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }] as const
+
+  it('follows its button as the outer window moves, though its own window’s frame doesn’t change', async () => {
+    measureByFrames()
+    const outer = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    const inner = createDesk({ stage: () => ({ width: 400, height: 300 }) })
+    render(
+      <DeskProvider desk={outer}>
+        <Desktop title={id => id} renderWindow={() => (
+          <DeskProvider desk={inner}>
+            <Desktop title={id => id} renderWindow={() => <PopUpButton label="Bike" options={OPTIONS} value="road" onChange={() => {}} />} />
+          </DeskProvider>
+        )} />
+      </DeskProvider>,
+    )
+    act(() => {
+      outer.open('garage')
+      outer.float('garage', { x: 100, y: 100, width: 400, height: 300 })
+      inner.open('rides')
+      inner.float('rides', { x: 10, y: 10, width: 300, height: 200 })
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox').style.left).toBe('130px')
+    await act(async () => outer.float('garage', { x: 300, y: 100, width: 400, height: 300 }))
+    expect(screen.getByRole('listbox').style.left).toBe('330px')
+  })
+
+  it('closes as the outer window is minimized', async () => {
+    const outer = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    const inner = createDesk({ stage: () => ({ width: 400, height: 300 }) })
+    render(
+      <DeskProvider desk={outer}>
+        <Desktop title={id => id} renderWindow={() => (
+          <DeskProvider desk={inner}>
+            <Desktop title={id => id} renderWindow={() => <PopUpButton label="Bike" options={OPTIONS} value="road" onChange={() => {}} />} />
+          </DeskProvider>
+        )} />
+      </DeskProvider>,
+    )
+    act(() => {
+      outer.open('garage')
+      inner.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await act(async () => outer.minimize('garage'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
+/*
+ * The list is drawn above every window (it is in the body), so another window brought to the front with it open would sit
+ * under it. It closes as its window stops being the key window, as a menu closes on a key that isn't its own (desk#529).
+ */
+describe('PopUpButton when another window comes to the front (desk#529)', () => {
+  const OPTIONS = [{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }] as const
+
+  function mount() {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <PopUpButton label="Bike" options={OPTIONS} value="road" onChange={() => {}} /> : <p>Notes</p>)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    return desk
+  }
+
+  it('closes as another window is focused, and leaves the focus in that window', async () => {
+    const desk = mount()
+    await act(async () => desk.focus('notes'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByText('Notes').closest('[data-desk-window]')?.contains(document.activeElement)).toBe(true)
+  })
+
+  it('closes as the next window is brought forward by its command, sent with the focus in the list', async () => {
+    const desk = mount()
+    expect(document.activeElement).toBe(screen.getByRole('listbox'))
+    await act(async () => void perform(desk, DeskCommands.nextWindow))
+    expect(focusedId(desk.getState())).toBe('notes')
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('stays open in a window that stays in front as another opens behind it, nor when it is focused again', async () => {
+    const desk = mount()
+    await act(async () => desk.focus('rides'))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+  })
+})
+
+// Its window reads the desk, and gives it new options and a new onChange each render: it renders again in the commit that
+// minimizes the window or moves the focus, so the list still closes however that commit runs its effects (desk#529).
+describe('PopUpButton in a window that reads the desk (desk#529)', () => {
+  function Rides() {
+    const state = useDeskState()
+    return <PopUpButton label="Bike" options={[{ value: 'road', label: `Road (${focusedId(state) ?? 'none'})` }, { value: 'mtb', label: 'MTB' }]} value="road" onChange={() => {}} />
+  }
+  function mount() {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <Rides /> : <p>Notes</p>)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    return desk
+  }
+
+  it('closes as its window is minimized', async () => {
+    const desk = mount()
+    await act(async () => desk.minimize('rides'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('closes as another window comes to the front', async () => {
+    const desk = mount()
+    await act(async () => desk.focus('notes'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
+// A desk-level sheet opened over an open list (from a timer, say) holds the list inert, but the list, above every window,
+// would still be drawn over its scrim: it closes (desk#529).
+describe('PopUpButton under a desk-level sheet that opens over it (desk#529)', () => {
+  it('closes as the sheet opens', async () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    let ask = () => {}
+    function Later() {
+      const [open, setOpen] = useState(false)
+      ask = () => setOpen(true)
+      return <Sheet open={open} title="Update ready" onDismiss={() => setOpen(false)}><p>Restart to update.</p></Sheet>
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }]} value="road" onChange={() => {}} />} />
+        <Later />
+      </DeskProvider>,
+    )
+    act(() => desk.open('rides'))
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await act(async () => ask())
+    expect(screen.getByRole('dialog', { name: 'Update ready' })).toBeTruthy()
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
+// The focus in the list, drawn in the body, is outside its window: a command sent then still reaches that window (desk#529).
+describe('Commands with the focus in a PopUpButton’s list (desk#529)', () => {
+  it('Close Window closes the window the list belongs to', async () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    const where: string[] = []
+    function Rides() {
+      useCommand('test.where', () => void where.push('rides'))
+      return <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }]} value="road" onChange={() => {}} />
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <Rides /> : <p>Notes</p>)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(document.activeElement).toBe(screen.getByRole('listbox'))
+    expect(perform(desk, 'test.where')).toBe(true)
+    expect(where).toEqual(['rides'])
+    await act(async () => void perform(desk, DeskCommands.closeWindow))
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['notes'])
+  })
+
+  it('so does its shortcut, pressed in the list', async () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }]} value="road" onChange={() => {}} /> : <p>Notes</p>)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    const unbind = bindShortcuts(desk, { 'mod+w': DeskCommands.closeWindow }, { apple: true })
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+      await act(async () => void fireEvent.keyDown(screen.getByRole('listbox'), { key: 'w', metaKey: true }))
+      expect(desk.getState().windows.map(w => w.id)).toEqual(['notes'])
+    } finally {
+      unbind()
+    }
   })
 })
 

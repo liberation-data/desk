@@ -1001,7 +1001,10 @@ hierarchy cannot indent itself out of the list. A row is one line, cut with an e
 When what is on show runs past the chosen row — a page that holds three headings — name the others in
 `showing` and they are marked with it; marked rows that touch read as one block, round only at its two ends. A **pop-up button** is what a
 segmented control becomes when there are too many options to show at once; unlike a menu it takes focus, and
-typing jumps to an option (the same letter again moves on to the next one it starts). A **checkbox**
+typing jumps to an option (the same letter again moves on to the next one it starts). Its list, as a token field's
+suggestions, is drawn as a popover is: over the window, beside its control (above it when it fits there and not below), at
+least as wide, so a sheet's or a popover's scrolling body never cuts it off; Escape closes the list alone. It closes too as
+its window is minimized or goes behind another, and as a desk-level sheet opens over it. A **checkbox**
 is for a setting that waits for Save (a Toggle applies at once),
 and can stand for a mixed set. A **slider** reads its value in words for people who cannot see it. Under a finger
 (`pointer: coarse`) each is a 44px target (HIG.md §9): a checkbox or radio sits in a `.desk-check-hit` span, whose
@@ -1032,7 +1035,7 @@ const toast = useToast()
 toast.show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: restore } })
 ```
 
-A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. A **sheet** belongs to one window
+A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. It follows its window as that moves, and closes, as an action sheet does, when the window is minimized or another comes in front; the focus then stays with the window in front. A **sheet** belongs to one window
 and blocks only that window — it renders inside it, so the rest of the desk stays usable. Rendered outside any
 window, for a form that comes before one ("New …"), it is the desk's sheet instead: centred, modal to the whole
 desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. Return
@@ -1047,7 +1050,8 @@ it. An **action sheet** is for one thing that can be done several ways, or a des
 deserves a moment: a short list beside the control that asked (its `anchor`), or across the window's foot
 when there is no room beside it, in a narrow window, or with no anchor. Cancel is always added, last;
 focus starts on the first action that isn't destructive, and the arrow keys move between them. All of
-these but the toast trap focus, give it back on close, and answer Escape topmost-first.
+these but the toast trap focus, give it back on close (never into a window gone behind another), and answer Escape
+topmost-first. An action sheet, as a popover, closes as its window is minimized or another comes in front.
 
 ## Menu bar
 
@@ -1110,7 +1114,8 @@ on the bar `--desk-ok`, `--desk-warn`, `--desk-bad`, `--desk-info` and `--desk-l
 word, a link or an error in `trailing` or in a status menu's `title` stays readable. Show a status by its icon or its
 word, never by colour alone: a status menu's `icon`, or its `label` as its title, does; a bare coloured dot of your own
 does not. Only the bar's frost does this: a menu, a list or a panel that opens from it is on its own opaque surface, where
-the states and the link keep their colours. Desk's menus and popup lists say so with `data-desk-surface`. A panel your app
+the states and the link keep their colours. Desk's menus and popup lists say so with `data-desk-surface` (a popup list
+is drawn in the body, as a popover is, and takes GNOME's dark shell with it). A panel your app
 opens from its `trailing` control takes `data-desk-surface` too, to keep its states' colours (a `<dialog>` or an element
 with the `popover` attribute needs none). A panel inside the bar left unmarked keeps the bar's ink, which is safe: it still
 reads at 4.5:1 or more there, and a state never shows by colour alone.

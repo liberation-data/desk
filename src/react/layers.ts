@@ -116,7 +116,9 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
       traps.splice(traps.lastIndexOf(panel), 1)
-      if (returnTo.current?.isConnected) returnTo.current.focus({ preventScroll: true })
+      // Never into a window that is no longer in front (one brought forward closed it, see followAnchor): the keys stay
+      // with the window in front.
+      if (returnTo.current?.isConnected && !returnTo.current.closest(`[${WINDOW_ATTRIBUTE}]:not([data-focused])`)) returnTo.current.focus({ preventScroll: true })
     }
   }, [open, panel])
 }

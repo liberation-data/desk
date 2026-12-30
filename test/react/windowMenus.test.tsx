@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useMemo, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk, focusedId } from '../../src/core/index.js'
+import { canPerform, createDesk, DeskCommands, focusedId, perform } from '../../src/core/index.js'
 import type { Desk, HostMenu } from '../../src/core/index.js'
-import { AppFrame, Button, Desktop, DeskShell, MenuBar, menuAction, menuCommand, Sheet, useCommand, useWindowMenus } from '../../src/react/index.js'
+import { AppFrame, Button, Desktop, DeskShell, MenuBar, menuAction, menuCommand, PopUpButton, Sheet, useCommand, useShortcuts, useWindowMenus } from '../../src/react/index.js'
 import type { Menu, MenuHost, MenuItem } from '../../src/react/index.js'
 import { joinFrontMenus } from '../../src/react/windowMenus.js'
 
@@ -768,5 +768,80 @@ describe("an embedded app's menus from inside a sheet, by key and under a sheet 
     expect(sent).toHaveBeenCalledOnce()
     fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Card' }))
     expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Clear card/ }).getAttribute('aria-disabled')).toBe('true')
+  })
+})
+
+/*
+ * A pop-up button's list is drawn in the body (desk#529), outside the window whose sheet holds it: with the focus in the
+ * list, a command still starts at the sheet, the covered window's own commands and actions stay off, Escape closes the
+ * list and then the sheet, and the list still follows that window (desk#526, desk#533).
+ */
+describe('a pop-up list open in a sheet that covers its window', () => {
+  const KEYS = { 'mod+backspace': 'rides.trash' }
+  function Covered({ calls }: { readonly calls: { trash: () => void; action: () => void; find: () => void } }) {
+    useCommand('rides.trash', calls.trash)
+    useShortcuts(KEYS)
+    const menus = useMemo<Menu[]>(() => [{ id: 'ride', label: 'Ride', items: [menuAction('Archive', calls.action, { shortcut: 'mod+e' })] }], [calls])
+    useWindowMenus(menus)
+    const [open, setOpen] = useState(true)
+    return (
+      <Sheet open={open} onDismiss={() => setOpen(false)} title="Export rides">
+        <InSheet find={calls.find} />
+      </Sheet>
+    )
+  }
+  function InSheet({ find }: { readonly find: () => void }) {
+    useCommand('rides.find', find)
+    const [bike, setBike] = useState<'road' | 'mtb'>('road')
+    return <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} value={bike} onChange={setBike} />
+  }
+  async function draw() {
+    const desk = createDesk()
+    const calls = { trash: vi.fn(), action: vi.fn(), find: vi.fn() }
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={[{ id: 'app', label: 'Garage', emphasis: true, items: [] }]} />
+        <Desktop title={id => id} renderWindow={() => <Covered calls={calls} />} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('rides'))
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    const list = screen.getByRole('listbox', { name: 'Bike' })
+    expect(list.closest('[data-desk-window]')).toBeNull()
+    expect(document.activeElement).toBe(list)
+    return { desk, calls, list }
+  }
+
+  it('starts a command at the sheet; the window\u2019s own commands, actions and close stay off', async () => {
+    const { desk, calls, list } = await draw()
+    fireEvent.keyDown(list, { key: 'Backspace', ctrlKey: true })
+    fireEvent.keyDown(list, { key: 'Backspace', metaKey: true })
+    fireEvent.keyDown(list, { key: 'e', ctrlKey: true })
+    fireEvent.keyDown(list, { key: 'e', metaKey: true })
+    expect(calls.trash).not.toHaveBeenCalled()
+    expect(calls.action).not.toHaveBeenCalled()
+    expect(canPerform(desk, 'rides.trash')).toBe(false)
+    expect(canPerform(desk, DeskCommands.closeWindow)).toBe(false)
+    expect(perform(desk, DeskCommands.closeWindow)).toBe(false)
+    expect(perform(desk, 'rides.find')).toBe(true)
+    expect(calls.find).toHaveBeenCalledOnce()
+    expect(focusedId(desk.getState())).toBe('rides')
+    expect(screen.getByRole('listbox')).toBe(list)
+  })
+
+  it('Escape closes the list, then the sheet', async () => {
+    await draw()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Export rides' })).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Bike/ }))
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Export rides' })).toBeNull()
+  })
+
+  it('closes as the window under the sheet is minimized', async () => {
+    const { desk } = await draw()
+    await act(async () => desk.minimize('rides'))
+    expect(screen.queryByRole('listbox')).toBeNull()
   })
 })
