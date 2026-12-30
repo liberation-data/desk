@@ -2932,7 +2932,8 @@ its own windows, even where the two share a window id; to find a desk's window y
 A window's `Sheet` blocks that window's commands too, from the keyboard and the menus, wherever the focus is: they
 answer as off while it is up, as do close, zoom, minimize, move and snap for that window. The app's commands
 (`at: 'app'`, the menu bar's own) still run, and so do those the sheet holds: a `useCommand` inside a sheet answers at
-the sheet, as one in a window answers at the window.
+the sheet, as one in a window answers at the window; one in the component that renders the `<Sheet>` is the window's,
+and stops with the rest.
 
 A command that reads the form, such as Send, Save or Submit, is marked `endsEditing`, as AppKit's actions call
 `endEditing` first: before its handler runs, the field being typed in finishes what is typed, so an address typed in

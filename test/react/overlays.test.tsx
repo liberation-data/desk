@@ -782,6 +782,21 @@ describe('A destructive action in a sheet', () => {
       expect(canPerform(desk, DeskCommands.nextWindow)).toBe(true)
     })
 
+    // The buttons are the sheet's as much as its body is: a command one of them answers runs.
+    it('answers the commands of what is in its actions too', () => {
+      const desk = createDesk()
+      desk.open('rides')
+      const save = vi.fn()
+      function Save() {
+        useCommand('rides.save', save)
+        return <Button intent="default">Save</Button>
+      }
+      render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <Sheet open onDismiss={() => {}} title="Export rides" actions={<Save />} />} /></DeskProvider>)
+      act(() => screen.getByRole('button', { name: 'Save' }).focus())
+      expect(perform(desk, 'rides.save')).toBe(true)
+      expect(save).toHaveBeenCalledOnce()
+    })
+
     // The focus isn't always in the sheet: on the window it covers once brought forward, on the page after a press on
     // nothing, or in a popover the sheet opened, drawn in the body. The chain starts at the window then, not in the sheet.
     it('a window command still does nothing with the focus on the window, or nowhere, and the sheet\u2019s own still answer', () => {

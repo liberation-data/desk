@@ -289,15 +289,17 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       data-level={level}
       onKeyDown={onKeyDown}
     >
-      {/* Focusable, so a press on it between its controls keeps focus, and Return, in it. */}
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}
-        aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet" onKeyDown={onReturn}>
-        <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
-        {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
-        {/* Only this scrolls, so a sheet taller than its window keeps its title and its buttons in sight. */}
-        <div className="desk-sheet-body">{level === 'window' ? <WindowContext.Provider value={sheetContext}>{children}</WindowContext.Provider> : children}</div>
-        {actions && <div className="desk-sheet-actions">{actions}</div>}
-      </div>
+      <WindowContext.Provider value={level === 'window' ? sheetContext : windowContext}>
+        {/* Focusable, so a press on it between its controls keeps focus, and Return, in it. */}
+        <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}
+          aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet" onKeyDown={onReturn}>
+          <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
+          {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
+          {/* Only this scrolls, so a sheet taller than its window keeps its title and its buttons in sight. */}
+          <div className="desk-sheet-body">{children}</div>
+          {actions && <div className="desk-sheet-actions">{actions}</div>}
+        </div>
+      </WindowContext.Provider>
     </div>,
     host,
   )
