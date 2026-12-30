@@ -15,7 +15,7 @@ import {
   windowElement,
 } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
-import { attachedSheet, attachSheet, isCovered } from '../../src/core/commands.js'
+import { addCommandBarrier, attachedSheet, attachSheet, isCovered } from '../../src/core/commands.js'
 
 /*
  * <div data-desk-stage>
@@ -311,6 +311,20 @@ describe('sheets attached to a window', () => {
     await Promise.resolve()
     removers.push(attachSheet(map, 'first', first))
     expect(attachedSheet(map)).toBe(first)
+  })
+
+  it('gives the window its commands back as soon as it is taken off, before its place is let go', () => {
+    on(map, 'map.zoom', () => {})
+    const over = sheet(map)
+    const detach = attachSheet(map, 'over', over)
+    const pass = addCommandBarrier(over, () => map.parentElement)
+    expect(canPerform(desk, 'map.zoom')).toBe(false)
+    pass()
+    detach()
+    expect(isCovered(map)).toBe(false)
+    expect(attachedSheet(map)).toBe(null)
+    expect(canPerform(desk, 'map.zoom')).toBe(true)
+    expect(perform(desk, 'map.zoom')).toBe(true)
   })
 
   it('covers what is drawn inside the window it is attached to', () => {

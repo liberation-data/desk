@@ -532,3 +532,32 @@ describe('a window menu action as a sheet opens and closes', () => {
     expect(enabled('Locked')).toBe(false)
   })
 })
+
+// Menus a component inside the sheet adds are the window's: their actions are off with the window's, while a command
+// in them the sheet answers stays on, as the sheet's own commands still run (desk#526).
+describe('window menus added from inside a sheet', () => {
+  function Inside({ run }: { readonly run: () => void }) {
+    useCommand('sheet.export', run)
+    const menus = useMemo<Menu[]>(() => [{ id: 'export', label: 'Export', items: [menuCommand('Export Now', 'sheet.export'), menuAction('Reset', () => {})] }], [run])
+    useWindowMenus(menus)
+    return <p>Export</p>
+  }
+  it('shows their action off and a command the sheet answers on, which runs', async () => {
+    const desk = createDesk()
+    const run = vi.fn()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => (
+          <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}><Inside run={run} /></Sheet>
+        )} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('rides'))
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Export' }))
+    const rows = within(screen.getByRole('menu')).getAllByRole('menuitem').map(row => row.getAttribute('aria-disabled') === 'true')
+    expect(rows).toEqual([false, true])
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Export Now' }))
+    expect(run).toHaveBeenCalledOnce()
+  })
+})

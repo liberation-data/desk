@@ -264,7 +264,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   // A window's sheet is where the window's chain starts while it is up, and what it doesn't answer goes on past the
   // window, to the app, as AppKit's window-modal sheet: so the window's own commands stop, from the keyboard and from
   // a menu, while the app's still run, and so do the sheet's: a useCommand inside it answers at its panel (desk#526).
-  // useWindowMenus inside it still names the covered window, so its items come out off with the window's.
+  // useWindowMenus inside it still names the covered window, so its actions come out off with the window's.
   const windowContext = useContext(WindowContext)
   const sheetContext = useMemo(() => (windowContext ? { ...windowContext, element: panel } : null), [windowContext])
   useLayoutEffect(() => {
