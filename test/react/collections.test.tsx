@@ -4,8 +4,8 @@ import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk, DeskCommands, focusedId, perform } from '../../src/core/index.js'
-import { Checkbox, Desktop, DeskProvider, Popover, PopUpButton, Sheet, Sidebar, Slider, Table, TextField } from '../../src/react/index.js'
+import { bindShortcuts, createDesk, DeskCommands, focusedId, perform } from '../../src/core/index.js'
+import { Checkbox, Desktop, DeskProvider, Popover, PopUpButton, Sheet, Sidebar, Slider, Table, TextField, useCommand } from '../../src/react/index.js'
 import type { Column, Sort } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -874,6 +874,54 @@ describe('PopUpButton under a desk-level sheet that opens over it (desk#529)', (
     await act(async () => ask())
     expect(screen.getByRole('dialog', { name: 'Update ready' })).toBeTruthy()
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
+// The focus in the list, drawn in the body, is outside its window: a command sent then still reaches that window (desk#529).
+describe('Commands with the focus in a PopUpButton’s list (desk#529)', () => {
+  it('Close Window closes the window the list belongs to', async () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    const where: string[] = []
+    function Rides() {
+      useCommand('test.where', () => void where.push('rides'))
+      return <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }]} value="road" onChange={() => {}} />
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <Rides /> : <p>Notes</p>)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(document.activeElement).toBe(screen.getByRole('listbox'))
+    expect(perform(desk, 'test.where')).toBe(true)
+    expect(where).toEqual(['rides'])
+    await act(async () => void perform(desk, DeskCommands.closeWindow))
+    expect(desk.getState().windows.map(w => w.id)).toEqual(['notes'])
+  })
+
+  it('so does its shortcut, pressed in the list', async () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }]} value="road" onChange={() => {}} /> : <p>Notes</p>)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    const unbind = bindShortcuts(desk, { 'mod+w': DeskCommands.closeWindow }, { apple: true })
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+      await act(async () => void fireEvent.keyDown(screen.getByRole('listbox'), { key: 'w', metaKey: true }))
+      expect(desk.getState().windows.map(w => w.id)).toEqual(['notes'])
+    } finally {
+      unbind()
+    }
   })
 })
 
