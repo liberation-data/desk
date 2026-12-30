@@ -1375,6 +1375,99 @@
   text-transform: none;
 }
 
+/* A heading a section folds under (desk#513): the whole line is the disclosure button, its text in the heading's own style.
+   The button takes its rows' inset, from the spacing scale (HIG §2), and the heading drops its margin, so its words sit as
+   far from the first item as a plain heading's do. */
+.desk-sidebar-heading[data-collapsible] {
+  display: flex;
+  align-items: center;
+  gap: var(--desk-space-1);
+  margin-bottom: 0;
+  padding: 0;
+}
+
+.desk-sidebar-fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--desk-space-1);
+  min-width: 0;
+  padding: var(--desk-space-1) var(--desk-space-2);
+  padding-inline-end: calc(var(--desk-scroll-room) - var(--desk-space-2));
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.desk-sidebar-fold:hover,
+.desk-sidebar-fold:focus-visible {
+  color: var(--desk-ink);
+}
+
+.desk-sidebar-fold:focus-visible {
+  outline: 2px solid var(--desk-focus-ring);
+  outline-offset: -2px;
+}
+
+/* Folded over the chosen item: the heading takes its selected tint, as a Mac marks the folded row over the selection. */
+.desk-sidebar-fold[data-holds-current] {
+  background: color-mix(in srgb, var(--desk-accent) 18%, transparent);
+  color: var(--desk-ink);
+}
+
+.desk-sidebar-fold-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Disclosure's caret, at the line's end, shown on a Mac only on hover and focus; looks.css shows it always elsewhere. */
+.desk-sidebar-fold .desk-disclosure-caret {
+  flex: none;
+  opacity: 0;
+  transition: opacity .12s var(--desk-ease), transform .12s var(--desk-ease);
+}
+
+.desk-sidebar-heading:hover .desk-disclosure-caret,
+.desk-sidebar-fold:focus-visible .desk-disclosure-caret {
+  opacity: 1;
+}
+
+.desk-sidebar-fold[aria-expanded="true"] .desk-disclosure-caret {
+  transform: rotate(45deg);
+}
+
+.desk-sidebar-summary {
+  flex: none;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The rows fold to nothing over the appearing time (HIG §2 Motion), then leave sight; inert keeps them from the keyboard. */
+.desk-sidebar-items {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows .2s var(--desk-ease), visibility .2s var(--desk-ease);
+}
+
+.desk-sidebar-items > ul {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.desk-sidebar-section[data-folded] .desk-sidebar-items {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+
 .desk-sidebar-item {
   display: flex;
   align-items: center;
@@ -1716,13 +1809,15 @@
   .desk-outline-row:is([data-current], [data-showing]):hover:not(:disabled),
   .desk-sidebar-item[data-current],
   .desk-sidebar-item[data-current]:hover:not(:disabled),
+  .desk-sidebar-fold[data-holds-current],
   .desk-icon-cell[aria-selected="true"] .desk-icon-label { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   /* Whatever an app puts in it (a label of its own, a cell's content), then each part of ours. A control in a cell, which
      has a fill or a ring of its own, goes back to the palette, and the row's colours stay off it and what is in it. */
   .desk-popup-option[data-active] *,
   .desk-table tbody tr[data-selected] *:where(:not(:is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring)):not(:is(button, select, .desk-chip, .desk-segmented, .desk-progress) *)),
   .desk-outline-row:is([data-current], [data-showing]) *,
-  .desk-sidebar-item[data-current] * { color: HighlightText; border-color: HighlightText; }
+  .desk-sidebar-item[data-current] *,
+  .desk-sidebar-fold[data-holds-current] * { color: HighlightText; border-color: HighlightText; }
   .desk-table tbody tr[data-selected] :is(button, input, select, textarea, .desk-chip, .desk-segmented, .desk-progress, .desk-spinner-ring) { forced-color-adjust: auto; }
   .desk-popup-option[data-active] .desk-help,
   .desk-sidebar-item[data-current] .desk-sidebar-icon { color: HighlightText; }
@@ -1735,7 +1830,8 @@
   .desk-table tbody tr[data-selected] td { border-bottom-color: CanvasText; }
   .desk-table tbody tr[data-selected]:focus-visible,
   .desk-outline-row:is([data-current], [data-showing]):focus-visible,
-  .desk-sidebar-item[data-current]:focus-visible { outline-color: HighlightText; }
+  .desk-sidebar-item[data-current]:focus-visible,
+  .desk-sidebar-fold[data-holds-current]:focus-visible { outline-color: HighlightText; }
   .desk-toggle[aria-checked] .desk-toggle-knob,
   .desk-progress i { background: CanvasText; }
 }
@@ -1862,8 +1958,22 @@
   }
 }
 
+/* No hover to show it on a touch screen: a folding heading's caret always shows there, and the heading is a finger tall,
+   drawn so, since a hit area grown past its one line would take the taps of the rows beside it (HIG §9). */
+@media (pointer: coarse) {
+  .desk-sidebar-fold {
+    min-height: 44px;
+  }
+
+  .desk-sidebar-fold .desk-disclosure-caret {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .desk-disclosure-caret {
+  .desk-disclosure-caret,
+  .desk-sidebar-fold .desk-disclosure-caret,
+  .desk-sidebar-items {
     transition: none;
   }
 }

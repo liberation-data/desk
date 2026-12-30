@@ -529,3 +529,9 @@
 [data-look="windows"] .desk-action-sheet-item[data-destructive] {
   color: var(--desk-bad);
 }
+
+/* GNOME and Windows draw a folding section's chevron always, not only on hover as a Mac does (desk#513). */
+[data-look="gnome"] .desk-sidebar-fold .desk-disclosure-caret,
+[data-look="windows"] .desk-sidebar-fold .desk-disclosure-caret {
+  opacity: 1;
+}

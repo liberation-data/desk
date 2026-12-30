@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
-import { cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Sidebar } from '../../src/react/index.js'
 import type { SidebarSection } from '../../src/react/index.js'
 import { parse } from '../stylesheet.js'
 
-/* A sidebar's sections, and how their headings read (desk#497). */
+/* A sidebar's sections, how their headings read (desk#497), and how they fold away under them (desk#513). */
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 const SECTIONS: SidebarSection[] = [
   { id: 'places', label: 'Places', items: [{ id: 'inbox', label: 'Inbox' }] },
@@ -53,5 +57,337 @@ describe('a sidebar heading’s case (controls.css)', () => {
     expect(marked[0]!.get('text-transform')).toBe('none')
     expect(marked[0]!.get('letter-spacing')).toBe('normal')
     for (const kept of ['font-size', 'font-weight', 'color']) expect(marked[0]!.has(kept)).toBe(false)
+  })
+})
+
+/* One section per account, as Liberation Mail draws them: each folds away under its heading (desk#513). */
+const ACCOUNTS: SidebarSection[] = [
+  { id: 'places', label: 'Places', items: [{ id: 'inbox', label: 'Inbox' }, { id: 'drafts', label: 'Drafts' }] },
+  { id: 'work', label: 'ada@work.example', asWritten: true, collapsible: true, items: [{ id: 'work-inbox', label: 'Inbox' }, { id: 'work-sent', label: 'Sent' }] },
+  { id: 'home', label: 'ada@home.example', asWritten: true, collapsible: true, items: [{ id: 'home-inbox', label: 'Inbox' }] },
+]
+
+const fold = (section: string) => document.querySelector<HTMLButtonElement>(`[data-section="${section}"] .desk-sidebar-heading button`)
+const list = (section: string) => document.querySelector<HTMLElement>(`[data-section="${section}"] .desk-sidebar-items`)!
+const folded = (section: string) => fold(section)!.getAttribute('aria-expanded') === 'false'
+const item = (id: string) => document.querySelector<HTMLButtonElement>(`[data-item="${id}"]`)!
+const changing = (id: string, more: Partial<SidebarSection>) => ACCOUNTS.map(section => (section.id === id ? { ...section, ...more } : section))
+
+function mail(sections = ACCOUNTS, value = 'inbox', onChange: (id: string) => void = () => {}) {
+  return render(<Sidebar label="Mailboxes" sections={sections} value={value} onChange={onChange} />)
+}
+
+describe('a sidebar section that folds (desk#513)', () => {
+  it('is opt-in: a section not marked collapsible keeps a plain heading, and its items always show', () => {
+    mail()
+    expect(fold('places')).toBeNull()
+    expect(heading('places')!.textContent).toBe('Places')
+    expect(list('places').hasAttribute('inert')).toBe(false)
+    expect(document.querySelector('[data-section="places"]')!.hasAttribute('data-folded')).toBe(false)
+  })
+
+  it('makes its heading a disclosure button, open by default, controlling the list it folds', () => {
+    mail()
+    const button = fold('work')!
+    expect(button.getAttribute('type')).toBe('button')
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(button.textContent).toContain('ada@work.example')
+    const controlled = document.getElementById(button.getAttribute('aria-controls')!)
+    expect(controlled).toBe(list('work'))
+    expect(controlled!.contains(item('work-inbox'))).toBe(true)
+  })
+
+  it('draws Desk’s disclosure caret in the button, not a glyph of its own', () => {
+    mail()
+    const caret = fold('work')!.querySelector('.desk-disclosure-caret')
+    expect(caret).not.toBeNull()
+    expect(caret!.getAttribute('aria-hidden')).toBe('true')
+    expect(caret!.textContent).toBe('')
+  })
+
+  it('folds and unfolds on a click, its items then out of reach', () => {
+    mail()
+    fireEvent.click(fold('work')!)
+    expect(folded('work')).toBe(true)
+    expect(list('work').hasAttribute('inert')).toBe(true)
+    expect(document.querySelector('[data-section="work"]')!.hasAttribute('data-folded')).toBe(true)
+    fireEvent.click(fold('work')!)
+    expect(folded('work')).toBe(false)
+    expect(list('work').hasAttribute('inert')).toBe(false)
+  })
+
+  it.each([['Space', ' '], ['Enter', '{Enter}']])('toggles on %s', async (_, key) => {
+    const user = userEvent.setup()
+    mail()
+    fold('work')!.focus()
+    await user.keyboard(key)
+    expect(folded('work')).toBe(true)
+    await user.keyboard(key)
+    expect(folded('work')).toBe(false)
+  })
+
+  it('folds on Left and unfolds on Right while the heading has focus, each only one way', () => {
+    mail()
+    const button = fold('work')!
+    button.focus()
+    fireEvent.keyDown(button, { key: 'ArrowLeft' })
+    expect(folded('work')).toBe(true)
+    fireEvent.keyDown(button, { key: 'ArrowLeft' })
+    expect(folded('work')).toBe(true)
+    fireEvent.keyDown(button, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(false)
+    fireEvent.keyDown(button, { key: 'ArrowRight' })
+    expect(folded('work')).toBe(false)
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('leaves Left and Right with a modifier held to the host and system (HIG §9)', () => {
+    mail()
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowLeft', altKey: true })
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowLeft', metaKey: true })
+    expect(folded('work')).toBe(false)
+  })
+
+  it('starts folded with defaultCollapsed', () => {
+    mail(changing('work', { defaultCollapsed: true }))
+    expect(folded('work')).toBe(true)
+    expect(folded('home')).toBe(false)
+  })
+
+  it('tells the app when it folds, uncontrolled too', () => {
+    const onCollapsedChange = vi.fn()
+    mail(changing('work', { onCollapsedChange }))
+    fireEvent.click(fold('work')!)
+    expect(onCollapsedChange).toHaveBeenLastCalledWith(true)
+    fireEvent.click(fold('work')!)
+    expect(onCollapsedChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('is controlled by collapsed: it asks, and folds only when told', () => {
+    const onCollapsedChange = vi.fn()
+    const { rerender } = mail(changing('work', { collapsed: false, onCollapsedChange }))
+    fireEvent.click(fold('work')!)
+    expect(onCollapsedChange).toHaveBeenCalledWith(true)
+    expect(folded('work')).toBe(false)
+    rerender(<Sidebar label="Mailboxes" sections={changing('work', { collapsed: true, onCollapsedChange })} value="inbox" onChange={() => {}} />)
+    expect(folded('work')).toBe(true)
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowRight' })
+    expect(onCollapsedChange).toHaveBeenLastCalledWith(false)
+    expect(folded('work')).toBe(true)
+  })
+
+  it('remembers the fold under its key, in the desk’s storage scheme, and opens as it was left', () => {
+    mail(changing('work', { remember: 'mail.work' }))
+    fireEvent.click(fold('work')!)
+    expect(localStorage.getItem('desk.sidebar.mail.work')).not.toBeNull()
+    cleanup()
+    mail(changing('work', { remember: 'mail.work' }))
+    expect(folded('work')).toBe(true)
+    fireEvent.click(fold('work')!)
+    cleanup()
+    mail(changing('work', { remember: 'mail.work', defaultCollapsed: true }))
+    expect(folded('work')).toBe(false)
+  })
+
+  it('remembers nothing without a key', () => {
+    mail()
+    fireEvent.click(fold('work')!)
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('reads storage that holds nothing usable as no memory: the default stands', () => {
+    localStorage.setItem('desk.sidebar.mail.work', 'banana')
+    mail(changing('work', { remember: 'mail.work', defaultCollapsed: true }))
+    expect(folded('work')).toBe(true)
+  })
+
+  it('shows its summary beside the heading only while folded, in the heading’s button before the chevron', () => {
+    mail(changing('work', { summary: <span data-testid="unread">3</span> }))
+    expect(document.querySelector('[data-testid="unread"]')).toBeNull()
+    fireEvent.click(fold('work')!)
+    const summary = document.querySelector('[data-testid="unread"]')!
+    // In the button, so the selected tint of a heading holding the chosen item covers it, and the chevron ends the line.
+    expect(fold('work')!.contains(summary)).toBe(true)
+    expect(fold('work')!.lastElementChild!.classList.contains('desk-disclosure-caret')).toBe(true)
+    fireEvent.click(fold('work')!)
+    expect(document.querySelector('[data-testid="unread"]')).toBeNull()
+  })
+
+  it('reads a count in its summary in words, as the docs show it (HIG §6)', () => {
+    mail(changing('work', { defaultCollapsed: true, summary: <span role="img" aria-label="3 unread">3</span> }))
+    expect(screen.getByRole('button', { name: /^ada@work\.example\s*3 unread$/ })).toBe(fold('work'))
+  })
+
+  it('needs a heading to fold: a collapsible section with no label just shows its items', () => {
+    render(<Sidebar label="Mailboxes" sections={[{ id: 'bare', collapsible: true, defaultCollapsed: true, items: [{ id: 'inbox', label: 'Inbox' }] }]} value="inbox" onChange={() => {}} />)
+    expect(document.querySelector('[data-section="bare"] button.desk-sidebar-item')).not.toBeNull()
+    expect(document.querySelector('[data-section="bare"] .desk-sidebar-heading')).toBeNull()
+    expect(list('bare').hasAttribute('inert')).toBe(false)
+  })
+
+  it('stays open when controlled with no onCollapsedChange: a click asks no one, and nothing folds', () => {
+    mail(changing('work', { collapsed: false }))
+    fireEvent.click(fold('work')!)
+    expect(folded('work')).toBe(false)
+  })
+
+  it('neither reads nor writes its memory while the app holds the state', () => {
+    localStorage.setItem('desk.sidebar.mail.work', 'folded')
+    mail(changing('work', { collapsed: false, remember: 'mail.work', onCollapsedChange: () => {} }))
+    expect(folded('work')).toBe(false)
+    fireEvent.click(fold('work')!)
+    expect(localStorage.getItem('desk.sidebar.mail.work')).toBe('folded')
+  })
+
+  it('takes focus to its heading when it folds over the focused item, never leaving it in the inert rows', () => {
+    const { rerender } = mail(changing('work', { collapsed: false }), 'work-sent')
+    act(() => item('work-sent').focus())
+    rerender(<Sidebar label="Mailboxes" sections={changing('work', { collapsed: true })} value="work-sent" onChange={() => {}} />)
+    expect(document.activeElement).toBe(fold('work'))
+  })
+
+  it('takes focus to its heading when a click folds it with focus still in its rows (Safari does not focus a clicked button)', () => {
+    mail(ACCOUNTS, 'work-sent')
+    act(() => item('work-sent').focus())
+    fireEvent.click(fold('work')!)
+    expect(document.activeElement).toBe(fold('work'))
+  })
+})
+
+describe('moving over a sidebar with folded sections (desk#513)', () => {
+  it('skips a folded section’s items going down and up', () => {
+    const onChange = vi.fn()
+    mail(changing('work', { defaultCollapsed: true }), 'drafts', onChange)
+    fireEvent.keyDown(item('drafts'), { key: 'ArrowDown' })
+    expect(onChange).toHaveBeenLastCalledWith('home-inbox')
+    cleanup()
+    mail(changing('work', { defaultCollapsed: true }), 'home-inbox', onChange)
+    fireEvent.keyDown(item('home-inbox'), { key: 'ArrowUp' })
+    expect(onChange).toHaveBeenLastCalledWith('drafts')
+  })
+
+  it('skips them for Home and End too', () => {
+    const onChange = vi.fn()
+    mail(changing('home', { defaultCollapsed: true }), 'inbox', onChange)
+    fireEvent.keyDown(item('inbox'), { key: 'End' })
+    expect(onChange).toHaveBeenLastCalledWith('work-sent')
+    cleanup()
+    mail(changing('places', { collapsible: true, defaultCollapsed: true }), 'home-inbox', onChange)
+    fireEvent.keyDown(item('home-inbox'), { key: 'Home' })
+    expect(onChange).toHaveBeenLastCalledWith('work-inbox')
+  })
+
+  it('moves from a heading into its own items, or past them when it is folded', () => {
+    const onChange = vi.fn()
+    mail(ACCOUNTS, 'inbox', onChange)
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowDown' })
+    expect(onChange).toHaveBeenLastCalledWith('work-inbox')
+    fireEvent.click(fold('work')!)
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowDown' })
+    expect(onChange).toHaveBeenLastCalledWith('home-inbox')
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowUp' })
+    expect(onChange).toHaveBeenLastCalledWith('drafts')
+  })
+
+  it('focuses the item it moves to, so the walk carries on from there', () => {
+    mail(changing('work', { defaultCollapsed: true }), 'drafts', () => {})
+    fireEvent.keyDown(item('drafts'), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(item('home-inbox'))
+  })
+})
+
+describe('the chosen item in a folded section (desk#513)', () => {
+  it('stays chosen: folding never changes the value', () => {
+    const onChange = vi.fn()
+    mail(ACCOUNTS, 'work-sent', onChange)
+    fireEvent.click(fold('work')!)
+    expect(onChange).not.toHaveBeenCalled()
+    expect(item('work-sent').getAttribute('aria-current')).toBe('page')
+  })
+
+  it('marks the heading as holding it, in words too, and only while folded', () => {
+    mail(ACCOUNTS, 'work-sent')
+    expect(fold('work')!.hasAttribute('data-holds-current')).toBe(false)
+    fireEvent.click(fold('work')!)
+    expect(fold('work')!.hasAttribute('data-holds-current')).toBe(true)
+    expect(fold('work')!.getAttribute('aria-description')).toContain('Sent')
+    expect(fold('home')!.hasAttribute('data-holds-current')).toBe(false)
+    fireEvent.click(fold('work')!)
+    expect(fold('work')!.hasAttribute('data-holds-current')).toBe(false)
+    expect(fold('work')!.hasAttribute('aria-description')).toBe(false)
+  })
+
+  it('makes that heading the list’s tab stop, as the chosen item was', () => {
+    mail(ACCOUNTS, 'work-sent')
+    fireEvent.click(fold('work')!)
+    const stops = [...document.querySelectorAll<HTMLElement>('.desk-sidebar button')].filter(button => button.tabIndex === 0)
+    expect(stops).toContain(fold('work'))
+    expect(stops).not.toContain(item('work-sent'))
+  })
+
+  it('moves on from the heading holding it with the arrows', () => {
+    const onChange = vi.fn()
+    mail(ACCOUNTS, 'work-sent', onChange)
+    fireEvent.click(fold('work')!)
+    act(() => fold('work')!.focus())
+    fireEvent.keyDown(fold('work')!, { key: 'ArrowDown' })
+    expect(onChange).toHaveBeenLastCalledWith('home-inbox')
+  })
+})
+
+describe('a folding heading’s chevron and motion (controls.css, looks.css)', () => {
+  const rules = parse([
+    { part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') },
+    { part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') },
+  ])
+  const find = (selector: string, name: string) => rules.filter(rule => rule.selectors.includes(selector) && rule.decls.has(name))
+  const plain = (selector: string, name: string) => find(selector, name).filter(rule => rule.at.length === 0)
+
+  it('insets the heading by the spacing scale, its words as far from the first item as a plain heading’s (HIG §2)', () => {
+    expect(plain('.desk-sidebar-fold', 'padding')[0]?.decls.get('padding')).toBe('var(--desk-space-1) var(--desk-space-2)')
+    expect(plain('.desk-sidebar-heading', 'margin')[0]?.decls.get('margin')).toBe('0 0 var(--desk-space-1)')
+    expect(plain('.desk-sidebar-heading[data-collapsible]', 'margin-bottom')[0]?.decls.get('margin-bottom')).toBe('0')
+  })
+
+  it('hides the chevron on a Mac until the heading is hovered or focused', () => {
+    expect(plain('.desk-sidebar-fold .desk-disclosure-caret', 'opacity')[0]?.decls.get('opacity')).toBe('0')
+    expect(plain('.desk-sidebar-heading:hover .desk-disclosure-caret', 'opacity')[0]?.decls.get('opacity')).toBe('1')
+    expect(plain('.desk-sidebar-fold:focus-visible .desk-disclosure-caret', 'opacity')[0]?.decls.get('opacity')).toBe('1')
+  })
+
+  it.each(['gnome', 'windows'])('always shows it in the %s look', look => {
+    const shown = plain(`[data-look="${look}"] .desk-sidebar-fold .desk-disclosure-caret`, 'opacity')
+    expect(shown[0]?.part).toBe('looks')
+    expect(shown[0]?.decls.get('opacity')).toBe('1')
+  })
+
+  it('always shows it where there is no hover, on a touch screen (HIG §9)', () => {
+    const coarse = find('.desk-sidebar-fold .desk-disclosure-caret', 'opacity').filter(rule => rule.at.some(at => at.includes('pointer: coarse')))
+    expect(coarse[0]?.decls.get('opacity')).toBe('1')
+  })
+
+  it('turns the caret as Disclosure’s does when open', () => {
+    expect(plain('.desk-sidebar-fold[aria-expanded="true"] .desk-disclosure-caret', 'transform')[0]?.decls.get('transform')).toBe('rotate(45deg)')
+  })
+
+  it('folds over the HIG’s appearing time, 180–240 ms, on the one easing curve', () => {
+    const transition = plain('.desk-sidebar-items', 'transition')[0]?.decls.get('transition') ?? ''
+    const ms = [...transition.matchAll(/(\d*\.?\d+)(ms|s)\b/g)].map(([, n, unit]) => Number(n) * (unit === 's' ? 1000 : 1))
+    expect(ms.length).toBeGreaterThan(0)
+    for (const each of ms) {
+      expect(each).toBeGreaterThanOrEqual(180)
+      expect(each).toBeLessThanOrEqual(240)
+    }
+    expect(transition).toContain('var(--desk-ease)')
+  })
+
+  it('folds with no movement under reduced motion', () => {
+    const reduced = find('.desk-sidebar-items', 'transition').filter(rule => rule.at.some(at => at.includes('prefers-reduced-motion: reduce')))
+    expect(reduced[0]?.decls.get('transition')).toBe('none')
+  })
+
+  it('hides a folded section’s items from sight, not just from the keyboard', () => {
+    const hidden = plain('.desk-sidebar-section[data-folded] .desk-sidebar-items', 'visibility')
+    expect(hidden[0]?.decls.get('visibility')).toBe('hidden')
   })
 })

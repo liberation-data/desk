@@ -216,6 +216,8 @@ describe('a forced palette', () => {
     tr: ['td'],
     '.desk-outline-row': ['.desk-outline-label'],
     '.desk-sidebar-item': ['.desk-sidebar-icon', '.desk-sidebar-label', '.desk-sidebar-badge'],
+    // A folded heading holding the chosen item (desk#513).
+    '.desk-sidebar-fold': ['.desk-sidebar-fold-label', '.desk-sidebar-summary', '.desk-disclosure-caret'],
     '.desk-icon-label': [],
     '.desk-shell-workspace': ['.desk-shell-mark'],
     '.desk-token': ['.desk-token-mark', '.desk-token-label', '.desk-chip-remove'],
