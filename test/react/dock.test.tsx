@@ -767,6 +767,26 @@ describe('telling a host a stack shows', () => {
     expect(told.mock.calls).toEqual([[true], [false]])
   })
 
+  // A mouse's right-click presses first: the press on an item that opens its menu leaves the panel for the menu to take
+  // over, and a left press outside still folds it (desk#511).
+  it('keeps the panel through a right press on an item, so its menu takes over without a closed between', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    const music = screen.getByRole('button', { name: 'Music' })
+    fireEvent.pointerDown(music, { button: 2, clientX: 30, clientY: 30 })
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    fireEvent.pointerDown(document.body, { button: 0 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+  })
+
   it('says closed when a stack leaves the dock with its own menu open, and open again for the next menu', () => {
     const told = vi.fn()
     const menu = () => [{ type: 'action' as const, label: 'Remove', onSelect: () => {} }]
