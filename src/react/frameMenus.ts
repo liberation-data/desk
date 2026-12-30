@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { addCommandHandler } from '../core/commands.js'
+import { addCommandHandler, attachedSheet, deskWindow } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId } from '../core/desk.js'
 import { warnOnce } from '../core/location.js'
@@ -90,7 +90,8 @@ export function useFrameMenus(
 ): void {
   useEffect(() => {
     if (!menus || window === null) return undefined
-    const front = () => focusedId(desk.getState()) === window
+    // In front and not under a sheet: its items are its window's commands, though answered at the document (desk#526).
+    const front = () => focusedId(desk.getState()) === window && attachedSheet(deskWindow(desk, window)) === null
     const stops = menus.items.map(item => addCommandHandler(document, item.command, () => choose(item.id), { enabled: () => item.enabled && front() }))
     stops.push(addWindowMenus(desk, window, menus.menus))
     return () => stops.forEach(stop => stop())

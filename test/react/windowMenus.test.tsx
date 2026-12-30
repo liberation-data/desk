@@ -628,3 +628,33 @@ describe('window menus of a desk drawn in a covered window', () => {
     expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Move to Trash' }).getAttribute('aria-disabled')).toBe('true')
   })
 })
+
+// An embedded app's menu items are commands the page answers at the document, for its window while that is in front: a
+// sheet over that window must stop them too, as it stops the window's own (desk#526).
+describe("an embedded app's menus while a sheet covers its window", () => {
+  it('neither run from their shortcut nor show as on', async () => {
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => (
+          <>
+            <AppFrame title="Ride Card" srcDoc="<p>card</p>" menus />
+            <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}><p>Export</p></Sheet>
+          </>
+        )} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('card'))
+    const [card] = frames()
+    const sent = listen(card as HTMLIFrameElement)
+    sendMenus(card as HTMLIFrameElement)
+    const save = screen.getByRole('button', { name: 'Save' })
+    act(() => save.focus())
+    fireEvent.keyDown(save, { key: 'k', ctrlKey: true })
+    fireEvent.keyDown(save, { key: 'k', metaKey: true })
+    expect(sent).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Card' }))
+    expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Clear card/ }).getAttribute('aria-disabled')).toBe('true')
+  })
+})

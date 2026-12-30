@@ -811,7 +811,7 @@ describe('A destructive action in a sheet', () => {
     })
 
     // The focus isn't always in the sheet: on the window it covers once brought forward, on the page after a press on
-    // nothing, or in a popover the sheet opened, drawn in the body. The chain starts at the window then, not in the sheet.
+    // nothing, or in a popover the sheet opened, drawn in the body. The chain starts at the sheet then, as it would at the window.
     it('a window command still does nothing with the focus on the window, or nowhere, and the sheet\u2019s own still answer', () => {
       const { desk, trash, findInSheet, newRide } = draw()
       const window = screen.getByRole('dialog', { name: 'Export rides' }).closest<HTMLElement>('[data-desk-window]')!
@@ -829,10 +829,15 @@ describe('A destructive action in a sheet', () => {
       expect(newRide).toHaveBeenCalledOnce()
     })
 
-    it('a popover opened from the sheet keeps the window from its commands too', async () => {
+    it('a popover opened from the sheet keeps the window from its commands too, and answers its own', async () => {
       const desk = createDesk()
       desk.open('rides')
       const trash = vi.fn()
+      const kept = vi.fn()
+      function Keep() {
+        useCommand('rides.keep', kept)
+        return <Button>Keep</Button>
+      }
       function Inside() {
         useCommand('rides.trash', trash)
         useShortcuts(RIDE_KEYS)
@@ -840,7 +845,7 @@ describe('A destructive action in a sheet', () => {
         return (
           <Sheet open onDismiss={() => {}} title="Export rides">
             <Popover open={open} onOpenChange={setOpen} label="Options" trigger={props => <Button {...props}>Options</Button>}>
-              <Button>Keep</Button>
+              <Keep />
             </Popover>
           </Sheet>
         )
@@ -852,6 +857,8 @@ describe('A destructive action in a sheet', () => {
       fireEvent.keyDown(keep, { key: 'Backspace', metaKey: true })
       expect(trash).not.toHaveBeenCalled()
       expect(canPerform(desk, 'rides.trash')).toBe(false)
+      expect(perform(desk, 'rides.keep')).toBe(true)
+      expect(kept).toHaveBeenCalledOnce()
     })
 
     it('a sheet over a sheet answers its own commands, and neither lets the window\u2019s through', () => {
