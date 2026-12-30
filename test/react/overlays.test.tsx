@@ -355,6 +355,58 @@ describe('Popover placement', () => {
   })
 })
 
+/*
+ * Drawn in the body, a popover no longer moves or hides with its window: one moved from the keyboard or a host's menu
+ * fires no scroll or resize, and a minimized one stays mounted (desk#529).
+ */
+describe('Popover in a window that moves or is minimized', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  function InWindow() {
+    const [open, setOpen] = useState(false)
+    return (
+      <Popover open={open} onOpenChange={setOpen} label="Ride filters" trigger={props => <button type="button" className="trigger" {...props}>Filters</button>}>
+        <p>Longer than 50 km</p>
+      </Popover>
+    )
+  }
+
+  function mount() {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <InWindow />} /></DeskProvider>)
+    act(() => {
+      desk.open('rides')
+      desk.float('rides', { x: 100, y: 100, width: 400, height: 300 })
+    })
+    return desk
+  }
+
+  it('follows its control as its window moves', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const frame = this.closest<HTMLElement>('[data-desk-window]')
+      const [x, y] = [parseFloat(frame?.style.left ?? '') || 0, parseFloat(frame?.style.top ?? '') || 0]
+      const box = this.matches('[data-desk-window]') ? { left: x, top: y, right: x + 400, bottom: y + 300 }
+        : this.matches('.trigger') ? { left: x + 20, top: y + 40, right: x + 120, bottom: y + 64 }
+        : this.matches('.desk-popover') ? { left: 0, top: 0, right: 120, bottom: 60 } : { left: 0, top: 0, right: 0, bottom: 0 }
+      return { ...box, width: box.right - box.left, height: box.bottom - box.top, x: box.left, y: box.top, toJSON: () => ({}) } as DOMRect
+    })
+    const desk = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const panel = screen.getByRole('dialog', { name: 'Ride filters' })
+    expect(panel.style.left).toBe('120px')
+    await act(async () => desk.float('rides', { x: 300, y: 100, width: 400, height: 300 }))
+    expect(panel.style.left).toBe('320px')
+  })
+
+  it('closes as its window is minimized, rather than staying on the desk without it', async () => {
+    const desk = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+    await act(async () => desk.minimize('rides'))
+    expect(screen.queryByRole('dialog', { name: 'Ride filters' })).toBeNull()
+  })
+})
+
 describe('Sheet', () => {
   function Harness({ onDismiss = () => {} }: { readonly onDismiss?: () => void }) {
     const desk = createDesk()

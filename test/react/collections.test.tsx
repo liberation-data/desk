@@ -737,6 +737,75 @@ describe('PopUpButton in a window that moves or is minimized (desk#529)', () => 
   })
 })
 
+/*
+ * Where a browser would lay a control out in nested windows: each frame's inline left and top, added up from the
+ * outermost frame in, and the button 20 in and 40 down from its window's corner.
+ */
+function measureByFrames() {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    let [x, y] = [0, 0]
+    for (let frame = this.closest<HTMLElement>('[data-desk-window]'); frame; frame = frame.parentElement?.closest<HTMLElement>('[data-desk-window]') ?? null) {
+      x += parseFloat(frame.style.left) || 0
+      y += parseFloat(frame.style.top) || 0
+    }
+    const box = this.matches('[data-desk-window]') ? { left: x, top: y, right: x + 400, bottom: y + 300 } : this.matches('.desk-popup-button') ? { left: x + 20, top: y + 40, right: x + 120, bottom: y + 64 } : { left: 0, top: 0, right: 0, bottom: 0 }
+    return { ...box, width: box.right - box.left, height: box.bottom - box.top, x: box.left, y: box.top, toJSON: () => ({}) } as DOMRect
+  })
+}
+
+// Desks nest: a desk drawn in another's window. Its window moves with the outer one, and the list with both (desk#529).
+describe('PopUpButton in a window of a desk inside another desk’s window (desk#529)', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const OPTIONS = [{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }] as const
+
+  it('follows its button as the outer window moves, though its own window’s frame doesn’t change', async () => {
+    measureByFrames()
+    const outer = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    const inner = createDesk({ stage: () => ({ width: 400, height: 300 }) })
+    render(
+      <DeskProvider desk={outer}>
+        <Desktop title={id => id} renderWindow={() => (
+          <DeskProvider desk={inner}>
+            <Desktop title={id => id} renderWindow={() => <PopUpButton label="Bike" options={OPTIONS} value="road" onChange={() => {}} />} />
+          </DeskProvider>
+        )} />
+      </DeskProvider>,
+    )
+    act(() => {
+      outer.open('garage')
+      outer.float('garage', { x: 100, y: 100, width: 400, height: 300 })
+      inner.open('rides')
+      inner.float('rides', { x: 10, y: 10, width: 300, height: 200 })
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox').style.left).toBe('130px')
+    await act(async () => outer.float('garage', { x: 300, y: 100, width: 400, height: 300 }))
+    expect(screen.getByRole('listbox').style.left).toBe('330px')
+  })
+
+  it('closes as the outer window is minimized', async () => {
+    const outer = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    const inner = createDesk({ stage: () => ({ width: 400, height: 300 }) })
+    render(
+      <DeskProvider desk={outer}>
+        <Desktop title={id => id} renderWindow={() => (
+          <DeskProvider desk={inner}>
+            <Desktop title={id => id} renderWindow={() => <PopUpButton label="Bike" options={OPTIONS} value="road" onChange={() => {}} />} />
+          </DeskProvider>
+        )} />
+      </DeskProvider>,
+    )
+    act(() => {
+      outer.open('garage')
+      inner.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await act(async () => outer.minimize('garage'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
 describe('Sidebar', () => {
   const SECTIONS = [
     { id: 'garage', label: 'Garage', items: [{ id: 'bikes', label: 'Bikes' }, { id: 'parts', label: 'Parts', badge: 2 }] },
