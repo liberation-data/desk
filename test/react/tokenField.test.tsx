@@ -2497,7 +2497,8 @@ describe('TokenField in a window that is minimized (desk#529)', () => {
         </DeskProvider>,
       )
       act(() => {
-        desk.open('notes')
+        // Minimized alone: another window would take the focus, and the field's blur would close the list by itself.
+        if (how === 'behind another') desk.open('notes')
         desk.open('mail')
       })
       const user = userEvent.setup()
