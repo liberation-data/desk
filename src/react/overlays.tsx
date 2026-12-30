@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject, SyntheticEvent } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { addCommandBarrier, attachSheet, deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { Button, returnPerformsDefault } from './controls.js'
@@ -144,6 +144,19 @@ function useModalToDesk(scrim: RefObject<HTMLElement | null>, active: boolean) {
   return active ? (event: ReactKeyboardEvent) => event.stopPropagation() : undefined
 }
 
+/**
+ * Ends a key's way up React's tree at a sheet, so React handlers of what the sheet covers (a list's Delete, its Return)
+ * don't hear what is typed in it (desk#528); the sheet's own, and those inside it, already have. Only React's walk stops,
+ * as the second half of React's own `stopPropagation` does: its first half stops the native event too, at the window the
+ * sheet is drawn in (React listens there, a portal's container), and a window's sheet must leave the key to the window's
+ * and the document's listeners (the shortcuts, the menus), for what answers in it (desk#526). Capture handlers around
+ * it (`onKeyDownCapture`) have heard the key already. A desk sheet's and an Alert's keydown goes no further at all, the
+ * native event's either (useModalToDesk); their keyup and keypress stop here.
+ */
+const keepFromCovered = (event: SyntheticEvent) => {
+  event.isPropagationStopped = () => true
+}
+
 export interface SheetProps {
   readonly open: boolean
   readonly onDismiss: () => void
@@ -219,7 +232,9 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       ref={scrim}
       className="desk-sheet-scrim"
       data-level={level}
-      onKeyDown={onKeyDown}
+      onKeyDown={onKeyDown ?? keepFromCovered}
+      onKeyUp={keepFromCovered}
+      onKeyPress={keepFromCovered}
     >
       <WindowContext.Provider value={level === 'window' ? sheetContext : windowContext}>
         {/* Focusable, so a press on it between its controls keeps focus, and Return, in it. */}
@@ -409,7 +424,7 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
   if (!open) return null
 
   return createPortal(
-    <div ref={scrim} className="desk-alert-scrim" onKeyDown={onKeyDown}>
+    <div ref={scrim} className="desk-alert-scrim" onKeyDown={onKeyDown} onKeyUp={keepFromCovered} onKeyPress={keepFromCovered}>
       <div
         ref={panel}
         role="alertdialog"
