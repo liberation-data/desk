@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAssistField } from './assistField.js'
 import { useLayer } from './layers.js'
@@ -102,6 +102,10 @@ export function PopUpButton<T extends string>({
    * so a sheet's or a popover's scrolling body never cuts it off (desk#529), and kept inside the window.
    */
   useControlList(open, button, list)
+  // Held to its room, a long list scrolls: the highlighted option is kept in sight, the chosen one as it opens.
+  useLayoutEffect(() => {
+    if (open) document.getElementById(`${id}-option-${active}`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, active, id])
 
   // The topmost layer while open, as a popover is: Escape closes the list alone, never the sheet under it (desk#532).
   useLayer(`${id}-list`, open, close)
