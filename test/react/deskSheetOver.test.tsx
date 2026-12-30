@@ -259,6 +259,31 @@ describe('A desk-level sheet opening over what floats beside a window’s contro
     expect(screen.getByRole('dialog', { name: 'Details' })).toBeTruthy()
   })
 
+  it('closes a popover in another desk on the page, which the desk sheet holds inert too', async () => {
+    const user = userEvent.setup()
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    const other = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <>
+        <DeskProvider desk={desk}>
+          <Desktop title={id => id} renderWindow={() => null} />
+          <DeskSheet />
+        </DeskProvider>
+        <DeskProvider desk={other}>
+          <Desktop title={id => id} renderWindow={() => <Window inside="popover" />} />
+        </DeskProvider>
+      </>,
+    )
+    act(() => {
+      other.open('rides')
+      other.float('rides', { x: 50, y: 100, width: 400, height: 300 })
+    })
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeTruthy()
+    await act(async () => deskSheet.set(true))
+    expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull()
+  })
+
   it('leaves open a popover an alert opens from, as before', async () => {
     const user = userEvent.setup()
     mount('alertInPopover')

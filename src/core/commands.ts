@@ -109,7 +109,7 @@ const sheetsOn = new WeakMap<Element, AttachedSheet[]>()
 const sheetListeners = new Set<() => void>()
 const sheetsChanged = () => sheetListeners.forEach(listener => listener())
 
-/** Calls `listener` whenever a sheet is attached to a window or taken off one. Returns a function that stops it. */
+/** Calls `listener` whenever a sheet is attached to a window, or to the body (a desk-level one), or taken off. Returns a function that stops it. */
 export function subscribeSheets(listener: () => void): () => void {
   sheetListeners.add(listener)
   return () => void sheetListeners.delete(listener)
@@ -143,6 +143,12 @@ export function attachSheet(window: Element, sheetId: string, panel: Element): (
 
 const topSheet = (window: Element) => sheetsOn.get(window)?.findLast(sheet => sheet.panel)?.panel ?? null
 
+// The top sheet attached to `window`, unless `element` is in it: what covers `element` there.
+const sheetOver = (window: Element, element: Element | null) => {
+  const top = topSheet(window)
+  return top && !top.contains(element) ? top : null
+}
+
 /** Whether a sheet is attached to `window`. */
 export const isCovered = (window: Element | null): boolean => window !== null && topSheet(window) !== null
 
@@ -153,10 +159,7 @@ export const isCovered = (window: Element | null): boolean => window !== null &&
  */
 export function attachedSheet(element: Element | null): Element | null {
   let found: Element | null = null
-  for (let at = element?.closest?.(`[${WINDOW_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`)) {
-    const top = topSheet(at)
-    if (top && !top.contains(element)) found = top
-  }
+  for (let at = element?.closest?.(`[${WINDOW_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`)) found = sheetOver(at, element) ?? found
   return found
 }
 
@@ -164,10 +167,7 @@ export function attachedSheet(element: Element | null): Element | null {
  * The top desk-level sheet, one drawn outside every window and modal to the whole page, unless `element` is in it. It
  * is attached to the body, which is no window: attachedSheet, isCovered and the chain never see it (desk#538).
  */
-export const deskSheetOver = (element: Element | null): Element | null => {
-  const top = element && topSheet(element.ownerDocument.body)
-  return top && !top.contains(element) ? top : null
-}
+export const deskSheetOver = (element: Element | null): Element | null => element && sheetOver(element.ownerDocument.body, element)
 
 /** Whether `desk`'s key window, on `stage`, is there and no sheet covers it: what the desk does to it waits till then. */
 export const keyWindowFree = (desk: Desk, stage: ParentNode): boolean => {
