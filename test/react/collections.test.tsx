@@ -851,6 +851,32 @@ describe('PopUpButton when another window comes to the front (desk#529)', () => 
   })
 })
 
+// A desk-level sheet opened over an open list (from a timer, say) holds the list inert, but the list, above every window,
+// would still be drawn over its scrim: it closes (desk#529).
+describe('PopUpButton under a desk-level sheet that opens over it (desk#529)', () => {
+  it('closes as the sheet opens', async () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    let ask = () => {}
+    function Later() {
+      const [open, setOpen] = useState(false)
+      ask = () => setOpen(true)
+      return <Sheet open={open} title="Update ready" onDismiss={() => setOpen(false)}><p>Restart to update.</p></Sheet>
+    }
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }]} value="road" onChange={() => {}} />} />
+        <Later />
+      </DeskProvider>,
+    )
+    act(() => desk.open('rides'))
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await act(async () => ask())
+    expect(screen.getByRole('dialog', { name: 'Update ready' })).toBeTruthy()
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
 describe('Sidebar', () => {
   const SECTIONS = [
     { id: 'garage', label: 'Garage', items: [{ id: 'bikes', label: 'Bikes' }, { id: 'parts', label: 'Parts', badge: 2 }] },
