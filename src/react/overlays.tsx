@@ -177,20 +177,10 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
     setHost(element instanceof HTMLElement ? element : document.body)
   }, [open, windowId, desk])
   useLayer(id, open, onDismiss, host)
-  useFocusTrap(panel, open && host !== null)
-  // A destructive action is never the default (HIG.md §6), and Return on a focused button presses it: so where the
-  // trap's first stop would be a destructive button (a sheet with no field, its destructive action first), focus
-  // starts on the first stop that isn't one, Cancel. A field, or a Cancel that comes first, keeps it.
-  useEffect(() => {
-    const stops = open && host && panel.current ? tabbable(panel.current) : []
-    if (stops[0]?.dataset.intent !== 'destructive') return
-    ;(stops.find(stop => stop.dataset.intent !== 'destructive') ?? panel.current)?.focus({ preventScroll: true })
-  }, [open, host])
   // With no window to hang from, it is the desk's sheet: centred, and modal to the whole desk. (No host yet, as on
   // a server, means no document to ask.)
   const level = host !== null && host === document.body ? 'desk' : 'window'
   const scrim = useRef<HTMLDivElement>(null)
-  const onKeyDown = useModalToDesk(scrim, open && host !== null && level === 'desk')
   // A window's sheet is where the window's chain starts while it is up, and what it doesn't answer goes on past the
   // window, to the app, as AppKit's window-modal sheet: so the window's own commands stop, from the keyboard and from
   // a menu, while the app's still run, and so do the sheet's: a useCommand inside it answers at its panel (desk#526).
@@ -209,6 +199,18 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       detach()
     }
   }, [open, host, level, id])
+  // Read after the sheet attaches: a list or popover its window's sheet closes gives the focus to its control first, and
+  // that is where it goes back to (desk#536).
+  useFocusTrap(panel, open && host !== null)
+  // A destructive action is never the default (HIG.md §6), and Return on a focused button presses it: so where the
+  // trap's first stop would be a destructive button (a sheet with no field, its destructive action first), focus
+  // starts on the first stop that isn't one, Cancel. A field, or a Cancel that comes first, keeps it.
+  useEffect(() => {
+    const stops = open && host && panel.current ? tabbable(panel.current) : []
+    if (stops[0]?.dataset.intent !== 'destructive') return
+    ;(stops.find(stop => stop.dataset.intent !== 'destructive') ?? panel.current)?.focus({ preventScroll: true })
+  }, [open, host])
+  const onKeyDown = useModalToDesk(scrim, open && host !== null && level === 'desk')
   // Return performs the default button in its actions (HIG.md §6).
   const onReturn = (event: ReactKeyboardEvent) =>
     pressDefault(event, panel.current, panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]'))

@@ -1004,7 +1004,8 @@ segmented control becomes when there are too many options to show at once; unlik
 typing jumps to an option (the same letter again moves on to the next one it starts). Its list, as a token field's
 suggestions, is drawn as a popover is: over the window, beside its control (above it when it fits there and not below), at
 least as wide, so a sheet's or a popover's scrolling body never cuts it off; Escape closes the list alone. It closes too as
-its window is minimized or goes behind another, and as a desk-level sheet opens over it. A **checkbox**
+its window is minimized or goes behind another, and as a sheet opens over it: the desk's, or its window's (a list inside
+that sheet stays open); the focus it held goes to its control, and the sheet gives it back there. A **checkbox**
 is for a setting that waits for Save (a Toggle applies at once),
 and can stand for a mixed set. A **slider** reads its value in words for people who cannot see it. Under a finger
 (`pointer: coarse`) each is a 44px target (HIG.md §9): a checkbox or radio sits in a `.desk-check-hit` span, whose
@@ -1035,7 +1036,7 @@ const toast = useToast()
 toast.show({ message: 'Ride deleted', action: { label: 'Undo', onSelect: restore } })
 ```
 
-A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. It follows its window as that moves, and closes, as an action sheet does, when the window is minimized or another comes in front; the focus then stays with the window in front. A **sheet** belongs to one window
+A **popover** belongs to one control and closes when you press outside. It floats over its window rather than inside it, so opening one never resizes or scrolls the window; it stays within the window's edges and flips side when there is no room. It follows its window as that moves, and closes, as an action sheet does, when the window is minimized or another comes in front; the focus then stays with the window in front. It closes too as a sheet opens in its window, from a shortcut, say, rather than float over it: the focus goes into the sheet, and back to the popover's control as the sheet closes. So a sheet a popover's button opens is rendered beside the `Popover`, not inside it, where closing would take it away. A **sheet** belongs to one window
 and blocks only that window — it renders inside it, so the rest of the desk stays usable. Rendered outside any
 window, for a form that comes before one ("New …"), it is the desk's sheet instead: centred, modal to the whole
 desk, dock and menu bar included, and focus goes back to the dock item or menu command that opened it. Return
@@ -1051,7 +1052,8 @@ deserves a moment: a short list beside the control that asked (its `anchor`), or
 when there is no room beside it, in a narrow window, or with no anchor. Cancel is always added, last;
 focus starts on the first action that isn't destructive, and the arrow keys move between them. All of
 these but the toast trap focus, give it back on close (never into a window gone behind another), and answer Escape
-topmost-first. An action sheet, as a popover, closes as its window is minimized or another comes in front.
+topmost-first. An action sheet, as a popover, closes as its window is minimized or another comes in front, or a sheet
+opens in it.
 
 ## Menu bar
 

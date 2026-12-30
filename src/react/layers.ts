@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
-import { WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { attachedSheet, WINDOW_ATTRIBUTE } from '../core/commands.js'
 
 /*
  * What every overlay needs: a shared stack so Escape dismisses the topmost one
@@ -116,9 +116,10 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
       traps.splice(traps.lastIndexOf(panel), 1)
-      // Never into a window that is no longer in front (one brought forward closed it, see followAnchor): the keys stay
-      // with the window in front.
-      if (returnTo.current?.isConnected && !returnTo.current.closest(`[${WINDOW_ATTRIBUTE}]:not([data-focused])`)) returnTo.current.focus({ preventScroll: true })
+      // Never into a window that is no longer in front (one brought forward closed it, see followAnchor), nor under a
+      // sheet that opened over it (desk#536): the keys stay with the window in front, or the sheet.
+      const to = returnTo.current
+      if (to?.isConnected && !to.closest(`[${WINDOW_ATTRIBUTE}]:not([data-focused])`) && !attachedSheet(to)) to.focus({ preventScroll: true })
     }
   }, [open, panel])
 }

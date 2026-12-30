@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { StrictMode, useState, useSyncExternalStore } from 'react'
+import { StrictMode, useRef, useState, useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { ActionSheet, Desktop, DeskProvider, Popover, PopUpButton, Sheet, TextField, TokenField } from '../../src/react/index.js'
@@ -47,6 +47,7 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
   const [bike, setBike] = useState<'road' | 'mtb'>('road')
   const [popover, setPopover] = useState(false)
   const [asking, setAsking] = useState(false)
+  const unload = useRef<HTMLButtonElement>(null)
   const popup = <PopUpButton label={`Bike ${id}`} options={OPTIONS} value={bike} onChange={setBike} />
   return (
     <>
@@ -62,8 +63,8 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
       )}
       {inside === 'action' && (
         <>
-          <button type="button" onClick={() => setAsking(true)}>Unload {id}</button>
-          <ActionSheet open={asking} onDismiss={() => setAsking(false)} title={`Unload ${id}`} actions={[{ label: 'Unload', onSelect: () => {} }]} />
+          <button ref={unload} type="button" onClick={() => setAsking(true)}>Unload {id}</button>
+          <ActionSheet open={asking} onDismiss={() => setAsking(false)} anchor={unload} title={`Unload ${id}`} actions={[{ label: 'Unload', onSelect: () => {} }]} />
         </>
       )}
       <Sheet open={open || inside === 'popupInSheet'} onDismiss={() => sheets.set(id, false)} title={`Sheet ${id}`}>
@@ -131,17 +132,20 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     expect(sheet('a')?.contains(document.activeElement)).toBe(true)
     await user.keyboard('{Escape}')
     expect(sheet('a')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filter a' }))
   })
 
-  it('closes an action sheet; the first Escape closes the sheet', async () => {
+  it('closes an action sheet; the focus goes into the sheet, and the first Escape closes the sheet', async () => {
     const user = userEvent.setup()
     mount({ a: 'action', b: 'action' })
     await user.click(screen.getByRole('button', { name: 'Unload a' }))
     expect(screen.getByRole('menu', { name: 'Unload a' })).toBeTruthy()
     await act(async () => sheets.set('a', true))
     expect(screen.queryByRole('menu', { name: 'Unload a' })).toBeNull()
+    expect(sheet('a')?.contains(document.activeElement)).toBe(true)
     await user.keyboard('{Escape}')
     expect(sheet('a')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Unload a' }))
   })
 
   it('leaves open a list in another window: a sheet in window a doesn’t close window b’s', async () => {
