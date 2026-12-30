@@ -40,7 +40,7 @@ afterEach(sheets.reset)
 
 const useSheetOpen = (id: string) => useSyncExternalStore(sheets.subscribe, () => !!sheets.get()[id])
 
-type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'actionOpenInSheet' | 'contextMenu' | 'contextMenuInSheet' | 'alertInPopover' | 'steps'
+type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'actionOpenInSheet' | 'contextMenu' | 'contextMenuInSheet' | 'alertInPopover' | 'steps' | 'actionBesideSheet'
 
 function Window({ id, inside }: { readonly id: string; readonly inside: Inside }) {
   const open = useSheetOpen(id)
@@ -78,6 +78,9 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
       )}
       {inside === 'actionNoAnchor' && actionNoAnchor}
       {inside === 'contextMenu' && <Row id={id} />}
+      {inside === 'actionBesideSheet' && (
+        <ActionSheet open={asking} onDismiss={() => setAsking(false)} title={`Remove ${id}`} actions={[{ label: 'Remove', onSelect: () => {} }]} />
+      )}
       {inside === 'alertInPopover' && (
         <Popover open={popover} onOpenChange={setPopover} label={`Filter ${id}`} trigger={props => <button type="button" {...props}>Filter {id}</button>}>
           <button type="button" onClick={() => setAlerting(true)}>Delete {id}</button>
@@ -103,6 +106,7 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
         {inside === 'popupInSheet' && popup}
         {(inside === 'actionInSheet' || inside === 'actionOpenInSheet') && actionNoAnchor}
         {inside === 'contextMenuInSheet' && <Row id={id} />}
+        {inside === 'actionBesideSheet' && <button type="button" onClick={() => setAsking(true)}>Remove {id}</button>}
       </Sheet>
     </>
   )
@@ -124,6 +128,7 @@ function mount(inside: Record<'a' | 'b', Inside>, strict = false) {
   const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
   const tree = (
     <DeskProvider desk={desk}>
+      <Row id="desk" />
       <Desktop title={id => id} renderWindow={id => <Window id={id} inside={inside[id as 'a' | 'b']} />} />
     </DeskProvider>
   )
@@ -269,6 +274,19 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     expect(screen.getByRole('menu', { name: 'Unload a' })).toBeTruthy()
   })
 
+  it('leaves open an action sheet a sheet’s button opens, drawn beside that sheet, as a sheet attaches to another window', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'actionBesideSheet', b: 'popup' })
+    act(() => sheets.set('a', true))
+    await user.click(within(sheet('a')!).getByRole('button', { name: 'Remove a' }))
+    expect(screen.getByRole('menu', { name: 'Remove a' })).toBeTruthy()
+    await act(async () => sheets.set('b', true))
+    expect(sheet('b')).toBeTruthy()
+    expect(screen.getByRole('menu', { name: 'Remove a' })).toBeTruthy()
+    await act(async () => sheets.set('a2', true))
+    expect(screen.queryByRole('menu', { name: 'Remove a' })).toBeNull()
+  })
+
   it('closes a context menu; the focus goes into the sheet, the first Escape closes the sheet, and the focus goes back to the row', async () => {
     const user = userEvent.setup()
     mount({ a: 'contextMenu', b: 'contextMenu' })
@@ -291,6 +309,15 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     await act(async () => sheets.set('a2', true))
     expect(screen.queryByRole('menu', { name: 'Actions for a' })).toBeNull()
     expect(screen.getByRole('dialog', { name: 'Second a' }).contains(document.activeElement)).toBe(true)
+  })
+
+  it('leaves open a context menu opened outside any window, as the dock’s is, as a window’s sheet attaches', async () => {
+    mount({ a: 'popup', b: 'popup' })
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Row desk' }), { clientX: 10, clientY: 10 })
+    expect(screen.getByRole('menu', { name: 'Actions for desk' })).toBeTruthy()
+    await act(async () => sheets.set('a', true))
+    expect(sheet('a')).toBeTruthy()
+    expect(screen.getByRole('menu', { name: 'Actions for desk' })).toBeTruthy()
   })
 
   it('leaves open a popover an alert opens from, and gives the focus back into it after Cancel', async () => {
