@@ -74,12 +74,15 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
  * Calls `close` as a sheet comes to cover `owner`, where what floats in `panel` was opened, as a shortcut of the window's
  * opens one: drawn above every window, it would sit over that sheet. A sheet `owner` is in isn't covering it
  * (attachedSheet), so what opened in a sheet stays open as that sheet, or another window's, attaches, and closes as a
- * second attaches over it. The focus it held goes to `control` first, so the sheet gives it back there as it closes
- * (desk#536). Returns how to stop.
+ * second attaches over it. Nor is one up already as it opens (an action sheet drawn beside the sheet whose button opened
+ * it), until another takes its place. The focus it held goes to `control` first, so the sheet gives it back there as it
+ * closes (desk#536). Returns how to stop.
  */
 export function closeUnderSheet(panel: RefObject<HTMLElement | null>, owner: () => Element | null | undefined, control: () => Element | null | undefined, close: () => void): () => void {
+  const under = attachedSheet(owner() ?? null)
   return subscribeSheets(() => {
-    if (!attachedSheet(owner() ?? null)) return
+    const over = attachedSheet(owner() ?? null)
+    if (!over || over === under) return
     if (panel.current?.contains(document.activeElement)) (control() as HTMLElement | null | undefined)?.focus?.({ preventScroll: true })
     close()
   })
