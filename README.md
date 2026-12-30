@@ -2949,6 +2949,13 @@ those the sheet holds: a `useCommand` inside a sheet answers at the sheet, as on
 one in the component that renders the `<Sheet>` is the window's, and stops with the rest. A desk drawn inside the
 window is covered with it.
 
+Its keys are kept from what it covers too. React's events go up React's tree, not the page's, so a key typed in a
+sheet would reach an `onKeyDown` on the component that renders the `<Sheet>`: a list's Delete, its Return to open.
+The sheet ends their way there: React key handlers (`onKeyDown`, `onKeyUp`, `onKeyPress`) inside the sheet hear them,
+those around it don't. Only React's walk stops: listeners on the window and the document, where the shortcuts and the
+menus listen, still hear the key, so what answers in a sheet still does. A desk sheet and an `Alert` stop the key
+outright, as modal to the whole desk.
+
 A command that reads the form, such as Send, Save or Submit, is marked `endsEditing`, as AppKit's actions call
 `endEditing` first: before its handler runs, the field being typed in finishes what is typed, so an address typed in
 a `TokenField` becomes a token and the handler sees it. The menu bar never takes the focus, so without it nothing
