@@ -306,7 +306,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
   const windowId = useWindowId()
   const desk = useOptionalDesk()
   useLayer(id, open, onDismiss)
-  useFocusTrap(panel, open)
+  const opener = useFocusTrap(panel, open)
 
   useEffect(() => {
     if (!open) return
@@ -338,7 +338,10 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
   }, [open, narrow, anchor, windowId, actions, title, message])
   // Its window's frame watched, as a popover's is: found as Sheet finds it when there is no control. Only as it opens,
   // so a commit that changes the frame and what it shows (a window that reads the desk) can't slip between two watches.
-  useLayoutEffect(() => (open ? followAnchor(panel, () => place.current(), { anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), onHidden: () => dismiss.current() }) : undefined), [open, anchor, windowId, desk])
+  // Without a control, the focus a sheet over it finds goes back to what opened it, not to the window (desk#536).
+  useLayoutEffect(() => (open ? followAnchor(panel, () => place.current(), {
+    anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), control: () => anchor?.current ?? opener.current, onHidden: () => dismiss.current(),
+  }) : undefined), [open, anchor, windowId, desk, opener])
 
   if (!open || typeof document === 'undefined') return null
   // Closed, and focus given back, before the action runs, as a menu does: focus the action moves (a field to

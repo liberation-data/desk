@@ -12,6 +12,8 @@ import { attachedSheet, subscribeSheets, WINDOW_ATTRIBUTE } from '../core/comman
 export interface Follow {
   /** Its control, or its window: the windows around it are watched. */
   readonly anchor?: Element | null | undefined
+  /** Where the focus it holds goes as a sheet covers it, so that sheet gives it back there: by default, `anchor`. */
+  readonly control?: () => Element | null | undefined
   /**
    * Called as a window around it is hidden (minimized) or stops being its desk's key window, as a sheet attaches to one
    * (unless it is in that sheet), and as it is `held`.
@@ -30,7 +32,7 @@ export interface Follow {
  * over a desk that no longer shows its window, or over a sheet that opens in its window (desk#536): `onHidden` is told.
  * Returns how to stop.
  */
-export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void, { anchor, onHidden, content, held }: Follow = {}) {
+export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void, { anchor, control, onHidden, content, held }: Follow = {}) {
   place()
   // Scrolling under it moves its control, so it follows. Its own scrolling doesn't: placing it again then would
   // lose where it was scrolled to (see placePopover), so a panel that scrolls could never be scrolled.
@@ -54,7 +56,7 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
   // focus it held goes to its control first, so the sheet gives it back there as it closes (desk#536).
   const sheets = anchor ? subscribeSheets(() => {
     if (!attachedSheet(anchor)) return
-    if (panel.current?.contains(document.activeElement)) (anchor as HTMLElement).focus?.({ preventScroll: true })
+    if (panel.current?.contains(document.activeElement)) ((control?.() ?? anchor) as HTMLElement).focus?.({ preventScroll: true })
     onHidden?.()
   }) : null
   const sizes = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())

@@ -73,8 +73,8 @@ const focused = () =>
 /** The panels of the open focus traps, latest last: focus around them all (see useFocusTrap) is the top one's to take. */
 const traps: RefObject<HTMLElement | null>[] = []
 
-/** Holds keyboard focus inside `panel` while open, and gives it back on close. */
-export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean) {
+/** Holds keyboard focus inside `panel` while open, and gives it back on close. Returns where it gives it back to. */
+export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean): RefObject<HTMLElement | null> {
   const returnTo = useRef<HTMLElement | null>(null)
   // What had focus is read as the layout settles, before an overlay's own layout effects can take it away
   // (a desk sheet makes the rest of the page inert, and a browser may then drop focus from the opener).
@@ -122,5 +122,6 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
       if (to?.isConnected && !to.closest(`[${WINDOW_ATTRIBUTE}]:not([data-focused])`) && !attachedSheet(to)) to.focus({ preventScroll: true })
     }
   }, [open, panel])
+  return returnTo
 }
 
