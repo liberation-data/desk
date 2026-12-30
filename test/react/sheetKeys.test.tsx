@@ -148,17 +148,24 @@ describe("a window's Sheet keeps its keys from what it covers (desk#528)", () =>
     const onWindow = vi.fn()
     const toDocument = (event: KeyboardEvent) => onDocument(event.key)
     const toWindow = (event: KeyboardEvent) => onWindow(event.key)
-    document.addEventListener('keydown', toDocument)
-    addEventListener('keydown', toWindow)
+    const types = ['keydown', 'keyup', 'keypress'] as const
+    for (const type of types) {
+      document.addEventListener(type, toDocument)
+      addEventListener(type, toWindow)
+    }
     try {
       fireEvent.keyDown(field(), { key: 'Delete' })
       fireEvent.keyDown(save(), { key: 'Backspace' })
+      fireEvent.keyUp(save(), { key: 'Backspace' })
+      fireEvent.keyPress(field(), { key: 'a', charCode: 97 })
     } finally {
-      document.removeEventListener('keydown', toDocument)
-      removeEventListener('keydown', toWindow)
+      for (const type of types) {
+        document.removeEventListener(type, toDocument)
+        removeEventListener(type, toWindow)
+      }
     }
-    expect(onDocument.mock.calls).toEqual([['Delete'], ['Backspace']])
-    expect(onWindow.mock.calls).toEqual([['Delete'], ['Backspace']])
+    expect(onDocument.mock.calls).toEqual([['Delete'], ['Backspace'], ['Backspace'], ['a']])
+    expect(onWindow.mock.calls).toEqual([['Delete'], ['Backspace'], ['Backspace'], ['a']])
   })
 
   // desk#526's rules for what answers in a sheet are kept by listeners on the window: they must still hear its keys.
@@ -351,15 +358,19 @@ describe("what else a window's Sheet keeps, and what it doesn't (desk#528)", () 
     expect(behind).not.toHaveBeenCalled()
   })
 
-  it("an Alert in a window keeps its key-ups from what it covers too", () => {
+  it("an Alert in a window keeps its key-ups and key presses from what it covers too", () => {
     const behindUp = vi.fn()
+    const behindPress = vi.fn()
     inWindow(() => (
-      <div onKeyUp={keyOf(behindUp)}>
+      <div onKeyUp={keyOf(behindUp)} onKeyPress={keyOf(behindPress)}>
         <Alert open title="Delete this ride?" confirmLabel="Delete" onConfirm={() => {}} onCancel={() => {}} />
       </div>
     ))
     const alert = screen.getByRole('alertdialog')
-    for (const key of KEYS) fireEvent.keyUp(within(alert).getByRole('button', { name: 'Delete' }), { key })
+    const confirm = within(alert).getByRole('button', { name: 'Delete' })
+    for (const key of KEYS) fireEvent.keyUp(confirm, { key })
+    fireEvent.keyPress(confirm, { key: 'a', charCode: 97 })
     expect(behindUp).not.toHaveBeenCalled()
+    expect(behindPress).not.toHaveBeenCalled()
   })
 })
