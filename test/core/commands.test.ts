@@ -15,6 +15,7 @@ import {
   windowElement,
 } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
+import { addCommandBarrier, attachedSheet, attachSheet, isCovered } from '../../src/core/commands.js'
 
 /*
  * <div data-desk-stage>
@@ -269,5 +270,81 @@ describe('desk commands', () => {
     desk.closeAll()
     expect(canPerform(desk, DeskCommands.closeWindow)).toBe(false)
     expect(canPerform(desk, DeskCommands.nextWindow)).toBe(false)
+  })
+})
+
+// desk#526: a window's sheets, as AppKit's window-modal sheet.
+describe('sheets attached to a window', () => {
+  const sheet = (window: HTMLElement) => window.appendChild(document.createElement('div'))
+
+  it('starts a command started in the window at its top sheet, and one in that sheet where it is', () => {
+    const first = sheet(map)
+    const second = sheet(map)
+    removers.push(attachSheet(map, 'first', first), attachSheet(map, 'second', second))
+    expect(isCovered(map)).toBe(true)
+    expect(isCovered(notes)).toBe(false)
+    expect(chainStart(desk)).toBe(second)
+    expect(chainStart(desk, { from: first })).toBe(second)
+    const button = second.appendChild(document.createElement('button'))
+    expect(chainStart(desk, { from: button })).toBe(button)
+    expect(chainStart(desk, { from: stage })).toBe(stage)
+  })
+
+  it('keeps its place when taken off and attached again at once, as under StrictMode', async () => {
+    const first = sheet(map)
+    const second = sheet(map)
+    const detach = attachSheet(map, 'first', first)
+    removers.push(attachSheet(map, 'second', second))
+    detach()
+    removers.push(attachSheet(map, 'first', first))
+    expect(attachedSheet(map)).toBe(second)
+    await Promise.resolve()
+    expect(attachedSheet(map)).toBe(second)
+  })
+
+  it('goes on top when opened again later', async () => {
+    const first = sheet(map)
+    const second = sheet(map)
+    const detach = attachSheet(map, 'first', first)
+    removers.push(attachSheet(map, 'second', second))
+    detach()
+    await Promise.resolve()
+    removers.push(attachSheet(map, 'first', first))
+    expect(attachedSheet(map)).toBe(first)
+  })
+
+  it('gives the window its commands back as soon as it is taken off, before its place is let go', () => {
+    on(map, 'map.zoom', () => {})
+    const over = sheet(map)
+    const detach = attachSheet(map, 'over', over)
+    const pass = addCommandBarrier(over, () => map.parentElement)
+    expect(canPerform(desk, 'map.zoom')).toBe(false)
+    pass()
+    detach()
+    expect(isCovered(map)).toBe(false)
+    expect(attachedSheet(map)).toBe(null)
+    expect(canPerform(desk, 'map.zoom')).toBe(true)
+    expect(perform(desk, 'map.zoom')).toBe(true)
+  })
+
+  it('covers what is drawn inside the window it is attached to', () => {
+    const inner = map.appendChild(document.createElement('section'))
+    inner.setAttribute(WINDOW_ATTRIBUTE, 'inner')
+    const over = sheet(map)
+    removers.push(attachSheet(map, 'over', over))
+    expect(attachedSheet(inner)).toBe(over)
+  })
+
+  // Sent from the stage itself, a command never passes the sheet: the desk's own still answer as off for the key window.
+  it('keeps the desk from acting on the key window it covers, even sent from the stage', () => {
+    removers.push(addDeskCommands(stage, desk), attachSheet(map, 'over', sheet(map)))
+    for (const command of [DeskCommands.closeWindow, DeskCommands.zoomWindow, DeskCommands.minimizeWindow]) {
+      expect(canPerform(desk, command, { from: stage })).toBe(false)
+      expect(perform(desk, command, undefined, { from: stage })).toBe(false)
+    }
+    expect(desk.getState().windows).toHaveLength(2)
+    expect(canPerform(desk, DeskCommands.nextWindow, { from: stage })).toBe(true)
+    desk.focus('notes')
+    expect(canPerform(desk, DeskCommands.closeWindow, { from: stage })).toBe(true)
   })
 })

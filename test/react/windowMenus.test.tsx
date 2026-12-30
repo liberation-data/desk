@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import type { Desk, HostMenu } from '../../src/core/index.js'
-import { AppFrame, Desktop, DeskShell, MenuBar, menuAction, menuCommand, useCommand, useWindowMenus } from '../../src/react/index.js'
+import { AppFrame, Button, Desktop, DeskShell, MenuBar, menuAction, menuCommand, Sheet, useCommand, useWindowMenus } from '../../src/react/index.js'
 import type { Menu, MenuHost, MenuItem } from '../../src/react/index.js'
 import { joinFrontMenus } from '../../src/react/windowMenus.js'
 
@@ -425,5 +425,348 @@ describe('joining the menus', () => {
   it("leaves a window's own bare keys alone: only an embedded app's need a modifier", () => {
     const joined = joinFrontMenus([], [{ id: 'w/x', label: 'X', items: [menuCommand('Next', 'next', { shortcut: 'j' })] }])
     expect((joined[0]?.items as MenuItem[]).map(i => ('shortcut' in i ? i.shortcut : undefined))).toEqual(['j'])
+  })
+})
+
+// A window's own menu items that are actions, not commands, run their own function rather than going along the chain:
+// a sheet over the window must still keep them from running, from the key and from the bar (desk#526).
+describe('a window menu action while a sheet covers the window', () => {
+  function Covered({ trash, sheet }: { readonly trash: () => void; readonly sheet: boolean }) {
+    const menus = useMemo<Menu[]>(() => [{ id: 'ride', label: 'Ride', items: [menuAction('Move to Trash', trash, { shortcut: 'mod+backspace' })] }], [trash])
+    useWindowMenus(menus)
+    return (
+      <Sheet open={sheet} onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}>
+        <p>Export</p>
+      </Sheet>
+    )
+  }
+  function draw(sheet: boolean) {
+    const desk = createDesk()
+    const trash = vi.fn()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => <Covered trash={trash} sheet={sheet} />} />
+      </DeskShell>,
+    )
+    act(() => desk.open('rides'))
+    return trash
+  }
+
+  it('does not run from its shortcut pressed on the sheet', () => {
+    const trash = draw(true)
+    const save = screen.getByRole('button', { name: 'Save' })
+    act(() => save.focus())
+    fireEvent.keyDown(save, { key: 'Backspace', ctrlKey: true })
+    fireEvent.keyDown(save, { key: 'Backspace', metaKey: true })
+    expect(trash).not.toHaveBeenCalled()
+  })
+
+  it('still runs from its shortcut with no sheet up', () => {
+    const trash = draw(false)
+    fireEvent.keyDown(document.body, { key: 'Backspace', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: 'Backspace', metaKey: true })
+    expect(trash).toHaveBeenCalledOnce()
+  })
+})
+
+// The sheet opens and closes after the bar is drawn: nothing in the menus changes then, yet each bar must show the
+// window's action off while the sheet is up, and on again once it closes (desk#526).
+describe('a window menu action as a sheet opens and closes', () => {
+  let setSheet: (open: boolean) => void = () => {}
+  function Toggled({ trash, kept }: { readonly trash: () => void; readonly kept: () => void }) {
+    const [sheet, set] = useState(false)
+    setSheet = set
+    const menus = useMemo<Menu[]>(
+      () => [{ id: 'ride', label: 'Ride', items: [menuAction('Move to Trash', trash), menuAction('Locked', kept, { disabled: true })] }],
+      [trash, kept],
+    )
+    useWindowMenus(menus)
+    return (
+      <Sheet open={sheet} onDismiss={() => set(false)} title="Export rides" actions={<Button intent="default">Save</Button>}>
+        <p>Export</p>
+      </Sheet>
+    )
+  }
+  function draw(host?: MenuHost) {
+    const desk = createDesk()
+    const trash = vi.fn()
+    const kept = vi.fn()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} {...(host ? { host } : {})} />
+        <Desktop title={id => id} renderWindow={() => <Toggled trash={trash} kept={kept} />} />
+      </DeskShell>,
+    )
+    act(() => desk.open('rides'))
+    return { trash, kept }
+  }
+  // Whether each row of the drawn Ride menu is dimmed, read with the menu open, then closed again.
+  const dimmed = () => {
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Ride' }))
+    const rows = within(screen.getByRole('menu')).getAllByRole('menuitem').map(row => row.getAttribute('aria-disabled') === 'true')
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    return rows
+  }
+
+  it('is dimmed in the drawn bar while the sheet is up, and not once it closes; one given disabled stays off', async () => {
+    draw()
+    expect(dimmed()).toEqual([false, true])
+    await act(async () => setSheet(true))
+    expect(dimmed()).toEqual([true, true])
+    await act(async () => setSheet(false))
+    expect(dimmed()).toEqual([false, true])
+  })
+
+  it("is off in a host's menu bar while the sheet is up, and on again once it closes", async () => {
+    const published: (readonly HostMenu[])[] = []
+    draw({ publish: m => published.push(m), onSelect: () => () => {} })
+    const enabled = (label: string) => published.at(-1)?.find(m => m.label === 'Ride')?.items.find(i => i.label === label)?.enabled
+    await act(async () => {})
+    expect(enabled('Move to Trash')).toBe(true)
+    expect(enabled('Locked')).toBe(false)
+    await act(async () => setSheet(true))
+    expect(enabled('Move to Trash')).toBe(false)
+    await act(async () => setSheet(false))
+    expect(enabled('Move to Trash')).toBe(true)
+    expect(enabled('Locked')).toBe(false)
+  })
+})
+
+// Menus a component inside the sheet adds are the window's: their actions are off with the window's, while a command
+// in them the sheet answers stays on, as the sheet's own commands still run (desk#526).
+describe('window menus added from inside a sheet', () => {
+  function Inside({ run }: { readonly run: () => void }) {
+    useCommand('sheet.export', run)
+    const menus = useMemo<Menu[]>(() => [{ id: 'export', label: 'Export', items: [menuCommand('Export Now', 'sheet.export'), menuAction('Reset', () => {})] }], [run])
+    useWindowMenus(menus)
+    return <p>Export</p>
+  }
+  it('shows their action off and a command the sheet answers on, which runs', async () => {
+    const desk = createDesk()
+    const run = vi.fn()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => (
+          <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}><Inside run={run} /></Sheet>
+        )} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('rides'))
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Export' }))
+    const rows = within(screen.getByRole('menu')).getAllByRole('menuitem').map(row => row.getAttribute('aria-disabled') === 'true')
+    expect(rows).toEqual([false, true])
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Export Now' }))
+    expect(run).toHaveBeenCalledOnce()
+  })
+})
+
+// The bar asks again as each sheet attaches, so by then the sheet must already stop what it doesn't answer (desk#526).
+describe("a host's bar as a second sheet opens over a sheet", () => {
+  it('never publishes the covered window\u2019s command as on', async () => {
+    let openInner = () => {}
+    function Content() {
+      useCommand('rides.trash', () => {})
+      const [inner, setInner] = useState(false)
+      openInner = () => setInner(true)
+      const menus = useMemo<Menu[]>(() => [{ id: 'ride', label: 'Ride', items: [menuCommand('Move to Trash', 'rides.trash')] }], [])
+      useWindowMenus(menus)
+      return (
+        <Sheet open onDismiss={() => {}} title="Outer">
+          <Sheet open={inner} onDismiss={() => {}} title="Inner" />
+        </Sheet>
+      )
+    }
+    const published: (readonly HostMenu[])[] = []
+    const host: MenuHost = { publish: m => published.push(m), onSelect: () => () => {} }
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} host={host} />
+        <Desktop title={id => id} renderWindow={() => <Content />} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('rides'))
+    const enabled = () => published.map(menus => menus.find(m => m.label === 'Ride')?.items[0]?.enabled)
+    expect(enabled().at(-1)).toBe(false)
+    const before = published.length
+    await act(async () => openInner())
+    expect(enabled().slice(before)).not.toContain(true)
+  })
+})
+
+// The outer window's sheet covers a desk drawn in that window: that desk's window menu actions are off too (desk#526).
+describe('window menus of a desk drawn in a covered window', () => {
+  it('has its actions off, in its own bar', async () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    let setSheet: (open: boolean) => void = () => {}
+    function Inner() {
+      const menus = useMemo<Menu[]>(() => [{ id: 'ride', label: 'Ride', items: [menuAction('Move to Trash', () => {})] }], [])
+      useWindowMenus(menus)
+      return <p>Inner</p>
+    }
+    function Outer() {
+      const [sheet, set] = useState(false)
+      setSheet = set
+      return (
+        <>
+          <DeskShell desk={inner} host={null}>
+            <MenuBar menus={APP_MENUS} />
+            <Desktop title={id => id} renderWindow={() => <Inner />} />
+          </DeskShell>
+          <Sheet open={sheet} onDismiss={() => {}} title="Outer sheet" />
+        </>
+      )
+    }
+    render(<DeskShell desk={outer} host={null}><Desktop title={id => id} renderWindow={() => <Outer />} /></DeskShell>)
+    await act(async () => outer.open('notes'))
+    await act(async () => inner.open('clock'))
+    await act(async () => setSheet(true))
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Ride' }))
+    expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Move to Trash' }).getAttribute('aria-disabled')).toBe('true')
+  })
+})
+
+// An embedded app's menu items are commands the page answers at the document, for its window while that is in front: a
+// sheet over that window must stop them too, as it stops the window's own (desk#526).
+describe("an embedded app's menus while a sheet covers its window", () => {
+  it('neither run from their shortcut nor show as on', async () => {
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => (
+          <>
+            <AppFrame title="Ride Card" srcDoc="<p>card</p>" menus />
+            <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}><p>Export</p></Sheet>
+          </>
+        )} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('card'))
+    const [card] = frames()
+    const sent = listen(card as HTMLIFrameElement)
+    sendMenus(card as HTMLIFrameElement)
+    const save = screen.getByRole('button', { name: 'Save' })
+    act(() => save.focus())
+    fireEvent.keyDown(save, { key: 'k', ctrlKey: true })
+    fireEvent.keyDown(save, { key: 'k', metaKey: true })
+    expect(sent).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Card' }))
+    expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Clear card/ }).getAttribute('aria-disabled')).toBe('true')
+  })
+})
+
+// The sheet opens after the frame's menus came, with nothing in them changed: the frame's items must go off in a
+// host's bar then, and a pick from it run nothing, and come back once it closes (desk#526).
+describe("an embedded app's menus in a host's bar as a sheet opens and closes", () => {
+  it('go off while the sheet is up and on again after', async () => {
+    let setSheet: (open: boolean) => void = () => {}
+    function Card() {
+      const [sheet, set] = useState(false)
+      setSheet = set
+      return (
+        <>
+          <AppFrame title="Ride Card" srcDoc="<p>card</p>" menus />
+          <Sheet open={sheet} onDismiss={() => set(false)} title="Export rides" actions={<Button intent="default">Save</Button>}><p>Export</p></Sheet>
+        </>
+      )
+    }
+    const desk = createDesk()
+    const published: (readonly HostMenu[])[] = []
+    let pick: (id: string) => void = () => {}
+    const host: MenuHost = { publish: m => published.push(m), onSelect: listener => { pick = listener; return () => {} } }
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} host={host} />
+        <Desktop title={id => id} renderWindow={() => <Card />} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('card'))
+    const [card] = frames()
+    const sent = listen(card as HTMLIFrameElement)
+    sendMenus(card as HTMLIFrameElement)
+    const clear = () => published.at(-1)?.find(m => m.label === 'Card')?.items.find(i => i.label === 'Clear card')
+    expect(clear()?.enabled).toBe(true)
+    await act(async () => setSheet(true))
+    expect(clear()?.enabled).toBe(false)
+    act(() => pick(clear()?.id ?? ''))
+    expect(sent).not.toHaveBeenCalled()
+    await act(async () => setSheet(false))
+    expect(clear()?.enabled).toBe(true)
+    act(() => pick(clear()?.id ?? ''))
+    expect(sent).toHaveBeenCalledOnce()
+  })
+})
+
+// An app embedded in the sheet itself is the sheet's own, so its menus stay on while the sheet is up (desk#526).
+describe("an embedded app's menus from inside a sheet", () => {
+  it('show as on and run', async () => {
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => (
+          <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}>
+            <AppFrame title="Ride Card" srcDoc="<p>card</p>" menus />
+          </Sheet>
+        )} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('card'))
+    const [card] = frames()
+    const sent = listen(card as HTMLIFrameElement)
+    sendMenus(card as HTMLIFrameElement)
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Card' }))
+    const clear = within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Clear card/ })
+    expect(clear.getAttribute('aria-disabled')).not.toBe('true')
+    fireEvent.click(clear)
+    expect(sent).toHaveBeenCalledOnce()
+  })
+})
+
+// From its shortcut too, pressed in the sheet that holds it; and once a second sheet covers that one, the frame is
+// covered with the window, and its items go off (desk#526).
+describe("an embedded app's menus from inside a sheet, by key and under a sheet over it", () => {
+  it('run from their shortcut in the sheet, and go off while a second sheet covers it', async () => {
+    let setOver: (open: boolean) => void = () => {}
+    function Card() {
+      const [over, set] = useState(false)
+      setOver = set
+      return (
+        <>
+          <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}>
+            <AppFrame title="Ride Card" srcDoc="<p>card</p>" menus />
+          </Sheet>
+          <Sheet open={over} onDismiss={() => set(false)} title="Replace file" actions={<Button intent="default">Replace</Button>}><p>Replace</p></Sheet>
+        </>
+      )
+    }
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => <Card />} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('card'))
+    const [card] = frames()
+    const sent = listen(card as HTMLIFrameElement)
+    sendMenus(card as HTMLIFrameElement)
+    const save = screen.getByRole('button', { name: 'Save' })
+    act(() => save.focus())
+    fireEvent.keyDown(save, { key: 'k', ctrlKey: true })
+    fireEvent.keyDown(save, { key: 'k', metaKey: true })
+    expect(sent).toHaveBeenCalledOnce()
+    await act(async () => setOver(true))
+    const replace = screen.getByRole('button', { name: 'Replace' })
+    act(() => replace.focus())
+    fireEvent.keyDown(replace, { key: 'k', ctrlKey: true })
+    fireEvent.keyDown(replace, { key: 'k', metaKey: true })
+    expect(sent).toHaveBeenCalledOnce()
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Card' }))
+    expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Clear card/ }).getAttribute('aria-disabled')).toBe('true')
   })
 })

@@ -682,6 +682,48 @@ describe('useContextMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
+  // An owner of several menus and panels hands over from one to the next in the event (desk#511): it hears every open and
+  // close, however the menu goes, once each, and closed as the menu goes with its owner.
+  it('tells onOpenChange as it opens and as it closes, however it closes, once each', () => {
+    const told = vi.fn()
+    function Told() {
+      const { target, menu: element } = useContextMenu({ label: 'Actions for Ride Log', items: () => [menuAction('Open', () => {})], onOpenChange: told })
+      return (
+        <>
+          <button type="button" {...target}>Ride Log</button>
+          {element}
+        </>
+      )
+    }
+    const { unmount } = render(<Told />)
+    const button = screen.getByRole('button', { name: 'Ride Log' })
+    const closes: (() => void)[] = [
+      () => fireEvent.click(screen.getByRole('menuitem', { name: 'Open' })),
+      () => fireEvent.keyDown(menu(), { key: 'Enter' }),
+      () => fireEvent.keyDown(menu(), { key: 'Escape' }),
+      () => fireEvent.keyDown(menu(), { key: 'Tab' }),
+      () => fireEvent.keyDown(menu(), { key: 'k', ctrlKey: true }),
+      () => fireEvent.pointerDown(document.body),
+      () => fireEvent(window, new Event('blur')),
+      () => fireEvent(window, new Event('resize')),
+    ]
+    for (const close of closes) {
+      told.mockClear()
+      fireEvent.contextMenu(button)
+      fireEvent.keyDown(menu(), { key: 'ArrowDown' })
+      close()
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(told.mock.calls).toEqual([[true], [false]])
+    }
+    told.mockClear()
+    fireEvent.contextMenu(button, { clientX: 10, clientY: 10 })
+    // Opened again at another place while open, it is still the one open.
+    fireEvent.contextMenu(button, { clientX: 40, clientY: 40 })
+    expect(told.mock.calls).toEqual([[true]])
+    unmount()
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
   it('stays on screen: opened near the right edge it moves left, near the bottom it opens upward', () => {
     vi.stubGlobal('innerWidth', 1024)
     vi.stubGlobal('innerHeight', 768)

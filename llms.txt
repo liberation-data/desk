@@ -405,7 +405,7 @@ explanation only — never a warning, which belongs in front of people.
 ```tsx
 <Dock entries={DockEntry[]} label?="Dock" placement?={'overlay' | 'inline'} side?={'left' | 'right' | 'bottom'}
   pins?={{ accepts, onPin: (drag, before: id | null) => void, onMove?: (id, before: id | null) => void }}
-  onStackOpenChange?={(open: boolean) => …}  // true as a stack opens (panel on the page, not yet painted), false as the last closes or the dock goes; nothing between stacks: lift a page under the apps' views meanwhile
+  onStackOpenChange?={(open: boolean) => …}  // true as a stack opens (panel on the page, not yet painted) or an item's or stack's menu does, false as the last closes or the dock goes; nothing between stacks, or as a menu takes over from a panel: lift a page under the apps' views meanwhile
   fold?={string[]}  // ids of items that may fold: when the buttons don't fit even at --desk-dock-size-min they go, from the last, into one More stack ("More, N items", the count as its icon; a folded item with a badge gives More an attention dot and ", 1 needs attention" in its name, never a summed number) at the first folded one's place; buttons first shrink from --desk-dock-size to --desk-dock-size-min (read from the dock's parent through a probe, so any CSS length works; the min defaults to var(--desk-dock-size), 48px for an app; HostShell 56/48, folding the front workspace's items only: with dockWorkspaces the host's among them while the primary is in front)
   onHoverChange?={(hovered: boolean) => …} />  // true as the pointer comes over the dock (not a touch) or focus-visible lands on an item, false once neither holds or the dock goes; nothing moving along it: lift such a page meanwhile, so tips and the magnified item draw whole
 dockItem({ id, label, icon, image?, window?, description?, name?, badge?, onSelect?, disabled?, contextMenu?: () => MenuItem[], movable?, status?: { running, focused, minimized } })  // name: its accessible name and tooltip where they say more than label (a workspace asleep: "Mail, asleep"), never shown in a stack, and not sent to a host by a hosted app's dock; status: told by a host drawing a hosted app's item, instead of read from this desk
@@ -437,7 +437,7 @@ interface HostMenu { id; label; primary?; status?; icon?: DeskIcon; badge?: stri
 // Republished on render and focus move only; a choice is re-checked before it runs.
 hostMenuModel(menus, status, canPerform): { model: HostMenu[]; run: Map<id, MenuItem>; menuOf?: Map<id, menuId> }  // the same data, for a host built by hand
 hasModKey(shortcut): boolean  // the default ownsShortcut, for commands (an action is bound unless ownsShortcut is given and says so): has `mod` or `super` in it
-useWindowMenus(menus: Menu[])  // inside a window: its menus join the bar while it is in front, after the app's own, before menus with ids 'window'/'help'; drawn bar and host alike
+useWindowMenus(menus: Menu[])  // inside a window: its menus join the bar while it is in front, after the app's own, before menus with ids 'window'/'help'; drawn bar and host alike; while a Sheet covers the window its actions are off and its commands run only where the sheet or the app answers them
 // A window's item never takes the app's shortcut (or Desk's mod+comma): it keeps its label, loses the key, and the clash is warned once.
 // Hosted mode: a host draws one menu bar and dock for several Desk apps. Hosted when globalThis.deskHost is a DeskHostBridge, or <DeskProvider|DeskShell host={bridge}>.
 // MenuBar and Dock then draw nothing and send DeskChrome { menus, dock, settings, about } to the host; shortcuts are shared as with any MenuHost (the host owns `mod` ones, ⌘, included). DockItem.image?: string for the host.
@@ -510,7 +510,7 @@ menuSeparator(); menuHeader(label)
 windowMenuItems(state, focus, title): MenuItem[]
 widgetMenuItems(widgets, scope?): MenuItem[]   // "Widgets in front" + a checkable item per widget; [] for none (see Widgets)
 
-const { target, menu, open } = useContextMenu({ label, items: () => MenuItem[], disabled? })
+const { target, menu, open } = useContextMenu({ label, items: () => MenuItem[], disabled?, onOpenChange?: (open: boolean) => void })  // onOpenChange: in the event that opens or closes it, not after a render, once per change, false as it goes with its owner
 // spread `target` (onContextMenu, onKeyDown, onPointerDown, data-desk-context-menu) on the element; render `menu` anywhere (portal).
 // Right-click opens at the pointer, and so does a touch held 500 ms (moving as far as a drag starts, 5 px, lifting or cancelling first opens nothing;
 // the click lifting makes is swallowed; a browser's own contextmenu for the same press doesn't open it twice; iOS callout off via CSS).
@@ -656,7 +656,7 @@ APP_BRIDGE_SCRIPT                    // the same script, to include some other w
 ```
 
 Inside the page: `desk.on(topic, message => …)`, `desk.onDrop(message => …)`, `desk.publish(topic, payload)`,
-`desk.open(window)`, `desk.theme`, `desk.onTheme(fn)`, `desk.setMenus(HostMenu[])` and `desk.onCommand(id => …)` (with `menus`: they join the bar while the frame's window is in front; checked with checkChrome, at most 4 menus; ids namespaced per frame; a shortcut needs mod/ctrl/super/alt or is F1–F24, else the item loses its key (warned once); a choice goes back to that frame only), and `desk.window` once connected. Messages carry `desk: 1`. The host ignores anything not
+`desk.open(window)`, `desk.theme`, `desk.onTheme(fn)`, `desk.setMenus(HostMenu[])` and `desk.onCommand(id => …)` (with `menus`: they join the bar while the frame's window is in front, and are off while a Sheet covers the frame, not for a frame inside the sheet; checked with checkChrome, at most 4 menus; ids namespaced per frame; a shortcut needs mod/ctrl/super/alt or is F1–F24, else the item loses its key (warned once); a choice goes back to that frame only), and `desk.window` once connected. Messages carry `desk: 1`. The host ignores anything not
 from its own frame, drops publishes outside `says` and opens outside `opens`, never echoes an app its own
 events, and sets the frame's `pointer-events: none` while a drag is in the air so drops reach it.
 
@@ -815,7 +815,7 @@ reader says which is selected.
 
 ```tsx
 <Popover open onOpenChange label trigger={(props) => <Button {...props} />} placement? align? />  // floats over its window, clamped to it; never resizes it; follows the window, closes as it minimizes or goes behind another
-<Sheet open onDismiss title description? actions? />        // renders inside its own window; outside any window, the desk's sheet: centred, modal to the whole desk; Return (not in a button, textarea, select, menu, or a form with its own submit button) presses the enabled `intent="default"` button in actions, never a destructive one; focus starts on the first field or button, but never on a destructive button: where that would be first, on the next stop that isn't one (Cancel), so Return cancels
+<Sheet open onDismiss title description? actions? />        // renders inside its own window, whose commands it blocks while open (the app's and its own still answer; useCommand inside it answers at the sheet); outside any window, the desk's sheet: centred, modal to the whole desk; Return (not in a button, textarea, select, menu, or a form with its own submit button) presses the enabled `intent="default"` button in actions, never a destructive one; focus starts on the first field or button, but never on a destructive button: where that would be first, on the next stop that isn't one (Cancel), so Return cancels
 <Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />  // destructive: not the default, and focus starts on Cancel; otherwise on the action, which Return performs
 <ActionSheet open onDismiss actions={[{ label, onSelect, destructive?, disabled? }]} title? message? anchor?={ref} cancelLabel? />
   // beside `anchor` when it fits, else across the window's foot (always when narrow); Cancel added last; role menu;

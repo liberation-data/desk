@@ -113,6 +113,10 @@
  *   heading as a disclosure button with Left and Right, the fold controlled or held and remembered, a folded
  *   section's summary, the arrows walking past folded items and on from a heading, and a folded heading holding the
  *   chosen item (100.9 measured; 100.9 + 1 = 101.9, rounded up to 102).
+ * `react` went from 102 to 103.7 on 2026-12-31 with a control's list drawn in the body (#529, #532) and the
+ *   attached-sheet commands of #526 together: the list placed beside its control and kept to its window, a layer for
+ *   Escape, every window around a popover, an action sheet or a list followed, closed as one minimizes or goes behind
+ *   (102.7 measured; 102.7 + 1 = 103.7).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -145,7 +149,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 32.9, assist: 11.1, react: 102, css: 19.5, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 32.9, assist: 11.1, react: 103.7, css: 19.5, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

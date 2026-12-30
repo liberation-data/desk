@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
-import { addCommandHandler, addDeskCommands, DeskCommands, setDeskStage, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
+import { addCommandHandler, addDeskCommands, DeskCommands, keyWindowFree, setDeskStage, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskWindow, Frame, WindowId, WindowLimits } from '../core/types.js'
@@ -348,7 +348,8 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
   useEffect(() => {
     const element = stage.current
     if (!element || mode !== 'desktop') return undefined
-    const enabled = { enabled: () => focusedId(desk.getState()) !== null }
+    // As the desk's own for the key window: off while a sheet covers it (desk#526).
+    const enabled = { enabled: () => keyWindowFree(desk, element) }
     const start = (gesture: 'move' | 'resize') => () => {
       const id = focusedId(desk.getState())
       const window = id && desk.getState().windows.find(w => w.id === id)

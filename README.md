@@ -287,7 +287,8 @@ of the real one.
 
 The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side), Enter opens,
 Escape folds a stack away and returns focus to it. `onStackOpenChange(open)` says `true` as a stack opens (its
-panel on the page, not yet painted) or an item's or stack's menu does, and `false` as the last one closes or the dock goes, nothing between stacks,
+panel on the page, not yet painted) or an item's or stack's menu does, and `false` as the last one closes or the dock goes, nothing between stacks
+or as a menu takes over from a stack's panel,
 for a host whose page sits under its apps' views to lift it meanwhile. `onHoverChange(hovered)` says `true` as the
 pointer comes over the dock or keyboard focus (focus-visible) lands on one of its items, and `false` once neither
 holds or the dock goes; moving along the dock says nothing, and a touch is not a hover. Such a host lifts its page
@@ -2587,13 +2588,17 @@ whether Desk draws the bar or a host does:
 
 - A window adds them with `useWindowMenus(menus)` inside its content, passing a stable array (`useMemo`).
   Each menu's id is given the window's in front of it, so two windows, or a window and the app, can each
-  have an "Edit". Their command shortcuts are bound while the menus are shown.
+  have an "Edit". Their command shortcuts are bound while the menus are shown. While a `Sheet` covers the
+  window, its actions are off, and its commands run only where the sheet or the app answers them, in either bar and
+  from their keys. Those a
+  `useWindowMenus` inside the sheet adds are the window's too: their actions are off, and a command in them is on
+  only when the sheet or the app answers it.
 - An embedded app adds them through its `AppFrame`, when the window allows it with `menus`. Inside the
   page, `desk.setMenus(menus)` sends them as hosted mode's apps send theirs (`HostMenu` data, in a
   `chrome` message), and `desk.onCommand(id => …)` hears which item was chosen. The frame checks them as
   a host checks any app's chrome (`checkChrome`): a bad menu or item is dropped and the rest kept, and a
   frame adds four menus at most. Each item becomes a command named for its frame, enabled only while the
-  frame's window is in front, so its shortcut works through the bar like any other (while focus is in the
+  frame's window is in front and no `Sheet` covers the frame (one inside the sheet stays on), so its shortcut works through the bar like any other (while focus is in the
   page around the frame: keys pressed inside the frame stay in the frame, which handles its own), its ids never meet
   the page's or another frame's, and a choice goes back to that frame alone. An embedded app's shortcut
   must hold ⌘/Ctrl (`mod` or `ctrl`), Super (`super`) or ⌥ (`alt`), or be a function key (F1–F24): a bare letter, Enter,
@@ -2636,7 +2641,9 @@ as with `onKeyDown`. Items are the menu bar's, so a command asks the responder c
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
 gives focus back; a shortcut pressed while it is open closes it too, and runs from that item (a character typed
 alone is the menu's, as typing is in a Mac's, and so are Backspace and Delete, which correct it). Only the page's shortcuts hear it: the menu is drawn outside the item,
-so a keymap bound on an element round it (`useShortcuts`' `target`) does not. The HIG's rule stands: nothing lives only in a context menu.
+so a keymap bound on an element round it (`useShortcuts`' `target`) does not. `onOpenChange(open)` is called in the event
+that opens or closes it, not after a render, once for each change and `false` as it goes with its owner, so something
+that owns several menus and panels, as the dock, can hand over from one to the next in one change. The HIG's rule stands: nothing lives only in a context menu.
 
 ### Icon view
 
@@ -2933,6 +2940,14 @@ off a Mac and ⌘ on one; a shortcut nothing handles leaves
 the browser's default alone. The desk answers `DeskCommands` (close, minimize, zoom, arrange, next and previous
 window) at the stage, and any window can override them. A desk drawn inside another's window starts its chain in
 its own windows, even where the two share a window id; to find a desk's window yourself, `deskWindow(desk, id)`.
+
+A window's `Sheet` blocks that window's commands too, from the keyboard and the menus, wherever the focus is: they
+answer as off while it is up, as do close, zoom, minimize, move, resize and snap for that window. As AppKit's
+window-modal sheet, the sheet is where the window's chain starts while it is up, and what it doesn't answer goes on to
+the stage and the app, past the window. So the app's commands (`at: 'app'`, the menu bar's own) still run, and so do
+those the sheet holds: a `useCommand` inside a sheet answers at the sheet, as one in a window answers at the window;
+one in the component that renders the `<Sheet>` is the window's, and stops with the rest. A desk drawn inside the
+window is covered with it.
 
 A command that reads the form, such as Send, Save or Submit, is marked `endsEditing`, as AppKit's actions call
 `endEditing` first: before its handler runs, the field being typed in finishes what is typed, so an address typed in

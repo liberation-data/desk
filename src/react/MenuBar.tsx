@@ -1,6 +1,6 @@
 import { Children, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from 'react'
-import { announcePerform, canPerform, perform, windowElement } from '../core/commands.js'
+import { announcePerform, canPerform, perform, subscribeSheets, windowElement } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId, isMinimized } from '../core/desk.js'
 import { bindShortcuts, formatShortcut, isApplePlatform, isEditable, matchesShortcut, parseShortcut } from '../core/shortcuts.js'
@@ -11,7 +11,7 @@ import type { DeskIcon } from '../core/hosted.js'
 import type { HostWindow } from '../core/hostWindow.js'
 import { ABOUT_WINDOW, boundByDesk, hostOwnsShortcuts, openPanel, placeAppMenuItems, useDeskApp } from './app.js'
 import { useDesk, useDeskState, useLook } from './context.js'
-import { hasModKey, hostMenuModel, sameHostModel } from './hostMenu.js'
+import { hasModKey, hostMenuModel, readFlag, sameHostModel } from './hostMenu.js'
 import { useLayer } from './layers.js'
 import { isWidgetInFront, setWidgetInFront, useWidgetsInFront } from './widgets.js'
 import type { Widget } from './widgets.js'
@@ -181,8 +181,6 @@ interface OpenMenu {
   readonly via: 'pointer' | 'keyboard'
 }
 
-const read = (flag: Flag | undefined) => (typeof flag === 'function' ? flag() : flag)
-
 /** Can this item be moved to and chosen: an enabled command or action, not a separator or header. */
 export const selectable = (r: Resolved) => r.enabled && (r.item.type === 'command' || r.item.type === 'action')
 
@@ -195,9 +193,9 @@ export const resolveMenuItems = (desk: Desk | null, items: readonly MenuItem[], 
     item,
     enabled:
       item.type === 'command' ? canPerform(desk, item.command, from ? { from } : {})
-      : item.type === 'action' ? !read(item.disabled)
+      : item.type === 'action' ? !readFlag(item.disabled)
       : false,
-    checked: item.type === 'command' || item.type === 'action' ? read(item.checked) : undefined,
+    checked: item.type === 'command' || item.type === 'action' ? readFlag(item.checked) : undefined,
   }))
 
 /** The next selectable item from `from`, wrapping; -1 when there is none. */
@@ -240,7 +238,7 @@ export const runMenuItem = (desk: Desk | null, item: MenuItem, menus?: () => rea
   const now = m >= 0 ? matches()[m]?.[0] : item
   // Asked again: what was typed is now in the form, and may be what closes the item (a bad recipient blocks Send). An
   // item the commit took away runs nothing.
-  if (now?.type === 'action' && !read(now.disabled)) now.onSelect()
+  if (now?.type === 'action' && !readFlag(now.disabled)) now.onSelect()
 }
 
 interface MenuRowProps {
@@ -351,7 +349,7 @@ const bindMenuShortcuts = (
       const shortcut = parseShortcut(item.shortcut)
       if (!matchesShortcut(event, shortcut, apple)) continue
       const plain = !shortcut.mod && !shortcut.ctrl && !shortcut.alt && !shortcut.super
-      if ((plain && isEditable(event.target)) || read(item.disabled)) return
+      if ((plain && isEditable(event.target)) || readFlag(item.disabled)) return
       event.preventDefault()
       runMenuItem(desk, item, () => menus().filter(m => m.id === menu))
       return
@@ -398,7 +396,8 @@ export function MenuBar(given: MenuBarProps) {
  * The menus in a host's menu bar. Draws nothing. It publishes after every render, since menus are
  * rebuilt on every render and a publish that changes nothing is skipped; again once the commit's
  * effects have run, since commands registered after the bar exist only then; again when focus moves,
- * because whether a command can run depends on what has focus; and an empty list on the way out,
+ * because whether a command can run depends on what has focus; again when a sheet covers a window or
+ * stops, as the window's items then answer as off or on again; and an empty list on the way out,
  * so the host never shows a menu the page has taken down.
  */
 function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarProps & { readonly host: MenuHost }) {
@@ -464,6 +463,8 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
       host.publish([])
     }
   }, [desk, host, publish, refresh])
+  // A sheet that covers a window, or stops, changes what its menus can do without a render here (desk#526).
+  useEffect(() => subscribeSheets(refresh), [refresh])
 
   // The host gives its own shortcuts a key; the page binds the rest, read at each key press. Desk's own
   // shortcuts (⌘,) step aside for the host's too, while it is up.

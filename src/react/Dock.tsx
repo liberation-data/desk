@@ -167,6 +167,15 @@ function useTellWhile(on: boolean, tell: ((on: boolean) => void) | undefined) {
   }, [on])
 }
 
+/** What of a dock is up, one at a time: a stack's panel, or a menu (an item's or a stack's own). */
+type DockLayer = { readonly kind: 'panel' | 'menu'; readonly id: string }
+
+/** Opens and closes the dock's layer. Closing clears it only while it is still that one, so a late close of a panel a menu replaced changes nothing. */
+interface DockLayers {
+  readonly open: (kind: DockLayer['kind'], id: string) => void
+  readonly close: (kind: DockLayer['kind'], id: string) => void
+}
+
 /** Clicks the browser made of a press a dock item already answered at its release: none of them is a second click. */
 const answered = new WeakSet<Event>()
 
@@ -318,12 +327,20 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   // Folding a group's windows away leaves its rule with nothing to part.
   const entries = tidyRules(foldInto(placed, foldable, fit.folded, owner))
   const focusedAt = useKeepFocusAsItemsFold(toolbar, refitting, fit.folded)
-  const [openStack, setOpenStack] = useState<string | null>(null)
-  // A stack that went while open, as one Settings left empty, comes back closed.
-  if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
-  // An item's or stack's menu rises over the apps as a stack's panel does: counted, as several can be mid-change at once.
-  const [menus, setMenus] = useState(0)
-  useTellWhile(openStack !== null || menus > 0, onStackOpenChange)
+  // One layer is up at a time, a stack's panel or a menu, and a menu rises over the apps as a panel does. A menu opening
+  // over a panel replaces it in the same change, so the host hears one open across the handover (desk#511).
+  const [layer, setLayer] = useState<DockLayer | null>(null)
+  // A stack or item that went while its layer was up, as one Settings left empty, comes back closed.
+  if (layer && !entries.some(e => e.id === layer.id)) setLayer(null)
+  const layers = useMemo<DockLayers>(
+    () => ({
+      open: (kind, id) => setLayer(current => (current?.kind === kind && current.id === id ? current : { kind, id })),
+      close: (kind, id) => setLayer(current => (current?.kind === kind && current.id === id ? null : current)),
+    }),
+    [],
+  )
+  const openStack = layer?.kind === 'panel' ? layer.id : null
+  useTellWhile(layer !== null, onStackOpenChange)
   // Hover is the dock's, not an item's, so moving along it says nothing.
   useTellWhile(pointerIn || keyIn, onHoverChange)
   const firstFocusable = entries.find(e => e.type !== 'separator')?.id
@@ -372,16 +389,15 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
       {entries.map(entry => {
         if (entry.type === 'separator') return <span key={entry.id} className="desk-dock-separator" role="separator" />
         if (entry.type === 'item')
-          return <DockButton key={entry.id} item={entry} tabIndex={entry.id === firstFocusable ? 0 : -1} pins={pins} setMenus={setMenus} />
+          return <DockButton key={entry.id} item={entry} tabIndex={entry.id === firstFocusable ? 0 : -1} pins={pins} layers={layers} />
         return (
           <StackButton
             key={entry.id}
             stack={entry}
             tabIndex={entry.id === firstFocusable ? 0 : -1}
             open={openStack === entry.id}
-            setOpenStack={setOpenStack}
+            layers={layers}
             pins={pins}
-            setMenus={setMenus}
           />
         )
       })}
@@ -643,26 +659,21 @@ interface DockButtonProps {
   readonly item: DockItem
   readonly tabIndex: number
   readonly pins: DockPins | undefined
-  /** Counts the menus open in this dock, so the dock can say one is. */
-  readonly setMenus?: (change: (open: number) => number) => void
+  /** The dock's layer: the item's menu is one, so it replaces a stack's panel as it opens. */
+  readonly layers: DockLayers
 }
 
-/** Counts a menu in `setMenus` while it is open, so the dock tells its host, as it does for a stack's panel. */
-function useCountMenu(open: boolean, setMenus: DockButtonProps['setMenus']) {
-  useLayoutEffect(() => {
-    if (!open || !setMenus) return
-    setMenus(count => count + 1)
-    return () => setMenus(count => count - 1)
-  }, [open, setMenus])
-}
-
-function DockButton({ item, tabIndex, pins, setMenus }: DockButtonProps) {
+function DockButton({ item, tabIndex, pins, layers }: DockButtonProps) {
   const desk = useDesk()
   const { running, focused, minimized } = statusOf(useDeskState(), [item])
   const badgeId = useId()
   const badged = hasBadge(item.badge)
-  const context = useContextMenu({ label: item.label, items: item.contextMenu ?? (() => []), disabled: !item.contextMenu })
-  useCountMenu(context.open, setMenus)
+  const context = useContextMenu({
+    label: item.label,
+    items: item.contextMenu ?? (() => []),
+    disabled: !item.contextMenu,
+    onOpenChange: open => (open ? layers.open : layers.close)('menu', item.id),
+  })
   // Only kept items take drops, so something carried lands among them and never splits the fixed ones.
   const droppable = Boolean(pins && item.movable)
   const { dropProps } = useDropTarget({ accepts: pinAccepts(pins), onDrop: drag => deliver(pins, drag, item.id), disabled: !droppable })
@@ -716,11 +727,9 @@ interface StackButtonProps {
   readonly stack: DrawnStack
   readonly tabIndex: number
   readonly open: boolean
-  /** The dock's own state setter: stable across renders, so effects below do not re-run. */
-  readonly setOpenStack: (id: string | null) => void
   readonly pins: DockPins | undefined
-  /** Counts the menus open in this dock: a stack's own menu is one, as an item's is. */
-  readonly setMenus?: DockButtonProps['setMenus']
+  /** The dock's layer, stable across renders: the panel is one, and so is the stack's own menu. */
+  readonly layers: DockLayers
 }
 
 /**
@@ -758,32 +767,54 @@ function fitInView(el: HTMLElement): string {
   return x === 0 && y === 0 ? '' : `${x}px ${y}px`
 }
 
-function StackButton({ stack, tabIndex, open, setOpenStack, pins, setMenus }: StackButtonProps) {
+function StackButton({ stack, tabIndex, open, layers, pins }: StackButtonProps) {
   const desk = useDesk()
   const state = useDeskState()
   const { running, focused, minimized } = statusOf(state, stack.items)
-  const onOpenChange = (next: boolean) => setOpenStack(next ? stack.id : null)
+  const onOpenChange = (next: boolean) => (next ? layers.open : layers.close)('panel', stack.id)
   const slot = useRef<HTMLSpanElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const panelId = useId()
+  // A press in the dock away from the panel, until its release: the focus it moves to an item doesn't fold the panel.
+  const pressing = useRef(false)
 
   useEffect(() => {
     if (!open) return
     panel.current?.querySelector<HTMLButtonElement>('[data-rove]:not(:disabled)')?.focus()
+    const fold = () => layers.close('panel', stack.id)
+    let later = 0
     const onPointerDown = (event: PointerEvent) => {
+      // A release can be kept from the page, as by the system's own menu: each press starts over.
+      pressing.current = false
       const target = event.target as Node
-      if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpenStack(null)
+      if (panel.current?.contains(target) || button.current?.contains(target)) return
+      // A press elsewhere in the dock folds the panel at its release, not as it lands: a right-click or a long press
+      // there opens that item's menu first, which takes the dock's layer in the same change, so the host hears one open
+      // across the handover and the fold then has nothing to do (desk#511, #520). A press outside the dock folds it now.
+      if (!slot.current?.closest('.desk-dock')?.contains(target)) return fold()
+      pressing.current = true
+    }
+    // After the release's own events: Windows gives a right-click after the release, not before.
+    const onRelease = () => {
+      if (!pressing.current) return
+      pressing.current = false
+      later = window.setTimeout(fold)
     }
     // Switching away closes it, as a menu: left open, a host's lifted page would stay over the app it comes back to.
-    const onAway = () => setOpenStack(null)
     document.addEventListener('pointerdown', onPointerDown)
-    addEventListener('blur', onAway)
+    document.addEventListener('pointerup', onRelease)
+    document.addEventListener('pointercancel', onRelease)
+    addEventListener('blur', fold)
     return () => {
+      pressing.current = false
+      clearTimeout(later)
       document.removeEventListener('pointerdown', onPointerDown)
-      removeEventListener('blur', onAway)
+      document.removeEventListener('pointerup', onRelease)
+      document.removeEventListener('pointercancel', onRelease)
+      removeEventListener('blur', fold)
     }
-  }, [open, setOpenStack])
+  }, [open, layers, stack.id])
 
   // Anchored to its slot, a stack from a low item would open past the bottom of the screen.
   useLayoutEffect(() => {
@@ -807,8 +838,12 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins, setMenus }: St
   // More draws a dot for what its windows are waiting on, and says it in its name: a sum beside its count would read
   // as one number.
   const badges = stack.attention === undefined ? stackBadge(stack.items) : null
-  const context = useContextMenu({ label: stack.label, items: stack.contextMenu ?? (() => []), disabled: !stack.contextMenu })
-  useCountMenu(context.open, setMenus)
+  const context = useContextMenu({
+    label: stack.label,
+    items: stack.contextMenu ?? (() => []),
+    disabled: !stack.contextMenu,
+    onOpenChange: next => (next ? layers.open : layers.close)('menu', stack.id),
+  })
   // A kept stack sits among the kept items: something carried lands in front of it, and it can be carried.
   const droppable = Boolean(pins && stack.movable)
   const { dropProps } = useDropTarget({ accepts: pinAccepts(pins), onDrop: drag => deliver(pins, drag, stack.id), disabled: !droppable })
@@ -828,10 +863,11 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins, setMenus }: St
     <span
       ref={slot}
       className="desk-dock-slot"
-      // Focus leaving the panel and its button folds it away, as a pointer outside does, so it is not left open over what has focus.
+      // Focus leaving the panel and its button folds it away, as a pointer outside does, so it is not left open over what has
+      // focus: but not the focus a press in the dock moves to an item, which folds it at its release (desk#511).
       onBlur={event => {
         const to = event.relatedTarget
-        if (open && to instanceof Node && !slot.current?.contains(to)) onOpenChange(false)
+        if (open && to instanceof Node && !slot.current?.contains(to) && !pressing.current) onOpenChange(false)
       }}
     >
       <button
