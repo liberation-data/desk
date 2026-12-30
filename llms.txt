@@ -437,7 +437,7 @@ interface HostMenu { id; label; primary?; status?; icon?: DeskIcon; badge?: stri
 // Republished on render and focus move only; a choice is re-checked before it runs.
 hostMenuModel(menus, status, canPerform): { model: HostMenu[]; run: Map<id, MenuItem>; menuOf?: Map<id, menuId> }  // the same data, for a host built by hand
 hasModKey(shortcut): boolean  // the default ownsShortcut, for commands (an action is bound unless ownsShortcut is given and says so): has `mod` or `super` in it
-useWindowMenus(menus: Menu[])  // inside a window: its menus join the bar while it is in front, after the app's own, before menus with ids 'window'/'help'; drawn bar and host alike
+useWindowMenus(menus: Menu[])  // inside a window: its menus join the bar while it is in front, after the app's own, before menus with ids 'window'/'help'; drawn bar and host alike; while a Sheet covers the window its actions are off and its commands run only where the sheet or the app answers them
 // A window's item never takes the app's shortcut (or Desk's mod+comma): it keeps its label, loses the key, and the clash is warned once.
 // Hosted mode: a host draws one menu bar and dock for several Desk apps. Hosted when globalThis.deskHost is a DeskHostBridge, or <DeskProvider|DeskShell host={bridge}>.
 // MenuBar and Dock then draw nothing and send DeskChrome { menus, dock, settings, about } to the host; shortcuts are shared as with any MenuHost (the host owns `mod` ones, ⌘, included). DockItem.image?: string for the host.
@@ -656,7 +656,7 @@ APP_BRIDGE_SCRIPT                    // the same script, to include some other w
 ```
 
 Inside the page: `desk.on(topic, message => …)`, `desk.onDrop(message => …)`, `desk.publish(topic, payload)`,
-`desk.open(window)`, `desk.theme`, `desk.onTheme(fn)`, `desk.setMenus(HostMenu[])` and `desk.onCommand(id => …)` (with `menus`: they join the bar while the frame's window is in front; checked with checkChrome, at most 4 menus; ids namespaced per frame; a shortcut needs mod/ctrl/super/alt or is F1–F24, else the item loses its key (warned once); a choice goes back to that frame only), and `desk.window` once connected. Messages carry `desk: 1`. The host ignores anything not
+`desk.open(window)`, `desk.theme`, `desk.onTheme(fn)`, `desk.setMenus(HostMenu[])` and `desk.onCommand(id => …)` (with `menus`: they join the bar while the frame's window is in front, and are off while a Sheet covers the frame, not for a frame inside the sheet; checked with checkChrome, at most 4 menus; ids namespaced per frame; a shortcut needs mod/ctrl/super/alt or is F1–F24, else the item loses its key (warned once); a choice goes back to that frame only), and `desk.window` once connected. Messages carry `desk: 1`. The host ignores anything not
 from its own frame, drops publishes outside `says` and opens outside `opens`, never echoes an app its own
 events, and sets the frame's `pointer-events: none` while a drag is in the air so drops reach it.
 
@@ -812,7 +812,7 @@ reader says which is selected.
 
 ```tsx
 <Popover open onOpenChange label trigger={(props) => <Button {...props} />} placement? align? />  // floats over its window, clamped to it; never resizes it
-<Sheet open onDismiss title description? actions? />        // renders inside its own window; outside any window, the desk's sheet: centred, modal to the whole desk; Return (not in a button, textarea, select, menu, or a form with its own submit button) presses the enabled `intent="default"` button in actions, never a destructive one; focus starts on the first field or button, but never on a destructive button: where that would be first, on the next stop that isn't one (Cancel), so Return cancels
+<Sheet open onDismiss title description? actions? />        // renders inside its own window, whose commands it blocks while open (the app's and its own still answer; useCommand inside it answers at the sheet); outside any window, the desk's sheet: centred, modal to the whole desk; Return (not in a button, textarea, select, menu, or a form with its own submit button) presses the enabled `intent="default"` button in actions, never a destructive one; focus starts on the first field or button, but never on a destructive button: where that would be first, on the next stop that isn't one (Cancel), so Return cancels
 <Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />  // destructive: not the default, and focus starts on Cancel; otherwise on the action, which Return performs
 <ActionSheet open onDismiss actions={[{ label, onSelect, destructive?, disabled? }]} title? message? anchor?={ref} cancelLabel? />
   // beside `anchor` when it fits, else across the window's foot (always when narrow); Cancel added last; role menu

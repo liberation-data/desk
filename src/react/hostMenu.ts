@@ -46,7 +46,8 @@ export const hasModKey = (shortcut: string): boolean => {
   return s.mod || Boolean(s.super)
 }
 
-const read = (flag: boolean | (() => boolean) | undefined) => (typeof flag === 'function' ? flag() : flag)
+/** A menu item's flag as it stands now: read when it is a function. */
+export const readFlag = (flag: boolean | (() => boolean) | undefined) => (typeof flag === 'function' ? flag() : flag)
 
 function itemModel(item: MenuItem, id: string, canPerform: (command: CommandId) => boolean): HostMenuItem {
   switch (item.type) {
@@ -56,7 +57,7 @@ function itemModel(item: MenuItem, id: string, canPerform: (command: CommandId) 
       return { type: 'header', label: item.label }
     case 'command':
     case 'action': {
-      const checked = read(item.checked)
+      const checked = readFlag(item.checked)
       return {
         type: 'item',
         id,
@@ -64,7 +65,7 @@ function itemModel(item: MenuItem, id: string, canPerform: (command: CommandId) 
         ...(item.detail === undefined ? {} : { detail: item.detail }),
         ...(item.shortcut === undefined ? {} : { shortcut: item.shortcut }),
         ...(item.shortcut !== undefined && item.type === 'action' ? { showOnly: true } : {}),
-        enabled: item.type === 'command' ? canPerform(item.command) : !read(item.disabled),
+        enabled: item.type === 'command' ? canPerform(item.command) : !readFlag(item.disabled),
         ...(checked === undefined ? {} : { checked }),
       }
     }

@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { addCommandBarrier, attachSheet, deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { Button, returnPerformsDefault } from './controls.js'
-import { useOptionalDesk, useWindowId } from './context.js'
+import { useOptionalDesk, useWindowId, WindowContext } from './context.js'
 import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
@@ -261,6 +261,24 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   const level = host !== null && host === document.body ? 'desk' : 'window'
   const scrim = useRef<HTMLDivElement>(null)
   const onKeyDown = useModalToDesk(scrim, open && host !== null && level === 'desk')
+  // A window's sheet is where the window's chain starts while it is up, and what it doesn't answer goes on past the
+  // window, to the app, as AppKit's window-modal sheet: so the window's own commands stop, from the keyboard and from
+  // a menu, while the app's still run, and so do the sheet's: a useCommand inside it answers at its panel (desk#526).
+  // useWindowMenus inside it still names the covered window, so its actions come out off with the window's.
+  const windowContext = useContext(WindowContext)
+  const sheetContext = useMemo(() => (windowContext ? { ...windowContext, element: panel } : null), [windowContext])
+  useLayoutEffect(() => {
+    const at = scrim.current
+    const sheet = panel.current
+    if (!open || !host || level !== 'window' || !at || !sheet) return
+    // The barrier first: attaching has a host's bar ask again at once, and what the sheet doesn't answer must stop by then.
+    const pass = addCommandBarrier(at, () => host.parentElement)
+    const detach = attachSheet(host, id, sheet)
+    return () => {
+      pass()
+      detach()
+    }
+  }, [open, host, level, id])
   // Return performs the default button in its actions (HIG.md §6).
   const onReturn = (event: ReactKeyboardEvent) =>
     pressDefault(event, panel.current, panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]'))
@@ -273,15 +291,17 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       data-level={level}
       onKeyDown={onKeyDown}
     >
-      {/* Focusable, so a press on it between its controls keeps focus, and Return, in it. */}
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}
-        aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet" onKeyDown={onReturn}>
-        <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
-        {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
-        {/* Only this scrolls, so a sheet taller than its window keeps its title and its buttons in sight. */}
-        <div className="desk-sheet-body">{children}</div>
-        {actions && <div className="desk-sheet-actions">{actions}</div>}
-      </div>
+      <WindowContext.Provider value={level === 'window' ? sheetContext : windowContext}>
+        {/* Focusable, so a press on it between its controls keeps focus, and Return, in it. */}
+        <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}
+          aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet" onKeyDown={onReturn}>
+          <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
+          {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
+          {/* Only this scrolls, so a sheet taller than its window keeps its title and its buttons in sight. */}
+          <div className="desk-sheet-body">{children}</div>
+          {actions && <div className="desk-sheet-actions">{actions}</div>}
+        </div>
+      </WindowContext.Provider>
     </div>,
     host,
   )

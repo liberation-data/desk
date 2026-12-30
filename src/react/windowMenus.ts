@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { attachedSheet, deskWindow, subscribeSheets } from '../core/commands.js'
 import { focusedId } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { WindowId } from '../core/types.js'
@@ -68,7 +69,17 @@ export function useFrontMenus(desk: Desk): readonly Menu[] {
   const front = focusedId(useSyncExternalStore(desk.subscribe, desk.getState, desk.getState))
   const read = () => registry.version
   const version = useSyncExternalStore(subscribe, read, read)
-  return useMemo(() => [...registry.sources].filter(s => s.window === front).flatMap(s => s.menus), [registry, front, version])
+  /*
+   * A window's actions run their own function, not along the chain a sheet stops: so while a sheet covers the window
+   * in front, its menus come out with every action off, as its commands are, in either bar and from their keys. Decided
+   * here, once, for all of them (desk#526).
+   */
+  const covered = () => front !== null && attachedSheet(deskWindow(desk, front)) !== null
+  const under = useSyncExternalStore(subscribeSheets, covered, () => false)
+  return useMemo(() => {
+    const menus = [...registry.sources].filter(s => s.window === front).flatMap(s => s.menus)
+    return under ? menus.map(menu => mapMenuItems(menu, items => items.map(item => (item.type === 'action' ? { ...item, disabled: true } : item)))) : menus
+  }, [registry, front, version, under])
 }
 
 /**

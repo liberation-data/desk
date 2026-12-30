@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { addCommandHandler } from '../core/commands.js'
+import type { RefObject } from 'react'
+import { addCommandHandler, attachedSheet } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId } from '../core/desk.js'
 import { warnOnce } from '../core/location.js'
@@ -87,10 +88,13 @@ export function useFrameMenus(
   window: WindowId | null,
   menus: { readonly menus: Menu[]; readonly items: FrameItem[] } | null,
   choose: (id: string) => void,
+  frame: RefObject<Element | null>,
 ): void {
   useEffect(() => {
     if (!menus || window === null) return undefined
-    const front = () => focusedId(desk.getState()) === window
+    // In front and not under a sheet: its items are its window's commands, though answered at the document. A frame in
+    // the sheet itself is the sheet's own, and stays on (desk#526).
+    const front = () => focusedId(desk.getState()) === window && attachedSheet(frame.current) === null
     const stops = menus.items.map(item => addCommandHandler(document, item.command, () => choose(item.id), { enabled: () => item.enabled && front() }))
     stops.push(addWindowMenus(desk, window, menus.menus))
     return () => stops.forEach(stop => stop())
