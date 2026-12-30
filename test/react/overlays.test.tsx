@@ -4,8 +4,8 @@ import { userEvent } from '@testing-library/user-event'
 import { StrictMode, useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk } from '../../src/core/index.js'
-import { Alert, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDraggable, useToast } from '../../src/react/index.js'
+import { canPerform, createDesk, DeskCommands, onDesk, perform } from '../../src/core/index.js'
+import { Alert, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDraggable, useShortcuts, useToast } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -715,6 +715,72 @@ describe('A destructive action in a sheet', () => {
     expect(document.activeElement).toBe(field)
     await userEvent.setup().type(field, '{Enter}')
     expect(onSave).toHaveBeenCalledOnce()
+  })
+
+  // A window's sheet covers what is behind it, so the window's own commands don't reach it from the keyboard or a menu;
+  // the app's do, and so do what the sheet holds (desk#526: Ctrl+Backspace on a sheet's Save trashed the mail behind it).
+  describe('keeps the window behind it from its commands', () => {
+    function Rides({ trash, newRide, findInSheet }: { trash: () => void; newRide: () => void; findInSheet: () => void }) {
+      useCommand('rides.trash', trash)
+      useCommand('rides.new', newRide, { at: 'app' })
+      useShortcuts(RIDE_KEYS)
+      return (
+        <Sheet open onDismiss={() => {}} title="Export rides"
+          actions={<><Button>Cancel</Button><Button intent="default">Save</Button></>}>
+          <SheetFind find={findInSheet} />
+        </Sheet>
+      )
+    }
+    function SheetFind({ find }: { find: () => void }) {
+      useCommand('rides.find', find)
+      return <TextField label="File name" />
+    }
+    const RIDE_KEYS = { 'mod+backspace': 'rides.trash', 'mod+n': 'rides.new', 'mod+f': 'rides.find' }
+    function draw() {
+      const desk = createDesk()
+      desk.open('rides')
+      const calls = { trash: vi.fn(), newRide: vi.fn(), findInSheet: vi.fn() }
+      render(
+        <DeskProvider desk={desk}>
+          <Desktop title={id => id} renderWindow={() => <Rides {...calls} />} />
+        </DeskProvider>,
+      )
+      return { desk, ...calls }
+    }
+
+    it('a window command pressed on the sheet does nothing, and a menu shows it off', () => {
+      const { desk, trash } = draw()
+      const save = screen.getByRole('button', { name: 'Save' })
+      act(() => save.focus())
+      fireEvent.keyDown(save, { key: 'Backspace', ctrlKey: true, metaKey: false })
+      fireEvent.keyDown(save, { key: 'Backspace', metaKey: true })
+      expect(trash).not.toHaveBeenCalled()
+      expect(canPerform(desk, 'rides.trash')).toBe(false)
+    })
+
+    it('an app command still runs from the sheet, and so does one the sheet holds', () => {
+      const { desk, newRide, findInSheet } = draw()
+      const save = screen.getByRole('button', { name: 'Save' })
+      act(() => save.focus())
+      expect(canPerform(desk, 'rides.new')).toBe(true)
+      expect(perform(desk, 'rides.new')).toBe(true)
+      expect(newRide).toHaveBeenCalledOnce()
+      expect(perform(desk, 'rides.find')).toBe(true)
+      expect(findInSheet).toHaveBeenCalledOnce()
+    })
+
+    it('the window can\u2019t be closed, zoomed or minimized from its sheet; another window can be brought forward', () => {
+      const { desk } = draw()
+      desk.open('notes')
+      desk.focus('rides')
+      act(() => screen.getByRole('button', { name: 'Save' }).focus())
+      for (const command of [DeskCommands.closeWindow, DeskCommands.zoomWindow, DeskCommands.minimizeWindow]) {
+        expect(canPerform(desk, command)).toBe(false)
+        expect(perform(desk, command)).toBe(false)
+      }
+      expect(onDesk(desk.getState()).some(w => w.id === 'rides')).toBe(true)
+      expect(canPerform(desk, DeskCommands.nextWindow)).toBe(true)
+    })
   })
 })
 
