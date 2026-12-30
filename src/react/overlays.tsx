@@ -48,6 +48,7 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
   const panel = useRef<HTMLDivElement>(null)
   useLayer(id, open, () => onOpenChange(false))
   useFocusTrap(panel, open)
+  const owner = useContext(WindowContext)?.element
 
   useDismissOutside(id, open, panel, button, () => onOpenChange(false))
 
@@ -63,8 +64,8 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
   hide.current = onOpenChange
   useLayoutEffect(() => {
     if (!open) return
-    return followAnchor(panel, place, { anchor: button.current, onHidden: () => hide.current(false), content: panel.current?.firstElementChild })
-  }, [open, place])
+    return followAnchor(panel, place, { anchor: button.current, owner: () => owner?.current, onHidden: () => hide.current(false), content: panel.current?.firstElementChild })
+  }, [open, place, owner])
 
   return (
     <span className="desk-popover-anchor">
@@ -307,6 +308,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
   const desk = useOptionalDesk()
   useLayer(id, open, onDismiss)
   const opener = useFocusTrap(panel, open)
+  const owner = useContext(WindowContext)?.element
 
   useEffect(() => {
     if (!open) return
@@ -340,8 +342,9 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
   // so a commit that changes the frame and what it shows (a window that reads the desk) can't slip between two watches.
   // Without a control, the focus a sheet over it finds goes back to what opened it, not to the window (desk#536).
   useLayoutEffect(() => (open ? followAnchor(panel, () => place.current(), {
-    anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), control: () => anchor?.current ?? opener.current, onHidden: () => dismiss.current(),
-  }) : undefined), [open, anchor, windowId, desk, opener])
+    anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), owner: () => owner?.current, control: () => anchor?.current ?? opener.current,
+    onHidden: () => dismiss.current(),
+  }) : undefined), [open, anchor, windowId, desk, opener, owner])
 
   if (!open || typeof document === 'undefined') return null
   // Closed, and focus given back, before the action runs, as a menu does: focus the action moves (a field to
