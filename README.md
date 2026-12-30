@@ -2586,7 +2586,7 @@ whether Desk draws the bar or a host does:
   window, its actions are off, and its commands run only where the sheet or the app answers them, in either bar and
   from their keys. Those a
   `useWindowMenus` inside the sheet adds are the window's too: their actions are off, and a command in them is on
-  only when the sheet answers it.
+  only when the sheet or the app answers it.
 - An embedded app adds them through its `AppFrame`, when the window allows it with `menus`. Inside the
   page, `desk.setMenus(menus)` sends them as hosted mode's apps send theirs (`HostMenu` data, in a
   `chrome` message), and `desk.onCommand(id => …)` hears which item was chosen. The frame checks them as
