@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import type { Desk, HostMenu } from '../../src/core/index.js'
-import { AppFrame, Desktop, DeskShell, MenuBar, menuAction, menuCommand, useCommand, useWindowMenus } from '../../src/react/index.js'
+import { AppFrame, Button, Desktop, DeskShell, MenuBar, menuAction, menuCommand, Sheet, useCommand, useWindowMenus } from '../../src/react/index.js'
 import type { Menu, MenuHost, MenuItem } from '../../src/react/index.js'
 import { joinFrontMenus } from '../../src/react/windowMenus.js'
 
@@ -425,5 +425,47 @@ describe('joining the menus', () => {
   it("leaves a window's own bare keys alone: only an embedded app's need a modifier", () => {
     const joined = joinFrontMenus([], [{ id: 'w/x', label: 'X', items: [menuCommand('Next', 'next', { shortcut: 'j' })] }])
     expect((joined[0]?.items as MenuItem[]).map(i => ('shortcut' in i ? i.shortcut : undefined))).toEqual(['j'])
+  })
+})
+
+// A window's own menu items that are actions, not commands, run their own function rather than going along the chain:
+// a sheet over the window must still keep them from running, from the key and from the bar (desk#526).
+describe('a window menu action while a sheet covers the window', () => {
+  function Covered({ trash, sheet }: { readonly trash: () => void; readonly sheet: boolean }) {
+    const menus = useMemo<Menu[]>(() => [{ id: 'ride', label: 'Ride', items: [menuAction('Move to Trash', trash, { shortcut: 'mod+backspace' })] }], [trash])
+    useWindowMenus(menus)
+    return (
+      <Sheet open={sheet} onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}>
+        <p>Export</p>
+      </Sheet>
+    )
+  }
+  function draw(sheet: boolean) {
+    const desk = createDesk()
+    const trash = vi.fn()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => <Covered trash={trash} sheet={sheet} />} />
+      </DeskShell>,
+    )
+    act(() => desk.open('rides'))
+    return trash
+  }
+
+  it('does not run from its shortcut pressed on the sheet', () => {
+    const trash = draw(true)
+    const save = screen.getByRole('button', { name: 'Save' })
+    act(() => save.focus())
+    fireEvent.keyDown(save, { key: 'Backspace', ctrlKey: true })
+    fireEvent.keyDown(save, { key: 'Backspace', metaKey: true })
+    expect(trash).not.toHaveBeenCalled()
+  })
+
+  it('still runs from its shortcut with no sheet up', () => {
+    const trash = draw(false)
+    fireEvent.keyDown(document.body, { key: 'Backspace', ctrlKey: true })
+    fireEvent.keyDown(document.body, { key: 'Backspace', metaKey: true })
+    expect(trash).toHaveBeenCalledOnce()
   })
 })
