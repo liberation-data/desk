@@ -7,6 +7,7 @@ import { parseShortcut, isApplePlatform } from '../core/shortcuts.js'
 import { warnOnce } from '../core/location.js'
 import { DESK_SHORTCUTS, mapMenuItems } from './app.js'
 import { useOptionalDesk, useWindowId } from './context.js'
+import { readFlag } from './hostMenu.js'
 import type { Menu, MenuItem } from './MenuBar.js'
 
 /*
@@ -82,7 +83,7 @@ const coverable = (desk: Desk, window: WindowId, menu: Menu): Menu =>
     items.map(item => {
       if (item.type !== 'action') return item
       const { disabled } = item
-      return { ...item, disabled: () => isCovered(deskWindow(desk, window)) || (typeof disabled === 'function' ? disabled() : Boolean(disabled)) }
+      return { ...item, disabled: () => isCovered(deskWindow(desk, window)) || Boolean(readFlag(disabled)) }
     }),
   )
 

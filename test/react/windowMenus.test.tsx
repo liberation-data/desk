@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk, focusedId } from '../../src/core/index.js'
 import type { Desk, HostMenu } from '../../src/core/index.js'
@@ -467,5 +467,68 @@ describe('a window menu action while a sheet covers the window', () => {
     fireEvent.keyDown(document.body, { key: 'Backspace', ctrlKey: true })
     fireEvent.keyDown(document.body, { key: 'Backspace', metaKey: true })
     expect(trash).toHaveBeenCalledOnce()
+  })
+})
+
+// The sheet opens and closes after the bar is drawn: nothing in the menus changes then, yet each bar must show the
+// window's action off while the sheet is up, and on again once it closes (desk#526).
+describe('a window menu action as a sheet opens and closes', () => {
+  let setSheet: (open: boolean) => void = () => {}
+  function Toggled({ trash, kept }: { readonly trash: () => void; readonly kept: () => void }) {
+    const [sheet, set] = useState(false)
+    setSheet = set
+    const menus = useMemo<Menu[]>(
+      () => [{ id: 'ride', label: 'Ride', items: [menuAction('Move to Trash', trash), menuAction('Locked', kept, { disabled: true })] }],
+      [trash, kept],
+    )
+    useWindowMenus(menus)
+    return (
+      <Sheet open={sheet} onDismiss={() => set(false)} title="Export rides" actions={<Button intent="default">Save</Button>}>
+        <p>Export</p>
+      </Sheet>
+    )
+  }
+  function draw(host?: MenuHost) {
+    const desk = createDesk()
+    const trash = vi.fn()
+    const kept = vi.fn()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} {...(host ? { host } : {})} />
+        <Desktop title={id => id} renderWindow={() => <Toggled trash={trash} kept={kept} />} />
+      </DeskShell>,
+    )
+    act(() => desk.open('rides'))
+    return { trash, kept }
+  }
+  // Whether each row of the drawn Ride menu is dimmed, read with the menu open, then closed again.
+  const dimmed = () => {
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Ride' }))
+    const rows = within(screen.getByRole('menu')).getAllByRole('menuitem').map(row => row.getAttribute('aria-disabled') === 'true')
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    return rows
+  }
+
+  it('is dimmed in the drawn bar while the sheet is up, and not once it closes; one given disabled stays off', async () => {
+    draw()
+    expect(dimmed()).toEqual([false, true])
+    await act(async () => setSheet(true))
+    expect(dimmed()).toEqual([true, true])
+    await act(async () => setSheet(false))
+    expect(dimmed()).toEqual([false, true])
+  })
+
+  it("is off in a host's menu bar while the sheet is up, and on again once it closes", async () => {
+    const published: (readonly HostMenu[])[] = []
+    draw({ publish: m => published.push(m), onSelect: () => () => {} })
+    const enabled = (label: string) => published.at(-1)?.find(m => m.label === 'Ride')?.items.find(i => i.label === label)?.enabled
+    await act(async () => {})
+    expect(enabled('Move to Trash')).toBe(true)
+    expect(enabled('Locked')).toBe(false)
+    await act(async () => setSheet(true))
+    expect(enabled('Move to Trash')).toBe(false)
+    await act(async () => setSheet(false))
+    expect(enabled('Move to Trash')).toBe(true)
+    expect(enabled('Locked')).toBe(false)
   })
 })

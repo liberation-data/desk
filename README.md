@@ -2582,7 +2582,8 @@ whether Desk draws the bar or a host does:
 
 - A window adds them with `useWindowMenus(menus)` inside its content, passing a stable array (`useMemo`).
   Each menu's id is given the window's in front of it, so two windows, or a window and the app, can each
-  have an "Edit". Their command shortcuts are bound while the menus are shown.
+  have an "Edit". Their command shortcuts are bound while the menus are shown. While a `Sheet` covers the
+  window, its items, actions as well as commands, answer as off, in either bar and from their keys.
 - An embedded app adds them through its `AppFrame`, when the window allows it with `menus`. Inside the
   page, `desk.setMenus(menus)` sends them as hosted mode's apps send theirs (`HostMenu` data, in a
   `chrome` message), and `desk.onCommand(id => …)` hears which item was chosen. The frame checks them as

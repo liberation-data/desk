@@ -101,6 +101,15 @@ const barriersOver = new WeakMap<EventTarget, Node[]>()
 /** Whether a command barrier covers `element`: a window under its own sheet (desk#526). */
 export const isCovered = (element: EventTarget | null): boolean => element !== null && (barriersOver.get(element)?.length ?? 0) > 0
 
+// Told when a barrier covers something or stops covering it: nothing else redraws a host's menu bar then.
+const coverListeners = new Set<() => void>()
+/** Calls `listener` whenever a command barrier starts or stops covering an element. Returns a function that stops it. */
+export function onCoverChange(listener: () => void): () => void {
+  coverListeners.add(listener)
+  return () => void coverListeners.delete(listener)
+}
+const coverChanged = () => coverListeners.forEach(listener => listener())
+
 /** What a command barrier covers, and where a command that starts there, in none of its barriers, starts instead. */
 export interface CoveredByBarrier {
   readonly element: EventTarget
@@ -132,7 +141,10 @@ export function addCommandBarrier(
     // The same detail, so what answers further up is what the command's sender hears.
     beyond()?.dispatchEvent(new CustomEvent(event.type, { detail, bubbles: true, composed: true }))
   }
-  if (covers) barriersOver.set(covers.element, [...(barriersOver.get(covers.element) ?? []), element])
+  if (covers) {
+    barriersOver.set(covers.element, [...(barriersOver.get(covers.element) ?? []), element])
+    coverChanged()
+  }
   // Caught as it comes down, so even a command sent at the covered element itself never reaches its own handlers.
   const enter = (event: Event) => {
     const over = covers ? (barriersOver.get(covers.element) ?? []) : []
@@ -155,6 +167,7 @@ export function addCommandBarrier(
     const left = (barriersOver.get(covers.element) ?? []).filter(barrier => barrier !== element)
     if (left.length) barriersOver.set(covers.element, left)
     else barriersOver.delete(covers.element)
+    coverChanged()
   }
 }
 
