@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk } from '../../src/core/index.js'
+import { createDesk, DeskCommands, focusedId, perform } from '../../src/core/index.js'
 import { Checkbox, Desktop, DeskProvider, Popover, PopUpButton, Sheet, Sidebar, Slider, Table, TextField } from '../../src/react/index.js'
 import type { Column, Sort } from '../../src/react/index.js'
 
@@ -803,6 +803,51 @@ describe('PopUpButton in a window of a desk inside another desk’s window (desk
     expect(screen.getByRole('listbox')).toBeTruthy()
     await act(async () => outer.minimize('garage'))
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
+/*
+ * The list is drawn above every window (it is in the body), so another window brought to the front with it open would sit
+ * under it. It closes as its window stops being the key window, as a menu closes on a key that isn't its own (desk#529).
+ */
+describe('PopUpButton when another window comes to the front (desk#529)', () => {
+  const OPTIONS = [{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }] as const
+
+  function mount() {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <PopUpButton label="Bike" options={OPTIONS} value="road" onChange={() => {}} /> : <p>Notes</p>)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    return desk
+  }
+
+  it('closes as another window is focused, and leaves the focus in that window', async () => {
+    const desk = mount()
+    await act(async () => desk.focus('notes'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByText('Notes').closest('[data-desk-window]')?.contains(document.activeElement)).toBe(true)
+  })
+
+  it('closes as the next window is brought forward by its command, sent with the focus in the list', async () => {
+    const desk = mount()
+    expect(document.activeElement).toBe(screen.getByRole('listbox'))
+    await act(async () => void perform(desk, DeskCommands.nextWindow))
+    expect(focusedId(desk.getState())).toBe('notes')
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('stays open in a window that stays in front as another opens behind it, nor when it is focused again', async () => {
+    const desk = mount()
+    await act(async () => desk.focus('rides'))
+    expect(screen.getByRole('listbox')).toBeTruthy()
   })
 })
 

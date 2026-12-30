@@ -407,6 +407,32 @@ describe('Popover in a window that moves or is minimized', () => {
   })
 })
 
+// Drawn above every window, as a menu is, a popover closes as its window stops being the key window, as a menu does on a
+// key that isn't its own: else the window now in front would sit under it (desk#529).
+describe('Popover when another window comes to the front', () => {
+  it('closes as another window is focused, and leaves the focus in that window', async () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    function InWindow() {
+      const [open, setOpen] = useState(false)
+      return (
+        <Popover open={open} onOpenChange={setOpen} label="Ride filters" trigger={props => <Button {...props}>Filters</Button>}>
+          <TextField label="Longer than" defaultValue="50" />
+        </Popover>
+      )
+    }
+    render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={id => (id === 'rides' ? <InWindow /> : <p>Notes</p>)} /></DeskProvider>)
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+    await act(async () => desk.focus('notes'))
+    expect(screen.queryByRole('dialog', { name: 'Ride filters' })).toBeNull()
+    expect(screen.getByText('Notes').closest('[data-desk-window]')?.contains(document.activeElement)).toBe(true)
+  })
+})
+
 describe('Sheet', () => {
   function Harness({ onDismiss = () => {} }: { readonly onDismiss?: () => void }) {
     const desk = createDesk()
