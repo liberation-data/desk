@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Checkbox, PopUpButton, Sidebar, Slider, Table } from '../../src/react/index.js'
+import { Checkbox, PopUpButton, Sheet, Sidebar, Slider, Table } from '../../src/react/index.js'
 import type { Column, Sort } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -510,5 +510,31 @@ describe('Sidebar', () => {
     render(<Harness />)
     const buttons = within(screen.getByRole('navigation')).getAllByRole('button')
     expect(buttons.filter(b => b.tabIndex === 0)).toHaveLength(1)
+  })
+})
+
+/*
+ * In a sheet, the list is drawn in the body, beside its button, not inside the sheet's body, which scrolls and so cut a
+ * long list off at its foot (desk#529). jsdom can't measure the clipping; where the list is drawn is its cause.
+ */
+describe('PopUpButton in a Sheet (desk#529)', () => {
+  const OPTIONS = [{ value: 'road', label: 'Road' }, { value: 'gravel', label: 'Gravel' }, { value: 'mtb', label: 'MTB' }] as const
+
+  function InSheet({ onDismiss = () => {} }: { readonly onDismiss?: () => void }) {
+    const [value, setValue] = useState<(typeof OPTIONS)[number]['value']>('road')
+    return (
+      <Sheet open title="New ride" onDismiss={onDismiss}>
+        <PopUpButton label="Bike" options={OPTIONS} value={value} onChange={setValue} />
+      </Sheet>
+    )
+  }
+
+  it('draws its open list outside the sheet’s scrolling body', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    const list = screen.getByRole('listbox', { name: 'Bike' })
+    expect(list.closest('.desk-sheet-body')).toBeNull()
+    expect(list.closest('.desk-sheet')).toBeNull()
   })
 })

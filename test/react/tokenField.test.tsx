@@ -6,7 +6,7 @@ import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { perform } from '../../src/core/commands.js'
-import { DeskProvider, DragProvider, MenuBar, menuAction, menuCommand, TokenField, useCommand, useContextMenu } from '../../src/react/index.js'
+import { DeskProvider, DragProvider, MenuBar, menuAction, menuCommand, Popover, Sheet, TokenField, useCommand, useContextMenu } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
 import { inMedia, parse as parseCss } from '../stylesheet.js'
@@ -2351,5 +2351,48 @@ describe('TokenField: what a suggestion shows', () => {
       expect(decl('.desk-token-match', 'background')).toBe('none')
       expect(decl('.desk-token-match', 'text-decoration', 'forced-colors')).toBe('underline')
     })
+  })
+})
+
+/*
+ * In a sheet or a popover, the suggestions are drawn in the body, beside the field, not inside the sheet's body or the
+ * popover's panel, which scroll and so cut the list off (desk#529). jsdom can't measure the clipping; where the list is
+ * drawn is its cause.
+ */
+describe('TokenField in a Sheet or a Popover (desk#529)', () => {
+  function InSheet({ onDismiss = () => {} }: { readonly onDismiss?: () => void }) {
+    return (
+      <Sheet open title="New message" onDismiss={onDismiss}>
+        <Harness />
+      </Sheet>
+    )
+  }
+
+  function InPopover({ onOpenChange = () => {} }: { readonly onOpenChange?: (open: boolean) => void }) {
+    const [open, setOpen] = useState(true)
+    return (
+      <Popover open={open} onOpenChange={next => { onOpenChange(next); setOpen(next) }} label="Share" trigger={props => <button type="button" {...props}>Share</button>}>
+        <Harness />
+      </Popover>
+    )
+  }
+
+  it('draws its suggestions outside the sheet’s scrolling body', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    await user.click(field())
+    await user.keyboard('a')
+    const list = screen.getByRole('listbox')
+    expect(list.closest('.desk-sheet-body')).toBeNull()
+    expect(list.closest('.desk-sheet')).toBeNull()
+  })
+
+  it('draws its suggestions outside the popover’s panel', async () => {
+    const user = userEvent.setup()
+    render(<InPopover />)
+    await user.click(field())
+    await user.keyboard('a')
+    const list = screen.getByRole('listbox')
+    expect(list.closest('.desk-popover')).toBeNull()
   })
 })
