@@ -125,6 +125,15 @@ describe("a window's Sheet keeps its keys from what it covers (desk#528)", () =>
     expect(calls.inside.mock.calls.map(([key]) => key)).toEqual([...KEYS])
   })
 
+  // The scrim ends the walk after the panel's own handler (Return) and those in its content have run, not before.
+  it('one Return is heard by a handler in its content and by the sheet itself, which presses Save, and not behind', () => {
+    const { calls } = draw()
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    expect(calls.inside.mock.calls).toEqual([['Enter']])
+    expect(calls.save).toHaveBeenCalledOnce()
+    expect(calls.behind).not.toHaveBeenCalled()
+  })
+
   it('Escape still dismisses the sheet through the layers', () => {
     const { calls } = draw()
     fireEvent.keyDown(field(), { key: 'Escape' })
