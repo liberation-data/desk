@@ -40,7 +40,7 @@ afterEach(sheets.reset)
 
 const useSheetOpen = (id: string) => useSyncExternalStore(sheets.subscribe, () => !!sheets.get()[id])
 
-type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'steps'
+type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'actionOpenInSheet' | 'steps'
 
 function Window({ id, inside }: { readonly id: string; readonly inside: Inside }) {
   const open = useSheetOpen(id)
@@ -48,7 +48,7 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
   const [step, setStep] = useState(0)
   const [bike, setBike] = useState<'road' | 'mtb'>('road')
   const [popover, setPopover] = useState(false)
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState(inside === 'actionOpenInSheet')
   const unload = useRef<HTMLButtonElement>(null)
   const popup = <PopUpButton label={`Bike ${id}`} options={OPTIONS} value={bike} onChange={setBike} />
   const actionNoAnchor = (
@@ -90,10 +90,10 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
       <Sheet open={second} onDismiss={() => sheets.set(`${id}2`, false)} title={`Second ${id}`}>
         <TextField label={`Second name ${id}`} />
       </Sheet>
-      <Sheet open={open || inside === 'popupInSheet' || inside === 'actionInSheet'} onDismiss={() => sheets.set(id, false)} title={`Sheet ${id}`}>
+      <Sheet open={open || inside === 'popupInSheet' || inside === 'actionInSheet' || inside === 'actionOpenInSheet'} onDismiss={() => sheets.set(id, false)} title={`Sheet ${id}`}>
         <TextField label={`Name ${id}`} />
         {inside === 'popupInSheet' && popup}
-        {inside === 'actionInSheet' && actionNoAnchor}
+        {(inside === 'actionInSheet' || inside === 'actionOpenInSheet') && actionNoAnchor}
       </Sheet>
     </>
   )
@@ -241,6 +241,12 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'Second a' })).toBeNull()
     expect(document.activeElement).toBe(within(sheet('a')!).getByRole('button', { name: 'Unload a' }))
+  })
+
+  it('leaves open an action sheet with no anchor that opens with the sheet it is in, as that sheet attaches', () => {
+    mount({ a: 'actionOpenInSheet', b: 'popup' })
+    expect(sheet('a')).toBeTruthy()
+    expect(screen.getByRole('menu', { name: 'Unload a' })).toBeTruthy()
   })
 
   it('gives the focus back to the opener when one sheet gives way to the next in the same window', async () => {
