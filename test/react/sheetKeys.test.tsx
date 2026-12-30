@@ -278,3 +278,79 @@ describe('a desk-level Sheet and an Alert keep their keys from React ancestors t
     expect(behind).not.toHaveBeenCalled()
   })
 })
+
+describe("what else a window's Sheet keeps, and what it doesn't (desk#528)", () => {
+  function inWindow(content: () => ReactNode) {
+    const desk = createDesk()
+    desk.open('rides')
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={content} />
+      </DeskProvider>,
+    )
+  }
+
+  it('an onKeyPress around it hears nothing typed in it', () => {
+    const behind = vi.fn()
+    inWindow(() => (
+      <div onKeyPress={keyOf(behind)}>
+        <Sheet open title="Export rides" onDismiss={() => {}}>
+          <TextField label="File name" />
+        </Sheet>
+      </div>
+    ))
+    fireEvent.keyPress(field(), { key: 'a', charCode: 97 })
+    expect(behind).not.toHaveBeenCalled()
+  })
+
+  // React's capture phase runs from the root down before the key reaches the sheet: the sheet can't end it, so an
+  // ancestor's onKeyDownCapture still hears, as the README says.
+  it('an onKeyDownCapture around it still hears, as it runs before the key reaches the sheet', () => {
+    const capture = vi.fn()
+    inWindow(() => (
+      <div onKeyDownCapture={keyOf(capture)}>
+        <Sheet open title="Export rides" onDismiss={() => {}}>
+          <TextField label="File name" />
+        </Sheet>
+      </div>
+    ))
+    fireEvent.keyDown(field(), { key: 'Delete' })
+    expect(capture.mock.calls).toEqual([['Delete']])
+  })
+
+  it('a sheet opened from a sheet keeps its keys from the sheet under it, and Return presses its own default alone', () => {
+    const outerSave = vi.fn()
+    const innerSave = vi.fn()
+    const inOuter = vi.fn()
+    const behind = vi.fn()
+    inWindow(() => (
+      <div onKeyDown={keyOf(behind)}>
+        <Sheet open title="Export rides" onDismiss={() => {}} actions={<Button intent="default" onClick={outerSave}>Save</Button>}>
+          <div onKeyDown={keyOf(inOuter)}>
+            <Sheet open title="Replace rides.csv?" onDismiss={() => {}} actions={<Button intent="default" onClick={innerSave}>Replace</Button>}>
+              <TextField label="New name" />
+            </Sheet>
+          </div>
+        </Sheet>
+      </div>
+    ))
+    const name = screen.getByRole('textbox', { name: 'New name' })
+    for (const key of KEYS) fireEvent.keyDown(name, { key })
+    expect(innerSave).toHaveBeenCalledOnce()
+    expect(outerSave).not.toHaveBeenCalled()
+    expect(inOuter).not.toHaveBeenCalled()
+    expect(behind).not.toHaveBeenCalled()
+  })
+
+  it("an Alert in a window keeps its key-ups from what it covers too", () => {
+    const behindUp = vi.fn()
+    inWindow(() => (
+      <div onKeyUp={keyOf(behindUp)}>
+        <Alert open title="Delete this ride?" confirmLabel="Delete" onConfirm={() => {}} onCancel={() => {}} />
+      </div>
+    ))
+    const alert = screen.getByRole('alertdialog')
+    for (const key of KEYS) fireEvent.keyUp(within(alert).getByRole('button', { name: 'Delete' }), { key })
+    expect(behindUp).not.toHaveBeenCalled()
+  })
+})
