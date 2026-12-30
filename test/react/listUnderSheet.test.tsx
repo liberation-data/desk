@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { StrictMode, useRef, useState, useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { ActionSheet, Desktop, DeskProvider, menuAction, Popover, PopUpButton, Sheet, TextField, TokenField, useContextMenu } from '../../src/react/index.js'
+import { ActionSheet, Alert, Desktop, DeskProvider, menuAction, Popover, PopUpButton, Sheet, TextField, TokenField, useContextMenu } from '../../src/react/index.js'
 
 /*
  * A window's sheet opening over what floats beside one of its controls (desk#536). A pop-up button's list, a token
@@ -40,7 +40,7 @@ afterEach(sheets.reset)
 
 const useSheetOpen = (id: string) => useSyncExternalStore(sheets.subscribe, () => !!sheets.get()[id])
 
-type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'actionOpenInSheet' | 'contextMenu' | 'contextMenuInSheet' | 'steps'
+type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'actionOpenInSheet' | 'contextMenu' | 'contextMenuInSheet' | 'alertInPopover' | 'steps'
 
 function Window({ id, inside }: { readonly id: string; readonly inside: Inside }) {
   const open = useSheetOpen(id)
@@ -49,6 +49,7 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
   const [bike, setBike] = useState<'road' | 'mtb'>('road')
   const [popover, setPopover] = useState(false)
   const [asking, setAsking] = useState(inside === 'actionOpenInSheet')
+  const [alerting, setAlerting] = useState(false)
   const unload = useRef<HTMLButtonElement>(null)
   const popup = <PopUpButton label={`Bike ${id}`} options={OPTIONS} value={bike} onChange={setBike} />
   const actionNoAnchor = (
@@ -77,6 +78,12 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
       )}
       {inside === 'actionNoAnchor' && actionNoAnchor}
       {inside === 'contextMenu' && <Row id={id} />}
+      {inside === 'alertInPopover' && (
+        <Popover open={popover} onOpenChange={setPopover} label={`Filter ${id}`} trigger={props => <button type="button" {...props}>Filter {id}</button>}>
+          <button type="button" onClick={() => setAlerting(true)}>Delete {id}</button>
+          <Alert open={alerting} title={`Delete ${id}?`} confirmLabel="Delete" destructive onConfirm={() => setAlerting(false)} onCancel={() => setAlerting(false)} />
+        </Popover>
+      )}
       {inside === 'steps' && (
         <>
           <button type="button" onClick={() => setStep(1)}>Start {id}</button>
@@ -284,6 +291,20 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     await act(async () => sheets.set('a2', true))
     expect(screen.queryByRole('menu', { name: 'Actions for a' })).toBeNull()
     expect(screen.getByRole('dialog', { name: 'Second a' }).contains(document.activeElement)).toBe(true)
+  })
+
+  it('leaves open a popover an alert opens from, and gives the focus back into it after Cancel', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'alertInPopover', b: 'popup' })
+    await user.click(screen.getByRole('button', { name: 'Filter a' }))
+    await user.click(screen.getByRole('button', { name: 'Delete a' }))
+    const alert = screen.getByRole('alertdialog', { name: 'Delete a?' })
+    expect(screen.getByRole('dialog', { name: 'Filter a', hidden: true })).toBeTruthy()
+    await user.click(within(alert).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    const popover = screen.getByRole('dialog', { name: 'Filter a' })
+    expect(popover.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).toBe(within(popover).getByRole('button', { name: 'Delete a' }))
   })
 
   it('gives the focus back to the opener when one sheet gives way to the next in the same window', async () => {
