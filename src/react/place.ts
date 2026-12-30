@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { WINDOW_ATTRIBUTE } from '../core/commands.js'
 
@@ -80,9 +80,12 @@ const SHELL = '.desk-menubar, .desk-dock, .desk-widget[data-front]'
 /**
  * A control's list drawn as a popover is: placed beside `control` (below it, or above where there is more room), at
  * least as wide, its start at the control's start in either direction, kept inside the window and held to its room
- * there, and no taller than 40% of the viewport, as before. Placed again as `shown` changes (new suggestions).
+ * there, and no taller than 40% of the viewport, as before. Placed again as `shown` changes (new suggestions), and as
+ * its window moves; closed (`close`) as its window is hidden, as when minimized.
  */
-export function useControlList(open: boolean, control: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, shown?: unknown) {
+export function useControlList(open: boolean, control: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, close: () => void, shown?: unknown) {
+  const hide = useRef(close)
+  hide.current = close
   useLayoutEffect(() => {
     const at = control.current
     const element = list.current
@@ -91,9 +94,20 @@ export function useControlList(open: boolean, control: RefObject<HTMLElement | n
     const dir = getComputedStyle(at).direction
     element.dir = dir
     element.toggleAttribute('data-desk-shell', !!at.closest(SHELL))
-    return followAnchor(list, () => {
+    const place = () => {
       element.style.minWidth = `${at.getBoundingClientRect().width}px`
       placePopover(at, element, 'below', dir === 'rtl' ? 'end' : 'start', 4, innerHeight * 0.4)
-    })
+    }
+    const unfollow = followAnchor(list, place)
+    // A window moved, zoomed or minimized from the keyboard or a host's menu fires no scroll or resize: its frame is watched.
+    const frame = at.closest(`[${WINDOW_ATTRIBUTE}]`)
+    const watch = frame && typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(() => (frame.hasAttribute('data-hidden') ? hide.current() : place()))
+      : null
+    if (frame) watch?.observe(frame, { attributes: true, attributeFilter: ['style', 'data-hidden'] })
+    return () => {
+      unfollow()
+      watch?.disconnect()
+    }
   }, [open, control, list, shown])
 }

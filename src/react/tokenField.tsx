@@ -436,7 +436,7 @@ function Field<T>({
   // Drawn as a popover is, in the body beside the field, so a sheet's or a popover's scrolling body never cuts it off
   // (desk#529); placed again as its suggestions change.
   const suggestions = useRef<HTMLUListElement>(null)
-  useControlList(!!shownList, box, suggestions, shownList?.items)
+  useControlList(!!shownList, box, suggestions, closeList, shownList?.items)
 
   /*
    * FOCUS.

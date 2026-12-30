@@ -101,7 +101,7 @@ export function PopUpButton<T extends string>({
    * longer options wrapped every label in two. It is drawn as a popover is (place.ts), in the body beside its button,
    * so a sheet's or a popover's scrolling body never cuts it off (desk#529), and kept inside the window.
    */
-  useControlList(open, button, list)
+  useControlList(open, button, list, () => close(false))
   // Held to its room, a long list scrolls: the highlighted option is kept in sight, the chosen one as it opens.
   useLayoutEffect(() => {
     if (open) document.getElementById(`${id}-option-${active}`)?.scrollIntoView?.({ block: 'nearest' })
