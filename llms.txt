@@ -699,6 +699,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // an option's icon shows on the button when chosen and on its row in the list (aria-hidden)
                                                   // the list (and a TokenField's suggestions) is drawn in the body as a popover is, beside its control:
                                                   // never cut off by a Sheet's or Popover's scrolling body; Escape closes the list alone
+                                                  // closes as its window minimizes or goes behind another, or a desk-level Sheet opens over it
 <Disclosure label open onOpenChange summary?={ReactNode} className?>{folded controls}</Disclosure>
                                                   // one caret button; summary sits beside it folded or open;
                                                   // the body stays mounted while folded, so fields keep their values
@@ -813,7 +814,7 @@ reader says which is selected.
 ### Overlays
 
 ```tsx
-<Popover open onOpenChange label trigger={(props) => <Button {...props} />} placement? align? />  // floats over its window, clamped to it; never resizes it
+<Popover open onOpenChange label trigger={(props) => <Button {...props} />} placement? align? />  // floats over its window, clamped to it; never resizes it; follows the window, closes as it minimizes or goes behind another
 <Sheet open onDismiss title description? actions? />        // renders inside its own window; outside any window, the desk's sheet: centred, modal to the whole desk; Return (not in a button, textarea, select, menu, or a form with its own submit button) presses the enabled `intent="default"` button in actions, never a destructive one; focus starts on the first field or button, but never on a destructive button: where that would be first, on the next stop that isn't one (Cancel), so Return cancels
 <Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />  // destructive: not the default, and focus starts on Cancel; otherwise on the action, which Return performs
 <ActionSheet open onDismiss actions={[{ label, onSelect, destructive?, disabled? }]} title? message? anchor?={ref} cancelLabel? />

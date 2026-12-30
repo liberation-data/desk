@@ -8,8 +8,25 @@ import { WINDOW_ATTRIBUTE } from '../core/commands.js'
  * body, a popover's panel) cuts it off (desk#529).
  */
 
-/** Places `panel` now, and again when the viewport resizes or anything under it scrolls; returns how to stop. */
-export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void) {
+/** What else a panel follows, beyond the viewport and scrolling: see followAnchor. */
+export interface Follow {
+  /** Its control, or its window: the windows around it are watched. */
+  readonly anchor?: Element | null | undefined
+  /** Called as a window around it is hidden (minimized) or stops being its desk's key window, and as it is `held`. */
+  readonly onHidden?: () => void
+  /** Placed again as this changes size: content that grows after opening (a live note) still fits, or scrolls. */
+  readonly content?: Element | null | undefined
+  /** Hidden too as it is made inert: a desk-level sheet or alert opening over it, whose scrim it would be drawn over. */
+  readonly held?: boolean
+}
+
+/**
+ * Places `panel` now, and again as the viewport resizes, as anything under it scrolls, and as a window around `anchor`
+ * moves or zooms: from the keyboard or a host's menu that fires neither, so each window's frame is watched, every one
+ * out to the page's, as desks nest. Drawn above every window, it would sit over one brought in front of its own, or
+ * over a desk that no longer shows its window: `onHidden` is told. Returns how to stop.
+ */
+export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void, { anchor, onHidden, content, held }: Follow = {}) {
   place()
   // Scrolling under it moves its control, so it follows. Its own scrolling doesn't: placing it again then would
   // lose where it was scrolled to (see placePopover), so a panel that scrolls could never be scrolled.
@@ -18,9 +35,23 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
   }
   addEventListener('resize', place)
   document.addEventListener('scroll', onScroll, true)
+  const gone = (record: MutationRecord) => {
+    const at = record.target as Element
+    return at === panel.current ? at.hasAttribute('inert')
+      : at.hasAttribute('data-hidden') || (record.attributeName === 'data-focused' && !at.hasAttribute('data-focused'))
+  }
+  const watch = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => (records.some(gone) ? onHidden?.() : place()))
+  for (let at = anchor?.closest(`[${WINDOW_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`)) {
+    watch?.observe(at, { attributes: true, attributeFilter: ['style', 'data-hidden', 'data-focused'] })
+  }
+  if (held && panel.current) watch?.observe(panel.current, { attributes: true, attributeFilter: ['inert'] })
+  const sizes = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())
+  if (content) sizes?.observe(content)
   return () => {
     removeEventListener('resize', place)
     document.removeEventListener('scroll', onScroll, true)
+    watch?.disconnect()
+    sizes?.disconnect()
   }
 }
 
@@ -81,7 +112,8 @@ const SHELL = '.desk-menubar, .desk-dock, .desk-widget[data-front]'
  * A control's list drawn as a popover is: placed beside `control` (below it, or above when it fits there and not below), at
  * least as wide, its start at the control's start in either direction, kept inside the window and held to its room
  * there, and no taller than 40% of the viewport, as before. Placed again as `shown` changes (new suggestions), and as
- * its window moves; closed (`close`) as its window is hidden, as when minimized.
+ * its window moves; closed (`close`) as its window is hidden or stops being the key window, or a desk-level sheet opens
+ * over it (followAnchor).
  */
 export function useControlList(open: boolean, control: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, close: () => void, shown?: unknown) {
   const hide = useRef(close)
@@ -98,16 +130,6 @@ export function useControlList(open: boolean, control: RefObject<HTMLElement | n
       element.style.minWidth = `${at.getBoundingClientRect().width}px`
       placePopover(at, element, 'below', dir === 'rtl' ? 'end' : 'start', 4, innerHeight * 0.4)
     }
-    const unfollow = followAnchor(list, place)
-    // A window moved, zoomed or minimized from the keyboard or a host's menu fires no scroll or resize: its frame is watched.
-    const frame = at.closest(`[${WINDOW_ATTRIBUTE}]`)
-    const watch = frame && typeof MutationObserver !== 'undefined'
-      ? new MutationObserver(() => (frame.hasAttribute('data-hidden') ? hide.current() : place()))
-      : null
-    if (frame) watch?.observe(frame, { attributes: true, attributeFilter: ['style', 'data-hidden'] })
-    return () => {
-      unfollow()
-      watch?.disconnect()
-    }
+    return followAnchor(list, place, { anchor: at, onHidden: () => hide.current(), held: true })
   }, [open, control, list, shown])
 }

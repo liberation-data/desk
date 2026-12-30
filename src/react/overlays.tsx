@@ -57,18 +57,13 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
     if (anchor && element) placePopover(anchor, element, placement, align)
   }, [placement, align])
 
-  // Measured once it exists, then kept beside its control while anything under it scrolls, and placed again
-  // when what it shows changes size: content that grows after opening (a live note) still fits, or scrolls.
+  // Measured once it exists, then kept beside its control as it moves, and placed again when what it shows changes
+  // size; closed as its window is minimized or another comes in front (followAnchor).
+  const hide = useRef(onOpenChange)
+  hide.current = onOpenChange
   useLayoutEffect(() => {
     if (!open) return
-    const unfollow = followAnchor(panel, place)
-    const content = panel.current?.firstElementChild
-    const observer = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())
-    if (observer && content) observer.observe(content)
-    return () => {
-      unfollow()
-      observer?.disconnect()
-    }
+    return followAnchor(panel, place, { anchor: button.current, onHidden: () => hide.current(false), content: panel.current?.firstElementChild })
   }, [open, place])
 
   return (
@@ -284,6 +279,8 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
 
   useDismissOutside(id, open, panel, anchor, onDismiss)
 
+  const dismiss = useRef(onDismiss)
+  dismiss.current = onDismiss
   useLayoutEffect(() => {
     const element = panel.current
     if (!open || !element) return
@@ -299,7 +296,8 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
       if (!beside) footOfWindow(anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), element)
       element.scrollTop = scrolled
     }
-    return followAnchor(panel, place)
+    // Its window's frame watched, as a popover's is: found as Sheet finds it when there is no control.
+    return followAnchor(panel, place, { anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), onHidden: () => dismiss.current() })
     // Placed again when what it shows changes: more actions are taller, and at the foot that must move it up.
   }, [open, narrow, anchor, windowId, actions, title, message])
 
