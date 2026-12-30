@@ -94,13 +94,31 @@ export function addCommandHandler<Args = unknown>(
   }
 }
 
+// The barriers over each element they cover. The one last in the page is on top, as it is drawn: not the last added,
+// since a sheet's barrier is added again whenever its effect runs again, with a sheet already over it.
+const barriersOver = new WeakMap<EventTarget, Node[]>()
+
+/** What a command barrier covers, and where a command that starts there, in none of its barriers, starts instead. */
+export interface CoveredByBarrier {
+  readonly element: EventTarget
+  readonly from: () => EventTarget | null
+}
+
 /**
  * Stops the chain at `element`: a command that comes up through it unanswered goes on from `beyond()` instead, past
- * what lies between, and one of `closed` stops there, as a disabled responder would. A window's sheet does this, so the
+ * what lies between, and one of `closed` stops there, as a disabled responder would. Given what it `covers`, a command
+ * that starts there outside it (the focus on the covered window itself, or nowhere, or in a popover drawn in the body)
+ * starts at the topmost barrier's `covers.from()` instead, inside that barrier. A window's sheet does this, so the
  * window behind it, which the sheet covers, can't act from the keyboard or a menu, while the app's commands still can
- * (desk#526). Returns a function that removes it.
+ * (desk#526).
+ * Returns a function that removes it.
  */
-export function addCommandBarrier(element: EventTarget, beyond: () => EventTarget | null, closed: readonly CommandId[] = []): () => void {
+export function addCommandBarrier(
+  element: Node,
+  beyond: () => EventTarget | null,
+  closed: readonly CommandId[] = [],
+  covers?: CoveredByBarrier,
+): () => void {
   const pass = (event: Event) => {
     const detail = (event as CustomEvent<PerformDetail | QueryDetail>).detail
     event.stopPropagation()
@@ -111,13 +129,32 @@ export function addCommandBarrier(element: EventTarget, beyond: () => EventTarge
     // The same detail, so what answers further up is what the command's sender hears.
     beyond()?.dispatchEvent(new CustomEvent(event.type, { detail, bubbles: true, composed: true }))
   }
+  if (covers) barriersOver.set(covers.element, [...(barriersOver.get(covers.element) ?? []), element])
+  // Caught as it comes down, so even a command sent at the covered element itself never reaches its own handlers.
+  const enter = (event: Event) => {
+    const over = covers ? (barriersOver.get(covers.element) ?? []) : []
+    const top = over.reduce((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a))
+    if (top !== element || over.some(barrier => barrier.contains(event.target as Node))) return
+    event.stopImmediatePropagation()
+    const detail = (event as CustomEvent).detail
+    ;(covers?.from() ?? element).dispatchEvent(new CustomEvent(event.type, { detail, bubbles: true, composed: true }))
+  }
   element.addEventListener(PERFORM, pass)
   element.addEventListener(QUERY, pass)
+  covers?.element.addEventListener(PERFORM, enter, true)
+  covers?.element.addEventListener(QUERY, enter, true)
   return () => {
     element.removeEventListener(PERFORM, pass)
     element.removeEventListener(QUERY, pass)
+    if (!covers) return
+    covers.element.removeEventListener(PERFORM, enter, true)
+    covers.element.removeEventListener(QUERY, enter, true)
+    const left = (barriersOver.get(covers.element) ?? []).filter(barrier => barrier !== element)
+    if (left.length) barriersOver.set(covers.element, left)
+    else barriersOver.delete(covers.element)
   }
 }
+
 /**
  * Says, at the focused element, that an action that reads the form is about to run: the field being typed in finishes
  * what is typed, so Send from a menu (which never takes the focus) or a shortcut acts on what the person sees. AppKit's

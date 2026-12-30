@@ -275,7 +275,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   useEffect(() => {
     const at = scrim.current
     if (!open || !host || level !== 'window' || !at) return
-    return addCommandBarrier(at, () => host.parentElement, KEY_WINDOW_COMMANDS)
+    return addCommandBarrier(at, () => host.parentElement, KEY_WINDOW_COMMANDS, { element: host, from: () => panel.current })
   }, [open, host, level])
   // Return performs the default button in its actions (HIG.md §6).
   const onReturn = (event: ReactKeyboardEvent) =>

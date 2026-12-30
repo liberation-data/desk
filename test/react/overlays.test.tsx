@@ -781,6 +781,80 @@ describe('A destructive action in a sheet', () => {
       expect(onDesk(desk.getState()).some(w => w.id === 'rides')).toBe(true)
       expect(canPerform(desk, DeskCommands.nextWindow)).toBe(true)
     })
+
+    // The focus isn't always in the sheet: on the window it covers once brought forward, on the page after a press on
+    // nothing, or in a popover the sheet opened, drawn in the body. The chain starts at the window then, not in the sheet.
+    it('a window command still does nothing with the focus on the window, or nowhere, and the sheet\u2019s own still answer', () => {
+      const { desk, trash, findInSheet, newRide } = draw()
+      const window = screen.getByRole('dialog', { name: 'Export rides' }).closest<HTMLElement>('[data-desk-window]')!
+      act(() => window.focus())
+      fireEvent.keyDown(window, { key: 'Backspace', ctrlKey: true })
+      fireEvent.keyDown(window, { key: 'Backspace', metaKey: true })
+      expect(canPerform(desk, 'rides.trash')).toBe(false)
+      expect(canPerform(desk, DeskCommands.closeWindow)).toBe(false)
+      act(() => (document.activeElement as HTMLElement).blur())
+      expect(perform(desk, 'rides.trash')).toBe(false)
+      expect(trash).not.toHaveBeenCalled()
+      expect(perform(desk, 'rides.find')).toBe(true)
+      expect(findInSheet).toHaveBeenCalledOnce()
+      expect(perform(desk, 'rides.new')).toBe(true)
+      expect(newRide).toHaveBeenCalledOnce()
+    })
+
+    it('a popover opened from the sheet keeps the window from its commands too', async () => {
+      const desk = createDesk()
+      desk.open('rides')
+      const trash = vi.fn()
+      function Inside() {
+        useCommand('rides.trash', trash)
+        useShortcuts(RIDE_KEYS)
+        const [open, setOpen] = useState(true)
+        return (
+          <Sheet open onDismiss={() => {}} title="Export rides">
+            <Popover open={open} onOpenChange={setOpen} label="Options" trigger={props => <Button {...props}>Options</Button>}>
+              <Button>Keep</Button>
+            </Popover>
+          </Sheet>
+        )
+      }
+      render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <Inside />} /></DeskProvider>)
+      const keep = await screen.findByRole('button', { name: 'Keep' })
+      act(() => keep.focus())
+      fireEvent.keyDown(keep, { key: 'Backspace', ctrlKey: true })
+      fireEvent.keyDown(keep, { key: 'Backspace', metaKey: true })
+      expect(trash).not.toHaveBeenCalled()
+      expect(canPerform(desk, 'rides.trash')).toBe(false)
+    })
+
+    it('a sheet over a sheet answers its own commands, and neither lets the window\u2019s through', () => {
+      const desk = createDesk()
+      desk.open('rides')
+      const calls = { trash: vi.fn(), outer: vi.fn(), inner: vi.fn() }
+      function Inner() {
+        useCommand('rides.inner', calls.inner)
+        return <Button>Inner button</Button>
+      }
+      function Outer() {
+        useCommand('rides.outer', calls.outer)
+        return <Sheet open onDismiss={() => {}} title="Inner"><Inner /></Sheet>
+      }
+      function Both() {
+        useCommand('rides.trash', calls.trash)
+        return <Sheet open onDismiss={() => {}} title="Outer"><Outer /></Sheet>
+      }
+            render(<StrictMode><DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <Both />} /></DeskProvider></StrictMode>)
+      act(() => screen.getByRole('button', { name: 'Inner button' }).focus())
+      expect(perform(desk, 'rides.inner')).toBe(true)
+      expect(perform(desk, 'rides.trash')).toBe(false)
+      expect(calls.inner).toHaveBeenCalledOnce()
+      expect(calls.trash).not.toHaveBeenCalled()
+      const window = screen.getByRole('button', { name: 'Inner button' }).closest<HTMLElement>('[data-desk-window]')!
+      act(() => window.focus())
+      expect(perform(desk, 'rides.inner')).toBe(true)
+      expect(perform(desk, 'rides.trash')).toBe(false)
+      expect(calls.inner).toHaveBeenCalledTimes(2)
+      expect(calls.trash).not.toHaveBeenCalled()
+    })
   })
 })
 

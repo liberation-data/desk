@@ -2929,6 +2929,11 @@ the browser's default alone. The desk answers `DeskCommands` (close, minimize, z
 window) at the stage, and any window can override them. A desk drawn inside another's window starts its chain in
 its own windows, even where the two share a window id; to find a desk's window yourself, `deskWindow(desk, id)`.
 
+A window's `Sheet` blocks that window's commands too, from the keyboard and the menus, wherever the focus is: they
+answer as off while it is up, as do close, zoom, minimize, move and snap for that window. The app's commands
+(`at: 'app'`, the menu bar's own) still run, and so do those the sheet holds: a `useCommand` inside a sheet answers at
+the sheet, as one in a window answers at the window.
+
 A command that reads the form, such as Send, Save or Submit, is marked `endsEditing`, as AppKit's actions call
 `endEditing` first: before its handler runs, the field being typed in finishes what is typed, so an address typed in
 a `TokenField` becomes a token and the handler sees it. The menu bar never takes the focus, so without it nothing

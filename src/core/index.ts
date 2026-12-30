@@ -17,7 +17,6 @@ export { checkSplash, MAX_SPLASH_TITLE, SPLASH_CSS, splashMarkup } from './splas
 export type { SplashMarker, SplashSpec } from './splash.js'
 export type { Desk, FitResult } from './desk.js'
 export {
-  addCommandBarrier,
   addCommandHandler,
   addDeskCommands,
   announcePerform,
