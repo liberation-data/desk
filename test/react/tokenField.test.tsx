@@ -2395,4 +2395,89 @@ describe('TokenField in a Sheet or a Popover (desk#529)', () => {
     const list = screen.getByRole('listbox')
     expect(list.closest('.desk-popover')).toBeNull()
   })
+
+  it('in a popover, a click on a suggestion takes it, keeps the focus in the field, and leaves the popover open', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<InPopover onOpenChange={changed} />)
+    await user.click(field())
+    await user.keyboard('gra')
+    await user.click(screen.getByRole('option', { name: /Grace/ }))
+    expect(value()).toBe(fullText(GRACE))
+    expect(document.activeElement).toBe(field())
+    expect(changed).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Share' })).toBeTruthy()
+  })
+
+  it('in a popover, Escape closes the suggestions alone, then the popover', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<InPopover onOpenChange={changed} />)
+    await user.click(field())
+    await user.keyboard('a')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(changed).not.toHaveBeenCalled()
+    await user.keyboard('{Escape}')
+    expect(changed).toHaveBeenCalledWith(false)
+  })
+
+  it('in a desk-level sheet, the list is not inert, and the arrows and Return take a suggestion with the focus kept in the field', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    await user.click(field())
+    await user.keyboard('a')
+    expect(screen.getByRole('listbox').closest('[inert]')).toBeNull()
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(value()).toBe(fullText(ADA))
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('is at least as wide as the field, and placed again as its suggestions change', async () => {
+    const user = userEvent.setup()
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const box = this.matches('.desk-token-field') ? { left: 20, right: 260, top: 10, bottom: 42 } : { left: 0, right: 0, top: 0, bottom: 0 }
+      return { ...box, width: box.right - box.left, height: box.bottom - box.top, x: box.left, y: box.top, toJSON: () => ({}) } as DOMRect
+    })
+    try {
+      render(<InSheet />)
+      await user.click(field())
+      await user.keyboard('a')
+      const list = screen.getByRole('listbox')
+      expect([list.style.minWidth, list.style.left, list.style.top]).toEqual(['240px', '20px', '46px'])
+      list.style.top = ''
+      await user.keyboard('l')
+      expect(screen.getByRole('listbox').style.top).toBe('46px')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+/* Its suggestions are the topmost layer in a sheet too: Escape closes them alone; a second Escape closes the sheet (desk#532). */
+describe('TokenField: Escape in a Sheet (desk#532)', () => {
+  function Form() {
+    const [open, setOpen] = useState(true)
+    return (
+      <Sheet open={open} title="New message" onDismiss={() => setOpen(false)}>
+        <Harness />
+      </Sheet>
+    )
+  }
+
+  it('closes only the suggestions; the sheet and the typed text stay, and a second Escape closes the sheet', async () => {
+    const user = userEvent.setup()
+    render(<Form />)
+    await user.click(field())
+    await user.keyboard('a')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'New message' })).toBeTruthy()
+    expect(field()).toHaveProperty('value', 'a')
+    expect(document.activeElement).toBe(field())
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'New message' })).toBeNull()
+  })
 })

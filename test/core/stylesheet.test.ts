@@ -755,7 +755,8 @@ describe('the scheme', () => {
   const BAR_SURFACES = '[data-look="gnome"] .desk-menubar :is(dialog, [popover], [data-desk-surface])'
 
   it('is dark on GNOME’s shell, which is dark in either theme, from the one dark set', () => {
-    expect(scopes).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
+    // And a control's list drawn in the body from one of them (desk#529), marked so it is dark as the shell's menus are.
+    expect(scopes).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]', '[data-look="gnome"] [data-desk-shell]'])
     expect(darkSet.decls.get('color-scheme')).toBe('dark')
     // GNOME's own values win over the set's: the very same selectors, so as specific, and later in desk.css.
     const shell = RULES.find(rule => rule.part === 'looks' && rule.opened.join() === scopes.join() && rule.decls.get('--desk-ink') === '#ffffff')
@@ -1116,7 +1117,7 @@ describe('the theme tokens, as defaults an app overrides (desk#410)', () => {
       `tokens: ${darkSet.opened.join(', ')}`,
       'looks: [data-look="gnome"]',
       'looks: [data-look="windows"]',
-      'looks: [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]',
+      'looks: [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell]',
       'looks: [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]',
     ])
     for (const rule of defaults) {

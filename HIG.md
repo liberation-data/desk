@@ -894,7 +894,8 @@ reach an empty desktop without knowing what to do next.
 - Tab moves between groups; arrow keys move within a group (the dock, a toolbar, a segmented control, a list).
   An arrow with a modifier held is not a step within the group: it is left to the keys of the host or system,
   such as the ones that switch workspaces.
-- Escape dismisses the topmost transient thing: a menu, a stack, a popover, a sheet — in that order.
+- Escape dismisses the topmost transient thing: a menu, a stack, a pop-up button's list or a token field's suggestions, a
+  popover, a sheet — in that order. A list open in a sheet closes alone; the sheet, and what was typed in it, stay.
 - Return performs the default button.
 
 ### Pointer

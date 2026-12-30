@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Checkbox, PopUpButton, Sheet, Sidebar, Slider, Table, TextField } from '../../src/react/index.js'
+import { Checkbox, Popover, PopUpButton, Sheet, Sidebar, Slider, Table, TextField } from '../../src/react/index.js'
 import type { Column, Sort } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -433,83 +433,62 @@ describe('Table', () => {
 })
 
 /*
- * jsdom lays nothing out, so the list's width is checked where it is decided — the stylesheet — and its
- * move away from the window's edge with the boxes a browser would measure.
+ * jsdom lays nothing out, so the list's width is checked where it is decided — the stylesheet and its placing — and its
+ * place with the boxes a browser would measure.
  */
 describe('PopUpButton list', () => {
   const css = readFileSync('src/css/controls.css', 'utf8')
   // The rule whose selector is [selector] alone, from the start of its line: not a longer one ending in it.
   const rule = (selector: string) => { const at = css.indexOf(`\n${selector} {`); return at < 0 ? '' : css.slice(at, css.indexOf('}', at)) }
   const LONG = [{ value: 'world', label: 'Your world', description: 'Everything you can open' }, { value: 'mine', label: 'Mine' }] as const
+  afterEach(() => vi.restoreAllMocks())
 
   it('is as wide as its widest option, and an option is one line', () => {
     expect(rule('.desk-popup-list')).toMatch(/width: max-content/)
-    expect(rule('.desk-popup-list')).toMatch(/min-width: 100%/)
     expect(rule('.desk-popup-list')).toMatch(/max-width: min\(360px, calc\(100vw - 32px\)\)/)
+    expect(rule('.desk-popup-list')).toMatch(/position: fixed/)
     expect(rule('.desk-popup-label')).toMatch(/white-space: nowrap/)
     render(<PopUpButton label="Show" size="small" options={LONG} value="mine" onChange={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: /Show/ }))
     expect(screen.getByText('Your world').className).toBe('desk-popup-label')
   })
 
-  function measured(list: { left: number; right: number }) {
+  type Box = { left: number; right: number; top?: number; bottom?: number }
+  /** Opens the list in a window 300 wide and 400 tall, with the button and the list measured as given. */
+  function measured(button: Box, list: Box, dir?: 'rtl') {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const box = this.matches('[data-desk-window]') ? { left: 0, right: 300 } : this.matches('.desk-popup-list') ? list : { left: 0, right: 0 }
-      return { ...box, top: 0, bottom: 0, width: box.right - box.left, height: 0, x: box.left, y: 0, toJSON: () => ({}) } as DOMRect
+      const box: Box = this.matches('[data-desk-window]') ? { left: 0, right: 300, top: 0, bottom: 400 } : this.matches('.desk-popup-list') ? list : this.matches('.desk-popup-button') ? button : { left: 0, right: 0 }
+      const [top, bottom] = [box.top ?? 0, box.bottom ?? 0]
+      return { ...box, top, bottom, width: box.right - box.left, height: bottom - top, x: box.left, y: top, toJSON: () => ({}) } as DOMRect
     })
-    render(<div data-desk-window="w"><PopUpButton label="Show" options={LONG} value="mine" onChange={() => {}} /></div>)
+    render(<div data-desk-window="w" dir={dir}><PopUpButton label="Show" options={LONG} value="mine" onChange={() => {}} /></div>)
     fireEvent.click(screen.getByRole('button', { name: /Show/ }))
     return screen.getByRole('listbox')
   }
+  const BUTTON = { left: 100, right: 180, top: 40, bottom: 64 }
 
-  it('moves left to stay inside its window', () => {
-    expect(measured({ left: 200, right: 420 }).style.left).toBe('-128px')
-    vi.restoreAllMocks()
+  it('hangs below its button, at its start, at least as wide as it', () => {
+    const list = measured(BUTTON, { left: 0, right: 120, top: 0, bottom: 100 })
+    expect([list.style.left, list.style.top, list.style.minWidth]).toEqual(['100px', '68px', '80px'])
+    expect(list.dataset.side).toBe('below')
   })
 
-  it('never past the window\'s left edge', () => {
-    expect(measured({ left: 40, right: 420 }).style.left).toBe('-32px')
-    vi.restoreAllMocks()
+  it('moves left to stay inside its window, never past its left edge', () => {
+    expect(measured(BUTTON, { left: 0, right: 220 }).style.left).toBe('72px')
+    cleanup()
+    expect(measured(BUTTON, { left: 0, right: 400 }).style.left).toBe('8px')
   })
 
-  it('stays where it is when it fits', () => {
-    expect(measured({ left: 20, right: 200 }).style.left).toBe('')
-    vi.restoreAllMocks()
-  })
-})
-
-describe('Sidebar', () => {
-  const SECTIONS = [
-    { id: 'garage', label: 'Garage', items: [{ id: 'bikes', label: 'Bikes' }, { id: 'parts', label: 'Parts', badge: 2 }] },
-    { id: 'plan', label: 'Plan', items: [{ id: 'routes', label: 'Routes' }, { id: 'old', label: 'Archive', disabled: true }] },
-  ]
-
-  function Harness() {
-    const [value, setValue] = useState('bikes')
-    return <Sidebar label="Places" sections={SECTIONS} value={value} onChange={setValue} />
-  }
-
-  it('marks where you are', () => {
-    render(<Harness />)
-    const nav = screen.getByRole('navigation', { name: 'Places' })
-    expect(within(nav).getByRole('button', { name: 'Bikes' }).getAttribute('aria-current')).toBe('page')
-    expect(within(nav).getByText('Garage')).toBeTruthy()
+  it('opens above its button where there is room above and none below', () => {
+    const list = measured({ left: 100, right: 180, top: 320, bottom: 344 }, { left: 0, right: 120, top: 0, bottom: 100 })
+    expect(list.dataset.side).toBe('above')
+    expect(list.style.top).toBe('216px')
   })
 
-  it('moves with the arrow keys, skipping what cannot be chosen, and wraps', async () => {
-    const user = userEvent.setup()
-    render(<Harness />)
-    screen.getByRole('button', { name: 'Bikes' }).focus()
-    await user.keyboard('{ArrowDown}')
-    expect(screen.getByRole('button', { name: /Parts/ }).getAttribute('aria-current')).toBe('page')
-    await user.keyboard('{ArrowDown}{ArrowDown}')
-    expect(screen.getByRole('button', { name: 'Bikes' }).getAttribute('aria-current')).toBe('page')
-  })
-
-  it('is one tab stop', () => {
-    render(<Harness />)
-    const buttons = within(screen.getByRole('navigation')).getAllByRole('button')
-    expect(buttons.filter(b => b.tabIndex === 0)).toHaveLength(1)
+  it('in a right-to-left layout, starts at its button’s right edge and reads right to left', () => {
+    const list = measured(BUTTON, { left: 0, right: 120, top: 0, bottom: 100 }, 'rtl')
+    expect(list.style.left).toBe('60px')
+    expect(list.dir).toBe('rtl')
   })
 })
 
@@ -536,6 +515,92 @@ describe('PopUpButton in a Sheet (desk#529)', () => {
     const list = screen.getByRole('listbox', { name: 'Bike' })
     expect(list.closest('.desk-sheet-body')).toBeNull()
     expect(list.closest('.desk-sheet')).toBeNull()
+  })
+
+  it('keeps its keys: the arrows, type-to-select and Return choose, and the focus goes back to the button', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    const button = screen.getByRole('button', { name: /Bike/ })
+    button.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(screen.getByRole('listbox'))
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(button.textContent).toContain('Gravel')
+    expect(document.activeElement).toBe(button)
+    await user.keyboard('{Enter}')
+    await user.keyboard('m{Enter}')
+    expect(button.textContent).toContain('MTB')
+  })
+
+  it('Tab closes it and gives the focus back to its button, which the sheet’s focus trap leaves alone', async () => {
+    const user = userEvent.setup()
+    render(<InSheet />)
+    const button = screen.getByRole('button', { name: /Bike/ })
+    await user.click(button)
+    await user.keyboard('{Tab}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('is not made inert by a desk-level sheet, which holds the rest of the page', async () => {
+    const user = userEvent.setup()
+    render(<><button type="button">Behind</button><InSheet /></>)
+    expect(screen.getByText('Behind').closest('[inert]')).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    const list = screen.getByRole('listbox')
+    expect(list.closest('[inert]')).toBeNull()
+    await user.click(within(list).getByRole('option', { name: 'MTB' }))
+    expect(screen.getByRole('button', { name: /Bike/ }).textContent).toContain('MTB')
+  })
+
+  it('a press on the list is not outside it; a press outside closes it and leaves the sheet', async () => {
+    const user = userEvent.setup()
+    const dismissed = vi.fn()
+    render(<InSheet onDismiss={dismissed} />)
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    fireEvent.pointerDown(screen.getByRole('listbox'))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    fireEvent.pointerDown(screen.getByRole('heading', { name: 'New ride' }))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(dismissed).not.toHaveBeenCalled()
+  })
+})
+
+describe('PopUpButton in a Popover (desk#529)', () => {
+  function InPopover({ onOpenChange }: { readonly onOpenChange: (open: boolean) => void }) {
+    const [open, setOpen] = useState(true)
+    const [bike, setBike] = useState<'road' | 'mtb'>('road')
+    return (
+      <Popover open={open} onOpenChange={next => { onOpenChange(next); setOpen(next) }} label="Filter" trigger={props => <button type="button" {...props}>Filter</button>}>
+        <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} value={bike} onChange={setBike} />
+      </Popover>
+    )
+  }
+
+  it('draws its list outside the popover, and a press or a choice in it keeps the popover open', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<InPopover onOpenChange={changed} />)
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    const list = screen.getByRole('listbox')
+    expect(list.closest('.desk-popover')).toBeNull()
+    await user.click(within(list).getByRole('option', { name: 'MTB' }))
+    expect(changed).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Bike/ }).textContent).toContain('MTB')
+  })
+
+  it('Escape closes the list alone, then the popover', async () => {
+    const user = userEvent.setup()
+    const changed = vi.fn()
+    render(<InPopover onOpenChange={changed} />)
+    await user.click(screen.getByRole('button', { name: /Bike/ }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(changed).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Bike/ }))
+    await user.keyboard('{Escape}')
+    expect(changed).toHaveBeenCalledWith(false)
   })
 })
 

@@ -227,10 +227,11 @@
 /*
  * ── GNOME shell: the top bar and the dash are dark in either theme, and so is what opens from them ──
  * They are dark scopes: tokens.css gives them the whole dark set (its rule for data-theme="dark" names them), so their
- * menus and stacks, which sit inside them, come out dark too, as the shell's own menus do. Here only where GNOME's shell
+ * menus and stacks, which sit inside them, come out dark too, as the shell's own menus do; a control's list drawn in the
+ * body from one (a pop-up button's in the bar's `trailing`) carries [data-desk-shell] to be dark too. Here only where GNOME's shell
  * differs from dark; after tokens.css and in :where() as its set is (desk#410), so these win by order, and an app's own win.
  */
-:where([data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front]) {
+:where([data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell]) {
   --desk-ink: #ffffff;
   --desk-muted: rgb(255 255 255 / 68%);
   --desk-surface: #2a2a2a;

@@ -389,6 +389,9 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   const root = tokens.find(rule => rule.opened.join() === ':root' && rule.at.length === 0)!
   /** The scopes a look redraws dark, found in the looks themselves, not in the dark set: one the set left out still counts. */
   const SHELL = all.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.decls.has('--desk-surface')).flatMap(rule => rule.opened)
+  /** A control's list opened from the shell and drawn in the body (desk#529): its surface is its only ground, never a glass. */
+  const LIST = '[data-look="gnome"] [data-desk-shell]'
+  const glassed = (scope: string) => SHELL.includes(scope) && scope !== LIST
   const looks = all.filter(rule => rule.part === 'looks' && rule.at.length === 0 && rule.opened.length > 0 && rule.opened.every(s => SHELL.includes(s)))
   const value = (map: Tokens, name: string): string => {
     const v = map.get(name) ?? ''
@@ -463,7 +466,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     const [cap, white] = [Number(value(t, '--desk-link-cap')), parseFloat(value(t, '--desk-link-white')) / 100]
     const ink = hex(value(t, '--desk-ink'))
     const glass = value(t, '--desk-dock-glass')
-    const grounds = { ...scope.grounds, page: over(value(t, '--desk-page'), WHITE), ...(SHELL.includes(scope.name) && glass.startsWith('rgb(') ? { 'the glass on white': over(glass, WHITE) } : {}) }
+    const grounds = { ...scope.grounds, page: over(value(t, '--desk-page'), WHITE), ...(glassed(scope.name) && glass.startsWith('rgb(') ? { 'the glass on white': over(glass, WHITE) } : {}) }
     return Object.entries(grounds).map(([ground, under]) => {
       const lowest = (tint: (accent: Rgb) => Rgb) => Math.min(...ACCENTS.map(accent => {
         const [l, c, h] = oklch(hex(accent))
@@ -634,7 +637,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
       expect(lowest(over(value(scope.tokens, '--desk-surface'), WHITE)), `${scope.name}, inside`).toBeGreaterThanOrEqual(3)
       // The bar's glass is inherit: its own black fill is darker than these.
       const glass = value(scope.tokens, '--desk-dock-glass')
-      if (glass.startsWith('rgb(')) expect(lowest(over(glass, WHITE)), `${scope.name}, on its glass`).toBeGreaterThanOrEqual(3)
+      if (glassed(scope.name) && glass.startsWith('rgb(')) expect(lowest(over(glass, WHITE)), `${scope.name}, on its glass`).toBeGreaterThanOrEqual(3)
       expect(lowest(over(value(scopes[0]!.tokens, '--desk-ground'), WHITE)), `${scope.name}, outside`).toBeLessThan(3)
     }
     // The bar's frost over white, a mid grey, where the mark is under 3:1 for Desk's own accent, so the bar's ring is its ink.
@@ -683,7 +686,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   })
 
   it('resolves every scope\'s grounds and words from the stylesheet', () => {
-    expect(SHELL).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]'])
+    expect(SHELL).toEqual(['[data-look="gnome"] .desk-menubar', '[data-look="gnome"] .desk-dock', '[data-look="gnome"] .desk-widget[data-front]', LIST])
     expect(table.map(row => `${row.scope} on ${row.ground}`).sort()).toEqual(['light on surface', 'light on band', 'light on recess', 'dark on surface', 'dark on titlebar', ...SHELL.map(scope => `${scope} on surface`), `${SHELL[0]} on the bar on white`].sort())
   })
 

@@ -1000,7 +1000,9 @@ hierarchy cannot indent itself out of the list. A row is one line, cut with an e
 When what is on show runs past the chosen row — a page that holds three headings — name the others in
 `showing` and they are marked with it; marked rows that touch read as one block, round only at its two ends. A **pop-up button** is what a
 segmented control becomes when there are too many options to show at once; unlike a menu it takes focus, and
-typing jumps to an option (the same letter again moves on to the next one it starts). A **checkbox**
+typing jumps to an option (the same letter again moves on to the next one it starts). Its list, as a token field's
+suggestions, is drawn as a popover is: over the window, beside its control (above it where there is more room), at
+least as wide, so a sheet's or a popover's scrolling body never cuts it off; Escape closes the list alone. A **checkbox**
 is for a setting that waits for Save (a Toggle applies at once),
 and can stand for a mixed set. A **slider** reads its value in words for people who cannot see it. Under a finger
 (`pointer: coarse`) each is a 44px target (HIG.md §9): a checkbox or radio sits in a `.desk-check-hit` span, whose
@@ -1109,7 +1111,8 @@ on the bar `--desk-ok`, `--desk-warn`, `--desk-bad`, `--desk-info` and `--desk-l
 word, a link or an error in `trailing` or in a status menu's `title` stays readable. Show a status by its icon or its
 word, never by colour alone: a status menu's `icon`, or its `label` as its title, does; a bare coloured dot of your own
 does not. Only the bar's frost does this: a menu, a list or a panel that opens from it is on its own opaque surface, where
-the states and the link keep their colours. Desk's menus and popup lists say so with `data-desk-surface`. A panel your app
+the states and the link keep their colours. Desk's menus and popup lists say so with `data-desk-surface` (a popup list
+is drawn in the body, as a popover is, and takes GNOME's dark shell with it). A panel your app
 opens from its `trailing` control takes `data-desk-surface` too, to keep its states' colours (a `<dialog>` or an element
 with the `popover` attribute needs none). A panel inside the bar left unmarked keeps the bar's ink, which is safe: it still
 reads at 4.5:1 or more there, and a state never shows by colour alone.
