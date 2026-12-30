@@ -2583,7 +2583,8 @@ whether Desk draws the bar or a host does:
 - A window adds them with `useWindowMenus(menus)` inside its content, passing a stable array (`useMemo`).
   Each menu's id is given the window's in front of it, so two windows, or a window and the app, can each
   have an "Edit". Their command shortcuts are bound while the menus are shown. While a `Sheet` covers the
-  window, its items, actions as well as commands, answer as off, in either bar and from their keys. Those a
+  window, its actions are off, and its commands run only where the sheet or the app answers them, in either bar and
+  from their keys. Those a
   `useWindowMenus` inside the sheet adds are the window's too: their actions are off, and a command in them is on
   only when the sheet answers it.
 - An embedded app adds them through its `AppFrame`, when the window allows it with `menus`. Inside the

@@ -726,3 +726,47 @@ describe("an embedded app's menus from inside a sheet", () => {
     expect(sent).toHaveBeenCalledOnce()
   })
 })
+
+// From its shortcut too, pressed in the sheet that holds it; and once a second sheet covers that one, the frame is
+// covered with the window, and its items go off (desk#526).
+describe("an embedded app's menus from inside a sheet, by key and under a sheet over it", () => {
+  it('run from their shortcut in the sheet, and go off while a second sheet covers it', async () => {
+    let setOver: (open: boolean) => void = () => {}
+    function Card() {
+      const [over, set] = useState(false)
+      setOver = set
+      return (
+        <>
+          <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}>
+            <AppFrame title="Ride Card" srcDoc="<p>card</p>" menus />
+          </Sheet>
+          <Sheet open={over} onDismiss={() => set(false)} title="Replace file" actions={<Button intent="default">Replace</Button>}><p>Replace</p></Sheet>
+        </>
+      )
+    }
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => <Card />} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('card'))
+    const [card] = frames()
+    const sent = listen(card as HTMLIFrameElement)
+    sendMenus(card as HTMLIFrameElement)
+    const save = screen.getByRole('button', { name: 'Save' })
+    act(() => save.focus())
+    fireEvent.keyDown(save, { key: 'k', ctrlKey: true })
+    fireEvent.keyDown(save, { key: 'k', metaKey: true })
+    expect(sent).toHaveBeenCalledOnce()
+    await act(async () => setOver(true))
+    const replace = screen.getByRole('button', { name: 'Replace' })
+    act(() => replace.focus())
+    fireEvent.keyDown(replace, { key: 'k', ctrlKey: true })
+    fireEvent.keyDown(replace, { key: 'k', metaKey: true })
+    expect(sent).toHaveBeenCalledOnce()
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Card' }))
+    expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Clear card/ }).getAttribute('aria-disabled')).toBe('true')
+  })
+})
