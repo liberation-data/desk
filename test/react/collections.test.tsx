@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Checkbox, PopUpButton, Sheet, Sidebar, Slider, Table } from '../../src/react/index.js'
+import { Checkbox, PopUpButton, Sheet, Sidebar, Slider, Table, TextField } from '../../src/react/index.js'
 import type { Column, Sort } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -536,5 +536,39 @@ describe('PopUpButton in a Sheet (desk#529)', () => {
     const list = screen.getByRole('listbox', { name: 'Bike' })
     expect(list.closest('.desk-sheet-body')).toBeNull()
     expect(list.closest('.desk-sheet')).toBeNull()
+  })
+})
+
+/*
+ * The open list is the topmost layer, as a popover or a context menu is: Escape closes it alone and leaves the focus on its
+ * button; the sheet under it, and what was typed there, stay (desk#532).
+ */
+describe('PopUpButton: Escape in a Sheet (desk#532)', () => {
+  function Form() {
+    const [open, setOpen] = useState(true)
+    const [bike, setBike] = useState<'road' | 'mtb'>('road')
+    return (
+      <Sheet open={open} title="New ride" onDismiss={() => setOpen(false)}>
+        <TextField label="Name" />
+        <PopUpButton label="Bike" options={[{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }]} value={bike} onChange={setBike} />
+      </Sheet>
+    )
+  }
+
+  it('closes only the list; the sheet and its typed text stay, and a second Escape closes the sheet', async () => {
+    const user = userEvent.setup()
+    render(<Form />)
+    await user.click(screen.getByRole('textbox', { name: 'Name' }))
+    await user.keyboard('Morning loop')
+    const button = screen.getByRole('button', { name: /Bike/ })
+    await user.click(button)
+    expect(screen.getByRole('listbox', { name: 'Bike' })).toBeTruthy()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'New ride' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'Morning loop')
+    expect(document.activeElement).toBe(button)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'New ride' })).toBeNull()
   })
 })
