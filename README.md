@@ -1458,7 +1458,22 @@ if (logs) {
 
 - **Only for trusted apps.** A log holds what the logged program wrote, which can include prompts and keys. So a host
   offers `deskHost.logs` only to the apps it trusts, over its bridge, and never on a network route. It redacts the
-  secrets it can recognise before a line crosses the bridge.
+  secrets it can recognise before a line crosses the bridge, with `redactLogLine` (below).
+- **Hiding secrets is the host's job.** `redactLogLine(text, known?)`, from the core entry, is the one list every host
+  hides: call it on each line before it crosses the bridge. `hostLogs`, on the app's side, never calls it: by then the
+  line has crossed. `known` are the secrets the host holds (its own token, a key the user entered), hidden wherever they
+  appear as `[hidden]`, the longest first; those under 8 characters are left. Then what looks like a secret, keeping
+  its prefix so the line still says what was there: `hf_[hidden]`, `sk-[hidden]`, `sk-ant-[hidden]`, `ghp_[hidden]`
+  (and `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`), a JWT as `eyJ[hidden]`, an AWS access key id as `AKIA[hidden]`,
+  `Bearer [hidden]` and `Basic [hidden]`, and the value of a name ending in KEY, TOKEN, SECRET or PASSWORD as a whole
+  part: `API_KEY=[hidden]`, `?access_token=[hidden]&`, `"api_key": "[hidden]"`, `HF_TOKEN: [hidden]`
+  (`MONKEY=`, `tokens=` and `Missing key:` stay). Search a log for `[hidden]` to find every place. It runs in time
+  linear in the line, on at most `MAX_LOG_TEXT` characters, and hiding a line twice is hiding it once.
+
+  ```ts
+  import { redactLogLine } from '@liberation-data/desk'
+  send({ ...line, text: redactLogLine(line.text, [studioSecret, hfToken]) })   // in the host, before the bridge
+  ```
 - **`sources()`** answers the logs the host shares, `{ id, name }` each, in the order it would list them. An app
   showing one log picks it by id; a Logs view may list them all.
 - **A line** is `{ n, time, level, source, text }`.

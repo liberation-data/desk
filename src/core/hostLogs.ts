@@ -9,7 +9,9 @@ import { isRecord } from './hosted.js'
  * show one.
  *
  * A log can hold what the logged program wrote, prompts and keys among it. So a host offers `deskHost.logs` only to
- * the apps it trusts, over its bridge, and never on a network route; it redacts the secrets it can recognise.
+ * the apps it trusts, over its bridge, and never on a network route; it redacts the secrets it can recognise, with
+ * `redactLogLine` (redactLogLine.ts), before a line crosses the bridge. `hostLogs`, on the app's side, never does:
+ * by then the line has crossed.
  *
  * Lines are bounded, and `hostLogs` holds a host to the bounds, so a log of hours costs an app no more than this.
  */
@@ -80,6 +82,9 @@ export const MAX_LOG_SOURCE_ID = 64
 
 const LEVELS = new Set(['info', 'warn', 'error'])
 
+/** `text` cut to MAX_LOG_TEXT characters, ending in `…` when it was longer. */
+export const cutLogText = (text: string): string => (text.length > MAX_LOG_TEXT ? `${text.slice(0, MAX_LOG_TEXT - 1)}…` : text)
+
 /** A line as `hostLogs` passes it on, its text and source cut to the bounds; null when it isn't a line. */
 function line(value: unknown): DeskLogLine | null {
   if (!isRecord(value)) return null
@@ -91,7 +96,7 @@ function line(value: unknown): DeskLogLine | null {
     time: time === null ? null : time.slice(0, 40),
     level: level as DeskLogLine['level'],
     source: source.slice(0, MAX_LOG_SOURCE),
-    text: text.length > MAX_LOG_TEXT ? `${text.slice(0, MAX_LOG_TEXT - 1)}…` : text,
+    text: cutLogText(text),
   }
 }
 
