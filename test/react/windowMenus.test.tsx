@@ -658,3 +658,45 @@ describe("an embedded app's menus while a sheet covers its window", () => {
     expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Clear card/ }).getAttribute('aria-disabled')).toBe('true')
   })
 })
+
+// The sheet opens after the frame's menus came, with nothing in them changed: the frame's items must go off in a
+// host's bar then, and a pick from it run nothing, and come back once it closes (desk#526).
+describe("an embedded app's menus in a host's bar as a sheet opens and closes", () => {
+  it('go off while the sheet is up and on again after', async () => {
+    let setSheet: (open: boolean) => void = () => {}
+    function Card() {
+      const [sheet, set] = useState(false)
+      setSheet = set
+      return (
+        <>
+          <AppFrame title="Ride Card" srcDoc="<p>card</p>" menus />
+          <Sheet open={sheet} onDismiss={() => set(false)} title="Export rides" actions={<Button intent="default">Save</Button>}><p>Export</p></Sheet>
+        </>
+      )
+    }
+    const desk = createDesk()
+    const published: (readonly HostMenu[])[] = []
+    let pick: (id: string) => void = () => {}
+    const host: MenuHost = { publish: m => published.push(m), onSelect: listener => { pick = listener; return () => {} } }
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} host={host} />
+        <Desktop title={id => id} renderWindow={() => <Card />} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('card'))
+    const [card] = frames()
+    const sent = listen(card as HTMLIFrameElement)
+    sendMenus(card as HTMLIFrameElement)
+    const clear = () => published.at(-1)?.find(m => m.label === 'Card')?.items.find(i => i.label === 'Clear card')
+    expect(clear()?.enabled).toBe(true)
+    await act(async () => setSheet(true))
+    expect(clear()?.enabled).toBe(false)
+    act(() => pick(clear()?.id ?? ''))
+    expect(sent).not.toHaveBeenCalled()
+    await act(async () => setSheet(false))
+    expect(clear()?.enabled).toBe(true)
+    act(() => pick(clear()?.id ?? ''))
+    expect(sent).toHaveBeenCalledOnce()
+  })
+})
