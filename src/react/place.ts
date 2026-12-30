@@ -15,8 +15,8 @@ export interface Follow {
   readonly anchor?: Element | null | undefined
   /**
    * Where it was opened: its window's element, or the panel of the sheet it is in (WindowContext's `element`). A sheet
-   * that covers this closes it; by default, `anchor`. Read as sheets change, not as it opens: a sheet's panel opening
-   * with it is not there yet as its layout effects run.
+   * that covers this closes it; by default, `anchor`, and without one `panel`, in the body. Read as sheets change, not
+   * as it opens: a sheet's panel opening with it is not there yet as its layout effects run.
    */
   readonly owner?: () => Element | null | undefined
   /** Where the focus it holds goes as a sheet covers it, so that sheet gives it back there: by default, `anchor`. */
@@ -59,7 +59,7 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
     watch?.observe(at, { attributes: true, attributeFilter: ['style', 'data-hidden', 'data-focused'] })
   }
   if (held && panel.current) watch?.observe(panel.current, { attributes: true, attributeFilter: ['inert'] })
-  const sheets = closeUnderSheet(panel, () => owner?.() ?? anchor, () => control?.() ?? anchor, () => onHidden?.())
+  const sheets = closeUnderSheet(panel, () => owner?.() ?? anchor ?? panel.current, () => control?.() ?? anchor, () => onHidden?.())
   const sizes = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())
   if (content) sizes?.observe(content)
   return () => {
