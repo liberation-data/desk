@@ -557,7 +557,8 @@ open.
   responsible for what each one shows.
 - Context menus hold commands for the thing under the pointer and duplicate commands found elsewhere.
   Never put a command only in a context menu. They open from the keyboard too (the Menu key or Shift+F10),
-  and give focus back to the item when they close. A workspace's dock menu is the example: its windows are
+  and give focus back to the item when they close; a sheet opening in their window closes them, and takes the
+  first Escape. A workspace's dock menu is the example: its windows are
   also in the app's Window menu, its Settings also behind ⌘, and the app menu.
 
 ### Standard shortcuts

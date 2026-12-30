@@ -2641,7 +2641,8 @@ that gives its own right-click for the press doesn't open it twice. The Menu key
 item, with the first item ready. `target` carries `onPointerDown` for the long press: chain your own through it,
 as with `onKeyDown`. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
-gives focus back; a shortcut pressed while it is open closes it too, and runs from that item (a character typed
+gives focus back; as a sheet opens over it, in its window (or over the sheet it is in), it closes and the focus goes
+into the sheet, which gives it back to the item; a shortcut pressed while it is open closes it too, and runs from that item (a character typed
 alone is the menu's, as typing is in a Mac's, and so are Backspace and Delete, which correct it). Only the page's shortcuts hear it: the menu is drawn outside the item,
 so a keymap bound on an element round it (`useShortcuts`' `target`) does not. `onOpenChange(open)` is called in the event
 that opens or closes it, not after a render, once for each change and `false` as it goes with its owner, so something
