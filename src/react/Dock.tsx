@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { KeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import type { WindowId } from '../core/types.js'
 import { ABOUT_WINDOW, openAppSettings, openPanel, placeAppDockItems, useDeskApp } from './app.js'
@@ -9,6 +9,7 @@ import { badgeText, HostedDock, selectDockItem, tidyRules } from './hostDock.js'
 import { dockFit } from './dockFit.js'
 import { useDesk, useDeskState } from './context.js'
 import { useContextMenu } from './contextMenu.js'
+import { isApplePlatform } from '../core/shortcuts.js'
 import { useDragSource, useDropTarget } from './dnd.js'
 import type { Accepts, Drag } from './dnd.js'
 import { accepted, dragged } from './dragContext.js'
@@ -167,6 +168,56 @@ function useTellWhile(on: boolean, tell: ((on: boolean) => void) | undefined) {
   }, [on])
 }
 
+/**
+ * Counts the menus open in a dock, live: a menu counts itself in a layout effect, which runs before the dock's own in
+ * the same commit, so the dock reads a menu that opened as its panel folded in the commit that did both (desk#511). The
+ * count is state too, so a menu opening on its own renders the dock and is told.
+ */
+function useMenuCount() {
+  const live = useRef(0)
+  const [, setMenus] = useState(0)
+  const countMenus = useCallback((change: (open: number) => number) => {
+    live.current = change(live.current)
+    setMenus(change)
+  }, [])
+  return { countMenus, menusOpen: () => live.current > 0 }
+}
+
+/**
+ * Tells `tell` when `on()` changes, read after every commit rather than from what was rendered, so a change that lands in
+ * a child's layout effect of the same commit is seen with it: a panel folding as a menu opens over it stays one open.
+ * Closed is said as the dock goes, if it was open.
+ */
+function useTellWhileLive(on: () => boolean, tell: ((on: boolean) => void) | undefined) {
+  const told = useRef(tell)
+  told.current = tell
+  const said = useRef(false)
+  useLayoutEffect(() => {
+    const now = on()
+    if (now === said.current) return
+    said.current = now
+    told.current?.(now)
+  })
+  useLayoutEffect(
+    () => () => {
+      if (!said.current) return
+      said.current = false
+      told.current?.(false)
+    },
+    [],
+  )
+}
+
+/** A press that opens a menu where it lands: a right press (a mouse's or a pen's), or Control and a press on a Mac. Touch opens one by a long press instead. */
+const isMenuPress = (event: PointerEvent) => event.pointerType !== 'touch' && (event.button === 2 || (event.button === 0 && event.ctrlKey && isApplePlatform()))
+
+/** The item or stack of the same dock as `from` that `target` is in, if it takes a menu. */
+const menuOpenerIn = (from: Element | null, target: Node) => {
+  const dock = from?.closest('.desk-dock')
+  const opener = target instanceof Element ? target.closest('[data-desk-context-menu]') : null
+  return Boolean(dock && opener && dock.contains(opener))
+}
+
 /** Clicks the browser made of a press a dock item already answered at its release: none of them is a second click. */
 const answered = new WeakSet<Event>()
 
@@ -322,8 +373,8 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   // A stack that went while open, as one Settings left empty, comes back closed.
   if (openStack && !entries.some(e => e.id === openStack)) setOpenStack(null)
   // An item's or stack's menu rises over the apps as a stack's panel does: counted, as several can be mid-change at once.
-  const [menus, setMenus] = useState(0)
-  useTellWhile(openStack !== null || menus > 0, onStackOpenChange)
+  const { countMenus, menusOpen } = useMenuCount()
+  useTellWhileLive(() => openStack !== null || menusOpen(), onStackOpenChange)
   // Hover is the dock's, not an item's, so moving along it says nothing.
   useTellWhile(pointerIn || keyIn, onHoverChange)
   const firstFocusable = entries.find(e => e.type !== 'separator')?.id
@@ -372,7 +423,7 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
       {entries.map(entry => {
         if (entry.type === 'separator') return <span key={entry.id} className="desk-dock-separator" role="separator" />
         if (entry.type === 'item')
-          return <DockButton key={entry.id} item={entry} tabIndex={entry.id === firstFocusable ? 0 : -1} pins={pins} setMenus={setMenus} />
+          return <DockButton key={entry.id} item={entry} tabIndex={entry.id === firstFocusable ? 0 : -1} pins={pins} setMenus={countMenus} />
         return (
           <StackButton
             key={entry.id}
@@ -381,7 +432,7 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
             open={openStack === entry.id}
             setOpenStack={setOpenStack}
             pins={pins}
-            setMenus={setMenus}
+            setMenus={countMenus}
           />
         )
       })}
@@ -773,7 +824,11 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins, setMenus }: St
     panel.current?.querySelector<HTMLButtonElement>('[data-rove]:not(:disabled)')?.focus()
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node
-      if (!panel.current?.contains(target) && !button.current?.contains(target)) setOpenStack(null)
+      if (panel.current?.contains(target) || button.current?.contains(target)) return
+      // A menu press on another of this dock's items is left to its menu, which folds the panel as it takes focus, so
+      // the host hears one open across the handover (desk#511). Without a menu to open, the next press folds it.
+      if (isMenuPress(event) && menuOpenerIn(slot.current, target)) return
+      setOpenStack(null)
     }
     // Switching away closes it, as a menu: left open, a host's lifted page would stay over the app it comes back to.
     const onAway = () => setOpenStack(null)
