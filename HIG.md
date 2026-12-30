@@ -790,7 +790,7 @@ From least to most interrupting — use the least that works:
 | **Toast** | a background action finished; it disappears on its own and offers Undo |
 | **Popover** | a small task tied to one control; dismissed by pressing outside, as its window goes behind another, or as a sheet opens in its window |
 | **Action sheet** | one thing that can be done several ways, or a destructive choice that deserves a moment, asked beside the control |
-| **Sheet** | a task that belongs to one window and blocks only that window: its commands too, from the keyboard and the menus, but not the app's |
+| **Sheet** | a task that belongs to one window and blocks only that window: its commands too, from the keyboard and the menus, but not the app's; and keys typed in it reach nothing it covers |
 | **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred, it blocks the whole desk until it is done |
 | **Alert** | the whole app cannot continue until the person decides; rare |
 
