@@ -137,7 +137,7 @@ export function AppFrame({
   // The app's menus, named for this frame so they never meet the page's or another frame's.
   const prefix = `frame${useId()}`
   const [menus, setMenus] = useState<ReturnType<typeof frameMenus>>(null)
-  useFrameMenus(desk, addsMenus ? windowId : null, menus, id => post({ desk: PROTOCOL, kind: 'command', target: 'menu', id }))
+  useFrameMenus(desk, addsMenus ? windowId : null, menus, id => post({ desk: PROTOCOL, kind: 'command', target: 'menu', id }), frame)
 
   // What the app says: only from this frame, only on topics it was granted.
   useEffect(() => {

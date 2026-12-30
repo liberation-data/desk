@@ -700,3 +700,29 @@ describe("an embedded app's menus in a host's bar as a sheet opens and closes", 
     expect(sent).toHaveBeenCalledOnce()
   })
 })
+
+// An app embedded in the sheet itself is the sheet's own, so its menus stay on while the sheet is up (desk#526).
+describe("an embedded app's menus from inside a sheet", () => {
+  it('show as on and run', async () => {
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} />
+        <Desktop title={id => id} renderWindow={() => (
+          <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button intent="default">Save</Button>}>
+            <AppFrame title="Ride Card" srcDoc="<p>card</p>" menus />
+          </Sheet>
+        )} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('card'))
+    const [card] = frames()
+    const sent = listen(card as HTMLIFrameElement)
+    sendMenus(card as HTMLIFrameElement)
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Card' }))
+    const clear = within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Clear card/ })
+    expect(clear.getAttribute('aria-disabled')).not.toBe('true')
+    fireEvent.click(clear)
+    expect(sent).toHaveBeenCalledOnce()
+  })
+})
