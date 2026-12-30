@@ -118,6 +118,34 @@ describe('PopUpButton', () => {
   })
 })
 
+// A long list held to its room scrolls: the chosen option is in sight as it opens, and the one the arrows reach as they
+// move (desk#529: in a small sheet the chosen date sat cut off at the list's foot).
+describe('PopUpButton keeps its highlighted option in sight', () => {
+  const DATES = Array.from({ length: 17 }, (_, i) => ({ value: `d${i}`, label: `Date ${i}` }))
+  function Harness() {
+    const [value, setValue] = useState<string | null>('d8')
+    return <PopUpButton label="Received" options={DATES} value={value} onChange={setValue} />
+  }
+
+  it('scrolls the chosen option into view as it opens, and the highlighted one as the arrows move', async () => {
+    const seen: string[] = []
+    const scroll = vi.fn(function (this: Element) { seen.push(this.textContent ?? '') })
+    const had = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scroll
+    try {
+      const user = userEvent.setup()
+      render(<Harness />)
+      await user.click(screen.getByRole('button', { name: /Received/ }))
+      expect(seen.at(-1)).toContain('Date 8')
+      await user.keyboard('{ArrowDown}')
+      expect(seen.at(-1)).toContain('Date 9')
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' })
+    } finally {
+      Element.prototype.scrollIntoView = had
+    }
+  })
+})
+
 describe('PopUpButton with disabled options (desk#473)', () => {
   // The option drawn with the highlight (the accent): the keyboard's place in the list.
   const highlighted = () => [...screen.getByRole('listbox').querySelectorAll('[role="option"][data-active]')].map(o => o.textContent)
