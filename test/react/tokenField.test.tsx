@@ -2351,6 +2351,13 @@ describe('TokenField: what a suggestion shows', () => {
       expect(decl('.desk-token-match', 'background')).toBe('none')
       expect(decl('.desk-token-match', 'text-decoration', 'forced-colors')).toBe('underline')
     })
+
+    // A <mark> is forced to the palette's MarkText, which a dark contrast theme draws black on its black list
+    // (desk#534): a plain row's match takes the palette's text colour, and a highlighted row's its HighlightText.
+    it('draws the match in the palette’s text colour under forced colours, never its MarkText', () => {
+      expect(decl('.desk-token-match', 'color', 'forced-colors')).toBe('CanvasText')
+      expect(find('.desk-popup-option[data-active] *', 'forced-colors').some(rule => rule.decls.get('color') === 'HighlightText')).toBe(true)
+    })
   })
 })
 
