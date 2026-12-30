@@ -287,7 +287,8 @@ of the real one.
 
 The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side), Enter opens,
 Escape folds a stack away and returns focus to it. `onStackOpenChange(open)` says `true` as a stack opens (its
-panel on the page, not yet painted) or an item's or stack's menu does, and `false` as the last one closes or the dock goes, nothing between stacks,
+panel on the page, not yet painted) or an item's or stack's menu does, and `false` as the last one closes or the dock goes, nothing between stacks
+or as an item's menu takes over from a stack's panel,
 for a host whose page sits under its apps' views to lift it meanwhile. `onHoverChange(hovered)` says `true` as the
 pointer comes over the dock or keyboard focus (focus-visible) lands on one of its items, and `false` once neither
 holds or the dock goes; moving along the dock says nothing, and a touch is not a hover. Such a host lifts its page
@@ -2631,7 +2632,9 @@ as with `onKeyDown`. Items are the menu bar's, so a command asks the responder c
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
 gives focus back; a shortcut pressed while it is open closes it too, and runs from that item (a character typed
 alone is the menu's, as typing is in a Mac's, and so are Backspace and Delete, which correct it). Only the page's shortcuts hear it: the menu is drawn outside the item,
-so a keymap bound on an element round it (`useShortcuts`' `target`) does not. The HIG's rule stands: nothing lives only in a context menu.
+so a keymap bound on an element round it (`useShortcuts`' `target`) does not. `onOpenChange(open)` is called in the event
+that opens or closes it, not after a render, once for each change and `false` as it goes with its owner, so something
+that owns several menus and panels, as the dock, can hand over from one to the next in one change. The HIG's rule stands: nothing lives only in a context menu.
 
 ### Icon view
 

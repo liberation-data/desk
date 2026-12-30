@@ -33,7 +33,8 @@ export interface ContextMenuOptions {
   readonly disabled?: boolean
   /**
    * Called as the menu opens and as it closes, in the same event, not after it renders: an owner of several menus and
-   * panels, as the dock, hands over from one to the next in one change (desk#511).
+   * panels, as the dock, hands over from one to the next in one change (desk#511). Once for each change, and `false` as
+   * the menu goes with its owner.
    */
   readonly onOpenChange?: (open: boolean) => void
 }
@@ -74,11 +75,19 @@ export function useContextMenu({ items, label, disabled, onOpenChange }: Context
   const [state, setOpenState] = useState<OpenState | null>(null)
   const told = useRef(onOpenChange)
   told.current = onOpenChange
+  // Whether the owner last heard it open: it hears each change once, and closed as the menu goes with it.
+  const heard = useRef(false)
+  const tell = useCallback((open: boolean) => {
+    if (heard.current === open) return
+    heard.current = open
+    told.current?.(open)
+  }, [])
+  useEffect(() => () => tell(false), [tell])
   // Every open and close goes through here, so the owner hears each one as it happens.
   const setState = useCallback((next: OpenState | null | ((current: OpenState | null) => OpenState | null)) => {
     setOpenState(next)
-    if (typeof next !== 'function') told.current?.(next !== null)
-  }, [])
+    if (typeof next !== 'function') tell(next !== null)
+  }, [tell])
   const panel = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const apple = isApplePlatform()
@@ -102,8 +111,8 @@ export function useContextMenu({ items, label, disabled, onOpenChange }: Context
       if (current && returnFocus && current.opener.isConnected) current.opener.focus({ preventScroll: true })
       return null
     })
-    told.current?.(false)
-  }, [setState])
+    tell(false)
+  }, [setState, tell])
 
   // A long press under way: its cancel, or once it opened the menu, the end of swallowing its click. And when the
   // finger of one that opened it lifted (Infinity while it holds), so the browser's own right-click for the same press, where it gives one, does not open it again.

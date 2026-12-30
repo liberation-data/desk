@@ -842,6 +842,31 @@ describe('telling a host a stack shows', () => {
     }
   })
 
+  // A press held in the dock keeps the panel only for its release: a cancelled press folds it as a release does, and
+  // switching away folds it at once, held or not.
+  it('folds the panel as a press held in the dock is cancelled, and at once as the window loses focus while held', () => {
+    vi.useFakeTimers()
+    try {
+      const told = vi.fn()
+      render(view(MENUED(), told))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      const music = screen.getByRole('button', { name: 'Music' })
+      fireEvent.pointerDown(music, { button: 0, pointerType: 'touch' })
+      fireEvent.pointerCancel(music, { pointerType: 'touch' })
+      act(() => vi.runAllTimers())
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      fireEvent.pointerDown(music, { button: 0, pointerType: 'mouse' })
+      act(() => music.focus())
+      expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+      fireEvent(window, new Event('blur'))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('says open once as a long press on an item opens its menu over the panel (desk#520)', () => {
     vi.useFakeTimers()
     try {
