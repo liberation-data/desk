@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { isApplePlatform } from '../core/shortcuts.js'
-import { useOptionalDesk } from './context.js'
+import { useOptionalDesk, WindowContext } from './context.js'
 import { dragged } from './dragContext.js'
 import { useLayer } from './layers.js'
+import { closeUnderSheet } from './place.js'
 import { menuMove, MenuRow, resolveMenuItems, revealMenuItem, runMenuItem, selectable, stepMenu } from './MenuBar.js'
 import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
 
@@ -89,6 +90,8 @@ export function useContextMenu({ items, label, disabled, onOpenChange }: Context
     if (typeof next !== 'function') tell(next !== null)
   }, [tell])
   const panel = useRef<HTMLDivElement>(null)
+  // Where it was opened, its window or the sheet it is in: a sheet that covers that closes it, as a popover (desk#536).
+  const owner = useContext(WindowContext)?.element
   const menuId = useId()
   const apple = isApplePlatform()
   // The items as now drawn: a marked action is run as it stands once what was typed is in the form.
@@ -235,13 +238,15 @@ export function useContextMenu({ items, label, disabled, onOpenChange }: Context
     addEventListener('blur', onAway)
     addEventListener('resize', onAway)
     document.addEventListener('scroll', onScroll, true)
+    const sheets = closeUnderSheet(panel, () => owner?.current ?? state.opener, () => state.opener, () => close(false))
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true)
       removeEventListener('blur', onAway)
       removeEventListener('resize', onAway)
       document.removeEventListener('scroll', onScroll, true)
+      sheets()
     }
-  }, [state, close])
+  }, [state, close, owner])
 
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!state) return

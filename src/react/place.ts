@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useContext, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
-import { WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { attachedSheet, subscribeSheets, WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { WindowContext } from './context.js'
 
 /*
  * Placing what floats beside a control: a popover, an action sheet, and a control's own list (a pop-up button's, a
@@ -12,7 +13,18 @@ import { WINDOW_ATTRIBUTE } from '../core/commands.js'
 export interface Follow {
   /** Its control, or its window: the windows around it are watched. */
   readonly anchor?: Element | null | undefined
-  /** Called as a window around it is hidden (minimized) or stops being its desk's key window, and as it is `held`. */
+  /**
+   * Where it was opened: its window's element, or the panel of the sheet it is in (WindowContext's `element`). A sheet
+   * that covers this closes it; by default, `anchor`. Read as sheets change, not as it opens: a sheet's panel opening
+   * with it is not there yet as its layout effects run.
+   */
+  readonly owner?: () => Element | null | undefined
+  /** Where the focus it holds goes as a sheet covers it, so that sheet gives it back there: by default, `anchor`. */
+  readonly control?: () => Element | null | undefined
+  /**
+   * Called as a window around it is hidden (minimized) or stops being its desk's key window, as a sheet covers `owner`
+   * (closeUnderSheet), and as it is `held`.
+   */
   readonly onHidden?: () => void
   /** Placed again as this changes size: content that grows after opening (a live note) still fits, or scrolls. */
   readonly content?: Element | null | undefined
@@ -24,9 +36,10 @@ export interface Follow {
  * Places `panel` now, and again as the viewport resizes, as anything under it scrolls, and as a window around `anchor`
  * moves or zooms: from the keyboard or a host's menu that fires neither, so each window's frame is watched, every one
  * out to the page's, as desks nest. Drawn above every window, it would sit over one brought in front of its own, or
- * over a desk that no longer shows its window: `onHidden` is told. Returns how to stop.
+ * over a desk that no longer shows its window, or over a sheet that opens in its window (desk#536): `onHidden` is told.
+ * Returns how to stop.
  */
-export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void, { anchor, onHidden, content, held }: Follow = {}) {
+export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void, { anchor, owner, control, onHidden, content, held }: Follow = {}) {
   place()
   // Scrolling under it moves its control, so it follows. Its own scrolling doesn't: placing it again then would
   // lose where it was scrolled to (see placePopover), so a panel that scrolls could never be scrolled.
@@ -45,6 +58,7 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
     watch?.observe(at, { attributes: true, attributeFilter: ['style', 'data-hidden', 'data-focused'] })
   }
   if (held && panel.current) watch?.observe(panel.current, { attributes: true, attributeFilter: ['inert'] })
+  const sheets = closeUnderSheet(panel, () => owner?.() ?? anchor, () => control?.() ?? anchor, () => onHidden?.())
   const sizes = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())
   if (content) sizes?.observe(content)
   return () => {
@@ -52,7 +66,26 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
     document.removeEventListener('scroll', onScroll, true)
     watch?.disconnect()
     sizes?.disconnect()
+    sheets()
   }
+}
+
+/**
+ * Calls `close` as a sheet comes to cover `owner`, where what floats in `panel` was opened, as a shortcut of the window's
+ * opens one: drawn above every window, it would sit over that sheet. A sheet `owner` is in isn't covering it
+ * (attachedSheet), so what opened in a sheet stays open as that sheet, or another window's, attaches, and closes as a
+ * second attaches over it. Nor is one up already as it opens (an action sheet drawn beside the sheet whose button opened
+ * it), until another takes its place. The focus it held goes to `control` first, so the sheet gives it back there as it
+ * closes (desk#536). Returns how to stop.
+ */
+export function closeUnderSheet(panel: RefObject<HTMLElement | null>, owner: () => Element | null | undefined, control: () => Element | null | undefined, close: () => void): () => void {
+  const under = attachedSheet(owner() ?? null)
+  return subscribeSheets(() => {
+    const over = attachedSheet(owner() ?? null)
+    if (!over || over === under) return
+    if (panel.current?.contains(document.activeElement)) (control() as HTMLElement | null | undefined)?.focus?.({ preventScroll: true })
+    close()
+  })
 }
 
 const POPOVER_GAP = 6
@@ -112,12 +145,13 @@ const SHELL = '.desk-menubar, .desk-dock, .desk-widget[data-front]'
  * A control's list drawn as a popover is: placed beside `control` (below it, or above when it fits there and not below), at
  * least as wide, its start at the control's start in either direction, kept inside the window and held to its room
  * there, and no taller than 40% of the viewport, as before. Placed again as `shown` changes (new suggestions), and as
- * its window moves; closed (`close`) as its window is hidden or stops being the key window, or a desk-level sheet opens
- * over it (followAnchor).
+ * its window moves; closed (`close`) as its window is hidden or stops being the key window, or a sheet opens over it, the
+ * desk's or its window's (followAnchor).
  */
 export function useControlList(open: boolean, control: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, close: () => void, shown?: unknown) {
   const hide = useRef(close)
   hide.current = close
+  const owner = useContext(WindowContext)?.element
   useLayoutEffect(() => {
     const at = control.current
     const element = list.current
@@ -130,6 +164,6 @@ export function useControlList(open: boolean, control: RefObject<HTMLElement | n
       element.style.minWidth = `${at.getBoundingClientRect().width}px`
       placePopover(at, element, 'below', dir === 'rtl' ? 'end' : 'start', 4, innerHeight * 0.4)
     }
-    return followAnchor(list, place, { anchor: at, onHidden: () => hide.current(), held: true })
-  }, [open, control, list, shown])
+    return followAnchor(list, place, { anchor: at, owner: () => owner?.current, onHidden: () => hide.current(), held: true })
+  }, [open, control, list, shown, owner])
 }

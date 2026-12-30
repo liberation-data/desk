@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
-import { WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { attachedSheet, WINDOW_ATTRIBUTE } from '../core/commands.js'
 
 /*
  * What every overlay needs: a shared stack so Escape dismisses the topmost one
@@ -73,8 +73,8 @@ const focused = () =>
 /** The panels of the open focus traps, latest last: focus around them all (see useFocusTrap) is the top one's to take. */
 const traps: RefObject<HTMLElement | null>[] = []
 
-/** Holds keyboard focus inside `panel` while open, and gives it back on close. */
-export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean) {
+/** Holds keyboard focus inside `panel` while open, and gives it back on close. Returns where it gives it back to. */
+export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean): RefObject<HTMLElement | null> {
   const returnTo = useRef<HTMLElement | null>(null)
   // What had focus is read as the layout settles, before an overlay's own layout effects can take it away
   // (a desk sheet makes the rest of the page inert, and a browser may then drop focus from the opener).
@@ -116,10 +116,12 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
       traps.splice(traps.lastIndexOf(panel), 1)
-      // Never into a window that is no longer in front (one brought forward closed it, see followAnchor): the keys stay
-      // with the window in front.
-      if (returnTo.current?.isConnected && !returnTo.current.closest(`[${WINDOW_ATTRIBUTE}]:not([data-focused])`)) returnTo.current.focus({ preventScroll: true })
+      // Never into a window that is no longer in front (one brought forward closed it, see followAnchor), nor under a
+      // sheet that opened over it (desk#536): the keys stay with the window in front, or the sheet.
+      const to = returnTo.current
+      if (to?.isConnected && !to.closest(`[${WINDOW_ATTRIBUTE}]:not([data-focused])`) && !attachedSheet(to)) to.focus({ preventScroll: true })
     }
   }, [open, panel])
+  return returnTo
 }
 
