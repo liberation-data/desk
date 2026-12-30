@@ -123,11 +123,14 @@ describe('the garage sample', () => {
     expect(within(heading).getByRole('img', { name: '4 due' }).textContent).toBe('4')
     await user.click(heading)
     expect(heading.getAttribute('aria-expanded')).toBe('true')
-    await user.click(within(side).getByRole('button', { name: 'Due now' }))
     const main = document.querySelector('.split-main') as HTMLElement
+    const shown = () => [...main.querySelectorAll('.wear b')].map(b => b.textContent)
+    // A bike still filters by the parts fitted to it.
+    await user.click(within(side).getByRole('button', { name: 'Gravel' }))
+    expect(shown()).toEqual(['Brake pads (rear)'])
+    await user.click(within(side).getByRole('button', { name: 'Due now' }))
     expect(main.textContent).toContain('Chain')
     expect(main.textContent).not.toContain('Cassette')
-    const shown = () => [...main.querySelectorAll('.wear b')].map(b => b.textContent)
     const dueNow = shown()
     await user.click(within(side).getByRole('button', { name: 'Due soon' }))
     expect(shown()).toEqual(['Brake pads (rear)', 'Tyres', 'Fork service'])
