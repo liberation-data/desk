@@ -94,80 +94,94 @@ export function addCommandHandler<Args = unknown>(
   }
 }
 
-// The barriers over each element they cover. The one last in the page is on top, as it is drawn: not the last added,
-// since a sheet's barrier is added again whenever its effect runs again, with a sheet already over it.
-const barriersOver = new WeakMap<EventTarget, Node[]>()
-
-/** Whether a command barrier covers `element`: a window under its own sheet (desk#526). */
-export const isCovered = (element: EventTarget | null): boolean => element !== null && (barriersOver.get(element)?.length ?? 0) > 0
-
-// Told when a barrier covers something or stops covering it: nothing else redraws a host's menu bar then.
-const coverListeners = new Set<() => void>()
-/** Calls `listener` whenever a command barrier starts or stops covering an element. Returns a function that stops it. */
-export function onCoverChange(listener: () => void): () => void {
-  coverListeners.add(listener)
-  return () => void coverListeners.delete(listener)
+/*
+ * A window's sheets, as AppKit's window-modal sheet: while one is up it is where the window's chain starts, and what it
+ * doesn't answer goes on past the window, to the app (desk#526). So the window's own commands stop, from the keyboard
+ * and from a menu, while the app's and the sheet's still run. Kept per window, in the order they opened: the last is on
+ * top.
+ */
+interface AttachedSheet {
+  readonly id: string
+  panel: Element | null
+  token: object
 }
-const coverChanged = () => coverListeners.forEach(listener => listener())
+const sheetsOn = new WeakMap<Element, AttachedSheet[]>()
+const sheetListeners = new Set<() => void>()
+const sheetsChanged = () => sheetListeners.forEach(listener => listener())
 
-/** What a command barrier covers, and where a command that starts there, in none of its barriers, starts instead. */
-export interface CoveredByBarrier {
-  readonly element: EventTarget
-  readonly from: () => EventTarget | null
+/** Calls `listener` whenever a sheet is attached to a window or taken off one. Returns a function that stops it. */
+export function subscribeSheets(listener: () => void): () => void {
+  sheetListeners.add(listener)
+  return () => void sheetListeners.delete(listener)
+}
+
+/**
+ * Attaches the sheet `sheetId`, drawn as `panel`, to `window`, on top of any already there. Returns a function that
+ * takes it off. Taken off and attached again at once, as StrictMode and an effect run again do, it keeps its place.
+ */
+export function attachSheet(window: Element, sheetId: string, panel: Element): () => void {
+  const stack = sheetsOn.get(window) ?? []
+  const token = {}
+  const kept = stack.find(sheet => sheet.id === sheetId)
+  if (kept) Object.assign(kept, { panel, token })
+  else stack.push({ id: sheetId, panel, token })
+  sheetsOn.set(window, stack)
+  sheetsChanged()
+  return () => {
+    const sheet = stack.find(sheet => sheet.token === token)
+    if (!sheet) return
+    // Its place is held until the work now running is done, for an attach again that comes straight after.
+    sheet.panel = null
+    sheetsChanged()
+    queueMicrotask(() => {
+      const left = stack.filter(sheet => sheet.panel)
+      stack.splice(0, stack.length, ...left)
+      if (!left.length && sheetsOn.get(window) === stack) sheetsOn.delete(window)
+    })
+  }
+}
+
+const topSheet = (window: Element) => sheetsOn.get(window)?.findLast(sheet => sheet.panel)?.panel ?? null
+
+/** Whether a sheet is attached to `window`. */
+export const isCovered = (window: Element | null): boolean => window !== null && topSheet(window) !== null
+
+/**
+ * Where a command that starts at `element` starts instead, as a sheet covers it: the top sheet of the outermost
+ * window at or above it that one covers, unless it is in that sheet already (a desk drawn inside a covered window is
+ * covered too). Null when nothing covers it.
+ */
+export function attachedSheet(element: Element | null): Element | null {
+  let found: Element | null = null
+  for (let at = element?.closest?.(`[${WINDOW_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`)) {
+    const top = topSheet(at)
+    if (top && !top.contains(element)) found = top
+  }
+  return found
+}
+
+/** Whether `desk`'s key window, on `stage`, is there and no sheet covers it: what the desk does to it waits till then. */
+export const keyWindowFree = (desk: Desk, stage: ParentNode): boolean => {
+  const id = focusedId(desk.getState())
+  return id !== null && !isCovered(windowElement(stage, id))
 }
 
 /**
  * Stops the chain at `element`: a command that comes up through it unanswered goes on from `beyond()` instead, past
- * what lies between, and one of `closed` stops there, as a disabled responder would. Given what it `covers`, a command
- * that starts there outside it (the focus on the covered window itself, or nowhere, or in a popover drawn in the body)
- * starts at the topmost barrier's `covers.from()` instead, inside that barrier. A window's sheet does this, so the
- * window behind it, which the sheet covers, can't act from the keyboard or a menu, while the app's commands still can
- * (desk#526).
- * Returns a function that removes it.
+ * what lies between. A window's sheet does this at its scrim, so what the sheet doesn't answer goes to the app, not to
+ * the window it covers (desk#526). Returns a function that removes it.
  */
-export function addCommandBarrier(
-  element: Node,
-  beyond: () => EventTarget | null,
-  closed: readonly CommandId[] = [],
-  covers?: CoveredByBarrier,
-): () => void {
+export function addCommandBarrier(element: EventTarget, beyond: () => EventTarget | null): () => void {
   const pass = (event: Event) => {
-    const detail = (event as CustomEvent<PerformDetail | QueryDetail>).detail
     event.stopPropagation()
-    if (closed.includes(detail.command)) {
-      if ('enabled' in detail) detail.enabled = false
-      return
-    }
     // The same detail, so what answers further up is what the command's sender hears.
-    beyond()?.dispatchEvent(new CustomEvent(event.type, { detail, bubbles: true, composed: true }))
-  }
-  if (covers) {
-    barriersOver.set(covers.element, [...(barriersOver.get(covers.element) ?? []), element])
-    coverChanged()
-  }
-  // Caught as it comes down, so even a command sent at the covered element itself never reaches its own handlers.
-  const enter = (event: Event) => {
-    const over = covers ? (barriersOver.get(covers.element) ?? []) : []
-    const top = over.reduce((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a))
-    if (top !== element || over.some(barrier => barrier.contains(event.target as Node))) return
-    event.stopImmediatePropagation()
-    const detail = (event as CustomEvent).detail
-    ;(covers?.from() ?? element).dispatchEvent(new CustomEvent(event.type, { detail, bubbles: true, composed: true }))
+    beyond()?.dispatchEvent(new CustomEvent(event.type, { detail: (event as CustomEvent).detail, bubbles: true, composed: true }))
   }
   element.addEventListener(PERFORM, pass)
   element.addEventListener(QUERY, pass)
-  covers?.element.addEventListener(PERFORM, enter, true)
-  covers?.element.addEventListener(QUERY, enter, true)
   return () => {
     element.removeEventListener(PERFORM, pass)
     element.removeEventListener(QUERY, pass)
-    if (!covers) return
-    covers.element.removeEventListener(PERFORM, enter, true)
-    covers.element.removeEventListener(QUERY, enter, true)
-    const left = (barriersOver.get(covers.element) ?? []).filter(barrier => barrier !== element)
-    if (left.length) barriersOver.set(covers.element, left)
-    else barriersOver.delete(covers.element)
-    coverChanged()
   }
 }
 
@@ -227,9 +241,17 @@ const stageIn = (desk: Desk | null, doc: Document): Element | null => {
 export const deskWindow = (desk: Desk | null, id: string, doc: Document = globalThis.document): Element | null =>
   windowElement(stageIn(desk, doc) ?? doc, id)
 
-/** Where a command starts: focus inside the key window, else the key window, else the stage, else the document. */
+/**
+ * Where a command starts: focus inside the key window, else the key window, else the stage, else the document; and
+ * when a sheet covers that, the sheet.
+ */
 export function chainStart(desk: Desk | null, options: ChainOptions = {}): EventTarget {
-  if (options.from) return options.from
+  const start = options.from ?? keyStart(desk, options)
+  // In a window a sheet covers, and not in that sheet: the sheet is where it starts (desk#526).
+  return attachedSheet(start as Element) ?? start
+}
+
+const keyStart = (desk: Desk | null, options: ChainOptions): EventTarget => {
   const doc = options.document ?? globalThis.document
   const stage = stageIn(desk, doc)
   const key = desk ? focusedId(desk.getState()) : null
@@ -293,6 +315,8 @@ export const DeskCommands = {
  */
 export function addDeskCommands(stage: EventTarget, desk: Desk): () => void {
   const key = () => focusedId(desk.getState())
+  // Nor while a sheet covers it (desk#526): a command sent from the stage itself reaches here without passing the sheet.
+  const free = { enabled: () => keyWindowFree(desk, stage as ParentNode) }
   // Only the windows on the desk: cycling through a minimized one would drag it back out by the way.
   const cycle = (step: 1 | -1) => {
     const windows = onDesk(desk.getState())
@@ -302,9 +326,9 @@ export function addDeskCommands(stage: EventTarget, desk: Desk): () => void {
     if (next) desk.focus(next.id)
   }
   const removers = [
-    addCommandHandler(stage, DeskCommands.closeWindow, () => { const id = key(); if (id) desk.close(id) }, { enabled: () => key() !== null }),
-    addCommandHandler(stage, DeskCommands.zoomWindow, () => { const id = key(); if (id) desk.toggleMode(id) }, { enabled: () => key() !== null }),
-    addCommandHandler(stage, DeskCommands.minimizeWindow, () => { const id = key(); if (id) desk.minimize(id) }, { enabled: () => key() !== null }),
+    addCommandHandler(stage, DeskCommands.closeWindow, () => { const id = key(); if (id) desk.close(id) }, free),
+    addCommandHandler(stage, DeskCommands.zoomWindow, () => { const id = key(); if (id) desk.toggleMode(id) }, free),
+    addCommandHandler(stage, DeskCommands.minimizeWindow, () => { const id = key(); if (id) desk.minimize(id) }, free),
     addCommandHandler(stage, DeskCommands.nextWindow, () => cycle(1), { enabled: () => onDesk(desk.getState()).length > 1 }),
     addCommandHandler(stage, DeskCommands.previousWindow, () => cycle(-1), { enabled: () => onDesk(desk.getState()).length > 1 }),
   ]

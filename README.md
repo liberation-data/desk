@@ -2583,7 +2583,8 @@ whether Desk draws the bar or a host does:
 - A window adds them with `useWindowMenus(menus)` inside its content, passing a stable array (`useMemo`).
   Each menu's id is given the window's in front of it, so two windows, or a window and the app, can each
   have an "Edit". Their command shortcuts are bound while the menus are shown. While a `Sheet` covers the
-  window, its items, actions as well as commands, answer as off, in either bar and from their keys.
+  window, its items, actions as well as commands, answer as off, in either bar and from their keys: those a
+  `useWindowMenus` inside the sheet adds too, as they are the window's.
 - An embedded app adds them through its `AppFrame`, when the window allows it with `menus`. Inside the
   page, `desk.setMenus(menus)` sends them as hosted mode's apps send theirs (`HostMenu` data, in a
   `chrome` message), and `desk.onCommand(id => …)` hears which item was chosen. The frame checks them as
@@ -2931,10 +2932,12 @@ window) at the stage, and any window can override them. A desk drawn inside anot
 its own windows, even where the two share a window id; to find a desk's window yourself, `deskWindow(desk, id)`.
 
 A window's `Sheet` blocks that window's commands too, from the keyboard and the menus, wherever the focus is: they
-answer as off while it is up, as do close, zoom, minimize, move and snap for that window. The app's commands
-(`at: 'app'`, the menu bar's own) still run, and so do those the sheet holds: a `useCommand` inside a sheet answers at
-the sheet, as one in a window answers at the window; one in the component that renders the `<Sheet>` is the window's,
-and stops with the rest.
+answer as off while it is up, as do close, zoom, minimize, move, resize and snap for that window. As AppKit's
+window-modal sheet, the sheet is where the window's chain starts while it is up, and what it doesn't answer goes on to
+the stage and the app, past the window. So the app's commands (`at: 'app'`, the menu bar's own) still run, and so do
+those the sheet holds: a `useCommand` inside a sheet answers at the sheet, as one in a window answers at the window;
+one in the component that renders the `<Sheet>` is the window's, and stops with the rest. A desk drawn inside the
+window is covered with it.
 
 A command that reads the form, such as Send, Save or Submit, is marked `endsEditing`, as AppKit's actions call
 `endEditing` first: before its handler runs, the field being typed in finishes what is typed, so an address typed in

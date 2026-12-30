@@ -1,6 +1,6 @@
 import { Children, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, Ref } from 'react'
-import { announcePerform, canPerform, onCoverChange, perform, windowElement } from '../core/commands.js'
+import { announcePerform, canPerform, perform, subscribeSheets, windowElement } from '../core/commands.js'
 import type { CommandId } from '../core/commands.js'
 import { focusedId, isMinimized } from '../core/desk.js'
 import { bindShortcuts, formatShortcut, isApplePlatform, isEditable, matchesShortcut, parseShortcut } from '../core/shortcuts.js'
@@ -464,7 +464,7 @@ function HostedMenuBar({ menus, status = [], host, shortcuts = true }: MenuBarPr
     }
   }, [desk, host, publish, refresh])
   // A sheet that covers a window, or stops, changes what its menus can do without a render here (desk#526).
-  useEffect(() => onCoverChange(refresh), [refresh])
+  useEffect(() => subscribeSheets(refresh), [refresh])
 
   // The host gives its own shortcuts a key; the page binds the rest, read at each key press. Desk's own
   // shortcuts (⌘,) step aside for the host's too, while it is up.

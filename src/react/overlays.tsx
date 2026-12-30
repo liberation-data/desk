@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { addCommandBarrier, DeskCommands, deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { addCommandBarrier, attachSheet, deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { Button, returnPerformsDefault } from './controls.js'
 import { useOptionalDesk, useWindowId, WindowContext } from './context.js'
 import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
@@ -214,12 +214,6 @@ function useModalToDesk(scrim: RefObject<HTMLElement | null>, active: boolean) {
   return active ? (event: ReactKeyboardEvent) => event.stopPropagation() : undefined
 }
 
-// What the desk does to the key window: none of it reaches a window from its own sheet.
-const KEY_WINDOW_COMMANDS = [
-  DeskCommands.closeWindow, DeskCommands.zoomWindow, DeskCommands.minimizeWindow, DeskCommands.moveWindow,
-  DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight,
-]
-
 export interface SheetProps {
   readonly open: boolean
   readonly onDismiss: () => void
@@ -267,16 +261,23 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   const level = host !== null && host === document.body ? 'desk' : 'window'
   const scrim = useRef<HTMLDivElement>(null)
   const onKeyDown = useModalToDesk(scrim, open && host !== null && level === 'desk')
-  // A window's sheet covers the window, so the window's own commands stop at it, from the keyboard and from a menu:
-  // the app's go on past the window, and the desk's for that window (close, zoom, minimize, move) answer as off. What
-  // the sheet holds answers its own, as in a window of its own (desk#526).
+  // A window's sheet is where the window's chain starts while it is up, and what it doesn't answer goes on past the
+  // window, to the app, as AppKit's window-modal sheet: so the window's own commands stop, from the keyboard and from
+  // a menu, while the app's still run, and so do the sheet's: a useCommand inside it answers at its panel (desk#526).
+  // useWindowMenus inside it still names the covered window, so its items come out off with the window's.
   const windowContext = useContext(WindowContext)
   const sheetContext = useMemo(() => (windowContext ? { ...windowContext, element: panel } : null), [windowContext])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const at = scrim.current
-    if (!open || !host || level !== 'window' || !at) return
-    return addCommandBarrier(at, () => host.parentElement, KEY_WINDOW_COMMANDS, { element: host, from: () => panel.current })
-  }, [open, host, level])
+    const sheet = panel.current
+    if (!open || !host || level !== 'window' || !at || !sheet) return
+    const detach = attachSheet(host, id, sheet)
+    const pass = addCommandBarrier(at, () => host.parentElement)
+    return () => {
+      pass()
+      detach()
+    }
+  }, [open, host, level, id])
   // Return performs the default button in its actions (HIG.md §6).
   const onReturn = (event: ReactKeyboardEvent) =>
     pressDefault(event, panel.current, panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]'))

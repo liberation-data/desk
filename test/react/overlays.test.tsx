@@ -782,6 +782,19 @@ describe('A destructive action in a sheet', () => {
       expect(canPerform(desk, DeskCommands.nextWindow)).toBe(true)
     })
 
+    // Sent from the stage, a command never passes the sheet: the desk still won't move, resize or snap the window.
+    it('the window can\u2019t be moved, resized or snapped while its sheet is up, even from the stage', () => {
+      const desk = createDesk()
+      desk.open('rides')
+      const calls = { trash: vi.fn(), newRide: vi.fn(), findInSheet: vi.fn() }
+      render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={id => (id === 'rides' ? <Rides {...calls} /> : <p>{id}</p>)} /></DeskProvider>)
+      const stage = document.querySelector<HTMLElement>('[data-desk-stage]')!
+      const commands = [DeskCommands.moveWindow, DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight]
+      expect(commands.map(command => canPerform(desk, command, { from: stage }))).toEqual([false, false, false, false])
+      act(() => desk.open('notes'))
+      expect(commands.map(command => canPerform(desk, command, { from: stage }))).toEqual([true, true, true, true])
+    })
+
     // The buttons are the sheet's as much as its body is: a command one of them answers runs.
     it('answers the commands of what is in its actions too', () => {
       const desk = createDesk()
