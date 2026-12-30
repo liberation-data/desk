@@ -281,10 +281,11 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
 
   const dismiss = useRef(onDismiss)
   dismiss.current = onDismiss
+  const place = useRef(() => {})
   useLayoutEffect(() => {
     const element = panel.current
     if (!open || !element) return
-    const place = () => {
+    ;(place.current = () => {
       // Measured as it would hang beside its control, under that mode's width cap, not the foot's full width.
       // Placing it resets where it is scrolled to; a long sheet someone has scrolled keeps its place.
       const scrolled = element.scrollTop
@@ -295,11 +296,12 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
       // Without a control, the foot of the window it is drawn for, found as Sheet finds it.
       if (!beside) footOfWindow(anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), element)
       element.scrollTop = scrolled
-    }
-    // Its window's frame watched, as a popover's is: found as Sheet finds it when there is no control.
-    return followAnchor(panel, place, { anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), onHidden: () => dismiss.current() })
+    })()
     // Placed again when what it shows changes: more actions are taller, and at the foot that must move it up.
   }, [open, narrow, anchor, windowId, actions, title, message])
+  // Its window's frame watched, as a popover's is: found as Sheet finds it when there is no control. Only as it opens,
+  // so a commit that changes the frame and what it shows (a window that reads the desk) can't slip between two watches.
+  useLayoutEffect(() => (open ? followAnchor(panel, () => place.current(), { anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), onHidden: () => dismiss.current() }) : undefined), [open, anchor, windowId, desk])
 
   if (!open || typeof document === 'undefined') return null
   // Closed, and focus given back, before the action runs, as a menu does: focus the action moves (a field to
