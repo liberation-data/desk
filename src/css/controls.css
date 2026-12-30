@@ -2231,8 +2231,10 @@
   .desk-token[data-desk-drop][data-over],
   .desk-token[data-desk-drop][data-over]:dir(rtl) { outline: 2px solid Highlight; box-shadow: none; }
   .desk-token-suggestion:hover:not([data-active]) { outline: 1px solid CanvasText; }
-  /* A forced palette may draw the mark in its own colours, or none: the bold stays, and a line under it says it too. */
-  .desk-token-match { text-decoration: underline; }
+  /* A <mark> is forced to the palette's MarkText, which a dark palette draws black on its black list (desk#534): the
+     match takes the palette's text colour, and a highlighted row's HighlightText (above). The bold stays, and a line
+     under it says it too. */
+  .desk-token-match { color: CanvasText; text-decoration: underline; }
 }
 
 /*
