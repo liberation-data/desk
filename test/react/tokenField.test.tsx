@@ -6,7 +6,7 @@ import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { perform } from '../../src/core/commands.js'
-import { DeskProvider, Desktop, DragProvider, MenuBar, menuAction, menuCommand, Popover, Sheet, TokenField, useCommand, useContextMenu } from '../../src/react/index.js'
+import { DeskProvider, Desktop, DragProvider, MenuBar, menuAction, menuCommand, Popover, Sheet, TokenField, useCommand, useContextMenu, useDeskState } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
 import { inMedia, parse as parseCss } from '../stylesheet.js'
@@ -2483,6 +2483,31 @@ describe('TokenField: Escape in a Sheet (desk#532)', () => {
 })
 
 describe('TokenField in a window that is minimized (desk#529)', () => {
+  // Its window reads the desk, so it renders again in the commit that minimizes it or moves the focus.
+  function Reading() {
+    useDeskState()
+    return <Harness />
+  }
+  for (const how of ['minimized', 'behind another'] as const) {
+    it(`closes its suggestions in a window that reads the desk, ${how}`, async () => {
+      const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+      render(
+        <DeskProvider desk={desk}>
+          <Desktop title={id => id} renderWindow={id => (id === 'mail' ? <Reading /> : <p>Notes</p>)} />
+        </DeskProvider>,
+      )
+      act(() => {
+        desk.open('notes')
+        desk.open('mail')
+      })
+      const user = userEvent.setup()
+      await user.click(field())
+      await highlight(user, 'a')
+      await act(async () => (how === 'minimized' ? desk.minimize('mail') : desk.focus('notes')))
+      expect(screen.queryByRole('listbox')).toBeNull()
+    })
+  }
+
   it('closes its suggestions, which take nothing, and keeps the text: restored, the field is as it was left', async () => {
     const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
     render(

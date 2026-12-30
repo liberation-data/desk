@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bindShortcuts, createDesk, DeskCommands, focusedId, perform } from '../../src/core/index.js'
-import { Checkbox, Desktop, DeskProvider, Popover, PopUpButton, Sheet, Sidebar, Slider, Table, TextField, useCommand } from '../../src/react/index.js'
+import { Checkbox, Desktop, DeskProvider, Popover, PopUpButton, Sheet, Sidebar, Slider, Table, TextField, useCommand, useDeskState } from '../../src/react/index.js'
 import type { Column, Sort } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -848,6 +848,42 @@ describe('PopUpButton when another window comes to the front (desk#529)', () => 
     const desk = mount()
     await act(async () => desk.focus('rides'))
     expect(screen.getByRole('listbox')).toBeTruthy()
+  })
+})
+
+// Its window reads the desk, and gives it new options and a new onChange each render: it renders again in the commit that
+// minimizes the window or moves the focus, so the list still closes however that commit runs its effects (desk#529).
+describe('PopUpButton in a window that reads the desk (desk#529)', () => {
+  function Rides() {
+    const state = useDeskState()
+    return <PopUpButton label="Bike" options={[{ value: 'road', label: `Road (${focusedId(state) ?? 'none'})` }, { value: 'mtb', label: 'MTB' }]} value="road" onChange={() => {}} />
+  }
+  function mount() {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'rides' ? <Rides /> : <p>Notes</p>)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    return desk
+  }
+
+  it('closes as its window is minimized', async () => {
+    const desk = mount()
+    await act(async () => desk.minimize('rides'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('closes as another window comes to the front', async () => {
+    const desk = mount()
+    await act(async () => desk.focus('notes'))
+    expect(screen.queryByRole('listbox')).toBeNull()
   })
 })
 

@@ -4,8 +4,8 @@ import { userEvent } from '@testing-library/user-event'
 import { StrictMode, useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDesk } from '../../src/core/index.js'
-import { Alert, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDraggable, useToast } from '../../src/react/index.js'
+import { createDesk, focusedId } from '../../src/core/index.js'
+import { Alert, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, InfoTip, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDeskState, useDraggable, useToast } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -431,6 +431,50 @@ describe('Popover when another window comes to the front', () => {
     expect(screen.queryByRole('dialog', { name: 'Ride filters' })).toBeNull()
     expect(screen.getByText('Notes').closest('[data-desk-window]')?.contains(document.activeElement)).toBe(true)
   })
+})
+
+// Its window, and what it shows, read the desk: they render again in the commit that minimizes the window or moves the
+// focus, so these hold however that commit runs the popover's own effects (desk#529).
+describe('Popover and InfoTip whose window reads the desk', () => {
+  function Key() {
+    const state = useDeskState()
+    return <span>{focusedId(state) ?? 'none'} in front</span>
+  }
+  function InWindow({ tip }: { readonly tip: boolean }) {
+    useDeskState()
+    const [open, setOpen] = useState(false)
+    return tip ? <InfoTip label="Ride filters"><Key /></InfoTip> : (
+      <Popover open={open} onOpenChange={setOpen} label="Ride filters" trigger={props => <Button {...props}>Ride filters</Button>}>
+        <Key />
+      </Popover>
+    )
+  }
+  function mount(tip: boolean) {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={id => (id === 'rides' ? <InWindow tip={tip} /> : <p>Notes</p>)} /></DeskProvider>)
+    act(() => {
+      desk.open('notes')
+      desk.open('rides')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Ride filters' }))
+    expect(screen.getByRole('dialog', { name: 'Ride filters' })).toBeTruthy()
+    return desk
+  }
+
+  for (const tip of [false, true]) {
+    const what = tip ? 'An InfoTip' : 'A popover'
+    it(`${what} closes as its window is minimized`, async () => {
+      const desk = mount(tip)
+      await act(async () => desk.minimize('rides'))
+      expect(screen.queryByRole('dialog', { name: 'Ride filters' })).toBeNull()
+    })
+
+    it(`${what} closes as another window comes to the front`, async () => {
+      const desk = mount(tip)
+      await act(async () => desk.focus('notes'))
+      expect(screen.queryByRole('dialog', { name: 'Ride filters' })).toBeNull()
+    })
+  }
 })
 
 describe('Sheet', () => {
