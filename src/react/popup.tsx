@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAssistField } from './assistField.js'
 import { useLayer } from './layers.js'
+import { revealMenuItem } from './MenuBar.js'
 import { useControlList } from './place.js'
 import { NOTHING_TYPED, typeahead } from './typeahead.js'
 import type { Typed } from './typeahead.js'
@@ -102,10 +103,13 @@ export function PopUpButton<T extends string>({
    * so a sheet's or a popover's scrolling body never cuts it off (desk#529), and kept inside the window.
    */
   useControlList(open, button, list, () => close(false))
-  // Held to its room, a long list scrolls: the highlighted option is kept in sight, the chosen one as it opens.
+  // Held to its room, a long list scrolls: the chosen option is brought into sight as it opens, and the highlight as the
+  // keys move it; never as the pointer does, which would move the option out from under it, as a menu's would.
+  const reveal = (index: number) => revealMenuItem(`${id}-option-${index}`)
   useLayoutEffect(() => {
-    if (open) document.getElementById(`${id}-option-${active}`)?.scrollIntoView?.({ block: 'nearest' })
-  }, [open, active, id])
+    if (open) reveal(active)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   // The topmost layer while open, as a popover is: Escape closes the list alone, never the sheet under it (desk#532).
   useLayer(`${id}-list`, open, close)
@@ -122,11 +126,15 @@ export function PopUpButton<T extends string>({
   }
 
   const onListKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
+    const move = (index: number) => {
+      setActive(index)
+      reveal(index)
+    }
     switch (event.key) {
-      case 'ArrowDown': setActive(step(active, 1)); break
-      case 'ArrowUp': setActive(step(active, -1)); break
-      case 'Home': setActive(step(-1, 1)); break
-      case 'End': setActive(step(options.length, -1)); break
+      case 'ArrowDown': move(step(active, 1)); break
+      case 'ArrowUp': move(step(active, -1)); break
+      case 'Home': move(step(-1, 1)); break
+      case 'End': move(step(options.length, -1)); break
       case 'Enter':
       case ' ': choose(active); break
       case 'Tab': close(); break
@@ -135,7 +143,7 @@ export function PopUpButton<T extends string>({
         // Typeahead (typeahead.ts): a word finds its option, the same letter again the next; never a disabled one.
         const found = typeahead(options.map(o => (o.disabled ? null : o.label)), active, typed.current, event.key, Date.now())
         typed.current = found.typed
-        if (found.index >= 0) setActive(found.index)
+        if (found.index >= 0) move(found.index)
         break
       }
     }

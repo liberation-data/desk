@@ -1001,7 +1001,7 @@ When what is on show runs past the chosen row — a page that holds three headin
 `showing` and they are marked with it; marked rows that touch read as one block, round only at its two ends. A **pop-up button** is what a
 segmented control becomes when there are too many options to show at once; unlike a menu it takes focus, and
 typing jumps to an option (the same letter again moves on to the next one it starts). Its list, as a token field's
-suggestions, is drawn as a popover is: over the window, beside its control (above it where there is more room), at
+suggestions, is drawn as a popover is: over the window, beside its control (above it when it fits there and not below), at
 least as wide, so a sheet's or a popover's scrolling body never cuts it off; Escape closes the list alone. A **checkbox**
 is for a setting that waits for Save (a Toggle applies at once),
 and can stand for a mixed set. A **slider** reads its value in words for people who cannot see it. Under a finger

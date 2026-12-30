@@ -78,7 +78,7 @@ export function placePopover(anchor: HTMLElement, element: HTMLElement, placemen
 const SHELL = '.desk-menubar, .desk-dock, .desk-widget[data-front]'
 
 /**
- * A control's list drawn as a popover is: placed beside `control` (below it, or above where there is more room), at
+ * A control's list drawn as a popover is: placed beside `control` (below it, or above when it fits there and not below), at
  * least as wide, its start at the control's start in either direction, kept inside the window and held to its room
  * there, and no taller than 40% of the viewport, as before. Placed again as `shown` changes (new suggestions), and as
  * its window moves; closed (`close`) as its window is hidden, as when minimized.
