@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Checkbox, Popover, PopUpButton, Sheet, Sidebar, Slider, Table, TextField } from '../../src/react/index.js'
+import { createDesk } from '../../src/core/index.js'
+import { Checkbox, Desktop, DeskProvider, Popover, PopUpButton, Sheet, Sidebar, Slider, Table, TextField } from '../../src/react/index.js'
 import type { Column, Sort } from '../../src/react/index.js'
 
 afterEach(cleanup)
@@ -663,5 +664,93 @@ describe('PopUpButton: Escape in a Sheet (desk#532)', () => {
     expect(document.activeElement).toBe(button)
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'New ride' })).toBeNull()
+  })
+})
+
+/*
+ * Drawn in the body, the list no longer moves or hides with its window: a window moved, zoomed or arranged from the
+ * keyboard or the host's menus fires no scroll or resize, and a minimized one stays mounted (desk#529).
+ */
+describe('PopUpButton in a window that moves or is minimized (desk#529)', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const OPTIONS = [{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }] as const
+
+  function mount() {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <PopUpButton label="Bike" options={OPTIONS} value="road" onChange={() => {}} />} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('rides')
+      desk.float('rides', { x: 100, y: 100, width: 400, height: 300 })
+    })
+    return desk
+  }
+
+  it('follows its button as its window moves', async () => {
+    // The button measured where its window is: the window's inline left and top, as a browser would lay it out.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const frame = this.closest<HTMLElement>('[data-desk-window]')
+      const [x, y] = [parseFloat(frame?.style.left ?? '') || 0, parseFloat(frame?.style.top ?? '') || 0]
+      const box = this.matches('[data-desk-window]') ? { left: x, top: y, right: x + 400, bottom: y + 300 } : this.matches('.desk-popup-button') ? { left: x + 20, top: y + 40, right: x + 120, bottom: y + 64 } : { left: 0, top: 0, right: 0, bottom: 0 }
+      return { ...box, width: box.right - box.left, height: box.bottom - box.top, x: box.left, y: box.top, toJSON: () => ({}) } as DOMRect
+    })
+    const desk = mount()
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox').style.left).toBe('120px')
+    await act(async () => desk.float('rides', { x: 300, y: 100, width: 400, height: 300 }))
+    expect(screen.getByRole('listbox').style.left).toBe('320px')
+  })
+
+  it('closes as its window is minimized, rather than staying on the desk without it', async () => {
+    const desk = mount()
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await act(async () => desk.minimize('rides'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('goes from the body with its button', () => {
+    const desk = mount()
+    fireEvent.click(screen.getByRole('button', { name: /Bike/ }))
+    act(() => desk.close('rides'))
+    expect(document.querySelector('.desk-popup-list')).toBeNull()
+  })
+})
+
+describe('Sidebar', () => {
+  const SECTIONS = [
+    { id: 'garage', label: 'Garage', items: [{ id: 'bikes', label: 'Bikes' }, { id: 'parts', label: 'Parts', badge: 2 }] },
+    { id: 'plan', label: 'Plan', items: [{ id: 'routes', label: 'Routes' }, { id: 'old', label: 'Archive', disabled: true }] },
+  ]
+
+  function Harness() {
+    const [value, setValue] = useState('bikes')
+    return <Sidebar label="Places" sections={SECTIONS} value={value} onChange={setValue} />
+  }
+
+  it('marks where you are', () => {
+    render(<Harness />)
+    const nav = screen.getByRole('navigation', { name: 'Places' })
+    expect(within(nav).getByRole('button', { name: 'Bikes' }).getAttribute('aria-current')).toBe('page')
+    expect(within(nav).getByText('Garage')).toBeTruthy()
+  })
+
+  it('moves with the arrow keys, skipping what cannot be chosen, and wraps', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    screen.getByRole('button', { name: 'Bikes' }).focus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('button', { name: /Parts/ }).getAttribute('aria-current')).toBe('page')
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+    expect(screen.getByRole('button', { name: 'Bikes' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('is one tab stop', () => {
+    render(<Harness />)
+    const buttons = within(screen.getByRole('navigation')).getAllByRole('button')
+    expect(buttons.filter(b => b.tabIndex === 0)).toHaveLength(1)
   })
 })
