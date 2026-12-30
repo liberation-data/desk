@@ -290,6 +290,13 @@ export interface WindowBack {
 /** Present inside a window's content: which window this is, and its element. */
 export const WindowContext = createContext<WindowContextValue | null>(null)
 
+/**
+ * Where what floats in the body (a popover, an action sheet, a list, a context menu) was opened: its window's element,
+ * or the panel of the sheet it is in, the window's or the desk's. A sheet that covers this closes it (closeUnderSheet).
+ * Apart from WindowContext, which a desk sheet doesn't provide: the chain and the window's commands don't change (desk#531).
+ */
+export const OwnerContext = createContext<RefObject<HTMLElement | null> | null>(null)
+
 /** The id of the window this component is rendered in, or null outside any window. */
 export const useWindowId = (): WindowId | null => useContext(WindowContext)?.id ?? null
 

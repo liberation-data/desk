@@ -3,7 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefO
 import { createPortal, flushSync } from 'react-dom'
 import { addCommandBarrier, attachSheet, deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { Button, returnPerformsDefault } from './controls.js'
-import { useOptionalDesk, useWindowId, WindowContext } from './context.js'
+import { OwnerContext, useOptionalDesk, useWindowId, WindowContext } from './context.js'
 import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
 import { followAnchor, placePopover, windowBounds } from './place.js'
 import { useMediaQuery } from './mediaQuery.js'
@@ -48,7 +48,7 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
   const panel = useRef<HTMLDivElement>(null)
   useLayer(id, open, () => onOpenChange(false))
   useFocusTrap(panel, open)
-  const owner = useContext(WindowContext)?.element
+  const owner = useContext(OwnerContext)
 
   useDismissOutside(id, open, panel, button, () => onOpenChange(false))
 
@@ -64,7 +64,7 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
   hide.current = onOpenChange
   useLayoutEffect(() => {
     if (!open) return
-    return followAnchor(panel, place, { anchor: button.current, owner: () => owner?.current, onHidden: () => hide.current(false), content: panel.current?.firstElementChild })
+    return followAnchor(panel, place, { anchor: button.current, owner, onHidden: () => hide.current(false), content: panel.current?.firstElementChild })
   }, [open, place, owner])
 
   return (
@@ -204,7 +204,10 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   useLayoutEffect(() => {
     const at = scrim.current
     const sheet = panel.current
-    if (!open || !host || level !== 'window' || !at || !sheet) return
+    if (!open || !host || !at || !sheet) return
+    // A desk-level sheet is attached to the body, which is no window: what floats beside a window's control closes
+    // under it as under the window's own (desk#538), while the chain and the window's commands are as they were.
+    if (level === 'desk') return attachSheet(host, id, sheet)
     // The barrier first: attaching has a host's bar ask again at once, and what the sheet doesn't answer must stop by then.
     const pass = addCommandBarrier(at, () => host.parentElement)
     const detach = attachSheet(host, id, sheet)
@@ -239,7 +242,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       onKeyUp={keepFromCovered}
       onKeyPress={keepFromCovered}
     >
-      <WindowContext.Provider value={level === 'window' ? sheetContext : windowContext}>
+      <WindowContext.Provider value={level === 'window' ? sheetContext : windowContext}><OwnerContext.Provider value={panel}>
         {/* Focusable, so a press on it between its controls keeps focus, and Return, in it. */}
         <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}
           aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet" onKeyDown={onReturn}>
@@ -249,7 +252,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
           <div className="desk-sheet-body">{children}</div>
           {actions && <div className="desk-sheet-actions">{actions}</div>}
         </div>
-      </WindowContext.Provider>
+      </OwnerContext.Provider></WindowContext.Provider>
     </div>,
     host,
   )
@@ -308,7 +311,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
   const desk = useOptionalDesk()
   useLayer(id, open, onDismiss)
   const opener = useFocusTrap(panel, open)
-  const owner = useContext(WindowContext)?.element
+  const owner = useContext(OwnerContext)
 
   useEffect(() => {
     if (!open) return
@@ -342,7 +345,7 @@ export function ActionSheet({ open, onDismiss, actions, title, message, anchor, 
   // so a commit that changes the frame and what it shows (a window that reads the desk) can't slip between two watches.
   // Without a control, the focus a sheet over it finds goes back to what opened it, not to the window (desk#536).
   useLayoutEffect(() => (open ? followAnchor(panel, () => place.current(), {
-    anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), owner: () => owner?.current, control: () => anchor?.current ?? opener.current,
+    anchor: anchor?.current ?? (windowId ? deskWindow(desk, windowId) : null), owner, control: () => anchor?.current ?? opener.current,
     onHidden: () => dismiss.current(),
   }) : undefined), [open, anchor, windowId, desk, opener, owner])
 
