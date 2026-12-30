@@ -53,9 +53,12 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
   if (held && panel.current) watch?.observe(panel.current, { attributes: true, attributeFilter: ['inert'] })
   // A sheet attached to a window around it, as a shortcut of the window's opens one, is drawn under it: one it is in already
   // isn't covering it (attachedSheet), so a list in a sheet stays open as that sheet, or another window's, attaches. The
-  // focus it held goes to its control first, so the sheet gives it back there as it closes (desk#536).
+  // focus it held goes to its control first, so the sheet gives it back there as it closes (desk#536). One that covers
+  // `anchor` as it opens is the one it is in (an action sheet with no control, anchored to the window under its sheet).
+  const under = anchor ? attachedSheet(anchor) : null
   const sheets = anchor ? subscribeSheets(() => {
-    if (!attachedSheet(anchor)) return
+    const over = attachedSheet(anchor)
+    if (!over || over === under) return
     if (panel.current?.contains(document.activeElement)) ((control?.() ?? anchor) as HTMLElement).focus?.({ preventScroll: true })
     onHidden?.()
   }) : null
