@@ -38,9 +38,15 @@ const sheets = (() => {
 })()
 afterEach(sheets.reset)
 
+/** A token field's answers, held till a test gives them: suggestions that come from a server. */
+const answers: (() => void)[] = []
+afterEach(() => void answers.splice(0))
+const late = (text: string) =>
+  new Promise<string[]>(resolve => answers.push(() => resolve(['Ada', 'Alan'].filter(name => name.toLowerCase().startsWith(text.toLowerCase())))))
+
 const useSheetOpen = (id: string) => useSyncExternalStore(sheets.subscribe, () => !!sheets.get()[id])
 
-type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'actionOpenInSheet' | 'contextMenu' | 'contextMenuInSheet' | 'alertInPopover' | 'steps' | 'actionBesideSheet'
+type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'actionOpenInSheet' | 'contextMenu' | 'contextMenuInSheet' | 'alertInPopover' | 'steps' | 'actionBesideSheet' | 'tokensLate'
 
 function Window({ id, inside }: { readonly id: string; readonly inside: Inside }) {
   const open = useSheetOpen(id)
@@ -65,6 +71,7 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
         <TokenField<string> label={`To ${id}`} value={[]} onChange={() => {}} parse={text => [text]} format={text => text}
           suggest={text => ['Ada', 'Alan'].filter(name => name.toLowerCase().startsWith(text.toLowerCase()))} />
       )}
+      {inside === 'tokensLate' && <TokenField<string> label={`To ${id}`} value={[]} onChange={() => {}} parse={text => [text]} format={text => text} suggest={late} />}
       {inside === 'popover' && (
         <Popover open={popover} onOpenChange={setPopover} label={`Filter ${id}`} trigger={props => <button type="button" {...props}>Filter {id}</button>}>
           <button type="button">Clear {id}</button>
@@ -169,6 +176,29 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     expect(sheet('a')?.contains(document.activeElement)).toBe(true)
     await user.keyboard('{Escape}')
     expect(sheet('a')).toBeNull()
+  })
+
+  it('keeps a token field’s suggestions closed as an answer comes after the sheet, whether the list was open or not yet', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'tokensLate', b: 'tokens' })
+    await user.click(screen.getByRole('combobox', { name: 'To a' }))
+    await user.keyboard('a')
+    await act(async () => answers.shift()!())
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await user.keyboard('d')
+    await act(async () => sheets.set('a', true))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await act(async () => answers.shift()!())
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await act(async () => sheets.set('a', false))
+    await user.click(screen.getByRole('combobox', { name: 'To a' }))
+    await user.keyboard('{Backspace}{Backspace}a')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(answers.length).toBeGreaterThan(0)
+    await act(async () => sheets.set('a', true))
+    await act(async () => answers.splice(0).forEach(answer => answer()))
+    expect(sheet('a')).toBeTruthy()
+    expect(screen.queryByRole('listbox')).toBeNull()
   })
 
   it('closes a popover, as a window in front of it would; the focus goes into the sheet, and the first Escape closes the sheet', async () => {
