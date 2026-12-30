@@ -338,6 +338,45 @@ describe('A desk-level sheet opening over what floats beside a window’s contro
     expect(screen.getByRole('dialog', { name: 'Sign in again' }).contains(document.activeElement)).toBe(true)
   })
 
+  /** A desk sheet with an action sheet in it that has no anchor: open from its button, or open as the sheet opens. */
+  function DeskSheetAsking({ asking: initial = false }: { readonly asking?: boolean }) {
+    const open = useSyncExternalStore(deskSheet.subscribe, deskSheet.get)
+    const [asking, setAsking] = useState(initial)
+    return (
+      <Sheet open={open} onDismiss={() => deskSheet.set(false)} title="Update ready">
+        <button type="button" onClick={() => setAsking(true)}>Skip</button>
+        <ActionSheet open={asking} onDismiss={() => setAsking(false)} title="Skip" actions={[{ label: 'Skip this version', onSelect: () => {} }]} />
+      </Sheet>
+    )
+  }
+
+  it('leaves open an action sheet with no anchor drawn inside the desk sheet, and closes it as a second opens over it', async () => {
+    const user = userEvent.setup()
+    const Both = ({ second }: { readonly second: boolean }) => (
+      <>
+        <DeskSheetAsking />
+        <Sheet open={second} onDismiss={() => {}} title="Sign in again">
+          <button type="button">Later</button>
+        </Sheet>
+      </>
+    )
+    const { rerender } = render(<Both second={false} />)
+    await act(async () => deskSheet.set(true))
+    await user.click(screen.getByRole('button', { name: 'Skip' }))
+    expect(screen.getByRole('menu', { name: 'Skip' })).toBeTruthy()
+    await act(async () => rerender(<Both second={false} />))
+    expect(screen.getByRole('menu', { name: 'Skip' })).toBeTruthy()
+    await act(async () => rerender(<Both second />))
+    expect(screen.queryByRole('menu', { name: 'Skip' })).toBeNull()
+  })
+
+  it('leaves open an action sheet with no anchor drawn inside the desk sheet as both open together', async () => {
+    render(<DeskSheetAsking asking />)
+    await act(async () => deskSheet.set(true))
+    expect(sheet()).toBeTruthy()
+    expect(screen.getByRole('menu', { name: 'Skip' })).toBeTruthy()
+  })
+
   it('leaves open a popover an alert opens from, as before', async () => {
     const user = userEvent.setup()
     mount('alertInPopover')
