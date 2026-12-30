@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { StrictMode, useState, useSyncExternalStore } from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createDesk } from '../../src/core/index.js'
+import { ActionSheet, Desktop, DeskProvider, Popover, PopUpButton, Sheet, TextField, TokenField } from '../../src/react/index.js'
+
+/*
+ * A window's sheet opening over what floats beside one of its controls (desk#536). A pop-up button's list, a token
+ * field's suggestions, a popover and an action sheet are drawn in the body, above the window's sheet (#529), so one
+ * left open as a sheet opens by state (a shortcut of the window's) would sit over the sheet, and take the first
+ * Escape's place in what the person sees while the sheet took the key. Each closes as a sheet attaches to its window,
+ * as it does when its window is minimized or goes behind another. One drawn inside that sheet is left open, and so is
+ * one in another window.
+ */
+
+afterEach(cleanup)
+
+const OPTIONS = [{ value: 'road', label: 'Road' }, { value: 'mtb', label: 'MTB' }] as const
+
+/** Which window's sheet is open, kept outside React so a test opens one as a shortcut would. */
+const sheets = (() => {
+  let open: Record<string, boolean> = {}
+  const listeners = new Set<() => void>()
+  return {
+    set(id: string, on: boolean) {
+      open = { ...open, [id]: on }
+      listeners.forEach(listener => listener())
+    },
+    reset: () => void (open = {}),
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    get: () => open,
+  }
+})()
+afterEach(sheets.reset)
+
+const useSheetOpen = (id: string) => useSyncExternalStore(sheets.subscribe, () => !!sheets.get()[id])
+
+type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'popupInSheet'
+
+function Window({ id, inside }: { readonly id: string; readonly inside: Inside }) {
+  const open = useSheetOpen(id)
+  const [bike, setBike] = useState<'road' | 'mtb'>('road')
+  const [popover, setPopover] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const popup = <PopUpButton label={`Bike ${id}`} options={OPTIONS} value={bike} onChange={setBike} />
+  return (
+    <>
+      {inside === 'popup' && popup}
+      {inside === 'tokens' && (
+        <TokenField<string> label={`To ${id}`} value={[]} onChange={() => {}} parse={text => [text]} format={text => text}
+          suggest={text => ['Ada', 'Alan'].filter(name => name.toLowerCase().startsWith(text.toLowerCase()))} />
+      )}
+      {inside === 'popover' && (
+        <Popover open={popover} onOpenChange={setPopover} label={`Filter ${id}`} trigger={props => <button type="button" {...props}>Filter {id}</button>}>
+          <button type="button">Clear {id}</button>
+        </Popover>
+      )}
+      {inside === 'action' && (
+        <>
+          <button type="button" onClick={() => setAsking(true)}>Unload {id}</button>
+          <ActionSheet open={asking} onDismiss={() => setAsking(false)} title={`Unload ${id}`} actions={[{ label: 'Unload', onSelect: () => {} }]} />
+        </>
+      )}
+      <Sheet open={open || inside === 'popupInSheet'} onDismiss={() => sheets.set(id, false)} title={`Sheet ${id}`}>
+        <TextField label={`Name ${id}`} />
+        {inside === 'popupInSheet' && popup}
+      </Sheet>
+    </>
+  )
+}
+
+/** Two windows, `a` and `b`, each holding what `inside` names; `a` is the key window. */
+function mount(inside: Record<'a' | 'b', Inside>, strict = false) {
+  const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+  const tree = (
+    <DeskProvider desk={desk}>
+      <Desktop title={id => id} renderWindow={id => <Window id={id} inside={inside[id as 'a' | 'b']} />} />
+    </DeskProvider>
+  )
+  render(strict ? <StrictMode>{tree}</StrictMode> : tree)
+  act(() => {
+    desk.open('b')
+    desk.float('b', { x: 500, y: 100, width: 400, height: 300 })
+    desk.open('a')
+    desk.float('a', { x: 50, y: 100, width: 400, height: 300 })
+  })
+  return desk
+}
+
+const sheet = (id: string) => screen.queryByRole('dialog', { name: `Sheet ${id}` })
+
+describe('A window’s sheet opening over what floats beside its controls (desk#536)', () => {
+  it('closes a pop-up button’s open list; the focus goes into the sheet, and the first Escape closes the sheet', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'popup', b: 'popup' })
+    await user.click(screen.getByRole('button', { name: /Bike a/ }))
+    expect(screen.getByRole('listbox', { name: 'Bike a' })).toBeTruthy()
+    await act(async () => sheets.set('a', true))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(sheet('a')?.contains(document.activeElement)).toBe(true)
+    await user.keyboard('{Escape}')
+    expect(sheet('a')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Bike a/ }))
+  })
+
+  it('closes a token field’s suggestions; the focus goes into the sheet, and the first Escape closes the sheet', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'tokens', b: 'tokens' })
+    await user.click(screen.getByRole('combobox', { name: 'To a' }))
+    await user.keyboard('a')
+    expect(screen.getByRole('listbox')).toBeTruthy()
+    await act(async () => sheets.set('a', true))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(sheet('a')?.contains(document.activeElement)).toBe(true)
+    await user.keyboard('{Escape}')
+    expect(sheet('a')).toBeNull()
+  })
+
+  it('closes a popover, as a window in front of it would; the focus goes into the sheet, and the first Escape closes the sheet', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'popover', b: 'popover' })
+    await user.click(screen.getByRole('button', { name: 'Filter a' }))
+    expect(screen.getByRole('dialog', { name: 'Filter a' })).toBeTruthy()
+    await act(async () => sheets.set('a', true))
+    expect(screen.queryByRole('dialog', { name: 'Filter a' })).toBeNull()
+    expect(sheet('a')?.contains(document.activeElement)).toBe(true)
+    await user.keyboard('{Escape}')
+    expect(sheet('a')).toBeNull()
+  })
+
+  it('closes an action sheet; the first Escape closes the sheet', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'action', b: 'action' })
+    await user.click(screen.getByRole('button', { name: 'Unload a' }))
+    expect(screen.getByRole('menu', { name: 'Unload a' })).toBeTruthy()
+    await act(async () => sheets.set('a', true))
+    expect(screen.queryByRole('menu', { name: 'Unload a' })).toBeNull()
+    await user.keyboard('{Escape}')
+    expect(sheet('a')).toBeNull()
+  })
+
+  it('leaves open a list in another window: a sheet in window a doesn’t close window b’s', async () => {
+    const user = userEvent.setup()
+    const desk = mount({ a: 'popup', b: 'popup' })
+    act(() => desk.focus('b'))
+    await user.click(screen.getByRole('button', { name: /Bike b/ }))
+    expect(screen.getByRole('listbox', { name: 'Bike b' })).toBeTruthy()
+    await act(async () => sheets.set('a', true))
+    expect(sheet('a')).toBeTruthy()
+    expect(screen.getByRole('listbox', { name: 'Bike b' })).toBeTruthy()
+  })
+
+  it('leaves open a list drawn inside the sheet: its own sheet attaching (StrictMode runs it twice) and one in another window', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'popupInSheet', b: 'popup' }, true)
+    await user.click(within(sheet('a')!).getByRole('button', { name: /Bike a/ }))
+    expect(screen.getByRole('listbox', { name: 'Bike a' })).toBeTruthy()
+    await act(async () => sheets.set('b', true))
+    expect(sheet('b')).toBeTruthy()
+    expect(screen.getByRole('listbox', { name: 'Bike a' })).toBeTruthy()
+    await user.click(within(screen.getByRole('listbox', { name: 'Bike a' })).getByRole('option', { name: 'MTB' }))
+    expect(within(sheet('a')!).getByRole('button', { name: /Bike a/ }).textContent).toContain('MTB')
+  })
+})
