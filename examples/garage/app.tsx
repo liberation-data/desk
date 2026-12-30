@@ -292,6 +292,18 @@ const Stat = ({ label, value }: { readonly label: string; readonly value: string
   <div className="stat"><span>{label}</span><b>{value}</b></div>
 )
 
+type Part = (typeof PARTS)[number]
+/** How worn a part is: due now at 90% of its life, due soon at 75%. */
+const wear = (p: Part) => {
+  const ratio = p.used / p.life
+  return ratio >= 0.9 ? 'bad' : ratio >= 0.75 ? 'warn' : 'ok'
+}
+const DUE = PARTS.filter(p => wear(p) !== 'ok').length
+
+/*
+ * A second section, folded at first and remembered, so the sample shows a sidebar section that folds under its
+ * heading (HIG §6 Lists and tables): its summary is the count of parts due, said in words.
+ */
 const BIKE_SECTIONS = [
   {
     id: 'bikes',
@@ -303,11 +315,26 @@ const BIKE_SECTIONS = [
       { id: 'MTB', label: 'MTB' },
     ],
   },
+  {
+    id: 'wear',
+    label: 'Wear',
+    collapsible: true,
+    defaultCollapsed: true,
+    remember: 'garage-parts-wear',
+    summary: <span role="img" aria-label={`${DUE} due`}>{DUE}</span>,
+    items: [
+      { id: 'due-now', label: 'Due now' },
+      { id: 'due-soon', label: 'Due soon' },
+    ],
+  },
 ]
+
+const shows = (place: string) => (p: Part) =>
+  place === 'all' || p.bike === place || (place === 'due-now' && wear(p) === 'bad') || (place === 'due-soon' && wear(p) === 'warn')
 
 function Parts() {
   const [bike, setBike] = useState('all')
-  const parts = PARTS.filter(p => bike === 'all' || p.bike === bike)
+  const parts = PARTS.filter(shows(bike))
   // A link into Settings, on the section that decides when a part is "due soon".
   const openSettings = useOpenSettings()
   return (
@@ -320,7 +347,7 @@ function Parts() {
         </p>
         {parts.map(p => {
           const ratio = p.used / p.life
-          const tone = ratio >= 0.9 ? 'bad' : ratio >= 0.75 ? 'warn' : 'ok'
+          const tone = wear(p)
           const lamp = { bad: { color: 'red', label: 'Due now' }, warn: { color: 'amber', label: 'Due soon' }, ok: { color: 'green', label: 'Plenty of life' } } as const
           return (
             <div className="wear" key={p.part} data-tour={p.part === 'Chain' ? 'part-chain' : undefined}>
@@ -330,7 +357,7 @@ function Parts() {
             </div>
           )
         })}
-        {parts.length === 0 && <p className="muted">Nothing fitted to that bike yet.</p>}
+        {parts.length === 0 && <p className="muted">{bike.startsWith('due-') ? 'Nothing due.' : 'Nothing fitted to that bike yet.'}</p>}
       </div>
     </div>
   )
