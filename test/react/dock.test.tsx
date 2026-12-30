@@ -751,6 +751,22 @@ describe('telling a host a stack shows', () => {
     expect(told.mock.calls).toEqual([[true], [false]])
   })
 
+  // An item's menu opened over a stack's open panel takes over from it, as a stack's own menu does: no closed in
+  // between, or a host that lifts its page for either would drop it for a moment (desk#511).
+  it('says open once as an item\u2019s menu takes over from an open stack\u2019s panel, and closed as the menu goes', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
   it('says closed when a stack leaves the dock with its own menu open, and open again for the next menu', () => {
     const told = vi.fn()
     const menu = () => [{ type: 'action' as const, label: 'Remove', onSelect: () => {} }]
