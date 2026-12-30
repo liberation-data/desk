@@ -40,10 +40,12 @@ afterEach(sheets.reset)
 
 const useSheetOpen = (id: string) => useSyncExternalStore(sheets.subscribe, () => !!sheets.get()[id])
 
-type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'popupInSheet'
+type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'steps'
 
 function Window({ id, inside }: { readonly id: string; readonly inside: Inside }) {
   const open = useSheetOpen(id)
+  const second = useSheetOpen(`${id}2`)
+  const [step, setStep] = useState(0)
   const [bike, setBike] = useState<'road' | 'mtb'>('road')
   const [popover, setPopover] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -67,6 +69,26 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
           <ActionSheet open={asking} onDismiss={() => setAsking(false)} anchor={unload} title={`Unload ${id}`} actions={[{ label: 'Unload', onSelect: () => {} }]} />
         </>
       )}
+      {inside === 'actionNoAnchor' && (
+        <>
+          <button type="button" onClick={() => setAsking(true)}>Unload {id}</button>
+          <ActionSheet open={asking} onDismiss={() => setAsking(false)} title={`Unload ${id}`} actions={[{ label: 'Unload', onSelect: () => {} }]} />
+        </>
+      )}
+      {inside === 'steps' && (
+        <>
+          <button type="button" onClick={() => setStep(1)}>Start {id}</button>
+          <Sheet open={step === 1} onDismiss={() => setStep(0)} title={`Step one ${id}`}>
+            <button type="button" onClick={() => setStep(2)}>Next {id}</button>
+          </Sheet>
+          <Sheet open={step === 2} onDismiss={() => setStep(0)} title={`Step two ${id}`}>
+            <TextField label={`Step name ${id}`} />
+          </Sheet>
+        </>
+      )}
+      <Sheet open={second} onDismiss={() => sheets.set(`${id}2`, false)} title={`Second ${id}`}>
+        <TextField label={`Second name ${id}`} />
+      </Sheet>
       <Sheet open={open || inside === 'popupInSheet'} onDismiss={() => sheets.set(id, false)} title={`Sheet ${id}`}>
         <TextField label={`Name ${id}`} />
         {inside === 'popupInSheet' && popup}
@@ -169,5 +191,44 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     expect(screen.getByRole('listbox', { name: 'Bike a' })).toBeTruthy()
     await user.click(within(screen.getByRole('listbox', { name: 'Bike a' })).getByRole('option', { name: 'MTB' }))
     expect(within(sheet('a')!).getByRole('button', { name: /Bike a/ }).textContent).toContain('MTB')
+  })
+
+  it('closes a list drawn inside a sheet as a second sheet attaches to that window over it; the focus goes back there', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'popupInSheet', b: 'popup' })
+    await user.click(within(sheet('a')!).getByRole('button', { name: /Bike a/ }))
+    expect(screen.getByRole('listbox', { name: 'Bike a' })).toBeTruthy()
+    await act(async () => sheets.set('a2', true))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    const second = screen.getByRole('dialog', { name: 'Second a' })
+    expect(second.contains(document.activeElement)).toBe(true)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Second a' })).toBeNull()
+    expect(document.activeElement).toBe(within(sheet('a')!).getByRole('button', { name: /Bike a/ }))
+  })
+
+  it('closes an action sheet with no anchor; the focus goes into the sheet, and back to the button that opened the action sheet', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'actionNoAnchor', b: 'action' })
+    await user.click(screen.getByRole('button', { name: 'Unload a' }))
+    expect(screen.getByRole('menu', { name: 'Unload a' })).toBeTruthy()
+    await act(async () => sheets.set('a', true))
+    expect(screen.queryByRole('menu', { name: 'Unload a' })).toBeNull()
+    expect(sheet('a')?.contains(document.activeElement)).toBe(true)
+    await user.keyboard('{Escape}')
+    expect(sheet('a')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Unload a' }))
+  })
+
+  it('gives the focus back to the opener when one sheet gives way to the next in the same window', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'steps', b: 'popup' })
+    await user.click(screen.getByRole('button', { name: 'Start a' }))
+    await user.click(screen.getByRole('button', { name: 'Next a' }))
+    const two = screen.getByRole('dialog', { name: 'Step two a' })
+    expect(two.contains(document.activeElement)).toBe(true)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Step two a' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Start a' }))
   })
 })
