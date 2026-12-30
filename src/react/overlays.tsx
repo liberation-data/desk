@@ -271,8 +271,9 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
     const at = scrim.current
     const sheet = panel.current
     if (!open || !host || level !== 'window' || !at || !sheet) return
-    const detach = attachSheet(host, id, sheet)
+    // The barrier first: attaching has a host's bar ask again at once, and what the sheet doesn't answer must stop by then.
     const pass = addCommandBarrier(at, () => host.parentElement)
+    const detach = attachSheet(host, id, sheet)
     return () => {
       pass()
       detach()

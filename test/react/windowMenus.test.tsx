@@ -561,3 +561,70 @@ describe('window menus added from inside a sheet', () => {
     expect(run).toHaveBeenCalledOnce()
   })
 })
+
+// The bar asks again as each sheet attaches, so by then the sheet must already stop what it doesn't answer (desk#526).
+describe("a host's bar as a second sheet opens over a sheet", () => {
+  it('never publishes the covered window\u2019s command as on', async () => {
+    let openInner = () => {}
+    function Content() {
+      useCommand('rides.trash', () => {})
+      const [inner, setInner] = useState(false)
+      openInner = () => setInner(true)
+      const menus = useMemo<Menu[]>(() => [{ id: 'ride', label: 'Ride', items: [menuCommand('Move to Trash', 'rides.trash')] }], [])
+      useWindowMenus(menus)
+      return (
+        <Sheet open onDismiss={() => {}} title="Outer">
+          <Sheet open={inner} onDismiss={() => {}} title="Inner" />
+        </Sheet>
+      )
+    }
+    const published: (readonly HostMenu[])[] = []
+    const host: MenuHost = { publish: m => published.push(m), onSelect: () => () => {} }
+    const desk = createDesk()
+    render(
+      <DeskShell desk={desk} host={null}>
+        <MenuBar menus={APP_MENUS} host={host} />
+        <Desktop title={id => id} renderWindow={() => <Content />} />
+      </DeskShell>,
+    )
+    await act(async () => desk.open('rides'))
+    const enabled = () => published.map(menus => menus.find(m => m.label === 'Ride')?.items[0]?.enabled)
+    expect(enabled().at(-1)).toBe(false)
+    const before = published.length
+    await act(async () => openInner())
+    expect(enabled().slice(before)).not.toContain(true)
+  })
+})
+
+// The outer window's sheet covers a desk drawn in that window: that desk's window menu actions are off too (desk#526).
+describe('window menus of a desk drawn in a covered window', () => {
+  it('has its actions off, in its own bar', async () => {
+    const outer = createDesk()
+    const inner = createDesk()
+    let setSheet: (open: boolean) => void = () => {}
+    function Inner() {
+      const menus = useMemo<Menu[]>(() => [{ id: 'ride', label: 'Ride', items: [menuAction('Move to Trash', () => {})] }], [])
+      useWindowMenus(menus)
+      return <p>Inner</p>
+    }
+    function Outer() {
+      const [sheet, set] = useState(false)
+      setSheet = set
+      return (
+        <>
+          <DeskShell desk={inner} host={null}>
+            <MenuBar menus={APP_MENUS} />
+            <Desktop title={id => id} renderWindow={() => <Inner />} />
+          </DeskShell>
+          <Sheet open={sheet} onDismiss={() => {}} title="Outer sheet" />
+        </>
+      )
+    }
+    render(<DeskShell desk={outer} host={null}><Desktop title={id => id} renderWindow={() => <Outer />} /></DeskShell>)
+    await act(async () => outer.open('notes'))
+    await act(async () => inner.open('clock'))
+    await act(async () => setSheet(true))
+    fireEvent.click(within(screen.getByRole('menubar')).getByRole('menuitem', { name: 'Ride' }))
+    expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Move to Trash' }).getAttribute('aria-disabled')).toBe('true')
+  })
+})
