@@ -823,20 +823,20 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins, setMenus }: St
     if (!open) return
     panel.current?.querySelector<HTMLButtonElement>('[data-rove]:not(:disabled)')?.focus()
     const onPointerDown = (event: PointerEvent) => {
+      // One no right-click followed is dropped, so it never folds the panel at a later right-click inside it.
+      document.removeEventListener('contextmenu', onMenu)
       const target = event.target as Node
       if (panel.current?.contains(target) || button.current?.contains(target)) return
-      // A menu press on another of this dock's items is left to its menu, which folds the panel as it takes focus, so
-      // the host hears one open across the handover (desk#511). With no menu to open (none, or nothing in it), the
-      // right-click it makes is the browser's, not held back, and folds it as any press would.
+      // A menu press on another of this dock's items folds the panel at the right-click it makes, after the item's menu
+      // opened from it, so the host hears one open across the handover (desk#511). With no menu to open (none, or
+      // nothing in it), the right-click is the browser's own, and folds it all the same.
       if (isMenuPress(event) && menuOpenerIn(slot.current, target)) {
         document.addEventListener('contextmenu', onMenu, { once: true })
         return
       }
       setOpenStack(null)
     }
-    const onMenu = (event: Event) => {
-      if (!event.defaultPrevented) setOpenStack(null)
-    }
+    const onMenu = () => setOpenStack(null)
     // Switching away closes it, as a menu: left open, a host's lifted page would stay over the app it comes back to.
     const onAway = () => setOpenStack(null)
     document.addEventListener('pointerdown', onPointerDown)

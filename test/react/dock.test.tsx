@@ -787,6 +787,35 @@ describe('telling a host a stack shows', () => {
     expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
   })
 
+  // A press on the panel's title leaves focus nowhere, so no focus leaving the panel folds it: the right-click does.
+  it('folds the panel as an item\u2019s menu opens even with focus already out of the panel', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    ;(document.activeElement as HTMLElement).blur()
+    expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+    const music = screen.getByRole('button', { name: 'Music' })
+    fireEvent.pointerDown(music, { button: 2, clientX: 30, clientY: 30 })
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true]])
+  })
+
+  // A right press no right-click follows (the browser kept it) leaves the panel as it was, and nothing waiting to
+  // fold it at a later right-click inside it.
+  it('drops what a right press left waiting at the next press', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Music' }), { button: 2 })
+    const find = screen.getByRole('button', { name: 'Find' })
+    fireEvent.pointerDown(find, { button: 2 })
+    fireEvent.contextMenu(find)
+    expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+    expect(told.mock.calls).toEqual([[true]])
+  })
+
   // On a Mac, Control and a press is the right-click, and a pen's right press is one too; a finger's is a tap.
   it('keeps the panel through Control and a press on a Mac, and folds it for a touch or a plain press', () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
