@@ -785,6 +785,8 @@ function StackButton({ stack, tabIndex, open, layers, pins }: StackButtonProps) 
     const fold = () => layers.close('panel', stack.id)
     let later = 0
     const onPointerDown = (event: PointerEvent) => {
+      // A release can be kept from the page, as by the system's own menu: each press starts over.
+      pressing.current = false
       const target = event.target as Node
       if (panel.current?.contains(target) || button.current?.contains(target)) return
       // A press elsewhere in the dock folds the panel at its release, not as it lands: a right-click or a long press

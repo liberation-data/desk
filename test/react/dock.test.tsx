@@ -867,6 +867,23 @@ describe('telling a host a stack shows', () => {
     }
   })
 
+  // The system's own menu, as at a right press on the dock's rule, can keep the release: the next press starts over.
+  it('forgets a press in the dock whose release never came, at the next press in the panel', () => {
+    vi.useFakeTimers()
+    try {
+      render(view(MENUED(), vi.fn()))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      fireEvent.pointerDown(screen.getByRole('toolbar'), { button: 2, pointerType: 'mouse' })
+      const title = within(screen.getByRole('dialog', { name: 'Tools' })).getByText('Tools')
+      fireEvent.pointerDown(title, { button: 0, pointerType: 'mouse' })
+      fireEvent.pointerUp(title, { button: 0, pointerType: 'mouse' })
+      act(() => vi.runAllTimers())
+      expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('says open once as a long press on an item opens its menu over the panel (desk#520)', () => {
     vi.useFakeTimers()
     try {
