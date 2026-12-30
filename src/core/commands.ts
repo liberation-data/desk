@@ -95,6 +95,30 @@ export function addCommandHandler<Args = unknown>(
 }
 
 /**
+ * Stops the chain at `element`: a command that comes up through it unanswered goes on from `beyond()` instead, past
+ * what lies between, and one of `closed` stops there, as a disabled responder would. A window's sheet does this, so the
+ * window behind it, which the sheet covers, can't act from the keyboard or a menu, while the app's commands still can
+ * (desk#526). Returns a function that removes it.
+ */
+export function addCommandBarrier(element: EventTarget, beyond: () => EventTarget | null, closed: readonly CommandId[] = []): () => void {
+  const pass = (event: Event) => {
+    const detail = (event as CustomEvent<PerformDetail | QueryDetail>).detail
+    event.stopPropagation()
+    if (closed.includes(detail.command)) {
+      if ('enabled' in detail) detail.enabled = false
+      return
+    }
+    // The same detail, so what answers further up is what the command's sender hears.
+    beyond()?.dispatchEvent(new CustomEvent(event.type, { detail, bubbles: true, composed: true }))
+  }
+  element.addEventListener(PERFORM, pass)
+  element.addEventListener(QUERY, pass)
+  return () => {
+    element.removeEventListener(PERFORM, pass)
+    element.removeEventListener(QUERY, pass)
+  }
+}
+/**
  * Says, at the focused element, that an action that reads the form is about to run: the field being typed in finishes
  * what is typed, so Send from a menu (which never takes the focus) or a shortcut acts on what the person sees. AppKit's
  * `endEditing`. A handler or menu action marked `endsEditing` calls it; call it yourself before such an action run

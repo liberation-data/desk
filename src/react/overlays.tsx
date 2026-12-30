@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { addCommandBarrier, DeskCommands, deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { Button, returnPerformsDefault } from './controls.js'
-import { useOptionalDesk, useWindowId } from './context.js'
+import { useOptionalDesk, useWindowId, WindowContext } from './context.js'
 import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
@@ -214,6 +214,12 @@ function useModalToDesk(scrim: RefObject<HTMLElement | null>, active: boolean) {
   return active ? (event: ReactKeyboardEvent) => event.stopPropagation() : undefined
 }
 
+// What the desk does to the key window: none of it reaches a window from its own sheet.
+const KEY_WINDOW_COMMANDS = [
+  DeskCommands.closeWindow, DeskCommands.zoomWindow, DeskCommands.minimizeWindow, DeskCommands.moveWindow,
+  DeskCommands.resizeWindow, DeskCommands.snapWindowLeft, DeskCommands.snapWindowRight,
+]
+
 export interface SheetProps {
   readonly open: boolean
   readonly onDismiss: () => void
@@ -261,6 +267,16 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   const level = host !== null && host === document.body ? 'desk' : 'window'
   const scrim = useRef<HTMLDivElement>(null)
   const onKeyDown = useModalToDesk(scrim, open && host !== null && level === 'desk')
+  // A window's sheet covers the window, so the window's own commands stop at it, from the keyboard and from a menu:
+  // the app's go on past the window, and the desk's for that window (close, zoom, minimize, move) answer as off. What
+  // the sheet holds answers its own, as in a window of its own (desk#526).
+  const windowContext = useContext(WindowContext)
+  const sheetContext = useMemo(() => (windowContext ? { ...windowContext, element: panel } : null), [windowContext])
+  useEffect(() => {
+    const at = scrim.current
+    if (!open || !host || level !== 'window' || !at) return
+    return addCommandBarrier(at, () => host.parentElement, KEY_WINDOW_COMMANDS)
+  }, [open, host, level])
   // Return performs the default button in its actions (HIG.md §6).
   const onReturn = (event: ReactKeyboardEvent) =>
     pressDefault(event, panel.current, panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]'))
@@ -279,7 +295,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
         <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
         {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
         {/* Only this scrolls, so a sheet taller than its window keeps its title and its buttons in sight. */}
-        <div className="desk-sheet-body">{children}</div>
+        <div className="desk-sheet-body">{level === 'window' ? <WindowContext.Provider value={sheetContext}>{children}</WindowContext.Provider> : children}</div>
         {actions && <div className="desk-sheet-actions">{actions}</div>}
       </div>
     </div>,
