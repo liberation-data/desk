@@ -769,6 +769,23 @@ describe('telling a host a stack shows', () => {
 
   // A mouse's right-click presses first: the press on an item that opens its menu leaves the panel for the menu to take
   // over, and a left press outside still folds it (desk#511).
+  // As a real browser orders a right-click: the press moves focus to the item at mousedown, before the right-click
+  // comes, so the panel must not fold on that focus move (seen in Chrome; jsdom moves no focus on a press).
+  it('keeps the panel through a right-click as a browser orders it: press, focus to the item, then the menu', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    const music = screen.getByRole('button', { name: 'Music' })
+    fireEvent.pointerDown(music, { button: 2, pointerType: 'mouse', clientX: 30, clientY: 30 })
+    act(() => music.focus())
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    fireEvent.pointerUp(music, { button: 2, pointerType: 'mouse' })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true]])
+  })
+
   it('keeps the panel through a right press on an item, so its menu takes over without a closed between', () => {
     const told = vi.fn()
     render(view(MENUED(), told))
