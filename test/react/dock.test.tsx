@@ -703,6 +703,69 @@ describe('telling a host a stack shows', () => {
     expect(told.mock.calls).toEqual([[true], [false]])
   })
 
+  // A menu from the dock is lifted with it, as a panel is: an item's menu and a stack's own say so alike (desk#508).
+  it('says open while an item’s menu or a stack’s own menu is open, and closed as it goes', () => {
+    const menu = () => [{ type: 'action' as const, label: 'Remove', onSelect: () => {} }]
+    const told = vi.fn()
+    render(
+      view(
+        [
+          dockItem({ id: 'music', label: 'Music', icon, contextMenu: menu }),
+          dockStack({ id: 'tools', label: 'Tools', items: [{ id: 'find', label: 'Find', icon }], contextMenu: menu }),
+        ],
+        told,
+      ),
+    )
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(told.mock.calls).toEqual([[true], [false]])
+    const tools = screen.getByRole('button', { name: 'Tools' })
+    fireEvent.contextMenu(tools, { clientX: 30, clientY: 30 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(tools.hasAttribute('data-menu-open')).toBe(true)
+    expect(told.mock.calls).toEqual([[true], [false], [true]])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(tools.hasAttribute('data-menu-open')).toBe(false)
+    expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+  })
+
+  const MENUED = (menu = () => [{ type: 'action' as const, label: 'Remove', onSelect: () => {} }]): readonly DockEntry[] => [
+    dockItem({ id: 'music', label: 'Music', icon, contextMenu: menu }),
+    dockStack({ id: 'tools', label: 'Tools', items: [{ id: 'find', label: 'Find', icon }], contextMenu: menu }),
+  ]
+
+  it('says open once as a stack’s own menu takes over from its panel, and closed as the menu goes', () => {
+    const told = vi.fn()
+    render(view(MENUED(), told))
+    const tools = screen.getByRole('button', { name: 'Tools' })
+    fireEvent.click(tools)
+    expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+    fireEvent.contextMenu(tools, { clientX: 30, clientY: 30 })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(told.mock.calls).toEqual([[true]])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('says closed when a stack leaves the dock with its own menu open, and open again for the next menu', () => {
+    const told = vi.fn()
+    const menu = () => [{ type: 'action' as const, label: 'Remove', onSelect: () => {} }]
+    const { rerender } = render(view(MENUED(menu), told))
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Tools' }), { clientX: 30, clientY: 30 })
+    expect(told.mock.calls).toEqual([[true]])
+    rerender(view(MENUED(menu).filter(e => e.id !== 'tools'), told))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false]])
+    // The count is back at 0, not stuck: the next menu says open, and closing it says closed.
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+  })
+
   it('says each change once under StrictMode, to the latest callback', () => {
     const first = vi.fn()
     const latest = vi.fn()

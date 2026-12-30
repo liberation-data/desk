@@ -156,7 +156,7 @@ export interface HostShellProps {
    */
   readonly onMenuBarOpenChange?: (open: boolean) => void
   /**
-   * A stack of the dock, the Workspaces folder or a dock item's menu opens (`true`), once the page has painted it,
+   * A stack of the dock, the Workspaces folder, or a dock item's or stack's menu opens (`true`), once the page has painted it,
    * or the last one closes (`false`), at once; not as the person moves from one to another. Each rises over the apps' views:
    * lift the page above them while one is open, as for a menu. The shell clears its ground over the apps' area
    * meanwhile, so they still show.

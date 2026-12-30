@@ -414,7 +414,7 @@
 }
 
 /*
- * A stack open, or an item's menu: no item shows its name, as a Mac's dock shows none while one is open (desk#506). The
+ * A stack open, or an item's or stack's menu: no item shows its name, as a Mac's dock shows none while one is open (desk#506). The
  * open one's name is in its panel or menu, and another's tip would draw over the panel. Each keeps its accessible name.
  */
 .desk-dock:has(.desk-dock-item:is([aria-expanded="true"], [data-menu-open])) .desk-dock-tip {
