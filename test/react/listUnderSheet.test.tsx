@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { StrictMode, useRef, useState, useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { ActionSheet, Desktop, DeskProvider, Popover, PopUpButton, Sheet, TextField, TokenField } from '../../src/react/index.js'
+import { ActionSheet, Desktop, DeskProvider, menuAction, Popover, PopUpButton, Sheet, TextField, TokenField, useContextMenu } from '../../src/react/index.js'
 
 /*
  * A window's sheet opening over what floats beside one of its controls (desk#536). A pop-up button's list, a token
@@ -40,7 +40,7 @@ afterEach(sheets.reset)
 
 const useSheetOpen = (id: string) => useSyncExternalStore(sheets.subscribe, () => !!sheets.get()[id])
 
-type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'actionOpenInSheet' | 'steps'
+type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'actionOpenInSheet' | 'contextMenu' | 'contextMenuInSheet' | 'steps'
 
 function Window({ id, inside }: { readonly id: string; readonly inside: Inside }) {
   const open = useSheetOpen(id)
@@ -76,6 +76,7 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
         </>
       )}
       {inside === 'actionNoAnchor' && actionNoAnchor}
+      {inside === 'contextMenu' && <Row id={id} />}
       {inside === 'steps' && (
         <>
           <button type="button" onClick={() => setStep(1)}>Start {id}</button>
@@ -90,11 +91,23 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
       <Sheet open={second} onDismiss={() => sheets.set(`${id}2`, false)} title={`Second ${id}`}>
         <TextField label={`Second name ${id}`} />
       </Sheet>
-      <Sheet open={open || inside === 'popupInSheet' || inside === 'actionInSheet' || inside === 'actionOpenInSheet'} onDismiss={() => sheets.set(id, false)} title={`Sheet ${id}`}>
+      <Sheet open={open || inside === 'popupInSheet' || inside === 'actionInSheet' || inside === 'actionOpenInSheet' || inside === 'contextMenuInSheet'} onDismiss={() => sheets.set(id, false)} title={`Sheet ${id}`}>
         <TextField label={`Name ${id}`} />
         {inside === 'popupInSheet' && popup}
         {(inside === 'actionInSheet' || inside === 'actionOpenInSheet') && actionNoAnchor}
+        {inside === 'contextMenuInSheet' && <Row id={id} />}
       </Sheet>
+    </>
+  )
+}
+
+/** A button with a context menu, as a list row would have. */
+function Row({ id }: { readonly id: string }) {
+  const { target, menu } = useContextMenu({ label: `Actions for ${id}`, items: () => [menuAction('Open', () => {})] })
+  return (
+    <>
+      <button type="button" {...target}>Row {id}</button>
+      {menu}
     </>
   )
 }
@@ -247,6 +260,30 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     mount({ a: 'actionOpenInSheet', b: 'popup' })
     expect(sheet('a')).toBeTruthy()
     expect(screen.getByRole('menu', { name: 'Unload a' })).toBeTruthy()
+  })
+
+  it('closes a context menu; the focus goes into the sheet, the first Escape closes the sheet, and the focus goes back to the row', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'contextMenu', b: 'contextMenu' })
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Row a' }), { clientX: 100, clientY: 150 })
+    expect(screen.getByRole('menu', { name: 'Actions for a' })).toBeTruthy()
+    await act(async () => sheets.set('a', true))
+    expect(screen.queryByRole('menu', { name: 'Actions for a' })).toBeNull()
+    expect(sheet('a')?.contains(document.activeElement)).toBe(true)
+    await user.keyboard('{Escape}')
+    expect(sheet('a')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Row a' }))
+  })
+
+  it('leaves open a context menu in another window, or in the sheet that covers its own, until a second sheet covers it', async () => {
+    mount({ a: 'contextMenuInSheet', b: 'contextMenu' })
+    fireEvent.contextMenu(within(sheet('a')!).getByRole('button', { name: 'Row a' }), { clientX: 100, clientY: 150 })
+    expect(screen.getByRole('menu', { name: 'Actions for a' })).toBeTruthy()
+    await act(async () => sheets.set('b', true))
+    expect(screen.getByRole('menu', { name: 'Actions for a' })).toBeTruthy()
+    await act(async () => sheets.set('a2', true))
+    expect(screen.queryByRole('menu', { name: 'Actions for a' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Second a' }).contains(document.activeElement)).toBe(true)
   })
 
   it('gives the focus back to the opener when one sheet gives way to the next in the same window', async () => {
