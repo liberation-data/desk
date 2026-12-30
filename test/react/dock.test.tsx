@@ -787,6 +787,56 @@ describe('telling a host a stack shows', () => {
     expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
   })
 
+  // On a Mac, Control and a press is the right-click, and a pen's right press is one too; a finger's is a tap.
+  it('keeps the panel through Control and a press on a Mac, and folds it for a touch or a plain press', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    try {
+      const told = vi.fn()
+      render(view(MENUED(), told))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      const music = screen.getByRole('button', { name: 'Music' })
+      fireEvent.pointerDown(music, { button: 0, ctrlKey: true, pointerType: 'mouse' })
+      fireEvent.pointerDown(music, { button: 2, pointerType: 'pen' })
+      expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
+      fireEvent.pointerDown(music, { button: 2, pointerType: 'touch' })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      fireEvent.pointerDown(music, { button: 0, pointerType: 'mouse' })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+    } finally {
+      platform.mockRestore()
+    }
+  })
+
+  // With nothing to open, the right-click is the browser's own, and the panel goes as for any press away from it.
+  it('folds the panel at a right-click on an item with no menu, or an empty one', () => {
+    for (const entries of [
+      [dockItem({ id: 'music', label: 'Music', icon }), ...MENUED().slice(1)],
+      MENUED(() => []),
+    ]) {
+      const told = vi.fn()
+      const { unmount } = render(view(entries, told))
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+      const music = screen.getByRole('button', { name: 'Music' })
+      fireEvent.pointerDown(music, { button: 2 })
+      fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(told.mock.calls).toEqual([[true], [false]])
+      unmount()
+    }
+  })
+
+  it('says closed as the dock goes with an item\u2019s menu open over where the panel was', () => {
+    const told = vi.fn()
+    const { unmount } = render(view(MENUED(), told))
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+    unmount()
+    expect(told.mock.calls).toEqual([[true], [false]])
+  })
+
   it('says closed when a stack leaves the dock with its own menu open, and open again for the next menu', () => {
     const told = vi.fn()
     const menu = () => [{ type: 'action' as const, label: 'Remove', onSelect: () => {} }]

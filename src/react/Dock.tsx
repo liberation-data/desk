@@ -826,15 +826,23 @@ function StackButton({ stack, tabIndex, open, setOpenStack, pins, setMenus }: St
       const target = event.target as Node
       if (panel.current?.contains(target) || button.current?.contains(target)) return
       // A menu press on another of this dock's items is left to its menu, which folds the panel as it takes focus, so
-      // the host hears one open across the handover (desk#511). Without a menu to open, the next press folds it.
-      if (isMenuPress(event) && menuOpenerIn(slot.current, target)) return
+      // the host hears one open across the handover (desk#511). With no menu to open (none, or nothing in it), the
+      // right-click it makes is the browser's, not held back, and folds it as any press would.
+      if (isMenuPress(event) && menuOpenerIn(slot.current, target)) {
+        document.addEventListener('contextmenu', onMenu, { once: true })
+        return
+      }
       setOpenStack(null)
+    }
+    const onMenu = (event: Event) => {
+      if (!event.defaultPrevented) setOpenStack(null)
     }
     // Switching away closes it, as a menu: left open, a host's lifted page would stay over the app it comes back to.
     const onAway = () => setOpenStack(null)
     document.addEventListener('pointerdown', onPointerDown)
     addEventListener('blur', onAway)
     return () => {
+      document.removeEventListener('contextmenu', onMenu)
       document.removeEventListener('pointerdown', onPointerDown)
       removeEventListener('blur', onAway)
     }
