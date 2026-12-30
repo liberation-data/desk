@@ -704,6 +704,16 @@ A list of people or things typed into one field (To, Cc and Bcc; invitations; ta
   - Nothing changes after the fourth level. A hierarchy of any depth fits the list it is shown in.
   - A row is one line. A title too long for it is cut with an ellipsis, and whole on hover.
   - No connector lines and no plus or minus boxes.
+- A sidebar section may **fold under its heading** (`SidebarSection` `collapsible`) when the sidebar is long enough to
+  scroll and holds sections a person may not need open, such as one per account. A short sidebar doesn't fold: each
+  place in it should be in sight.
+  - The heading is the control: a click, Space or Return folds it, and Left and Right fold and unfold. Its chevron
+    shows on hover and focus in the Mac look, as a Mac's does, and always in the other looks and under touch.
+  - A folded heading may carry a short **summary** of what is folded away: a count or a state, never a control. A
+    count is said in words too: "3 unread".
+  - Folding never moves the choice. A folded section over the chosen place marks its heading as holding it, in the
+    selected tint.
+  - A fold the person chose outlasts the window (`remember`), as a split's size does.
 
 ### Labels make your app drivable
 

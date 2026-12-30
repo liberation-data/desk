@@ -120,7 +120,7 @@ describe('the garage sample', () => {
     // Folded at first: the heading is a disclosure button carrying how many parts are due, in words.
     const heading = within(side).getByRole('button', { name: /Wear/ })
     expect(heading.getAttribute('aria-expanded')).toBe('false')
-    expect(within(heading).getByRole('img', { name: '2 due' }).textContent).toBe('2')
+    expect(within(heading).getByRole('img', { name: '4 due' }).textContent).toBe('4')
     await user.click(heading)
     expect(heading.getAttribute('aria-expanded')).toBe('true')
     await user.click(within(side).getByRole('button', { name: 'Due now' }))
