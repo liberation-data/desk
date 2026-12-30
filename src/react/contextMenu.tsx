@@ -31,6 +31,11 @@ export interface ContextMenuOptions {
   /** Names the menu for assistive technology: "Actions for Ride Log". */
   readonly label: string
   readonly disabled?: boolean
+  /**
+   * Called as the menu opens and as it closes, in the same event, not after it renders: an owner of several menus and
+   * panels, as the dock, hands over from one to the next in one change (desk#511).
+   */
+  readonly onOpenChange?: (open: boolean) => void
 }
 
 /** The handlers that open the menu: a right-click, a long press, the Menu key or Shift+F10. */
@@ -64,9 +69,16 @@ interface OpenState {
 }
 
 /** A right-click menu for one thing, opened by pointer or keyboard, giving focus back to it when it closes. */
-export function useContextMenu({ items, label, disabled }: ContextMenuOptions): ContextMenuResult {
+export function useContextMenu({ items, label, disabled, onOpenChange }: ContextMenuOptions): ContextMenuResult {
   const desk = useOptionalDesk()
-  const [state, setState] = useState<OpenState | null>(null)
+  const [state, setOpenState] = useState<OpenState | null>(null)
+  const told = useRef(onOpenChange)
+  told.current = onOpenChange
+  // Every open and close goes through here, so the owner hears each one as it happens.
+  const setState = useCallback((next: OpenState | null | ((current: OpenState | null) => OpenState | null)) => {
+    setOpenState(next)
+    if (typeof next !== 'function') told.current?.(next !== null)
+  }, [])
   const panel = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const apple = isApplePlatform()
@@ -82,7 +94,7 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
       setState({ x, y, items: resolved, active: activeFirst ? stepMenu(resolved, -1, 1) : -1, opener })
       return true
     },
-    [desk, items],
+    [desk, items, setState],
   )
 
   const close = useCallback((returnFocus: boolean) => {
@@ -90,7 +102,8 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
       if (current && returnFocus && current.opener.isConnected) current.opener.focus({ preventScroll: true })
       return null
     })
-  }, [])
+    told.current?.(false)
+  }, [setState])
 
   // A long press under way: its cancel, or once it opened the menu, the end of swallowing its click. And when the
   // finger of one that opened it lifted (Infinity while it holds), so the browser's own right-click for the same press, where it gives one, does not open it again.
@@ -224,7 +237,7 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!state) return
     const move = (active: number) => {
-      setState({ ...state, active })
+      setOpenState({ ...state, active })
       revealMenuItem(`${menuId}-${active}`)
     }
     switch (event.key) {
@@ -277,7 +290,7 @@ export function useContextMenu({ items, label, disabled }: ContextMenuOptions): 
                 active={i === state.active}
                 apple={apple}
                 onPointerMove={() => {
-                  if (state.active !== i && selectable(resolved)) setState({ ...state, active: i })
+                  if (state.active !== i && selectable(resolved)) setOpenState({ ...state, active: i })
                 }}
                 onClick={() => choose(resolved)}
               />

@@ -819,58 +819,72 @@ describe('telling a host a stack shows', () => {
     expect(told.mock.calls).toEqual([[true]])
   })
 
-  // A right press no right-click follows (the browser kept it) leaves the panel as it was, and nothing waiting to
-  // fold it at a later right-click inside it.
-  it('drops what a right press left waiting at the next press', () => {
-    const told = vi.fn()
-    render(view(MENUED(), told))
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Music' }), { button: 2 })
-    const find = screen.getByRole('button', { name: 'Find' })
-    fireEvent.pointerDown(find, { button: 2 })
-    fireEvent.contextMenu(find)
-    expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
-    expect(told.mock.calls).toEqual([[true]])
-  })
-
-  // On a Mac, Control and a press is the right-click, and a pen's right press is one too; a finger's is a tap.
-  it('keeps the panel through Control and a press on a Mac, and folds it for a touch or a plain press', () => {
-    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  // A press elsewhere in the dock waits for its release: a right-click or a long press there opens a menu first, which
+  // takes over from the panel. A press outside the dock folds it at once (desk#511, #520).
+  it('folds the panel at the release of a press elsewhere in the dock, and at once for a press outside it', () => {
+    vi.useFakeTimers()
     try {
       const told = vi.fn()
       render(view(MENUED(), told))
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
       const music = screen.getByRole('button', { name: 'Music' })
-      fireEvent.pointerDown(music, { button: 0, ctrlKey: true, pointerType: 'mouse' })
-      fireEvent.pointerDown(music, { button: 2, pointerType: 'pen' })
+      fireEvent.pointerDown(music, { button: 0, pointerType: 'mouse' })
       expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy()
-      fireEvent.pointerDown(music, { button: 2, pointerType: 'touch' })
+      fireEvent.pointerUp(music, { button: 0, pointerType: 'mouse' })
+      act(() => vi.runAllTimers())
       expect(screen.queryByRole('dialog')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
-      fireEvent.pointerDown(music, { button: 0, pointerType: 'mouse' })
+      fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' })
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
     } finally {
-      platform.mockRestore()
+      vi.useRealTimers()
     }
   })
 
-  // With nothing to open, the right-click is the browser's own, and the panel goes as for any press away from it.
-  it('folds the panel at a right-click on an item with no menu, or an empty one', () => {
-    for (const entries of [
-      [dockItem({ id: 'music', label: 'Music', icon }), ...MENUED().slice(1)],
-      MENUED(() => []),
-    ]) {
+  it('says open once as a long press on an item opens its menu over the panel (desk#520)', () => {
+    vi.useFakeTimers()
+    try {
       const told = vi.fn()
-      const { unmount } = render(view(entries, told))
+      render(view(MENUED(), told))
       fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
       const music = screen.getByRole('button', { name: 'Music' })
-      fireEvent.pointerDown(music, { button: 2 })
-      fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
-      expect(screen.queryByRole('menu')).toBeNull()
+      fireEvent.pointerDown(music, { button: 0, pointerType: 'touch', isPrimary: true, clientX: 30, clientY: 30 })
+      act(() => vi.advanceTimersByTime(1000))
+      expect(screen.getByRole('menu')).toBeTruthy()
       expect(screen.queryByRole('dialog')).toBeNull()
-      expect(told.mock.calls).toEqual([[true], [false]])
-      unmount()
+      fireEvent.pointerUp(music, { button: 0, pointerType: 'touch' })
+      act(() => vi.runAllTimers())
+      expect(screen.getByRole('menu')).toBeTruthy()
+      expect(told.mock.calls).toEqual([[true]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // With nothing to open, the right-click is the browser's own, and the panel goes at the release, as for any press.
+  it('folds the panel at a right-click on an item with no menu, or an empty one', () => {
+    vi.useFakeTimers()
+    try {
+      for (const entries of [
+        [dockItem({ id: 'music', label: 'Music', icon }), ...MENUED().slice(1)],
+        MENUED(() => []),
+      ]) {
+        const told = vi.fn()
+        const { unmount } = render(view(entries, told))
+        fireEvent.click(screen.getByRole('button', { name: 'Tools' }))
+        const music = screen.getByRole('button', { name: 'Music' })
+        fireEvent.pointerDown(music, { button: 2, pointerType: 'mouse' })
+        fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+        fireEvent.pointerUp(music, { button: 2, pointerType: 'mouse' })
+        act(() => vi.runAllTimers())
+        expect(screen.queryByRole('menu')).toBeNull()
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(told.mock.calls).toEqual([[true], [false]])
+        unmount()
+      }
+    } finally {
+      vi.useRealTimers()
     }
   })
 
