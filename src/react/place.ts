@@ -15,7 +15,10 @@ export interface Follow {
   readonly anchor?: Element | null | undefined
   /** Where it was opened (OwnerContext): a sheet that covers it closes it, see closeUnderSheet. */
   readonly owner?: RefObject<HTMLElement | null> | null
-  /** Where the focus it holds goes as a sheet covers it, so that sheet gives it back there: by default, `anchor`. */
+  /**
+   * Where the focus it holds goes as a sheet covers it, so that sheet gives it back there; a sheet that holds it covers
+   * nothing (closeUnderSheet). By default, `anchor`.
+   */
   readonly control?: () => Element | null | undefined
   /**
    * Called as a window around it is hidden (minimized) or stops being its desk's key window, as a sheet covers `owner`

@@ -298,8 +298,9 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     expect(document.activeElement).toBe(within(sheet('a')!).getByRole('button', { name: 'Unload a' }))
   })
 
-  it('leaves open an action sheet with no anchor that opens with the sheet it is in, as that sheet attaches', () => {
+  it('leaves open an action sheet with no anchor that opens with the sheet it is in, as that sheet attaches', async () => {
     mount({ a: 'actionOpenInSheet', b: 'popup' })
+    await act(async () => {})
     expect(sheet('a')).toBeTruthy()
     expect(screen.getByRole('menu', { name: 'Unload a' })).toBeTruthy()
   })

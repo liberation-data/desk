@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { useRef, useSyncExternalStore } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { StrictMode, useRef, useSyncExternalStore } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { ActionSheet, Desktop, DeskProvider, Popover, Sheet } from '../../src/react/index.js'
 
 /*
  * Design check on desk#538: a window's floating panel asked open while a desk-level sheet is already up (from a timer, or
- * a host's event) is drawn in the body above that sheet's scrim. closeUnderSheet takes the sheet up as it opens as
- * "not covering" (the rule kept for an action sheet drawn beside the sheet whose button opened it), so it stays. So does
- * a popover asked open under a desk sheet, or under its own window's sheet.
+ * a host's event) is drawn in the body above that sheet's scrim. closeUnderSheet took the sheet up as it opened as
+ * "not covering" (the rule kept for an action sheet drawn beside the sheet whose button opened it), so it stayed. So did
+ * a popover asked open under a desk sheet, or under its own window's sheet. Now it asks once that commit is done.
  */
 
 afterEach(cleanup)
@@ -105,5 +105,22 @@ describe('A window’s panel asked open while a desk-level sheet is already up (
     await act(async () => filtering.set(true))
     expect(screen.queryByRole('dialog', { name: 'Filter', hidden: true })).toBeNull()
     expect(screen.getByRole('dialog', { name: 'Rename' }).contains(document.activeElement)).toBe(true)
+  })
+
+  // The ask waits for the commit (a queued microtask): StrictMode's first effect, undone before it runs, asks nothing.
+  it('asks a popover opened under it to close once under StrictMode, whose effects run twice', async () => {
+    const onOpenChange = vi.fn()
+    const { rerender } = render(<StrictMode><DeskSheet /></StrictMode>)
+    await act(async () => deskSheet.set(true))
+    rerender(
+      <StrictMode>
+        <DeskSheet />
+        <Popover open onOpenChange={onOpenChange} label="Lone" trigger={props => <button type="button" {...props}>Lone</button>}>
+          <button type="button">Clear</button>
+        </Popover>
+      </StrictMode>,
+    )
+    await act(async () => {})
+    expect(onOpenChange.mock.calls).toEqual([[false]])
   })
 })
