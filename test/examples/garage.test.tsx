@@ -111,6 +111,26 @@ describe('the garage sample', () => {
     expect(screen.getByRole('heading', { name: 'Connect a weather service' })).toBeTruthy()
   })
 
+  it('folds the parts sidebar\'s wear section under its heading, with a count said in words, and filters by it', async () => {
+    const user = userEvent.setup()
+    await arrive(user)
+    await user.click(within(dock()).getByRole('button', { name: 'Garage' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Garage' })).getByRole('button', { name: /Parts & Wear/ }))
+    const side = await screen.findByRole('navigation', { name: 'Bikes' })
+    // Folded at first: the heading is a disclosure button carrying how many parts are due, in words.
+    const heading = within(side).getByRole('button', { name: /Wear/ })
+    expect(heading.getAttribute('aria-expanded')).toBe('false')
+    expect(within(heading).getByRole('img', { name: '2 due' }).textContent).toBe('2')
+    await user.click(heading)
+    expect(heading.getAttribute('aria-expanded')).toBe('true')
+    await user.click(within(side).getByRole('button', { name: 'Due now' }))
+    const main = document.querySelector('.split-main') as HTMLElement
+    expect(main.textContent).toContain('Chain')
+    expect(main.textContent).not.toContain('Cassette')
+    // The fold is remembered.
+    expect(Object.keys(localStorage).some(key => key.endsWith('sidebar.garage-parts-wear'))).toBe(true)
+  })
+
   it('opens every window in the dock without falling over', async () => {
     const user = userEvent.setup()
     await arrive(user)
