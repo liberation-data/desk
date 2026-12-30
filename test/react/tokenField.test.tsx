@@ -6,7 +6,7 @@ import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import { perform } from '../../src/core/commands.js'
-import { DeskProvider, DragProvider, MenuBar, menuAction, menuCommand, Popover, Sheet, TokenField, useCommand, useContextMenu } from '../../src/react/index.js'
+import { DeskProvider, Desktop, DragProvider, MenuBar, menuAction, menuCommand, Popover, Sheet, TokenField, useCommand, useContextMenu } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
 import { inMedia, parse as parseCss } from '../stylesheet.js'
@@ -2479,5 +2479,26 @@ describe('TokenField: Escape in a Sheet (desk#532)', () => {
     expect(document.activeElement).toBe(field())
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'New message' })).toBeNull()
+  })
+})
+
+describe('TokenField in a window that is minimized (desk#529)', () => {
+  it('closes its suggestions, which take nothing, and keeps the text: restored, the field is as it was left', async () => {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={() => <Harness />} />
+      </DeskProvider>,
+    )
+    act(() => desk.open('mail'))
+    const user = userEvent.setup()
+    await user.click(field())
+    await highlight(user, 'a')
+    await act(async () => desk.minimize('mail'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await act(async () => desk.focus('mail'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(value()).toBe('')
+    expect(field()).toHaveProperty('value', 'a')
   })
 })

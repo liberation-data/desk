@@ -145,6 +145,23 @@ describe('PopUpButton keeps its highlighted option in sight', () => {
       Element.prototype.scrollIntoView = had
     }
   })
+
+  it('never scrolls the option the pointer rests on, as a menu doesn’t: it would jump out from under it', async () => {
+    const scroll = vi.fn()
+    const had = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scroll
+    try {
+      const user = userEvent.setup()
+      render(<Harness />)
+      await user.click(screen.getByRole('button', { name: /Received/ }))
+      scroll.mockClear()
+      fireEvent.pointerMove(screen.getByRole('option', { name: 'Date 16' }))
+      expect(screen.getByRole('option', { name: 'Date 16' }).hasAttribute('data-active')).toBe(true)
+      expect(scroll).not.toHaveBeenCalled()
+    } finally {
+      Element.prototype.scrollIntoView = had
+    }
+  })
 })
 
 describe('PopUpButton with disabled options (desk#473)', () => {
