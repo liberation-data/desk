@@ -842,7 +842,7 @@ describe('A destructive action in a sheet', () => {
         useCommand('rides.trash', calls.trash)
         return <Sheet open onDismiss={() => {}} title="Outer"><Outer /></Sheet>
       }
-            render(<StrictMode><DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <Both />} /></DeskProvider></StrictMode>)
+      render(<StrictMode><DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <Both />} /></DeskProvider></StrictMode>)
       act(() => screen.getByRole('button', { name: 'Inner button' }).focus())
       expect(perform(desk, 'rides.inner')).toBe(true)
       expect(perform(desk, 'rides.trash')).toBe(false)
@@ -854,6 +854,109 @@ describe('A destructive action in a sheet', () => {
       expect(perform(desk, 'rides.trash')).toBe(false)
       expect(calls.inner).toHaveBeenCalledTimes(2)
       expect(calls.trash).not.toHaveBeenCalled()
+    })
+
+    it('gives the window its commands back once the sheet closes, under StrictMode too', () => {
+      const desk = createDesk()
+      desk.open('rides')
+      const trash = vi.fn()
+      let close = () => {}
+      function Toggle() {
+        useCommand('rides.trash', trash)
+        const [open, setOpen] = useState(true)
+        close = () => setOpen(false)
+        return <Sheet open={open} onDismiss={() => {}} title="Export rides"><Button>Keep</Button></Sheet>
+      }
+      render(<StrictMode><DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <Toggle />} /></DeskProvider></StrictMode>)
+      expect(perform(desk, 'rides.trash')).toBe(false)
+      act(() => close())
+      expect(canPerform(desk, 'rides.trash')).toBe(true)
+      expect(perform(desk, 'rides.trash')).toBe(true)
+      expect(canPerform(desk, DeskCommands.closeWindow)).toBe(true)
+      expect(trash).toHaveBeenCalledOnce()
+    })
+
+    // Sent on from the sheet, the command's target is the sheet's panel, not where it started: one that ends editing
+    // still finds the page from it.
+    it('runs a sheet\u2019s endsEditing command with the focus on the window it covers', () => {
+      const desk = createDesk()
+      desk.open('rides')
+      const send = vi.fn()
+      function Send() {
+        useCommand('rides.send', send, { endsEditing: true })
+        return <Button>Keep</Button>
+      }
+      render(<DeskProvider desk={desk}><Desktop title={id => id} renderWindow={() => <Sheet open onDismiss={() => {}} title="Export rides"><Send /></Sheet>} /></DeskProvider>)
+      const window = screen.getByRole('dialog', { name: 'Export rides' }).closest<HTMLElement>('[data-desk-window]')!
+      act(() => window.focus())
+      expect(perform(desk, 'rides.send')).toBe(true)
+      expect(send).toHaveBeenCalledOnce()
+    })
+
+    // desk#357: a desk drawn in another's window. A sheet on the inner desk's window blocks that window only: not the
+    // inner desk's other windows, nor the outer desk's window it is drawn in.
+    it('blocks only its own window when desks are nested', () => {
+      const outer = createDesk()
+      const inner = createDesk()
+      const ran: string[] = []
+      function Content({ name, sheet }: { readonly name: string; readonly sheet?: boolean }) {
+        useCommand('test.where', () => void ran.push(name))
+        return <><p>{name}</p><Sheet open={sheet === true} onDismiss={() => {}} title={`${name} sheet`} /></>
+      }
+      render(
+        <DeskProvider desk={outer}>
+          <Desktop title={id => id} renderWindow={id =>
+            id === 'notes' ? (
+              <DeskProvider desk={inner}>
+                <Desktop title={id => id} renderWindow={id => <Content name={`inner ${id}`} sheet={id === 'clock'} />} />
+              </DeskProvider>
+            ) : <Content name={`outer ${id}`} />
+          } />
+        </DeskProvider>,
+      )
+      act(() => outer.open('clock'))
+      act(() => outer.open('notes'))
+      act(() => inner.open('todo'))
+      act(() => inner.open('clock'))
+      act(() => inner.focus('clock'))
+      // The inner clock's sheet answers nothing, and its window's own handler is behind it.
+      expect(perform(inner, 'test.where')).toBe(false)
+      expect(canPerform(inner, DeskCommands.closeWindow)).toBe(false)
+      act(() => inner.focus('todo'))
+      expect(perform(inner, 'test.where')).toBe(true)
+      expect(canPerform(inner, DeskCommands.closeWindow)).toBe(true)
+      act(() => outer.focus('clock'))
+      expect(perform(outer, 'test.where')).toBe(true)
+      expect(ran).toEqual(['inner todo', 'outer clock'])
+    })
+
+    // The outer window's sheet covers the desk drawn in that window too: that desk's windows can't act either.
+    it('covers a desk drawn in the window it blocks', () => {
+      const outer = createDesk()
+      const inner = createDesk()
+      const ran: string[] = []
+      function Content({ name }: { readonly name: string }) {
+        useCommand('test.where', () => void ran.push(name))
+        return <p>{name}</p>
+      }
+      render(
+        <DeskProvider desk={outer}>
+          <Desktop title={id => id} renderWindow={() => (
+            <>
+              <DeskProvider desk={inner}>
+                <Desktop title={id => id} renderWindow={id => <Content name={`inner ${id}`} />} />
+              </DeskProvider>
+              <Sheet open onDismiss={() => {}} title="Outer sheet" />
+            </>
+          )} />
+        </DeskProvider>,
+      )
+      act(() => outer.open('notes'))
+      act(() => inner.open('clock'))
+      act(() => inner.focus('clock'))
+      expect(perform(inner, 'test.where')).toBe(false)
+      expect(canPerform(inner, DeskCommands.closeWindow)).toBe(false)
+      expect(ran).toEqual([])
     })
   })
 })
