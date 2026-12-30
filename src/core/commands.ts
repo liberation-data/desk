@@ -98,6 +98,9 @@ export function addCommandHandler<Args = unknown>(
 // since a sheet's barrier is added again whenever its effect runs again, with a sheet already over it.
 const barriersOver = new WeakMap<EventTarget, Node[]>()
 
+/** Whether a command barrier covers `element`: a window under its own sheet (desk#526). */
+export const isCovered = (element: EventTarget | null): boolean => element !== null && (barriersOver.get(element)?.length ?? 0) > 0
+
 /** What a command barrier covers, and where a command that starts there, in none of its barriers, starts instead. */
 export interface CoveredByBarrier {
   readonly element: EventTarget

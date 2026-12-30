@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { deskWindow, isCovered } from '../core/commands.js'
 import { focusedId } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { WindowId } from '../core/types.js'
@@ -68,8 +69,22 @@ export function useFrontMenus(desk: Desk): readonly Menu[] {
   const front = focusedId(useSyncExternalStore(desk.subscribe, desk.getState, desk.getState))
   const read = () => registry.version
   const version = useSyncExternalStore(subscribe, read, read)
-  return useMemo(() => [...registry.sources].filter(s => s.window === front).flatMap(s => s.menus), [registry, front, version])
+  return useMemo(
+    () => [...registry.sources].filter(s => s.window === front).flatMap(s => s.menus.map(menu => coverable(desk, s.window, menu))),
+    [desk, registry, front, version],
+  )
 }
+
+// A window's actions run their own function, not along the chain a sheet stops: so each answers as off while a sheet
+// covers its window, from the key and from the bar, as the window's commands do (desk#526).
+const coverable = (desk: Desk, window: WindowId, menu: Menu): Menu =>
+  mapMenuItems(menu, items =>
+    items.map(item => {
+      if (item.type !== 'action') return item
+      const { disabled } = item
+      return { ...item, disabled: () => isCovered(deskWindow(desk, window)) || (typeof disabled === 'function' ? disabled() : Boolean(disabled)) }
+    }),
+  )
 
 /**
  * The keys a shortcut stands for, as `matchesShortcut` reads it here: `MOD+E`, and `ctrl+e` off a Mac, are `mod+e`;
