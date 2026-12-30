@@ -165,7 +165,8 @@ export function attachedSheet(element: Element | null): Element | null {
 
 /**
  * The top desk-level sheet, one drawn outside every window and modal to the whole page, unless `element` is in it. It
- * is attached to the body, which is no window: attachedSheet, isCovered and the chain never see it (desk#538).
+ * is attached to the body, which is no window: attachedSheet, isCovered and the chain never see it, while what floats
+ * beside a window's control closes under it (closeUnderSheet, desk#538).
  */
 export const deskSheetOver = (element: Element | null): Element | null => element && sheetOver(element.ownerDocument.body, element)
 

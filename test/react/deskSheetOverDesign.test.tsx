@@ -95,6 +95,7 @@ describe('A window’s panel asked open while a desk-level sheet is already up (
     await act(async () => deskSheet.set(true))
     await act(async () => filtering.set(true))
     expect(screen.queryByRole('dialog', { name: 'Filter', hidden: true })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Update ready' }).contains(document.activeElement)).toBe(true)
   })
 
   it('closes a popover asked open by state while its window’s sheet is up', async () => {
@@ -103,5 +104,6 @@ describe('A window’s panel asked open while a desk-level sheet is already up (
     expect(screen.getByRole('dialog', { name: 'Rename' })).toBeTruthy()
     await act(async () => filtering.set(true))
     expect(screen.queryByRole('dialog', { name: 'Filter', hidden: true })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Rename' }).contains(document.activeElement)).toBe(true)
   })
 })

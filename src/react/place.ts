@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { attachedSheet, deskSheetOver, subscribeSheets, WINDOW_ATTRIBUTE } from '../core/commands.js'
-import { WindowContext } from './context.js'
+import { OwnerContext } from './context.js'
 
 /*
  * Placing what floats beside a control: a popover, an action sheet, and a control's own list (a pop-up button's, a
@@ -13,12 +13,8 @@ import { WindowContext } from './context.js'
 export interface Follow {
   /** Its control, or its window: the windows around it are watched. */
   readonly anchor?: Element | null | undefined
-  /**
-   * Where it was opened: its window's element, or the panel of the sheet it is in (WindowContext's `element`). A sheet
-   * that covers this closes it; by default, `anchor`, and without one `panel`, in the body. Read as sheets change, not
-   * as it opens: a sheet's panel opening with it is not there yet as its layout effects run.
-   */
-  readonly owner?: () => Element | null | undefined
+  /** Where it was opened (OwnerContext): a sheet that covers it closes it, see closeUnderSheet. */
+  readonly owner?: RefObject<HTMLElement | null> | null
   /** Where the focus it holds goes as a sheet covers it, so that sheet gives it back there: by default, `anchor`. */
   readonly control?: () => Element | null | undefined
   /**
@@ -59,7 +55,7 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
     watch?.observe(at, { attributes: true, attributeFilter: ['style', 'data-hidden', 'data-focused'] })
   }
   if (held && panel.current) watch?.observe(panel.current, { attributes: true, attributeFilter: ['inert'] })
-  const sheets = closeUnderSheet(panel, () => owner?.() ?? anchor ?? panel.current, () => control?.() ?? anchor, () => onHidden?.())
+  const sheets = closeUnderSheet(panel, owner, () => anchor, () => control?.() ?? anchor, () => onHidden?.())
   const sizes = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())
   if (content) sizes?.observe(content)
   return () => {
@@ -72,24 +68,35 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
 }
 
 /**
- * Calls `close` as a sheet comes to cover `owner`, where what floats in `panel` was opened, as a shortcut of the window's
- * opens one: drawn above every window, it would sit over that sheet. A sheet `owner` is in isn't covering it
- * (attachedSheet), so what opened in a sheet stays open as that sheet, or another window's, attaches, and closes as a
- * second attaches over it. Nor is one up already as it opens (an action sheet drawn beside the sheet whose button opened
- * it), until another takes its place. A desk-level sheet covers every window, and what was opened outside any (desk#538).
- * The focus it held goes to `control` first, so the sheet gives it back there as it closes (desk#536). Returns how to
- * stop.
+ * Calls `close` while a sheet covers where what floats in `panel` was opened: drawn above every window, it would sit over
+ * that sheet. Where it was opened is one rule for every kind: `owner` (OwnerContext: its window, or the sheet it is in),
+ * else `anchor` (its control, or a context menu's opener), else `panel` itself, in the body. A desk-level sheet covers
+ * every window, and what was opened outside any (desk#538); a window's sheet covers that window, but not what is in it.
+ * Nor does a sheet that holds `control`, the control or the element that opened it: an action sheet a sheet's button
+ * opens, drawn beside that sheet, stays open until another sheet covers it. Asked as it opens, once what opens with it
+ * is attached, so one asked open under a sheet already up (from a timer, or a host) closes; and as sheets change, so
+ * one a sheet opens over closes (desk#536). The focus it held goes to `control` first, so the sheet gives it back there
+ * as it closes. Returns how to stop.
  */
-export function closeUnderSheet(panel: RefObject<HTMLElement | null>, owner: () => Element | null | undefined, control: () => Element | null | undefined, close: () => void): () => void {
-  // A desk-level sheet first: it covers a window's sheet too.
-  const covering = () => deskSheetOver(owner() ?? null) ?? attachedSheet(owner() ?? null)
-  const under = covering()
-  return subscribeSheets(() => {
-    const over = covering()
-    if (!over || over === under) return
-    if (panel.current?.contains(document.activeElement)) (control() as HTMLElement | null | undefined)?.focus?.({ preventScroll: true })
+export function closeUnderSheet(panel: RefObject<HTMLElement | null>, owner: RefObject<HTMLElement | null> | null | undefined,
+  anchor: () => Element | null | undefined, control: () => Element | null | undefined, close: () => void): () => void {
+  const check = () => {
+    const at = owner?.current ?? anchor() ?? panel.current
+    // A desk-level sheet first: it covers a window's sheet too.
+    const over = deskSheetOver(at) ?? attachedSheet(at)
+    const by = control() ?? null
+    if (!over || over.contains(by)) return
+    if (panel.current?.contains(document.activeElement)) (by as HTMLElement | null)?.focus?.({ preventScroll: true })
     close()
-  })
+  }
+  // After this commit: a sheet it opens with (an action sheet in it, asked open as it opens) has its panel by then.
+  let live = true
+  queueMicrotask(() => live && check())
+  const stop = subscribeSheets(check)
+  return () => {
+    live = false
+    stop()
+  }
 }
 
 const POPOVER_GAP = 6
@@ -149,13 +156,13 @@ const SHELL = '.desk-menubar, .desk-dock, .desk-widget[data-front]'
  * A control's list drawn as a popover is: placed beside `control` (below it, or above when it fits there and not below), at
  * least as wide, its start at the control's start in either direction, kept inside the window and held to its room
  * there, and no taller than 40% of the viewport, as before. Placed again as `shown` changes (new suggestions), and as
- * its window moves; closed (`close`) as its window is hidden or stops being the key window, or a sheet opens over it, the
- * desk's or its window's (followAnchor).
+ * its window moves; closed (`close`) as its window is hidden or stops being the key window, or a sheet, the desk's or its
+ * window's, opens over it or is up as it opens (followAnchor).
  */
 export function useControlList(open: boolean, control: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, close: () => void, shown?: unknown) {
   const hide = useRef(close)
   hide.current = close
-  const owner = useContext(WindowContext)?.element
+  const owner = useContext(OwnerContext)
   useLayoutEffect(() => {
     const at = control.current
     const element = list.current
@@ -168,6 +175,6 @@ export function useControlList(open: boolean, control: RefObject<HTMLElement | n
       element.style.minWidth = `${at.getBoundingClientRect().width}px`
       placePopover(at, element, 'below', dir === 'rtl' ? 'end' : 'start', 4, innerHeight * 0.4)
     }
-    return followAnchor(list, place, { anchor: at, owner: () => owner?.current, onHidden: () => hide.current(), held: true })
+    return followAnchor(list, place, { anchor: at, owner, onHidden: () => hide.current(), held: true })
   }, [open, control, list, shown, owner])
 }

@@ -9,7 +9,7 @@ import { Widgets, widgetsKeptClear } from './widgets.js'
 import type { Widget, WidgetCorner } from './widgets.js'
 import { arrangement, areaAround } from './arrange.js'
 import { InfoTip } from './infoTip.js'
-import { useDesk, useDeskState, useLook, WindowContext } from './context.js'
+import { OwnerContext, useDesk, useDeskState, useLook, WindowContext } from './context.js'
 import type { WindowBack } from './context.js'
 import { TOUCH, useMediaQuery } from './mediaQuery.js'
 import type { DeskApp } from './app.js'
@@ -792,7 +792,7 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
   )
 
   return (
-    <WindowContext.Provider value={context}>
+    <WindowContext.Provider value={context}><OwnerContext.Provider value={element}>
       <section
         ref={element}
         tabIndex={-1}
@@ -877,6 +877,6 @@ function WindowView({ window, layout, hidden, minimized, depth, focused, title, 
           </>
         )}
       </section>
-    </WindowContext.Provider>
+    </OwnerContext.Provider></WindowContext.Provider>
   )
 }
