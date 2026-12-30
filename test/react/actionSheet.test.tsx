@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { ActionSheet, Alert, Desktop, DeskProvider } from '../../src/react/index.js'
+import { ActionSheet, Alert, Desktop, DeskProvider, useDeskState } from '../../src/react/index.js'
 import type { SheetAction } from '../../src/react/index.js'
 
 afterEach(() => {
@@ -324,5 +324,54 @@ describe('ActionSheet', () => {
       expect(sheet().dataset.mode).toBe('anchored')
       expect(sheet().style.width).toBe('')
     })
+  })
+})
+
+// Drawn in the body, an action sheet no longer hides with its window, nor stays under one brought in front of it: it
+// closes as its window is minimized or another becomes the key window, as a popover does (desk#529). Its window's
+// content renders again as the desk changes, so these hold however often its own effect runs.
+describe('ActionSheet in a window that is minimized or goes behind another', () => {
+  // Reads the desk, as a window that names the key one does: it renders again in the commit that changes it.
+  function Models({ anchored }: { readonly anchored: boolean }) {
+    useDeskState()
+    return <Harness anchored={anchored} />
+  }
+
+  function mount(anchored: boolean) {
+    const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (id === 'models' ? <Models anchored={anchored} /> : <p>Notes</p>)} />
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('notes')
+      desk.open('models')
+    })
+    open()
+    expect(screen.getByRole('menu')).toBeTruthy()
+    return desk
+  }
+
+  for (const anchored of [true, false]) {
+    const where = anchored ? 'beside its control' : 'at its window\'s foot'
+    it(`closes as its window is minimized, ${where}`, async () => {
+      const desk = mount(anchored)
+      await act(async () => desk.minimize('models'))
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+
+    it(`closes as another window comes to the front, ${where}`, async () => {
+      const desk = mount(anchored)
+      await act(async () => desk.focus('notes'))
+      expect(screen.queryByRole('menu')).toBeNull()
+    })
+  }
+
+  it('stays open as its own window is pressed, and as the desk changes around it', async () => {
+    const desk = mount(true)
+    fireEvent.pointerDown(screen.getByRole('menu'))
+    await act(async () => desk.float('models', { x: 500, y: 100, width: 300, height: 200 }))
+    expect(screen.getByRole('menu')).toBeTruthy()
   })
 })
