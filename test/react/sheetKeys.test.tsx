@@ -368,9 +368,20 @@ describe("what else a window's Sheet keeps, and what it doesn't (desk#528)", () 
     ))
     const alert = screen.getByRole('alertdialog')
     const confirm = within(alert).getByRole('button', { name: 'Delete' })
-    for (const key of KEYS) fireEvent.keyUp(confirm, { key })
-    fireEvent.keyPress(confirm, { key: 'a', charCode: 97 })
+    // Only React's walk stops: the native key-ups and key presses still reach the document.
+    const reached: string[] = []
+    const note = (e: Event) => reached.push(e.type)
+    document.addEventListener('keyup', note)
+    document.addEventListener('keypress', note)
+    try {
+      for (const key of KEYS) fireEvent.keyUp(confirm, { key })
+      fireEvent.keyPress(confirm, { key: 'a', charCode: 97 })
+    } finally {
+      document.removeEventListener('keyup', note)
+      document.removeEventListener('keypress', note)
+    }
     expect(behindUp).not.toHaveBeenCalled()
     expect(behindPress).not.toHaveBeenCalled()
+    expect(reached).toEqual([...KEYS.map(() => 'keyup'), 'keypress'])
   })
 })
