@@ -284,6 +284,60 @@ describe('A desk-level sheet opening over what floats beside a window’s contro
     expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull()
   })
 
+  /** What floats outside every window: in a host's own page furniture, beside the Desktop. */
+  function Outside() {
+    const [popover, setPopover] = useState(false)
+    const [asking, setAsking] = useState(false)
+    return (
+      <>
+        <Popover open={popover} onOpenChange={setPopover} label="Status" trigger={props => <button type="button" {...props}>Status</button>}>
+          <button type="button">Sync</button>
+        </Popover>
+        <button type="button" onClick={() => setAsking(true)}>Sign out</button>
+        <ActionSheet open={asking} onDismiss={() => setAsking(false)} title="Sign out" actions={[{ label: 'Sign out now', onSelect: () => {} }]} />
+      </>
+    )
+  }
+
+  it.each([
+    ['a popover', 'Status', 'dialog'],
+    ['an action sheet with no anchor', 'Sign out', 'menu'],
+  ] as const)('closes %s opened outside every window, and the focus goes back to its button', async (_, name, role) => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <Outside />
+        <DeskSheet />
+      </>,
+    )
+    await user.click(screen.getByRole('button', { name }))
+    expect(screen.getByRole(role, { name })).toBeTruthy()
+    await act(async () => deskSheet.set(true))
+    expect(screen.queryByRole(role, { name })).toBeNull()
+    expect(sheet()?.contains(document.activeElement)).toBe(true)
+    await user.keyboard('{Escape}')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name }))
+  })
+
+  it('closes a popover drawn in a desk sheet as a second desk sheet opens over it', async () => {
+    const user = userEvent.setup()
+    const Both = ({ second }: { readonly second: boolean }) => (
+      <>
+        <DeskSheet />
+        <Sheet open={second} onDismiss={() => {}} title="Sign in again">
+          <button type="button">Later</button>
+        </Sheet>
+      </>
+    )
+    const { rerender } = render(<Both second={false} />)
+    await act(async () => deskSheet.set(true))
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByRole('dialog', { name: 'Details' })).toBeTruthy()
+    await act(async () => rerender(<Both second />))
+    expect(screen.queryByRole('dialog', { name: 'Details' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Sign in again' }).contains(document.activeElement)).toBe(true)
+  })
+
   it('leaves open a popover an alert opens from, as before', async () => {
     const user = userEvent.setup()
     mount('alertInPopover')
