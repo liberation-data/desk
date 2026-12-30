@@ -40,7 +40,7 @@ afterEach(sheets.reset)
 
 const useSheetOpen = (id: string) => useSyncExternalStore(sheets.subscribe, () => !!sheets.get()[id])
 
-type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'steps'
+type Inside = 'popup' | 'tokens' | 'popover' | 'action' | 'actionNoAnchor' | 'popupInSheet' | 'actionInSheet' | 'steps'
 
 function Window({ id, inside }: { readonly id: string; readonly inside: Inside }) {
   const open = useSheetOpen(id)
@@ -51,6 +51,12 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
   const [asking, setAsking] = useState(false)
   const unload = useRef<HTMLButtonElement>(null)
   const popup = <PopUpButton label={`Bike ${id}`} options={OPTIONS} value={bike} onChange={setBike} />
+  const actionNoAnchor = (
+    <>
+      <button type="button" onClick={() => setAsking(true)}>Unload {id}</button>
+      <ActionSheet open={asking} onDismiss={() => setAsking(false)} title={`Unload ${id}`} actions={[{ label: 'Unload', onSelect: () => {} }]} />
+    </>
+  )
   return (
     <>
       {inside === 'popup' && popup}
@@ -69,12 +75,7 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
           <ActionSheet open={asking} onDismiss={() => setAsking(false)} anchor={unload} title={`Unload ${id}`} actions={[{ label: 'Unload', onSelect: () => {} }]} />
         </>
       )}
-      {inside === 'actionNoAnchor' && (
-        <>
-          <button type="button" onClick={() => setAsking(true)}>Unload {id}</button>
-          <ActionSheet open={asking} onDismiss={() => setAsking(false)} title={`Unload ${id}`} actions={[{ label: 'Unload', onSelect: () => {} }]} />
-        </>
-      )}
+      {inside === 'actionNoAnchor' && actionNoAnchor}
       {inside === 'steps' && (
         <>
           <button type="button" onClick={() => setStep(1)}>Start {id}</button>
@@ -89,9 +90,10 @@ function Window({ id, inside }: { readonly id: string; readonly inside: Inside }
       <Sheet open={second} onDismiss={() => sheets.set(`${id}2`, false)} title={`Second ${id}`}>
         <TextField label={`Second name ${id}`} />
       </Sheet>
-      <Sheet open={open || inside === 'popupInSheet'} onDismiss={() => sheets.set(id, false)} title={`Sheet ${id}`}>
+      <Sheet open={open || inside === 'popupInSheet' || inside === 'actionInSheet'} onDismiss={() => sheets.set(id, false)} title={`Sheet ${id}`}>
         <TextField label={`Name ${id}`} />
         {inside === 'popupInSheet' && popup}
+        {inside === 'actionInSheet' && actionNoAnchor}
       </Sheet>
     </>
   )
@@ -218,6 +220,27 @@ describe('A window’s sheet opening over what floats beside its controls (desk#
     await user.keyboard('{Escape}')
     expect(sheet('a')).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Unload a' }))
+  })
+
+  it('leaves open an action sheet with no anchor opened in a sheet, as a sheet attaches to another window', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'actionInSheet', b: 'popup' })
+    await user.click(within(sheet('a')!).getByRole('button', { name: 'Unload a' }))
+    expect(screen.getByRole('menu', { name: 'Unload a' })).toBeTruthy()
+    await act(async () => sheets.set('b', true))
+    expect(sheet('b')).toBeTruthy()
+    expect(screen.getByRole('menu', { name: 'Unload a' })).toBeTruthy()
+  })
+
+  it('closes an action sheet with no anchor opened in a sheet as a second sheet attaches over it; the focus goes back to its opener', async () => {
+    const user = userEvent.setup()
+    mount({ a: 'actionInSheet', b: 'popup' })
+    await user.click(within(sheet('a')!).getByRole('button', { name: 'Unload a' }))
+    await act(async () => sheets.set('a2', true))
+    expect(screen.queryByRole('menu', { name: 'Unload a' })).toBeNull()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Second a' })).toBeNull()
+    expect(document.activeElement).toBe(within(sheet('a')!).getByRole('button', { name: 'Unload a' }))
   })
 
   it('gives the focus back to the opener when one sheet gives way to the next in the same window', async () => {
