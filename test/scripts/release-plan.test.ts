@@ -24,7 +24,7 @@ function answer(path: string, text: string) {
 }
 
 function git(...args: string[]) {
-  return execFileSync('git', args, { cwd: dir, env, encoding: 'utf8' }).trim()
+  return execFileSync('git', args, { cwd: dir, env, encoding: 'utf8', stdio: 'pipe' }).trim()
 }
 
 function commit(subject: string) {
