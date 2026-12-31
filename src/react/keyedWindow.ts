@@ -27,8 +27,8 @@ export type KeyedEvent =
   | { readonly type: 'desk'; readonly window: DeskWindow | undefined; readonly key: WindowId | null; readonly desktop: boolean }
   /** A key pressed. `plain`: no Ctrl, Alt or ⌘, and no text being composed. `inside`: in the moving window, or with nothing focused. */
   | { readonly type: 'key'; readonly key: string; readonly shift: boolean; readonly plain: boolean; readonly inside: boolean }
-  /** A pointer pressed anywhere. */
-  | { readonly type: 'pointer' }
+  /** A pointer pressed anywhere, or a sheet attached to the moving window: either ends it as Return would (#530), as a sheet ends a live move in AppKit. */
+  | { readonly type: 'pointer' | 'sheet' }
   /** The focus moved; `inside` says whether into the moving window. */
   | { readonly type: 'focus'; readonly inside: boolean }
   /** The page lost the focus: another app or workspace, the arrows no longer the person's here. */
@@ -71,6 +71,7 @@ export function nextKeyed(keyed: Keyed, event: KeyedEvent): KeyedNext {
       if (!event.desktop) return BACK
       return PASS
     case 'pointer':
+    case 'sheet':
       return keep(keyed, true)
     case 'focus':
       return event.inside ? PASS : keep(keyed, true)
