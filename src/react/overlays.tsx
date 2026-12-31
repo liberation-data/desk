@@ -4,7 +4,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { addCommandBarrier, attachSheet, deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { Button, returnPerformsDefault } from './controls.js'
 import { OwnerContext, useOptionalDesk, useWindowId, WindowContext } from './context.js'
-import { hasLayerAbove, startStop, useFocusTrap, useLayer } from './layers.js'
+import { hasLayerAbove, startStop, useFocusFromCovered, useFocusTrap, useLayer } from './layers.js'
 import { askedAlert, followAnchor, placePopover, windowBounds } from './place.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
@@ -219,6 +219,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       detach()
     }
   }, [open, host, level, id])
+  useFocusFromCovered(panel, open && host !== null, startStop)
   // Read after the sheet attaches: a list or popover its window's sheet closes gives the focus to its control first, and
   // that is where it goes back to (desk#536).
   useFocusTrap(panel, open && host !== null)
@@ -434,13 +435,17 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
     askedAlert(at, inside?.current)
     return attachSheet(document.body, id, at)
   }, [open, id, inside])
+  // Return performs the default button (HIG.md §6), so focus starts there; a destructive action is never the
+  // default, and focus starts on Cancel, where the trap puts it. Focus a frame under it takes comes back by the same
+  // rule (desk#527).
+  const start = (root: HTMLElement) => (destructive ? null : confirm.current) ?? startStop(root)
+  useFocusFromCovered(panel, open, start)
   useFocusTrap(panel, open)
   const onKeyDown = useModalToDesk(scrim, open)
-  // Return performs the default button (HIG.md §6), so focus starts there; a destructive action is never the
-  // default, and focus stays on Cancel, where the trap put it. Pressed between its buttons, it keeps both.
+  // Pressed between its buttons, it keeps the focus, and Return.
   const onReturn = (event: ReactKeyboardEvent) => (destructive ? undefined : pressDefault(event, panel.current, confirm.current))
   useEffect(() => {
-    if (open && !destructive) confirm.current?.focus({ preventScroll: true })
+    if (open && !destructive && panel.current) start(panel.current).focus({ preventScroll: true })
   }, [open, destructive])
   if (!open) return null
 
