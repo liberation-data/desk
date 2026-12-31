@@ -860,6 +860,86 @@ button.desk-widget:hover {
   overflow: auto;
 }
 
+/*
+ * Pulled down past its top to refresh (usePull): the scroller moves down by --desk-pull and is cut by as much at its
+ * foot, so nothing below it is covered, and the spinner shows in the gap. Before the scroller and of no height.
+ */
+.desk-pull {
+  position: relative;
+  flex: none;
+  block-size: 0;
+}
+
+.desk-pull-mark {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  place-items: center;
+  block-size: var(--desk-pull, 0px);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.desk-pull-mark > .desk-spinner { opacity: var(--desk-pull-near, 0); }
+
+/* The gap is the scroller's own ground. */
+@media (prefers-reduced-motion: no-preference) {
+  .desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pull > .desk-pull-mark { background: var(--desk-recess); }
+}
+
+/* Still unless the pull has counted: there is nothing to wait for, and at rest it would turn unseen for ever. */
+.desk-pull-mark:not([data-desk-pull="held"]) .desk-spinner-ring { animation-play-state: paused; }
+
+/* No bounce of the browser's own, which would move it twice; a list's own value wins. Sized at rest as while it is down,
+   below, or one with a set height and padding would jump as a pull begins. */
+:where([data-desk-pull]:not(.desk-pull-mark)) { overscroll-behavior-y: none; box-sizing: border-box; }
+
+/* What is cut away at its foot is a border, not content, so the last row can still be scrolled to in a long wait. Within
+   the list's own height, or one of a set height would grow by as much. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-desk-pull]:not(.desk-pull-mark, [data-desk-pull="rest"]) {
+    transform: translateY(var(--desk-pull, 0px));
+    clip-path: inset(0 0 var(--desk-pull, 0px));
+    border-block-end: var(--desk-pull, 0px) solid transparent;
+    box-sizing: border-box;
+  }
+
+  /* Its focus ring inside its edge, where it isn't cut; along its foot, which is cut, a pane's is drawn above the border. */
+  [data-desk-pull]:not(.desk-pull-mark, [data-desk-pull="rest"]):focus-visible { outline-offset: -2px; }
+  .desk-pane-body[data-desk-pull]:not([data-desk-pull="rest"]):focus-visible {
+    outline: 2px solid var(--desk-focus-ring);
+    box-shadow: inset 0 0 0 2px var(--desk-focus-ring);
+  }
+}
+
+/* Moved down, it would reach past its parent's foot and give what scrolls around them a scroll bar. Not for the mark,
+   whose parent has no height. */
+:where(:has(> [data-desk-pull]:not(.desk-pull-mark, [data-desk-pull="rest"]))) { overflow: clip; }
+
+[data-desk-pull="held"],
+[data-desk-pull="closing"] { transition: transform 200ms var(--desk-ease), clip-path 200ms var(--desk-ease), block-size 200ms var(--desk-ease), border-block-end-width 200ms var(--desk-ease); }
+
+/* Nothing moves: the spinner fades in over the top edge with the pull, above a header that stays there, on a ground of
+   its own. */
+@media (prefers-reduced-motion: reduce) {
+  .desk-pull-mark {
+    z-index: 2;
+    block-size: 48px;
+  }
+
+  [data-desk-pull="held"],
+  [data-desk-pull="closing"] { transition: none; }
+
+  .desk-pull-mark > .desk-spinner {
+    padding: var(--desk-space-2);
+    border: 1px solid var(--desk-rule);
+    border-radius: 50%;
+    background: var(--desk-surface);
+  }
+
+  .desk-pull-mark[data-desk-pull="closing"] > .desk-spinner { transition: opacity 120ms linear; }
+}
+
 .desk-pane-body:focus-visible {
   outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;

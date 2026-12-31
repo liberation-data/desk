@@ -443,6 +443,7 @@ describe('a forced palette', () => {
       '.desk-assist-frame > .desk-assist-sign',
       // The recessed ground under a source list and behind cards (desk#391): its rows and cards are drawn.
       '.desk-sidebar', '.desk-pane-body[data-recessed]', '.desk-recessed',
+      '.desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pull > .desk-pull-mark',
     ],
     'glass only outside a forced palette, which keeps the opaque surface (its rule sits in (forced-colors: none))': [
       '.desk-shell[data-frost] :is(.desk-menu, .desk-stack)',
@@ -468,6 +469,7 @@ describe('a forced palette', () => {
     'a progress bar’s track: the fill says how far, and a count or the list beside it says of what': [
       '.desk-progress', '.desk-window-progress-track', '.desk-tour-progress',
     ],
+    'a ground with an edge of its own, under reduced motion only': ['.desk-pull-mark > .desk-spinner'],
     'decorative beside text, or a drop’s marks, left so on purpose': [
       '.desk-page-dot', '.desk-wizard-dot', '.desk-wizard-dot[data-state="done"]',
       '.desk-dock-item[data-desk-drop][data-ready]', '.desk-dock-item[data-desk-drop][data-over]',
