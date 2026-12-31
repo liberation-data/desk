@@ -124,7 +124,9 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
         const at = document.activeElement
         const sheet = panel.current
         if (!(at instanceof HTMLIFrameElement) || !sheet || (deskSheetOver(at) ?? attachedSheet(at)) !== sheet) return
-        ;(was && sheet.contains(was) ? was : (tabbable(sheet)[0] ?? sheet)).focus({ preventScroll: true })
+        if (was && sheet.contains(was)) was.focus({ preventScroll: true })
+        // Gone, or off since (a button disabled as it saves): the first stop.
+        if (document.activeElement === at) (tabbable(sheet)[0] ?? sheet).focus({ preventScroll: true })
       })
     document.addEventListener('keydown', onKeyDown, true)
     document.addEventListener('focusin', onFocusIn, true)

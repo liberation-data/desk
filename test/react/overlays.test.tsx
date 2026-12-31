@@ -594,6 +594,23 @@ describe('Sheet', () => {
       expect(document.activeElement).toHaveProperty('tagName', 'INPUT')
     })
 
+    it('an Alert, from a frame in any window', () => {
+      vi.useFakeTimers()
+      render(<><Covered open={false} /><Alert open title="Delete ride?" confirmLabel="Delete" destructive onConfirm={() => {}} onCancel={() => {}} /></>)
+      frameTakes('notes app')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    })
+
+    it('to the first stop, when where it was is off by then', () => {
+      vi.useFakeTimers()
+      render(<Covered />)
+      const export_ = screen.getByRole<HTMLButtonElement>('button', { name: 'Export' })
+      act(() => export_.focus())
+      export_.disabled = true
+      frameTakes('card app')
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
     it('from a frame in a window behind, which comes forward with it', () => {
       vi.useFakeTimers()
       render(<Covered />)

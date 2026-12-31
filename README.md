@@ -2981,7 +2981,7 @@ outright, the page's event too, as modal to the whole desk.
 An `AppFrame` it covers is a page of its own: a key typed in it goes to the app, never past the sheet. So the sheet
 keeps the focus from it. Opening, it takes the focus out of the frame; a press over the frame lands on the sheet's
 scrim; Tab goes round the sheet; and should the app's own script focus its page, the focus comes back to where it was
-in the sheet. A desk sheet keeps it from every window's frames. A frame inside the sheet is the sheet's own.
+in the sheet. A desk sheet or an `Alert` keeps it from every window's frames. A frame inside the sheet is the sheet's own.
 
 A command that reads the form, such as Send, Save or Submit, is marked `endsEditing`, as AppKit's actions call
 `endEditing` first: before its handler runs, the field being typed in finishes what is typed, so an address typed in
