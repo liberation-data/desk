@@ -714,9 +714,12 @@
   animation: desk-spin .8s linear infinite;
 }
 
-/* A forced palette draws the ring in one colour, and a ring that turns shows nothing turning: the arc in the highlight. */
+/* A forced palette draws the ring in one colour, and a ring that turns shows nothing turning. The track goes to Canvas,
+   the arc to CanvasText: 21:1 apart and the arc 21:1 on the ground, in a light palette and a dark one (desk#582). The
+   highlight was navy on black or cyan on white (under 2.5:1); GrayText, maroon or green, is 1.5:1 from CanvasText; a
+   transparent track is forced to CanvasText. */
 @media (forced-colors: active) {
-  .desk-task[data-state="working"] .desk-task-mark { border-top-color: Highlight; }
+  .desk-task[data-state="working"] .desk-task-mark { border-color: Canvas; border-top-color: CanvasText; }
 }
 
 .desk-task[data-state="done"] .desk-task-mark {
@@ -1710,9 +1713,9 @@
   animation: desk-spin 900ms linear infinite;
 }
 
-/* The same under a forced palette as a task's ring: the arc in the highlight. */
+/* The same under a forced palette as a task's ring: the arc in CanvasText on a track in Canvas (desk#582). */
 @media (forced-colors: active) {
-  .desk-spinner-ring { border-top-color: Highlight; }
+  .desk-spinner-ring { border-color: Canvas; border-top-color: CanvasText; }
 }
 
 .desk-spinner-ring[data-size="small"] { width: 12px; height: 12px; border-width: 1.5px; }
