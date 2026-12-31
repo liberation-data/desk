@@ -930,6 +930,121 @@ describe('telling a host a stack shows', () => {
     }
   })
 
+  // Moving from one dock menu to the next, or from a menu to a stack's panel, hands the dock's layer over: a press in
+  // the dock leaves the open menu's layer for what it opens to take, so the host hears no closed between (desk#521).
+  const HANDOFF = (launch = () => {}): readonly DockEntry[] => [
+    ...MENUED(),
+    dockItem({ id: 'notes', label: 'Notes', icon, contextMenu: () => [{ type: 'action' as const, label: 'Quit', onSelect: () => {} }] }),
+    dockItem({ id: 'rides', label: 'Rides', icon, onSelect: launch }),
+  ]
+
+  const withTimers = (check: () => void) => {
+    vi.useFakeTimers()
+    try {
+      check()
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it('says open once as a right-click on another item takes over from an open item\u2019s or stack\u2019s menu (desk#521)', () =>
+    withTimers(() => {
+      for (const from of ['Music', 'Tools']) {
+        const told = vi.fn()
+        const { unmount } = render(view(HANDOFF(), told))
+        fireEvent.contextMenu(screen.getByRole('button', { name: from }), { clientX: 30, clientY: 30 })
+        expect(screen.getByRole('menu', { name: from })).toBeTruthy()
+        const notes = screen.getByRole('button', { name: 'Notes' })
+        fireEvent.pointerDown(notes, { button: 2, pointerType: 'mouse', clientX: 30, clientY: 30 })
+        act(() => notes.focus())
+        fireEvent.contextMenu(notes, { clientX: 30, clientY: 30 })
+        fireEvent.pointerUp(notes, { button: 2, pointerType: 'mouse' })
+        act(() => vi.runAllTimers())
+        const menus = screen.getAllByRole('menu')
+        expect(menus.map(m => m.getAttribute('aria-label'))).toEqual(['Notes'])
+        expect(menus[0]?.contains(document.activeElement)).toBe(true)
+        expect(told.mock.calls).toEqual([[true]])
+        fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+        expect(screen.queryByRole('menu')).toBeNull()
+        expect(told.mock.calls).toEqual([[true], [false]])
+        unmount()
+      }
+    }))
+
+  it('says open once as a click on a stack takes over from an open item\u2019s menu (desk#521)', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      render(view(HANDOFF(), told))
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+      const tools = screen.getByRole('button', { name: 'Tools' })
+      fireEvent.pointerDown(tools, { button: 0, pointerType: 'mouse' })
+      act(() => tools.focus())
+      fireEvent.pointerUp(tools, { button: 0, pointerType: 'mouse' })
+      fireEvent.click(tools)
+      act(() => vi.runAllTimers())
+      const panel = screen.getByRole('dialog', { name: 'Tools' })
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(panel.contains(document.activeElement)).toBe(true)
+      expect(told.mock.calls).toEqual([[true]])
+    }))
+
+  it('closes an item\u2019s menu at a press on the dock\u2019s empty space, and says closed once', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      render(view(HANDOFF(), told))
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+      fireEvent.pointerDown(screen.getByRole('toolbar'), { button: 0, pointerType: 'mouse' })
+      fireEvent.pointerUp(screen.getByRole('toolbar'), { button: 0, pointerType: 'mouse' })
+      act(() => vi.runAllTimers())
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(told.mock.calls).toEqual([[true], [false]])
+    }))
+
+  it('closes an item\u2019s menu and launches at a click on a plain item, saying closed once', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      const launch = vi.fn()
+      render(view(HANDOFF(launch), told))
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+      const rides = screen.getByRole('button', { name: 'Rides' })
+      fireEvent.pointerDown(rides, { button: 0, pointerType: 'mouse' })
+      fireEvent.pointerUp(rides, { button: 0, pointerType: 'mouse' })
+      fireEvent.click(rides)
+      act(() => vi.runAllTimers())
+      expect(launch).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(told.mock.calls).toEqual([[true], [false]])
+    }))
+
+  // The system's own menu can keep the release from the page: the right-click itself ends the press.
+  it('says closed once at a right-click on an item with no menu, its release kept by the system\u2019s menu', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      render(view(HANDOFF(), told))
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+      const rides = screen.getByRole('button', { name: 'Rides' })
+      fireEvent.pointerDown(rides, { button: 2, pointerType: 'mouse' })
+      fireEvent.contextMenu(rides, { clientX: 30, clientY: 30 })
+      act(() => vi.runAllTimers())
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(told.mock.calls).toEqual([[true], [false]])
+    }))
+
+  it('closes an item\u2019s menu at once at a press outside the dock, and at Escape', () => {
+    const told = vi.fn()
+    render(view(HANDOFF(), told))
+    const music = screen.getByRole('button', { name: 'Music' })
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(told.mock.calls).toEqual([[true], [false]])
+    fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(music)
+    expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+  })
+
   it('says closed as the dock goes with an item\u2019s menu open over where the panel was', () => {
     const told = vi.fn()
     const { unmount } = render(view(MENUED(), told))
