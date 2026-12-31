@@ -127,7 +127,7 @@ describe('a failure that trying again would not fix', () => {
       id: 'start',
       name: 'Start Fornax4j',
       state: 'failed',
-      error: 'Fornax4j 0.4.10 is still running: something else starts it. Stop it with fornax server stop.',
+      error: 'Fornax4j 0.4.10 is still running: something else starts it. Stop it with fornax server stop, then restart.',
       ...extra,
     },
   ]

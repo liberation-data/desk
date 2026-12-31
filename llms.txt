@@ -850,8 +850,9 @@ interface TourStep { window?: string; point?: string; caption: ReactNode; yourTu
                    until?: string | { topic: string; when: (event: DeskEvent) => boolean } }
 
 const tasks = useTasks(Task[]): { items: TaskProgress[]; running; done; failed; start(); restart() }
-interface Task { id; name: ReactNode; detail?: ReactNode; run: (report: (detail: ReactNode) => void) => unknown }
-<Checklist items={TaskProgress[]} onRetry? progress?={true} label? />   // a failed row shows its error and Try again
+interface Task { id; name: ReactNode; detail?: ReactNode; retry?: boolean; run: (report: (detail: ReactNode) => void) => unknown }
+interface TaskProgress { id; name: ReactNode; state: 'waiting' | 'working' | 'done' | 'failed'; detail?; error?: string; retry?: boolean }
+<Checklist items={TaskProgress[]} onRetry? progress?={true} label? />   // a failed row shows its error and Try again (none with retry: false)
 
 const setup = useSetupProgress({ key, initial: Answers, store?: SetupStore })
   // { loaded, index, setIndex, answers, answer(patch), finished, finish(), reset() }
@@ -872,6 +873,8 @@ shows `busyLabel` (default "Working…") and is disabled; a thrown Error's messa
 step stays; returning `false` stays silently. Pressing again while it runs does nothing. Return performs Continue from a
 field or the step heading (same gating); a focused button, link, select or textarea keeps it. Tasks run in order and
 stop at the first that throws; `start()` runs whatever is not done (the retry), `restart()` runs them all again.
+`retry: false` (on a TaskProgress, or a Task, passed to its row) is for a failure trying again would only repeat: the row
+shows its error and no Try again, so the error says what to do instead. The error is a role="alert", announced as it appears; focus does not move.
 For a waiting step: `working: !tasks.failed, complete: tasks.done, onEnter: tasks.restart`.
 
 ## Styling

@@ -872,6 +872,9 @@ reach an empty desktop without knowing what to do next.
   getting on in words a person uses: "12 of 24 rides", not a percentage alone.
 - **A failure stops and says why,** in that line, with Try again that picks up where it stopped. Back comes
   back, so a wrong earlier answer can be fixed.
+- **No Try again where trying again can't help.** When repeating would only fail the same way (something
+  else keeps starting the old server), the line offers no Try again (`retry: false`) and says what to do
+  instead: "Stop it with `fornax server stop`, then restart."
 - Say what is not happening, when people worry about it: "Nothing you have entered is sent anywhere."
 
 ### Hand over
