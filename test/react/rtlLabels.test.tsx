@@ -109,9 +109,23 @@ describe('right-to-left labels', () => {
     expect(aligns(label!)).toBe('left')
   })
 
-  it('aligns a label drawn as a block as its row does in a right-to-left page too', () => {
-    render(<div dir="rtl"><Outline label="Sections" rows={[{ id: 'a', label: 'Alex!', depth: 1 }]} value="a" onChange={() => {}} /></div>)
-    expect(aligns(holding('Alex!', '.desk-outline-label')!)).toBe('right')
+  it('aligns a label drawn as a block as its row does in a right-to-left page too', async () => {
+    render(
+      <div dir="rtl">
+        <Outline label="Sections" rows={[{ id: 'a', label: 'Alex!', depth: 1 }]} value="a" onChange={() => {}} />
+        <Sidebar label="Mailboxes" value="" onChange={() => {}} sections={[{ id: 'f', label: 'Folders', collapsible: true, items: [] }]} />
+        <PopUpButton label="Account" options={[{ value: 'a', label: 'Alex', description: 'Work' }]} value="a" onChange={() => {}} />
+        <TokenField<string> label="Tags" value={['Sam']} onChange={() => {}} parse={text => [text]} format={tag => tag} suggest={() => ['Alex']} />
+      </div>,
+    )
+    const right = (...selectors: string[]) => { for (const s of selectors) expect(aligns(document.querySelector(s)!), s).toBe('right') }
+    right('.desk-outline-label', '.desk-sidebar-fold-label', '.desk-token-input')
+    fireEvent.click(screen.getByRole('button', { name: /Account/ }))
+    right('.desk-popup-option .desk-popup-label', '.desk-popup-option .desk-help')
+    await userEvent.setup().type(screen.getByRole('combobox', { name: 'Tags' }), 'a')
+    right('.desk-token-suggestion .desk-popup-label')
+    fireEvent.doubleClick(holding('Sam', '.desk-token-label')!)
+    right('.desk-token-edit')
   })
 
   it('Table: a cell of text takes its own direction inline, and the cell keeps the column’s', () => {
