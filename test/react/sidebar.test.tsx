@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Sidebar } from '../../src/react/index.js'
 import type { SidebarSection } from '../../src/react/index.js'
-import { parse } from '../stylesheet.js'
+import { parse, winner } from '../stylesheet.js'
 
 /* A sidebar's sections, how their headings read (desk#497), and how they fold away under them (desk#513). */
 
@@ -90,6 +90,7 @@ describe('a sidebar section that folds (desk#513)', () => {
     mail()
     const button = fold('work')!
     expect(button.getAttribute('type')).toBe('button')
+    expect(heading('work')!.firstElementChild).toBe(button) // as llms.txt tells code that measures headings (desk#518)
     expect(button.getAttribute('aria-expanded')).toBe('true')
     expect(button.textContent).toContain('ada@work.example')
     const controlled = document.getElementById(button.getAttribute('aria-controls')!)
@@ -391,5 +392,49 @@ describe('a folding heading’s chevron and motion (controls.css, looks.css)', (
   it('hides a folded section’s items from sight, not just from the keyboard', () => {
     const hidden = plain('.desk-sidebar-section[data-folded] .desk-sidebar-items', 'visibility')
     expect(hidden[0]?.decls.get('visibility')).toBe('hidden')
+  })
+})
+
+/* A foldable heading's name wraps as a plain heading's does, whole, never cut with an ellipsis (desk#518). */
+describe('a folding heading’s name (controls.css, looks.css)', () => {
+  const rules = parse([
+    { part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') },
+    { part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') },
+  ]).filter(rule => rule.at.length === 0)
+  /** The value the cascade gives an element, from its own rules, else its parent's (for an inherited property, or one set to inherit). */
+  const drawn = (element: Element | null, name: string, inherited: boolean): string | undefined => {
+    if (!element) return undefined
+    const value = winner(rules, element, name)?.decls.get(name)
+    if (value !== undefined && value !== 'inherit') return value
+    return inherited || value === 'inherit' ? drawn(element.parentElement, name, inherited) : undefined
+  }
+
+  it.each([false, true])('wraps and keeps the whole name, as a plain heading does (asWritten %s)', asWritten => {
+    render(
+      <Sidebar label="Mailboxes" value="inbox" onChange={() => {}} sections={[
+        { id: 'plain', label: 'someone.example@longaccountname.example', asWritten, items: [{ id: 'inbox', label: 'Inbox' }] },
+        { id: 'folds', label: 'someone.example@longaccountname.example', asWritten, collapsible: true, items: [{ id: 'sent', label: 'Sent' }] },
+      ]} />,
+    )
+    const plain = heading('plain')
+    const label = document.querySelector('[data-section="folds"] .desk-sidebar-fold-label')
+    expect(label).not.toBeNull()
+    expect(drawn(label, 'white-space', true)).toBe(drawn(plain, 'white-space', true))
+    expect(drawn(label, 'text-overflow', false)).toBe(drawn(plain, 'text-overflow', false))
+    expect(drawn(label, 'overflow', false)).toBe(drawn(plain, 'overflow', false))
+    expect(drawn(label, 'text-transform', true)).toBe(drawn(plain, 'text-transform', true))
+    expect(drawn(label, 'overflow-wrap', true)).toBe(drawn(plain, 'overflow-wrap', true))
+  })
+
+  it('breaks a name with no spaces, an address, rather than running it past the list', () => {
+    draw()
+    expect(drawn(heading('work'), 'overflow-wrap', true)).toBe('anywhere')
+  })
+
+  it('keeps the chevron by the first line, the one flex line centred in a heading a finger tall', () => {
+    const fold = rules.find(rule => rule.selectors.includes('.desk-sidebar-fold') && rule.decls.has('display'))!.decls
+    expect(fold.get('align-items')).toBe('baseline')
+    expect(fold.get('flex-wrap')).toBe('wrap')
+    expect(fold.get('align-content')).toBe('center')
   })
 })

@@ -793,6 +793,8 @@ interface Sort { key: string; direction: 'ascending' | 'descending' }
 // beside the heading only while folded, in its button before the chevron (an unread count, said in words: <span role="img" aria-label="3 unread">3</span>; no controls in it). The heading is button.desk-sidebar-fold[aria-expanded][aria-controls]:
 // click/Space/Return toggle, Left folds, Right unfolds. Folded items are inert and skipped by the arrows. The chosen item's section
 // folded: value unchanged, the heading gets data-holds-current, an aria-description naming the place. Each folding heading is a Tab stop.
+// a heading's name wraps, whole (an address breaks anywhere), never cut. A foldable heading's first child is its disclosure button, holding
+// the name in span.desk-sidebar-fold-label: code measuring headings finds the text inside the button, not in the heading itself (desk#518).
 
 <Outline rows={{ id, label, depth, disabled? }[]} value={string | null} onChange showing? label />
 ```
