@@ -877,6 +877,8 @@ field or the step heading (same gating); a focused button, link, select or texta
 stop at the first that throws; `start()` runs whatever is not done (the retry), `restart()` runs them all again.
 `retry: false` (on a TaskProgress, or a Task, passed to its row) is for a failure trying again would only repeat: the row
 shows its error and no Try again, so the error says what to do instead. The error is a role="alert", announced as it appears; focus does not move.
+For one failure only, a Task's `run` throws an error carrying `retry: false`: `throw Object.assign(new Error('The backup drive is read-only. Unlock it, then start again.'), { retry: false })`.
+That row offers no Try again; the task's next run clears it. A thrown `retry: true` never overrides the Task's `retry: false`.
 For a waiting step: `working: !tasks.failed, complete: tasks.done, onEnter: tasks.restart`.
 
 ## Styling

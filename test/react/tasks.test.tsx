@@ -226,4 +226,116 @@ describe('a failure that trying again would not fix', () => {
     render(<Run />)
     expect(seen[0]).not.toHaveProperty('retry')
   })
+
+  it('honours retry: false on the error a task throws, for that failure only', async () => {
+    const failures: unknown[] = [Object.assign(new Error('The backup drive is read-only. Unlock it, then start again.'), { retry: false }), new Error('The network dropped.')]
+    render(
+      <Setup
+        tasks={[
+          {
+            id: 'copy',
+            name: 'Copy the rides',
+            run: () => {
+              throw failures.shift()
+            },
+          },
+        ]}
+      />,
+    )
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+    expect(row('Copy the rides').dataset.state).toBe('failed')
+    expect(within(row('Copy the rides')).getByRole('alert').textContent).toBe('The backup drive is read-only. Unlock it, then start again.')
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    // Started again, by whatever the message told the person to do; this failure can be retried.
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+    expect(within(row('Copy the rides')).getByRole('alert').textContent).toBe('The network dropped.')
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('clears a thrown retry: false once the task runs again', async () => {
+    let seen: readonly TaskProgress[] = []
+    const failures: unknown[] = [Object.assign(new Error('The backup drive is read-only. Unlock it, then start again.'), { retry: false }), new Error('The network dropped.')]
+    function Run() {
+      const run = useTasks([
+        {
+          id: 'copy',
+          name: 'Copy the rides',
+          run: () => {
+            throw failures.shift()
+          },
+        },
+      ])
+      seen = run.items
+      return <button type="button" onClick={run.start}>Start</button>
+    }
+    render(<Run />)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+    expect(seen[0]?.retry).toBe(false)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+    expect(seen[0]?.state).toBe('failed')
+    expect(seen[0]).not.toHaveProperty('retry')
+  })
+
+  it('still offers Try again when a task throws something other than an Error, or null', async () => {
+    for (const thrown of ['The drive went away.', null, undefined, 42, { retry: 'no' }, { retry: 0 }]) {
+      const { unmount } = render(
+        <Setup
+          tasks={[
+            {
+              id: 'copy',
+              name: 'Copy the rides',
+              run: () => {
+                throw thrown
+              },
+            },
+          ]}
+        />,
+      )
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+      expect(row('Copy the rides').dataset.state).toBe('failed')
+      expect(within(row('Copy the rides')).getByRole('alert').textContent).toBe(String(thrown))
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+      unmount()
+    }
+  })
+
+  it('ignores a thrown retry: false from a run a restart replaced', async () => {
+    const gates = [gate(), gate()]
+    const runs = [...gates]
+    render(<Setup tasks={[{ id: 'copy', name: 'Copy the rides', run: () => runs.shift()?.promise }]} />)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Restart' })))
+    await act(async () => gates[0]?.fail(Object.assign(new Error('The backup drive is read-only.'), { retry: false })))
+    expect(row('Copy the rides').dataset.state).toBe('working')
+    await act(async () => gates[1]?.fail(new Error('The network dropped.')))
+    expect(within(row('Copy the rides')).getByRole('alert').textContent).toBe('The network dropped.')
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('keeps a task’s retry: false over a thrown retry: true', async () => {
+    let seen: readonly TaskProgress[] = []
+    function Run() {
+      const run = useTasks([
+        {
+          id: 'copy',
+          name: 'Copy the rides',
+          retry: false,
+          run: () => {
+            throw Object.assign(new Error('The backup drive is read-only. Unlock it, then start again.'), { retry: true })
+          },
+        },
+      ])
+      seen = run.items
+      return (
+        <>
+          <button type="button" onClick={run.start}>Start</button>
+          <Checklist items={run.items} onRetry={run.start} />
+        </>
+      )
+    }
+    render(<Run />)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+    expect(seen[0]?.retry).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
 })
