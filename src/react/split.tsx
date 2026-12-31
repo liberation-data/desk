@@ -59,11 +59,12 @@ export interface SplitProps {
    */
   readonly sideScrolls?: boolean
   /**
-   * The most of the window it may take, as CSS: `50%` (the default), `420px`. A size remembered from
-   * a big screen never leaves a small one without room for the rest. The edge announces the size as drawn, in px,
-   * with this cap (px or %) applied: `aria-valuenow`, `aria-valuemin` and, once laid out, `aria-valuemax`.
+   * The most of the split it may take: a `SplitSize`, `50%` (the default), `420` px or `"320sp"` beside a `min` in sp,
+   * or any other CSS length (`"30rem"`). A size remembered from a big screen never leaves a small one without room
+   * for the rest. The edge announces the size as drawn, in px, with this cap (a `SplitSize` or px) applied:
+   * `aria-valuenow`, `aria-valuemin` and, once laid out, `aria-valuemax`.
    */
-  readonly max?: string
+  readonly max?: SplitSize | string
   /** Remembers the size in this browser under this key, so the panel opens at the size it was left at. */
   readonly remember?: string
   /** What the edge is called to assistive technology. Default "Resize". */
@@ -74,15 +75,19 @@ export interface SplitProps {
 /** How far an arrow key moves the edge, in px whatever the unit: what is drawn moves the same at every size. */
 const STEP = 16
 
+/** `text` as a `SplitSize`, a bare number as px, or null where it is none. */
+const sizeOf = (text: string): SplitSize | null =>
+  /^(\d*\.)?\d+(%|sp)?$/.test(text) ? (/\d$/.test(text) ? Number(text) : (text as SplitSize)) : null
+
 function recall(name: string | undefined, scope: string, fallback: SplitSize): SplitSize {
-  const stored = recalled(scope, 'split', name) ?? ''
+  const stored = sizeOf(recalled(scope, 'split', name) ?? '')
   // Anything that is not a positive size is none; a bare number is px, as earlier versions kept it. One below `min`,
   // left before `min` was raised, is drawn at the narrowest, where it was left, not back at the default.
-  return /^(\d*\.)?\d+(%|sp)?$/.test(stored) && parseFloat(stored) > 0 ? (/\d$/.test(stored) ? Number(stored) : (stored as SplitSize)) : fallback
+  return stored !== null && parseFloat(String(stored)) > 0 ? stored : fallback
 }
 
-/** A size in px, given the split's own length along the way it is sized and the text size. Also reads `max`'s px and %. */
-const pxOf = (size: SplitSize | string, whole: number, scale: number) => {
+/** A size in px, given the split's own length along the way it is sized and the text size. */
+const pxOf = (size: SplitSize, whole: number, scale: number) => {
   const text = String(size)
   return parseFloat(text) * (text.endsWith('%') ? whole / 100 : text.endsWith('sp') ? scale : 1)
 }
@@ -132,13 +137,15 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   const [kept, setKept] = useState(() => recall(remember, scope, size))
   // Never narrower than `min` as it is now: a bar that showed, or a `min` raised, widens a panel drawn narrower.
   // Px with px is worked out here, as it always was; any other mix is left to CSS.
+  // `max` as a SplitSize where it is one, `420px` taken as px; any other CSS is left to CSS, and caps nothing read here.
+  const cap = typeof max === 'number' ? max : sizeOf(max.replace(/(\d)px$/, '$1'))
   const extent = typeof kept === 'number' && typeof least === 'number' ? `${Math.max(min, kept)}px` : `max(${cssOf(least, added)}, ${cssOf(kept, 0)})`
-  // What is drawn, in px, whatever caps it: `max` (px or %, as the split is long; any other CSS is left to it), and the split itself.
-  const most = Math.min(whole || Infinity, (/^\d*\.?\d+(px|%)?$/.test(max) && pxOf(max, whole || Infinity, scale)) || Infinity)
+  // What is drawn, in px, whatever caps it: `max` (any other CSS is left to it), and the split itself.
+  const most = Math.min(whole || Infinity, (cap !== null && pxOf(cap, whole || Infinity, scale)) || Infinity)
   const drawn = Math.round(Math.min(most, Math.max(min, px(kept))))
   const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const length = (css: string) => `min(${css}, ${max})`
+  const length = (css: string) => `min(${css}, ${cap === null ? max : cssOf(cap, 0)})`
 
   // Measured as the split resizes, and the text size read again as it changes (`desk-themechange`), in the split's
   // own document: it can be drawn in another (a window popped out).
@@ -270,7 +277,8 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       aria-label={label}
       // As drawn, in px: `max` or the split may cap what was asked for.
       aria-valuenow={drawn}
-      aria-valuemin={Math.round(min)}
+      // Never above what is drawn: a `min` in sp can outgrow a `max` in px as the text grows.
+      aria-valuemin={Math.round(Math.min(min, most))}
       aria-valuemax={most < Infinity ? Math.round(most) : undefined}
       tabIndex={0}
       className="desk-split-edge"
