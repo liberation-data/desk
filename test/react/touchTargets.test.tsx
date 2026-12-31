@@ -77,8 +77,9 @@ describe('touch targets (HIG.md §9)', () => {
     expect(coarseFor('.desk-slider-track').some(rule => rule.decls.get('height') === '44px')).toBe(true)
   })
 
-  it('draws a folding sidebar heading a finger tall: an area grown past it would take the taps of the rows beside it', () => {
-    expect(coarseFor('.desk-sidebar-fold').some(rule => rule.decls.get('min-height') === '44px')).toBe(true)
+  it.each(['.desk-sidebar-fold', '.desk-sidebar-item'])('draws %s a finger tall, under a finger only: an area grown past it would take the taps of the rows beside it', part => {
+    expect(coarseFor(part).some(rule => rule.decls.get('min-height') === '44px')).toBe(true)
+    expect(plainFor(part).some(rule => rule.decls.get('min-height') === '44px')).toBe(false)
   })
 
   it('draws each sidebar row a finger tall too, its icon and words centred in it, and its heading so with it', () => {
