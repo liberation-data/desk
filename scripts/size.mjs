@@ -117,6 +117,11 @@
  *   attached-sheet commands of #526 together: the list placed beside its control and kept to its window, a layer for
  *   Escape, every window around a popover, an action sheet or a list followed, closed as one minimizes or goes behind
  *   (102.7 measured; 102.7 + 1 = 103.7).
+ * `react` went from 103.7 to 105.1 on 2026-12-31 with Split's sizes as a fraction of the split and in sp (#541, #501):
+ *   `"50%"` drawn as CSS that follows the split, `"200sp"` growing with the text size, the split's own length and the
+ *   text size followed for the drag, the keys and the edge's drawn aria values, and a size remembered in its unit;
+ *   after two trims (one localStorage reader and writer for Split, Sidebar and widgets, one observeSize for five
+ *   ResizeObserver sites, 103.67 → 103.50), 104.1 measured; 104.1 + 1 = 105.1.
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -149,7 +154,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { measure } from './measure.mjs'
 
-const BUDGETS = { core: 32.9, assist: 11.1, react: 103.7, css: 19.5, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 32.9, assist: 11.1, react: 105.1, css: 19.5, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

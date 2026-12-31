@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode } from 'react'
 import { useAssistField } from './assistField.js'
+import { observeSize } from './place.js'
 
 /*
  * Controls carry their own behaviour and accessibility; their look comes only
@@ -157,12 +158,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
   }
 
   // The track changing size moves every option in it: a row that fills its window, a font arriving.
-  useEffect(() => {
-    if (typeof ResizeObserver === 'undefined' || !group.current) return
-    const observer = new ResizeObserver(() => { fit(); place(); reveal() })
-    observer.observe(group.current)
-    return () => observer.disconnect()
-  }, [])
+  useEffect(() => observeSize(group.current, () => { fit(); place(); reveal() }), [])
 
   // A host's assistant sees it as the choice it is (core/assist.ts): buttons drawn as radios are no form control Desk reads.
   useAssistField(group, { name: label, kind: 'choice', options: options.filter(o => !o.disabled).map(o => ({ value: o.value, label: o.accessibleLabel ?? o.label })) }, {

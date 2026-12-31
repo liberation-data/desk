@@ -1,7 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
-import { deskStorageKey } from '../core/storageKey.js'
-import { useStorageScope } from './context.js'
+import { recalled, remember, useStorageScope } from './context.js'
 
 /*
  * A source list: the places inside a window. It is navigation, not a menu, so
@@ -74,22 +73,8 @@ export interface SidebarProps {
 
 /** A section's remembered fold: true, false, or undefined for none (or anything storage holds that isn't one). */
 function recall(scope: string, name: string | undefined): boolean | undefined {
-  if (!name) return undefined
-  try {
-    const stored = globalThis.localStorage?.getItem(deskStorageKey(scope, 'sidebar', name))
-    return stored === 'folded' ? true : stored === 'open' ? false : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function keep(scope: string, name: string | undefined, folded: boolean) {
-  if (!name) return
-  try {
-    globalThis.localStorage?.setItem(deskStorageKey(scope, 'sidebar', name), folded ? 'folded' : 'open')
-  } catch {
-    // Private windows and full storage: the section still folds, it just opens as the app says next time.
-  }
+  const stored = recalled(scope, 'sidebar', name)
+  return stored === 'folded' ? true : stored === 'open' ? false : undefined
 }
 
 export function Sidebar({ sections, value, onChange, label, footer, className, focusOnly }: SidebarProps) {
@@ -106,7 +91,7 @@ export function Sidebar({ sections, value, onChange, label, footer, className, f
     if (folded === isFolded(section)) return
     if (section.collapsed === undefined) {
       setOwn(was => ({ ...was, [section.id]: folded }))
-      keep(scope, section.remember, folded)
+      remember(scope, 'sidebar', section.remember, folded ? 'folded' : 'open')
     }
     section.onCollapsedChange?.(folded)
   }
