@@ -3351,7 +3351,7 @@ npm run check:menubar   # a host's menu bar crowded by an app's menus, in every 
 npm run check:menubar-contrast  # the menu bar's glass over wallpapers: its text at 4.5:1, in headless Chrome
 npm run check:editor    # the rich text editor typed into in headless Chrome: quotes split, pastes filtered
 npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
-npm run check:frame-sheet  # an embedded app under its window's sheet in headless Chrome: no focus, press or key reaches it
+npm run check:frame-sheet  # an embedded app under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches it
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```

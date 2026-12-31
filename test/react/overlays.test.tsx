@@ -533,12 +533,15 @@ describe('Sheet', () => {
    */
   describe('takes the focus back from a frame it covers (desk#527)', () => {
     afterEach(() => vi.useRealTimers())
-    function Covered({ level = 'window' }: { readonly level?: 'window' | 'desk' }) {
-      const desk = createDesk()
-      desk.open('card')
-      desk.open('notes')
+    function Covered({ level = 'window', open = true }: { readonly level?: 'window' | 'desk' | 'both'; readonly open?: boolean }) {
+      const [desk] = useState(() => {
+        const desk = createDesk()
+        // The key window last: card, under both sheets, as jsdom has no inert to keep the desk's focus out of a window.
+        for (const id of level === 'both' ? ['notes', 'card'] : ['card', 'notes']) desk.open(id)
+        return desk
+      })
       const sheet = (
-        <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button>Export</Button>}>
+        <Sheet open={open} onDismiss={() => {}} title="Export rides" actions={<Button>Export</Button>}>
           <TextField label="File name" />
           <AppFrame title="Preview" srcDoc="<p>preview</p>" />
         </Sheet>
@@ -550,11 +553,11 @@ describe('Sheet', () => {
             renderWindow={id => (
               <>
                 <AppFrame title={`${id} app`} srcDoc="<p>app</p>" />
-                {id === 'card' && level === 'window' && sheet}
+                {id === 'card' && level !== 'desk' && sheet}
               </>
             )}
           />
-          {level === 'desk' && sheet}
+          {level !== 'window' && sheet}
         </DeskProvider>
       )
     }
@@ -581,6 +584,35 @@ describe('Sheet', () => {
       render(<Covered level="desk" />)
       frameTakes('notes app')
       expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
+    it('a desk-level sheet over a window sheet: the desk-level one takes it', () => {
+      vi.useFakeTimers()
+      render(<Covered level="both" />)
+      frameTakes('card app')
+      expect(document.activeElement?.closest('.desk-sheet')?.closest('[data-desk-window]')).toBeNull()
+      expect(document.activeElement).toHaveProperty('tagName', 'INPUT')
+    })
+
+    it('from a frame in a window behind, which comes forward with it', () => {
+      vi.useFakeTimers()
+      render(<Covered />)
+      expect(document.querySelector('[data-desk-window="notes"]')?.hasAttribute('data-focused')).toBe(true)
+      frameTakes('card app')
+      expect(document.querySelector('[data-desk-window="card"]')?.hasAttribute('data-focused')).toBe(true)
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
+    it('closed in that turn, takes nothing back', () => {
+      vi.useFakeTimers()
+      const { rerender } = render(<Covered />)
+      act(() => {
+        screen.getByTitle('card app').focus()
+        window.dispatchEvent(new FocusEvent('blur'))
+      })
+      rerender(<Covered open={false} />)
+      act(() => vi.advanceTimersByTime(0))
+      expect(document.activeElement).toBe(screen.getByTitle('card app'))
     })
 
     it('leaves it to a frame in the sheet, and to one in a window the sheet does not cover', () => {
