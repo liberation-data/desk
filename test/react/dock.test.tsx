@@ -884,6 +884,41 @@ describe('telling a host a stack shows', () => {
     }
   })
 
+  // A pointer's whole click, as a browser gives it: the press, focus to what has it, the release, then the click.
+  const clickThrough = (on: HTMLElement, pointerType = 'mouse') => {
+    fireEvent.pointerDown(on, { button: 0, isPrimary: true, pointerId: 1, pointerType, clientX: 30, clientY: 30 })
+    act(() => on.focus())
+    fireEvent.pointerUp(on, { button: 0, isPrimary: true, pointerId: 1, pointerType, clientX: 30, clientY: 30 })
+    fireEvent.click(on, { detail: 1 })
+    act(() => vi.runAllTimers())
+  }
+
+  // The dock holds a close only for a press elsewhere in it: one on the open stack's own button, in its panel, or on the
+  // next stack, does what it did before the hold (desk#521).
+  it('folds a stack at a pointer click on its own button, and opens and chooses through whole pointer clicks', () => {
+    vi.useFakeTimers()
+    try {
+      for (const pointerType of ['mouse', 'touch']) {
+        const told = vi.fn()
+        const { unmount } = render(view(TWO, told))
+        const garage = screen.getByRole('button', { name: 'Garage' })
+        clickThrough(garage, pointerType)
+        expect(garage.getAttribute('aria-expanded')).toBe('true')
+        clickThrough(garage, pointerType)
+        expect(garage.getAttribute('aria-expanded')).toBe('false')
+        clickThrough(garage, pointerType)
+        clickThrough(screen.getByRole('button', { name: 'Shed' }), pointerType)
+        expect(screen.getByRole('dialog', { name: 'Shed' })).toBeTruthy()
+        clickThrough(within(screen.getByRole('dialog', { name: 'Shed' })).getByRole('button', { name: 'Mower' }), pointerType)
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(told.mock.calls).toEqual([[true], [false], [true], [false]])
+        unmount()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('says open once as a long press on an item opens its menu over the panel (desk#520)', () => {
     vi.useFakeTimers()
     try {
