@@ -34,6 +34,7 @@ function itemModel(item: DockItem, state: DeskState): HostDockItem {
     id: item.id,
     label: item.label,
     ...(item.description === undefined ? {} : { description: item.description }),
+    ...(item.name === undefined ? {} : { name: item.name }),
     ...(item.image === undefined ? {} : { image: item.image }),
     ...(badge === undefined ? {} : { badge }),
     ...(item.disabled ? { disabled: true } : {}),

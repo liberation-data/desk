@@ -85,6 +85,8 @@ export interface HostDockItem {
   readonly id: string
   readonly label: string
   readonly description?: string
+  /** Its accessible name and tooltip where they say more than its label, as a `DockItem`'s `name`. */
+  readonly name?: string
   /** An image URL or `data:` URI from the item's `image`; a host without one draws the label. */
   readonly image?: string
   /** The badge as text; `''` for a badge that is not text, which a host draws as a dot. */

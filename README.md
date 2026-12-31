@@ -1286,7 +1286,8 @@ Nothing else in the app changes:
   sends back what was chosen, which runs as a click would. Shortcuts are shared as with any host's menu
   bar: the host gives those with `mod` or `super` a key, as a native menu's key equivalents work whichever app has
   focus, and the app binds the rest, an action's included (it crosses `showOnly`). Give a dock item an `image` (a URL or `data:` URI) for the host to
-  draw, since `icon` is a React node and cannot cross. Widgets stay on the app's desktop.
+  draw, since `icon` is a React node and cannot cross. Its `name` crosses, and is its accessible name and tooltip in the host's dock as
+  in the app's (desk#485). Widgets stay on the app's desktop.
 - The host's frame has one Settings and one About for every app, so a hosted app draws no gear and no
   About item, in its app menu or its Help menu. It sends what its `app` declares instead: its Settings
   sections by id, title, group and badge (their controls stay in the app, which opens its own Settings
