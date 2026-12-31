@@ -233,7 +233,9 @@ async function main(name) {
   let asked = 0
   let tagsAsked = 0
   try {
-    const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    // No user or system config, as for the script below: one that signs commits fails here when gpg does.
+    const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+    const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
     for (const [installation, byName] of Object.entries(scenario.installations)) {
       for (const [full, files] of Object.entries(byName)) {
         const work = join(root, 'work', full)
@@ -414,6 +416,8 @@ async function main(name) {
           DESK_BUMP_TEST_REGISTRY: `${base}/registry`,
           DESK_BUMP_TEST_GIT: `file://${join(root, 'git')}`,
           DESK_BUMP_TEST_RETRY_MS: '10',
+          // Every git the script starts, its children's children too, so a test can see none is left in the background.
+          GIT_TRACE2_EVENT: join(root, 'git-trace.json'),
         },
       })
       let out = '', err = ''
@@ -425,7 +429,13 @@ async function main(name) {
     let summary = ''
     try { summary = readFileSync(join(root, 'summary.md'), 'utf8') } catch {}
     const heads = Object.fromEntries(repos.map(r => [r.full_name, r.head]))
-    process.stdout.write(JSON.stringify({ ...run, summary, writes, denied, heads, asked, tagsAsked }))
+    // A git that detaches (auto maintenance after a fetch) runs on in the clone as the script removes it (desk#542).
+    let gits = []
+    try {
+      gits = readFileSync(join(root, 'git-trace.json'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line))
+        .filter(e => e.event === 'cmd_name').map(e => e.name)
+    } catch {}
+    process.stdout.write(JSON.stringify({ ...run, summary, writes, denied, heads, asked, tagsAsked, gits }))
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -21,7 +21,7 @@ declare module 'node:child_process' {
   export function execFileSync(
     file: string,
     args: readonly string[],
-    options: { cwd: string; env: Record<string, string | undefined>; encoding: 'utf8' },
+    options: { cwd: string; env: Record<string, string | undefined>; encoding: 'utf8'; stdio?: 'pipe' },
   ): string
 }
 declare module 'node:os' {

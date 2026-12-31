@@ -266,7 +266,11 @@ async function latestVersion(version, waitMs = 10 * 60_000) {
   }
 }
 
-/** Runs git with [token] as the credential of its requests, never on its command line or in a remote's URL. */
+/**
+ * Runs git with [token] as the credential of its requests, never on its command line or in a remote's URL. With no
+ * auto maintenance: the fetch of each file read from the clone starts one, which detaches and runs on in the clone
+ * as it is removed (desk#542).
+ */
 function git(args, { cwd, token }) {
   const auth = Buffer.from(`x-access-token:${token}`).toString('base64')
   return execFileSync('git', args, {
@@ -274,7 +278,15 @@ function git(args, { cwd, token }) {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${auth}` },
+    env: {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+      GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${auth}`,
+      GIT_CONFIG_KEY_1: 'maintenance.auto',
+      GIT_CONFIG_VALUE_1: 'false',
+    },
   })
 }
 
@@ -364,7 +376,7 @@ async function bumpedFiles(repo, token, base, published) {
     }
     return { head, files }
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
 }
 

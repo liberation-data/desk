@@ -228,6 +228,7 @@ interface Run {
   heads: Record<string, string>
   asked: number
   tagsAsked: number
+  gits: string[]
 }
 
 const FIXTURE = decodeURIComponent(new URL('./bump-downstream-fixture.mjs', import.meta.url).pathname)
@@ -253,6 +254,14 @@ describe('a release', () => {
     expect(pull.body.body).toContain('- 0.64.0 (https://github.com/liberation-data/desk/releases/tag/v0.64.0): `package.json`, `web/package.json`')
     // Its token was for it alone, allowed to write only what a bump writes.
     expect(tree.permissions).toEqual({ contents: 'write', pull_requests: 'write', metadata: 'read' })
+  })
+
+  it("leaves no git running in the background: one would write in a clone while it is removed (desk#542)", () => {
+    const { code, gits } = run('opens')
+    expect(code).toBe(0)
+    // The clone's files are fetched as read, so git fetched: that it ran shows the trace saw the lazy fetches.
+    expect(gits).toContain('fetch')
+    expect(gits.filter(name => name === 'maintenance' || name === 'gc')).toEqual([])
   })
 
   it('turns auto-merge on, squash, for the pull request it opened', () => {
