@@ -699,3 +699,89 @@ describe('a split sized as a fraction of itself, or with the text size (desk#541
     expect(now()).toBe('280')
   })
 })
+
+describe('a split in a right-to-left layout (desk#547)', () => {
+  // The direction is read from the layout, so a `dir` on a wrapper is enough: jsdom inherits it into `direction`.
+  const rtl = (props: { at?: 'start' | 'end'; orientation?: 'vertical' } = {}) =>
+    render(<div dir="rtl"><Split side={<p>side</p>} remember="w" {...props}><p>main</p></Split></div>)
+  const kept = () => localStorage.getItem('desk.split.w')
+
+  it('at the start, drawn on the right, widens as the edge is dragged leftwards, towards the middle', () => {
+    rtl()
+    drag(720, 640)
+    expect(size()).toBe('min(360px, 50%)')
+    expect(kept()).toBe('360')
+    expect(edge().getAttribute('aria-valuenow')).toBe('360')
+  })
+
+  it('at the start, narrows as the edge is dragged rightwards, away from the middle', () => {
+    rtl()
+    drag(720, 760)
+    expect(kept()).toBe('240')
+  })
+
+  it('at the start, widens on ArrowLeft, the arrow pointing away from it, and narrows on ArrowRight', () => {
+    rtl()
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowLeft' }))
+    expect(kept()).toBe('296')
+    drawn = 296
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
+    expect(kept()).toBe('280')
+  })
+
+  it('at the end, drawn on the left, widens as the edge is dragged rightwards, towards the middle', () => {
+    rtl({ at: 'end' })
+    drag(280, 330)
+    expect(kept()).toBe('330')
+    drawn = 330
+    drag(330, 300)
+    expect(kept()).toBe('300')
+  })
+
+  it('at the end, widens on ArrowRight, the arrow pointing away from it, and narrows on ArrowLeft', () => {
+    rtl({ at: 'end' })
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
+    expect(kept()).toBe('296')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowLeft' }))
+    expect(kept()).toBe('264')
+  })
+
+  it('left to right, still widens rightwards at the start and leftwards at the end, by the pointer and the keys', () => {
+    render(<div dir="ltr"><Split side={<p>side</p>} remember="w"><p>main</p></Split></div>)
+    drag(280, 330)
+    expect(kept()).toBe('330')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
+    expect(kept()).toBe('296')
+    cleanup()
+    localStorage.clear()
+    render(<div dir="ltr"><Split side={<p>side</p>} at="end" remember="w"><p>main</p></Split></div>)
+    drag(700, 650)
+    expect(kept()).toBe('330')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowLeft' }))
+    expect(kept()).toBe('296')
+  })
+
+  it('follows a dir changed after it drew, as the next key begins', () => {
+    const { container } = render(<div dir="ltr"><Split side={<p>side</p>} remember="w"><p>main</p></Split></div>)
+    ;(container.firstElementChild as HTMLElement).dir = 'rtl'
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowLeft' }))
+    expect(kept()).toBe('296')
+  })
+
+  it('one above the other, is not mirrored: grows downwards from the top and upwards from the bottom', () => {
+    rtl({ orientation: 'vertical' })
+    drag(280, 330, 'y')
+    expect(kept()).toBe('330')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowDown' }))
+    expect(kept()).toBe('296')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowLeft' }))
+    expect(kept()).toBe('296')
+    cleanup()
+    localStorage.clear()
+    rtl({ orientation: 'vertical', at: 'end' })
+    drag(600, 560, 'y')
+    expect(kept()).toBe('320')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowUp' }))
+    expect(kept()).toBe('296')
+  })
+})

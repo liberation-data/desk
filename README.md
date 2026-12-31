@@ -502,7 +502,9 @@ narrowest there. `sideScrolls` says the side section scrolls, as a long `Sidebar
 first element), is added to `min`, so what `min` was chosen to hold still fits once the bar shows (side by side only;
 nothing where bars are drawn over the content). Once seen it is kept, so
 widening the panel until it no longer scrolls doesn't narrow it again. `at="end"` puts the side section on the
-right. `orientation="vertical"` puts one above the other instead, such as an
+right. Under `dir="rtl"` the sections are mirrored, `at="start"` on the right, and so is the edge: it follows the
+pointer, and the arrow pointing away from the side section widens it. The direction is read as each drag or key
+begins, so a `dir` changed later is followed; the size kept and announced is the same either way. `orientation="vertical"` puts one above the other instead, such as an
 editor over the results it runs: `at` is then the top or the bottom, the sizes are heights, and the edge moves up
 and down. Dragging from one section to the other is the ordinary
 `useDragSource` and `useDropTarget` (see [Dragging between windows](#dragging-between-windows)), which
