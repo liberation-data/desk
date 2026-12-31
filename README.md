@@ -588,7 +588,7 @@ import { TokenField } from '@liberation-data/desk/react'
   fullText={p => `${p.name} <${p.address}>`}     // shown on hover and focus, and what editing starts from
   validate={p => (isAddress(p.address) ? null : 'Add the part after the @.')}
   suggest={text => contacts.search(text)}        // may be async: a later keystroke wins
-  suggestionDetail={p => p.foundAs}              // optional: a suggestion's second line ("Mum (Anna Berg)"); '' for none
+  suggestionDetail={p => p.foundAs}              // optional: a suggestion's second line ("Mum (Robin Sample)"); '' for none
   suggestionIcon={p => <Avatar person={p} />}    // optional: a picture before each suggestion, 24px, never read
   tokenTint={p => p.colour}                      // optional: a CSS colour per token (the initials circle's), or undefined
   markMatch                                      // optional: the typed letters marked in each suggestion

@@ -60,7 +60,7 @@ export interface SetupProgress<Answers> {
   readonly index: number
   readonly setIndex: (index: number) => void
   readonly answers: Answers
-  /** Merges into the answers: `answer({ rider: 'Jasper Blues' })`. */
+  /** Merges into the answers: `answer({ rider: 'Sam Sample' })`. */
   readonly answer: (patch: Partial<Answers>) => void
   readonly finished: boolean
   readonly finish: () => void

@@ -19,11 +19,11 @@ const REAL = [
   'Berners-Lee',
   'Perlman',
   'Lamport',
-  'Jasper Blues',
+  'Jasper',
 ]
 
 /* Where a name is said as itself, not as a sample: the site's credit to Desk's author. */
-const CREDITED: Record<string, readonly string[]> = { 'Jasper Blues': ['website/src/pages/index.astro'] }
+const CREDITED: Record<string, readonly string[]> = { Jasper: ['website/src/pages/index.astro'] }
 
 const TEXT = /\.(tsx?|mjs|js|astro|md|html|css|json|txt)$/
 const SKIP = /(^|\/)(node_modules|dist|\.astro)\//

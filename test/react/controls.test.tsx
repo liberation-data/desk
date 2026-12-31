@@ -436,7 +436,7 @@ describe('TextField', () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(<TextField label="Rider name" onChange={onChange} />)
-    await user.type(screen.getByRole('textbox'), 'Jasper')
+    await user.type(screen.getByRole('textbox'), 'Jordan')
     expect(onChange).toHaveBeenCalledTimes(6)
   })
 })

@@ -847,7 +847,7 @@ describe('nativeWindowTitle', () => {
   it('is the thing shown, without the app’s name the browser tab adds', () => {
     expect(nativeWindowTitle('“invoices” — Mail', 'Mail')).toBe('“invoices”')
     expect(nativeWindowTitle('Mail — Mail', 'Mail')).toBe('Mail')
-    expect(nativeWindowTitle('Tess Morgan — Mail', 'Mail')).toBe('Tess Morgan')
+    expect(nativeWindowTitle('Robin — Mail', 'Mail')).toBe('Robin')
     expect(nativeWindowTitle('Mail', 'Mail')).toBe('Mail')
     expect(nativeWindowTitle('', 'Mail')).toBe('Mail')
     expect(nativeWindowTitle(undefined, 'Mail')).toBe('Mail')

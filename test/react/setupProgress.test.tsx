@@ -19,7 +19,7 @@ function Probe({ store }: { readonly store?: SetupStore<Answers> }) {
     <>
       <p>{`step ${setup.index} · ${setup.answers.rider || 'nobody'} · ${setup.answers.maps} · ${setup.finished ? 'finished' : 'not finished'}`}</p>
       <button type="button" onClick={() => setup.setIndex(setup.index + 1)}>Next</button>
-      <button type="button" onClick={() => setup.answer({ rider: 'Jasper Blues' })}>Name</button>
+      <button type="button" onClick={() => setup.answer({ rider: 'Sam Sample' })}>Name</button>
       <button type="button" onClick={setup.finish}>Finish</button>
       <button type="button" onClick={setup.reset}>Reset</button>
     </>
@@ -40,7 +40,7 @@ describe('useSetupProgress', () => {
 
     render(<Probe />)
     await screen.findByText(/^step /)
-    expect(line()).toBe('step 2 · Jasper Blues · online · not finished')
+    expect(line()).toBe('step 2 · Sam Sample · online · not finished')
   })
 
   it('remembers that setup is finished, until it is reset', async () => {
@@ -78,9 +78,9 @@ describe('useSetupProgress', () => {
   })
 
   it('fills in answers added since the record was saved', async () => {
-    localSetupStore<Partial<Answers>>('garage').save({ index: 1, answers: { rider: 'Jasper Blues' }, finished: false })
+    localSetupStore<Partial<Answers>>('garage').save({ index: 1, answers: { rider: 'Sam Sample' }, finished: false })
     render(<Probe />)
     await screen.findByText(/^step /)
-    expect(line()).toBe('step 1 · Jasper Blues · online · not finished')
+    expect(line()).toBe('step 1 · Sam Sample · online · not finished')
   })
 })

@@ -23,9 +23,9 @@ interface Person {
   readonly address: string
 }
 
-const ADA: Person = { name: 'Ada Lovelace', address: 'ada@example.org' }
-const ALAN: Person = { name: 'Alan Turing', address: 'alan@example.org' }
-const GRACE: Person = { name: 'Grace Hopper', address: 'grace@example.org' }
+const ADA: Person = { name: 'Ada', address: 'ada@example.org' }
+const ALAN: Person = { name: 'Alan', address: 'alan@example.org' }
+const GRACE: Person = { name: 'Grace', address: 'grace@example.org' }
 const PEOPLE = [ADA, ALAN, GRACE]
 
 /** `Name <address>` or a bare address, comma, semicolon or line separated: as Mail would parse. */
@@ -127,7 +127,7 @@ describe('TokenField: making tokens', () => {
     const { user } = mount({ suggest: NONE, initial: [ADA, ALAN] })
     await user.click(field())
     await user.keyboard('bob@x.org{Home}{ArrowLeft}{ArrowLeft}')
-    expect(document.activeElement).toBe(token('Ada Lovelace'))
+    expect(document.activeElement).toBe(token('Ada'))
     expect(value()).toBe(`${fullText(ADA)} | ${fullText(ALAN)}`)
     await user.click(screen.getByRole('button', { name: 'After' }))
     expect(value()).toBe(`${fullText(ADA)} | ${fullText(ALAN)} | bob@x.org`)
@@ -137,8 +137,8 @@ describe('TokenField: making tokens', () => {
   it('makes several tokens of pasted text with several items, and pastes one item as text to go on typing', async () => {
     const { user } = mount({ suggest: NONE })
     await user.click(field())
-    await user.paste('Ada Lovelace <ada@example.org>, alan@example.org')
-    expect(value()).toBe('Ada Lovelace <ada@example.org> | alan@example.org')
+    await user.paste('Ada <ada@example.org>, alan@example.org')
+    expect(value()).toBe('Ada <ada@example.org> | alan@example.org')
     await user.paste('grace@exa')
     expect(field()).toHaveProperty('value', 'grace@exa')
     expect(tokens()).toHaveLength(2)
@@ -199,7 +199,7 @@ describe('TokenField: what is committed is exactly what the person chose', () =>
     const { user } = mount()
     await user.click(field())
     await user.keyboard('ad')
-    await user.hover(screen.getByRole('option', { name: /Ada Lovelace/ }))
+    await user.hover(screen.getByRole('option', { name: /Ada/ }))
     expect(highlighted()).toHaveLength(0)
     await user.keyboard('{Enter}')
     expect(value()).toBe('ad')
@@ -257,7 +257,7 @@ describe('TokenField: what is committed is exactly what the person chose', () =>
     const { user } = mount()
     await user.click(field())
     await user.keyboard('a')
-    await user.click(screen.getByRole('option', { name: /Grace Hopper/ }))
+    await user.click(screen.getByRole('option', { name: /Grace/ }))
     expect(value()).toBe(fullText(GRACE))
     expect(document.activeElement).toBe(field())
   })
@@ -279,7 +279,7 @@ describe('TokenField: what is committed is exactly what the person chose', () =>
     await user.keyboard('l')
     await act(async () => answers.al!([ALAN]))
     await act(async () => answers.a!([ADA, ALAN, GRACE]))
-    expect(options().map(option => option.textContent)).toEqual([`Alan Turing${fullText(ALAN)}`])
+    expect(options().map(option => option.textContent)).toEqual([`Alan${fullText(ALAN)}`])
   })
 })
 
@@ -342,7 +342,7 @@ describe('TokenField: validation', () => {
 describe('TokenField: tokens', () => {
   it('shows the label, and the full value on hover and in its description on focus', async () => {
     const { user } = mount({ initial: [ADA] })
-    const ada = token('Ada Lovelace')
+    const ada = token('Ada')
     expect(ada.getAttribute('title')).toBe(fullText(ADA))
     const described = (ada.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent)
     expect(described).toContain(fullText(ADA))
@@ -355,8 +355,8 @@ describe('TokenField: tokens', () => {
     const { user } = mount({ initial: [ADA, ALAN] })
     await user.click(field())
     await user.keyboard('{Backspace}')
-    expect(document.activeElement).toBe(token('Alan Turing'))
-    expect(token('Alan Turing').hasAttribute('data-selected')).toBe(true)
+    expect(document.activeElement).toBe(token('Alan'))
+    expect(token('Alan').hasAttribute('data-selected')).toBe(true)
     expect(tokens()).toHaveLength(2)
     await user.keyboard('{Backspace}')
     expect(value()).toBe(fullText(ADA))
@@ -373,7 +373,7 @@ describe('TokenField: tokens', () => {
 
   it('removes a selected token with Delete, whole', async () => {
     const { user } = mount({ initial: [ADA, ALAN] })
-    await user.click(token('Ada Lovelace'))
+    await user.click(token('Ada'))
     await user.keyboard('{Delete}')
     expect(value()).toBe(fullText(ALAN))
   })
@@ -382,10 +382,10 @@ describe('TokenField: tokens', () => {
     const { user } = mount({ initial: [ADA, ALAN, GRACE] })
     await user.click(field())
     await user.keyboard('{ArrowLeft}')
-    expect(document.activeElement).toBe(token('Grace Hopper'))
+    expect(document.activeElement).toBe(token('Grace'))
     await user.keyboard('{ArrowLeft}')
-    expect(document.activeElement).toBe(token('Alan Turing'))
-    expect(token('Grace Hopper').hasAttribute('data-selected')).toBe(false)
+    expect(document.activeElement).toBe(token('Alan'))
+    expect(token('Grace').hasAttribute('data-selected')).toBe(false)
     await user.keyboard('{ArrowRight}{ArrowRight}')
     expect(document.activeElement).toBe(field())
     await user.keyboard('{ArrowLeft}{Shift>}{ArrowLeft}{/Shift}')
@@ -397,32 +397,32 @@ describe('TokenField: tokens', () => {
 
   it('selects several with Shift+click', async () => {
     const { user } = mount({ initial: [ADA, ALAN, GRACE] })
-    await user.click(token('Ada Lovelace'))
+    await user.click(token('Ada'))
     await user.keyboard('{Shift>}')
-    await user.click(token('Alan Turing'))
+    await user.click(token('Alan'))
     await user.keyboard('{/Shift}')
     expect(tokens().map(t => t.hasAttribute('data-selected'))).toEqual([true, true, false])
   })
 
   it('turns a token back into text on a double-click, and back into a token at the same place when done', async () => {
     const { user } = mount({ initial: [ADA, ALAN, GRACE], suggest: NONE })
-    await user.dblClick(token('Alan Turing'))
-    const editor = screen.getByRole('combobox', { name: 'Edit Alan Turing' })
+    await user.dblClick(token('Alan'))
+    const editor = screen.getByRole('combobox', { name: 'Edit Alan' })
     expect(document.activeElement).toBe(editor)
     expect(editor).toHaveProperty('value', fullText(ALAN))
     // The full value is in the text now: the line under the field that showed it for the focused token is gone.
     expect(screen.queryByText(fullText(ALAN), { selector: '.desk-help' })).toBeNull()
     await user.clear(editor)
-    await user.keyboard('Alan M. Turing <alan@example.org>{Enter}')
-    expect(value()).toBe([fullText(ADA), 'Alan M. Turing <alan@example.org>', fullText(GRACE)].join(' | '))
+    await user.keyboard('Al <alan@example.org>{Enter}')
+    expect(value()).toBe([fullText(ADA), 'Al <alan@example.org>', fullText(GRACE)].join(' | '))
     expect(document.activeElement).toBe(field())
   })
 
   it('turns a selected token back into text on Return; leaving the edit finishes it', async () => {
     const { user } = mount({ initial: [ADA, ALAN], suggest: NONE })
-    await user.click(token('Ada Lovelace'))
+    await user.click(token('Ada'))
     await user.keyboard('{Enter}')
-    const editor = screen.getByRole('combobox', { name: 'Edit Ada Lovelace' })
+    const editor = screen.getByRole('combobox', { name: 'Edit Ada' })
     await user.clear(editor)
     await user.keyboard('ada@example.org')
     await user.click(screen.getByRole('button', { name: 'After' }))
@@ -431,8 +431,8 @@ describe('TokenField: tokens', () => {
 
   it('takes a suggestion in a token being edited only as it would in the text', async () => {
     const { user } = mount({ initial: [ADA, ALAN] })
-    await user.dblClick(token('Ada Lovelace'))
-    await user.clear(screen.getByRole('combobox', { name: 'Edit Ada Lovelace' }))
+    await user.dblClick(token('Ada'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Ada' }))
     await highlight(user, 'gr')
     await user.keyboard(',')
     expect(value()).toBe(['gr', fullText(ALAN)].join(' | '))
@@ -445,7 +445,7 @@ describe('TokenField: tokens', () => {
 
   it('removes a token with its Remove button, named for it', async () => {
     const { user } = mount({ initial: [ADA, ALAN] })
-    await user.click(screen.getByRole('button', { name: 'Remove Ada Lovelace' }))
+    await user.click(screen.getByRole('button', { name: 'Remove Ada' }))
     expect(value()).toBe(fullText(ALAN))
   })
 
@@ -461,7 +461,7 @@ describe('TokenField: tokens', () => {
     it('copies the selected tokens as the app’s plain text', async () => {
       const copyText = vi.fn((items: readonly Person[]) => items.map(fullText).join(', '))
       const { user } = mount({ initial: [ADA, ALAN, GRACE], copyText })
-      await user.click(token('Ada Lovelace'))
+      await user.click(token('Ada'))
       await user.keyboard('{Shift>}{ArrowRight}{/Shift}')
       fireEvent.keyDown(document.activeElement!, { key: 'c', ctrlKey: true })
       const { data, event } = clipboard('copy')
@@ -473,7 +473,7 @@ describe('TokenField: tokens', () => {
 
     it('cuts them: copied, then removed', async () => {
       const { user } = mount({ initial: [ADA, ALAN] })
-      await user.click(token('Alan Turing'))
+      await user.click(token('Alan'))
       fireEvent.keyDown(document.activeElement!, { key: 'x', ctrlKey: true })
       const { data } = clipboard('cut')
       expect(data.get('text/plain')).toBe(fullText(ALAN))
@@ -482,7 +482,7 @@ describe('TokenField: tokens', () => {
 
     it('pastes over the selected tokens, parsed', async () => {
       const { user } = mount({ initial: [ADA, ALAN] })
-      await user.click(token('Ada Lovelace'))
+      await user.click(token('Ada'))
       fireEvent.keyDown(document.activeElement!, { key: 'v', metaKey: true })
       clipboard('paste', 'grace@example.org, b@x.org')
       expect(value()).toBe(['grace@example.org', 'b@x.org', fullText(ALAN)].join(' | '))
@@ -498,19 +498,19 @@ describe('TokenField: tokens', () => {
     ])('opens on %s with the app’s actions, and gives focus back', async (_, key) => {
       const removed = vi.fn()
       const { user } = mount({ initial: [ADA], tokenMenu: menu(removed) })
-      await user.click(token('Ada Lovelace'))
-      fireEvent.keyDown(token('Ada Lovelace'), key)
-      const opened = screen.getByRole('menu', { name: 'Actions for Ada Lovelace' })
+      await user.click(token('Ada'))
+      fireEvent.keyDown(token('Ada'), key)
+      const opened = screen.getByRole('menu', { name: 'Actions for Ada' })
       expect(within(opened).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Copy address', 'Remove'])
       await user.click(within(opened).getByRole('menuitem', { name: 'Remove' }))
       expect(removed).toHaveBeenCalledWith(ADA)
-      expect(document.activeElement).toBe(token('Ada Lovelace'))
+      expect(document.activeElement).toBe(token('Ada'))
     })
 
     it('opens on a right-click', () => {
       mount({ initial: [ADA], tokenMenu: menu(() => {}) })
-      fireEvent.contextMenu(token('Ada Lovelace'))
-      expect(screen.getByRole('menu', { name: 'Actions for Ada Lovelace' })).toBeTruthy()
+      fireEvent.contextMenu(token('Ada'))
+      expect(screen.getByRole('menu', { name: 'Actions for Ada' })).toBeTruthy()
     })
   })
 })
@@ -545,24 +545,24 @@ describe('TokenField: dragging', () => {
 
   it('moves a token to another field that shares its drag type: the source gives it up', () => {
     render(<Fields />)
-    fireEvent.pointerDown(tokenIn('To', 'Ada Lovelace'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerDown(tokenIn('To', 'Ada'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
     pointAt(group('Cc'))
     move(200, 200)
     release(200, 200)
-    expect(screen.getByTestId('to').textContent).toBe('Alan Turing')
-    expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper | Ada Lovelace')
+    expect(screen.getByTestId('to').textContent).toBe('Alan')
+    expect(screen.getByTestId('cc').textContent).toBe('Grace | Ada')
   })
 
   it('leaves both fields as they were when the field dropped on refuses the drop (accept), and says so', () => {
     const onTo = vi.fn()
     const onCc = vi.fn()
     render(<Fields accept={() => false} onTo={onTo} onCc={onCc} />)
-    fireEvent.pointerDown(tokenIn('To', 'Ada Lovelace'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerDown(tokenIn('To', 'Ada'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
     pointAt(group('Cc'))
     move(200, 200)
     release(200, 200)
-    expect(screen.getByTestId('to').textContent).toBe('Ada Lovelace | Alan Turing')
-    expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper')
+    expect(screen.getByTestId('to').textContent).toBe('Ada | Alan')
+    expect(screen.getByTestId('cc').textContent).toBe('Grace')
     expect(onTo).not.toHaveBeenCalled()
     expect(onCc).not.toHaveBeenCalled()
     expect(group('Cc').closest('.desk-token-field-wrap')!.querySelector('.desk-token-status')!.textContent).toBe("Can't add that here.")
@@ -571,14 +571,14 @@ describe('TokenField: dragging', () => {
   it('asks accept about exactly the items carried', () => {
     const accept = vi.fn(() => true)
     render(<Fields accept={accept} />)
-    fireEvent.pointerDown(tokenIn('To', 'Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerDown(tokenIn('To', 'Alan'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
     pointAt(group('Cc'))
     move(200, 200)
     release(200, 200)
     expect(accept).toHaveBeenCalledTimes(1)
     expect(accept).toHaveBeenCalledWith([ALAN])
-    expect(screen.getByTestId('to').textContent).toBe('Ada Lovelace')
-    expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper | Alan Turing')
+    expect(screen.getByTestId('to').textContent).toBe('Ada')
+    expect(screen.getByTestId('cc').textContent).toBe('Grace | Alan')
   })
 
   it('moves a token between fields an app keeps in one state object, each writing its own key from that draw', () => {
@@ -594,23 +594,23 @@ describe('TokenField: dragging', () => {
       )
     }
     render(<Compose />)
-    fireEvent.pointerDown(tokenIn('To', 'Ada Lovelace'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerDown(tokenIn('To', 'Ada'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
     pointAt(group('Cc'))
     move(200, 200)
     release(200, 200)
-    expect(screen.getByTestId('to').textContent).toBe('Alan Turing')
-    expect(screen.getByTestId('cc').textContent).toBe('Grace Hopper | Ada Lovelace')
+    expect(screen.getByTestId('to').textContent).toBe('Alan')
+    expect(screen.getByTestId('cc').textContent).toBe('Grace | Ada')
   })
 
   it('does not ask accept about a reorder within the field', () => {
     const accept = vi.fn(() => false)
     render(<Fields accept={accept} />)
-    fireEvent.pointerDown(tokenIn('To', 'Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
-    pointAt(tokenIn('To', 'Ada Lovelace'))
+    fireEvent.pointerDown(tokenIn('To', 'Alan'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(tokenIn('To', 'Ada'))
     move(200, 200)
     release(200, 200)
     expect(accept).not.toHaveBeenCalled()
-    expect(screen.getByTestId('to').textContent).toBe('Alan Turing | Ada Lovelace')
+    expect(screen.getByTestId('to').textContent).toBe('Alan | Ada')
   })
 
   describe('a target that rewrites or answers later: the token still leaves the source', () => {
@@ -668,27 +668,27 @@ describe('TokenField: dragging', () => {
 
   it('puts a token dropped on another before it', () => {
     render(<Fields />)
-    fireEvent.pointerDown(tokenIn('To', 'Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
-    pointAt(tokenIn('Cc', 'Grace Hopper'))
+    fireEvent.pointerDown(tokenIn('To', 'Alan'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(tokenIn('Cc', 'Grace'))
     move(200, 200)
     release(200, 200)
-    expect(screen.getByTestId('cc').textContent).toBe('Alan Turing | Grace Hopper')
-    expect(screen.getByTestId('to').textContent).toBe('Ada Lovelace')
+    expect(screen.getByTestId('cc').textContent).toBe('Alan | Grace')
+    expect(screen.getByTestId('to').textContent).toBe('Ada')
   })
 
   it('reorders within one field', () => {
     render(<Fields />)
-    fireEvent.pointerDown(tokenIn('To', 'Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
-    pointAt(tokenIn('To', 'Ada Lovelace'))
+    fireEvent.pointerDown(tokenIn('To', 'Alan'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(tokenIn('To', 'Ada'))
     move(200, 200)
     release(200, 200)
-    expect(screen.getByTestId('to').textContent).toBe('Alan Turing | Ada Lovelace')
+    expect(screen.getByTestId('to').textContent).toBe('Alan | Ada')
   })
 
   it('works without a provider above it, within the field', () => {
     mount({ initial: [ADA, ALAN] })
-    fireEvent.pointerDown(token('Alan Turing'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
-    pointAt(token('Ada Lovelace'))
+    fireEvent.pointerDown(token('Alan'), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    pointAt(token('Ada'))
     move(200, 200)
     release(200, 200)
     expect(value()).toBe([fullText(ALAN), fullText(ADA)].join(' | '))
@@ -697,18 +697,18 @@ describe('TokenField: dragging', () => {
   it('selects the tokens a press on the field’s ground is carried across', () => {
     mount({ initial: [ADA, ALAN, GRACE] })
     fireEvent.pointerDown(screen.getByRole('group', { name: 'To' }), { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
-    pointAt(token('Ada Lovelace'))
+    pointAt(token('Ada'))
     move(20, 10)
-    pointAt(token('Alan Turing'))
+    pointAt(token('Alan'))
     move(60, 10)
     release(60, 10)
     expect(tokens().map(t => t.hasAttribute('data-selected'))).toEqual([true, true, false])
-    expect(document.activeElement).toBe(token('Alan Turing'))
+    expect(document.activeElement).toBe(token('Alan'))
   })
 
   it('carries none with dragType null', () => {
     mount({ initial: [ADA, ALAN], dragType: null })
-    expect(token('Ada Lovelace').hasAttribute('data-desk-draggable')).toBe(false)
+    expect(token('Ada').hasAttribute('data-desk-draggable')).toBe(false)
   })
 })
 
@@ -717,7 +717,7 @@ describe('TokenField: accessibility', () => {
     const { user } = mount({ initial: [ADA] })
     expect(screen.getByRole('group', { name: 'To' })).toBeTruthy()
     expect(tokens()).toHaveLength(1)
-    expect(within(token('Ada Lovelace')).getByRole('button', { name: 'Remove Ada Lovelace' })).toBeTruthy()
+    expect(within(token('Ada')).getByRole('button', { name: 'Remove Ada' })).toBeTruthy()
     expect(field().getAttribute('aria-expanded')).toBe('false')
     expect(field().getAttribute('aria-controls')).toBeNull()
     await user.click(field())
@@ -728,7 +728,7 @@ describe('TokenField: accessibility', () => {
   it('takes nothing when disabled: no Remove, no text', () => {
     mount({ initial: [ADA], disabled: true })
     expect(field()).toHaveProperty('disabled', true)
-    expect(screen.queryByRole('button', { name: 'Remove Ada Lovelace' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove Ada' })).toBeNull()
     expect(screen.getByRole('group', { name: 'To' }).getAttribute('aria-disabled')).toBe('true')
   })
 
@@ -822,21 +822,21 @@ describe('TokenField: tokenTint', () => {
 
   it('sets the item’s colour on its token as its tint, leaves its accent the app’s, and marks it tinted', () => {
     mount({ initial: [ADA, ALAN], tokenTint })
-    expect(tintOf(token('Ada Lovelace'))).toBe('#e11d48')
-    expect(tintOf(token('Alan Turing'))).toBe('#ffd60a')
+    expect(tintOf(token('Ada'))).toBe('#e11d48')
+    expect(tintOf(token('Alan'))).toBe('#ffd60a')
     expect(tokens().map(accentOf)).toEqual(['', ''])
     expect(tokens().map(t => t.hasAttribute('data-tint'))).toEqual([true, true])
   })
 
   it('leaves a token as it is today when tokenTint gives undefined, or isn’t given', () => {
     mount({ initial: [ADA, GRACE], tokenTint })
-    const grace = token('Grace Hopper')
+    const grace = token('Grace')
     expect(grace.hasAttribute('style')).toBe(false)
     expect(grace.hasAttribute('data-tint')).toBe(false)
     cleanup()
     mount({ initial: [ADA] })
-    expect(token('Ada Lovelace').hasAttribute('style')).toBe(false)
-    expect(token('Ada Lovelace').hasAttribute('data-tint')).toBe(false)
+    expect(token('Ada').hasAttribute('style')).toBe(false)
+    expect(token('Ada').hasAttribute('data-tint')).toBe(false)
   })
 
   it('never tints a bad token, so the bad colour and its mark stay apart', async () => {
@@ -851,17 +851,17 @@ describe('TokenField: tokenTint', () => {
 
   it('drops the tint from a selected and a focused token, so the selected fill and the focus ring are Desk’s own', async () => {
     const { user } = mount({ initial: [ADA, ALAN], tokenTint })
-    await user.click(token('Ada Lovelace'))
-    const ada = token('Ada Lovelace')
+    await user.click(token('Ada'))
+    const ada = token('Ada')
     expect(ada.hasAttribute('data-selected')).toBe(true)
     expect(document.activeElement).toBe(ada)
     expect(tintOf(ada)).toBe('')
     expect(ada.hasAttribute('data-tint')).toBe(false)
-    expect(tintOf(token('Alan Turing'))).toBe('#ffd60a')
+    expect(tintOf(token('Alan'))).toBe('#ffd60a')
     // A letter typed goes to the text, the selection gone and the focus with it: tinted again.
     await user.keyboard('x')
     expect(document.activeElement).toBe(field())
-    expect(tintOf(token('Ada Lovelace'))).toBe('#e11d48')
+    expect(tintOf(token('Ada'))).toBe('#e11d48')
   })
 
   it('gives the tint a fill only: the selected fill beats it, and the focus ring and the bad colour are left alone', () => {
@@ -893,8 +893,8 @@ describe('TokenField: tokenTint', () => {
 
   it('leaves a token untinted when tokenTint gives an empty string', () => {
     mount({ initial: [ADA], tokenTint: () => '' })
-    expect(token('Ada Lovelace').hasAttribute('style')).toBe(false)
-    expect(token('Ada Lovelace').hasAttribute('data-tint')).toBe(false)
+    expect(token('Ada').hasAttribute('style')).toBe(false)
+    expect(token('Ada').hasAttribute('data-tint')).toBe(false)
   })
 
   // The tint is read by its own rule alone: everything else on a tinted token that reads the accent (its drop bar, its
@@ -1040,10 +1040,10 @@ describe('TokenField: focus when a token goes', () => {
 
   it('removing a focused token with Delete or Backspace leaves the focus in the text', async () => {
     const { user } = mount({ initial: [ADA, ALAN] })
-    await user.click(token('Alan Turing'))
+    await user.click(token('Alan'))
     await user.keyboard('{Delete}')
     expect(document.activeElement).toBe(field())
-    await user.click(token('Ada Lovelace'))
+    await user.click(token('Ada'))
     await user.keyboard('{Backspace}')
     expect(value()).toBe('')
     expect(document.activeElement).toBe(field())
@@ -1081,7 +1081,7 @@ describe('TokenField: a list reopened by the arrows is for the text there', () =
     await user.keyboard('{ArrowDown}')
     expect(screen.queryByRole('listbox')).toBeNull()
     await act(async () => answers.al!([ALAN]))
-    expect(options().map(option => option.textContent)).toEqual([`Alan Turing${fullText(ALAN)}`])
+    expect(options().map(option => option.textContent)).toEqual([`Alan${fullText(ALAN)}`])
     expect(highlighted()).toHaveLength(0)
   })
 })
@@ -1092,8 +1092,8 @@ describe('TokenField: a Tab that moved no focus', () => {
     ['Escape', '{Escape}'],
   ])('then %s, then leaving: the text as typed, never the suggestion Tab saw', async (_, keys) => {
     const { user } = mount({ initial: [ADA, ALAN] })
-    await user.dblClick(token('Ada Lovelace'))
-    await user.clear(screen.getByRole('combobox', { name: 'Edit Ada Lovelace' }))
+    await user.dblClick(token('Ada'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Ada' }))
     await highlight(user, 'gr')
     // A focus trap with one stop: Tab moves the focus nowhere.
     const hold = (event: KeyboardEvent) => event.key === 'Tab' && event.preventDefault()
@@ -1103,7 +1103,7 @@ describe('TokenField: a Tab that moved no focus', () => {
     } finally {
       document.removeEventListener('keydown', hold)
     }
-    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Edit Ada Lovelace' }))
+    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Edit Ada' }))
     await user.keyboard(keys)
     await user.click(screen.getByRole('button', { name: 'After' }))
     expect(value()).toBe(['gr', fullText(ALAN)].join(' | '))
@@ -1334,16 +1334,16 @@ describe('TokenField: ids through changes from outside', () => {
   it('keeps the selection, the focus and an edit while the app makes its items anew each time it draws', async () => {
     const user = userEvent.setup()
     render(<App initial={[ADA, ALAN, GRACE]} recreate suggest={NONE} />)
-    await user.click(token('Alan Turing'))
+    await user.click(token('Alan'))
     outside.tick()
     expect(selected()).toEqual([false, true, false])
-    expect(document.activeElement).toBe(token('Alan Turing'))
-    await user.dblClick(token('Grace Hopper'))
-    const editor = screen.getByRole('combobox', { name: 'Edit Grace Hopper' })
+    expect(document.activeElement).toBe(token('Alan'))
+    await user.dblClick(token('Grace'))
+    const editor = screen.getByRole('combobox', { name: 'Edit Grace' })
     await user.clear(editor)
     await user.keyboard('g@x.org')
     outside.tick()
-    expect(screen.getByRole('combobox', { name: 'Edit Grace Hopper' })).toHaveProperty('value', 'g@x.org')
+    expect(screen.getByRole('combobox', { name: 'Edit Grace' })).toHaveProperty('value', 'g@x.org')
     await user.keyboard('{Enter}')
     expect(value()).toBe([fullText(ADA), fullText(ALAN), 'g@x.org'].join(' | '))
   })
@@ -1351,11 +1351,11 @@ describe('TokenField: ids through changes from outside', () => {
   it('keeps an edit, its text and its focus as its token moves, and puts it back where the token is now', async () => {
     const user = userEvent.setup()
     render(<App initial={[ADA, ALAN, GRACE]} suggest={NONE} />)
-    await user.dblClick(token('Alan Turing'))
-    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan Turing' }))
+    await user.dblClick(token('Alan'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan' }))
     await user.keyboard('al@x.org')
     outside.set(rotate)
-    const editor = screen.getByRole('combobox', { name: 'Edit Alan Turing' })
+    const editor = screen.getByRole('combobox', { name: 'Edit Alan' })
     expect(editor).toHaveProperty('value', 'al@x.org')
     expect(document.activeElement).toBe(editor)
     await user.keyboard('{Enter}')
@@ -1365,15 +1365,15 @@ describe('TokenField: ids through changes from outside', () => {
   it('keeps the selection on its items as they move, made anew and matched by itemKey; Delete removes those', async () => {
     const user = userEvent.setup()
     render(<App initial={[ADA, ALAN, GRACE]} recreate itemKey={person => person.address} />)
-    await user.click(token('Ada Lovelace'))
+    await user.click(token('Ada'))
     await user.keyboard('{Shift>}')
-    await user.click(token('Alan Turing'))
+    await user.click(token('Alan'))
     await user.keyboard('{/Shift}')
     outside.set(rotate)
     // Alan, Grace, Ada: the two selected are no longer side by side.
     expect(selected()).toEqual([true, false, true])
     expect(screen.getByText('2 selected')).toBeTruthy()
-    act(() => token('Alan Turing').focus())
+    act(() => token('Alan').focus())
     await user.keyboard('{Delete}')
     expect(value()).toBe(fullText(GRACE))
   })
@@ -1410,17 +1410,17 @@ describe('TokenField: ids through changes from outside', () => {
   it('passes the focus of a token removed from outside to the one now in its place', async () => {
     const user = userEvent.setup()
     render(<App initial={[ADA, ALAN, GRACE]} />)
-    await user.click(token('Alan Turing'))
+    await user.click(token('Alan'))
     outside.set(people => people.filter(person => person !== ALAN))
-    expect(document.activeElement).toBe(token('Grace Hopper'))
+    expect(document.activeElement).toBe(token('Grace'))
   })
 
   it('ends an edit whose token is removed from outside: nothing put back, its text left in the field uncommitted', async () => {
     const user = userEvent.setup()
     const changed = vi.fn()
     render(<App initial={[ADA, ALAN, GRACE]} suggest={NONE} onChange={changed} />)
-    await user.dblClick(token('Alan Turing'))
-    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan Turing' }))
+    await user.dblClick(token('Alan'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan' }))
     await user.keyboard('zed')
     outside.set(people => people.filter(person => person !== ALAN))
     expect(screen.queryByRole('combobox', { name: /^Edit/ })).toBeNull()
@@ -1444,7 +1444,7 @@ describe('TokenField: ids through changes from outside', () => {
     it('cuts the tokens selected at the key, even if they moved before the cut landed', async () => {
       const user = userEvent.setup()
       render(<App initial={[ADA, ALAN, GRACE]} />)
-      await user.click(token('Ada Lovelace'))
+      await user.click(token('Ada'))
       fireEvent.keyDown(document.activeElement!, { key: 'x', ctrlKey: true })
       outside.set(rotate)
       expect(clipboard('cut').get('text/plain')).toBe(fullText(ADA))
@@ -1454,7 +1454,7 @@ describe('TokenField: ids through changes from outside', () => {
     it('pastes over the tokens selected at the key, even if others went before the paste landed', async () => {
       const user = userEvent.setup()
       render(<App initial={[ADA, ALAN, GRACE]} />)
-      await user.click(token('Alan Turing'))
+      await user.click(token('Alan'))
       fireEvent.keyDown(document.activeElement!, { key: 'v', ctrlKey: true })
       outside.set(people => people.filter(person => person !== ADA))
       clipboard('paste', 'b@x.org')
@@ -1466,10 +1466,10 @@ describe('TokenField: ids through changes from outside', () => {
     const user = userEvent.setup()
     const changed = vi.fn()
     render(<App initial={[ADA, ALAN]} onChange={changed} />)
-    await user.dblClick(token('Alan Turing'))
-    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan Turing' }))
+    await user.dblClick(token('Alan'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan' }))
     await user.keyboard('gr')
-    const option = screen.getByRole('option', { name: /Grace Hopper/ })
+    const option = screen.getByRole('option', { name: /Grace/ })
     outside.set(people => people.filter(person => person !== ALAN))
     expect(screen.queryByRole('listbox')).toBeNull()
     fireEvent.click(option)
@@ -1481,8 +1481,8 @@ describe('TokenField: ids through changes from outside', () => {
     const answers: Record<string, (people: Person[]) => void> = {}
     const user = userEvent.setup()
     render(<App initial={[ADA, ALAN]} suggest={text => new Promise<Person[]>(resolve => (answers[text] = resolve))} />)
-    await user.dblClick(token('Alan Turing'))
-    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan Turing' }))
+    await user.dblClick(token('Alan'))
+    await user.clear(screen.getByRole('combobox', { name: 'Edit Alan' }))
     await user.keyboard('gr')
     outside.set(people => people.filter(person => person !== ALAN))
     await act(async () => answers.gr!([GRACE]))
@@ -2240,11 +2240,11 @@ describe('TokenField: a command that acts on the form acts on what the field sho
     draw(sent)
     const user = userEvent.setup()
     await user.click(to())
-    await user.keyboard('jas')
+    await user.keyboard('jor')
     await user.keyboard('{Control>}z{/Control}')
     await user.keyboard('{Control>}b{/Control}')
-    expect(to().value).toBe('jas')
-    expect(screen.queryByText('jas')).toBeNull()
+    expect(to().value).toBe('jor')
+    expect(screen.queryByText('jor')).toBeNull()
     expect(sent).not.toHaveBeenCalled()
   })
 
@@ -2339,8 +2339,8 @@ describe('TokenField: what a suggestion shows', () => {
     expect(said).toContain('3 suggestions')
   })
 
-  const MUM: Person = { name: 'Anna Berg', address: 'anna@example.org' }
-  const found = (person: Person) => (person === MUM ? 'Mum (Anna Berg)' : undefined)
+  const MUM: Person = { name: 'Robin Sample', address: 'robin@example.org' }
+  const found = (person: Person) => (person === MUM ? 'Mum (Robin Sample)' : undefined)
   const initials = (person: Person) => <span className="avatar">{person.name.split(' ').map(part => part[0]).join('')}</span>
   const detailOf = (option: HTMLElement) => option.querySelector('.desk-help')?.textContent ?? null
 
@@ -2349,8 +2349,8 @@ describe('TokenField: what a suggestion shows', () => {
     await user.click(field())
     await user.keyboard('mu')
     const option = screen.getByRole('option')
-    expect(detailOf(option)).toBe('Mum (Anna Berg)')
-    expect(option.textContent).toBe('Anna BergMum (Anna Berg)')
+    expect(detailOf(option)).toBe('Mum (Robin Sample)')
+    expect(option.textContent).toBe('Robin SampleMum (Robin Sample)')
   })
 
   it('an undefined detail keeps fullText as the second line; an empty one draws none', async () => {
@@ -2359,7 +2359,7 @@ describe('TokenField: what a suggestion shows', () => {
     await user.keyboard('a')
     const [ada, alan] = options()
     expect(ada!.querySelector('.desk-help')).toBeNull()
-    expect(ada!.textContent).toBe('Ada Lovelace')
+    expect(ada!.textContent).toBe('Ada')
     expect(detailOf(alan!)).toBe(fullText(ALAN))
   })
 
@@ -2370,9 +2370,9 @@ describe('TokenField: what a suggestion shows', () => {
     const option = screen.getByRole('option')
     const icon = option.querySelector('.desk-token-suggestion-icon')!
     expect(icon.getAttribute('aria-hidden')).toBe('true')
-    expect(icon.textContent).toBe('AL')
+    expect(icon.textContent).toBe('A')
     expect(option.firstElementChild).toBe(icon)
-    expect(screen.getByRole('option', { name: 'Ada Lovelaceada@example.org' })).toBe(option)
+    expect(screen.getByRole('option', { name: 'Adaada@example.org' })).toBe(option)
   })
 
   it('without the new props, draws a suggestion as before: no picture, no mark, fullText under the label', async () => {
@@ -2387,14 +2387,14 @@ describe('TokenField: what a suggestion shows', () => {
   it('marks the typed letters, of another case, in the label and the second line', async () => {
     const { user } = mount({ markMatch: true, suggest: () => [MUM], suggestionDetail: found })
     await user.click(field())
-    await user.keyboard(' BER ')
+    await user.keyboard(' SAM ')
     const marks = [...screen.getByRole('option').querySelectorAll('mark')]
-    expect(marks.map(mark => mark.textContent)).toEqual(['Ber', 'Ber'])
+    expect(marks.map(mark => mark.textContent)).toEqual(['Sam', 'Sam'])
     // The label cut in three, its words whole: the name is the same as unmarked.
-    expect(screen.getByRole('option').querySelector('.desk-popup-label')!.textContent).toBe('Anna Berg')
+    expect(screen.getByRole('option').querySelector('.desk-popup-label')!.textContent).toBe('Robin Sample')
     // Drawn, not read.
     expect(marks.every(mark => mark.getAttribute('role') === 'none')).toBe(true)
-    expect(screen.getByRole('option', { name: 'Anna BergMum (Anna Berg)' })).toBeTruthy()
+    expect(screen.getByRole('option', { name: 'Robin SampleMum (Robin Sample)' })).toBeTruthy()
   })
 
   it('marks only the first match in each line', async () => {
@@ -2411,7 +2411,7 @@ describe('TokenField: what a suggestion shows', () => {
     await user.click(field())
     await user.keyboard('zq')
     expect(screen.getByRole('option').querySelector('mark')).toBeNull()
-    expect(screen.getByRole('option').textContent).toBe('Anna BergMum (Anna Berg)')
+    expect(screen.getByRole('option').textContent).toBe('Robin SampleMum (Robin Sample)')
   })
 
   it('marks text that looks like markup as text, never as HTML', async () => {
