@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Pane, Sidebar } from '../../src/react/index.js'
+import { contrast, hex, mix } from '../contrast.js'
 import { parse, PARTS, winner } from '../stylesheet.js'
 
 /*
@@ -34,6 +35,13 @@ describe('a scroll bar on the recess (desk#583)', () => {
     expect(color?.replace(/ transparent$/, '')).not.toMatch(/^(transparent|auto)?$/)
   })
 
+  it('draws a thumb 3:1 or more on the recess', () => {
+    const [, ink, share, ground] = /^color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, var\((--[\w-]+)\)\) transparent$/.exec(token('--desk-recess-scrollbar') ?? '') ?? []
+    expect(ground).toBe('--desk-recess')
+    const under = hex(token(ground!)!)
+    expect(contrast(mix(hex(token(ink!)!), under, Number(share) / 100), under)).toBeGreaterThanOrEqual(3)
+  })
+
   it('leaves dark the browser’s own scroll bar, where the recess is see-through already', () => {
     const name = /^var\((--[\w-]+)\)$/.exec(drawn(render(<Pane recessed><p>Alex</p></Pane>).container.querySelector('.desk-pane-body'), 'scrollbar-color') ?? '')?.[1]
     expect(name).toBeDefined()
@@ -46,9 +54,12 @@ describe('a scroll bar on the recess (desk#583)', () => {
     expect(drawn(render(<Pane><p>Alex</p></Pane>).container.querySelector('.desk-pane-body'), 'scrollbar-color')).toBeUndefined()
   })
 
-  it('gives a scroller standing on the recess the browser’s own scroll bar back, not the recess’s', () => {
-    const { container } = render(<Pane recessed><div className="list"><p>Alex</p></div></Pane>)
-    expect(drawn(container.querySelector('.list'), 'scrollbar-color')).toBe('auto')
+  it.each([
+    ['a recessed Pane body', () => render(<Pane recessed><div className="list"><p>Alex</p></div></Pane>).container.querySelector('.list')],
+    ['a part marked recessed', () => render(<div className="desk-recessed"><div className="list"><p>Alex</p></div></div>).container.querySelector('.list')],
+    ['a Sidebar', () => render(<Sidebar label="People" sections={SECTIONS} value="alex" onChange={() => {}} />).container.querySelector('.desk-sidebar ul')],
+  ])('gives a scroller standing on %s the browser’s own scroll bar back, not the recess’s', (_, draw) => {
+    expect(drawn(draw(), 'scrollbar-color')).toBe('auto')
   })
 
   it('keeps the recess’s scroll bar on a recessed part inside a recessed one, a Sidebar in a recessed Pane', () => {
