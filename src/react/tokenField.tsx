@@ -14,7 +14,7 @@ import type { DraggableResult } from './dnd.js'
 import { DragContext, DragProvider, dragged } from './dragContext.js'
 import type { Drag } from './dragContext.js'
 import { useLayer } from './layers.js'
-import { useControlList } from './place.js'
+import { observeSize, useControlList } from './place.js'
 import type { MenuItem } from './MenuBar.js'
 
 /*
@@ -494,12 +494,7 @@ function Field<T>({
     if (field) field.toggleAttribute('data-overflow', field.scrollHeight > field.clientHeight + 1)
   }
   useLayoutEffect(fit)
-  useLayoutEffect(() => {
-    if (typeof ResizeObserver === 'undefined' || !box.current) return
-    const observer = new ResizeObserver(fit)
-    observer.observe(box.current)
-    return () => observer.disconnect()
-  }, [])
+  useLayoutEffect(() => observeSize(box.current, fit), [])
 
   // The text stays in view as tokens fill the field past its height.
   useLayoutEffect(() => {

@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
+import { observeSize } from './place.js'
 
 /*
  * The views of one window, one at a time.
@@ -84,12 +85,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label, actions, 
   })
 
   // The strip changing size moves every tab in it: a window resized, a font arriving, the row wrapping.
-  useEffect(() => {
-    if (typeof ResizeObserver === 'undefined' || !strip.current) return
-    const observer = new ResizeObserver(() => place())
-    observer.observe(strip.current)
-    return () => observer.disconnect()
-  }, [])
+  useEffect(() => observeSize(strip.current, place), [])
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const key = KEYS[event.key as keyof typeof KEYS]

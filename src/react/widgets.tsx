@@ -5,6 +5,7 @@ import { deskWindow, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE } from '../core/commands.
 import { focusedId } from '../core/desk.js'
 import type { Frame } from '../core/types.js'
 import { recalled, remember, useDesk, useStorageScope } from './context.js'
+import { observeSize } from './place.js'
 
 /** A glance on the desk itself, under the windows: what is loaded, a job's progress, a connection. */
 export interface Widget {
@@ -131,12 +132,7 @@ export function Widgets({ widgets, corner }: WidgetsProps) {
   latest.current = measure
   useLayoutEffect(() => latest.current())
   const shown = widgets.length > 0
-  useLayoutEffect(() => {
-    if (!shown || !box.current || typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver(() => latest.current())
-    observer.observe(box.current)
-    return () => observer.disconnect()
-  }, [shown])
+  useLayoutEffect(() => (shown ? observeSize(box.current, () => latest.current()) : undefined), [shown])
 
   // Taken away while it had the keyboard, a widget hands it to the one after it, the one before, or the key window.
   const held = useRef<string | null>(null)
