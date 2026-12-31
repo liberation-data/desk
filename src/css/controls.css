@@ -2093,6 +2093,15 @@
   outline-offset: 0;
 }
 
+/* Tinted (tokenTint, desk#488): the item's colour, which TokenField sets on the token as --desk-tint and only this
+   rule reads, so the token keeps the app's accent for all else (its drop bar, its drag light, HIG.md §2). The colour as
+   a mark (held as tokens.css holds the accent's), 12% into the surface, which keeps the label and × 4.5:1 for any hue.
+   TokenField leaves it off a bad, selected or focused token; before the selected fill, which beats it. A layer over the
+   chip's surface: a colour the browser can't read, or no relative colour, drops it and leaves that surface. */
+.desk-token[data-tint] {
+  background-image: linear-gradient(color-mix(in srgb, oklch(from var(--desk-tint) clamp(var(--desk-mark-floor), l, var(--desk-mark-cap)) min(c, var(--desk-mark-chroma)) h) 12%, var(--desk-surface)) 0 0);
+}
+
 /* Selected: the accent fill a chosen row has, white words on it. */
 .desk-token[data-selected] {
   border-color: var(--desk-accent-filled);
@@ -2245,6 +2254,7 @@
 
 @media (forced-colors: active) {
   .desk-token-field:has(.desk-token-input:focus-visible) { outline: 2px solid Highlight; }
+  .desk-token[data-tint] { background: Canvas; }
   .desk-token[data-selected] { border-color: Highlight; background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .desk-token[data-selected] * { color: HighlightText; }
   .desk-token[data-selected] .desk-chip-remove,

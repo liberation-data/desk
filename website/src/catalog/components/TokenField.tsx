@@ -61,6 +61,16 @@ const initials = (person: Person) => (
   </span>
 )
 
+/* Each person's own colour, as their initials circle would have it (desk#488): Desk works a pale fill out from it. */
+const TINTED: readonly Person[] = [
+  { name: 'Alex', address: 'alex@example.org' },
+  { name: 'Sam', address: 'sam@example.org' },
+  { name: 'Robin', address: 'robin@example.org' },
+  { name: 'Kim', address: 'kim@example.org' },
+]
+const COLOURS: Readonly<Record<string, string>> = { 'alex@example.org': '#e11d48', 'sam@example.org': '#0d9488', 'robin@example.org': '#ffd60a' }
+const colourOf = (person: Person) => COLOURS[person.address]
+
 /* A field that holds its people, as a page's would. */
 function People({ initial = [], label = 'To', ...props }: { readonly initial?: readonly Person[]; readonly label?: string } & Partial<TokenFieldProps<Person>>) {
   const [people, setPeople] = useState<Person[]>([...initial])
@@ -99,6 +109,7 @@ const entry: CatalogEntry = {
           caption: 'Suggestions with initials, how each was found, and the typed letters marked',
           view: () => <People label="Bcc" suggest={suggestKnown} suggestionIcon={initials} suggestionDetail={foundAs} markMatch />,
         },
+        { caption: 'Each person in their own colour, their name still saying who', view: () => <People initial={TINTED} tokenTint={colourOf} /> },
       ],
     },
     empty: {
