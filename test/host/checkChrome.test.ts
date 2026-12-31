@@ -224,6 +224,57 @@ describe('checkChrome', () => {
     expect(checked.dropped).toEqual(["a dock item's name is not plain text", "a dock item's image is not from the app", "a dock item's badge is not plain text"])
   })
 
+  // The same for every part's optional text (#584): the part is kept without the bad field, and the value never passes.
+  const BAD = [42, { toString: 'x' }, 'x'.repeat(1001), 'evil\u202egnp.exe', 'two\u0000parts']
+  /** The checked chrome for each bad value, with `expectKept` run on it and the drop and its reason checked. */
+  const eachBad = (send: (bad: unknown) => unknown, reason: string, expectKept: (chrome: DeskChrome) => void) => {
+    for (const bad of BAD) {
+      const checked = checkChrome(send(bad), ORIGIN)
+      if (!checked.ok) throw new Error('refused')
+      expectKept(checked.chrome)
+      if (typeof bad === 'string') expect(JSON.stringify(checked.chrome)).not.toContain(bad.slice(0, 20))
+      expect(checked.dropped).toEqual([reason])
+    }
+  }
+
+  it.each(['version', 'note'] as const)("drops About's bad %s, keeps About, and never passes the value on", field => {
+    const { [field]: _, ...rest } = realistic.about!
+    eachBad(bad => withAbout({ [field]: bad }), `About's ${field} is not plain text`, chrome => expect(chrome.about).toStrictEqual(rest))
+  })
+
+  it.each(['group', 'badge'])("drops a settings section's bad %s, keeps the section, and never passes the value on", field => {
+    eachBad(
+      bad => ({ ...realistic, settings: [{ id: 's', title: 'S', [field]: bad }] }),
+      `a settings section's ${field} is not plain text`,
+      chrome => expect(chrome.settings).toStrictEqual([{ id: 's', title: 'S' }]),
+    )
+  })
+
+  it("drops a section of facts' bad title, keeps the section, and never passes the value on", () => {
+    eachBad(
+      bad => withAbout({ facts: [{ title: bad, facts: [{ name: 'n', value: 'v' }] }] }),
+      "a section of facts' title is not plain text",
+      chrome => expect(chrome.about?.facts).toStrictEqual([{ facts: [{ name: 'n', value: 'v' }] }]),
+    )
+  })
+
+  it.each(['detail', 'shortcut'])("drops a menu item's bad %s, keeps the item, and never passes the value on", field => {
+    eachBad(
+      bad => ({ ...realistic, menus: [{ id: 'm', label: 'M', items: [{ type: 'item', id: 'i', label: 'I', [field]: bad }] }] }),
+      `a menu item's ${field} is not plain text`,
+      chrome => expect(chrome.menus).toStrictEqual([{ id: 'm', label: 'M', items: [{ type: 'item', id: 'i', label: 'I' }] }]),
+    )
+  })
+
+  // Without its id a menu item can't act, and without its label it says nothing: it is dropped whole.
+  it.each(['id', 'label'])('still drops a menu item whose %s fails, whole', field => {
+    eachBad(
+      bad => ({ ...realistic, menus: [{ id: 'm', label: 'M', items: [{ type: 'item', id: 'i', label: 'I', [field]: bad }, { type: 'separator' }] }] }),
+      `${field} is not plain text`,
+      chrome => expect(chrome.menus).toStrictEqual([{ id: 'm', label: 'M', items: [{ type: 'separator' }] }]),
+    )
+  })
+
   it('drops a settings section that fails, and keeps the others', () => {
     const { chrome, dropped } = kept({ ...realistic, settings: [{ id: 's', title: ['Sync'] }, ...realistic.settings] })
     expect(chrome.settings).toEqual(realistic.settings)
