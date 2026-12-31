@@ -5,7 +5,7 @@ import { StrictMode, useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { canPerform, createDesk, DeskCommands, focusedId, onDesk, perform } from '../../src/core/index.js'
-import { Alert, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, InfoTip, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDeskState, useDraggable, useShortcuts, useToast } from '../../src/react/index.js'
+import { Alert, AppFrame, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, InfoTip, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDeskState, useDraggable, useShortcuts, useToast } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -522,7 +522,67 @@ describe('Sheet', () => {
   it('leaves the rest of the desk free: nothing outside its window is made inert', () => {
     render(<Harness />)
     expect(screen.getByRole('dialog').parentElement?.dataset.level).toBe('window')
-    expect(document.querySelector('[inert]')).toBeNull()
+    const own = document.querySelector('[data-desk-window="rides"]') as HTMLElement
+    expect([...document.querySelectorAll('[inert]')].every(element => own.contains(element) && element !== own)).toBe(true)
+  })
+
+  /*
+   * What it covers in its window is inert, an embedded app's frame with it: a frame is a document of its own, whose keys
+   * never pass the sheet, and whose own script could take the focus back from it (desk#527).
+   */
+  describe('makes what it covers in its window inert (desk#527)', () => {
+    const desk = createDesk()
+    desk.open('card')
+    function Covered({ sheets }: { readonly sheets: number }) {
+      return (
+        <DeskProvider desk={desk}>
+          <Desktop
+            title={id => id}
+            renderWindow={() => (
+              <>
+                <button type="button">Open</button>
+                <AppFrame title="Ride Card" srcDoc="<p>card</p>" />
+                <Sheet open={sheets > 0} onDismiss={() => {}} title="Export rides" actions={<Button>Export</Button>}>
+                  <AppFrame title="Preview" srcDoc="<p>preview</p>" />
+                </Sheet>
+                <Sheet open={sheets > 1} onDismiss={() => {}} title="Replace file" actions={<Button>Replace</Button>} />
+              </>
+            )}
+          />
+        </DeskProvider>
+      )
+    }
+    const frame = (title: string) => screen.getByTitle(title)
+    const inert = (element: Element) => element.closest('[inert]') !== null
+
+    it('its frame and the rest, not the sheet, a frame in it, or the window, and gives them back as it closes', () => {
+      const { rerender } = render(<Covered sheets={0} />)
+      const opener = screen.getByRole('button', { name: 'Open' })
+      act(() => opener.focus())
+      rerender(<Covered sheets={1} />)
+      expect(inert(frame('Ride Card'))).toBe(true)
+      expect(inert(opener)).toBe(true)
+      expect(inert(screen.getByRole('dialog'))).toBe(false)
+      expect(inert(frame('Preview'))).toBe(false)
+      expect(inert(document.querySelector('[data-desk-window="card"]') as HTMLElement)).toBe(false)
+      rerender(<Covered sheets={0} />)
+      expect(document.querySelector('[inert]')).toBeNull()
+      // Given back before the focus is, so it can go back to what opened the sheet.
+      expect(document.activeElement).toBe(opener)
+    })
+
+    it('a sheet over a sheet makes the one under it inert too, and each gives back only what it took', () => {
+      const { rerender } = render(<Covered sheets={1} />)
+      rerender(<Covered sheets={2} />)
+      expect(inert(screen.getByRole('dialog', { name: 'Export rides' }))).toBe(true)
+      expect(inert(screen.getByRole('dialog', { name: 'Replace file' }))).toBe(false)
+      expect(inert(frame('Ride Card'))).toBe(true)
+      rerender(<Covered sheets={1} />)
+      expect(inert(screen.getByRole('dialog', { name: 'Export rides' }))).toBe(false)
+      expect(inert(frame('Ride Card'))).toBe(true)
+      rerender(<Covered sheets={0} />)
+      expect(document.querySelector('[inert]')).toBeNull()
+    })
   })
 
   it('leaves Shift+Tab in another window to that window: focus is not pulled back into the sheet', () => {
