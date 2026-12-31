@@ -30,7 +30,7 @@ import {
   TokenField,
 } from '../../src/react/index.js'
 import { HostShell } from '../../src/shell/index.js'
-import { beats, inMedia, parse, PARTS, SEPARATE, subject } from '../stylesheet.js'
+import { inMedia, parse, PARTS, SEPARATE, subject, winner } from '../stylesheet.js'
 import type { Rule } from '../stylesheet.js'
 
 /*
@@ -362,13 +362,7 @@ describe('what is hidden stays hidden in a disabled card (desk#475)', () => {
     expect(radios).toHaveLength(2)
     for (const radio of radios) {
       // The rule that wins the cascade for the radio's opacity, outside forced colours, which undim by design.
-      const candidates = RULES.flatMap(rule =>
-        rule.decls.has('opacity') && rule.at.length === 0
-          ? rule.selectors.filter(selector => radio.matches(selector)).map(selector => ({ selector, order: rule.order, value: rule.decls.get('opacity') }))
-          : [],
-      )
-      const winner = candidates.reduce((a, b) => (beats(b, a) ? b : a))
-      expect(winner.value).toBe('0')
+      expect(winner(RULES.filter(rule => rule.at.length === 0), radio, 'opacity')?.decls.get('opacity')).toBe('0')
     }
   })
 })

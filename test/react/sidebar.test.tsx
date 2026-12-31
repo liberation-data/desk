@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Sidebar } from '../../src/react/index.js'
 import type { SidebarSection } from '../../src/react/index.js'
-import { beats, parse } from '../stylesheet.js'
+import { parse, winner } from '../stylesheet.js'
 
 /* A sidebar's sections, how their headings read (desk#497), and how they fold away under them (desk#513). */
 
@@ -403,11 +403,7 @@ describe('a folding heading’s name (controls.css, looks.css)', () => {
   /** The value the cascade gives an element, from its own rules, else its parent's (for an inherited property, or one set to inherit). */
   const drawn = (element: Element | null, name: string, inherited: boolean): string | undefined => {
     if (!element) return undefined
-    const set = rules
-      .filter(rule => rule.decls.has(name))
-      .flatMap(rule => rule.selectors.filter(selector => !selector.includes('::') && element.matches(selector)).map(selector => ({ selector, order: rule.order, rule })))
-    const won = set.reduce<(typeof set)[number] | undefined>((best, next) => (!best || beats(next, best) ? next : best), undefined)
-    const value = won?.rule.decls.get(name)
+    const value = winner(rules, element, name)?.decls.get(name)
     if (value !== undefined && value !== 'inherit') return value
     return inherited || value === 'inherit' ? drawn(element.parentElement, name, inherited) : undefined
   }

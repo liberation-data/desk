@@ -121,5 +121,12 @@ export const beats = (a: { selector: string; order: number }, b: { selector: str
   return higher(x, y) || (!higher(y, x) && a.order > b.order)
 }
 
+/** Of these rules, the one whose `name` the cascade gives this element (pseudo-elements left out), if any sets it. */
+export function winner(rules: readonly Rule[], element: Element, name: string): Rule | undefined {
+  const set = rules.filter(rule => rule.decls.has(name))
+    .flatMap(rule => rule.selectors.filter(selector => !selector.includes('::') && element.matches(selector)).map(selector => ({ selector, order: rule.order, rule })))
+  return set.reduce<(typeof set)[number] | undefined>((won, next) => (!won || beats(next, won) ? next : won), undefined)?.rule
+}
+
 /** Whether a rule sits in a media query that says this. */
 export const inMedia = (rule: Rule, query: string) => rule.at.some(at => at.startsWith('@media') && at.includes(query))

@@ -4,7 +4,7 @@ import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Checkbox, RadioGroup, Sidebar } from '../../src/react/index.js'
-import { beats, inMedia, parse, subject } from '../stylesheet.js'
+import { beats, inMedia, parse, subject, winner } from '../stylesheet.js'
 
 /*
  * A finger needs 44 × 44 px, so a control drawn smaller extends its hit area invisibly (HIG.md §9 Touch). Under
@@ -93,11 +93,8 @@ describe('touch targets (HIG.md §9)', () => {
     expect(rows).toHaveLength(4)
     for (const row of rows) {
       // Every least height that reaches the row itself, plain or under a finger: the one the cascade picks is drawn.
-      const heights = controls
-        .filter(rule => (rule.at.length === 0 || inMedia(rule, 'pointer: coarse')) && rule.decls.has('min-height'))
-        .flatMap(rule => rule.selectors.filter(selector => !selector.includes('::') && row.matches(selector)).map(selector => ({ selector, order: rule.order, rule })))
-      const drawn = heights.reduce<(typeof heights)[number] | undefined>((won, next) => (!won || beats(next, won) ? next : won), undefined)
-      expect(drawn?.rule.decls.get('min-height'), row.className).toBe('44px')
+      const drawn = winner(controls.filter(rule => rule.at.length === 0 || inMedia(rule, 'pointer: coarse')), row, 'min-height')
+      expect(drawn?.decls.get('min-height'), row.className).toBe('44px')
     }
     expect(plainFor('.desk-sidebar-item').some(rule => rule.decls.get('display') === 'flex' && rule.decls.get('align-items') === 'center')).toBe(true)
   })
