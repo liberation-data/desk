@@ -293,7 +293,7 @@ export const revealMenuItem = (id: string): void => {
 /**
  * Where a key moves the active row of an open menu, the bar's or a context menu's: arrows, Home and End
  * step over what cannot be chosen; typing finds a row as a pop-up button's does (typeahead.ts), a word typed
- * quickly the first row it starts, the same letter again the next. [typed] is what the open menu has had typed,
+ * quickly the first row from here it starts, the same letter again the next. [typed] is what the open menu has had typed,
  * handed back with the row (none when typing starts no row). Undefined for any other key, so it goes on to whatever else listens.
  */
 export const menuMove = (items: readonly Resolved[], active: number, event: KeyboardEvent | ReactKeyboardEvent, typed: Typed = NOTHING_TYPED): { index: number | undefined; typed: Typed } | undefined => {

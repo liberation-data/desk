@@ -493,6 +493,11 @@ describe('useContextMenu', () => {
       // "sae" starts nothing: the highlight stays.
       expect(active()).toBe('Save')
       act(() => void vi.advanceTimersByTime(1000))
+      // A miss is part of the word too: "xn" starts nothing, though "n" alone would find New.
+      type('x')
+      type('n')
+      expect(active()).toBe('Save')
+      act(() => void vi.advanceTimersByTime(1000))
       type('s')
       type('h')
       expect(active()).toBe('Share')

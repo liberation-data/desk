@@ -1482,6 +1482,33 @@ describe('typing a word in a menu (#480)', () => {
     }
   })
 
+  it('finds a word in a status menu, and keeps a miss as part of the word', () => {
+    vi.useFakeTimers()
+    try {
+      const status: Menu[] = [{ id: 'service', label: 'Service', items: [menuAction('Pump', () => {}), menuAction('Chain', () => {}), menuAction('Check tyres', () => {})] }]
+      render(
+        <DeskProvider desk={createDesk()}>
+          <MenuBar menus={menus} status={status} />
+        </DeskProvider>,
+      )
+      act(() => title('Service').focus())
+      key('ArrowDown')
+      for (const k of 'che') {
+        key(k)
+        quick()
+      }
+      expect(active()).toContain('Check tyres')
+      pause()
+      key('x')
+      quick()
+      // "xp" starts nothing, though "p" alone would find Pump.
+      key('p')
+      expect(active()).toContain('Check tyres')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('passes over a disabled item, and a letter with Ctrl, Alt or ⌘ held is no typing', () => {
     vi.useFakeTimers()
     try {
