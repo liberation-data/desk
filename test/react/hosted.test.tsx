@@ -109,16 +109,24 @@ describe('hosted mode', () => {
   it("sends a dock item's name, which the host's dock gives as its accessible name and tooltip (#485)", async () => {
     const host = createMemoryHost()
     const bridge = host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })
-    render(
-      <DeskShell desk={createDesk()} host={bridge}>
+    const desk = createDesk()
+    const view = (name?: string) => (
+      <DeskShell desk={desk} host={bridge}>
         <Dock
           entries={[
-            dockItem({ id: 'rides', label: 'Rides', name: 'Rides, 3 waiting', icon: <svg /> }),
+            dockItem({ id: 'rides', label: 'Rides', ...(name === undefined ? {} : { name }), icon: <svg /> }),
             dockStack({ id: 'more', label: 'More', items: [{ id: 'notes', label: 'Notes', name: 'Notes, 2 new', icon: <svg /> }] }),
           ]}
         />
-      </DeskShell>,
+      </DeskShell>
     )
+    const { rerender } = render(view('Rides, 1 waiting'))
+    await flush()
+    // A name that changes while the app runs is sent again, and one taken away goes from the host's item.
+    rerender(view())
+    await flush()
+    expect(host.chrome('garage')?.dock[0]).not.toHaveProperty('name')
+    rerender(view('Rides, 3 waiting'))
     await flush()
     const chrome = host.chrome('garage')
     const [rides, more] = chrome?.dock ?? []
