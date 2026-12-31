@@ -488,12 +488,12 @@ describe('the keyboard mode, when a sheet opens (#530)', () => {
       </Sheet>
     )
   }
-  /** Two free windows, as twoFree, with the sheet in window b, or the desk's own sheet outside every window. */
-  function withSheet(level: 'window' | 'desk') {
+  /** Two free windows, as twoFree, with the sheet in window `inside`, or the desk's own sheet outside every window. */
+  function withSheet(level: 'window' | 'desk', inside = 'b') {
     const desk = createDesk({ stage: () => STAGE })
     render(
       <DeskProvider desk={desk}>
-        <Desktop title={id => id} renderWindow={id => (level === 'window' && id === 'b' ? <Rename /> : <p>{id}</p>)} />
+        <Desktop title={id => id} renderWindow={id => (level === 'window' && id === inside ? <Rename /> : <p>{id}</p>)} />
         {level === 'desk' && <Rename />}
       </DeskProvider>,
     )
@@ -527,6 +527,18 @@ describe('the keyboard mode, when a sheet opens (#530)', () => {
       })
     }
   }
+
+  it("another window's sheet closing leaves the mode running", () => {
+    const desk = withSheet('window', 'a')
+    act(() => openSheet(true))
+    act(() => document.querySelector<HTMLElement>('[data-desk-window="b"]')?.focus())
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    act(() => openSheet(false))
+    press('ArrowRight')
+    press('Enter')
+    expect(frameOf(desk, 'b').x).toBe(540)
+  })
 
   it('a sheet opening after the mode has ended changes nothing: the mode no longer listens', () => {
     const desk = withSheet('window')
