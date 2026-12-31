@@ -800,7 +800,7 @@ describe('a Sidebar in a split panel (desk#502)', () => {
 
   it.each([
     ['side by side', {}],
-    ['side by side, scrolling', { sideScrolls: true }],
+    ['with sideScrolls', { sideScrolls: true }],
     ['at the end', { at: 'end' as const }],
     ['one above the other', { orientation: 'vertical' as const }],
   ])('fills the side panel %s, and still scrolls a long list', (_, props) => {
@@ -814,7 +814,12 @@ describe('a Sidebar in a split panel (desk#502)', () => {
     expect(drawn(nav!.querySelector('.desk-sidebar-footer'), 'margin-top')).toBe('auto')
   })
 
-  it('leaves anything else in a panel as it was, a Sidebar inside it too', () => {
+  it('fills the other panel too', () => {
+    const { container } = render(<Split side="List">{sidebar()}</Split>)
+    expect(drawn(container.querySelector('.desk-split-panel:not([data-side]) > .desk-sidebar'), 'flex')).toBe('1')
+  })
+
+  it('leaves anything else in a panel as it was, a Sidebar deeper inside too', () => {
     const { container } = render(
       <Split side={<div className="list">{sidebar()}</div>}>
         <div className="detail">Detail</div>
