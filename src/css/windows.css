@@ -898,8 +898,9 @@ button.desk-widget:hover {
   clip-path: inset(0 0 var(--desk-pull, 0px));
 }
 
-/* Moved down, it would reach past its parent's foot and give what scrolls around them a scroll bar. */
-:where(:has(> [data-desk-pull]:not([data-desk-pull="rest"]))) { overflow: clip; }
+/* Moved down, it would reach past its parent's foot and give what scrolls around them a scroll bar. Not for the mark,
+   whose parent has no height. */
+:where(:has(> [data-desk-pull]:not(.desk-pull-mark, [data-desk-pull="rest"]))) { overflow: clip; }
 
 [data-desk-pull="held"],
 [data-desk-pull="closing"] { transition: transform 200ms var(--desk-ease), clip-path 200ms var(--desk-ease), block-size 200ms var(--desk-ease); }

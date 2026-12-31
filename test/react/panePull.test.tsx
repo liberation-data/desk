@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { StrictMode, useRef, useState } from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Pane, usePull } from '../../src/react/index.js'
 import type { Pull } from '../../src/react/index.js'
@@ -105,6 +106,35 @@ describe('Pane pull', () => {
     render(<Pane label="Inbox" bodyRef={ref} pull={{ label: 'Checking', busy: false, onPull: () => {} }}><p>a message</p></Pane>)
     expect(ref.current).toBe(body())
   })
+
+  it('hands it to a function too, a new one each render, running the clean-up of one that returns it', () => {
+    const heard: string[] = []
+    const pull = { label: 'Checking', busy: false, onPull: () => {} }
+    const plain = (name: string) => (el: HTMLElement | null) => void heard.push(`${name} ${el ? 'on' : 'off'}`)
+    const cleaning = (name: string) => (el: HTMLElement | null) => (heard.push(`${name} ${el ? 'on' : 'off'}`), () => void heard.push(`${name} cleaned`))
+    const pane = (bodyRef: (el: HTMLElement | null) => void) => <Pane label="Inbox" bodyRef={bodyRef} pull={pull}><p>a message</p></Pane>
+    const { rerender, unmount } = render(pane(plain('a')))
+    rerender(pane(cleaning('b')))
+    steps(body(), 5)
+    rerender(pane(cleaning('c')))
+    expect(state()).toBe('pulling')
+    unmount()
+    expect(heard).toEqual(['a on', 'a off', 'b on', 'b cleaned', 'c on', 'c cleaned'])
+  })
+
+  it('leaves no timer behind when it goes as the content closes', () => {
+    const { unmount } = render(shown({ label: 'Checking', busy: false, onPull: () => {} }))
+    steps(body(), 5)
+    pause(130)
+    expect(state()).toBe('closing')
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('is drawn by a server, at rest', () => {
+    expect(renderToString(shown({ label: 'Checking', busy: true, onPull: () => {} }))).not.toContain('Checking')
+    expect(renderToString(shown())).not.toContain('desk-pull')
+  })
 })
 
 describe('usePull', () => {
@@ -121,11 +151,36 @@ describe('usePull', () => {
     steps(list, 12)
     expect(onPull).toHaveBeenCalledTimes(1)
   })
+
+  it('follows a list that goes and comes back as another element', () => {
+    const onPull = vi.fn()
+    function List({ rows }: { readonly rows: 'ul' | 'ol' | null }) {
+      const list = useRef<HTMLElement>(null)
+      const mark = usePull(list, { label: 'Checking', busy: false, onPull })
+      const Rows = rows as 'ul'
+      return <div>{mark}{rows && <Rows key={rows} ref={list as never} aria-label="Messages" />}</div>
+    }
+    const { rerender } = render(<List rows="ul" />)
+    const first = screen.getByRole('list')
+    steps(first, 5)
+    rerender(<List rows={null} />)
+    expect(first.hasAttribute('data-desk-pull')).toBe(false)
+    expect(document.querySelector('.desk-pull-mark')?.hasAttribute('data-desk-pull')).toBe(false)
+    rerender(<List rows="ol" />)
+    steps(first, 12)
+    expect(onPull).not.toHaveBeenCalled()
+    steps(screen.getByRole('list'), 12)
+    expect(onPull).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('its styles', () => {
   it('cut what holds the list as it moves down, so no scroll bar appears around them, and leave it be at rest', () => {
-    const css = readFileSync('src/css/windows.css', 'utf8')
-    expect(css).toContain(':where(:has(> [data-desk-pull]:not([data-desk-pull="rest"]))) { overflow: clip; }')
+    const held = /:where\(:has\(> (.+)\)\) \{ overflow: clip; \}/.exec(readFileSync('src/css/windows.css', 'utf8'))![1]!
+    inbox()
+    expect(document.querySelector(held)).toBeNull()
+    steps(body(), 12)
+    // The list alone: its mark's own parent has no height, and would cut the mark away.
+    expect([...document.querySelectorAll(held)]).toEqual([body()])
   })
 })

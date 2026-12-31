@@ -174,7 +174,86 @@ describe('watchPulls, on a trackpad', () => {
   })
 })
 
+describe('watchPulls, between runs', () => {
+  it('counts the first pull after the window was left with nothing under way', () => {
+    const { heard, steps } = watched()
+    dispatchEvent(new Event('blur'))
+    steps(12, -10)
+    expect(heard).toEqual(['pull'])
+  })
+
+  it('can be stopped from inside any of its handlers, and hears nothing after', () => {
+    for (const from of ['move', 'pull', 'cancel']) {
+      const list = document.createElement('div')
+      document.body.append(list)
+      const clock = fakeClock()
+      const heard: string[] = []
+      const hear = (what: string) => {
+        heard.push(what)
+        if (what === from) stop()
+      }
+      const stop = watchPulls(list, { onMove: () => hear('move'), onPull: () => hear('pull'), onCancel: () => hear('cancel') }, { clock })
+      const steps = (n: number) => {
+        for (let i = 0; i < n; i++) list.dispatchEvent(new WheelEvent('wheel', { deltaY: -40 }))
+      }
+      steps(from === 'pull' ? 3 : 1)
+      clock.advance(200)
+      const ends = { move: ['move', 'cancel'], pull: ['move', 'move', 'move', 'pull'], cancel: ['move', 'cancel'] }[from]
+      expect(heard).toEqual(ends)
+      steps(3)
+      clock.advance(200)
+      expect(heard).toEqual(ends)
+    }
+  })
+})
+
 describe('watchPulls, on a touch screen', () => {
+  it('is let go when the system takes the touch, however far it went', () => {
+    const { heard, touch } = watched()
+    touch('touchstart', [[50, 100]])
+    touch('touchmove', [[50, 300]])
+    touch('touchcancel', [])
+    expect(heard).toEqual(['cancel'])
+  })
+
+  it('is let go by a wheel, which adds nothing to it', () => {
+    const { heard, touch, wheel, clock } = watched()
+    touch('touchstart', [[50, 100]])
+    touch('touchmove', [[50, 210]])
+    wheel({ deltaY: -120 })
+    touch('touchmove', [[50, 300]])
+    touch('touchend', [])
+    clock.advance(200)
+    expect(heard).toEqual(['cancel'])
+  })
+
+  it('lets go of a trackpad’s pull under way, and begins its own', () => {
+    const { heard, steps, touch } = watched()
+    steps(5, -10)
+    touch('touchstart', [[50, 100]])
+    expect(heard).toEqual(['cancel'])
+    touch('touchmove', [[50, 300]])
+    touch('touchend', [])
+    expect(heard).toEqual(['cancel', 'pull'])
+  })
+
+  it('leaves the next pull able to count though the refresh threw', () => {
+    const list = document.createElement('div')
+    document.body.append(list)
+    let pulls = 0
+    stops.push(watchPulls(list, { onMove: () => {}, onCancel: () => {}, onPull: () => { pulls++; throw new Error('offline') } }, { clock: fakeClock() }))
+    const errors: string[] = []
+    const caught = (event: ErrorEvent) => (event.preventDefault(), void errors.push(event.message))
+    addEventListener('error', caught)
+    stops.push(() => removeEventListener('error', caught))
+    const touch = (type: string, touches: unknown[]) => list.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { touches }))
+    touch('touchstart', [{ clientX: 50, clientY: 100 }])
+    touch('touchmove', [{ clientX: 50, clientY: 300 }])
+    touch('touchend', [])
+    for (let i = 0; i < 12; i++) list.dispatchEvent(new WheelEvent('wheel', { deltaY: -10 }))
+    expect([pulls, errors.length]).toEqual([2, 2])
+  })
+
   it('counts as the finger lifts, far enough down', () => {
     const { heard, touch } = watched()
     touch('touchstart', [[50, 100]])

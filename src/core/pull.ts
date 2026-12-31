@@ -54,18 +54,16 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
   let furthest = 0
   let finger: { x: number; y: number } | null = null
 
-  /** Ends the pull, if one is under way, and leaves what is left of the movement to the list. */
-  const finish = (counted: boolean) => {
+  /** Ends the pull, if one is under way, and leaves what is left of the movement to the list: `next` is `idle` once it is over. */
+  const finish = (counted: boolean, next: 'idle' | 'done' = 'done') => {
     const was = state
-    state = 'done'
+    // Before it is heard, so a stop from inside a handler, or one that throws, leaves nothing to put back.
+    state = next
     if (was !== 'pulling') return
     if (counted && ready()) handlers.onPull()
     else handlers.onCancel()
   }
-  const pause = runPause(options.clock ?? realClock, RUN_PAUSE_MS, () => {
-    finish(false)
-    state = 'idle'
-  })
+  const pause = runPause(options.clock ?? realClock, RUN_PAUSE_MS, () => finish(false, 'idle'))
   const begin = (target: EventTarget | null) => {
     x = y = furthest = 0
     state = element.scrollTop < EDGE_PX && ready() && !scrollsOn(element, target, 'y', -1) ? 'deciding' : 'done'
@@ -84,6 +82,8 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
 
   const onWheel = (event: WheelEvent) => {
     pause.heard()
+    // A finger's pull under way is let go: a wheel's steps are no part of it.
+    if (finger) finish(false)
     finger = null
     if (state === 'idle') {
       begin(event.target)
@@ -101,8 +101,7 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
   const onTouchStart = (event: TouchEvent) => {
     pause.stop()
     // Whatever was under way: a wheel's run, or one finger's pull as a second lands.
-    finish(false)
-    state = 'idle'
+    finish(false, 'idle')
     finger = null
     const [first] = event.touches
     if (event.touches.length !== 1 || !first) return
@@ -121,8 +120,7 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
   const lifted = (counted: boolean) => {
     if (!finger) return
     finger = null
-    finish(counted)
-    state = 'idle'
+    finish(counted, 'idle')
   }
   const onTouchEnd = () => lifted(y >= PULL_PX)
   const onTouchCancel = () => lifted(false)
@@ -132,7 +130,7 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
   element.addEventListener('touchmove', onTouchMove, { passive: false })
   element.addEventListener('touchend', onTouchEnd)
   element.addEventListener('touchcancel', onTouchCancel)
-  const stopLeft = whenLeft(() => finish(false))
+  const stopLeft = whenLeft(() => finish(false, state === 'idle' ? 'idle' : 'done'))
   return () => {
     pause.stop()
     finish(false)
