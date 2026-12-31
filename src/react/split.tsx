@@ -25,7 +25,8 @@ import { observeSize } from './place.js'
  *   times that scale, and never changes the root's font size, so a rem doesn't grow with it.
  *
  * A size dragged or stepped is remembered as drawn, within `min` and `max`, in the unit of `size`, so a fraction goes on following the window
- * and an sp size the text size; reset, `size` itself is. An older version's remembered size, a number, still opens as px.
+ * and an sp size the text size; reset, `size` itself is. Under a `max` in other CSS an arrow key at the most stores a step past it, which
+ * CSS still caps as drawn. An older version's remembered size, a number, still opens as px.
  */
 export type SplitSize = number | `${number}%` | `${number}sp`
 
@@ -62,7 +63,8 @@ export interface SplitProps {
    * The most of the split it may take: a `SplitSize`, `50%` (the default), `420` px or `"320sp"` beside a `min` in sp,
    * or any other CSS length (`"30rem"`). A size remembered from a big screen never leaves a small one without room
    * for the rest. The edge announces the size as drawn, in px (`aria-valuenow`, read from the panel under other CSS),
-   * and `aria-valuemin`; `aria-valuemax` once laid out, the cap for a `SplitSize` or px one, else the split's own length.
+   * and `aria-valuemin`; `aria-valuemax` once laid out, the cap for a `SplitSize` or px one (or the split's length where that is less), else the
+   * split's own length.
    */
   readonly max?: SplitSize | string
   /** Remembers the size in this browser under this key, so the panel opens at the size it was left at. */
