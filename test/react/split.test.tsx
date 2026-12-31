@@ -625,6 +625,26 @@ describe('a split sized as a fraction of itself, or with the text size (desk#541
     expect(now(), 'the panel as drawn, 30rem, not the whole split').toBe('480')
   })
 
+  it('remembers the size drawn when dragged past a max it leaves to CSS, not where the pointer went', () => {
+    whole = 1000
+    drawn = 480
+    render(<Split side={<p>side</p>} size={280} max="30rem" remember="w"><p>main</p></Split>)
+    drag(480, 900)
+    expect(localStorage.getItem('desk.split.w'), 'the panel as drawn, 30rem').toBe('480')
+  })
+
+  it('goes back to size itself on a double-click, not to what a small split capped it at', () => {
+    whole = 300
+    drawn = 150
+    render(<Split side={<p>side</p>} size={280} min={100} remember="w"><p>main</p></Split>)
+    drag(150, 120)
+    act(() => void fireEvent.doubleClick(edge()))
+    expect(localStorage.getItem('desk.split.w'), 'so a wider window opens it at 280').toBe('280')
+    whole = 1000
+    resize()
+    expect(now()).toBe('280')
+  })
+
   it('leaves a plain number in px at 150%, as it always was', () => {
     document.documentElement.style.setProperty('--desk-text-scale', '1.5')
     render(<Split side={<p>side</p>} size={280} min={200}><p>main</p></Split>)
