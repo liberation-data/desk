@@ -860,6 +860,77 @@ button.desk-widget:hover {
   overflow: auto;
 }
 
+/*
+ * Pulled down past its top to refresh (usePull): the scroller moves down by --desk-pull and is cut by as much at its
+ * foot, so nothing below it is covered, and the spinner shows in the gap. Before the scroller and of no height.
+ */
+.desk-pull {
+  position: relative;
+  flex: none;
+  block-size: 0;
+}
+
+.desk-pull-mark {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  place-items: center;
+  block-size: var(--desk-pull, 0px);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.desk-pull-mark > .desk-spinner { opacity: var(--desk-pull-near, 0); }
+
+/* The gap is the scroller's own ground. */
+@media (prefers-reduced-motion: no-preference) {
+  .desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pull > .desk-pull-mark { background: var(--desk-recess); }
+}
+
+/* Still until the pull counts: it is nothing to wait for yet. */
+.desk-pull-mark[data-desk-pull="pulling"] .desk-spinner-ring { animation-play-state: paused; }
+
+/* No bounce of the browser's own, which would move it twice. */
+[data-desk-pull]:not(.desk-pull-mark) { overscroll-behavior-y: none; }
+
+[data-desk-pull]:not(.desk-pull-mark, [data-desk-pull="rest"]) {
+  transform: translateY(var(--desk-pull, 0px));
+  clip-path: inset(0 0 var(--desk-pull, 0px));
+}
+
+/* Moved down, it would reach past its parent's foot and give what scrolls around them a scroll bar. */
+:where(:has(> [data-desk-pull]:not([data-desk-pull="rest"]))) { overflow: clip; }
+
+[data-desk-pull="held"],
+[data-desk-pull="closing"] { transition: transform 200ms var(--desk-ease), clip-path 200ms var(--desk-ease), block-size 200ms var(--desk-ease); }
+
+/* Nothing moves: the spinner fades in over the top edge once the pull counts, on a ground of its own. */
+@media (prefers-reduced-motion: reduce) {
+  [data-desk-pull]:not(.desk-pull-mark, [data-desk-pull="rest"]) {
+    transform: none;
+    clip-path: none;
+  }
+
+  .desk-pull-mark {
+    z-index: 1;
+    block-size: 48px;
+  }
+
+  [data-desk-pull="held"],
+  [data-desk-pull="closing"] { transition: none; }
+
+  .desk-pull-mark > .desk-spinner {
+    padding: var(--desk-space-2);
+    border: 1px solid var(--desk-rule);
+    border-radius: 50%;
+    background: var(--desk-surface);
+    opacity: 0;
+    transition: opacity 120ms linear;
+  }
+
+  .desk-pull-mark[data-desk-pull="held"] > .desk-spinner { opacity: 1; }
+}
+
 .desk-pane-body:focus-visible {
   outline: 2px solid var(--desk-focus-ring);
   outline-offset: -2px;

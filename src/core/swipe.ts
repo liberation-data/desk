@@ -1,5 +1,7 @@
 import { WINDOW_ATTRIBUTE } from './commands.js'
 import type { AppGesture } from './hosted.js'
+import { DECIDE_PX, MOSTLY, RUN_PAUSE_MS, pixels, realClock, runPause, scrollsOn, whenLeft } from './wheelRun.js'
+import type { RunClock } from './wheelRun.js'
 
 /*
  * A TWO-FINGER SWIPE ON THE DESKTOP BACKGROUND, WITH ALT HELD.
@@ -45,43 +47,13 @@ export interface SwipeOptions {
   /** The pause that ends a swipe or a pinch, in ms. */
   readonly endAfterMs?: number
   /** For tests: the time, and a delay that returns its cancel. */
-  readonly clock?: { readonly now: () => number; readonly later: (run: () => void, ms: number) => () => void }
+  readonly clock?: RunClock
 }
 
-/** How far a run must go before it is a swipe or a scroll, in px, and how much more sideways than up and down. */
-const DECIDE_PX = 6
-const SIDEWAYS = 1.5
-/** A line of a wheel in px, as Chromium scrolls one. */
-const LINE_PX = 40
 /** How far a pinch's scale may go either way: a thousandfold. */
 const MAX_SCALE = 1000
 /** How far back the lift-off speed is measured, in ms. */
 const VELOCITY_MS = 80
-
-const pixels = (delta: number, mode: number, page: number) => (mode === 1 ? delta * LINE_PX : mode === 2 ? delta * page : delta)
-
-/**
- * How near its end a scroller counts as there, in px: at a fractional zoom `scrollLeft` stops short of a whole px, and
- * `scrollWidth` can round a px past `clientWidth` with nothing to scroll.
- */
-const EDGE_PX = 1
-
-/**
- * Whether an element from [target] up to [root] can still scroll sideways the way [dx] goes: one with sideways
- * overflow it scrolls, not yet at that end. Right-to-left scrollers count from their right edge, as Chromium has them.
- */
-const scrollsSideways = (root: Element, target: EventTarget | null, dx: number) => {
-  if (dx === 0 || typeof Element === 'undefined' || !(target instanceof Element)) return false
-  for (let node: Element | null = target; node && node !== root; node = node.parentElement) {
-    const room = node.scrollWidth - node.clientWidth
-    if (room <= EDGE_PX) continue
-    const style = getComputedStyle(node)
-    if (style.overflowX !== 'auto' && style.overflowX !== 'scroll') continue
-    const at = style.direction === 'rtl' ? node.scrollLeft + room : node.scrollLeft
-    if (dx < 0 ? at >= EDGE_PX : at <= room - EDGE_PX) return true
-  }
-  return false
-}
 
 const outsideWindows = (target: EventTarget | null) =>
   typeof Element !== 'undefined' && target instanceof Element && !target.closest(`[${WINDOW_ATTRIBUTE}], .desk-widget-list`)
@@ -89,16 +61,14 @@ const outsideWindows = (target: EventTarget | null) =>
 /** Watches `element` for swipes and pinches that start on its background and passes each on. Returns a stop. */
 export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) => void, options: SwipeOptions = {}): () => void {
   const isBackground = options.isBackground ?? outsideWindows
-  const endAfter = options.endAfterMs ?? 120
   const inwardOnly = options.pinchBegins !== 'any'
-  const clock = options.clock ?? { now: () => performance.now(), later: (run, ms) => clearTimeout.bind(null, setTimeout(run, ms)) }
+  const clock = options.clock ?? realClock
   let state: 'idle' | 'deciding' | 'swiping' | 'scrolling' = 'idle'
   let x = 0
   let y = 0
   /** Where the run under way started, for the scrollers under it. */
   let from: EventTarget | null = null
   let samples: { at: number; x: number }[] = []
-  let cancelEnd: (() => void) | null = null
   let pinch: 'idle' | 'pinching' | 'elsewhere' = 'idle'
   /** Whether the pinch has been passed on: by default not until it has pinched in past its start. */
   let begun = false
@@ -114,8 +84,7 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     if (samples.length > 32) samples.shift()
   }
   const finish = (phase: 'end' | 'cancel') => {
-    cancelEnd?.()
-    cancelEnd = null
+    pause.stop()
     const speed = phase === 'end' ? { velocity: velocity() } : {}
     const last: AppGesture | null =
       state === 'swiping' ? { type: 'swipe', phase, delta: x, ...speed } : pinch === 'pinching' && begun ? { type: 'pinch', phase, scale, ...speed } : null
@@ -129,15 +98,12 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     samples = []
     if (last) send(last)
   }
-  const later = () => {
-    cancelEnd?.()
-    cancelEnd = clock.later(() => finish('end'), endAfter)
-  }
+  const pause = runPause(clock, options.endAfterMs ?? RUN_PAUSE_MS, () => finish('end'))
 
   const onPinch = (event: WheelEvent) => {
     // Mid-swipe or mid-scroll, a pinch waits for the pause; on the background, it is still not the page's zoom.
     if (state !== 'idle') return void (isBackground(event.target) && event.preventDefault())
-    later()
+    pause.heard()
     if (pinch === 'idle') pinch = isBackground(event.target) ? 'pinching' : 'elsewhere'
     // Used before it was passed on (a canvas's zoom, #281): the page's, until the pause.
     if (pinch === 'pinching' && !begun && event.defaultPrevented) pinch = 'elsewhere'
@@ -162,7 +128,7 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     if (event.ctrlKey) return onPinch(event)
     // Mid-pinch, a swipe waits for the pause; on the background, it is still not the browser's back and forward.
     if (pinch !== 'idle') return void (isBackground(event.target) && event.preventDefault())
-    later()
+    pause.heard()
     // Decided as it starts: once begun with Alt, letting go mid-swipe (or a Mac's momentum after it) still moves.
     if (state === 'idle') {
       state = isBackground(event.target) && event.altKey ? 'deciding' : 'scrolling'
@@ -175,9 +141,9 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     y += pixels(event.deltaY, event.deltaMode, element.clientHeight || innerHeight)
     if (state === 'deciding') {
       if (Math.abs(x) + Math.abs(y) < DECIDE_PX) return
-      if (Math.abs(x) <= SIDEWAYS * Math.abs(y)) return void (state = 'scrolling')
+      if (Math.abs(x) <= MOSTLY * Math.abs(y)) return void (state = 'scrolling')
       // Something under it can still scroll that way: its scroll, not a swipe (#281).
-      if (scrollsSideways(element, from, x)) return void (state = 'scrolling')
+      if (scrollsOn(element, from, 'x', x)) return void (state = 'scrolling')
       state = 'swiping'
       send({ type: 'swipe', phase: 'begin', delta: 0, alt: true })
       // Stopped as the begin was heard: it was cancelled, so no move comes after.
@@ -189,16 +155,12 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     send({ type: 'swipe', phase: 'move', delta: x })
   }
   // Leaving the window mid-swipe leaves it unfinished: the host puts things back.
-  const onLeave = () => finish('cancel')
-  const onVisibility = () => document.visibilityState === 'hidden' && finish('cancel')
 
   element.addEventListener('wheel', onWheel, { passive: false })
-  addEventListener('blur', onLeave)
-  document.addEventListener('visibilitychange', onVisibility)
+  const stopLeft = whenLeft(() => finish('cancel'))
   return () => {
     finish('cancel')
     element.removeEventListener('wheel', onWheel)
-    removeEventListener('blur', onLeave)
-    document.removeEventListener('visibilitychange', onVisibility)
+    stopLeft()
   }
 }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,9 +22,17 @@ const body = () => screen.getByRole('region', { name: 'Inbox' })
 const state = () => body().getAttribute('data-desk-pull')
 const said = () => screen.queryByRole('status')?.textContent
 
-const useBusy = () => {
-  const [on, set] = useState(false)
-  return { on, start: () => set(true) }
+/** A pane whose app is busy from the pull until `done`. */
+function inbox(label = 'Checking for new mail') {
+  let end = () => {}
+  const onPull = vi.fn()
+  function Inbox() {
+    const [busy, setBusy] = useState(false)
+    end = () => setBusy(false)
+    return shown({ label, busy, onPull: () => (onPull(), setBusy(true)) })
+  }
+  render(<Inbox />)
+  return { onPull, done: () => act(() => end()) }
 }
 
 describe('Pane pull', () => {
@@ -35,34 +44,21 @@ describe('Pane pull', () => {
   })
 
   it('moves the content with the pull, then holds it while the app is busy, says so once, and closes', () => {
-    const onPull = vi.fn()
-    const pull = { label: 'Checking for new mail', onPull }
-    const { rerender } = render(shown({ ...pull, busy: false }))
+    const { onPull, done } = inbox()
     steps(body(), 5)
     expect(state()).toBe('pulling')
     expect(parseFloat(body().style.getPropertyValue('--desk-pull'))).toBeGreaterThan(20)
     expect(said()).toBe('')
     steps(body(), 7)
     expect(onPull).toHaveBeenCalledTimes(1)
-    rerender(shown({ ...pull, busy: true }))
     expect([state(), said(), body().style.getPropertyValue('--desk-pull')]).toEqual(['held', 'Checking for new mail', '48px'])
     pause(5000)
     steps(body(), 30)
     expect(onPull).toHaveBeenCalledTimes(1)
-    rerender(shown({ ...pull, busy: false }))
+    done()
     expect([state(), said()]).toEqual(['closing', ''])
     pause()
     expect(state()).toBe('rest')
-  })
-
-  it('holds from the pull itself when the app is busy at once', () => {
-    function Inbox() {
-      const busy = useBusy()
-      return shown({ label: 'Checking', busy: busy.on, onPull: busy.start })
-    }
-    render(<Inbox />)
-    steps(body(), 12)
-    expect(state()).toBe('held')
   })
 
   it('closes at once when the app has nothing to wait for', () => {
@@ -124,5 +120,12 @@ describe('usePull', () => {
     expect(list.previousElementSibling?.className).toBe('desk-pull')
     steps(list, 12)
     expect(onPull).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('its styles', () => {
+  it('cut what holds the list as it moves down, so no scroll bar appears around them, and leave it be at rest', () => {
+    const css = readFileSync('src/css/windows.css', 'utf8')
+    expect(css).toContain(':where(:has(> [data-desk-pull]:not([data-desk-pull="rest"]))) { overflow: clip; }')
   })
 })

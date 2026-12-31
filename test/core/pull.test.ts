@@ -161,10 +161,11 @@ describe('watchPulls, on a trackpad', () => {
   })
 
   it('lets go when the window loses the keyboard, and when it is stopped, and hears nothing after', () => {
-    const { heard, steps, stop } = watched()
+    const { heard, steps, stop, clock } = watched()
     steps(5, -10)
     dispatchEvent(new Event('blur'))
     expect(heard).toEqual(['cancel'])
+    clock.advance(200)
     steps(5, -10)
     stop()
     expect(heard).toEqual(['cancel', 'cancel'])
