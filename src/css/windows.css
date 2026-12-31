@@ -780,8 +780,13 @@ button.desk-widget:hover {
   cursor: row-resize;
 }
 
+/*
+ * One above the other, the slack is below the hairline: the panel above has its foot against it, where a scroll bar
+ * across would be. Short of the inline end by a classic bar's 15px, where both panels' scroll bars meet the edge.
+ */
 .desk-split[data-orientation="vertical"] > .desk-split-edge::before {
-  inset: -6px 0;
+  inset-block: 0 -12px;
+  inset-inline: 0 15px;
 }
 
 .desk-split[data-orientation="vertical"][data-dragging] {
@@ -806,7 +811,7 @@ button.desk-widget:hover {
   flex: 1;
 }
 
-/* A hairline to see, and a wider strip either side of it to catch. */
+/* A hairline to see, and a wider strip after it to catch. */
 .desk-split-edge {
   position: relative;
   width: 1px;
@@ -818,11 +823,18 @@ button.desk-widget:hover {
   z-index: 1;
 }
 
-/* 13px to catch with: a hairline you can see, and enough either side that you need not aim for it. */
+/*
+ * 13px to catch with: a hairline you can see, and 12px after it so you need not aim for it. None before it: the panel
+ * before the edge, in reading order, has its inline end against it, where its scroll bar is, whichever side the side
+ * panel is on and in either direction, and the strip over it would resize instead of scroll (desk#588). Logical sides,
+ * so right-to-left follows. It stops a classic scroll bar's 15px short of its foot, where the panel after it may have
+ * one across, starting at the edge.
+ */
 .desk-split-edge::before {
   content: "";
   position: absolute;
-  inset: 0 -6px;
+  inset-block: 0 15px;
+  inset-inline: 0 -12px;
 }
 
 .desk-split-edge:hover,
