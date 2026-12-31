@@ -508,7 +508,7 @@ describe('useContextMenu', () => {
       fireEvent.contextMenu(screen.getByRole('button', { name: 'Ride Log' }))
       // Opened again, "e" is a word of its own, not the end of "se".
       type('e')
-      expect(active()).not.toBe('Select All')
+      expect(active()).toBe('')
     } finally {
       vi.useRealTimers()
     }

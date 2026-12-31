@@ -1440,6 +1440,7 @@ describe('typing a word in a menu (#480)', () => {
   const menus: Menu[] = [
     { id: 'file', label: 'File', items: [menuAction('New', () => {}), menuAction('Save', () => {}), menuAction('Save As…', () => {}), menuAction('Select All', () => {}), menuAction('Share', () => {})] },
     { id: 'edit', label: 'Edit', items: [menuAction('Copy', () => {}), menuAction('Empty Trash', () => {}), menuAction('Select Line', () => {})] },
+    { id: 'view', label: 'View', items: [menuAction('Dock', () => {}), menuAction('Sidebar', () => {}, { disabled: true }), menuSeparator(), menuAction('Status Bar', () => {})] },
   ]
   const mountWords = () =>
     render(
@@ -1476,6 +1477,22 @@ describe('typing a word in a menu (#480)', () => {
       pause()
       key('s')
       expect(active()).toContain('Save As…')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('passes over a disabled item, and a letter with Ctrl, Alt or ⌘ held is no typing', () => {
+    vi.useFakeTimers()
+    try {
+      mountWords()
+      act(() => title('View').focus())
+      key('ArrowDown')
+      key('s')
+      expect(active()).toContain('Status Bar')
+      pause()
+      for (const mod of ['ctrlKey', 'altKey', 'metaKey']) key('d', { [mod]: true })
+      expect(active()).toContain('Status Bar')
     } finally {
       vi.useRealTimers()
     }
