@@ -884,11 +884,14 @@ describe('telling a host a stack shows', () => {
     }
   })
 
-  // A pointer's whole click, as a browser gives it: the press, focus to what has it, the release, then the click.
+  // A pointer's whole click, as a browser gives it: the press, the release, then the click. A mouse's press moves
+  // focus to what has it; a finger's does only after its release.
   const clickThrough = (on: HTMLElement, pointerType = 'mouse') => {
-    fireEvent.pointerDown(on, { button: 0, isPrimary: true, pointerId: 1, pointerType, clientX: 30, clientY: 30 })
-    act(() => on.focus())
-    fireEvent.pointerUp(on, { button: 0, isPrimary: true, pointerId: 1, pointerType, clientX: 30, clientY: 30 })
+    const at = { button: 0, isPrimary: true, pointerId: 1, pointerType, clientX: 30, clientY: 30 }
+    fireEvent.pointerDown(on, at)
+    if (pointerType !== 'touch') act(() => on.focus())
+    fireEvent.pointerUp(on, at)
+    if (pointerType === 'touch') act(() => on.focus())
     fireEvent.click(on, { detail: 1 })
     act(() => vi.runAllTimers())
   }
