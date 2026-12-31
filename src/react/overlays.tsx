@@ -5,7 +5,7 @@ import { addCommandBarrier, attachSheet, deskWindow, WINDOW_ATTRIBUTE } from '..
 import { Button, returnPerformsDefault } from './controls.js'
 import { OwnerContext, useOptionalDesk, useWindowId, WindowContext } from './context.js'
 import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
-import { followAnchor, placePopover, windowBounds } from './place.js'
+import { askedAlert, followAnchor, placePopover, windowBounds } from './place.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
 
@@ -424,6 +424,14 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
   const confirm = useRef<HTMLButtonElement>(null)
   const scrim = useRef<HTMLDivElement>(null)
   useLayer(id, open, onCancel)
+  // A desk-level sheet, attached to the body as Sheet's is: what floats beside a window's control closes under it, and
+  // gives the focus to its control first, which is where it goes back to; what it was asked from stays (desk#540).
+  useLayoutEffect(() => {
+    const at = panel.current
+    if (!open || !at) return
+    askedAlert(at)
+    return attachSheet(document.body, id, at)
+  }, [open, id])
   useFocusTrap(panel, open)
   const onKeyDown = useModalToDesk(scrim, open)
   // Return performs the default button (HIG.md §6), so focus starts there; a destructive action is never the

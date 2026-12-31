@@ -54,7 +54,7 @@ afterEach(() => {
   deskSheet.set(false)
 })
 
-type Inside = 'popover' | 'action' | 'contextMenu' | 'popup' | 'popoverInSheet' | 'alertInPopover' | 'alertInInnerPopover' | 'alertFromAction' | 'timer'
+type Inside = 'popover' | 'action' | 'contextMenu' | 'popup' | 'popoverInSheet' | 'alertInPopover' | 'alertInInnerPopover' | 'alertFromAction' | 'timer' | 'alertFromMenuInPopover'
 
 function Window({ inside }: { readonly inside: Inside }) {
   const [popover, setPopover] = useState(false)
@@ -62,7 +62,7 @@ function Window({ inside }: { readonly inside: Inside }) {
   const [asking, setAsking] = useState(false)
   const [alerting, setAlerting] = useState(false)
   const unload = useRef<HTMLButtonElement>(null)
-  const { target, menu } = useContextMenu({ label: 'Actions for row', items: () => [menuAction('Open', () => {})] })
+  const { target, menu } = useContextMenu({ label: 'Actions for row', items: () => [menuAction('Open', () => {}), menuAction('Delete…', () => setAlerting(true))] })
   const filter = (children: ReactNode) => (
     <Popover open={popover} onOpenChange={setPopover} label="Filter" trigger={props => <button type="button" {...props}>Filter</button>}>
       {children}
@@ -96,6 +96,15 @@ function Window({ inside }: { readonly inside: Inside }) {
       )}
       {inside === 'timer' && (
         <Alert open={alerting} title="Ride saved elsewhere" confirmLabel="OK" onConfirm={() => setAlerting(false)} onCancel={() => setAlerting(false)} />
+      )}
+      {inside === 'alertFromMenuInPopover' && filter(
+        <>
+          <button type="button" {...target}>Row</button>
+          {menu}
+        </>,
+      )}
+      {inside === 'alertFromMenuInPopover' && (
+        <Alert open={alerting} title="Delete the row?" confirmLabel="Delete" destructive onConfirm={() => setAlerting(false)} onCancel={() => setAlerting(false)} />
       )}
       {inside === 'contextMenu' && (
         <>
@@ -273,6 +282,19 @@ describe('A desk-level alert opening over what floats beside a window’s contro
     await cancel(user, asked)
     expect(screen.getByRole('dialog', { name: 'Filter' })).toBeTruthy()
     expect(document.activeElement).toBe(asking)
+  })
+
+  it('leaves open a popover whose row’s context menu asks an alert, which closes the menu first', async () => {
+    const user = userEvent.setup()
+    mount('alertFromMenuInPopover')
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Row' }), { clientX: 100, clientY: 150 })
+    await user.click(screen.getByRole('menuitem', { name: 'Delete…' }))
+    const asked = screen.getByRole('alertdialog', { name: 'Delete the row?' })
+    expect(screen.queryByRole('menu', { name: 'Actions for row', hidden: true })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Filter', hidden: true })).toBeTruthy()
+    await cancel(user, asked)
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeTruthy()
   })
 
   it('leaves open both popovers around the inner one an alert is asked from', async () => {
