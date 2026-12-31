@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectHost, createDesk, focusedId } from '../../src/core/index.js'
@@ -9,6 +9,7 @@ import type { DeskHostBridge, DeskTheme, HostDockItem, HostDockStack, WordmarkIm
 import { Dock, dockAbout, dockItem, dockSettings, dockStack, DeskShell, MenuBar, menuAction, SETTINGS_WINDOW, useCommand, usePublishTheme, useHost, useHostBroadcast } from '../../src/react/index.js'
 import type { DeskApp, Menu } from '../../src/react/index.js'
 import { hostAbout, hostSettings } from '../../src/react/hostApp.js'
+import { HostShell } from '../../src/shell/index.js'
 
 afterEach(() => {
   cleanup()
@@ -103,6 +104,32 @@ describe('hosted mode', () => {
     rerender(view(false))
     await flush()
     expect(host.chrome('garage')?.dock).toEqual([])
+  })
+
+  it("sends a dock item's name, which the host's dock gives as its accessible name and tooltip (#485)", async () => {
+    const host = createMemoryHost()
+    const bridge = host.connect({ id: 'garage', origin: 'http://127.0.0.1:1' })
+    render(
+      <DeskShell desk={createDesk()} host={bridge}>
+        <Dock
+          entries={[
+            dockItem({ id: 'rides', label: 'Rides', name: 'Rides, 3 waiting', icon: <svg /> }),
+            dockStack({ id: 'more', label: 'More', items: [{ id: 'notes', label: 'Notes', name: 'Notes, 2 new', icon: <svg /> }] }),
+          ]}
+        />
+      </DeskShell>,
+    )
+    await flush()
+    const chrome = host.chrome('garage')
+    const [rides, more] = chrome?.dock ?? []
+    expect((rides as HostDockItem).name).toBe('Rides, 3 waiting')
+    expect((more as HostDockStack).items[0]?.name).toBe('Notes, 2 new')
+
+    render(<HostShell workspaces={[{ id: 'garage', title: 'Garage', state: 'live' }]} current="garage" chrome={{ garage: chrome ?? null }} onSwitch={() => {}} onCommand={() => {}} />)
+    const button = within(screen.getByRole('toolbar', { name: 'Dock' })).getByRole('button', { name: 'Rides, 3 waiting' })
+    expect(button.querySelector('.desk-dock-tip')?.textContent).toBe('Rides, 3 waiting')
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Dock' })).getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('button', { name: 'Notes, 2 new' })).toBeTruthy()
   })
 
   it('takes the host from globalThis.deskHost, and stays unhosted with host={null}', async () => {

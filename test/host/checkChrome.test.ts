@@ -199,6 +199,16 @@ describe('checkChrome', () => {
     }
   })
 
+  it("takes a dock item's name as plain text, as its label, and drops the item when it is not (#485)", () => {
+    const stack = (fields: Record<string, unknown>) => ({ type: 'stack', id: 's', label: 'S', items: [item(fields)] })
+    expect(dockOf(item({ name: 'X, 3 waiting' }), stack({ name: 'X, asleep' }))).toEqual({ dock: [item({ name: 'X, 3 waiting' }), stack({ name: 'X, asleep' })], dropped: 0 })
+    for (const name of [42, { toString: 'x' }, 'x'.repeat(1001), 'evil\u202egnp.exe', 'two\u0000parts']) {
+      const { dock, dropped } = dockOf(item({ name }), item({ id: 'ok' }))
+      expect(dock.map(d => d.id)).toEqual(['ok'])
+      expect(dropped).toBe(1)
+    }
+  })
+
   it('drops a settings section that fails, and keeps the others', () => {
     const { chrome, dropped } = kept({ ...realistic, settings: [{ id: 's', title: ['Sync'] }, ...realistic.settings] })
     expect(chrome.settings).toEqual(realistic.settings)
