@@ -133,8 +133,8 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   // Never narrower than `min` as it is now: a bar that showed, or a `min` raised, widens a panel drawn narrower.
   // Px with px is worked out here, as it always was; any other mix is left to CSS.
   const extent = typeof kept === 'number' && typeof least === 'number' ? `${Math.max(min, kept)}px` : `max(${cssOf(least, added)}, ${cssOf(kept, 0)})`
-  // What is drawn, in px, whatever caps it: `max` (px or %, as the split is long), and the split itself.
-  const most = Math.min(whole || Infinity, pxOf(max, whole || Infinity, scale) || Infinity)
+  // What is drawn, in px, whatever caps it: `max` (px or %, as the split is long; any other CSS is left to it), and the split itself.
+  const most = Math.min(whole || Infinity, (/^\d*\.?\d+(px|%)?$/.test(max) && pxOf(max, whole || Infinity, scale)) || Infinity)
   const drawn = Math.round(Math.min(most, Math.max(min, px(kept))))
   const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -198,8 +198,10 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   // A size reached in px, kept in the unit of `size`: a fraction of the split as it is now, or sp at this text size.
   const commit = (next: number) => {
     const clamped = Math.max(min, Math.round(next))
-    const unit = typeof size === 'string' && (whole || size.endsWith('sp')) ? size.slice(-1) : ''
-    set(unit === '%' ? `${Math.round((clamped / whole) * 1000) / 10}%` : unit ? `${Math.round(clamped / scale)}sp` : clamped)
+    // Measured again: the split may have resized since this was drawn, as during a drag.
+    const across = measure(root.current?.getBoundingClientRect()) || whole
+    const unit = typeof size === 'string' && (across || size.endsWith('sp')) ? size.slice(-1) : ''
+    set(unit === '%' ? `${Math.round((clamped / across) * 1000) / 10}%` : unit ? `${Math.round(clamped / scale)}sp` : clamped)
   }
   // Back to the size it started at: px as it always was, and a fraction or sp as itself.
   const reset = () => (typeof size === 'number' ? commit(size) : set(size))
