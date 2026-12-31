@@ -742,6 +742,11 @@ The jobs a setup does while someone watches run in order. Each says how it is ge
 that throws stops the rest and shows why, with **Try again** picking up from the task that failed rather than
 from the top. `working: !setup.failed` gives the step its Back again once something has gone wrong.
 
+Some failures trying again would only repeat: a backup drive that is read-only stays read-only. Give that row
+`retry: false` (on the `TaskProgress`, or on the `Task` for `useTasks`) and it shows its message with no Try
+again, so make the message say what to do instead: "The backup drive is read-only. Unlock it, then
+start again." The message is read out as it appears, as every failure is; focus stays where it was.
+
 ```tsx
 const progress = useSetupProgress({ key: 'garage', initial: { rider: '', bikes: [] }, store: serverStore })
 if (!progress.loaded) return null

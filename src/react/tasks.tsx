@@ -16,6 +16,8 @@ export interface Task {
   readonly name: ReactNode
   /** The line under the name, until the task reports its own. */
   readonly detail?: ReactNode
+  /** False when trying again could not fix a failure: its row offers no Try again. Default true. */
+  readonly retry?: boolean
   /** The work. `report` replaces the line under the name while it runs: "12 of 24". Throw to fail. */
   readonly run: (report: (detail: ReactNode) => void) => unknown
 }
@@ -25,8 +27,10 @@ export interface TaskProgress {
   readonly name: ReactNode
   readonly state: TaskState
   readonly detail?: ReactNode
-  /** Why it failed, for a person. */
+  /** Why it failed, for a person. With `retry: false`, also what to do instead. */
   readonly error?: string
+  /** False when trying again could not fix the failure: the failed row shows its error and no Try again. Default true. */
+  readonly retry?: boolean
 }
 
 export interface Tasks {
@@ -107,6 +111,7 @@ export function useTasks(tasks: readonly Task[]): Tasks {
       state: s?.state ?? 'waiting',
       ...(detail === undefined ? {} : { detail }),
       ...(s?.error === undefined ? {} : { error: s.error }),
+      ...(task.retry === undefined ? {} : { retry: task.retry }),
     }
   })
 
@@ -122,7 +127,7 @@ export function useTasks(tasks: readonly Task[]): Tasks {
 
 export interface ChecklistProps {
   readonly items: readonly TaskProgress[]
-  /** Offered beside a failed task. */
+  /** Offered beside a failed task, unless it says `retry: false`. */
   readonly onRetry?: () => void
   /** A bar above the list, filling as tasks finish. Default true. */
   readonly progress?: boolean
@@ -163,7 +168,7 @@ export function Checklist({ items, onRetry, progress = true, label = 'Progress',
                 item.detail !== undefined && <span className="desk-task-detail">{item.detail}</span>
               )}
             </span>
-            {item.state === 'failed' && onRetry && (
+            {item.state === 'failed' && onRetry && item.retry !== false && (
               <Button size="small" onClick={onRetry}>
                 Try again
               </Button>
