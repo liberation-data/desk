@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { deskStorageKey } from '../core/storageKey.js'
-import { useStorageScope } from './context.js'
+import { recalled, remember as keep, useStorageScope } from './context.js'
 
 /*
  * Two panels in one window, with the edge between them to drag: a list beside its detail, a picker
@@ -58,24 +57,10 @@ export interface SplitProps {
 const STEP = 16
 
 function recall(name: string | undefined, scope: string, fallback: number, min: number): number {
-  if (!name) return fallback
-  try {
-    const stored = Number(globalThis.localStorage?.getItem(deskStorageKey(scope, 'split', name)))
-    // Storage is outside the program: anything that is not a usable size is none. One below `min`, left before
-    // `min` was raised, opens at the narrowest, where it was left, not back at the default.
-    return Number.isFinite(stored) && stored > 0 ? Math.max(min, stored) : fallback
-  } catch {
-    return fallback
-  }
-}
-
-function keep(name: string | undefined, scope: string, extent: number) {
-  if (!name) return
-  try {
-    globalThis.localStorage?.setItem(deskStorageKey(scope, 'split', name), String(extent))
-  } catch {
-    // Private windows and full storage: the panel still resizes, it just opens at its default.
-  }
+  const stored = Number(recalled(scope, 'split', name))
+  // Anything that is not a usable size is none. One below `min`, left before `min` was raised, opens at the
+  // narrowest, where it was left, not back at the default.
+  return Number.isFinite(stored) && stored > 0 ? Math.max(min, stored) : fallback
 }
 
 /** The element in the side panel that scrolls: its `Sidebar`, else whatever the panel holds. */
@@ -153,7 +138,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   const commit = (next: number) => {
     const clamped = Math.max(min, Math.round(next))
     setExtent(clamped)
-    keep(remember, scope, clamped)
+    keep(scope, 'split', remember, String(clamped))
   }
 
   /*
