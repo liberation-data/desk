@@ -7,10 +7,17 @@
  * it, because an app can import only the ones it draws, and because a part growing is easier to notice
  * than a total growing.
  *
- * Each budget is its entry's measured size plus 1 KiB, rounded up to the next half KiB. A KiB is room for
- * a feature or two of the size Desk adds, and less than any dependency worth noticing or a module bundled
- * twice; a percentage would give the big entries room to hide one. When a budget is reached, set it to
- * the measured size plus the same margin, in a commit that says what grew; the history is in git.
+ * Each budget is its entry's measured size plus 1 KiB (some older budgets were also rounded up to the next half
+ * KiB). A KiB is room for a feature or two of the size Desk adds, and less than any dependency worth noticing or a
+ * module bundled twice; a percentage would give the big entries room to hide one. When a budget is reached, set it
+ * to the measured size plus the same margin, in a commit that says what grew; the history is in git.
+ *
+ * `react` also has a hard cap of 150 KiB (`CAPS` in measure.mjs), set by the project's owner, 2026-12-31 (#550).
+ * The budget still catches each change; the cap catches the sum of raises. The check fails if react measures
+ * over the cap, whatever its budget, and if its budget is set above the cap, so no raise passes it without
+ * the owner changing the cap. As react nears the cap, move rarely used parts into optional entries an app
+ * imports only if it uses them, as `editor` and `fx` are.
+ *
  * core 13.5 → 15: the preference store (#85), shared by Appearance and the sounds' mute.
  * react 70.5 → 72.5: Settings as a resizable window, section notes, the phone layout and useWindowBack (#87).
  * react 72.5 → 74.5: ActionSheet (#125), 0.9 of it, after sharing the popover's window bounds with it.
@@ -152,7 +159,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { measure } from './measure.mjs'
+import { checkSizes, measure } from './measure.mjs'
 
 const BUDGETS = { core: 32.9, assist: 11.1, react: 105.1, css: 19.5, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
@@ -181,20 +188,16 @@ const measured = {
   css: sizeOf(['dist/desk.css']),
 }
 
-let over = false
-for (const [name, budget] of Object.entries(BUDGETS)) {
-  const actual = measured[name]
-  const room = budget - actual
-  console.log(`${name.padEnd(6)} ${actual.toFixed(1).padStart(6)} KiB of ${budget} — ${room < 0 ? 'OVER' : `${room.toFixed(1)} spare`}`)
-  if (room < 0) over = true
-}
+const { lines, errors } = checkSizes(measured, BUDGETS)
+for (const line of lines) console.log(line)
 
 console.log(
   '\ncss parts:  ' +
     parts.map(path => `${path.split('/').pop().replace('.css', '')} ${sizeOf([path]).toFixed(1)}`).join('  '),
 )
 
-if (over) {
-  console.error('\nOver budget. Trim the code, or set the budget to the measured size plus the margin, and say what grew.')
+if (errors.length) {
+  console.error(`\n${errors.join('\n')}`)
+  console.error('\nTrim the code, or set a budget to the measured size plus the margin, and say what grew. A cap is not raised that way.')
   process.exit(1)
 }
