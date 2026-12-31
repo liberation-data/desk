@@ -405,6 +405,9 @@ describe('a forced palette', () => {
       for (const selector of spinner.selectors) {
         const mine = forced.find(f => f.part === spinner.part && f.order > spinner.order && f.selectors.includes(selector))
         expect({ track: mine?.decls.get('border-color'), arc: mine?.decls.get('border-top-color') }, selector).toEqual({ track: 'Canvas', arc: 'CanvasText' })
+        // The shorthand first: after the arc's own colour it would paint the arc in the track's.
+        const names = [...(mine?.decls.keys() ?? [])]
+        expect(names.indexOf('border-color'), selector).toBeLessThan(names.indexOf('border-top-color'))
       }
     }
   })
