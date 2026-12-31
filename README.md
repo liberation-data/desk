@@ -487,8 +487,15 @@ section as narrow as it goes, and Enter or a double-click puts it back. With `re
 in this browser, so the section opens the way it was left (under the desk's `storageScope`, if it has one).
 
 `size` is where the side section starts (280px), `min` the narrowest it goes (200px), and `max` the most of
-the window it may take, as CSS (`50%`), so a width remembered from a big screen still leaves room on a
-small one. A remembered width below `min` opens at `min`, so raising `min` keeps people who sat at the old
+the window it may take (`50%`), so a width remembered from a big screen still leaves room on a
+small one. `size`, `min` and `max` are each a `SplitSize` (`max` may be any other CSS length too, such as `"30rem"`): a number is px, as it always was; `"50%"` is that much of
+the split, and follows the window as it resizes (a chat at half the window beside a reader, `size="50%"`); and
+`"200sp"` is px at 100% text that grow with the text size chosen in Appearance, as Desk's text does, so a side
+panel's `min="200sp"` that holds its rows at 100% still holds them at 150%, and a `max="320sp"` beside it grows with it (named for Android's sp; not rem, which
+Desk's text size doesn't change). A plain number never grows with the text. Dragged or stepped, the size
+is remembered as drawn, within `min` and `max`, in the unit of `size`, so a fraction goes on following the window (reset, `size` itself is; under a `max` in other CSS an arrow key at the most stores a step past it, which CSS caps); a number remembered by an
+earlier version still opens as px. The edge tells assistive technology the size as drawn, in px, and the most it may take: `max` where that is in px, % or sp (or the split's length where that is less),
+else the split's own length (other CSS, such as `calc()`, is left to the browser, and the size is then read from the panel). A remembered width below `min` opens at `min`, so raising `min` keeps people who sat at the old
 narrowest there. `sideScrolls` says the side section scrolls, as a long `Sidebar` does: a classic scroll bar's room
 (Windows', GNOME's with overlay scrolling off), measured on the side's own scroller (its `Sidebar`, else the panel's
 first element), is added to `min`, so what `min` was chosen to hold still fits once the bar shows (side by side only;

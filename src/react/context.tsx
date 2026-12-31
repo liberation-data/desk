@@ -12,6 +12,7 @@ import { deviceLook, resolveLook } from '../core/look.js'
 import { watchThemeChanges } from '../core/themeChange.js'
 import { showTextScale, watchTextSizeKeys } from '../core/textSize.js'
 import { deskDrawsWindows } from '../core/location.js'
+import { deskStorageKey } from '../core/storageKey.js'
 import { holdAll } from '../core/services.js'
 import type { Holdable } from '../core/services.js'
 import type { Look, LookChoice } from '../core/look.js'
@@ -250,6 +251,33 @@ export const useOptionalDesk = (): Desk | null => useContext(DeskContext)
 
 /** The desk's `storageScope`, or none outside a desk: what a part remembers in the browser goes under it. */
 export const useStorageScope = (): string => useOptionalDesk()?.storageScope ?? ''
+
+/**
+ * What a part keeps in this browser under `deskStorageKey(scope, kind, name)`, or null: none kept, no name, or storage
+ * that can't be read. Storage is outside the program, so the caller checks what it holds.
+ */
+export function recalled(scope: string, kind: string, name: string | undefined): string | null {
+  try {
+    return (name && globalThis.localStorage?.getItem(deskStorageKey(scope, kind, name))) ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Keeps `value` there, or forgets it given null. Private windows and full storage keep nothing: the part still
+ * works, and opens as its app says next time.
+ */
+export function remember(scope: string, kind: string, name: string | undefined, value: string | null): void {
+  if (!name) return
+  const key = deskStorageKey(scope, kind, name)
+  try {
+    if (value === null) globalThis.localStorage?.removeItem(key)
+    else globalThis.localStorage?.setItem(key, value)
+  } catch {
+    // Kept nowhere, as above.
+  }
+}
 
 /** The desk above, to open, close and focus windows. Throws outside a `DeskProvider`; see `useOptionalDesk`. */
 export function useDesk(): Desk {

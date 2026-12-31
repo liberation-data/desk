@@ -9,6 +9,17 @@ import { OwnerContext } from './context.js'
  * body, a popover's panel) cuts it off (desk#529).
  */
 
+/**
+ * Calls `onResize` as `element` changes size, and returns how to stop, for an effect to return. Nothing where there
+ * is no element or no ResizeObserver. Shared by what is placed or fitted again as its box changes size.
+ */
+export function observeSize(element: Element | null | undefined, onResize: () => void): (() => void) | undefined {
+  if (!element || typeof ResizeObserver === 'undefined') return undefined
+  const observer = new ResizeObserver(() => onResize())
+  observer.observe(element)
+  return () => observer.disconnect()
+}
+
 /** What else a panel follows, beyond the viewport and scrolling: see followAnchor. */
 export interface Follow {
   /** Its control, or its window: the windows around it are watched. */
@@ -55,13 +66,12 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
     watch?.observe(at, { attributes: true, attributeFilter: ['style', 'data-hidden', 'data-focused'] })
   }
   const sheets = closeUnderSheet(panel, owner, () => anchor, () => control?.() ?? anchor, () => onHidden?.())
-  const sizes = typeof ResizeObserver === 'undefined' || !content ? null : new ResizeObserver(() => place())
-  if (content) sizes?.observe(content)
+  const sizes = observeSize(content, place)
   return () => {
     removeEventListener('resize', place)
     document.removeEventListener('scroll', onScroll, true)
     watch?.disconnect()
-    sizes?.disconnect()
+    sizes?.()
     sheets()
   }
 }

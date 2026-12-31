@@ -4,8 +4,8 @@ import { hostRow, stageOrigin } from './hostRow.js'
 import { deskWindow, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { focusedId } from '../core/desk.js'
 import type { Frame } from '../core/types.js'
-import { deskStorageKey } from '../core/storageKey.js'
-import { useDesk, useStorageScope } from './context.js'
+import { recalled, remember, useDesk, useStorageScope } from './context.js'
+import { observeSize } from './place.js'
 
 /** A glance on the desk itself, under the windows: what is loaded, a job's progress, a connection. */
 export interface Widget {
@@ -38,22 +38,13 @@ const changed = () => {
 
 /** Whether the person has asked for this widget to stay in front of the windows (`scope`: the desk's `storageScope`). */
 export function isWidgetInFront(id: string, scope = ''): boolean {
-  try {
-    return globalThis.localStorage?.getItem(deskStorageKey(scope, 'widgets', id)) === 'front'
-  } catch {
-    return false
-  }
+  return recalled(scope, 'widgets', id) === 'front'
 }
 
 /** Keeps a widget in front of the windows, or sends it back behind them, and remembers which (`scope`: the desk's `storageScope`). */
 export function setWidgetInFront(id: string, front: boolean, scope = ''): void {
-  const key = deskStorageKey(scope, 'widgets', id)
-  try {
-    if (front) globalThis.localStorage?.setItem(key, 'front')
-    else globalThis.localStorage?.removeItem(key)
-  } catch {
-    // Private windows and full storage: it still comes forward, just not after a reload.
-  }
+  // Private windows and full storage: it still comes forward, just not after a reload.
+  remember(scope, 'widgets', id, front ? 'front' : null)
   changed()
 }
 
@@ -141,12 +132,7 @@ export function Widgets({ widgets, corner }: WidgetsProps) {
   latest.current = measure
   useLayoutEffect(() => latest.current())
   const shown = widgets.length > 0
-  useLayoutEffect(() => {
-    if (!shown || !box.current || typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver(() => latest.current())
-    observer.observe(box.current)
-    return () => observer.disconnect()
-  }, [shown])
+  useLayoutEffect(() => (shown ? observeSize(box.current, () => latest.current()) : undefined), [shown])
 
   // Taken away while it had the keyboard, a widget hands it to the one after it, the one before, or the key window.
   const held = useRef<string | null>(null)
