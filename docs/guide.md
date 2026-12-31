@@ -252,7 +252,7 @@ function App() {
 ```
 
 - `onContinue` creates the account; a refusal stays on the step with the reason.
-- `useTasks` installs what the app needs; a failure says why, and Try again resumes.
+- `useTasks` installs what the app needs; a failure says why, and Try again resumes (none where it can’t help: `retry: false`).
 - The chosen window opens last, so it is the one in front.
 - The tour is offered once, on arrival; a step with `until` waits for the person to do it.
 - `useSetupProgress` resumes a half-finished setup and skips a finished one. Pass a `store` to keep it on

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Checklist, useTasks } from '../../src/react/index.js'
-import type { Task } from '../../src/react/index.js'
+import type { Task, TaskProgress } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -117,5 +117,113 @@ describe('useTasks and Checklist', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Restart' })))
     expect(installs).toBe(2)
     expect(status()).toBe('all done')
+  })
+})
+
+describe('a failure that trying again would not fix', () => {
+  const failed = (extra: Partial<TaskProgress> = {}): TaskProgress[] => [
+    { id: 'find', name: 'Find the drive', state: 'done' },
+    {
+      id: 'copy',
+      name: 'Copy the rides',
+      state: 'failed',
+      error: 'The backup drive is read-only. Unlock it, then start again.',
+      ...extra,
+    },
+  ]
+
+  it('shows the message and no Try again when the row says retry: false', () => {
+    render(<Checklist items={failed({ retry: false })} onRetry={() => {}} label="Restarting" />)
+    const start = row('Copy the rides')
+    expect(start.dataset.state).toBe('failed')
+    expect(within(start).getByRole('alert').textContent).toContain('Unlock it')
+    expect(within(start).queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it('still offers Try again on a failed row that does not say so, or says retry: true', () => {
+    const { rerender } = render(<Checklist items={failed()} onRetry={() => {}} />)
+    expect(within(row('Copy the rides')).getByRole('button', { name: 'Try again' })).toBeTruthy()
+    rerender(<Checklist items={failed({ retry: true })} onRetry={() => {}} />)
+    expect(within(row('Copy the rides')).getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('follows retry as it changes on a row already failed, and drops Try again once it runs again', () => {
+    const { rerender } = render(<Checklist items={failed()} onRetry={() => {}} />)
+    rerender(<Checklist items={failed({ retry: false })} onRetry={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(within(row('Copy the rides')).getByRole('alert').textContent).toContain('Unlock it')
+    rerender(<Checklist items={failed({ retry: true })} onRetry={() => {}} />)
+    expect(within(row('Copy the rides')).getByRole('button', { name: 'Try again' })).toBeTruthy()
+    rerender(<Checklist items={failed({ state: 'working' })} onRetry={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('offers no Try again without onRetry, whatever retry says', () => {
+    const { rerender } = render(<Checklist items={failed({ retry: true })} />)
+    expect(screen.queryByRole('button')).toBeNull()
+    rerender(<Checklist items={failed()} />)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(within(row('Copy the rides')).getByRole('alert')).toBeTruthy()
+  })
+
+  it('announces the failure as it arrives and leaves focus where it was', () => {
+    function Restart({ items }: { readonly items: readonly TaskProgress[] }) {
+      return (
+        <>
+          <button type="button">Back up</button>
+          <Checklist items={items} onRetry={() => {}} />
+        </>
+      )
+    }
+    const working: TaskProgress[] = [{ id: 'copy', name: 'Copy the rides', state: 'working' }]
+    const { rerender } = render(<Restart items={working} />)
+    const restart = screen.getByRole('button', { name: 'Back up' })
+    restart.focus()
+    expect(screen.queryByRole('alert')).toBeNull()
+    rerender(<Restart items={failed({ retry: false }).slice(1)} />)
+    // The message arrives in an alert, so a screen reader reads it out without focus moving to it.
+    expect(screen.getByRole('alert').textContent).toContain('read-only')
+    expect(document.activeElement).toBe(restart)
+  })
+
+  it('passes a task’s retry: false through useTasks to its row', async () => {
+    let seen: readonly TaskProgress[] = []
+    function Run() {
+      const run = useTasks([
+        {
+          id: 'copy',
+          name: 'Copy the rides',
+          retry: false,
+          run: () => {
+            throw new Error('The backup drive is read-only. Unlock it, then start again.')
+          },
+        },
+      ])
+      seen = run.items
+      return (
+        <>
+          <button type="button" onClick={run.start}>Start</button>
+          <Checklist items={run.items} onRetry={run.start} />
+        </>
+      )
+    }
+    render(<Run />)
+    expect(seen[0]?.retry).toBe(false)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+    expect(row('Copy the rides').dataset.state).toBe('failed')
+    expect(within(row('Copy the rides')).getByRole('alert').textContent).toContain('Unlock it')
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it('leaves retry off a task’s row when the task does not set it', () => {
+    let seen: readonly TaskProgress[] = []
+    function Run() {
+      seen = useTasks([{ id: 'copy', name: 'Copy the rides', run: () => {} }]).items
+      return null
+    }
+    render(<Run />)
+    expect(seen[0]).not.toHaveProperty('retry')
   })
 })
