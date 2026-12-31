@@ -135,7 +135,9 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
  * A sheet's (Sheet, Alert): an embedded app's frame it covers is a document of its own, whose keys never pass the
  * sheet, and which its own script can focus, inert or not. Focus it takes, seen here only as the page's own blur, comes
  * back to where it was in `panel` (desk#527): a turn later, as Chrome keeps the frame focused if it is moved during
- * that blur. Where that is gone or off by then, it goes where `start` says the sheet opens.
+ * that blur. Where that is gone or off by then, it goes where `start` says the sheet opens. A field of the host's in a
+ * window the sheet covers, focused by script (an autofocus after a fetch), gives it back as it comes (desk#555); a
+ * desk-level sheet's and an Alert's page is inert, which never lets it in.
  */
 export function useFocusFromCovered(panel: RefObject<HTMLElement | null>, open: boolean, start: (root: HTMLElement) => HTMLElement) {
   const startAt = useRef(start)
@@ -143,17 +145,24 @@ export function useFocusFromCovered(panel: RefObject<HTMLElement | null>, open: 
   useEffect(() => {
     if (!open) return
     let was: HTMLElement | null = null
+    const back = (sheet: HTMLElement, from: Element) => {
+      if (was && sheet.contains(was) && shown(was)) was.focus({ preventScroll: true })
+      // Gone, or off since (a button disabled as it saves, a field folded away): where the sheet opens.
+      if (document.activeElement === from) startAt.current(sheet).focus({ preventScroll: true })
+    }
     const onFocusIn = (event: FocusEvent) => {
-      if (panel.current?.contains(event.target as Node)) was = event.target as HTMLElement
+      const to = event.target as HTMLElement
+      const sheet = panel.current
+      if (sheet?.contains(to)) was = to
+      // Not the window itself, which holds the focus once brought forward till Tab brings it in (useFocusTrap), nor a
+      // frame, which is the blur's to see.
+      else if (sheet && !to.contains(sheet) && !(to instanceof HTMLIFrameElement) && attachedSheet(to) === sheet) back(sheet, to)
     }
     const onBlur = () =>
       setTimeout(() => {
         const at = document.activeElement
         const sheet = panel.current
-        if (!(at instanceof HTMLIFrameElement) || !sheet || sheetCovering(at) !== sheet) return
-        if (was && sheet.contains(was) && shown(was)) was.focus({ preventScroll: true })
-        // Gone, or off since (a button disabled as it saves, a field folded away): where the sheet opens.
-        if (document.activeElement === at) startAt.current(sheet).focus({ preventScroll: true })
+        if (at instanceof HTMLIFrameElement && sheet && sheetCovering(at) === sheet) back(sheet, at)
       })
     document.addEventListener('focusin', onFocusIn, true)
     window.addEventListener('blur', onBlur)
