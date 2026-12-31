@@ -233,7 +233,9 @@ async function main(name) {
   let asked = 0
   let tagsAsked = 0
   try {
-    const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    // No user or system config, as for the script below: one that signs commits fails here when gpg does.
+    const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+    const git = (cwd, ...args) => execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
     for (const [installation, byName] of Object.entries(scenario.installations)) {
       for (const [full, files] of Object.entries(byName)) {
         const work = join(root, 'work', full)
