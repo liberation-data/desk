@@ -518,8 +518,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   const painted = (decl: string, accent: string, t: Tokens): Rgb => {
     const name = /var\((--desk-[\w-]+)\)/.exec(decl)?.[1]
     if (name === '--desk-accent') return hex(accent)
-    // A token's drop bar: the field's mark, carried past a tinted token's own (desk#488; held to it in tokenField.test.tsx).
-    if (name !== '--desk-accent-mark' && name !== '--desk-token-drop') throw new Error(`a mark painted with ${decl}`)
+    if (name !== '--desk-accent-mark') throw new Error(`a mark painted with ${decl}`)
     const [l, c, h] = oklch(hex(accent))
     return fromOklch(Math.min(Math.max(l, Number(value(t, '--desk-mark-floor'))), Number(value(t, '--desk-mark-cap'))), Math.min(c, Number(value(t, '--desk-mark-chroma'))), h)
   }
@@ -683,37 +682,38 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     ].sort())
     // And every rule that paints the mark is one measured above, each of its keyframes too.
     const measured = MARKS.flatMap(mark => { const rule = markRule(mark)!; return (mark.at ? rule.opened : [mark.selector]).map(selector => `${keyframes(rule)}${selector} ${mark.property}`) })
-    // A tinted token's fill (desk#488) is the mark mixed into the surface, under words: measured for them below.
-    expect(paints(decl => /var\(--desk-(accent-mark|token-drop)\)/.test(decl)).sort()).toEqual([...new Set(measured), '.desk-token[data-tint] background-image'].sort())
+    expect(paints(decl => decl.includes('var(--desk-accent-mark)')).sort()).toEqual([...new Set(measured)].sort())
   })
 
   /*
-   * A token tinted with its item's colour (desk#488): TokenField sets the colour on the token as its accent, and its rule
-   * mixes the accent as a mark (held as the scheme holds it) into the surface. The label (ink) and the × (muted) on that
-   * fill, 4.5:1 or more in light and dark, for a circle of hues, a near-white, a near-black and a saturated yellow; and
-   * for the raw colour too, as a browser without relative colour mixes it.
+   * A token tinted with its item's colour (desk#488): TokenField sets the colour on the token as --desk-tint, and its rule
+   * mixes it as a mark (held as tokens.css holds the accent's) into the surface. The label (ink) and the × (muted) on that
+   * fill, 4.5:1 or more in light and dark, for a circle of hues, a near-white, a near-black and a saturated yellow. A
+   * browser without relative colour draws no tint: the chip's own surface.
    */
   const toHex = (rgb: Rgb) => `#${rgb.map(c => Math.round(c).toString(16).padStart(2, '0')).join('')}`
   const TINTS = [...Array.from({ length: 12 }, (_, i) => toHex(fromOklch(0.65, 0.18, (i * Math.PI) / 6))), '#f8f8f6', '#141414', '#ffd60a']
 
   it('holds a tinted token\'s label and × 4.5:1 or more on its fill, for any hue, light and dark (desk#488)', () => {
     const rule = all.find(r => r.opened.includes('.desk-token[data-tint]') && r.decls.has('background-image') && r.at.length === 0)
-    const share = /^linear-gradient\((color-mix\(in srgb, var\(--desk-accent-mark\) (\d+)%, var\(--desk-surface\)\)), \1\)$/.exec(rule?.decls.get('background-image') ?? '')?.[2]
+    const [, mark, share] = /^linear-gradient\(color-mix\(in srgb, (oklch\(from var\(--desk-tint\) .+\)) (\d+)%, var\(--desk-surface\)\) 0 0\)$/.exec(rule?.decls.get('background-image') ?? '') ?? []
     expect(share, rule?.decls.get('background-image')).toBeDefined()
-    // `painted` works the mark out as tokens.css does; held to its text here, so the two can't drift apart.
-    expect(tokens.find(r => r.at.length > 0 && r.decls.has('--desk-accent-mark'))?.decls.get('--desk-accent-mark'))
-      .toBe('oklch(from var(--desk-accent) clamp(var(--desk-mark-floor), l, var(--desk-mark-cap)) min(c, var(--desk-mark-chroma)) h)')
+    // `painted` works the mark out as tokens.css does; held to its text here, and the tint's to the same formula, so the
+    // three can't drift apart.
+    const formula = tokens.find(r => r.at.length > 0 && r.decls.has('--desk-accent-mark'))?.decls.get('--desk-accent-mark')
+    expect(formula).toBe('oklch(from var(--desk-accent) clamp(var(--desk-mark-floor), l, var(--desk-mark-cap)) min(c, var(--desk-mark-chroma)) h)')
+    expect(mark).toBe(formula!.replace('--desk-accent', '--desk-tint'))
     expect(TINTS).toHaveLength(15)
     const under = scopes.slice(0, 2).flatMap(scope => {
       const t = scope.tokens
       const surface = over(value(t, '--desk-surface'), WHITE)
-      return TINTS.flatMap(tint => [painted('var(--desk-accent-mark)', tint, t), hex(tint)].flatMap((colour, raw) => {
-        const fill = mix(colour, surface, Number(share) / 100)
+      return TINTS.flatMap(tint => {
+        const fill = mix(painted('var(--desk-accent-mark)', tint, t), surface, Number(share) / 100)
         return ['--desk-ink', '--desk-muted'].flatMap(name => {
           const ratio = contrast(over(value(t, name), fill), fill)
-          return ratio < 4.5 ? [`${scope.name}, ${tint}${raw ? ' raw' : ''}, ${name}: ${ratio.toFixed(2)}`] : []
+          return ratio < 4.5 ? [`${scope.name}, ${tint}, ${name}: ${ratio.toFixed(2)}`] : []
         })
-      }))
+      })
     })
     expect(under).toEqual([])
   })

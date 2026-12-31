@@ -593,7 +593,7 @@ and only Return or Tab on a highlight, or a click, takes a suggestion; hovering 
 leaving the field, or Escape and then leaving keeps the text as typed. Nothing is ever completed inline. Tab still
 moves on after it commits; only Return keeps the focus. A bad item stays a token, in the bad colour with a mark,
 its reason under the field and in its description. `tokenTint` tints a token with its item's colour: Desk sets it as the
-token's `--desk-accent` and draws a pale fill from it that keeps the label and × at 4.5:1 in light and dark for any
+token's `--desk-tint`, read by the tint alone (the token keeps the app's accent), and draws a pale fill from it that keeps the label and × at 4.5:1 in light and dark for any
 hue; a bad token is never tinted, a selected or focused one shows Desk's own selected fill and focus ring, and a
 forced palette drops the tint. Backspace at the start of the text selects the token before it
 and a second removes it; the arrows move between tokens and the text, Shift with them (or a press on the field's

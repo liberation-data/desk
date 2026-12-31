@@ -9,7 +9,7 @@ import { perform } from '../../src/core/commands.js'
 import { DeskProvider, Desktop, DragProvider, MenuBar, menuAction, menuCommand, Popover, Sheet, TokenField, useCommand, useContextMenu, useDeskState } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
-import { inMedia, parse as parseCss, winner } from '../stylesheet.js'
+import { beats, inMedia, parse as parseCss, winner } from '../stylesheet.js'
 
 /*
  * TokenField (desk#461). Every rule in the issue has a test here, and the hard one, that what is committed is exactly
@@ -809,19 +809,22 @@ describe('TokenField: its look', () => {
 })
 
 /*
- * A token tinted with its item's colour (desk#488): the colour set on the token as its accent, a pale fill worked out
- * from it (its contrast is measured in lightLayers.test.ts). Never on a bad, selected or focused token.
+ * A token tinted with its item's colour (desk#488): the colour set on the token as --desk-tint, a pale fill worked out
+ * from it (its contrast is measured in lightLayers.test.ts), the token's accent still the app's. Never on a bad,
+ * selected or focused token.
  */
 describe('TokenField: tokenTint', () => {
   const rules = parseCss([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
   const TINTS: Record<string, string> = { 'ada@example.org': '#e11d48', 'alan@example.org': '#ffd60a' }
   const tokenTint = (person: Person) => TINTS[person.address]
+  const tintOf = (element: Element) => (element as HTMLElement).style.getPropertyValue('--desk-tint')
   const accentOf = (element: Element) => (element as HTMLElement).style.getPropertyValue('--desk-accent')
 
-  it('sets the item’s colour on its token as the token’s accent, and marks it tinted', () => {
+  it('sets the item’s colour on its token as its tint, leaves its accent the app’s, and marks it tinted', () => {
     mount({ initial: [ADA, ALAN], tokenTint })
-    expect(accentOf(token('Ada Lovelace'))).toBe('#e11d48')
-    expect(accentOf(token('Alan Turing'))).toBe('#ffd60a')
+    expect(tintOf(token('Ada Lovelace'))).toBe('#e11d48')
+    expect(tintOf(token('Alan Turing'))).toBe('#ffd60a')
+    expect(tokens().map(accentOf)).toEqual(['', ''])
     expect(tokens().map(t => t.hasAttribute('data-tint'))).toEqual([true, true])
   })
 
@@ -842,7 +845,7 @@ describe('TokenField: tokenTint', () => {
     await user.keyboard('ada{Enter}')
     const bad = token('ada')
     expect(bad.hasAttribute('data-invalid')).toBe(true)
-    expect(accentOf(bad)).toBe('')
+    expect(tintOf(bad)).toBe('')
     expect(bad.hasAttribute('data-tint')).toBe(false)
   })
 
@@ -852,13 +855,13 @@ describe('TokenField: tokenTint', () => {
     const ada = token('Ada Lovelace')
     expect(ada.hasAttribute('data-selected')).toBe(true)
     expect(document.activeElement).toBe(ada)
-    expect(accentOf(ada)).toBe('')
+    expect(tintOf(ada)).toBe('')
     expect(ada.hasAttribute('data-tint')).toBe(false)
-    expect(accentOf(token('Alan Turing'))).toBe('#ffd60a')
+    expect(tintOf(token('Alan Turing'))).toBe('#ffd60a')
     // A letter typed goes to the text, the selection gone and the focus with it: tinted again.
     await user.keyboard('x')
     expect(document.activeElement).toBe(field())
-    expect(accentOf(token('Ada Lovelace'))).toBe('#e11d48')
+    expect(tintOf(token('Ada Lovelace'))).toBe('#e11d48')
   })
 
   it('gives the tint a fill only: the selected fill beats it, and the focus ring and the bad colour are left alone', () => {
@@ -876,15 +879,16 @@ describe('TokenField: tokenTint', () => {
     expect(selectedFill.order).toBeGreaterThan(tint[0]!.order)
   })
 
-  // A colour the browser can't read ('not-a-colour', '' or 'none') makes the mix invalid where it is used, which drops the
-  // whole declaration: the tint is a layer over the chip's own surface, so that surface stays, not a see-through token.
+  // A colour the browser can't read ('not-a-colour', '' or 'none'), or a browser without relative colour, makes the mix
+  // invalid where it is used, which drops the whole declaration: the tint is a layer over the chip's own surface, so that
+  // surface stays, not a see-through token.
   it('leaves a token the chip’s own surface when its colour can’t be read, the tint a layer over it', () => {
     const li = document.createElement('li')
     li.className = 'desk-chip desk-token'
     li.setAttribute('data-tint', '')
     expect(winner(rules.filter(rule => rule.at.length === 0), li, 'background')?.decls.get('background')).toBe('var(--desk-surface)')
     const layer = winner(rules, li, 'background-image')?.decls.get('background-image') ?? ''
-    expect(layer).toMatch(/^linear-gradient\((color-mix\(in srgb, var\(--desk-accent-mark\) \d+%, var\(--desk-surface\)\)), \1\)$/)
+    expect(layer).toMatch(/^linear-gradient\(color-mix\(in srgb, oklch\(from var\(--desk-tint\) .+\) \d+%, var\(--desk-surface\)\) 0 0\)$/)
   })
 
   it('leaves a token untinted when tokenTint gives an empty string', () => {
@@ -893,25 +897,34 @@ describe('TokenField: tokenTint', () => {
     expect(token('Ada Lovelace').hasAttribute('data-tint')).toBe(false)
   })
 
-  // A drop bar is a mark (HIG §2), the app's accent: the field's mark, carried down past a tinted token's own (desk#488).
-  it('draws a tinted token’s drop bar in the field’s mark, not the item’s colour', () => {
-    const declared = rules.filter(rule => rule.opened.includes('.desk-token-field') && rule.at.length === 0 && rule.decls.has('--desk-token-drop'))
-    expect(declared.map(rule => rule.decls.get('--desk-token-drop'))).toEqual(['var(--desk-accent-mark)'])
-    const bars = rules.filter(rule => rule.opened.some(s => s.startsWith('.desk-token[data-desk-drop][data-over]')) && rule.at.length === 0)
-    expect(bars).toHaveLength(2)
-    for (const rule of bars) expect(rule.decls.get('box-shadow')).toMatch(/^-?3px 0 0 0 var\(--desk-token-drop\)$/)
+  // The tint is read by its own rule alone: everything else on a tinted token that reads the accent (its drop bar, its
+  // drag light, its ring, and any rule added later) has the app's, as the token leaves --desk-accent alone (desk#488).
+  it('reads the tint in its own rule alone, so the rest of a tinted token keeps the app’s accent', () => {
+    const all = parseCss(['tokens', 'controls', 'apps', 'looks'].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+    expect(all.filter(rule => [...rule.decls.values()].some(decl => decl.includes('--desk-tint'))).map(rule => rule.selectors.join(', '))).toEqual(['.desk-token[data-tint]'])
   })
 
-  // And the tint it lights up in under a drag, which a drop target's rule (apps.css) works out from the token's own accent.
+  // A drop bar is a mark (HIG §2), the app's accent.
+  it('draws a tinted token’s drop bar in the app’s mark, not the item’s colour', () => {
+    const bars = rules.filter(rule => rule.opened.some(s => s.startsWith('.desk-token[data-desk-drop][data-over]')) && rule.at.length === 0)
+    expect(bars).toHaveLength(2)
+    for (const rule of bars) expect(rule.decls.get('box-shadow')).toMatch(/^-?3px 0 0 0 var\(--desk-accent-mark\)$/)
+  })
+
+  // And the tint it lights up in under a drag: a drop target's (apps.css), from the token's accent, which is the app's;
+  // its `background` comes after the tint's layer, so resets it.
   it('lights a tinted token up under a drag in the app’s accent, as any drop target, not the item’s colour', () => {
     const apps = parseCss([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }, { part: 'apps', css: readFileSync('src/css/apps.css', 'utf8') }])
-    const generic = apps.find(rule => rule.opened.includes('[data-desk-drop][data-over]') && rule.at.length === 0)!.decls.get('background')
-    const declared = apps.filter(rule => rule.opened.includes('.desk-token-field') && rule.at.length === 0 && rule.decls.has('--desk-token-over'))
-    expect(declared.map(rule => rule.decls.get('--desk-token-over'))).toEqual([generic])
+      .filter(rule => rule.at.length === 0)
     const li = document.createElement('li')
     li.className = 'desk-chip desk-token'
     for (const name of ['data-tint', 'data-desk-drop', 'data-over']) li.setAttribute(name, '')
-    expect(winner(apps.filter(rule => rule.at.length === 0), li, 'background')?.decls.get('background')).toBe('var(--desk-token-over)')
+    const light = winner(apps, li, 'background')!
+    expect(light.opened).toEqual(['[data-desk-drop][data-over]'])
+    expect(light.decls.get('background')).toBe('color-mix(in srgb, var(--desk-accent) 12%, transparent)')
+    const layer = winner(apps, li, 'background-image')!
+    expect(layer.opened).toContain('.desk-token[data-tint]')
+    expect(beats({ selector: '[data-desk-drop][data-over]', order: light.order }, { selector: '.desk-token[data-tint]', order: layer.order })).toBe(true)
   })
 
   it('drops the tint under forced colours, as other fills do', () => {

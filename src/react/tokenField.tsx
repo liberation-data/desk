@@ -1201,9 +1201,9 @@ function Token<T>({ tokenId, label, full, fullId, problem, problemId, selected, 
       className={['desk-chip', 'desk-token', selected && 'desk-accent-filled'].filter(Boolean).join(' ')}
       data-selected={selected || undefined}
       data-invalid={problem ? true : undefined}
-      // The item's colour as the token's own accent: its rule works the fill out from it (controls.css).
+      // The item's colour, read by the tint's rule alone (controls.css): the token keeps the app's accent.
       data-tint={tint ? true : undefined}
-      style={tint ? ({ '--desk-accent': tint } as CSSProperties) : undefined}
+      style={tint ? ({ '--desk-tint': tint } as CSSProperties) : undefined}
       {...dropProps}
       data-desk-draggable={disabled ? undefined : dragProps?.['data-desk-draggable']}
       data-desk-context-menu={menu && !disabled ? true : undefined}
