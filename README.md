@@ -576,6 +576,7 @@ import { TokenField } from '@liberation-data/desk/react'
   suggest={text => contacts.search(text)}        // may be async: a later keystroke wins
   suggestionDetail={p => p.foundAs}              // optional: a suggestion's second line ("Mum (Anna Berg)"); '' for none
   suggestionIcon={p => <Avatar person={p} />}    // optional: a picture before each suggestion, 24px, never read
+  tokenTint={p => p.colour}                      // optional: a CSS colour per token (the initials circle's), or undefined
   markMatch                                      // optional: the typed letters marked in each suggestion
   tokenMenu={(p, token) => [menuAction('Copy address', …), menuAction('Remove', token.remove)]}
   copyText={items => items.map(fullText).join(', ')}
@@ -591,7 +592,10 @@ suggestions open with nothing highlighted, the arrows only move the highlight, w
 and only Return or Tab on a highlight, or a click, takes a suggestion; hovering one only shows it, and a separator,
 leaving the field, or Escape and then leaving keeps the text as typed. Nothing is ever completed inline. Tab still
 moves on after it commits; only Return keeps the focus. A bad item stays a token, in the bad colour with a mark,
-its reason under the field and in its description. Backspace at the start of the text selects the token before it
+its reason under the field and in its description. `tokenTint` tints a token with its item's colour: Desk sets it as the
+token's `--desk-accent` and draws a pale fill from it that keeps the label and × at 4.5:1 in light and dark for any
+hue; a bad token is never tinted, a selected or focused one shows Desk's own selected fill and focus ring, and a
+forced palette drops the tint. Backspace at the start of the text selects the token before it
 and a second removes it; the arrows move between tokens and the text, Shift with them (or a press on the field's
 ground carried across) selects several, and Delete, Cut and Copy act on the selection, Copy putting `copyText`'s
 plain text on the clipboard. Return or a double-click edits a token in place. Its menu opens on a right-click, a

@@ -3,6 +3,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { WILL_PERFORM } from '../core/commands.js'
 import type {
   ClipboardEvent as ReactClipboardEvent,
+  CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
@@ -91,6 +92,11 @@ export interface TokenFieldProps<T> {
   readonly suggestionDetail?: (item: T) => string | undefined
   /** A picture before each suggestion (an avatar: a photo or initials), drawn 24px. Decorative: never read. */
   readonly suggestionIcon?: (item: T) => ReactNode
+  /**
+   * A token's colour (any CSS colour: a person's, as their initials circle has), or undefined for none. Desk draws it as
+   * a pale fill that keeps the label and × 4.5:1 in light and dark, and leaves it off a bad, selected or focused token.
+   */
+  readonly tokenTint?: (item: T) => string | undefined
   /** Mark the typed letters in each suggestion's label and second line, as a search list does. */
   readonly markMatch?: boolean
   /** A token's menu: right-click, a long press, the Menu key or Shift+F10. `token` acts on this token alone. */
@@ -250,6 +256,7 @@ function Field<T>({
   suggest,
   suggestionDetail,
   suggestionIcon,
+  tokenTint,
   markMatch = false,
   tokenMenu,
   copyText,
@@ -1029,6 +1036,7 @@ function Field<T>({
                   problem={problems[index] ?? null}
                   problemId={`${id}-problem-${tokenId}`}
                   selected={selected.includes(tokenId)}
+                  tint={selected.includes(tokenId) || problems[index] || focusedToken === tokenId ? undefined : tokenTint?.(item)}
                   disabled={disabled}
                   menu={tokenMenu ? () => tokenMenu(item, { remove: () => without([tokenId]), replace: items => void (indexOf(tokenId) >= 0 && splice([tokenId], items)) }) : null}
                   dragType={dragType}
@@ -1158,6 +1166,7 @@ interface TokenProps<T> {
   readonly problem: string | null
   readonly problemId: string
   readonly selected: boolean
+  readonly tint: string | undefined
   readonly disabled: boolean
   readonly menu: (() => readonly MenuItem[]) | null
   readonly dragType: string | null
@@ -1173,7 +1182,7 @@ interface TokenProps<T> {
 }
 
 /** One token: its label, a Remove button, its menu, and a place to drop another token before it. */
-function Token<T>({ tokenId, label, full, fullId, problem, problemId, selected, disabled, menu, dragType, dragProps, onDrop, onKeyDown, onFocus, onBlur, onMenu, onClick, onDoubleClick, onRemove }: TokenProps<T>) {
+function Token<T>({ tokenId, label, full, fullId, problem, problemId, selected, tint, disabled, menu, dragType, dragProps, onDrop, onKeyDown, onFocus, onBlur, onMenu, onClick, onDoubleClick, onRemove }: TokenProps<T>) {
   const context = useContextMenu({ label: `Actions for ${label}`, items: menu ?? NO_ITEMS, disabled: !menu || disabled })
   // Dropped on, a token takes what is carried before it.
   const { dropProps } = useDropTarget<TokenDrag<T>>({ accepts: dragType ?? TOKEN_DRAG, onDrop, disabled: disabled || dragType === null })
@@ -1192,6 +1201,9 @@ function Token<T>({ tokenId, label, full, fullId, problem, problemId, selected, 
       className={['desk-chip', 'desk-token', selected && 'desk-accent-filled'].filter(Boolean).join(' ')}
       data-selected={selected || undefined}
       data-invalid={problem ? true : undefined}
+      // The item's colour as the token's own accent: its rule works the fill out from it (controls.css).
+      data-tint={tint ? true : undefined}
+      style={tint ? ({ '--desk-accent': tint } as CSSProperties) : undefined}
       {...dropProps}
       data-desk-draggable={disabled ? undefined : dragProps?.['data-desk-draggable']}
       data-desk-context-menu={menu && !disabled ? true : undefined}

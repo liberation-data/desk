@@ -714,6 +714,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                tokenMenu?={(item, token: { remove(), replace(items) }) => MenuItem[]} copyText?={(items) => string}
                placeholder? disabled? help? dragType?={string | null} itemKey?={(item) => string | number}
                accept?={(items) => boolean} onTextChange?={(text) => void} />
+                                                  // tokenTint?={(item) => string | undefined}: a CSS colour per token, a pale fill held at 4.5:1; never on a bad, selected or focused token
                                                   // onTextChange: the typed text not yet a token, e.g. to enable Send
                                                   // while an address is being typed (to.length || typed.trim())
                                                   // items typed as tokens (To/Cc/Bcc): Return, Tab, , ; leaving the field, or a command
