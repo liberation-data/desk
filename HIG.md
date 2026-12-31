@@ -175,7 +175,7 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 ### Motion
 
 - Motion explains a change of place or state: a stack fans out *from* the dock, a window zooms *from* where
-  it opened. It never loops, bounces or plays for attention.
+  it opened. It never bounces or plays for attention, and only a wait's indicator loops, while the wait lasts.
 - Durations: **120 ms** for small feedback (hover, press), **180–240 ms** for things appearing, **300 ms**
   at most for a window. One easing curve: `--desk-ease`.
 - When the person has asked for reduced motion, remove movement (position, scale, rotation) and keep only fades of
