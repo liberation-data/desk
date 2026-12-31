@@ -450,7 +450,8 @@ Set `busy` in `onPull` itself. The list stays down with a spinner until it is fa
 `busy` is true for any other reason nothing is drawn, and no pull counts. A scroll that arrives at the top is never a
 pull, nor are a mouse wheel's notches. Nothing on the screen says it is there, so keep a Refresh or a menu command too.
 A list that scrolls itself takes the hook: `const mark = usePull(list, pull)`, with `{mark}` drawn right before the
-scroller, in the same parent. The parent must have no `gap`. A page without React watches the scroller itself with
+scroller, in the same parent. The parent must have no `gap`, and is `overflow: clip` while the list is
+drawn down. The browser's own bounce is off, unless the list sets its `overscroll-behavior-y`. A page without React watches the scroller itself with
 `watchPulls(element, { onMove, onPull, onCancel }, { ready })`, and draws what it is told.
 
 Text that is read at length, such as a document's section, an answer or a report, lies on a `Page`:

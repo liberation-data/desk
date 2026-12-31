@@ -1,7 +1,6 @@
 import { WINDOW_ATTRIBUTE } from './commands.js'
 import type { AppGesture } from './hosted.js'
-import { DECIDE_PX, MOSTLY, RUN_PAUSE_MS, pixels, realClock, runPause, scrollsOn, whenLeft } from './wheelRun.js'
-import type { RunClock } from './wheelRun.js'
+import { DECIDE_PX, MOSTLY, RUN_PAUSE_MS, pixels, realClock, runPause, scrollsOn, whenLeft, type RunClock } from './pull.js'
 
 /*
  * A TWO-FINGER SWIPE ON THE DESKTOP BACKGROUND, WITH ALT HELD.

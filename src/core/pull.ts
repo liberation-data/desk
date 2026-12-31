@@ -1,5 +1,72 @@
-import { DECIDE_PX, EDGE_PX, MOSTLY, RUN_PAUSE_MS, pixels, realClock, runPause, scrollsOn, whenLeft } from './wheelRun.js'
-import type { RunClock } from './wheelRun.js'
+/*
+ * A RUN OF WHEEL STEPS, as `swipe.ts` and `pull.ts` read them.
+ *
+ * Chromium hands a page a trackpad's two-finger movement as wheel events, with no begin or end: a movement is a
+ * run of them, ended by a pause. A Mac's momentum after the fingers lift is part of the run.
+ */
+
+/** The pause that ends a run, in ms. */
+export const RUN_PAUSE_MS = 120
+/** How far a run must go before it is one thing or another, in px, and how much further one way than the other. */
+export const DECIDE_PX = 6
+export const MOSTLY = 1.5
+/** A line of a wheel in px, as Chromium scrolls one. */
+const LINE_PX = 40
+
+/** A wheel step in px: they come in lines or pages from some mice and browsers. [page] is a page's px. */
+export const pixels = (delta: number, mode: number, page: number) => (mode === 1 ? delta * LINE_PX : mode === 2 ? delta * page : delta)
+
+/** The time, and a delay that returns its cancel; a test gives its own. */
+export interface RunClock {
+  readonly now: () => number
+  readonly later: (run: () => void, ms: number) => () => void
+}
+export const realClock: RunClock = { now: () => performance.now(), later: (run, ms) => clearTimeout.bind(null, setTimeout(run, ms)) }
+
+/** Calls [ended] once nothing has been heard for [ms]: `heard` at each step, `stop` when the run ends some other way. */
+export function runPause(clock: RunClock, ms: number, ended: () => void) {
+  let cancel: (() => void) | null = null
+  const stop = () => {
+    cancel?.()
+    cancel = null
+  }
+  return { heard: () => (stop(), void (cancel = clock.later(ended, ms))), stop }
+}
+
+/** Calls [left] as the window is left mid-run, by the keyboard or hidden. Returns a stop. */
+export function whenLeft(left: () => void): () => void {
+  const hidden = () => document.visibilityState === 'hidden' && left()
+  addEventListener('blur', left)
+  document.addEventListener('visibilitychange', hidden)
+  return () => {
+    removeEventListener('blur', left)
+    document.removeEventListener('visibilitychange', hidden)
+  }
+}
+
+/**
+ * How near its end a scroller counts as there, in px: at a fractional zoom `scrollLeft` stops short of a whole px, and
+ * `scrollWidth` can round a px past `clientWidth` with nothing to scroll.
+ */
+export const EDGE_PX = 1
+
+/**
+ * Whether an element from [target] up to [root], itself left out, can still scroll along [axis] the way [by] goes: one
+ * with overflow it scrolls, not yet at that end. Right-to-left scrollers count from their right edge, as Chromium has them.
+ */
+export function scrollsOn(root: Element, target: EventTarget | null, axis: 'x' | 'y', by: number): boolean {
+  if (by === 0 || typeof Element === 'undefined' || !(target instanceof Element)) return false
+  for (let node: Element | null = target; node && node !== root; node = node.parentElement) {
+    const room = axis === 'x' ? node.scrollWidth - node.clientWidth : node.scrollHeight - node.clientHeight
+    if (room <= EDGE_PX) continue
+    const style = getComputedStyle(node)
+    const overflow = axis === 'x' ? style.overflowX : style.overflowY
+    if (overflow !== 'auto' && overflow !== 'scroll') continue
+    const at = axis === 'y' ? node.scrollTop : style.direction === 'rtl' ? node.scrollLeft + room : node.scrollLeft
+    if (by < 0 ? at >= EDGE_PX : at <= room - EDGE_PX) return true
+  }
+  return false
+}
 
 /*
  * PULLING A LIST DOWN PAST ITS TOP, to refresh it.
@@ -8,11 +75,11 @@ import type { RunClock } from './wheelRun.js'
  * included, is a scroll until it pauses. It must be mostly down, with no modifier key.
  *
  * On a trackpad a page is never told of the fingers lifting, so a pull counts as soon as it has gone far enough,
- * once a run (wheelRun.ts), and the momentum after it is ignored. On a touch screen it counts on lift.
+ * once a run, and the momentum after it is ignored. On a touch screen it counts on lift.
  *
  * A mouse's wheel is no pull, and a wheel event has no device. A notch is a large first step (120 px in Chromium on
- * Linux, 100 on Windows; fewer as the page is zoomed in, so times the page's scale) where a trackpad's run starts with
- * a few px, or it comes in lines or pages. A wheel with finer steps than that can't be told from a trackpad, and pulls.
+ * Linux, 100 on Windows; fewer as the page is zoomed in, `isNotch`) where a trackpad's run starts with a few px, or it
+ * comes in lines or pages. A wheel with finer steps than that can't be told from a trackpad, and pulls.
  *
  * Something inside that uses the wheel or the touch itself says so with `preventDefault`, as for a swipe, or for a
  * touch with a `touch-action` that leaves out panning up and down: a row that is dragged.
@@ -23,8 +90,23 @@ export const PULL_PX = 120
 /** How far the content is drawn down: as the pull counts, and while it is held; and at most. */
 export const PULL_HELD = 48
 export const PULL_MOST = 64
-/** A first step this large, in the screen's px, is a mouse wheel's notch: under 100, which a zoomed page's rounding can miss. */
-const NOTCH_PX = 99
+/** A mouse wheel's notch in Chromium, in px of an unzoomed page: on Windows and on Linux. */
+const NOTCHES = [100, 120]
+
+/**
+ * Whether a run's first step is a mouse wheel's: a notch or more at once. Zoomed in, a page is given a notch divided by
+ * the zoom, so a smaller step is one if it is a whole number of notches in the screen's px, and straight up. Size alone
+ * would not do there: on a dense screen a trackpad's quick run starts as large, but seldom on that very px.
+ */
+const isNotch = (event: WheelEvent) => {
+  const step = Math.abs(event.deltaY)
+  const onScreen = step * devicePixelRatio
+  return (
+    event.deltaMode !== 0 ||
+    step >= NOTCHES[0]! ||
+    (event.deltaX === 0 && NOTCHES.some(notch => Math.abs(onScreen - Math.round(onScreen / notch) * notch) < 0.01))
+  )
+}
 
 /** How far down the content is drawn for a pull of [travel] px: less for each px the further it goes. */
 export const pullDrawn = (travel: number) => PULL_MOST * (1 - (1 - PULL_HELD / PULL_MOST) ** (travel / PULL_PX))
@@ -78,7 +160,9 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
     x = y = furthest = 0
     state = element.scrollTop < EDGE_PX && ready() && !scrollsOn(element, target, 'y', -1) ? 'deciding' : 'done'
   }
-  /** Moved to [x], [y] from where it began. Whether it is a pull. */
+  /** Whether it is on its way back up, past a tremble. */
+  const goingBack = () => furthest - y >= DECIDE_PX
+  /** Moved to [x], [y] from where it began. Whether it is a pull: not once its list has left its top, by rows put in above it or by the app. */
   const moved = () => {
     if (state === 'deciding') {
       if (Math.abs(x) + Math.abs(y) < DECIDE_PX) return false
@@ -86,6 +170,10 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
     }
     if (state !== 'pulling') return false
     furthest = Math.max(furthest, y)
+    if (element.scrollTop >= DECIDE_PX) {
+      finish(false)
+      return false
+    }
     handlers.onMove(pullDrawn(Math.max(0, y)))
     return true
   }
@@ -97,15 +185,15 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
     finger = null
     if (state === 'idle') {
       begin(event.target)
-      if (event.deltaMode !== 0 || Math.abs(event.deltaY) * devicePixelRatio >= NOTCH_PX) state = 'done'
+      if (isNotch(event)) state = 'done'
     }
     if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || (state === 'deciding' && event.defaultPrevented)) return finish(false)
     x -= pixels(event.deltaX, event.deltaMode, element.clientWidth)
     y -= pixels(event.deltaY, event.deltaMode, element.clientHeight)
     if (!moved()) return
-    if (y >= PULL_PX) finish(true)
-    // Going back, past a tremble: the list scrolls down with it.
-    else if (furthest - y >= DECIDE_PX) finish(false)
+    // Going back, the list scrolls down with it.
+    if (goingBack()) finish(false)
+    else if (y >= PULL_PX) finish(true)
   }
 
   const onTouchStart = (event: TouchEvent) => {
@@ -135,7 +223,8 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
     finger = null
     finish(counted, 'idle')
   }
-  const onTouchEnd = () => lifted(y >= PULL_PX)
+  // Dragged back up, the list goes back with the finger, and a lift on the way lets go.
+  const onTouchEnd = () => lifted(y >= PULL_PX && !goingBack())
   const onTouchCancel = () => lifted(false)
   /** A row taken away under the finger hears the rest of the touch alone: its lift reaches nothing above it. */
   const onGone = (event: Event) => {

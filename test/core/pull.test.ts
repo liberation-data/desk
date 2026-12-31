@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
-import { PULL_HELD, PULL_MOST, PULL_PX, pullDrawn, watchPulls } from '../../src/core/index.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { watchPulls } from '../../src/core/index.js'
+import { PULL_HELD, PULL_MOST, PULL_PX, pullDrawn } from '../../src/core/pull.js'
 
 const stops: (() => void)[] = []
 afterEach(() => {
@@ -116,6 +117,17 @@ describe('watchPulls, on a trackpad', () => {
     expect(heard).toEqual(['pull'])
   })
 
+  it('lets go once the list is no longer at its top: rows put in above it, or scrolled by the app', () => {
+    const { list, heard, steps } = watched()
+    steps(5, -10)
+    list.scrollTop = 2
+    steps(1, -10)
+    expect(heard).toEqual([])
+    list.scrollTop = 100
+    steps(7, -10)
+    expect(heard).toEqual(['cancel'])
+  })
+
   it('leaves a sideways run, a scroll down, and one with a modifier key held', () => {
     for (const init of [{ deltaX: -10, deltaY: -5 }, { deltaY: 10 }, { deltaY: -10, ctrlKey: true }, { deltaY: -10, altKey: true }, { deltaY: -10, shiftKey: true }, { deltaY: -10, metaKey: true }]) {
       const { heard, drawn, wheel, clock } = watched()
@@ -134,15 +146,42 @@ describe('watchPulls, on a trackpad', () => {
   })
 
   it('never counts a notch however the page is scaled: zoomed in, it is fewer px', () => {
-    // The last is a notch of 100 px at 110%, as on Windows: multiplied back it is a hair under 100.
+    // Of 120 px, as on Linux, or 100, as on Windows: the last, multiplied back, is a hair under 100.
     const scale = window.devicePixelRatio
     try {
-      for (const [zoom, notch] of [[1.25, 96], [2, 60], [3, 40], [0.5, 240], [Math.fround(1.1), Math.fround(100 / 1.1)]] as const) {
+      for (const [zoom, notch] of [[1.25, 96], [2, 60], [3, 40], [0.5, 240], [3, 100 / 3], [2, 50], [2, 100], [Math.fround(1.1), Math.fround(100 / 1.1)]] as const) {
         Object.defineProperty(window, 'devicePixelRatio', { value: zoom, configurable: true })
         const { heard, drawn, wheel } = watched()
         for (let i = 0; i < 10; i++) wheel({ deltaY: -notch })
         expect([zoom, heard, drawn]).toEqual([zoom, [], []])
       }
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { value: scale, configurable: true })
+    }
+  })
+
+  it('counts a quick trackpad run on a dense screen, whose first step is large but no notch', () => {
+    const scale = window.devicePixelRatio
+    try {
+      for (const [dense, first] of [[2, 49.5], [2, 52], [2, 75], [3, 33], [3, 45]] as const) {
+        Object.defineProperty(window, 'devicePixelRatio', { value: dense, configurable: true })
+        const { heard, wheel } = watched()
+        for (const dy of [first, first + 7, first + 15]) wheel({ deltaY: -dy })
+        wheel({ deltaY: -30 })
+        expect([dense, first, heard]).toEqual([dense, first, ['pull']])
+      }
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { value: scale, configurable: true })
+    }
+  })
+
+  it('takes a step of a notch’s size with some sideways to it for a trackpad’s', () => {
+    const scale = window.devicePixelRatio
+    try {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true })
+      const { heard, wheel } = watched()
+      for (let i = 0; i < 3; i++) wheel({ deltaX: 1, deltaY: -50 })
+      expect(heard).toEqual(['pull'])
     } finally {
       Object.defineProperty(window, 'devicePixelRatio', { value: scale, configurable: true })
     }
@@ -197,6 +236,23 @@ describe('watchPulls, on a trackpad', () => {
 })
 
 describe('watchPulls, between runs', () => {
+  it('lets go as the page is hidden', () => {
+    const { heard, steps } = watched()
+    steps(5, -10)
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    seen.mockRestore()
+    expect(heard).toEqual(['cancel'])
+  })
+
+  it('leaves no timer when stopped before the pause', () => {
+    const { heard, steps, stop, clock } = watched()
+    steps(5, -10)
+    stop()
+    clock.advance(1000)
+    expect(heard).toEqual(['cancel'])
+  })
+
   it('counts the first pull after the window was left with nothing under way', () => {
     const { heard, steps } = watched()
     dispatchEvent(new Event('blur'))
@@ -292,16 +348,35 @@ describe('watchPulls, on a touch screen', () => {
     const back = watched()
     back.touch('touchstart', [[50, 100]])
     back.touch('touchmove', [[50, 260]])
+    // Still far enough, but on its way back: it stays with the finger, and doesn't count.
+    expect(back.touch('touchmove', [[50, 240]]).defaultPrevented).toBe(true)
+    expect(back.drawn.at(-1)).toBeCloseTo(pullDrawn(140))
+    back.touch('touchend', [])
+    expect(back.heard).toEqual(['cancel'])
+    // Above where it began, it is drawn no higher than it was.
+    back.touch('touchstart', [[50, 100]])
+    back.touch('touchmove', [[50, 260]])
     back.touch('touchmove', [[50, 60]])
     expect(back.drawn.at(-1)).toBe(0)
     back.touch('touchend', [])
-    expect(back.heard).toEqual(['cancel'])
+    expect(back.heard).toEqual(['cancel', 'cancel'])
     const two = watched()
     two.touch('touchstart', [[50, 100]])
     two.touch('touchmove', [[50, 260]])
     two.touch('touchstart', [[50, 260], [90, 260]])
     two.touch('touchend', [])
     expect(two.heard).toEqual(['cancel'])
+  })
+
+  it('leaves a touch on something inside that can still scroll up itself', () => {
+    const { row, heard, touch } = watched()
+    row.style.overflowY = 'auto'
+    Object.defineProperties(row, { scrollHeight: { value: 500 }, clientHeight: { value: 100 } })
+    row.scrollTop = 50
+    touch('touchstart', [[50, 100]])
+    expect(touch('touchmove', [[50, 300]]).defaultPrevented).toBe(false)
+    touch('touchend', [])
+    expect(heard).toEqual([])
   })
 
   it('leaves a touch on something inside that is dragged up and down itself', () => {

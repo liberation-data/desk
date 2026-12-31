@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { PULL_HELD, watchPulls } from '../core/pull.js'
-import { Ring } from './progress.js'
+import { Spinner } from './progress.js'
 
 export interface Pull {
   /** What is being waited for, as a Spinner's: "Checking for new mail". Sentence case, no ellipsis. Read aloud as a pull counts. */
@@ -20,7 +20,9 @@ const CLOSE_MS = 200
 
 /**
  * Pull to refresh for a list that scrolls itself: `Pane`'s `pull`, for one that can't be in a Pane. Draw what it returns
- * right before the scroller, in the same parent. A pull is a shortcut: keep a command that does the same (HIG.md §2).
+ * right before the scroller, in the same parent, which must have no `gap`. While the list is drawn down the parent is
+ * `overflow: clip`, unless it sets its own. A list keeps the browser's bounce at its ends only by setting its own
+ * `overscroll-behavior-y`. A pull is a shortcut: keep a command that does the same (HIG.md §2).
  */
 export function usePull(scroller: RefObject<HTMLElement | null>, pull: Pull | undefined): ReactNode {
   const mark = useRef<HTMLSpanElement>(null)
@@ -83,10 +85,9 @@ export function usePull(scroller: RefObject<HTMLElement | null>, pull: Pull | un
   if (!pull) return null
   return (
     <div className="desk-pull">
-      <span ref={mark} className="desk-pull-mark" aria-hidden="true">
-        <span className="desk-spinner"><Ring size="regular" /></span>
+      <span ref={mark} className="desk-pull-mark">
+        <Spinner label={held ? pull.label : ''} />
       </span>
-      <p className="desk-stage-announce" role="status">{held ? pull.label : ''}</p>
     </div>
   )
 }

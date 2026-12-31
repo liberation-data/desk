@@ -80,6 +80,15 @@ describe('Pane pull', () => {
     expect(onPull).toHaveBeenCalledTimes(1)
   })
 
+  it('lets go of a pull under way as the app turns busy for another reason', () => {
+    const onPull = vi.fn()
+    const { rerender } = render(shown({ label: 'Checking', busy: false, onPull }))
+    steps(body(), 5)
+    rerender(shown({ label: 'Checking', busy: true, onPull }))
+    steps(body(), 7)
+    expect([state(), said(), onPull.mock.calls.length]).toEqual(['closing', '', 0])
+  })
+
   it('springs back from a pull that stops short', () => {
     render(shown({ label: 'Checking', busy: false, onPull: () => {} }))
     steps(body(), 5)
@@ -200,13 +209,13 @@ describe('its styles', () => {
 
   it('leave the last row in reach while the list is held down, and turn the spinner only then', () => {
     const css = readFileSync('src/css/windows.css', 'utf8')
-    const room = /\n  (.+) \{ border-block-end: var\(--desk-pull, 0px\) solid transparent; box-sizing: border-box; \}/.exec(css)![1]!
+    const room = /\n  (.+) \{\n[^}]*border-block-end: var\(--desk-pull, 0px\) solid transparent;\n    box-sizing: border-box;\n  \}/.exec(css)![1]!
     const still = /\n(.+) \{ animation-play-state: paused; \}/.exec(css)![1]!
     const { done } = inbox()
     const matched = () => [document.querySelectorAll(room).length, document.querySelectorAll(still).length]
     expect(matched()).toEqual([0, 1])
     steps(body(), 5)
-    expect(matched()).toEqual([0, 1])
+    expect(matched()).toEqual([1, 1])
     steps(body(), 7)
     expect([...document.querySelectorAll(room)]).toEqual([body()])
     expect(matched()).toEqual([1, 0])

@@ -16,7 +16,7 @@ import type { ReactNode } from 'react'
  */
 
 /** The turning mark itself. Decorative — whoever draws it owns the words. */
-export function Ring({ size }: { readonly size: SpinnerSize }) {
+function Ring({ size }: { readonly size: SpinnerSize }) {
   return <span className="desk-spinner-ring" data-size={size} aria-hidden="true" />
 }
 

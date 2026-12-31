@@ -36,10 +36,13 @@ function useCheck() {
   return { header, pull: { label: 'Checking for new mail', busy, onPull: check } }
 }
 
+const today = <div style={{ position: 'sticky', top: 0, zIndex: 1, padding: 'var(--desk-space-1) var(--desk-space-4)', background: 'var(--desk-band)' }}>Today</div>
+
 function InPane({ title, recessed = false }: { readonly title: string; readonly recessed?: boolean }) {
   const { header, pull } = useCheck()
   return (
     <Pane label={title} recessed={recessed} pull={pull} header={header(title)} footer={<p className="desk-text-caption" style={{ margin: 0, padding: 'var(--desk-space-2) var(--desk-space-4)', borderTop: '1px solid var(--desk-rule)' }}>24 messages</p>}>
+      {!recessed && today}
       <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>{rows}</ul>
     </Pane>
   )
@@ -53,7 +56,7 @@ function OwnList() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       {header('Own list')}
       {mark}
-      <ul ref={list} aria-label="Own list" style={{ flex: 1, minHeight: 0, overflow: 'auto', margin: 0, padding: 0, listStyle: 'none' }}>{rows}</ul>
+      <ul ref={list} aria-label="Own list" tabIndex={0} style={{ flex: 1, minHeight: 0, overflow: 'auto', margin: 0, padding: 0, listStyle: 'none' }}>{rows}</ul>
     </div>
   )
 }
