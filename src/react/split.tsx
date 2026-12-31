@@ -24,8 +24,8 @@ import { observeSize } from './place.js'
  *   150% too. Named for Android's sp, the px that follow the person's font size. Not rem: Desk sizes its text in px
  *   times that scale, and never changes the root's font size, so a rem doesn't grow with it.
  *
- * A size dragged, stepped or reset is remembered as drawn, within `min` and `max`, in the unit of `size`, so a fraction goes on following the window
- * and an sp size the text size. An older version's remembered size, a number, still opens as px.
+ * A size dragged or stepped is remembered as drawn, within `min` and `max`, in the unit of `size`, so a fraction goes on following the window
+ * and an sp size the text size; reset, `size` itself is. An older version's remembered size, a number, still opens as px.
  */
 export type SplitSize = number | `${number}%` | `${number}sp`
 
@@ -236,8 +236,8 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
     const unit = typeof size === 'string' && (b.whole || size.endsWith('sp')) ? size.slice(-1) : ''
     set(unit === '%' ? `${Math.round((clamped / b.whole) * 1000) / 10}%` : unit ? `${Math.round(clamped / b.scale)}sp` : clamped)
   }
-  // Back to the size it started at: px as it always was, and a fraction or sp as itself.
-  const reset = () => (typeof size === 'number' ? commit(size) : set(size))
+  // Back to the size it started at, as itself: CSS caps it as drawn, so a wider window opens it at `size` again.
+  const reset = () => set(size)
 
   /*
    * While dragging, only the variable on this element changes, so the panels follow the pointer
@@ -267,9 +267,11 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       handle.removeEventListener('pointerup', onUp)
       handle.removeEventListener('pointercancel', onUp)
       if (element) delete element.dataset.dragging
+      // Under a `max` left to CSS, the panel as drawn is the only reading of where CSS capped it.
+      const reached = cap === null ? measured() || next : next
       // Back to what React drew, so the commit is what draws the new size, and a click draws nothing.
       element?.style.setProperty('--desk-split-size', length(kept))
-      if (Math.round(next) !== Math.round(origin)) commit(next)
+      if (Math.round(next) !== Math.round(origin)) commit(reached)
     }
     handle.addEventListener('pointermove', onMove)
     handle.addEventListener('pointerup', onUp)
