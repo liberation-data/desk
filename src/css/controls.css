@@ -1009,6 +1009,24 @@
   white-space: nowrap;
 }
 
+/*
+ * A label that takes its own direction (`dir="auto"`, desk#472, desk#487) aligns as its row does, as a Mac's natural
+ * alignment follows the app's direction and not the text's: drawn as a block, a right-to-left name would otherwise go
+ * to the far side of its row, and typed text to the far end of the field. What `text-align: match-parent` would say,
+ * which Chrome doesn't take.
+ */
+.desk-popup-text > [dir],
+.desk-token-input,
+.desk-token-edit,
+.desk-outline-label,
+.desk-sidebar-fold-label {
+  text-align: left;
+}
+
+:dir(rtl) > :is(.desk-popup-text > [dir], .desk-token-input, .desk-token-edit, .desk-outline-label, .desk-sidebar-fold-label) {
+  text-align: right;
+}
+
 /* ── Tabs ── */
 
 /*
