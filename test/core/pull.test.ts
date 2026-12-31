@@ -1,0 +1,223 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest'
+import { PULL_HELD, PULL_MOST, PULL_PX, pullDrawn, watchPulls } from '../../src/core/index.js'
+
+const stops: (() => void)[] = []
+afterEach(() => {
+  while (stops.length) stops.pop()!()
+  document.body.replaceChildren()
+})
+
+/** A clock a test moves by hand. */
+function fakeClock() {
+  let now = 0
+  let timers: { at: number; run: () => void }[] = []
+  return {
+    now: () => now,
+    later(run: () => void, ms: number) {
+      const t = { at: now + ms, run }
+      timers.push(t)
+      return () => void (timers = timers.filter(x => x !== t))
+    },
+    advance(ms: number) {
+      now += ms
+      const due = timers.filter(t => t.at <= now)
+      timers = timers.filter(t => t.at > now)
+      for (const t of due) t.run()
+    },
+  }
+}
+
+function watched(ready = () => true) {
+  const list = document.createElement('div')
+  const row = document.createElement('p')
+  list.append(row)
+  document.body.append(list)
+  const clock = fakeClock()
+  const heard: string[] = []
+  const drawn: number[] = []
+  const stop = watchPulls(
+    list,
+    { onMove: px => void drawn.push(px), onPull: () => void heard.push('pull'), onCancel: () => void heard.push('cancel') },
+    { clock, ready },
+  )
+  stops.push(stop)
+  const wheel = (init: WheelEventInit, target: Element = row) => {
+    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init })
+    target.dispatchEvent(event)
+    clock.advance(16)
+    return event
+  }
+  /** [n] trackpad steps of [dy] each. */
+  const steps = (n: number, dy: number, init: WheelEventInit = {}) => {
+    for (let i = 0; i < n; i++) wheel({ deltaY: dy, ...init })
+  }
+  const touch = (type: string, points: readonly (readonly [number, number])[], target: Element = row) => {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.assign(event, { touches: points.map(([clientX, clientY]) => ({ clientX, clientY })) })
+    target.dispatchEvent(event)
+    return event
+  }
+  return { list, row, clock, heard, drawn, stop, wheel, steps, touch }
+}
+
+describe('watchPulls, on a trackpad', () => {
+  it('counts a pull begun at the top once it has gone far enough, once a run, its momentum ignored', () => {
+    const { heard, steps, clock } = watched()
+    steps(11, -10)
+    expect(heard).toEqual([])
+    steps(1, -10)
+    expect(heard).toEqual(['pull'])
+    steps(40, -10)
+    clock.advance(200)
+    expect(heard).toEqual(['pull'])
+    steps(12, -10)
+    expect(heard).toEqual(['pull', 'pull'])
+  })
+
+  it('never counts a run begun further down, though it arrives at the top and goes on', () => {
+    const { list, heard, drawn, steps, clock } = watched()
+    list.scrollTop = 200
+    steps(5, -40)
+    list.scrollTop = 0
+    steps(40, -40)
+    clock.advance(200)
+    expect([heard, drawn]).toEqual([[], []])
+  })
+
+  it('lets go of one that stops short, after the pause that ends a run', () => {
+    const { heard, steps, clock } = watched()
+    steps(5, -10)
+    clock.advance(200)
+    expect(heard).toEqual(['cancel'])
+  })
+
+  it('lets go as the fingers go back, and leaves the rest of the run to the list', () => {
+    const { heard, steps } = watched()
+    steps(5, -10)
+    steps(2, 5)
+    expect(heard).toEqual(['cancel'])
+    steps(20, -10)
+    expect(heard).toEqual(['cancel'])
+  })
+
+  it('is not moved by a tremble of a px or two', () => {
+    const { heard, steps } = watched()
+    steps(11, -10)
+    steps(1, 2)
+    steps(2, -10)
+    expect(heard).toEqual(['pull'])
+  })
+
+  it('leaves a sideways run, a scroll down, and one with a modifier key held', () => {
+    for (const init of [{ deltaX: -10, deltaY: -5 }, { deltaY: 10 }, { deltaY: -10, ctrlKey: true }, { deltaY: -10, altKey: true }, { deltaY: -10, shiftKey: true }, { deltaY: -10, metaKey: true }]) {
+      const { heard, drawn, wheel, clock } = watched()
+      for (let i = 0; i < 30; i++) wheel(init)
+      clock.advance(200)
+      expect([init, heard, drawn]).toEqual([init, [], []])
+    }
+  })
+
+  it('never counts a mouse wheel: a notch is a hundred px or more at once, or in lines', () => {
+    for (const init of [{ deltaY: -120 }, { deltaY: -180 }, { deltaY: -3, deltaMode: 1 }, { deltaY: -1, deltaMode: 2 }]) {
+      const { heard, drawn, wheel } = watched()
+      for (let i = 0; i < 10; i++) wheel(init)
+      expect([init, heard, drawn]).toEqual([init, [], []])
+    }
+  })
+
+  it('leaves a run something inside uses for itself', () => {
+    const { row, heard, drawn, steps } = watched()
+    row.addEventListener('wheel', e => e.preventDefault())
+    steps(30, -10)
+    expect([heard, drawn]).toEqual([[], []])
+  })
+
+  it('leaves a run over something inside that can still scroll up itself', () => {
+    const { row, heard, steps, clock } = watched()
+    row.style.overflowY = 'auto'
+    Object.defineProperties(row, { scrollHeight: { value: 500 }, clientHeight: { value: 100 } })
+    row.scrollTop = 50
+    steps(30, -10)
+    expect(heard).toEqual([])
+    clock.advance(200)
+    row.scrollTop = 0
+    steps(12, -10)
+    expect(heard).toEqual(['pull'])
+  })
+
+  it('counts nothing while it is not ready, nor a run begun then', () => {
+    let ready = false
+    const { heard, steps, clock } = watched(() => ready)
+    steps(5, -10)
+    ready = true
+    steps(30, -10)
+    expect(heard).toEqual([])
+    clock.advance(200)
+    steps(5, -10)
+    ready = false
+    steps(30, -10)
+    expect(heard).toEqual(['cancel'])
+  })
+
+  it('lets go when the window loses the keyboard, and when it is stopped, and hears nothing after', () => {
+    const { heard, steps, stop } = watched()
+    steps(5, -10)
+    dispatchEvent(new Event('blur'))
+    expect(heard).toEqual(['cancel'])
+    steps(5, -10)
+    stop()
+    expect(heard).toEqual(['cancel', 'cancel'])
+    steps(30, -10)
+    expect(heard).toEqual(['cancel', 'cancel'])
+  })
+})
+
+describe('watchPulls, on a touch screen', () => {
+  it('counts as the finger lifts, far enough down', () => {
+    const { heard, touch } = watched()
+    touch('touchstart', [[50, 100]])
+    expect(touch('touchmove', [[52, 160]]).defaultPrevented).toBe(true)
+    touch('touchmove', [[52, 100 + PULL_PX]])
+    expect(heard).toEqual([])
+    touch('touchend', [])
+    expect(heard).toEqual(['pull'])
+  })
+
+  it('is let go by dragging back up, or by a second finger', () => {
+    const back = watched()
+    back.touch('touchstart', [[50, 100]])
+    back.touch('touchmove', [[50, 260]])
+    back.touch('touchmove', [[50, 130]])
+    back.touch('touchend', [])
+    expect(back.heard).toEqual(['cancel'])
+    const two = watched()
+    two.touch('touchstart', [[50, 100]])
+    two.touch('touchmove', [[50, 260]])
+    two.touch('touchstart', [[50, 260], [90, 260]])
+    two.touch('touchend', [])
+    expect(two.heard).toEqual(['cancel'])
+  })
+
+  it('leaves a drag up, a sideways one, and one begun further down', () => {
+    for (const [x, y, top] of [[50, 20, 0], [200, 130, 0], [50, 300, 40]] as const) {
+      const { list, heard, touch } = watched()
+      list.scrollTop = top
+      touch('touchstart', [[50, 100]])
+      expect(touch('touchmove', [[x, y]]).defaultPrevented).toBe(false)
+      list.scrollTop = 0
+      touch('touchmove', [[50, 400]])
+      touch('touchend', [])
+      expect(heard).toEqual([])
+    }
+  })
+})
+
+describe('pullDrawn', () => {
+  it('moves less the further the pull goes: held at the threshold, and never past the most', () => {
+    expect(pullDrawn(0)).toBe(0)
+    expect(pullDrawn(PULL_PX)).toBeCloseTo(PULL_HELD)
+    expect(pullDrawn(40)).toBeGreaterThan(pullDrawn(80) - pullDrawn(40))
+    expect(pullDrawn(10_000)).toBeLessThanOrEqual(PULL_MOST)
+  })
+})
