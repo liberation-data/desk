@@ -44,8 +44,8 @@ export function measure(sources) {
 export const CAPS = { react: 150 }
 
 /**
- * Each entry's line, and what fails: an entry over its budget, an entry over its cap whatever its budget, and a
- * budget set above its cap, which would let the raises a KiB at a time walk past it.
+ * Each entry's line, and what fails: an entry over its budget, an entry over its cap whatever its budget, a
+ * budget set above its cap, which would let the raises a KiB at a time walk past it, and a cap with no budget.
  */
 export function checkSizes(measured, budgets, caps = CAPS) {
   const lines = []
@@ -65,5 +65,7 @@ export function checkSizes(measured, budgets, caps = CAPS) {
     if (cap !== undefined && budget > cap)
       errors.push(`${name}'s budget of ${budget} KiB is above its hard cap of ${cap} KiB: a budget may not pass the cap.`)
   }
+  for (const name of Object.keys(caps))
+    if (!(name in budgets)) errors.push(`${name} has a hard cap of ${caps[name]} KiB but no budget, so nothing checks it.`)
   return { lines, errors }
 }

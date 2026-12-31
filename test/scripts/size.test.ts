@@ -92,6 +92,10 @@ describe('the react hard cap', () => {
     expect(lines[1]).not.toMatch(/cap/)
   })
 
+  it('fails a cap on an entry with no budget, as a typo would leave it checking nothing', () => {
+    expect(checkSizes({ react: 104.1 }, { react: 105.1 }, { reakt: 150 }).errors.join('\n')).toMatch(/reakt.*no budget/)
+  })
+
   it('still fails an entry over its own budget, under the cap', () => {
     expect(checkSizes({ react: 106 }, { react: 105.1 }).errors.join('\n')).toMatch(/react.*over its budget of 105\.1 KiB/)
   })
