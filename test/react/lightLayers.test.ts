@@ -518,7 +518,8 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   const painted = (decl: string, accent: string, t: Tokens): Rgb => {
     const name = /var\((--desk-[\w-]+)\)/.exec(decl)?.[1]
     if (name === '--desk-accent') return hex(accent)
-    if (name !== '--desk-accent-mark') throw new Error(`a mark painted with ${decl}`)
+    // A token's drop bar: the field's mark, carried past a tinted token's own (desk#488; held to it in tokenField.test.tsx).
+    if (name !== '--desk-accent-mark' && name !== '--desk-token-drop') throw new Error(`a mark painted with ${decl}`)
     const [l, c, h] = oklch(hex(accent))
     return fromOklch(Math.min(Math.max(l, Number(value(t, '--desk-mark-floor'))), Number(value(t, '--desk-mark-cap'))), Math.min(c, Number(value(t, '--desk-mark-chroma'))), h)
   }
@@ -683,7 +684,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     // And every rule that paints the mark is one measured above, each of its keyframes too.
     const measured = MARKS.flatMap(mark => { const rule = markRule(mark)!; return (mark.at ? rule.opened : [mark.selector]).map(selector => `${keyframes(rule)}${selector} ${mark.property}`) })
     // A tinted token's fill (desk#488) is the mark mixed into the surface, under words: measured for them below.
-    expect(paints(decl => decl.includes('var(--desk-accent-mark)')).sort()).toEqual([...new Set(measured), '.desk-token[data-tint] background-image'].sort())
+    expect(paints(decl => /var\(--desk-(accent-mark|token-drop)\)/.test(decl)).sort()).toEqual([...new Set(measured), '.desk-token[data-tint] background-image'].sort())
   })
 
   /*

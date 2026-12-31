@@ -2029,6 +2029,10 @@
   font-family: var(--desk-font);
   font-size: var(--desk-text-body);
   cursor: text;
+  /* The drop bar's mark and the tint under it, worked out here from the app's accent and inherited as those colours: a
+     tinted token's own accent is the item's colour, and a drop target's is the app's (HIG.md §2). */
+  --desk-token-drop: var(--desk-accent-mark);
+  --desk-token-over: color-mix(in srgb, var(--desk-accent) 12%, transparent);
 }
 
 /* Only once the tokens are past its height (TokenField marks it): a scroller clips the focus ring round a token. */
@@ -2166,11 +2170,12 @@
 
 .desk-token[data-desk-drop][data-over] {
   outline: none;
-  box-shadow: -3px 0 0 0 var(--desk-accent-mark);
+  box-shadow: -3px 0 0 0 var(--desk-token-drop);
+  background: var(--desk-token-over);
 }
 
 .desk-token[data-desk-drop][data-over]:dir(rtl) {
-  box-shadow: 3px 0 0 0 var(--desk-accent-mark);
+  box-shadow: 3px 0 0 0 var(--desk-token-drop);
 }
 
 /* Hover only shows an option. The keyboard's highlight, the one Return or Tab takes, is the fill. */

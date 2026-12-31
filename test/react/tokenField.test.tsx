@@ -893,6 +893,27 @@ describe('TokenField: tokenTint', () => {
     expect(token('Ada Lovelace').hasAttribute('data-tint')).toBe(false)
   })
 
+  // A drop bar is a mark (HIG §2), the app's accent: the field's mark, carried down past a tinted token's own (desk#488).
+  it('draws a tinted token’s drop bar in the field’s mark, not the item’s colour', () => {
+    const declared = rules.filter(rule => rule.opened.includes('.desk-token-field') && rule.at.length === 0 && rule.decls.has('--desk-token-drop'))
+    expect(declared.map(rule => rule.decls.get('--desk-token-drop'))).toEqual(['var(--desk-accent-mark)'])
+    const bars = rules.filter(rule => rule.opened.some(s => s.startsWith('.desk-token[data-desk-drop][data-over]')) && rule.at.length === 0)
+    expect(bars).toHaveLength(2)
+    for (const rule of bars) expect(rule.decls.get('box-shadow')).toMatch(/^-?3px 0 0 0 var\(--desk-token-drop\)$/)
+  })
+
+  // And the tint it lights up in under a drag, which a drop target's rule (apps.css) works out from the token's own accent.
+  it('lights a tinted token up under a drag in the app’s accent, as any drop target, not the item’s colour', () => {
+    const apps = parseCss([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }, { part: 'apps', css: readFileSync('src/css/apps.css', 'utf8') }])
+    const generic = apps.find(rule => rule.opened.includes('[data-desk-drop][data-over]') && rule.at.length === 0)!.decls.get('background')
+    const declared = apps.filter(rule => rule.opened.includes('.desk-token-field') && rule.at.length === 0 && rule.decls.has('--desk-token-over'))
+    expect(declared.map(rule => rule.decls.get('--desk-token-over'))).toEqual([generic])
+    const li = document.createElement('li')
+    li.className = 'desk-chip desk-token'
+    for (const name of ['data-tint', 'data-desk-drop', 'data-over']) li.setAttribute(name, '')
+    expect(winner(apps.filter(rule => rule.at.length === 0), li, 'background')?.decls.get('background')).toBe('var(--desk-token-over)')
+  })
+
   it('drops the tint under forced colours, as other fills do', () => {
     expect(rules.filter(rule => rule.opened.includes('.desk-token[data-tint]') && inMedia(rule, 'forced-colors')).map(rule => rule.decls.get('background'))).toEqual(['Canvas'])
   })
