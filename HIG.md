@@ -628,6 +628,10 @@ A list of people or things typed into one field (To, Cc and Bcc; invitations; ta
   anywhere: only Return keeps the focus in the field. Escape closes the suggestions and keeps the text.
 - A bad item stays a token: drawn in the bad colour with a mark, its reason under the field and read with it. The
   field never refuses or drops what was typed.
+- A token may carry its item's colour (`tokenTint`, the colour of a person's initials): a pale fill worked out from
+  it, its words held to 4.5:1. Never on a bad, selected or focused token, never the only way to tell items apart (the
+  label names it), and dropped in forced colours. Under a drag it lights up, and its drop bar shows, in the app's
+  accent.
 - A token is whole: Backspace after it selects it, and a second removes it. Return or a double-click edits it, and
   it goes back where it was; an edit left with nothing that reads as an item keeps the token as it was. Its menu opens from the keyboard too, and acts on that token alone.
 - What the field holds on a token (its edit, the selection, the focus, a drag) stays on that token while the list
