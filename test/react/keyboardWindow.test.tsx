@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { canPerform, createDesk, DeskCommands, focusedId, perform } from '../../src/core/index.js'
 import type { Desk, DeskWindow, Frame } from '../../src/core/index.js'
-import { Desktop, DeskProvider, MenuBar, menuCommand } from '../../src/react/index.js'
+import { Desktop, DeskProvider, MenuBar, menuCommand, Sheet } from '../../src/react/index.js'
 
 /*
  * Moving, resizing and snapping the key window from the keyboard (#158), as a pointer would.
@@ -473,4 +474,57 @@ describe('moving a window from the menu bar', () => {
     press('Enter')
     expect(frameOf(desk, 'b').x).toBe(530)
   })
+})
+
+describe('the keyboard mode, when a sheet opens (#530)', () => {
+  // A sheet with a field, opened from outside as an app's own command would open it.
+  let openSheet: (open: boolean) => void = () => {}
+  function Rename() {
+    const [open, setOpen] = useState(false)
+    openSheet = setOpen
+    return (
+      <Sheet open={open} onDismiss={() => setOpen(false)} title="Rename">
+        <input aria-label="Name" defaultValue="draft" />
+      </Sheet>
+    )
+  }
+  /** Two free windows, as twoFree, with the sheet in window b, or the desk's own sheet outside every window. */
+  function withSheet(level: 'window' | 'desk') {
+    const desk = createDesk({ stage: () => STAGE })
+    render(
+      <DeskProvider desk={desk}>
+        <Desktop title={id => id} renderWindow={id => (level === 'window' && id === 'b' ? <Rename /> : <p>{id}</p>)} />
+        {level === 'desk' && <Rename />}
+      </DeskProvider>,
+    )
+    act(() => {
+      desk.open('a', { frame: { x: 100, y: 100, width: 400, height: 300 } })
+      desk.open('b', { frame: { x: 520, y: 100, width: 400, height: 300 } })
+    })
+    drawn = { a: { x: 100, y: 100, width: 400, height: 300 }, b: { x: 520, y: 100, width: 400, height: 300 } }
+    return desk
+  }
+
+  for (const level of ['window', 'desk'] as const) {
+    for (const [command, gesture] of [[DeskCommands.moveWindow, 'move'], [DeskCommands.resizeWindow, 'resize']] as const) {
+      it(`a ${level}'s sheet ends a ${gesture} as Return would, keeping where the window got to, and leaves the arrows to its field`, () => {
+        const desk = withSheet(level)
+        run(desk, command)
+        press('ArrowRight')
+        act(() => openSheet(true))
+        const field = screen.getByRole('textbox', { name: 'Name' })
+        expect(document.activeElement).toBe(field)
+        // Not prevented: the caret's, not the window's.
+        expect(fireEvent.keyDown(field, { key: 'ArrowRight' })).toBe(true)
+        const kept = gesture === 'move' ? { x: 530, y: 100, width: 400, height: 300 } : { x: 520, y: 100, width: 410, height: 300 }
+        expect(frameOf(desk, 'b')).toEqual(kept)
+        expect(said()).toBe('b kept there.')
+        // Closed again, the arrows are the window's, as after Return: the mode is over.
+        act(() => openSheet(false))
+        act(() => document.querySelector<HTMLElement>('[data-desk-window="b"]')?.focus())
+        expect(press('ArrowRight')).toBe(true)
+        expect(frameOf(desk, 'b')).toEqual(kept)
+      })
+    }
+  }
 })
