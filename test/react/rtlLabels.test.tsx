@@ -184,6 +184,8 @@ describe('right-to-left labels', () => {
       expect(aligns(label), label.textContent!).toBe('right')
       expect(side(label), label.textContent!).toBe('right')
     }
+    // The rows themselves, for whatever in them has no alignment of its own.
+    for (const item of document.querySelectorAll('.desk-sidebar-item, .desk-popup-button')) expect(side(item)).toBe('right')
     // The popup button's wider side stays at its start, the chevron's narrower at its end: logical padding, no physical side.
     const button = document.querySelector('.desk-popup-button')!
     expect(winner(rules, button, 'padding-inline')?.decls.get('padding-inline')).toBe('var(--desk-space-3) var(--desk-space-2)')
