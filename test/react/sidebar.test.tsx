@@ -446,7 +446,8 @@ describe('a folding heading’s name (controls.css, looks.css)', () => {
 describe('a sidebar heading’s weight (desk.css)', () => {
   /** A `font` shorthand sets the weight too: its own, else normal; `inherit` passes the parent's on. */
   const shorthand = (font: string) => font === 'inherit' ? 'inherit' : font.match(/^(?:italic\s+)?(var\(--desk-weight-[\w-]+\)|\d{3}|bold|normal)\s/)?.[1] ?? 'normal'
-  const rules = parse(PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+  // jsdom leaves out the browser's own rule that a button's font is not its parent's: put first, any rule of Desk's beats it.
+  const rules = parse([{ part: 'browser', css: 'button { font-weight: normal }' }, ...PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))])
     .filter(rule => rule.at.length === 0)
     .map(rule => {
       const font = rule.decls.get('font')
@@ -466,12 +467,15 @@ describe('a sidebar heading’s weight (desk.css)', () => {
           { id: 'plain', label: 'Places', items: [{ id: 'inbox', label: 'Inbox' }] },
           { id: 'written', label: 'ada@example.com', asWritten: true, items: [{ id: 'sent', label: 'Sent' }] },
           { id: 'folds', label: 'ada@work.example', asWritten: true, collapsible: true, items: [{ id: 'work', label: 'Inbox' }] },
+          { id: 'folds-caps', label: 'Folders', collapsible: true, items: [{ id: 'archive', label: 'Archive' }] },
         ]} />
       </div>,
     )
-    for (const section of ['plain', 'written', 'folds']) expect(SEMIBOLD, section).toContain(weight(heading(section)))
-    const label = document.querySelector('[data-section="folds"] .desk-sidebar-fold-label')
-    expect(label).not.toBeNull()
-    expect(SEMIBOLD).toContain(weight(label))
+    for (const section of ['plain', 'written', 'folds', 'folds-caps']) expect(SEMIBOLD, section).toContain(weight(heading(section)))
+    for (const section of ['folds', 'folds-caps']) {
+      const label = document.querySelector(`[data-section="${section}"] .desk-sidebar-fold-label`)
+      expect(label).not.toBeNull()
+      expect(SEMIBOLD, section).toContain(weight(label))
+    }
   })
 })
