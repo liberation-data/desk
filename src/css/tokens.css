@@ -17,8 +17,11 @@
   --desk-band: var(--desk-titlebar);
   --desk-recess: #e4e9f0;
   /* A classic scroll bar on the recess (desk#583, windows.css): its track the recess, not the browser's white strip, and a
-     thumb half ink, near the browser's own grey and 3:1 on the recess. Dark keeps the browser's: the recess is see-through. */
+     thumb half ink, near the browser's own grey and 3:1 on the recess; a scroller standing on the recess gets the
+     browser's own back (-within). Dark sets both to initial, so scrollbar-color is inherited there as if Desk set none:
+     the recess is see-through. An app's own: set them, or initial to keep its own scrollbar-color inherited. */
   --desk-recess-scrollbar: color-mix(in srgb, var(--desk-ink) 50%, var(--desk-recess)) transparent;
+  --desk-recess-scrollbar-within: auto;
   --desk-ink: #1b1f27;
   /* Secondary text, set apart by size and weight rather than by going pale: 4.5:1 or more on every light layer and on a
      selected row's tint over the recess. */
@@ -185,7 +188,8 @@
     /* Dark's layers already part: the band and the recess show what is under them, as before desk#391. */
     --desk-band: transparent;
     --desk-recess: transparent;
-    --desk-recess-scrollbar: auto;
+    --desk-recess-scrollbar: initial;
+    --desk-recess-scrollbar-within: initial;
     --desk-shadow-raised: none;
     --desk-ink: #e6e6e6;
     --desk-muted: #99a1af;
@@ -246,7 +250,8 @@
   --desk-titlebar: #0b111d;
   --desk-band: transparent;
   --desk-recess: transparent;
-  --desk-recess-scrollbar: auto;
+  --desk-recess-scrollbar: initial;
+  --desk-recess-scrollbar-within: initial;
   --desk-shadow-raised: none;
   --desk-ink: #e6e6e6;
   --desk-muted: #99a1af;
