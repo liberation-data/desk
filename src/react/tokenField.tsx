@@ -1004,6 +1004,7 @@ function Field<T>({
                     <input
                       ref={editInput}
                       className="desk-token-edit"
+                      dir="auto"
                       aria-label={`Edit ${tokenLabel}`}
                       value={editing.text}
                       size={Math.max(4, editing.text.length)}
@@ -1048,6 +1049,7 @@ function Field<T>({
             ref={input}
             id={inputId}
             className="desk-token-input"
+            dir="auto"
             value={text}
             placeholder={value.length ? undefined : placeholder}
             disabled={disabled}
@@ -1093,8 +1095,8 @@ function Field<T>({
                     </span>
                   )}
                   <span className="desk-popup-text">
-                    <span className="desk-popup-label">{mark(shown)}</span>
-                    {detail && <span className="desk-help">{mark(detail)}</span>}
+                    <span className="desk-popup-label" dir="auto">{mark(shown)}</span>
+                    {detail && <span className="desk-help" dir="auto">{mark(detail)}</span>}
                   </span>
                 </li>
               )
@@ -1210,7 +1212,7 @@ function Token<T>({ tokenId, label, full, fullId, problem, problemId, selected, 
     >
       {/* Not the colour alone: a bad token carries a mark, and its reason is under the field and in its description. */}
       {problem && <span className="desk-token-mark" aria-hidden="true">!</span>}
-      <span className="desk-token-label">{label}</span>
+      <span className="desk-token-label" dir="auto">{label}</span>
       {full && <span id={fullId} hidden>{full}</span>}
       {!disabled && (
         <button

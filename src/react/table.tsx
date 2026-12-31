@@ -53,8 +53,15 @@ export interface TableProps<Row> {
   readonly rowProps?: (row: Row) => Record<string, unknown>
 }
 
-const cell = <Row,>(row: Row, column: Column<Row>): ReactNode =>
-  column.render ? column.render(row) : ((row as Record<string, unknown>)[column.key] as ReactNode)
+/*
+ * A cell of text takes its own direction inline, as `<bdi>` would (desk#487): a right-to-left name keeps its punctuation
+ * at its own end. Not the cell itself, which would align a right-to-left name to the far side of its column and move
+ * the last column's room for the scroll bar; nor an element an app renders, which may be a block, and is the app's to mark.
+ */
+const cell = <Row,>(row: Row, column: Column<Row>): ReactNode => {
+  const content = column.render ? column.render(row) : ((row as Record<string, unknown>)[column.key] as ReactNode)
+  return typeof content === 'string' ? <span dir="auto">{content}</span> : content
+}
 
 export function Table<Row>({
   rows,

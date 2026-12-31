@@ -10,8 +10,8 @@ import { parse, winner } from '../stylesheet.js'
 /*
  * A label the app or the person supplies takes its own direction (desk#472, desk#487): a right-to-left name in a
  * left-to-right page keeps its neutral punctuation at its own end, as `<bdi>` would, because the element holding it
- * says `dir="auto"`. A label drawn as a block also aligns as its row does (`text-align: match-parent`), so a
- * right-to-left one doesn't move to the far side of its row.
+ * says `dir="auto"`. A label drawn as a block also aligns as its row does (what `text-align: match-parent` would
+ * say), so a right-to-left one doesn't move to the far side of its row.
  */
 
 afterEach(cleanup)
@@ -48,14 +48,14 @@ describe('right-to-left labels', () => {
     expect(token?.getAttribute('dir')).toBe('auto')
     const input = screen.getByRole('combobox', { name: 'To' })
     expect(input.getAttribute('dir')).toBe('auto')
-    expect(aligns(input)).toBe('match-parent')
+    expect(aligns(input)).toBe('left')
     await userEvent.setup().type(input, 'a')
     const label = holding(ARABIC, '.desk-token-suggestion .desk-popup-label')
     const detail = holding('alex@example.com', '.desk-token-suggestion .desk-help')
     expect(label?.getAttribute('dir')).toBe('auto')
     expect(detail?.getAttribute('dir')).toBe('auto')
-    expect(aligns(label!)).toBe('match-parent')
-    expect(aligns(detail!)).toBe('match-parent')
+    expect(aligns(label!)).toBe('left')
+    expect(aligns(detail!)).toBe('left')
   })
 
   it('TokenField: a token being edited takes its own direction', async () => {
@@ -75,7 +75,7 @@ describe('right-to-left labels', () => {
     const description = holding(ARABIC, '.desk-popup-option .desk-help')
     expect(label?.getAttribute('dir')).toBe('auto')
     expect(description?.getAttribute('dir')).toBe('auto')
-    expect(aligns(label!)).toBe('match-parent')
+    expect(aligns(label!)).toBe('left')
   })
 
   it('Sidebar: each item’s label and each heading take their own direction', () => {
@@ -99,14 +99,19 @@ describe('right-to-left labels', () => {
     const fold = holding(ARABIC, '.desk-sidebar-fold-label')
     expect(fold?.getAttribute('dir')).toBe('auto')
     expect(document.querySelector('.desk-sidebar-fold')?.hasAttribute('dir')).toBe(false)
-    expect(aligns(fold!)).toBe('match-parent')
+    expect(aligns(fold!)).toBe('left')
   })
 
   it('Outline: each row’s label takes its own direction', () => {
     render(<Outline label="Sections" rows={[{ id: 'a', label: HEBREW, depth: 1 }]} value="a" onChange={() => {}} />)
     const label = holding(HEBREW, '.desk-outline-label')
     expect(label?.getAttribute('dir')).toBe('auto')
-    expect(aligns(label!)).toBe('match-parent')
+    expect(aligns(label!)).toBe('left')
+  })
+
+  it('aligns a label drawn as a block as its row does in a right-to-left page too', () => {
+    render(<div dir="rtl"><Outline label="Sections" rows={[{ id: 'a', label: 'Alex!', depth: 1 }]} value="a" onChange={() => {}} /></div>)
+    expect(aligns(holding('Alex!', '.desk-outline-label')!)).toBe('right')
   })
 
   it('Table: a cell of text takes its own direction inline, and the cell keeps the column’s', () => {

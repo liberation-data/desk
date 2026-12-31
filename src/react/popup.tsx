@@ -179,7 +179,7 @@ export function PopUpButton<T extends string>({
           onClick={() => (open ? close(false) : show())}
         >
           {selected?.icon && <span className="desk-popup-icon" aria-hidden="true">{selected.icon}</span>}
-          <span id={`${id}-value`} className="desk-popup-value" data-placeholder={!selected || undefined}>
+          <span id={`${id}-value`} className="desk-popup-value" dir="auto" data-placeholder={!selected || undefined}>
             {selected?.label ?? placeholder}
           </span>
           <span className="desk-popup-chevron" aria-hidden="true">⌄</span>
@@ -212,8 +212,8 @@ export function PopUpButton<T extends string>({
                 {/* Each option's icon, as the button shows the chosen one's; a column kept for all when any has one, so labels line up. */}
                 {iconColumn && <span className="desk-popup-icon" aria-hidden="true">{option.icon}</span>}
                 <span className="desk-popup-text">
-                  <span className="desk-popup-label">{option.label}</span>
-                  {option.description && <span className="desk-help">{option.description}</span>}
+                  <span className="desk-popup-label" dir="auto">{option.label}</span>
+                  {option.description && <span className="desk-help" dir="auto">{option.description}</span>}
                 </span>
               </li>
             ))}

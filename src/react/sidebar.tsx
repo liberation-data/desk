@@ -156,13 +156,14 @@ export function Sidebar({ sections, value, onChange, label, footer, className, f
                         setFolded(section, event.key === 'ArrowLeft')
                       }}
                     >
-                      <span className="desk-sidebar-fold-label">{section.label}</span>
+                      <span className="desk-sidebar-fold-label" dir="auto">{section.label}</span>
                       {folded && section.summary != null && <span className="desk-sidebar-summary">{section.summary}</span>}
                       <span className="desk-disclosure-caret" aria-hidden="true" />
                     </button>
                   </>
                 ) : (
-                  section.label
+                  // Inline, so the heading keeps the list's direction, and with it its padding and alignment.
+                  <span dir="auto">{section.label}</span>
                 )}
               </p>
             )}
@@ -183,7 +184,7 @@ export function Sidebar({ sections, value, onChange, label, footer, className, f
                         onClick={() => onChange(item.id)}
                       >
                         {item.icon && <span className="desk-sidebar-icon" aria-hidden="true">{item.icon}</span>}
-                        <span className="desk-sidebar-label">{item.label}</span>
+                        <span className="desk-sidebar-label" dir="auto">{item.label}</span>
                         {item.badge != null && <span className="desk-sidebar-badge">{item.badge}</span>}
                       </button>
                     </li>

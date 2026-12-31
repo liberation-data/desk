@@ -112,7 +112,7 @@ export function Outline({ rows, value, onChange, showing = NONE, label, classNam
             title={row.label}
             onClick={() => onChange(row.id)}
           >
-            <span className="desk-outline-label">{row.label}</span>
+            <span className="desk-outline-label" dir="auto">{row.label}</span>
           </button>
         )
       })}
