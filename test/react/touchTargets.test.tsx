@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Checkbox, RadioGroup } from '../../src/react/index.js'
+import { Checkbox, RadioGroup, Sidebar } from '../../src/react/index.js'
 import { beats, inMedia, parse, subject } from '../stylesheet.js'
 
 /*
@@ -79,6 +79,23 @@ describe('touch targets (HIG.md §9)', () => {
 
   it('draws a folding sidebar heading a finger tall: an area grown past it would take the taps of the rows beside it', () => {
     expect(coarseFor('.desk-sidebar-fold').some(rule => rule.decls.get('min-height') === '44px')).toBe(true)
+  })
+
+  it('draws each sidebar row a finger tall too, its icon and words centred in it, and its heading so with it', () => {
+    render(
+      <Sidebar label="Mailboxes" value="inbox" onChange={() => {}} sections={[{
+        id: 'ada', label: 'ada@example.com', collapsible: true,
+        items: [{ id: 'inbox', label: 'Inbox', icon: <svg />, badge: 3 }, { id: 'sent', label: 'Sent' }, { id: 'old', label: 'Archive', disabled: true }],
+      }]} />,
+    )
+    const rows = [...document.querySelectorAll('.desk-sidebar button')]
+    expect(rows).toHaveLength(4)
+    for (const row of rows) {
+      // The coarse rules that reach the row itself, in order: the last least height is the one drawn.
+      const heights = coarse.filter(rule => rule.decls.has('min-height') && rule.selectors.some(selector => !selector.includes('::') && row.matches(selector)))
+      expect(heights.at(-1)?.decls.get('min-height'), row.className).toBe('44px')
+    }
+    expect(plainFor('.desk-sidebar-item').some(rule => rule.decls.get('display') === 'flex' && rule.decls.get('align-items') === 'center')).toBe(true)
   })
 
   it('puts a checkbox in the span that carries its area, which passes a tap on to it, with its labels unchanged', () => {
