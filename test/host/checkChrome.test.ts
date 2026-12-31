@@ -327,6 +327,12 @@ describe('checkChrome', () => {
     expect(dropped).toEqual(['the name is not plain text'])
   })
 
+  it('drops About when its name is not text, even with its bad version and note dropped alone, and says so once', () => {
+    const { chrome, dropped } = kept(withAbout({ name: 42, version: 42, note: 42 }))
+    expect(chrome.about).toBeNull()
+    expect(dropped).toEqual(['the name is not plain text'])
+  })
+
   it('keeps the first of a huge list, and says how many were dropped', () => {
     const { chrome, dropped } = kept({ ...realistic, menus: [{ id: 'm', label: 'M', items: Array.from({ length: 501 }, () => ({ type: 'separator' })) }] })
     expect(chrome.menus[0]?.items).toHaveLength(500)
