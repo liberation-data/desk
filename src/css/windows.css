@@ -905,9 +905,10 @@ button.desk-widget:hover {
 [data-desk-pull="held"],
 [data-desk-pull="closing"] { transition: transform 200ms var(--desk-ease), clip-path 200ms var(--desk-ease), block-size 200ms var(--desk-ease), border-block-end-width 200ms var(--desk-ease); }
 
-/* A wait can be long: what is cut away is a border, not content, so the last row can still be scrolled to. */
+/* A wait can be long: what is cut away is a border, not content, so the last row can still be scrolled to.
+   Within the list's own height, or a list of a set height would grow by as much. */
 @media (prefers-reduced-motion: no-preference) {
-  :is([data-desk-pull="held"], [data-desk-pull="closing"]):not(.desk-pull-mark) { border-block-end: var(--desk-pull, 0px) solid transparent; }
+  :is([data-desk-pull="held"], [data-desk-pull="closing"]):not(.desk-pull-mark) { border-block-end: var(--desk-pull, 0px) solid transparent; box-sizing: border-box; }
 }
 
 /* Nothing moves: the spinner fades in over the top edge once the pull counts, on a ground of its own. */

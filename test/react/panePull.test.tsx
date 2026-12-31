@@ -186,7 +186,7 @@ describe('its styles', () => {
 
   it('leave the last row in reach while the list is held down, and turn the spinner only then', () => {
     const css = readFileSync('src/css/windows.css', 'utf8')
-    const room = /\n  (.+) \{ border-block-end: var\(--desk-pull, 0px\) solid transparent; \}/.exec(css)![1]!
+    const room = /\n  (.+) \{ border-block-end: var\(--desk-pull, 0px\) solid transparent; box-sizing: border-box; \}/.exec(css)![1]!
     const still = /\n(.+) \{ animation-play-state: paused; \}/.exec(css)![1]!
     const { done } = inbox()
     const matched = () => [document.querySelectorAll(room).length, document.querySelectorAll(still).length]

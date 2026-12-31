@@ -280,7 +280,7 @@ describe('watchPulls, on a touch screen', () => {
   })
 
   it('leaves a touch on something inside that is dragged up and down itself', () => {
-    for (const [action, counts] of [['none', false], ['pan-x', false], ['pan-x pinch-zoom', false], ['pan-y', true], ['pan-x pan-y', true], ['manipulation', true]] as const) {
+    for (const [action, counts] of [['none', false], ['pan-x', false], ['pan-x pinch-zoom', false], ['pinch-zoom', false], ['pan-down', false], ['pan-left pan-down', false], ['', true], ['auto', true], ['pan-up', true], ['pan-right pan-up', true], ['pan-y', true], ['pan-y pinch-zoom', true], ['pan-x pan-y', true], ['manipulation', true]] as const) {
       const { row, heard, touch } = watched()
       row.style.touchAction = action
       touch('touchstart', [[50, 100]])

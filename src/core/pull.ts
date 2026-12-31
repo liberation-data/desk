@@ -32,7 +32,8 @@ export const pullDrawn = (travel: number) => PULL_MOST * (1 - (1 - PULL_HELD / P
 /** Whether something from [target] up to [root], itself left out, keeps a finger's moves up and down for itself. */
 const keepsTouch = (root: Element, target: EventTarget | null) => {
   for (let node = target instanceof Element ? target : null; node && node !== root; node = node.parentElement) {
-    if (/^(none|pinch-zoom|pan-(x|left|right)\b(?!.*pan-[yud]).*)$/.test(getComputedStyle(node).touchAction)) return true
+    // The list goes up as the finger goes down: `pan-up`, not `pan-down`.
+    if (!/auto|manipulation|pan-(y|up)/.test(getComputedStyle(node).touchAction || 'auto')) return true
   }
   return false
 }
