@@ -54,7 +54,7 @@ afterEach(() => {
   deskSheet.set(false)
 })
 
-type Inside = 'popover' | 'action' | 'contextMenu' | 'popup' | 'popoverInSheet' | 'alertInPopover' | 'alertInInnerPopover' | 'alertFromAction' | 'timer' | 'alertFromMenuInPopover'
+type Inside = 'popover' | 'action' | 'contextMenu' | 'popup' | 'popoverInSheet' | 'alertInPopover' | 'alertInInnerPopover' | 'alertFromAction' | 'timer' | 'alertFromMenuInPopover' | 'alertInPopoverLater'
 
 function Window({ inside }: { readonly inside: Inside }) {
   const [popover, setPopover] = useState(false)
@@ -75,6 +75,12 @@ function Window({ inside }: { readonly inside: Inside }) {
       {inside === 'alertInPopover' && filter(
         <>
           <button type="button" onClick={() => setAlerting(true)}>Delete</button>
+          <Alert open={alerting} title="Delete?" confirmLabel="Delete" destructive onConfirm={() => setAlerting(false)} onCancel={() => setAlerting(false)} />
+        </>,
+      )}
+      {inside === 'alertInPopoverLater' && filter(
+        <>
+          <button type="button" onClick={async () => setAlerting(await new Promise<boolean>(done => setTimeout(done, 5, true)))}>Delete</button>
           <Alert open={alerting} title="Delete?" confirmLabel="Delete" destructive onConfirm={() => setAlerting(false)} onCancel={() => setAlerting(false)} />
         </>,
       )}
@@ -278,6 +284,19 @@ describe('A desk-level alert opening over what floats beside a window’s contro
     const asking = screen.getByRole('button', { name: 'Delete' })
     await user.click(asking)
     const asked = screen.getByRole('alertdialog', { name: 'Delete?' })
+    expect(screen.getByRole('dialog', { name: 'Filter', hidden: true })).toBeTruthy()
+    await cancel(user, asked)
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeTruthy()
+    expect(document.activeElement).toBe(asking)
+  })
+
+  it('leaves open the popover an alert is rendered in, asked after an await, rather than take the alert away with it', async () => {
+    const user = userEvent.setup()
+    mount('alertInPopoverLater')
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    const asking = screen.getByRole('button', { name: 'Delete' })
+    await user.click(asking)
+    const asked = await screen.findByRole('alertdialog', { name: 'Delete?' })
     expect(screen.getByRole('dialog', { name: 'Filter', hidden: true })).toBeTruthy()
     await cancel(user, asked)
     expect(screen.getByRole('dialog', { name: 'Filter' })).toBeTruthy()
