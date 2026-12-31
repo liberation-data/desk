@@ -1,5 +1,5 @@
 /**
- * TYPING A NAME FINDS IT, in a list a person moves through with the keys (PopUpButton, IconView): letters typed
+ * TYPING A NAME FINDS IT, in a list a person moves through with the keys (PopUpButton, IconView, a menu): letters typed
  * within `TYPED_MS` of each other build one search, found from the row the keys are on, so a word narrows to it;
  * the same letter again, however fast, moves on to the next row it starts, wrapping, as a macOS menu or a native
  * select does (desk#474). A row that can't be chosen is `null`, and passed over.

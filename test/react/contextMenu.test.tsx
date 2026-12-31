@@ -463,6 +463,62 @@ describe('useContextMenu', () => {
     expect(onPin).toHaveBeenCalledOnce()
   })
 
+  it('finds a word typed quickly, and starts afresh each time it opens (#480)', () => {
+    vi.useFakeTimers()
+    try {
+      function Words() {
+        const { target, menu: element } = useContextMenu({
+          label: 'Actions for Ride Log',
+          items: () => [menuAction('New', () => {}), menuAction('Save', () => {}), menuAction('Save As…', () => {}), menuAction('Select All', () => {}), menuAction('Share', () => {})],
+        })
+        return (
+          <>
+            <button type="button" {...target}>Ride Log</button>
+            {element}
+          </>
+        )
+      }
+      render(<Words />)
+      const active = () => document.getElementById(menu().getAttribute('aria-activedescendant') ?? '')?.textContent ?? ''
+      const type = (k: string) => {
+        fireEvent.keyDown(menu(), { key: k })
+        act(() => void vi.advanceTimersByTime(100))
+      }
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Ride Log' }))
+      type('s')
+      expect(active()).toBe('Save')
+      type('a')
+      expect(active()).toBe('Save')
+      type('e')
+      // "sae" starts nothing: the highlight stays.
+      expect(active()).toBe('Save')
+      act(() => void vi.advanceTimersByTime(1000))
+      // A miss is part of the word too: "xn" starts nothing, though "n" alone would find New.
+      type('x')
+      type('n')
+      expect(active()).toBe('Save')
+      act(() => void vi.advanceTimersByTime(1000))
+      type('s')
+      type('h')
+      expect(active()).toBe('Share')
+      act(() => void vi.advanceTimersByTime(1000))
+      type('s')
+      expect(active()).toBe('Save')
+      fireEvent.keyDown(menu(), { key: 'Escape' })
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Ride Log' }))
+      type('s')
+      type('e')
+      expect(active()).toBe('Select All')
+      fireEvent.keyDown(menu(), { key: 'Escape' })
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Ride Log' }))
+      // Opened again, "e" is a word of its own, not the end of "se".
+      type('e')
+      expect(active()).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('runs a command from the window that was right-clicked in, and asks whether it is enabled', () => {
     function Rides() {
       const [exported, setExported] = useState(0)

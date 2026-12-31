@@ -6,6 +6,7 @@ import { OwnerContext, useOptionalDesk } from './context.js'
 import { dragged } from './dragContext.js'
 import { useLayer } from './layers.js'
 import { closeUnderSheet } from './place.js'
+import type { Typed } from './typeahead.js'
 import { menuMove, MenuRow, resolveMenuItems, revealMenuItem, runMenuItem, selectable, stepMenu } from './MenuBar.js'
 import type { MenuItem, ResolvedMenuItem } from './MenuBar.js'
 
@@ -68,6 +69,8 @@ interface OpenState {
   readonly items: readonly ResolvedMenuItem[]
   readonly active: number
   readonly opener: HTMLElement
+  /** What has been typed in it (typeahead.ts): its own, so it starts afresh as it opens. */
+  readonly typed?: Typed
 }
 
 /** A right-click menu for one thing, opened by pointer or keyboard, giving focus back to it when it closes. */
@@ -250,8 +253,8 @@ export function useContextMenu({ items, label, disabled, onOpenChange }: Context
 
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!state) return
-    const move = (active: number) => {
-      setOpenState({ ...state, active })
+    const move = (active: number, typed: Typed) => {
+      setOpenState({ ...state, active, typed })
       revealMenuItem(`${menuId}-${active}`)
     }
     switch (event.key) {
@@ -259,8 +262,10 @@ export function useContextMenu({ items, label, disabled, onOpenChange }: Context
       case ' ': choose(state.items[state.active]); break
       case 'Tab': close(true); break
       default: {
-        const index = menuMove(state.items, state.active, event)
-        if (index === undefined) {
+        const moved = menuMove(state.items, state.active, event, state.typed)
+        if (moved?.index === undefined) {
+          // Typing that starts no item is kept, so the word goes on.
+          if (moved) setOpenState({ ...state, typed: moved.typed })
           // A key the menu doesn't use, a shortcut say: the menu closes and the key goes on from the item it was
           // opened on, as on a Mac, so the responder there answers it, not the window's (desk#344). Escape is the
           // menu's layer's; a character typed alone that matches no item is the menu's still, as a Mac's typing is, and
@@ -275,7 +280,7 @@ export function useContextMenu({ items, label, disabled, onOpenChange }: Context
           if (state.opener.isConnected) state.opener.focus({ preventScroll: true })
           return
         }
-        move(index)
+        move(moved.index, moved.typed)
       }
     }
     event.preventDefault()
