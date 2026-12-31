@@ -488,7 +488,14 @@ in this browser, so the section opens the way it was left (under the desk's `sto
 
 `size` is where the side section starts (280px), `min` the narrowest it goes (200px), and `max` the most of
 the window it may take, as CSS (`50%`), so a width remembered from a big screen still leaves room on a
-small one. A remembered width below `min` opens at `min`, so raising `min` keeps people who sat at the old
+small one. `size` and `min` are each a `SplitSize`: a number is px, as it always was; `"50%"` is that much of
+the split, and follows the window as it resizes (a chat at half the window beside a reader, `size="50%"`); and
+`"200sp"` is px at 100% text that grow with the text size chosen in Appearance, as Desk's text does, so a side
+panel's `min="200sp"` that holds its rows at 100% still holds them at 150% (named for Android's sp; not rem, which
+Desk's text size doesn't change). A plain number never grows with the text. Dragged, stepped or reset, the size
+is remembered in the unit of `size`, so a fraction goes on following the window; a number remembered by an
+earlier version still opens as px. The edge tells assistive technology the size as drawn, in px, whatever caps
+it. A remembered width below `min` opens at `min`, so raising `min` keeps people who sat at the old
 narrowest there. `sideScrolls` says the side section scrolls, as a long `Sidebar` does: a classic scroll bar's room
 (Windows', GNOME's with overlay scrolling off), measured on the side's own scroller (its `Sidebar`, else the panel's
 first element), is added to `min`, so what `min` was chosen to hold still fits once the bar shows (side by side only;

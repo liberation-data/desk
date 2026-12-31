@@ -192,13 +192,20 @@ describe('a split whose side panel scrolls (desk#497)', () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 100 - shown)
   })
   // A ResizeObserver the test drives: what it watches, whether it was let go, and `resize()` to report a new size.
+  // Only the side's scroller's: the one on the split's own box, which every split arms, is left out.
   const observer = () => {
     let callback = () => {}
     const seen = { resize: () => act(() => callback()), watched: [] as Element[], disconnected: 0 }
     vi.stubGlobal('ResizeObserver', class {
-      constructor(report: () => void) { callback = report }
-      observe(target: Element) { seen.watched.push(target) }
-      disconnect() { seen.disconnected += 1 }
+      scroller = false
+      constructor(private readonly report: () => void) {}
+      observe(target: Element) {
+        if (target.classList.contains('desk-split')) return
+        this.scroller = true
+        callback = this.report
+        seen.watched.push(target)
+      }
+      disconnect() { if (this.scroller) seen.disconnected += 1 }
     })
     return seen
   }

@@ -252,7 +252,10 @@ together, they are one window; if people want them side by side, they are two.
 fills, a list and its detail: put them in one window with a `Split` between them. Two windows held next to
 each other drift apart, can be pulled apart by either title bar, and look like two things when they are one.
 In a split only the edge between the sections moves. It is remembered, and it never lets the side
-section take more than its share of a small screen. Dragging from one section to the other is the ordinary
+section take more than its share of a small screen. Size the side section by what it holds: a list of rows
+grows with the text, so its narrowest (`min`) is in sp (`"200sp"`, chosen at 100% text), or labels are cut at
+a larger text size; a section that shares the window with the rest, as a chat beside a reader does, is a
+fraction (`"50%"`), so it follows the window; px are for what holds no text, such as a picture of a set size. Dragging from one section to the other is the ordinary
 drag and drop, which works the same inside a window as between windows.
 
 Not everything an app keeps going is a window. What has to be true while a window is shut, such as a

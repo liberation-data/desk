@@ -377,6 +377,8 @@ window; `lazyWindow` retries its import on reload, unlike `React.lazy`, which ca
 <Section title={ReactNode} actions?={ReactNode}>{content}</Section>   // a titled group inside a pane
 <Toolbar label?={string} trailing?={ReactNode}>{controls}</Toolbar>   // className="desk-grow" takes spare room
 <Split side={ReactNode} at?={'start'|'end'} orientation?={'horizontal'|'vertical'} size?={280} min?={200} max?={'50%'} remember?={key} sideScrolls? label?={string}>{rest}</Split>
+// size, min: SplitSize = number (px) | '50%' (of the split, follows it as it resizes) | '200sp' (px at 100% text, times --desk-text-scale).
+// Remembered in size's unit (an old px number still loads); Enter or a double-click goes back to size; aria values are the drawn px, max applied.
 // sideScrolls: the side panel scrolls (a long Sidebar), so a classic scroll bar's room, measured on the side's own scroller
 // (its .desk-sidebar, else the panel's first element, found again as the side changes; ResizeObserver; 0 for overlay bars; kept once seen)
 // is added to min (side by side only). A remembered size below min opens at min; one that isn't a positive number opens at size.
