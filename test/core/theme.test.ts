@@ -125,6 +125,8 @@ describe('appliedTheme, with Desk’s stylesheet on the page', () => {
       '--desk-overview-depth', '--desk-overview-page-top', '--desk-overview-page-right', '--desk-overview-page-bottom', '--desk-overview-page-left',
       // Insets and sizes each page works out for its own layout.
       '--desk-shell-inset-top', '--desk-shell-inset-right', '--desk-shell-inset-bottom', '--desk-shell-inset-left', '--desk-wizard-height',
+      // How far a pulled list is drawn down, and how near the pull is to counting (usePull).
+      '--desk-pull', '--desk-pull-near',
     ]
     expect([...undeclared].sort()).toEqual([...THEME_INPUTS, ...knobs].sort())
     const readme = readFileSync('README.md', 'utf8')
