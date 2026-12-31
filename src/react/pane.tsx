@@ -1,6 +1,8 @@
-import { useId } from 'react'
+import { useCallback, useId, useRef } from 'react'
 import type { Ref, UIEvent, ReactNode } from 'react'
 import { drawsSomething } from './appearance.js'
+import { usePull } from './pull.js'
+import type { Pull } from './pull.js'
 
 /*
  * The inside of a window: a row of controls that stays put, and content that scrolls under it.
@@ -108,15 +110,36 @@ export interface PaneProps {
    * a reading pane's messages, a board's cards. Its header stays on the band. Off, it is the window's own surface.
    */
   readonly recessed?: boolean
+  /**
+   * Pulling the content down past its top refreshes it, on a trackpad or a touch screen: a list of messages, a feed.
+   * Only ever a shortcut for a command that is elsewhere too, a Refresh or a menu's. A list that scrolls itself takes
+   * `usePull`.
+   */
+  readonly pull?: Pull
   readonly className?: string
 }
 
-export function Pane({ header, footer, children, label, bodyRef, onScroll, padded, recessed, className }: PaneProps) {
+export function Pane({ header, footer, children, label, bodyRef, onScroll, padded, recessed, pull, className }: PaneProps) {
+  const body = useRef<HTMLDivElement | null>(null)
+  const pulled = usePull(body, pull)
+  const setBody = useCallback(
+    (element: HTMLDivElement | null) => {
+      body.current = element
+      if (typeof bodyRef !== 'function') {
+        if (bodyRef) bodyRef.current = element
+        return
+      }
+      const cleanUp = bodyRef(element)
+      return typeof cleanUp === 'function' ? () => ((body.current = null), cleanUp()) : undefined
+    },
+    [bodyRef],
+  )
   return (
     <div className={['desk-pane', className].filter(Boolean).join(' ')}>
       {header != null && <div className="desk-pane-header">{header}</div>}
+      {pulled}
       <div
-        ref={bodyRef}
+        ref={setBody}
         className="desk-pane-body"
         onScroll={onScroll}
         {...(padded ? { 'data-padded': '' } : {})}

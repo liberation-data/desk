@@ -56,9 +56,6 @@
  * css 18.2 → 19.5: 44px touch targets for segments, checkboxes, radios and sliders (HIG.md §9), after sharing the
  *   segment's area with the button's rule; measured 18.26 (18.15 before it).
  *
- * css 19.5 → 20.6: Sidebar headings at the title weight's token rather than a literal 700 (desk#502); measured
- *   19.50 (19,971 bytes, 3 over), with #577's tint already at the budget.
- *
  * `assist` (7, from 6.0 measured, #322; 11.1 with queries, #371) is what reads and sets a page for a host's assistant: the gate, the shapes,
  *   names, set, undo and the live list. A hosted app loads it only when its host's assistant first asks (connectHost
  *   imports it then), so it is no part of core.
@@ -132,6 +129,10 @@
  *   text size followed for the drag, the keys and the edge's drawn aria values, and a size remembered in its unit;
  *   after two trims (one localStorage reader and writer for Split, Sidebar and widgets, one observeSize for five
  *   ResizeObserver sites, 103.67 → 103.50), 104.1 measured; 104.1 + 1 = 105.1.
+ * `core` went from 32.9 to 35.2, `react` from 105.1 to 107.1 and `css` from 19.5 to 20.7 on 2027-01-01 with pull to
+ *   refresh (#580): in core, watching a trackpad and a touch screen for a pull (pull.ts), whose run
+ *   tracking the swipe now shares; in react, usePull and Pane's `pull`; in css, the gap, its spinner and reduced motion's
+ *   (34.2, 106.1 and 19.7 measured, from 32.6, 105.0 and 19.4).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -164,7 +165,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 32.9, assist: 11.1, react: 105.1, css: 20.6, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 107.1, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
