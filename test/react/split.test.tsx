@@ -560,6 +560,44 @@ describe('a split sized as a fraction of itself, or with the text size (desk#541
     off.mockRestore()
   })
 
+  it('takes a max as a number, in px', () => {
+    whole = 1000
+    render(<Split side={<p>side</p>} size={10000} max={420}><p>main</p></Split>)
+    expect(size()).toBe('min(10000px, 420px)')
+    expect(now()).toBe('420')
+    expect(edge().getAttribute('aria-valuemax')).toBe('420')
+  })
+
+  it('grows a max given in sp with the text size, beside a min in sp', () => {
+    whole = 1000
+    document.documentElement.style.setProperty('--desk-text-scale', '1.5')
+    render(<Split side={<p>side</p>} size={10000} min="200sp" max="320sp"><p>main</p></Split>)
+    expect(size()).toBe('min(max(calc(200px * var(--desk-text-scale)), 10000px), calc(320px * var(--desk-text-scale)))')
+    expect(now()).toBe('480')
+    expect(edge().getAttribute('aria-valuemax')).toBe('480')
+    act(() => showTextScale(1))
+    expect(now(), 'back to 100%').toBe('320')
+    expect(edge().getAttribute('aria-valuemax')).toBe('320')
+  })
+
+  it('never announces a narrowest above the most it may take, as a min in sp outgrows a max in px', () => {
+    whole = 1000
+    document.documentElement.style.setProperty('--desk-text-scale', '2')
+    render(<Split side={<p>side</p>} size={280} min="200sp" max="320px"><p>main</p></Split>)
+    expect(now()).toBe('320')
+    expect(edge().getAttribute('aria-valuemax')).toBe('320')
+    expect(edge().getAttribute('aria-valuemin'), 'not 400, above the value drawn').toBe('320')
+  })
+
+  it('remembers an sp size one above the other, dragged up and down', () => {
+    document.documentElement.style.setProperty('--desk-text-scale', '1.5')
+    drawn = 300
+    render(<Split side={<p>editor</p>} orientation="vertical" size="200sp" remember="w"><p>results</p></Split>)
+    expect(now()).toBe('300')
+    drag(300, 360, 'y')
+    expect(localStorage.getItem('desk.split.w')).toBe('240sp')
+  })
+
   it('leaves a plain number in px at 150%, as it always was', () => {
     document.documentElement.style.setProperty('--desk-text-scale', '1.5')
     render(<Split side={<p>side</p>} size={280} min={200}><p>main</p></Split>)
