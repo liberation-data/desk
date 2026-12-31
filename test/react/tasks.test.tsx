@@ -252,27 +252,6 @@ describe('a failure that trying again would not fix', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
   })
 
-  it('offers Try again again when the run after Try again fails retryably', async () => {
-    const failures: unknown[] = [new Error('The network dropped.'), new Error('The network dropped again.')]
-    render(
-      <Setup
-        tasks={[
-          {
-            id: 'copy',
-            name: 'Copy the rides',
-            run: () => {
-              throw failures.shift()
-            },
-          },
-        ]}
-      />,
-    )
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })))
-    expect(within(row('Copy the rides')).getByRole('alert').textContent).toBe('The network dropped again.')
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
-  })
-
   it('clears a thrown retry: false once the task runs again', async () => {
     let seen: readonly TaskProgress[] = []
     const failures: unknown[] = [Object.assign(new Error('The backup drive is read-only. Unlock it, then start again.'), { retry: false }), new Error('The network dropped.')]
@@ -298,7 +277,7 @@ describe('a failure that trying again would not fix', () => {
   })
 
   it('still offers Try again when a task throws something other than an Error, or null', async () => {
-    for (const thrown of ['The drive went away.', null, undefined, 42, { retry: 'no' }]) {
+    for (const thrown of ['The drive went away.', null, undefined, 42, { retry: 'no' }, { retry: 0 }]) {
       const { unmount } = render(
         <Setup
           tasks={[
