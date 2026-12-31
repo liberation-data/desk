@@ -217,6 +217,13 @@ describe('checkChrome', () => {
     }
   })
 
+  it("drops each of a dock item's bad fields alone, with a reason each, and keeps its good ones (#565)", () => {
+    const checked = checkChrome(withDock(item({ name: 42, description: 'Fine', badge: 'two\u0000parts', image: 'https://evil.example/x.png' })), ORIGIN)
+    if (!checked.ok) throw new Error('refused')
+    expect(checked.chrome.dock).toStrictEqual([item({ description: 'Fine' })])
+    expect(checked.dropped).toEqual(["a dock item's name is not plain text", "a dock item's image is not from the app", "a dock item's badge is not plain text"])
+  })
+
   it('drops a settings section that fails, and keeps the others', () => {
     const { chrome, dropped } = kept({ ...realistic, settings: [{ id: 's', title: ['Sync'] }, ...realistic.settings] })
     expect(chrome.settings).toEqual(realistic.settings)
