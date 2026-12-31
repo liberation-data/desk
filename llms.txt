@@ -795,6 +795,7 @@ interface Sort { key: string; direction: 'ascending' | 'descending' }
 // folded: value unchanged, the heading gets data-holds-current, an aria-description naming the place. Each folding heading is a Tab stop.
 // a heading's name wraps, whole (an address breaks anywhere), never cut. A foldable heading's first child is its disclosure button, holding
 // the name in span.desk-sidebar-fold-label: code measuring headings finds the text inside the button, not in the heading itself (desk#518).
+// a plain heading's name is in a span too (its own dir="auto"), not a text node of the heading.
 
 <Outline rows={{ id, label, depth, disabled? }[]} value={string | null} onChange showing? label />
 ```
@@ -807,6 +808,10 @@ and End to the ends. Depth is drawn with weight, colour and indent, and stops ch
 along with `value` (a page that holds several headings): they are marked as the chosen row is, and
 `value` stays where the keyboard is. Marked rows that touch are drawn as one block, a `disabled` row
 among them included.
+
+Right-to-left: TokenField (tokens, suggestions, typed text), PopUpButton, Sidebar (items, headings),
+Outline and Table string cells take each label's own direction (`dir="auto"`). A Table `render` returning an
+element, and a Sidebar `summary`, mark their own.
 
 Table: one tab stop, arrow keys move the selection, Enter or double click activates, `aria-sort` on
 sortable headings. It renders what it is given — no paging, no fetching. With `chooseOn="key"` a single

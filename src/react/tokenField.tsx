@@ -1049,7 +1049,8 @@ function Field<T>({
             ref={input}
             id={inputId}
             className="desk-token-input"
-            dir="auto"
+            // Only once there is text: empty, `auto` is left to right whatever the page, the placeholder's included.
+            dir={text ? 'auto' : undefined}
             value={text}
             placeholder={value.length ? undefined : placeholder}
             disabled={disabled}

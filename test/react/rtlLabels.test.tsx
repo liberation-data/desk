@@ -47,15 +47,27 @@ describe('right-to-left labels', () => {
     const token = holding(HEBREW, '.desk-token-label')
     expect(token?.getAttribute('dir')).toBe('auto')
     const input = screen.getByRole('combobox', { name: 'To' })
-    expect(input.getAttribute('dir')).toBe('auto')
     expect(aligns(input)).toBe('left')
     await userEvent.setup().type(input, 'a')
+    expect(input.getAttribute('dir')).toBe('auto')
     const label = holding(ARABIC, '.desk-token-suggestion .desk-popup-label')
     const detail = holding('alex@example.com', '.desk-token-suggestion .desk-help')
     expect(label?.getAttribute('dir')).toBe('auto')
     expect(detail?.getAttribute('dir')).toBe('auto')
     expect(aligns(label!)).toBe('left')
     expect(aligns(detail!)).toBe('left')
+  })
+
+  // `dir="auto"` on an empty input is left to right whatever the page: the placeholder is not read for it.
+  it('TokenField: an empty text field keeps the page’s direction, for its placeholder', async () => {
+    render(<TokenField<string> label="Tags" value={[]} onChange={() => {}} parse={text => [text]} format={tag => tag} placeholder={HEBREW} />)
+    const input = screen.getByRole('combobox', { name: 'Tags' })
+    expect(input.hasAttribute('dir')).toBe(false)
+    const user = userEvent.setup()
+    await user.type(input, 'a')
+    expect(input.getAttribute('dir')).toBe('auto')
+    await user.clear(input)
+    expect(input.hasAttribute('dir')).toBe(false)
   })
 
   it('TokenField: a token being edited takes its own direction', async () => {
@@ -144,5 +156,22 @@ describe('right-to-left labels', () => {
     expect(cells[0]!.textContent).toBe(ARABIC)
     // A number is left as it is: digits carry no direction of their own.
     expect(cells[1]!.children).toHaveLength(0)
+  })
+
+  it('Table: a rendered string is wrapped as a value is, and a rendered element is left as the app made it', () => {
+    render(
+      <Table<{ readonly id: string }>
+        label="People"
+        rows={[{ id: '1' }]}
+        rowId={row => row.id}
+        columns={[
+          { key: 'text', header: 'Text', render: () => ARABIC },
+          { key: 'element', header: 'Element', render: () => <em>{HEBREW}</em> },
+        ]}
+      />,
+    )
+    const cells = screen.getAllByRole('cell')
+    expect(cells[0]!.firstElementChild?.getAttribute('dir')).toBe('auto')
+    expect(cells[1]!.innerHTML).toBe(`<em>${HEBREW}</em>`)
   })
 })
