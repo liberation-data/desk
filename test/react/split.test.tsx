@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { renderToString } from 'react-dom/server'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { showTextScale } from '../../src/core/index.js'
-import { Split } from '../../src/react/index.js'
+import { Sidebar, Split } from '../../src/react/index.js'
+import { PARTS, parse, winner } from '../stylesheet.js'
 
 /*
  * Two panels in one window, with the edge between them to drag. jsdom has no layout, so the side
@@ -783,5 +785,48 @@ describe('a split in a right-to-left layout (desk#547)', () => {
     expect(kept()).toBe('320')
     act(() => void fireEvent.keyDown(edge(), { key: 'ArrowUp' }))
     expect(kept()).toBe('296')
+  })
+})
+
+/*
+ * A Sidebar in a side panel stands on the recess, so the recess fills the panel, not just the rows (desk#502): no plain
+ * surface under the last row, and no app stretching it itself. jsdom has no layout, so the cascade is read from the CSS.
+ */
+describe('a Sidebar in a split panel (desk#502)', () => {
+  const rules = parse(PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))).filter(rule => rule.at.length === 0)
+  const drawn = (element: Element | null, name: string) => (element ? winner(rules, element, name)?.decls.get(name) : undefined)
+  const SECTIONS = [{ id: 'places', label: 'Places', items: [{ id: 'home', label: 'Home' }, { id: 'work', label: 'Work' }] }]
+  const sidebar = (footer?: ReactNode) => <Sidebar label="Places" sections={SECTIONS} value="home" onChange={() => {}} footer={footer} />
+
+  it.each([
+    ['side by side', {}],
+    ['with sideScrolls', { sideScrolls: true }],
+    ['at the end', { at: 'end' as const }],
+    ['one above the other', { orientation: 'vertical' as const }],
+  ])('fills the side panel %s, and still scrolls a long list', (_, props) => {
+    const { container } = render(<Split side={sidebar(<span>Add</span>)} {...props}>Detail</Split>)
+    const nav = container.querySelector('.desk-split-panel[data-side] > .desk-sidebar')
+    expect(drawn(nav!.parentElement, 'flex-direction')).toBe('column')
+    expect(drawn(nav, 'flex')).toBe('1')
+    // It scrolls itself, inside a panel that doesn't, so there is one scroll bar, and the footer ends the list.
+    expect(drawn(nav, 'overflow-y')).toBe('auto')
+    expect(drawn(nav!.parentElement, 'overflow')).toBe('hidden')
+    expect(drawn(nav!.querySelector('.desk-sidebar-footer'), 'margin-top')).toBe('auto')
+  })
+
+  it('fills the other panel too', () => {
+    const { container } = render(<Split side="List">{sidebar()}</Split>)
+    expect(drawn(container.querySelector('.desk-split-panel:not([data-side]) > .desk-sidebar'), 'flex')).toBe('1')
+  })
+
+  it('leaves anything else in a panel as it was, a Sidebar deeper inside too', () => {
+    const { container } = render(
+      <Split side={<div className="list">{sidebar()}</div>}>
+        <div className="detail">Detail</div>
+      </Split>,
+    )
+    expect(drawn(container.querySelector('.list'), 'flex')).toBeUndefined()
+    expect(drawn(container.querySelector('.detail'), 'flex')).toBeUndefined()
+    expect(drawn(container.querySelector('.desk-sidebar'), 'flex')).toBeUndefined()
   })
 })

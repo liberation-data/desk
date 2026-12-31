@@ -801,6 +801,11 @@ button.desk-widget:hover {
   overflow: hidden;
 }
 
+/* A Sidebar's recess fills its panel, not just its rows (desk#502); a long one still scrolls itself. */
+.desk-split-panel > .desk-sidebar {
+  flex: 1;
+}
+
 /* A hairline to see, and a wider strip either side of it to catch. */
 .desk-split-edge {
   position: relative;
