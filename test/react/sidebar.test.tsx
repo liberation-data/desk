@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Sidebar } from '../../src/react/index.js'
 import type { SidebarSection } from '../../src/react/index.js'
 import { parse, PARTS, winner } from '../stylesheet.js'
+import type { Rule } from '../stylesheet.js'
 
 /* A sidebar's sections, how their headings read (desk#497), and how they fold away under them (desk#513). */
 
@@ -395,19 +396,21 @@ describe('a folding heading’s chevron and motion (controls.css, looks.css)', (
   })
 })
 
+/** The value the cascade gives an element, from its own rules, else its parent's (for an inherited property, or one set to inherit). */
+const cascaded = (rules: readonly Rule[], element: Element | null, name: string, inherited: boolean): string | undefined => {
+  if (!element) return undefined
+  const value = winner(rules, element, name)?.decls.get(name)
+  if (value !== undefined && value !== 'inherit') return value
+  return inherited || value === 'inherit' ? cascaded(rules, element.parentElement, name, inherited) : undefined
+}
+
 /* A foldable heading's name wraps as a plain heading's does, whole, never cut with an ellipsis (desk#518). */
 describe('a folding heading’s name (controls.css, looks.css)', () => {
   const rules = parse([
     { part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') },
     { part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') },
   ]).filter(rule => rule.at.length === 0)
-  /** The value the cascade gives an element, from its own rules, else its parent's (for an inherited property, or one set to inherit). */
-  const drawn = (element: Element | null, name: string, inherited: boolean): string | undefined => {
-    if (!element) return undefined
-    const value = winner(rules, element, name)?.decls.get(name)
-    if (value !== undefined && value !== 'inherit') return value
-    return inherited || value === 'inherit' ? drawn(element.parentElement, name, inherited) : undefined
-  }
+  const drawn = (element: Element | null, name: string, inherited: boolean) => cascaded(rules, element, name, inherited)
 
   it.each([false, true])('wraps and keeps the whole name, as a plain heading does (asWritten %s)', asWritten => {
     render(
@@ -447,15 +450,13 @@ describe('a sidebar heading’s weight (desk.css)', () => {
     .filter(rule => rule.at.length === 0)
     .map(rule => {
       const font = rule.decls.get('font')
-      if (font === undefined || rule.decls.has('font-weight')) return rule
+      // Of the two in one rule, the one written later wins.
+      const keys = [...rule.decls.keys()]
+      if (font === undefined || keys.indexOf('font-weight') > keys.indexOf('font')) return rule
       return { ...rule, decls: new Map([...rule.decls, ['font-weight', shorthand(font)]]) }
     })
   /** The weight the cascade draws an element in: its own rules', else its parent's, as font-weight inherits. */
-  const weight = (element: Element | null): string | undefined => {
-    if (!element) return undefined
-    const value = winner(rules, element, 'font-weight')?.decls.get('font-weight')
-    return value === undefined || value === 'inherit' ? weight(element.parentElement) : value
-  }
+  const weight = (element: Element | null) => cascaded(rules, element, 'font-weight', true)
   const SEMIBOLD = ['600', 'var(--desk-weight-title)']
 
   it.each(['mac', 'gnome', 'windows'])('is semibold in the %s look, plain or folding, as written or not', look => {
