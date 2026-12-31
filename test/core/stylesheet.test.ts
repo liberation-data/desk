@@ -49,6 +49,7 @@ describe('the rule the cascade picks for an element', () => {
     expect(picked('.a, p.a.b { color: red } .a.b { color: blue }')).toBe('red')
     expect(picked('.c, .a { color: red } .c.a { color: blue } .a.b { margin: 0 }')).toBe('red')
     expect(picked('.a::after { color: red }')).toBeUndefined()
+    expect(picked('.a::-moz-range-thumb { color: red }')).toBeUndefined()
   })
 })
 
