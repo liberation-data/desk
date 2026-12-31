@@ -412,8 +412,8 @@ describe('a folding heading’s name (controls.css, looks.css)', () => {
   it.each([false, true])('wraps and keeps the whole name, as a plain heading does (asWritten %s)', asWritten => {
     render(
       <Sidebar label="Mailboxes" value="inbox" onChange={() => {}} sections={[
-        { id: 'plain', label: 'jasper.example@longaccountname.example', asWritten, items: [{ id: 'inbox', label: 'Inbox' }] },
-        { id: 'folds', label: 'jasper.example@longaccountname.example', asWritten, collapsible: true, items: [{ id: 'sent', label: 'Sent' }] },
+        { id: 'plain', label: 'someone.example@longaccountname.example', asWritten, items: [{ id: 'inbox', label: 'Inbox' }] },
+        { id: 'folds', label: 'someone.example@longaccountname.example', asWritten, collapsible: true, items: [{ id: 'sent', label: 'Sent' }] },
       ]} />,
     )
     const plain = heading('plain')
