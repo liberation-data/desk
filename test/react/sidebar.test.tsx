@@ -426,5 +426,18 @@ describe('a folding heading’s name (controls.css, looks.css)', () => {
     expect(drawn(label, 'text-overflow', false)).toBe(drawn(plain, 'text-overflow', false))
     expect(drawn(label, 'overflow', false)).toBe(drawn(plain, 'overflow', false))
     expect(drawn(label, 'text-transform', true)).toBe(drawn(plain, 'text-transform', true))
+    expect(drawn(label, 'overflow-wrap', true)).toBe(drawn(plain, 'overflow-wrap', true))
+  })
+
+  it('breaks a name with no spaces, an address, rather than running it past the list', () => {
+    draw()
+    expect(drawn(heading('work'), 'overflow-wrap', true)).toBe('anywhere')
+  })
+
+  it('keeps the chevron by the first line, the one flex line centred in a heading a finger tall', () => {
+    const fold = rules.find(rule => rule.selectors.includes('.desk-sidebar-fold') && rule.decls.has('display'))!.decls
+    expect(fold.get('align-items')).toBe('baseline')
+    expect(fold.get('flex-wrap')).toBe('wrap')
+    expect(fold.get('align-content')).toBe('center')
   })
 })

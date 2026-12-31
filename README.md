@@ -995,7 +995,8 @@ selection, Enter or a double click opens a row, and a sortable heading says whic
 **sidebar** is navigation, so where you are is `aria-current` and stays put. Shown alone, where choosing
 takes you away from it, `focusOnly` has the arrow keys only move between items, and Enter or a click choose. Each section
 carries its `id` as `data-section`, for your own styles. Its heading is in small capitals; a name you don't choose, such as an
-account's or a folder's, takes `asWritten` and reads as it is written (capitals are for short labels). When there are many
+account's or a folder's, takes `asWritten` and reads as it is written (capitals are for short labels). A heading wraps and is
+shown whole, folding or not, an address with no spaces in it too. When there are many
 sections, one per account, a section marked `collapsible` folds away under its heading, as a Mac's Finder and Mail sidebars
 do: the heading is a disclosure button (a click, Space or Return, and Left to fold or Right to unfold while it has focus),
 with Disclosure's chevron at its end, shown on hover and focus in the Mac look and always in the GNOME and Windows looks and

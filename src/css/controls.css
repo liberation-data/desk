@@ -1361,6 +1361,7 @@
   list-style: none;
 }
 
+/* A heading wraps, whole: a name with no spaces (an address) breaks anywhere rather than running past the list (desk#518). */
 .desk-sidebar-heading {
   margin: 0 0 var(--desk-space-1);
   padding: 0 var(--desk-space-2);
@@ -1370,6 +1371,7 @@
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--desk-muted);
+  overflow-wrap: anywhere;
 }
 
 /* A name the app doesn't choose (an account's, a folder's) reads as written: capitals are for short labels (HIG §2). */
@@ -1380,7 +1382,9 @@
 
 /* A heading a section folds under (desk#513): the whole line is the disclosure button, its text in the heading's own style.
    The button takes its rows' inset, from the spacing scale (HIG §2), and the heading drops its margin, so its words sit as
-   far from the first item as a plain heading's do. */
+   far from the first item as a plain heading's do. Its name wraps as a plain heading's does, whole (desk#518): the items
+   sit on the first line's baseline, so the chevron stays by its first line, and the one flex line is centred when the
+   button is taller than its words (a finger tall). */
 .desk-sidebar-heading[data-collapsible] {
   display: flex;
   align-items: center;
@@ -1392,7 +1396,9 @@
 .desk-sidebar-fold {
   display: flex;
   flex: 1;
-  align-items: center;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: baseline;
   gap: var(--desk-space-1);
   min-width: 0;
   padding: var(--desk-space-1) var(--desk-space-2);
@@ -1427,9 +1433,6 @@
 .desk-sidebar-fold-label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Disclosure's caret, at the line's end, shown on a Mac only on hover and focus; looks.css shows it always elsewhere. */
