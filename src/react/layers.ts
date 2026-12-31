@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
-import { attachedSheet, WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { attachedSheet, deskSheetOver, WINDOW_ATTRIBUTE } from '../core/commands.js'
 
 /*
  * What every overlay needs: a shared stack so Escape dismisses the topmost one
@@ -112,9 +112,27 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
         first.focus()
       }
     }
+    // A sheet's: an embedded app's frame it covers is a document of its own, whose keys never pass the sheet, and which
+    // its own script can focus, inert or not. Focus it takes, seen here only as the page's own blur, comes back to where
+    // it was in the sheet (desk#527): a turn later, as Chrome keeps the frame focused if it is moved during that blur.
+    let was = first
+    const onFocusIn = (event: FocusEvent) => {
+      if (panel.current?.contains(event.target as Node)) was = event.target as HTMLElement
+    }
+    const onBlur = () =>
+      setTimeout(() => {
+        const at = document.activeElement
+        const sheet = panel.current
+        if (!(at instanceof HTMLIFrameElement) || !sheet || (deskSheetOver(at) ?? attachedSheet(at)) !== sheet) return
+        ;(was && sheet.contains(was) ? was : (tabbable(sheet)[0] ?? sheet)).focus({ preventScroll: true })
+      })
     document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('focusin', onFocusIn, true)
+    window.addEventListener('blur', onBlur)
     return () => {
       document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('focusin', onFocusIn, true)
+      window.removeEventListener('blur', onBlur)
       traps.splice(traps.lastIndexOf(panel), 1)
       // Never into a window that is no longer in front (one brought forward closed it, see followAnchor), nor under a
       // sheet that opened over it (desk#536): the keys stay with the window in front, or the sheet.
