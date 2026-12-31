@@ -16,9 +16,16 @@ export interface Task {
   readonly name: ReactNode
   /** The line under the name, until the task reports its own. */
   readonly detail?: ReactNode
-  /** False when trying again could not fix a failure: its row offers no Try again. Default true. */
+  /**
+   * False when trying again could not fix any failure of this task: its row offers no Try again. Default true.
+   * For one failure only, throw an error with `retry: false` from `run`. A thrown `retry: true` doesn't override this.
+   */
   readonly retry?: boolean
-  /** The work. `report` replaces the line under the name while it runs: "12 of 24". Throw to fail. */
+  /**
+   * The work. `report` replaces the line under the name while it runs: "12 of 24". Throw to fail. An error
+   * carrying `retry: false` says trying again can't fix this failure:
+   * `throw Object.assign(new Error('The backup drive is read-only. Unlock it, then start again.'), { retry: false })`.
+   */
   readonly run: (report: (detail: ReactNode) => void) => unknown
 }
 
@@ -48,6 +55,8 @@ interface Status {
   readonly state: TaskState
   readonly reported?: ReactNode
   readonly error?: string
+  /** False when the error thrown said `retry: false`. */
+  readonly retry?: boolean
 }
 
 export function useTasks(tasks: readonly Task[]): Tasks {
@@ -83,7 +92,11 @@ export function useTasks(tasks: readonly Task[]): Tasks {
         await task.run(detail => set(task.id, { state: 'working', reported: detail }))
         set(task.id, { state: 'done', reported: statusNow.current[task.id]?.reported })
       } catch (failure) {
-        set(task.id, { state: 'failed', error: failure instanceof Error ? failure.message : String(failure) })
+        set(task.id, {
+          state: 'failed',
+          error: failure instanceof Error ? failure.message : String(failure),
+          retry: (failure as { retry?: unknown } | null)?.retry !== false,
+        })
         break
       }
       if (generation.current !== mine) return
@@ -105,13 +118,15 @@ export function useTasks(tasks: readonly Task[]): Tasks {
   const items = tasks.map((task): TaskProgress => {
     const s = status[task.id]
     const detail = s?.reported ?? task.detail
+    // The task's own false holds whatever the failure says; a failure can only add one.
+    const retry = s?.retry === false ? false : task.retry
     return {
       id: task.id,
       name: task.name,
       state: s?.state ?? 'waiting',
       ...(detail === undefined ? {} : { detail }),
       ...(s?.error === undefined ? {} : { error: s.error }),
-      ...(task.retry === undefined ? {} : { retry: task.retry }),
+      ...(retry === undefined ? {} : { retry }),
     }
   })
 
