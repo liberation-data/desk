@@ -175,6 +175,23 @@ describe('the shell’s dock', () => {
     expect(screen.getByText('Levels')).toBeTruthy()
   })
 
+  // An empty name from the app is no name (desk#566): the label names and tips the item, and a stack member's contents name it.
+  it('names and tips an item by its label when the app sent an empty name', async () => {
+    mount({
+      chrome: {
+        notes: chrome([
+          { type: 'item', id: 'p', label: 'Paint', name: '', running: false, focused: false, minimized: false },
+          { type: 'stack', id: 'more', label: 'More', items: [{ type: 'item', id: 'm', label: 'Mixer', name: '', running: false, focused: false, minimized: false }] },
+        ]),
+      },
+    })
+    const paint = screen.getByRole('button', { name: 'Paint' })
+    expect(paint.getAttribute('aria-label')).toBe('Paint')
+    expect(paint.querySelector('.desk-dock-tip')?.textContent).toBe('Paint')
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect((await screen.findByRole('button', { name: 'Mixer' })).hasAttribute('aria-label')).toBe(false)
+  })
+
   it('draws an empty dock for an app that has sent nothing yet', () => {
     mount({ current: 'mail' })
     expect(within(screen.getByRole('toolbar', { name: 'Mail dock' })).queryAllByRole('button')).toHaveLength(0)
