@@ -175,10 +175,12 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
 ### Motion
 
 - Motion explains a change of place or state: a stack fans out *from* the dock, a window zooms *from* where
-  it opened. It never loops, bounces or plays for attention.
+  it opened. It never bounces or plays for attention, and only a wait's indicator loops, while the wait lasts.
 - Durations: **120 ms** for small feedback (hover, press), **180–240 ms** for things appearing, **300 ms**
   at most for a window. One easing curve: `--desk-ease`.
-- When the person has asked for reduced motion, remove movement and keep only fades of 120 ms or less.
+- When the person has asked for reduced motion, remove movement (position, scale, rotation) and keep only fades of
+  120 ms or less. The one exception is a wait's indicator (`Spinner`): it may keep a slow opacity pulse that moves
+  nothing, because a ring that simply stops looks like a view that has stopped. Nothing else loops under reduced motion.
 
 ### Icons
 

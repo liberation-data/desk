@@ -64,7 +64,7 @@ Walk the change against each, citing the rule when something fails:
 4. **§2 Materials, Motion and Icons:**
    - No body text directly on glass without a surface under it.
    - Durations: 120 ms for feedback, 180–240 ms for appearing, 300 ms at most for a window. Under reduced
-     motion, only fades of 120 ms or less remain.
+     motion, only fades of 120 ms or less remain; a wait's indicator (`Spinner`) alone may keep a slow pulse.
    - One stroke icon set at 1.7 px. Don't invent an icon for an abstract idea; use a word. Toolbar and
      dock icons need a label.
 5. **§6 Controls**, quoting the HIG's current text, since its button rules are the most often broken:
