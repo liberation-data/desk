@@ -72,18 +72,24 @@ const floats = new Set<{ readonly panel: RefObject<HTMLElement | null>; readonly
 // was asked from. Read as it happens, before what it chose (a context menu's item) closes.
 let pressed: readonly Element[] = []
 let listening = false
-const press = (event: Event) => {
+const outFrom = (from: Element | null | undefined) => {
   const path: Element[] = []
-  for (let at = event.target as Element | null | undefined; at && !path.includes(at); at = [...floats].find(float => float.panel.current?.contains(at!))?.control()) path.push(at)
-  pressed = path
+  for (let at = from; at && !path.includes(at); at = [...floats].find(float => float.panel.current?.contains(at!))?.control()) path.push(at)
+  return path
+}
+const press = (event: Event) => {
+  pressed = outFrom(event.target as Element)
   setTimeout(() => (pressed = []))
 }
 // Where each open Alert was asked from: the press that asked it, and where the alert under it was (desk#540).
 const alertFrom = new WeakMap<Element, readonly Element[]>()
 
-/** As an Alert attaches to the body: it is asked from what was pressed in this task, if anything was. */
-export const askedAlert = (alert: Element) =>
-  alertFrom.set(alert, [...pressed, ...(alertFrom.get(deskSheetOver(alert.ownerDocument.body) as Element) ?? [])])
+/**
+ * As an Alert attaches to the body: it is asked from what was pressed in this task, if anything was, and from the
+ * popover it is rendered in (`inside`), which closing would take it away with it: asked after an `await`, say.
+ */
+export const askedAlert = (alert: Element, inside?: Element | null) =>
+  alertFrom.set(alert, [...pressed, ...outFrom(inside), ...(alertFrom.get(deskSheetOver(alert.ownerDocument.body) as Element) ?? [])])
 
 /**
  * Calls `close` while a sheet covers where what floats in `panel` was opened: drawn above every window, it would sit over
@@ -94,7 +100,7 @@ export const askedAlert = (alert: Element) =>
  * opens, drawn beside that sheet, stays open until another sheet covers it. Asked as it opens, once what opens with it
  * is attached, so one asked open under a sheet already up (from a timer, or a host) closes; and as sheets change, so
  * one a sheet opens over closes (desk#536). An Alert is a desk-level sheet too (desk#540), but covers nothing that
- * holds the press that asked it (a popover it is asked from), nor what the alert under it doesn't cover. The focus it
+ * holds the press that asked it (a popover it is asked from) or the alert itself (askedAlert), nor what the alert under it doesn't cover. The focus it
  * held goes to `control` first, so the sheet gives it back there as it closes. Returns how to stop.
  */
 export function closeUnderSheet(panel: RefObject<HTMLElement | null>, owner: RefObject<HTMLElement | null> | null | undefined,
