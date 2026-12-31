@@ -327,7 +327,7 @@ describe('checkChrome', () => {
     expect(dropped).toEqual(['the name is not plain text'])
   })
 
-  it('drops About when its name is not text, even with its bad version and note dropped alone, and says so once', () => {
+  it('drops About when its name is not text, and names only that, though its version and note are bad too', () => {
     const { chrome, dropped } = kept(withAbout({ name: 42, version: 42, note: 42 }))
     expect(chrome.about).toBeNull()
     expect(dropped).toEqual(['the name is not plain text'])
