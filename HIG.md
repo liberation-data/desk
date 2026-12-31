@@ -874,7 +874,7 @@ reach an empty desktop without knowing what to do next.
   back, so a wrong earlier answer can be fixed.
 - **No Try again where trying again can't help.** When repeating would only fail the same way (the drive
   is read-only), the line offers no Try again (`retry: false`) and says what to do instead: "The backup
-  drive is read-only. Unlock it in Finder, then start again."
+  drive is read-only. Unlock it, then start again."
 - Say what is not happening, when people worry about it: "Nothing you have entered is sent anywhere."
 
 ### Hand over

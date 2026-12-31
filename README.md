@@ -737,7 +737,7 @@ from the top. `working: !setup.failed` gives the step its Back again once someth
 
 Some failures trying again would only repeat: a backup drive that is read-only stays read-only. Give that row
 `retry: false` (on the `TaskProgress`, or on the `Task` for `useTasks`) and it shows its message with no Try
-again, so make the message say what to do instead: "The backup drive is read-only. Unlock it in Finder, then
+again, so make the message say what to do instead: "The backup drive is read-only. Unlock it, then
 start again." The message is read out as it appears, as every failure is; focus stays where it was.
 
 ```tsx

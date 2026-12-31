@@ -127,7 +127,7 @@ describe('a failure that trying again would not fix', () => {
       id: 'copy',
       name: 'Copy the rides',
       state: 'failed',
-      error: 'The backup drive is read-only. Unlock it in Finder, then start again.',
+      error: 'The backup drive is read-only. Unlock it, then start again.',
       ...extra,
     },
   ]
@@ -136,7 +136,7 @@ describe('a failure that trying again would not fix', () => {
     render(<Checklist items={failed({ retry: false })} onRetry={() => {}} label="Restarting" />)
     const start = row('Copy the rides')
     expect(start.dataset.state).toBe('failed')
-    expect(within(start).getByRole('alert').textContent).toContain('Unlock it in Finder')
+    expect(within(start).getByRole('alert').textContent).toContain('Unlock it')
     expect(within(start).queryByRole('button')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
@@ -152,7 +152,7 @@ describe('a failure that trying again would not fix', () => {
     const { rerender } = render(<Checklist items={failed()} onRetry={() => {}} />)
     rerender(<Checklist items={failed({ retry: false })} onRetry={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
-    expect(within(row('Copy the rides')).getByRole('alert').textContent).toContain('Unlock it in Finder')
+    expect(within(row('Copy the rides')).getByRole('alert').textContent).toContain('Unlock it')
     rerender(<Checklist items={failed({ retry: true })} onRetry={() => {}} />)
     expect(within(row('Copy the rides')).getByRole('button', { name: 'Try again' })).toBeTruthy()
     rerender(<Checklist items={failed({ state: 'working' })} onRetry={() => {}} />)
@@ -197,7 +197,7 @@ describe('a failure that trying again would not fix', () => {
           name: 'Copy the rides',
           retry: false,
           run: () => {
-            throw new Error('The backup drive is read-only. Unlock it in Finder, then start again.')
+            throw new Error('The backup drive is read-only. Unlock it, then start again.')
           },
         },
       ])
