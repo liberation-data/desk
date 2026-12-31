@@ -5,7 +5,7 @@ import { addCommandBarrier, attachSheet, deskWindow, WINDOW_ATTRIBUTE } from '..
 import { Button, returnPerformsDefault } from './controls.js'
 import { OwnerContext, useOptionalDesk, useWindowId, WindowContext } from './context.js'
 import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
-import { followAnchor, placePopover, windowBounds } from './place.js'
+import { askedAlert, followAnchor, placePopover, windowBounds } from './place.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
 
@@ -37,6 +37,9 @@ export interface PopoverProps {
   readonly align?: 'start' | 'end'
   readonly children: ReactNode
 }
+
+/** The popover's panel to what it renders: an Alert in it is asked from it (askedAlert). */
+const PopoverContext = createContext<RefObject<HTMLElement | null> | null>(null)
 
 /**
  * A small task tied to one control (HIG.md §7): non-modal, so a press outside or Escape closes it, while focus
@@ -74,7 +77,7 @@ export function Popover({ open, onOpenChange, label, trigger, placement = 'below
         // Focusable, so the focus trap can land on it when it holds nothing to tab to, and the arrow and page
         // keys then scroll it.
         <div ref={panel} role="dialog" aria-label={label} className="desk-popover" data-placement={placement} data-align={align} tabIndex={-1}>
-          <div className="desk-popover-content">{children}</div>
+          <div className="desk-popover-content"><PopoverContext.Provider value={panel}>{children}</PopoverContext.Provider></div>
         </div>,
         document.body,
       )}
@@ -424,6 +427,15 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
   const confirm = useRef<HTMLButtonElement>(null)
   const scrim = useRef<HTMLDivElement>(null)
   useLayer(id, open, onCancel)
+  const inside = useContext(PopoverContext)
+  // A desk-level sheet, attached to the body as Sheet's is: what floats beside a window's control closes under it, and
+  // gives the focus to its control first, which is where it goes back to; what it was asked from stays (desk#540).
+  useLayoutEffect(() => {
+    const at = panel.current
+    if (!open || !at) return
+    askedAlert(at, inside?.current)
+    return attachSheet(document.body, id, at)
+  }, [open, id, inside])
   useFocusTrap(panel, open)
   const onKeyDown = useModalToDesk(scrim, open)
   // Return performs the default button (HIG.md §6), so focus starts there; a destructive action is never the
