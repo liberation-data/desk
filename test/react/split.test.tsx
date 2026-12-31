@@ -598,6 +598,33 @@ describe('a split sized as a fraction of itself, or with the text size (desk#541
     expect(localStorage.getItem('desk.split.w')).toBe('240sp')
   })
 
+  it('keeps a min given as a fraction of the split as it is now, when the split resized mid-drag', () => {
+    whole = 1000
+    drawn = 400
+    render(<Split side={<p>side</p>} size="40%" min="20%" max="80%" remember="w"><p>main</p></Split>)
+    fireEvent.pointerDown(edge(), { button: 0, clientX: 400, pointerId: 1 })
+    whole = 2000
+    resize()
+    act(() => void edge().dispatchEvent(new PointerEvent('pointermove', { clientX: 300, bubbles: true })))
+    act(() => void edge().dispatchEvent(new PointerEvent('pointerup', { bubbles: true })))
+    expect(localStorage.getItem('desk.split.w'), 'the narrowest is 20% of 2000, not of the 1000 at the start').toBe('20%')
+  })
+
+  it('remembers the size drawn when dragged past max, not where the pointer went', () => {
+    whole = 1000
+    render(<Split side={<p>side</p>} size={280} max={420} remember="w"><p>main</p></Split>)
+    drag(280, 800)
+    expect(now()).toBe('420')
+    expect(localStorage.getItem('desk.split.w'), 'as drawn, so a wider window opens it where it was left').toBe('420')
+  })
+
+  it('announces the size drawn under a max it leaves to CSS', () => {
+    whole = 1000
+    drawn = 480
+    render(<Split side={<p>side</p>} size={10000} max="30rem"><p>main</p></Split>)
+    expect(now(), 'the panel as drawn, 30rem, not the whole split').toBe('480')
+  })
+
   it('leaves a plain number in px at 150%, as it always was', () => {
     document.documentElement.style.setProperty('--desk-text-scale', '1.5')
     render(<Split side={<p>side</p>} size={280} min={200}><p>main</p></Split>)
