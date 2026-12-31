@@ -611,6 +611,16 @@ describe('Sheet', () => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save' }))
     })
 
+    it('a destructive Alert, to Cancel, where it opens, when where it was is off by then: never to its action', () => {
+      vi.useFakeTimers()
+      render(<><Covered open={false} /><Alert open title="Delete ride?" message={<button type="button">Details</button>} confirmLabel="Delete" destructive onConfirm={() => {}} onCancel={() => {}} /></>)
+      const details = screen.getByRole<HTMLButtonElement>('button', { name: 'Details' })
+      act(() => details.focus())
+      details.disabled = true
+      frameTakes('notes app')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    })
+
     it('to the first stop, when where it was is off by then', () => {
       vi.useFakeTimers()
       render(<Covered />)
