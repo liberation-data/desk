@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
+import { renderToString } from 'react-dom/server'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { showTextScale } from '../../src/core/index.js'
@@ -523,6 +524,40 @@ describe('a split sized as a fraction of itself, or with the text size (desk#541
     expect(now()).toBe('420')
     drag(420, 450)
     expect(localStorage.getItem('desk.split.w')).toBe('300sp')
+  })
+
+  it('keeps the fraction of the split as it is on release, when the split resized mid-drag', () => {
+    whole = 1000
+    drawn = 400
+    render(<Split side={<p>side</p>} size="40%" max="80%" remember="w"><p>main</p></Split>)
+    fireEvent.pointerDown(edge(), { button: 0, clientX: 400, pointerId: 1 })
+    whole = 800
+    resize()
+    act(() => void edge().dispatchEvent(new PointerEvent('pointermove', { clientX: 500, bubbles: true })))
+    act(() => void edge().dispatchEvent(new PointerEvent('pointerup', { bubbles: true })))
+    expect(localStorage.getItem('desk.split.w'), '500 px of 800, not of the 1000 it was').toBe('62.5%')
+  })
+
+  it('leaves a max it can’t read as px or % to CSS, not taking its number for px', () => {
+    whole = 1000
+    render(<Split side={<p>side</p>} size={280} max="30rem"><p>main</p></Split>)
+    expect(now()).toBe('280')
+    expect(edge().getAttribute('aria-valuemax')).toBe('1000')
+  })
+
+  it('draws on the server, with no layout and no ResizeObserver, as CSS', () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    const html = renderToString(<Split side={<p>side</p>} size="50%" min="200sp"><p>main</p></Split>)
+    expect(html).toContain('--desk-split-size:min(max(calc(200px * var(--desk-text-scale)), 50%), 50%)')
+    expect(html).toContain('aria-valuenow="200"')
+  })
+
+  it('stops following the text size once gone', () => {
+    const off = vi.spyOn(document, 'removeEventListener')
+    const { unmount } = render(<Split side={<p>side</p>} size="200sp"><p>main</p></Split>)
+    unmount()
+    expect(off).toHaveBeenCalledWith('desk-themechange', expect.any(Function))
+    off.mockRestore()
   })
 
   it('leaves a plain number in px at 150%, as it always was', () => {
