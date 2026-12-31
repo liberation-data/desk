@@ -1388,7 +1388,7 @@
   padding: 0 var(--desk-space-2);
   padding-inline-end: calc(var(--desk-scroll-room) - var(--desk-space-2));
   font-size: var(--desk-text-caption);
-  font-weight: 700;
+  font-weight: var(--desk-weight-title);
   letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--desk-muted);
