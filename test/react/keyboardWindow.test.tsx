@@ -527,4 +527,14 @@ describe('the keyboard mode, when a sheet opens (#530)', () => {
       })
     }
   }
+
+  it('a sheet opening after the mode has ended changes nothing: the mode no longer listens', () => {
+    const desk = withSheet('window')
+    run(desk, DeskCommands.moveWindow)
+    press('ArrowRight')
+    press('Escape')
+    act(() => openSheet(true))
+    expect(frameOf(desk, 'b')).toEqual({ x: 520, y: 100, width: 400, height: 300 })
+    expect(said()).toBe('b put back.')
+  })
 })
