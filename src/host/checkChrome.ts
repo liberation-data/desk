@@ -11,7 +11,10 @@ import { fromOriginOrData, IMAGE_DATA, onOrigin } from './checkTheme.js'
  * host checks the chrome first and draws only a copy built from what passed, as it does a theme.
  *
  * One bad part costs only itself: a menu item, dock item, section, link or fact that fails is dropped,
- * and an image (an item's, or About's wordmark), a dock item's name, description or badge, or a fact's link that fails is dropped from its item, which is kept. The rest is drawn,
+ * and a bad optional field is dropped from its part, which is kept: an image (an item's, or About's wordmark), a
+ * dock item's name, description or badge, a menu item's detail or shortcut, a settings section's group or badge,
+ * About's version or note, a section of facts' title, or a fact's link. A menu item's id and label are not: without
+ * them it can't act or say anything, so it is dropped. The rest is drawn,
  * and what was dropped is reported for the host to log. Only chrome of the wrong shape is refused
  * whole: not an object, top-level fields that are not lists, too large, not plain data, or nested deeper than the
  * type goes (a stack in a stack, a menu in a menu).
@@ -120,16 +123,20 @@ const wordmarkImage = (c: Check, value: unknown): WordmarkImage => {
   }
 }
 
-const menuItem = (value: unknown): HostMenuItem => {
+/** A part's optional text, dropped from its part when it fails: what the part needs still names it (#565, #584). */
+const words = (c: Check, fields: Fields, key: string, whose: string) => orDrop(c, () => optional(fields, key, value => text(value, `${whose} ${key}`)), {})
+
+const menuItem = (c: Check, value: unknown): HostMenuItem => {
   const item = record(value, 'a menu item')
   if (item.items !== undefined) throw new Malformed('a menu in a menu')
   if (item.type !== 'item' && item.type !== 'separator' && item.type !== 'header') return refuse('a menu item has no type')
   return {
     type: item.type,
+    // A bad id or label drops the item: without its id it can't act, without its label it says nothing.
     ...optional(item, 'id', text),
     ...optional(item, 'label', text),
-    ...optional(item, 'detail', text),
-    ...optional(item, 'shortcut', text),
+    ...words(c, item, 'detail', "a menu item's"),
+    ...words(c, item, 'shortcut', "a menu item's"),
     ...optional(item, 'showOnly', flag),
     ...optional(item, 'enabled', flag),
     ...optional(item, 'checked', flag),
@@ -146,12 +153,9 @@ const menu = (c: Check, value: unknown): HostMenu => {
     // Dropped from the menu when they fail, as an image from its dock item: the label still names it.
     ...orDrop(c, () => optional(m, 'icon', value => ((DESK_ICONS as readonly unknown[]).includes(value) ? (value as HostMenu['icon']) : refuse('a menu icon is not one of Desk’s'))), {}),
     ...orDrop(c, () => optional(m, 'badge', value => (typeof value === 'string' && value.length <= MAX_BADGE ? text(value, 'a menu badge') : refuse('a menu badge is not text of at most 4 characters'))), {}),
-    items: list(c, m.items, MAX_ROWS, 'a menu', menuItem),
+    items: list(c, m.items, MAX_ROWS, 'a menu', i => menuItem(c, i)),
   }
 }
-
-/** A dock item's optional text, dropped from its item when it fails: its label still names it (#565). */
-const words = (c: Check, item: Fields, key: string) => orDrop(c, () => optional(item, key, value => text(value, `a dock item's ${key}`)), {})
 
 const dockItem = (c: Check, value: unknown): HostDockItem => {
   const item = record(value, 'a dock item')
@@ -161,10 +165,10 @@ const dockItem = (c: Check, value: unknown): HostDockItem => {
     type: 'item',
     id: text(item.id, 'a dock id'),
     label: text(item.label, 'a dock label'),
-    ...words(c, item, 'description'),
-    ...words(c, item, 'name'),
+    ...words(c, item, 'description', "a dock item's"),
+    ...words(c, item, 'name', "a dock item's"),
     ...image(c, item, 'a dock item'),
-    ...words(c, item, 'badge'),
+    ...words(c, item, 'badge', "a dock item's"),
     ...optional(item, 'disabled', flag),
     running: flag(item.running, 'running'),
     focused: flag(item.focused, 'focused'),
@@ -185,13 +189,13 @@ const dockEntry = (c: Check, value: unknown): HostDockEntry => {
   }
 }
 
-const settingsSection = (value: unknown): HostSettingsSection => {
+const settingsSection = (c: Check, value: unknown): HostSettingsSection => {
   const section = record(value, 'a settings section')
   return {
     id: text(section.id, 'a section id'),
     title: text(section.title, 'a section title'),
-    ...optional(section, 'group', text),
-    ...optional(section, 'badge', text),
+    ...words(c, section, 'group', "a settings section's"),
+    ...words(c, section, 'badge', "a settings section's"),
   }
 }
 
@@ -221,15 +225,15 @@ const about = (c: Check, value: unknown): HostAbout | null => {
       name: text(a.name, 'the name'),
       // Dropped from About when it fails, as an image from its dock item: the name still says it.
       ...orDrop(c, () => optional(a, 'wordmarkImage', value => wordmarkImage(c, value)), {}),
-      ...optional(a, 'version', text),
+      ...words(c, a, 'version', "About's"),
       links: list(c, a.links, MAX_LINKS, 'links', l => labelledLink(c, l)),
-      ...optional(a, 'note', text),
+      ...words(c, a, 'note', "About's"),
       facts:
         a.facts === null
           ? null
           : list(c, a.facts, MAX_SECTIONS, 'facts', s => {
               const section = record(s, 'a section of facts')
-              return { ...optional(section, 'title', text), facts: list(c, section.facts, MAX_ROWS, 'a section of facts', f => fact(c, f)) }
+              return { ...words(c, section, 'title', "a section of facts'"), facts: list(c, section.facts, MAX_ROWS, 'a section of facts', f => fact(c, f)) }
             }),
     }),
     null,
@@ -263,7 +267,7 @@ export function checkChrome(value: unknown, origin: string): ChromeCheck {
       chrome: {
         menus: topList(c, chrome.menus, MAX_MENUS, 'menus', m => menu(c, m)),
         dock: topList(c, chrome.dock, MAX_ROWS, 'the dock', entry => dockEntry(c, entry)),
-        settings: topList(c, chrome.settings, MAX_SECTIONS, 'settings', settingsSection),
+        settings: topList(c, chrome.settings, MAX_SECTIONS, 'settings', s => settingsSection(c, s)),
         about: about(c, chrome.about),
       },
       dropped: c.dropped,
