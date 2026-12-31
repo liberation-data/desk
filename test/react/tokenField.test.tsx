@@ -864,13 +864,33 @@ describe('TokenField: tokenTint', () => {
   it('gives the tint a fill only: the selected fill beats it, and the focus ring and the bad colour are left alone', () => {
     const tint = rules.filter(rule => rule.opened.includes('.desk-token[data-tint]') && rule.at.length === 0)
     expect(tint.length).toBeGreaterThan(0)
-    for (const rule of tint) expect([...rule.decls.keys()]).toEqual(['background'])
+    for (const rule of tint) expect([...rule.decls.keys()]).toEqual(['background-image'])
     const li = document.createElement('li')
     li.className = 'desk-chip desk-token desk-accent-filled'
     li.setAttribute('data-tint', '')
-    expect(winner(rules, li, 'background')?.opened).toContain('.desk-token[data-tint]')
+    expect(winner(rules, li, 'background-image')?.opened).toContain('.desk-token[data-tint]')
+    // The selected fill is a later `background`, which resets the tint's layer.
     li.setAttribute('data-selected', '')
-    expect(winner(rules, li, 'background')?.opened).toContain('.desk-token[data-selected]')
+    const selectedFill = winner(rules, li, 'background')!
+    expect(selectedFill.opened).toContain('.desk-token[data-selected]')
+    expect(selectedFill.order).toBeGreaterThan(tint[0]!.order)
+  })
+
+  // A colour the browser can't read ('not-a-colour', '' or 'none') makes the mix invalid where it is used, which drops the
+  // whole declaration: the tint is a layer over the chip's own surface, so that surface stays, not a see-through token.
+  it('leaves a token the chip’s own surface when its colour can’t be read, the tint a layer over it', () => {
+    const li = document.createElement('li')
+    li.className = 'desk-chip desk-token'
+    li.setAttribute('data-tint', '')
+    expect(winner(rules.filter(rule => rule.at.length === 0), li, 'background')?.decls.get('background')).toBe('var(--desk-surface)')
+    const layer = winner(rules, li, 'background-image')?.decls.get('background-image') ?? ''
+    expect(layer).toMatch(/^linear-gradient\((color-mix\(in srgb, var\(--desk-accent-mark\) \d+%, var\(--desk-surface\)\)), \1\)$/)
+  })
+
+  it('leaves a token untinted when tokenTint gives an empty string', () => {
+    mount({ initial: [ADA], tokenTint: () => '' })
+    expect(token('Ada Lovelace').hasAttribute('style')).toBe(false)
+    expect(token('Ada Lovelace').hasAttribute('data-tint')).toBe(false)
   })
 
   it('drops the tint under forced colours, as other fills do', () => {

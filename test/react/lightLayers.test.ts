@@ -683,7 +683,7 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     // And every rule that paints the mark is one measured above, each of its keyframes too.
     const measured = MARKS.flatMap(mark => { const rule = markRule(mark)!; return (mark.at ? rule.opened : [mark.selector]).map(selector => `${keyframes(rule)}${selector} ${mark.property}`) })
     // A tinted token's fill (desk#488) is the mark mixed into the surface, under words: measured for them below.
-    expect(paints(decl => decl.includes('var(--desk-accent-mark)')).sort()).toEqual([...new Set(measured), '.desk-token[data-tint] background'].sort())
+    expect(paints(decl => decl.includes('var(--desk-accent-mark)')).sort()).toEqual([...new Set(measured), '.desk-token[data-tint] background-image'].sort())
   })
 
   /*
@@ -696,9 +696,12 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
   const TINTS = [...Array.from({ length: 12 }, (_, i) => toHex(fromOklch(0.65, 0.18, (i * Math.PI) / 6))), '#f8f8f6', '#141414', '#ffd60a']
 
   it('holds a tinted token\'s label and × 4.5:1 or more on its fill, for any hue, light and dark (desk#488)', () => {
-    const rule = all.find(r => r.opened.includes('.desk-token[data-tint]') && r.decls.has('background') && r.at.length === 0)
-    const share = /^color-mix\(in srgb, var\(--desk-accent-mark\) (\d+)%, var\(--desk-surface\)\)$/.exec(rule?.decls.get('background') ?? '')?.[1]
-    expect(share, rule?.decls.get('background')).toBeDefined()
+    const rule = all.find(r => r.opened.includes('.desk-token[data-tint]') && r.decls.has('background-image') && r.at.length === 0)
+    const share = /^linear-gradient\((color-mix\(in srgb, var\(--desk-accent-mark\) (\d+)%, var\(--desk-surface\)\)), \1\)$/.exec(rule?.decls.get('background-image') ?? '')?.[2]
+    expect(share, rule?.decls.get('background-image')).toBeDefined()
+    // `painted` works the mark out as tokens.css does; held to its text here, so the two can't drift apart.
+    expect(tokens.find(r => r.at.length > 0 && r.decls.has('--desk-accent-mark'))?.decls.get('--desk-accent-mark'))
+      .toBe('oklch(from var(--desk-accent) clamp(var(--desk-mark-floor), l, var(--desk-mark-cap)) min(c, var(--desk-mark-chroma)) h)')
     expect(TINTS).toHaveLength(15)
     const under = scopes.slice(0, 2).flatMap(scope => {
       const t = scope.tokens

@@ -2095,9 +2095,10 @@
 
 /* Tinted (tokenTint, desk#488): the item's colour, set on the token as its accent, as a mark (held as the scheme holds
    it, tokens.css) 12% into the surface, which keeps the label and × 4.5:1 for any hue. TokenField leaves it off a bad,
-   selected or focused token; before the selected fill, which beats it. */
+   selected or focused token; before the selected fill, which beats it. A layer over the chip's surface: a colour the
+   browser can't read drops it, and leaves that surface rather than no fill. */
 .desk-token[data-tint] {
-  background: color-mix(in srgb, var(--desk-accent-mark) 12%, var(--desk-surface));
+  background-image: linear-gradient(color-mix(in srgb, var(--desk-accent-mark) 12%, var(--desk-surface)), color-mix(in srgb, var(--desk-accent-mark) 12%, var(--desk-surface)));
 }
 
 /* Selected: the accent fill a chosen row has, white words on it. */
