@@ -887,8 +887,8 @@ button.desk-widget:hover {
   .desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pull > .desk-pull-mark { background: var(--desk-recess); }
 }
 
-/* Still until the pull counts: it is nothing to wait for yet. */
-.desk-pull-mark[data-desk-pull="pulling"] .desk-spinner-ring { animation-play-state: paused; }
+/* Still unless the pull has counted: there is nothing to wait for, and at rest it would turn unseen for ever. */
+.desk-pull-mark:not([data-desk-pull="held"]) .desk-spinner-ring { animation-play-state: paused; }
 
 /* No bounce of the browser's own, which would move it twice. */
 [data-desk-pull]:not(.desk-pull-mark) { overscroll-behavior-y: none; }
@@ -903,7 +903,12 @@ button.desk-widget:hover {
 :where(:has(> [data-desk-pull]:not(.desk-pull-mark, [data-desk-pull="rest"]))) { overflow: clip; }
 
 [data-desk-pull="held"],
-[data-desk-pull="closing"] { transition: transform 200ms var(--desk-ease), clip-path 200ms var(--desk-ease), block-size 200ms var(--desk-ease); }
+[data-desk-pull="closing"] { transition: transform 200ms var(--desk-ease), clip-path 200ms var(--desk-ease), block-size 200ms var(--desk-ease), border-block-end-width 200ms var(--desk-ease); }
+
+/* A wait can be long: what is cut away is a border, not content, so the last row can still be scrolled to. */
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-desk-pull="held"], [data-desk-pull="closing"]):not(.desk-pull-mark) { border-block-end: var(--desk-pull, 0px) solid transparent; }
+}
 
 /* Nothing moves: the spinner fades in over the top edge once the pull counts, on a ground of its own. */
 @media (prefers-reduced-motion: reduce) {

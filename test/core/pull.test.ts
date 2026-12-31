@@ -279,6 +279,30 @@ describe('watchPulls, on a touch screen', () => {
     expect(two.heard).toEqual(['cancel'])
   })
 
+  it('leaves a touch on something inside that is dragged up and down itself', () => {
+    for (const [action, counts] of [['none', false], ['pan-x', false], ['pan-x pinch-zoom', false], ['pan-y', true], ['pan-x pan-y', true], ['manipulation', true]] as const) {
+      const { row, heard, touch } = watched()
+      row.style.touchAction = action
+      touch('touchstart', [[50, 100]])
+      expect(touch('touchmove', [[50, 300]]).defaultPrevented).toBe(counts)
+      touch('touchend', [])
+      expect([action, heard]).toEqual([action, counts ? ['pull'] : []])
+    }
+  })
+
+  it('is let go as the finger lifts off a row that was taken away under it', () => {
+    const { list, row, heard, touch } = watched()
+    touch('touchstart', [[50, 100]])
+    touch('touchmove', [[50, 300]])
+    row.remove()
+    touch('touchend', [])
+    expect(heard).toEqual(['cancel'])
+    touch('touchstart', [[50, 100]], list)
+    touch('touchmove', [[50, 300]], list)
+    touch('touchend', [], list)
+    expect(heard).toEqual(['cancel', 'pull'])
+  })
+
   it('leaves a drag up, a sideways one, and one begun further down', () => {
     for (const [x, y, top] of [[50, 20, 0], [200, 130, 0], [50, 300, 40]] as const) {
       const { list, heard, touch } = watched()

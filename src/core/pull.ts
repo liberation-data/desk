@@ -14,7 +14,8 @@ import type { RunClock } from './wheelRun.js'
  * Linux, more when the page is scaled) where a trackpad's run starts with a few px, or it comes in lines or pages.
  * A wheel with finer steps than that can't be told from a trackpad, and pulls.
  *
- * Something inside that uses the wheel or the touch itself says so with `preventDefault`, as for a swipe.
+ * Something inside that uses the wheel or the touch itself says so with `preventDefault`, as for a swipe, or for a
+ * touch with a `touch-action` that leaves out panning up and down: a row that is dragged.
  */
 
 /** How far a pull goes before it counts, in px. */
@@ -27,6 +28,14 @@ const NOTCH_PX = 100
 
 /** How far down the content is drawn for a pull of [travel] px: less for each px the further it goes. */
 export const pullDrawn = (travel: number) => PULL_MOST * (1 - (1 - PULL_HELD / PULL_MOST) ** (travel / PULL_PX))
+
+/** Whether something from [target] up to [root], itself left out, keeps a finger's moves up and down for itself. */
+const keepsTouch = (root: Element, target: EventTarget | null) => {
+  for (let node = target instanceof Element ? target : null; node && node !== root; node = node.parentElement) {
+    if (/^(none|pinch-zoom|pan-(x|left|right)\b(?!.*pan-[yud]).*)$/.test(getComputedStyle(node).touchAction)) return true
+  }
+  return false
+}
 
 export interface PullHandlers {
   /** The pull has moved: how far down to draw the content, in px (`pullDrawn`). */
@@ -107,6 +116,9 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
     if (event.touches.length !== 1 || !first) return
     finger = { x: first.clientX, y: first.clientY }
     begin(event.target)
+    if (keepsTouch(element, event.target)) state = 'done'
+    event.target?.addEventListener('touchend', onGone)
+    event.target?.addEventListener('touchcancel', onGone)
   }
   const onTouchMove = (event: TouchEvent) => {
     const [first] = event.touches
@@ -124,6 +136,12 @@ export function watchPulls(element: HTMLElement, handlers: PullHandlers, options
   }
   const onTouchEnd = () => lifted(y >= PULL_PX)
   const onTouchCancel = () => lifted(false)
+  /** A row taken away under the finger hears the rest of the touch alone: its lift reaches nothing above it. */
+  const onGone = (event: Event) => {
+    event.currentTarget?.removeEventListener('touchend', onGone)
+    event.currentTarget?.removeEventListener('touchcancel', onGone)
+    if (!element.contains(event.target as Node)) lifted(false)
+  }
 
   element.addEventListener('wheel', onWheel, { passive: true })
   element.addEventListener('touchstart', onTouchStart, { passive: true })

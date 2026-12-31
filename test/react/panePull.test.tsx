@@ -183,4 +183,21 @@ describe('its styles', () => {
     // The list alone: its mark's own parent has no height, and would cut the mark away.
     expect([...document.querySelectorAll(held)]).toEqual([body()])
   })
+
+  it('leave the last row in reach while the list is held down, and turn the spinner only then', () => {
+    const css = readFileSync('src/css/windows.css', 'utf8')
+    const room = /\n  (.+) \{ border-block-end: var\(--desk-pull, 0px\) solid transparent; \}/.exec(css)![1]!
+    const still = /\n(.+) \{ animation-play-state: paused; \}/.exec(css)![1]!
+    const { done } = inbox()
+    const matched = () => [document.querySelectorAll(room).length, document.querySelectorAll(still).length]
+    expect(matched()).toEqual([0, 1])
+    steps(body(), 5)
+    expect(matched()).toEqual([0, 1])
+    steps(body(), 7)
+    expect([...document.querySelectorAll(room)]).toEqual([body()])
+    expect(matched()).toEqual([1, 0])
+    done()
+    pause()
+    expect(matched()).toEqual([0, 1])
+  })
 })
