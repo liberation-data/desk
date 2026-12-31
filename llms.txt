@@ -715,7 +715,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                placeholder? disabled? help? dragType?={string | null} itemKey?={(item) => string | number}
                accept?={(items) => boolean} onTextChange?={(text) => void} />
                                                   // tokenTint: a CSS colour per token (as --desk-tint), a pale fill held at 4.5:1; never on a bad, selected or focused
-                                                  // token; its drop bar, drag light and ring keep the app's accent; no relative colour: no tint
+                                                  // token; its drop bar, drag light and ring keep the app's accent; no tint in forced colours, without relative colour, or for an unreadable one
                                                   // onTextChange: the typed text not yet a token, e.g. to enable Send
                                                   // while an address is being typed (to.length || typed.trim())
                                                   // items typed as tokens (To/Cc/Bcc): Return, Tab, , ; leaving the field, or a command

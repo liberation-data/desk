@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { StrictMode, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
@@ -9,7 +9,7 @@ import { perform } from '../../src/core/commands.js'
 import { DeskProvider, Desktop, DragProvider, MenuBar, menuAction, menuCommand, Popover, Sheet, TokenField, useCommand, useContextMenu, useDeskState } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
-import { beats, inMedia, parse as parseCss, PARTS, SEPARATE, winner } from '../stylesheet.js'
+import { beats, inMedia, parse as parseCss, winner } from '../stylesheet.js'
 
 /*
  * TokenField (desk#461). Every rule in the issue has a test here, and the hard one, that what is committed is exactly
@@ -900,7 +900,7 @@ describe('TokenField: tokenTint', () => {
   // The tint is read by its own rule alone: everything else on a tinted token that reads the accent (its drop bar, its
   // drag light, its ring, and any rule added later) has the app's, as the token leaves --desk-accent alone (desk#488).
   it('reads the tint in its own rule alone, so the rest of a tinted token keeps the app’s accent', () => {
-    const all = parseCss([...PARTS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+    const all = parseCss(readdirSync('src/css').map(file => ({ part: file, css: readFileSync(`src/css/${file}`, 'utf8') })))
     expect(all.filter(rule => [...rule.decls.values()].some(decl => decl.includes('--desk-tint'))).map(rule => rule.selectors.join(', '))).toEqual(['.desk-token[data-tint]'])
   })
 
