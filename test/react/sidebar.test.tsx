@@ -90,6 +90,7 @@ describe('a sidebar section that folds (desk#513)', () => {
     mail()
     const button = fold('work')!
     expect(button.getAttribute('type')).toBe('button')
+    expect(heading('work')!.firstElementChild).toBe(button) // as llms.txt tells code that measures headings (desk#518)
     expect(button.getAttribute('aria-expanded')).toBe('true')
     expect(button.textContent).toContain('ada@work.example')
     const controlled = document.getElementById(button.getAttribute('aria-controls')!)

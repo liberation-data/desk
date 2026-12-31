@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { beats, inMedia, parse, PARTS, SEPARATE, specificity, splitTop, subject } from '../stylesheet.js'
+import { beats, inMedia, parse, PARTS, SEPARATE, specificity, splitTop, subject, winner } from '../stylesheet.js'
 import type { Rule } from '../stylesheet.js'
 
 /*
@@ -36,6 +36,19 @@ describe('the specificity the rules are compared by', () => {
     expect(specificity('.a:not(.b .c)')).toEqual([3, 0])
     expect(specificity(':where(.a) .b')).toEqual([1, 0])
     expect(specificity(':where(:root:not([x]), .a .b)')).toEqual([0, 0])
+  })
+})
+
+describe('the rule the cascade picks for an element', () => {
+  const element = Object.assign(document.createElement('p'), { className: 'a b' })
+  const picked = (css: string) => winner(parse([{ part: 'x', css }]), element, 'color')?.decls.get('color')
+
+  it('is the most specific, else the later, of those that match it and set the property', () => {
+    expect(picked('.a.b { color: red } .a { color: blue }')).toBe('red')
+    expect(picked('.a { color: red } .b { color: blue }')).toBe('blue')
+    expect(picked('.a, p.a.b { color: red } .a.b { color: blue }')).toBe('red')
+    expect(picked('.c, .a { color: red } .c.a { color: blue } .a.b { margin: 0 }')).toBe('red')
+    expect(picked('.a::after { color: red }')).toBeUndefined()
   })
 })
 
