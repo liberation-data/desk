@@ -447,7 +447,7 @@ describe('a sidebar heading’s weight (desk.css)', () => {
   /** A `font` shorthand sets the weight too: its own, else normal; `inherit` passes the parent's on. */
   const shorthand = (font: string) => font === 'inherit' ? 'inherit' : font.match(/^(?:italic\s+)?(var\(--desk-weight-[\w-]+\)|\d{3}|bold|normal)\s/)?.[1] ?? 'normal'
   // jsdom leaves out the browser's own rule that a button's font is not its parent's: put first, any rule of Desk's beats it.
-  const rules = parse([{ part: 'browser', css: 'button { font-weight: normal }' }, ...PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))])
+  const rules = parse([{ part: 'browser', css: ':where(button) { font-weight: normal }' }, ...PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))])
     .filter(rule => rule.at.length === 0)
     .map(rule => {
       const font = rule.decls.get('font')
