@@ -21,6 +21,8 @@ import { deskIcon } from './icons.js'
 import { joinFrontMenus, useFrontMenus } from './windowMenus.js'
 import { WindowControls } from './windowControls.js'
 import { useHostWindowState } from './hostWindowState.js'
+import { NOTHING_TYPED, typeahead } from './typeahead.js'
+import type { Typed } from './typeahead.js'
 
 /*
  * A menu bar in the AppKit manner. Menus never take keyboard focus from the
@@ -179,6 +181,8 @@ interface OpenMenu {
   readonly items: readonly Resolved[]
   readonly active: number
   readonly via: 'pointer' | 'keyboard'
+  /** What has been typed in it (typeahead.ts): its own, so it starts afresh as a menu opens. */
+  readonly typed?: Typed
 }
 
 /** Can this item be moved to and chosen: an enabled command or action, not a separator or header. */
@@ -286,31 +290,23 @@ export const revealMenuItem = (id: string): void => {
   document.getElementById(id)?.scrollIntoView?.({ block: 'nearest' })
 }
 
-/** The next selectable item whose label starts with `letter`, after `from`; -1 when there is none. */
-const typeAhead = (items: readonly Resolved[], from: number, letter: string) => {
-  for (let i = 1; i <= items.length; i++) {
-    const index = (from + i) % items.length
-    const r = items[index]
-    if (r && selectable(r) && 'label' in r.item && r.item.label.toLowerCase().startsWith(letter.toLowerCase())) return index
-  }
-  return -1
-}
-
 /**
  * Where a key moves the active row of an open menu, the bar's or a context menu's: arrows, Home and End
- * step over what cannot be chosen, a letter jumps to the next row it starts. Undefined for any other key,
- * or a letter no row starts, so it goes on to whatever else listens.
+ * step over what cannot be chosen; typing finds a row as a pop-up button's does (typeahead.ts), a word typed
+ * quickly the first row from here it starts, the same letter again the next. [typed] is what the open menu has had typed,
+ * handed back with the row (none when typing starts no row). Undefined for any other key, so it goes on to whatever else listens.
  */
-export const menuMove = (items: readonly Resolved[], active: number, event: KeyboardEvent | ReactKeyboardEvent): number | undefined => {
+export const menuMove = (items: readonly Resolved[], active: number, event: KeyboardEvent | ReactKeyboardEvent, typed: Typed = NOTHING_TYPED): { index: number | undefined; typed: Typed } | undefined => {
+  const step = (index: number) => ({ index, typed })
   switch (event.key) {
-    case 'ArrowDown': return stepMenu(items, active, 1)
-    case 'ArrowUp': return stepMenu(items, active < 0 ? items.length : active, -1)
-    case 'Home': return stepMenu(items, -1, 1)
-    case 'End': return stepMenu(items, items.length, -1)
+    case 'ArrowDown': return step(stepMenu(items, active, 1))
+    case 'ArrowUp': return step(stepMenu(items, active < 0 ? items.length : active, -1))
+    case 'Home': return step(stepMenu(items, -1, 1))
+    case 'End': return step(stepMenu(items, items.length, -1))
   }
   if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return undefined
-  const index = typeAhead(items, active, event.key)
-  return index < 0 ? undefined : index
+  const found = typeahead(items.map(r => (selectable(r) && 'label' in r.item ? r.item.label : null)), active, typed, event.key, Date.now())
+  return { index: found.index < 0 ? undefined : found.index, typed: found.typed }
 }
 
 /**
@@ -664,8 +660,8 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
       done('away')
       return
     }
-    const move = (active: number) => {
-      setOpen({ ...open, active })
+    const move = (active: number, typed: Typed) => {
+      setOpen({ ...open, active, typed })
       revealMenuItem(`${baseId}-menu-${open.id}-${active}`)
     }
     const onKey = (event: KeyboardEvent) => {
@@ -677,10 +673,12 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
           case ' ': activate(open.items[open.active]); return true
           case 'Tab': close(false); done('away'); return false
           default: {
-            const index = menuMove(open.items, open.active, event)
-            if (index === undefined) return false
-            move(index)
-            return true
+            const moved = menuMove(open.items, open.active, event, open.typed)
+            if (!moved) return false
+            // Typing that starts no row is kept, so the word goes on; the key goes on too, as it always has.
+            if (moved.index === undefined) setOpen({ ...open, typed: moved.typed })
+            else move(moved.index, moved.typed)
+            return moved.index !== undefined
           }
         }
       })()

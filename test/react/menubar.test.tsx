@@ -1433,3 +1433,127 @@ describe('a menu opened from code, every way in and out (#182)', () => {
     expect(onClose).toHaveBeenCalledExactlyOnceWith('escape')
   })
 })
+
+// A word typed quickly finds its item, as in a PopUpButton and an IconView (typeahead.ts); the same letter again,
+// or one after a pause, moves on to the next item it starts. What was typed is the open menu's own (desk#480).
+describe('typing a word in a menu (#480)', () => {
+  const menus: Menu[] = [
+    { id: 'file', label: 'File', items: [menuAction('New', () => {}), menuAction('Save', () => {}), menuAction('Save As…', () => {}), menuAction('Select All', () => {}), menuAction('Share', () => {})] },
+    { id: 'edit', label: 'Edit', items: [menuAction('Copy', () => {}), menuAction('Empty Trash', () => {}), menuAction('Select Line', () => {})] },
+    { id: 'view', label: 'View', items: [menuAction('Dock', () => {}), menuAction('Sidebar', () => {}, { disabled: true }), menuSeparator(), menuAction('Status Bar', () => {})] },
+  ]
+  const mountWords = () =>
+    render(
+      <DeskProvider desk={createDesk()}>
+        <MenuBar menus={menus} />
+      </DeskProvider>,
+    )
+  const active = () => document.getElementById(menu().getAttribute('aria-activedescendant') ?? '')?.textContent ?? ''
+  const pause = () => act(() => void vi.advanceTimersByTime(1000))
+  const quick = () => act(() => void vi.advanceTimersByTime(100))
+
+  it('finds a word typed quickly, and the next item a letter starts after a pause', () => {
+    vi.useFakeTimers()
+    try {
+      mountWords()
+      act(() => title('File').focus())
+      key('ArrowDown')
+      expect(active()).toContain('New')
+      key('s')
+      expect(active()).toContain('Save')
+      quick()
+      key('a')
+      // "sa": Save still, the first item it starts.
+      expect(active()).toMatch(/^Save/)
+      pause()
+      key('s')
+      quick()
+      key('h')
+      expect(active()).toContain('Share')
+      pause()
+      // A pause, then "s": the next item "s" starts, wrapping, as before.
+      key('s')
+      expect(active()).toContain('Save')
+      pause()
+      key('s')
+      expect(active()).toContain('Save As…')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('finds a word in a status menu, and keeps a miss as part of the word', () => {
+    vi.useFakeTimers()
+    try {
+      const status: Menu[] = [{ id: 'service', label: 'Service', items: [menuAction('Pump', () => {}), menuAction('Chain', () => {}), menuAction('Check tyres', () => {})] }]
+      render(
+        <DeskProvider desk={createDesk()}>
+          <MenuBar menus={menus} status={status} />
+        </DeskProvider>,
+      )
+      act(() => title('Service').focus())
+      key('ArrowDown')
+      for (const k of 'che') {
+        key(k)
+        quick()
+      }
+      expect(active()).toContain('Check tyres')
+      pause()
+      key('x')
+      quick()
+      // "xp" starts nothing, though "p" alone would find Pump.
+      key('p')
+      expect(active()).toContain('Check tyres')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('passes over a disabled item, and a letter with Ctrl, Alt or ⌘ held is no typing', () => {
+    vi.useFakeTimers()
+    try {
+      mountWords()
+      act(() => title('View').focus())
+      key('ArrowDown')
+      key('s')
+      expect(active()).toContain('Status Bar')
+      pause()
+      for (const mod of ['ctrlKey', 'altKey', 'metaKey']) key('d', { [mod]: true })
+      expect(active()).toContain('Status Bar')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps what was typed to the menu it was typed in: switching menus, or opening one again, starts afresh', () => {
+    vi.useFakeTimers()
+    try {
+      mountWords()
+      act(() => title('File').focus())
+      key('ArrowDown')
+      key('s')
+      expect(active()).toContain('Save')
+      quick()
+      key('ArrowRight')
+      expect(title('Edit').getAttribute('aria-expanded')).toBe('true')
+      quick()
+      // "e" alone in Edit: Empty Trash, not the "se" of Select Line.
+      key('e')
+      expect(active()).toContain('Empty Trash')
+      quick()
+      key('ArrowLeft')
+      quick()
+      // Back in File, "e" starts nothing: "se" would have found Select All.
+      key('e')
+      expect(active()).toContain('New')
+      quick()
+      key('Escape')
+      key('ArrowDown')
+      quick()
+      key('h')
+      expect(active()).toContain('New')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

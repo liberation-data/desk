@@ -1113,8 +1113,9 @@ an action's calls it while it is enabled. So an action given a `shortcut` needs 
 yours for that key, or it acts twice (a toggle opens and closes again). Where the app must keep its own handler for
 the key, show the key in the item's `detail` (`formatShortcut('alt+space')`)
 rather than its `shortcut`, and Desk binds nothing for it. Keyboard: Tab reaches
-the bar, arrow keys move between menus and items (skipping separators and disabled items), a letter jumps
-to an item, Enter chooses, Escape closes, and Escape again leaves the bar for where the keyboard was.
+the bar, arrow keys move between menus and items (skipping separators and disabled items), typing a name
+jumps to its item (the same letter again moves on to the next one it starts), Enter or Space chooses, Escape
+closes, and Escape again leaves the bar for where the keyboard was.
 
 In the GNOME and Windows looks the bar is frosted glass, as the Mac look's is, so it reads as part of the desk
 under it: the theme's glass (`--desk-dock-glass`, read where the bar is, so a theme set below the root reaches it) at 70%
@@ -2292,7 +2293,7 @@ const shell = useRef<HostShellHandle>(null)
   disabled, a detail, a header, a separator, a shortcut. A shortcut is only shown: the page binds no key for
   it, as the keys are the apps' and the host's. A status menu's `icon` and `badge` are drawn too, and the primary's menus' too.
   It is the drawn bar itself, so the keyboard is the same: one Tab stop, the arrow keys, Home and End, a
-  letter to jump, Escape back to the title and then out, and a menu opening under the pointer once one is
+  name typed to jump, Escape back to the title and then out, and a menu opening under the pointer once one is
   open. F10 and a lone Alt pressed in an app's view never reach this page, so the host catches them and calls
   `focusMenuBar()` on the shell's `ref`, which puts the focus on the first title. An Alt held while a wheel
   event came is not a lone Alt: it was an Alt + two-finger swipe, which switches workspaces, and letting it go
@@ -2660,7 +2661,7 @@ function RideRow({ ride }) {
 A right-click opens the menu where the pointer is, and so does a finger held on the item for half a second,
 on every touch screen, Safari on iPhone and iPad included. Lifting the finger isn't also a tap, and a browser
 that gives its own right-click for the press doesn't open it twice. The Menu key or Shift+F10 opens it at the
-item, with the first item ready. `target` carries `onPointerDown` for the long press: chain your own through it,
+item, with the first item ready. Typing a name jumps to its item, as in the menu bar. `target` carries `onPointerDown` for the long press: chain your own through it,
 as with `onKeyDown`. Items are the menu bar's, so a command asks the responder chain whether it is enabled and
 runs from the item that was right-clicked. It closes on Escape, a click elsewhere, scrolling or resizing, and
 gives focus back; as a sheet opens over it, in its window (or over the sheet it is in) or over the whole desk, or an alert does, it closes and the focus goes
