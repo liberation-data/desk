@@ -746,8 +746,8 @@ Some failures trying again would only repeat: a backup drive that is read-only s
 `retry: false` (on the `TaskProgress`, or on the `Task` for `useTasks`) and it shows its message with no Try
 again, so make the message say what to do instead: "The backup drive is read-only. Unlock it, then
 start again." The message is read out as it appears, as every failure is; focus stays where it was.
-A task that can fail both ways (a dropped network Try again fixes, a read-only drive it can't) says so per
-failure: its `run` throws an error carrying `retry: false`,
+A task that can fail both ways (a dropped network, which Try again fixes, and a read-only drive, which it
+can't) says so per failure: its `run` throws an error carrying `retry: false`,
 `throw Object.assign(new Error('The backup drive is read-only. Unlock it, then start again.'), { retry: false })`,
 and only that failure's row drops Try again; the next run starts clear. A thrown `retry: true` doesn't
 override the task's own `retry: false`.

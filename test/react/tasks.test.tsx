@@ -320,6 +320,19 @@ describe('a failure that trying again would not fix', () => {
     }
   })
 
+  it('ignores a thrown retry: false from a run a restart replaced', async () => {
+    const gates = [gate(), gate()]
+    const runs = [...gates]
+    render(<Setup tasks={[{ id: 'copy', name: 'Copy the rides', run: () => runs.shift()?.promise }]} />)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Restart' })))
+    await act(async () => gates[0]?.fail(Object.assign(new Error('The backup drive is read-only.'), { retry: false })))
+    expect(row('Copy the rides').dataset.state).toBe('working')
+    await act(async () => gates[1]?.fail(new Error('The network dropped.')))
+    expect(within(row('Copy the rides')).getByRole('alert').textContent).toBe('The network dropped.')
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
   it('keeps a task’s retry: false over a thrown retry: true', async () => {
     let seen: readonly TaskProgress[] = []
     function Run() {
