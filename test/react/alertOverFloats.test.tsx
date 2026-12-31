@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { StrictMode, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canPerform, createDesk, DeskCommands } from '../../src/core/index.js'
@@ -150,15 +150,16 @@ function DeskSheet() {
   )
 }
 
-function mount(inside: Inside) {
+function mount(inside: Inside, strict = false) {
   const desk = createDesk({ stage: () => ({ width: 1000, height: 700 }) })
-  render(
+  const tree = (
     <DeskProvider desk={desk}>
       <Desktop title={id => id} renderWindow={() => <Window inside={inside} />} />
       <HostAlert />
       <DeskSheet />
-    </DeskProvider>,
+    </DeskProvider>
   )
+  render(strict ? <StrictMode>{tree}</StrictMode> : tree)
   act(() => {
     desk.open('rides')
     desk.float('rides', { x: 50, y: 100, width: 400, height: 300 })
@@ -290,9 +291,9 @@ describe('A desk-level alert opening over what floats beside a window’s contro
     expect(document.activeElement).toBe(asking)
   })
 
-  it('leaves open the popover an alert is rendered in, asked after an await, rather than take the alert away with it', async () => {
+  it.each([false, true])('leaves open the popover an alert is rendered in, asked after an await, rather than take the alert away with it (StrictMode: %s)', async strict => {
     const user = userEvent.setup()
-    mount('alertInPopoverLater')
+    mount('alertInPopoverLater', strict)
     await user.click(screen.getByRole('button', { name: 'Filter' }))
     const asking = screen.getByRole('button', { name: 'Delete' })
     await user.click(asking)

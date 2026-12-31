@@ -699,7 +699,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // an option's icon shows on the button when chosen and on its row in the list (aria-hidden)
                                                   // the list (and a TokenField's suggestions) is drawn in the body as a popover is, beside its control:
                                                   // never cut off by a Sheet's or Popover's scrolling body; Escape closes the list alone
-                                                  // closes as its window minimizes or goes behind another, or a Sheet opens over it (the desk's, or its window's unless the list is in it)
+                                                  // closes as its window minimizes or goes behind another, or a Sheet or an Alert opens over it (the desk's, or its window's unless the list is in it)
 <Disclosure label open onOpenChange summary?={ReactNode} className?>{folded controls}</Disclosure>
                                                   // one caret button; summary sits beside it folded or open;
                                                   // the body stays mounted while folded, so fields keep their values
@@ -819,7 +819,7 @@ reader says which is selected.
 <Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />  // destructive: not the default, and focus starts on Cancel; otherwise on the action, which Return performs; closes the window's popovers, action sheets, lists and context menus under it, except a popover it was asked from
 <ActionSheet open onDismiss actions={[{ label, onSelect, destructive?, disabled? }]} title? message? anchor?={ref} cancelLabel? />
   // beside `anchor` when it fits, else across the window's foot (always when narrow); Cancel added last; role menu;
-  // follows its window, onDismiss as it minimizes or goes behind another or a Sheet opens in it or over the desk, or is up as it opens
+  // follows its window, onDismiss as it minimizes or goes behind another or a Sheet opens in it or over the desk, or an Alert does, or is up as it opens
   // (not one holding its anchor, or the button that opened it: drawn beside the sheet that button is in, it stays open)
 <ToastProvider>; useToast(): { show(toast): string; dismiss(id): void }
 toast.show({ message, tone?: 'neutral'|'ok'|'bad', action?: { label, onSelect }, duration?: 6000 })
