@@ -56,6 +56,9 @@
  * css 18.2 → 19.5: 44px touch targets for segments, checkboxes, radios and sliders (HIG.md §9), after sharing the
  *   segment's area with the button's rule; measured 18.26 (18.15 before it).
  *
+ * css 19.5 → 20.6: Sidebar headings at the title weight's token rather than a literal 700 (desk#502); measured
+ *   19.50 (19,971 bytes, 3 over), with #577's tint already at the budget.
+ *
  * `assist` (7, from 6.0 measured, #322; 11.1 with queries, #371) is what reads and sets a page for a host's assistant: the gate, the shapes,
  *   names, set, undo and the live list. A hosted app loads it only when its host's assistant first asks (connectHost
  *   imports it then), so it is no part of core.
@@ -161,7 +164,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 32.9, assist: 11.1, react: 105.1, css: 19.5, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 32.9, assist: 11.1, react: 105.1, css: 20.6, fx: 4, host: 23.1, menus: 5.2, shell: 24, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
