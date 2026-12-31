@@ -782,7 +782,8 @@ button.desk-widget:hover {
 
 /*
  * One above the other, the slack is below the hairline: the panel above has its foot against it, where a scroll bar
- * across would be. Short of the inline end by a classic bar's 15px, where both panels' scroll bars meet the edge.
+ * across would be. Short of the inline end by a classic bar's 15px, where the panel below may have a scroll bar
+ * starting at the edge.
  */
 .desk-split[data-orientation="vertical"] > .desk-split-edge::before {
   inset-block: 0 -12px;
