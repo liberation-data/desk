@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { useState } from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { Outline, PopUpButton, Sidebar, Table, TokenField } from '../../src/react/index.js'
+import { parse, winner } from '../stylesheet.js'
+
+/*
+ * A label the app or the person supplies takes its own direction (desk#472, desk#487): a right-to-left name in a
+ * left-to-right page keeps its neutral punctuation at its own end, as `<bdi>` would, because the element holding it
+ * says `dir="auto"`. A label drawn as a block also aligns as its row does (`text-align: match-parent`), so a
+ * right-to-left one doesn't move to the far side of its row.
+ */
+
+afterEach(cleanup)
+
+const ARABIC = 'مرحبا (2)'
+const HEBREW = 'שלום!'
+
+const rules = parse([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+const aligns = (element: Element) => winner(rules, element, 'text-align')?.decls.get('text-align')
+
+const holding = (text: string, selector: string) =>
+  [...document.querySelectorAll<HTMLElement>(selector)].find(element => element.textContent === text)
+
+describe('right-to-left labels', () => {
+  it('TokenField: each token, each suggestion’s label and detail, and the text take their own direction', async () => {
+    interface Person { readonly name: string; readonly address: string }
+    const people: Person[] = [{ name: ARABIC, address: 'alex@example.com' }]
+    function Field() {
+      const [value, setValue] = useState<Person[]>([{ name: HEBREW, address: 'sam@example.com' }])
+      return (
+        <TokenField<Person>
+          label="To"
+          value={value}
+          onChange={setValue}
+          parse={text => [{ name: '', address: text }]}
+          format={person => person.name || person.address}
+          suggestionDetail={person => person.address}
+          suggest={() => people}
+        />
+      )
+    }
+    render(<Field />)
+    const token = holding(HEBREW, '.desk-token-label')
+    expect(token?.getAttribute('dir')).toBe('auto')
+    const input = screen.getByRole('combobox', { name: 'To' })
+    expect(input.getAttribute('dir')).toBe('auto')
+    expect(aligns(input)).toBe('match-parent')
+    await userEvent.setup().type(input, 'a')
+    const label = holding(ARABIC, '.desk-token-suggestion .desk-popup-label')
+    const detail = holding('alex@example.com', '.desk-token-suggestion .desk-help')
+    expect(label?.getAttribute('dir')).toBe('auto')
+    expect(detail?.getAttribute('dir')).toBe('auto')
+    expect(aligns(label!)).toBe('match-parent')
+    expect(aligns(detail!)).toBe('match-parent')
+  })
+
+  it('TokenField: a token being edited takes its own direction', async () => {
+    render(<TokenField<string> label="Tags" value={[HEBREW]} onChange={() => {}} parse={text => [text]} format={tag => tag} />)
+    fireEvent.doubleClick(holding(HEBREW, '.desk-token-label')!)
+    const edit = document.querySelector('.desk-token-edit')
+    expect(edit?.getAttribute('dir')).toBe('auto')
+  })
+
+  it('PopUpButton: the button’s label and each option’s take their own direction', () => {
+    const options = [{ value: 'a', label: HEBREW, description: ARABIC }, { value: 'b', label: 'Alex' }]
+    render(<PopUpButton label="Account" options={options} value="a" onChange={() => {}} />)
+    const shown = holding(HEBREW, '.desk-popup-value')
+    expect(shown?.getAttribute('dir')).toBe('auto')
+    fireEvent.click(screen.getByRole('button'))
+    const label = holding(HEBREW, '.desk-popup-option .desk-popup-label')
+    const description = holding(ARABIC, '.desk-popup-option .desk-help')
+    expect(label?.getAttribute('dir')).toBe('auto')
+    expect(description?.getAttribute('dir')).toBe('auto')
+    expect(aligns(label!)).toBe('match-parent')
+  })
+
+  it('Sidebar: each item’s label and each heading take their own direction', () => {
+    render(
+      <Sidebar
+        label="Mailboxes"
+        value="inbox"
+        onChange={() => {}}
+        sections={[
+          { id: 'plain', label: HEBREW, asWritten: true, items: [{ id: 'inbox', label: ARABIC }] },
+          { id: 'folds', label: ARABIC, asWritten: true, collapsible: true, items: [{ id: 'sent', label: 'Sent' }] },
+        ]}
+      />,
+    )
+    expect(holding(ARABIC, '.desk-sidebar-label')?.getAttribute('dir')).toBe('auto')
+    // The plain heading's name, inline in it: the heading keeps the list's direction, and so its padding and alignment.
+    const plain = document.querySelector('[data-section="plain"] .desk-sidebar-heading')!
+    expect(plain.hasAttribute('dir')).toBe(false)
+    expect(holding(HEBREW, '[data-section="plain"] .desk-sidebar-heading span')?.getAttribute('dir')).toBe('auto')
+    // The folding heading's name, but not its button: the caret stays at the row's end.
+    const fold = holding(ARABIC, '.desk-sidebar-fold-label')
+    expect(fold?.getAttribute('dir')).toBe('auto')
+    expect(document.querySelector('.desk-sidebar-fold')?.hasAttribute('dir')).toBe(false)
+    expect(aligns(fold!)).toBe('match-parent')
+  })
+
+  it('Outline: each row’s label takes its own direction', () => {
+    render(<Outline label="Sections" rows={[{ id: 'a', label: HEBREW, depth: 1 }]} value="a" onChange={() => {}} />)
+    const label = holding(HEBREW, '.desk-outline-label')
+    expect(label?.getAttribute('dir')).toBe('auto')
+    expect(aligns(label!)).toBe('match-parent')
+  })
+
+  it('Table: a cell of text takes its own direction inline, and the cell keeps the column’s', () => {
+    interface Row { readonly id: string; readonly name: string; readonly count: number }
+    render(
+      <Table<Row>
+        label="People"
+        rows={[{ id: '1', name: ARABIC, count: 12 }]}
+        rowId={row => row.id}
+        columns={[{ key: 'name', header: 'Name' }, { key: 'count', header: 'Count', numeric: true }]}
+      />,
+    )
+    const cells = screen.getAllByRole('cell')
+    expect(cells.every(cell => !cell.hasAttribute('dir'))).toBe(true)
+    expect(cells[0]!.querySelector('span')?.getAttribute('dir')).toBe('auto')
+    expect(cells[0]!.textContent).toBe(ARABIC)
+    // A number is left as it is: digits carry no direction of their own.
+    expect(cells[1]!.children).toHaveLength(0)
+  })
+})
