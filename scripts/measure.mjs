@@ -37,3 +37,33 @@ export const stripCss = css =>
 export function measure(sources) {
   return sources.reduce((total, { name, code }) => total + gzipSync(name.endsWith('.css') ? stripCss(code) : stripJs(code, name)).length, 0) / 1024
 }
+
+/**
+ * Hard caps, in KiB gzipped, that no budget may be raised past (#550). Set by the project's owner; see size.mjs.
+ */
+export const CAPS = { react: 150 }
+
+/**
+ * Each entry's line, and what fails: an entry over its budget, an entry over its cap whatever its budget, and a
+ * budget set above its cap, which would let the raises a KiB at a time walk past it.
+ */
+export function checkSizes(measured, budgets, caps = CAPS) {
+  const lines = []
+  const errors = []
+  for (const [name, budget] of Object.entries(budgets)) {
+    const actual = measured[name]
+    const cap = caps[name]
+    const room = budget - actual
+    const capped = cap === undefined ? '' : `, cap ${cap}`
+    lines.push(`${name.padEnd(6)} ${actual.toFixed(1).padStart(6)} KiB of ${budget}${capped} — ${room < 0 ? 'OVER' : `${room.toFixed(1)} spare`}`)
+    if (cap !== undefined && actual > cap)
+      errors.push(
+        `${name} is ${actual.toFixed(1)} KiB, over its hard cap of ${cap} KiB: no budget raise can cover it. ` +
+          'Trim it, or move rarely used parts into an optional entry, as editor and fx are.',
+      )
+    else if (room < 0) errors.push(`${name} is ${actual.toFixed(1)} KiB, over its budget of ${budget} KiB.`)
+    if (cap !== undefined && budget > cap)
+      errors.push(`${name}'s budget of ${budget} KiB is above its hard cap of ${cap} KiB: a budget may not pass the cap.`)
+  }
+  return { lines, errors }
+}
