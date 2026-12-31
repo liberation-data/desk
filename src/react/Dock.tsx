@@ -332,13 +332,56 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const [layer, setLayer] = useState<DockLayer | null>(null)
   // A stack or item that went while its layer was up, as one Settings left empty, comes back closed.
   if (layer && !entries.some(e => e.id === layer.id)) setLayer(null)
+  // A press in the dock while a layer is up, until its release, and the layer it closed: that layer waits for what the
+  // press opens (an item's menu, a stack's panel, its own menu again) to replace it, so the host hears one open across
+  // the handover, and closes at the release when it opens nothing (desk#511, #520, #521).
+  const pressing = useRef(false)
+  const held = useRef<DockLayer | null>(null)
   const layers = useMemo<DockLayers>(
     () => ({
-      open: (kind, id) => setLayer(current => (current?.kind === kind && current.id === id ? current : { kind, id })),
-      close: (kind, id) => setLayer(current => (current?.kind === kind && current.id === id ? null : current)),
+      open: (kind, id) => {
+        held.current = null
+        setLayer(current => (current?.kind === kind && current.id === id ? current : { kind, id }))
+      },
+      close: (kind, id) =>
+        pressing.current
+          ? (held.current = { kind, id })
+          : setLayer(current => (current?.kind === kind && current.id === id ? null : current)),
     }),
     [],
   )
+  const up = layer !== null
+  useEffect(() => {
+    if (!up) return
+    // On the window, so it hears the press before the menu's and the panel's own closes on the document. A press whose
+    // release never came (kept by the system's menu, or outside the window) leaves its close held: the next press in the
+    // dock forgets a panel's, which is still drawn, and one outside it, or the window blurring, closes the layer now.
+    const onPress = ({ target }: Event) => {
+      if (!(pressing.current = target instanceof Node && toolbar.current?.contains(target) === true)) fold()
+      else if (held.current?.kind === 'panel') held.current = null
+    }
+    const fold = () => {
+      const last = held.current
+      held.current = null
+      if (last) layers.close(last.kind, last.id)
+    }
+    // After the release's own events: a right-click may come after it (Windows). A right-click
+    // ends the press too, as the system's own menu, for an item with none, can keep the release.
+    const onRelease = () => {
+      if (pressing.current) setTimeout(fold)
+      pressing.current = false
+    }
+    const listen = (how: typeof addEventListener) => {
+      how('pointerdown', onPress, true)
+      for (const type of ['pointerup', 'pointercancel', 'contextmenu']) how(type, onRelease, true)
+      how('blur', onPress)
+    }
+    listen(addEventListener)
+    return () => {
+      pressing.current = false
+      listen(removeEventListener)
+    }
+  }, [up, layers])
   const openStack = layer?.kind === 'panel' ? layer.id : null
   useTellWhile(layer !== null, onStackOpenChange)
   // Hover is the dock's, not an item's, so moving along it says nothing.
@@ -776,42 +819,22 @@ function StackButton({ stack, tabIndex, open, layers, pins }: StackButtonProps) 
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const panelId = useId()
-  // A press in the dock away from the panel, until its release: the focus it moves to an item doesn't fold the panel.
-  const pressing = useRef(false)
 
   useEffect(() => {
     if (!open) return
     panel.current?.querySelector<HTMLButtonElement>('[data-rove]:not(:disabled)')?.focus()
     const fold = () => layers.close('panel', stack.id)
-    let later = 0
+    // A press away from the panel and its button folds it: one elsewhere in the dock at its release, as the dock holds
+    // the close till then (a right-click or a long press there opens that item's menu first, which takes the layer).
     const onPointerDown = (event: PointerEvent) => {
-      // A release can be kept from the page, as by the system's own menu: each press starts over.
-      pressing.current = false
       const target = event.target as Node
-      if (panel.current?.contains(target) || button.current?.contains(target)) return
-      // A press elsewhere in the dock folds the panel at its release, not as it lands: a right-click or a long press
-      // there opens that item's menu first, which takes the dock's layer in the same change, so the host hears one open
-      // across the handover and the fold then has nothing to do (desk#511, #520). A press outside the dock folds it now.
-      if (!slot.current?.closest('.desk-dock')?.contains(target)) return fold()
-      pressing.current = true
-    }
-    // After the release's own events: Windows gives a right-click after the release, not before.
-    const onRelease = () => {
-      if (!pressing.current) return
-      pressing.current = false
-      later = window.setTimeout(fold)
+      if (!panel.current?.contains(target) && !button.current?.contains(target)) fold()
     }
     // Switching away closes it, as a menu: left open, a host's lifted page would stay over the app it comes back to.
     document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('pointerup', onRelease)
-    document.addEventListener('pointercancel', onRelease)
     addEventListener('blur', fold)
     return () => {
-      pressing.current = false
-      clearTimeout(later)
       document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('pointerup', onRelease)
-      document.removeEventListener('pointercancel', onRelease)
       removeEventListener('blur', fold)
     }
   }, [open, layers, stack.id])
@@ -864,10 +887,10 @@ function StackButton({ stack, tabIndex, open, layers, pins }: StackButtonProps) 
       ref={slot}
       className="desk-dock-slot"
       // Focus leaving the panel and its button folds it away, as a pointer outside does, so it is not left open over what has
-      // focus: but not the focus a press in the dock moves to an item, which folds it at its release (desk#511).
+      // focus: the focus a press in the dock moves to an item folds it at the release, as the dock holds it (desk#511).
       onBlur={event => {
         const to = event.relatedTarget
-        if (open && to instanceof Node && !slot.current?.contains(to) && !pressing.current) onOpenChange(false)
+        if (open && to instanceof Node && !slot.current?.contains(to)) onOpenChange(false)
       }}
     >
       <button
