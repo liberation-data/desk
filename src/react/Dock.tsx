@@ -32,7 +32,7 @@ export interface DockItem {
   readonly description?: string
   /**
    * Its name to assistive technology and in its tooltip, where that says more than its label: a workspace asleep. A
-   * hosted app's dock sends it to its host, whose dock draws it the same way.
+   * hosted app's dock sends it to its host, whose dock draws it the same way. An empty name is no name: the label names it.
    */
   readonly name?: string
   readonly badge?: ReactNode
@@ -731,7 +731,7 @@ function DockButton({ item, tabIndex, pins, layers }: DockButtonProps) {
       data-rove
       tabIndex={tabIndex}
       className="desk-dock-item"
-      aria-label={item.name ?? item.label}
+      aria-label={item.name || item.label}
       aria-describedby={badged ? badgeId : undefined}
       data-running={running || undefined}
       data-focused={focused || undefined}
@@ -758,7 +758,7 @@ function DockButton({ item, tabIndex, pins, layers }: DockButtonProps) {
       </span>
       {badged && <Badge id={badgeId}>{item.badge}</Badge>}
       <span className="desk-dock-tip" aria-hidden="true">
-        {item.name ?? item.label}
+        {item.name || item.label}
       </span>
     </button>
     {context.menu}
@@ -960,7 +960,7 @@ function StackButton({ stack, tabIndex, open, layers, pins }: StackButtonProps) 
                   data-minimized={status.minimized || undefined}
                   data-app={item.appIcon || undefined}
                   disabled={item.disabled}
-                  aria-label={item.name}
+                  aria-label={item.name || undefined}
                   aria-describedby={hasBadge(item.badge) ? badgeId : undefined}
                   onClick={() => select(item)}
                 >
