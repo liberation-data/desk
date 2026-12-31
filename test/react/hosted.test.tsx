@@ -126,9 +126,9 @@ describe('hosted mode', () => {
     expect((more as HostDockStack).items[0]?.name).toBe('Notes, 2 new')
 
     render(<HostShell workspaces={[{ id: 'garage', title: 'Garage', state: 'live' }]} current="garage" chrome={{ garage: chrome ?? null }} onSwitch={() => {}} onCommand={() => {}} />)
-    const button = within(screen.getByRole('toolbar', { name: 'Dock' })).getByRole('button', { name: 'Rides, 3 waiting' })
-    expect(button.querySelector('.desk-dock-tip')?.textContent).toBe('Rides, 3 waiting')
-    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Dock' })).getByRole('button', { name: 'More' }))
+    const dock = within(screen.getByRole('toolbar', { name: 'Garage dock' }))
+    expect(dock.getByRole('button', { name: 'Rides, 3 waiting' }).querySelector('.desk-dock-tip')?.textContent).toBe('Rides, 3 waiting')
+    fireEvent.click(dock.getByRole('button', { name: 'More' }))
     expect(screen.getByRole('button', { name: 'Notes, 2 new' })).toBeTruthy()
   })
 
