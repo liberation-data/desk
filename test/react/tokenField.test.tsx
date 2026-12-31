@@ -900,7 +900,7 @@ describe('TokenField: tokenTint', () => {
   // The tint is read by its own rule alone: everything else on a tinted token that reads the accent (its drop bar, its
   // drag light, its ring, and any rule added later) has the app's, as the token leaves --desk-accent alone (desk#488).
   it('reads the tint in its own rule alone, so the rest of a tinted token keeps the app’s accent', () => {
-    const all = parseCss(readdirSync('src/css').map(file => ({ part: file, css: readFileSync(`src/css/${file}`, 'utf8') })))
+    const all = parseCss(readdirSync('src/css', { recursive: true }).filter(file => file.endsWith('.css')).map(file => ({ part: file, css: readFileSync(`src/css/${file}`, 'utf8') })))
     expect(all.filter(rule => [...rule.decls.values()].some(decl => decl.includes('--desk-tint'))).map(rule => rule.selectors.join(', '))).toEqual(['.desk-token[data-tint]'])
   })
 
