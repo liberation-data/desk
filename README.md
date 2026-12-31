@@ -2984,7 +2984,11 @@ outright, the page's event too, as modal to the whole desk.
 An `AppFrame` it covers is a page of its own: a key typed in it goes to the app, never past the sheet. So the sheet
 keeps the focus from it. Opening, it takes the focus out of the frame; a press over the frame lands on the sheet's
 scrim; Tab goes round the sheet; and should the app's own script focus its page, the focus comes back to where it was
-in the sheet. A desk sheet or an `Alert` keeps it from every window's frames. A frame inside the sheet is the sheet's own.
+in the sheet, also when it does so with the browser window in the background. A desk sheet or an `Alert` keeps it from
+every window's frames. A frame inside the sheet is the sheet's own. The same goes for the host's own fields in the
+window it covers: one an app focuses by script, as an autofocus after a fetch might, gives the focus straight back to
+the sheet, so what is typed never goes behind it. A desk sheet and an `Alert` hold the rest of the page inert, where
+no field takes the focus at all.
 
 A command that reads the form, such as Send, Save or Submit, is marked `endsEditing`, as AppKit's actions call
 `endEditing` first: before its handler runs, the field being typed in finishes what is typed, so an address typed in
@@ -3354,7 +3358,7 @@ npm run check:menubar   # a host's menu bar crowded by an app's menus, in every 
 npm run check:menubar-contrast  # the menu bar's glass over wallpapers: its text at 4.5:1, in headless Chrome
 npm run check:editor    # the rich text editor typed into in headless Chrome: quotes split, pastes filtered
 npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
-npm run check:frame-sheet  # an embedded app under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches it
+npm run check:frame-sheet  # an embedded app, and a host field, under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches them, with the page in front or behind
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```
