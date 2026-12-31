@@ -24,7 +24,7 @@ import { observeSize } from './place.js'
  *   150% too. Named for Android's sp, the px that follow the person's font size. Not rem: Desk sizes its text in px
  *   times that scale, and never changes the root's font size, so a rem doesn't grow with it.
  *
- * A size dragged, stepped or reset is remembered in the unit of `size`, so a fraction goes on following the window
+ * A size dragged, stepped or reset is remembered as drawn, within `min` and `max`, in the unit of `size`, so a fraction goes on following the window
  * and an sp size the text size. An older version's remembered size, a number, still opens as px.
  */
 export type SplitSize = number | `${number}%` | `${number}sp`
@@ -61,8 +61,8 @@ export interface SplitProps {
   /**
    * The most of the split it may take: a `SplitSize`, `50%` (the default), `420` px or `"320sp"` beside a `min` in sp,
    * or any other CSS length (`"30rem"`). A size remembered from a big screen never leaves a small one without room
-   * for the rest. The edge announces the size as drawn, in px, with this cap (a `SplitSize` or px) applied:
-   * `aria-valuenow`, `aria-valuemin` and, once laid out, `aria-valuemax`.
+   * for the rest. The edge announces the size as drawn, in px (`aria-valuenow`, read from the panel under other CSS),
+   * and `aria-valuemin`; `aria-valuemax` only for a `SplitSize` or px cap, once laid out.
    */
   readonly max?: SplitSize | string
   /** Remembers the size in this browser under this key, so the panel opens at the size it was left at. */
@@ -91,6 +91,9 @@ const pxOf = (size: SplitSize, whole: number, scale: number) => {
   const text = String(size)
   return parseFloat(text) * (text.endsWith('%') ? whole / 100 : text.endsWith('sp') ? scale : 1)
 }
+
+/** `px` within `b`, as the CSS `min(max(MIN, KEPT), MAX)` draws it: the most wins where the narrowest outgrows it. */
+const clampOf = (b: { readonly min: number; readonly max: number }, px: number) => Math.min(b.max, Math.max(b.min, px))
 
 /** A size as CSS, with `add` px more: a fraction stays one, so it follows the split without a render. */
 const cssOf = (size: SplitSize, add: number) => {
@@ -125,27 +128,50 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   const [bar, setBar] = useState(0)
   const added = scrolls ? bar : 0
   // The split's own length the way it is sized (0 until it is laid out), and the text size: what a fraction and sp
-  // are in px, for the drag, the keys and what the edge announces. The drawing itself is CSS and needs neither.
+  // are in px, for what the edge announces. The drag and the keys read them as they are then (`bounds`); the drawing
+  // itself is CSS and needs neither.
   const [whole, setWhole] = useState(0)
   const [scale, setScale] = useState(1)
-  const px = (value: SplitSize) => pxOf(value, whole, scale)
-  const min = px(least) + added
+  // The panel as drawn, read only under a `max` left to CSS, which nothing here can work out.
+  const [seen, setSeen] = useState(0)
   const measure = (box: DOMRect | undefined) => (vertical ? box?.height : box?.width)
+  const scaleOf = (box: HTMLElement) =>
+    parseFloat(box.ownerDocument.defaultView?.getComputedStyle(box).getPropertyValue(TEXT_SCALE_TOKEN) ?? '') || 1
   // The side panel's width, or its height when vertical.
   // Under the desk's scope, where there is a desk: a Split works outside one too.
   const scope = useStorageScope()
   const [kept, setKept] = useState(() => recall(remember, scope, size))
-  // Never narrower than `min` as it is now: a bar that showed, or a `min` raised, widens a panel drawn narrower.
-  // Px with px is worked out here, as it always was; any other mix is left to CSS.
   // `max` as a SplitSize where it is one, `420px` taken as px; any other CSS is left to CSS, and caps nothing read here.
   const cap = typeof max === 'number' ? max : sizeOf(max.replace(/(\d)px$/, '$1'))
-  const extent = typeof kept === 'number' && typeof least === 'number' ? `${Math.max(min, kept)}px` : `max(${cssOf(least, added)}, ${cssOf(kept, 0)})`
-  // What is drawn, in px, whatever caps it: `max` (any other CSS is left to it), and the split itself.
-  const most = Math.min(whole || Infinity, (cap !== null && pxOf(cap, whole || Infinity, scale)) || Infinity)
-  const drawn = Math.round(Math.min(most, Math.max(min, px(kept))))
+  // The narrowest and the most in px, for a split `whole` long (0 until laid out) at text size `scale`; the most is
+  // Infinity where the cap can't be read in px.
+  const boundsFrom = (whole: number, scale: number) => ({
+    min: pxOf(least, whole, scale) + added,
+    max: Math.min(whole || Infinity, cap === null ? Infinity : pxOf(cap, whole || Infinity, scale)),
+  })
   const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const length = (css: string) => `min(${css}, ${cap === null ? max : cssOf(cap, 0)})`
+  const measured = () => measure(panel.current?.getBoundingClientRect()) ?? 0
+  // The bounds read from the layout at the moment of use, not the last render: the split may have resized since it
+  // drew, as during a drag. `now` is the panel as drawn.
+  const bounds = () => {
+    const box = root.current!
+    const whole = measure(box.getBoundingClientRect()) ?? 0
+    const scale = scaleOf(box)
+    const b = boundsFrom(whole, scale)
+    return { ...b, whole, scale, now: measured() || clampOf(b, pxOf(kept, whole, scale)) }
+  }
+  // Never narrower than `min` as it is now: a bar that showed, or a `min` raised, widens a panel drawn narrower.
+  // Px with px is worked out here, as it always was; any other mix is left to CSS. The same while dragging.
+  const extentOf = (value: SplitSize) =>
+    typeof value === 'number' && typeof least === 'number' ? `${Math.max(least + added, value)}px` : `max(${cssOf(least, added)}, ${cssOf(value, 0)})`
+  const length = (value: SplitSize) => `min(${extentOf(value)}, ${cap === null ? max : cssOf(cap, 0)})`
+  // As announced: from the last render's layout, and the panel as drawn under a `max` left to CSS.
+  const shown = boundsFrom(whole, scale)
+  const drawn = cap === null && seen ? seen : clampOf(shown, pxOf(kept, whole, scale))
+  useLayoutEffect(() => {
+    if (cap === null) setSeen(measured())
+  })
 
   // Measured as the split resizes, and the text size read again as it changes (`desk-themechange`), in the split's
   // own document: it can be drawn in another (a window popped out).
@@ -154,7 +180,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
     const doc = box.ownerDocument
     const read = () => {
       setWhole(measure(box.getBoundingClientRect()) ?? 0)
-      setScale(parseFloat(doc.defaultView?.getComputedStyle(box).getPropertyValue(TEXT_SCALE_TOKEN) ?? '') || 1)
+      setScale(scaleOf(box))
     }
     read()
     const stop = observeSize(box, read)
@@ -202,13 +228,13 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
     setKept(value)
     keep(scope, 'split', remember, String(value))
   }
-  // A size reached in px, kept in the unit of `size`: a fraction of the split as it is now, or sp at this text size.
+  // A size reached in px, kept as drawn (`max` caps it) in the unit of `size`: a fraction of the split as it is now, or
+  // sp at this text size.
   const commit = (next: number) => {
-    const clamped = Math.max(min, Math.round(next))
-    // Measured again: the split may have resized since this was drawn, as during a drag.
-    const across = measure(root.current?.getBoundingClientRect()) || whole
-    const unit = typeof size === 'string' && (across || size.endsWith('sp')) ? size.slice(-1) : ''
-    set(unit === '%' ? `${Math.round((clamped / across) * 1000) / 10}%` : unit ? `${Math.round(clamped / scale)}sp` : clamped)
+    const b = bounds()
+    const clamped = Math.round(clampOf(b, next))
+    const unit = typeof size === 'string' && (b.whole || size.endsWith('sp')) ? size.slice(-1) : ''
+    set(unit === '%' ? `${Math.round((clamped / b.whole) * 1000) / 10}%` : unit ? `${Math.round(clamped / b.scale)}sp` : clamped)
   }
   // Back to the size it started at: px as it always was, and a fraction or sp as itself.
   const reset = () => (typeof size === 'number' ? commit(size) : set(size))
@@ -223,7 +249,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
     event.preventDefault()
     const handle = event.currentTarget
     const element = root.current
-    const origin = measure(panel.current?.getBoundingClientRect()) ?? drawn
+    const origin = bounds().now
     const start = vertical ? event.clientY : event.clientX
     let next = origin
     handle.setPointerCapture?.(event.pointerId)
@@ -232,8 +258,9 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       // Towards the middle is bigger, whichever edge the panel is at.
       const now = vertical ? move.clientY : move.clientX
       const pulled = at === 'start' ? now - start : start - now
-      next = Math.max(min, origin + pulled)
-      element?.style.setProperty('--desk-split-size', length(`${next}px`))
+      next = origin + pulled
+      // As at rest, floor and all, so CSS keeps it within the bounds as the split is now.
+      element?.style.setProperty('--desk-split-size', length(next))
     }
     const onUp = () => {
       handle.removeEventListener('pointermove', onMove)
@@ -241,7 +268,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       handle.removeEventListener('pointercancel', onUp)
       if (element) delete element.dataset.dragging
       // Back to what React drew, so the commit is what draws the new size, and a click draws nothing.
-      element?.style.setProperty('--desk-split-size', length(extent))
+      element?.style.setProperty('--desk-split-size', length(kept))
       if (Math.round(next) !== Math.round(origin)) commit(next)
     }
     handle.addEventListener('pointermove', onMove)
@@ -254,10 +281,10 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
     const [forward, back] = vertical ? ['ArrowDown', 'ArrowUp'] : ['ArrowRight', 'ArrowLeft']
     const wider = at === 'start' ? forward : back
     const narrower = at === 'start' ? back : forward
-    const now = measure(panel.current?.getBoundingClientRect()) || drawn
-    if (event.key === wider) commit(now + STEP)
-    else if (event.key === narrower) commit(now - STEP)
-    else if (event.key === 'Home') commit(min)
+    const b = bounds()
+    if (event.key === wider) commit(b.now + STEP)
+    else if (event.key === narrower) commit(b.now - STEP)
+    else if (event.key === 'Home') commit(b.min)
     else if (event.key === 'Enter') reset()
     else return
     event.preventDefault()
@@ -276,10 +303,11 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       aria-orientation={vertical ? 'horizontal' : 'vertical'}
       aria-label={label}
       // As drawn, in px: `max` or the split may cap what was asked for.
-      aria-valuenow={drawn}
+      aria-valuenow={Math.round(drawn)}
       // Never above what is drawn: a `min` in sp can outgrow a `max` in px as the text grows.
-      aria-valuemin={Math.round(Math.min(min, most))}
-      aria-valuemax={most < Infinity ? Math.round(most) : undefined}
+      aria-valuemin={Math.round(Math.min(shown.min, shown.max))}
+      // Left out while the cap can't be read in px.
+      aria-valuemax={shown.max < Infinity ? Math.round(shown.max) : undefined}
       tabIndex={0}
       className="desk-split-edge"
       onPointerDown={startDrag}
@@ -300,7 +328,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       className={['desk-split', className].filter(Boolean).join(' ')}
       data-at={at}
       data-orientation={orientation}
-      style={{ '--desk-split-size': length(extent) } as CSSProperties}
+      style={{ '--desk-split-size': length(kept) } as CSSProperties}
     >
       {/* In reading order, so Tab walks the panels the way they are drawn. */}
       {at === 'start' ? [sidePanel, edge, main] : [main, edge, sidePanel]}
