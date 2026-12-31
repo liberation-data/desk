@@ -514,7 +514,7 @@ const { target, menu, open } = useContextMenu({ label, items: () => MenuItem[], 
 // spread `target` (onContextMenu, onKeyDown, onPointerDown, data-desk-context-menu) on the element; render `menu` anywhere (portal).
 // Right-click opens at the pointer, and so does a touch held 500 ms (moving as far as a drag starts, 5 px, lifting or cancelling first opens nothing;
 // the click lifting makes is swallowed; a browser's own contextmenu for the same press doesn't open it twice; iOS callout off via CSS).
-// Menu key / Shift+F10 at the element. Commands run from that element. Closes as a Sheet opens in its window (or over the Sheet it is in), or a desk-level Sheet opens: the focus goes into the sheet, back to the element after. A key the open menu doesn't use (a shortcut; not a lone modifier, a dead key, Escape, or Left/Right, Backspace, Delete or a character without Ctrl, Alt or ⌘) closes it, focus back on the element, and goes on from there to the page's shortcuts (not to a keymap bound with useShortcuts' target round the element). Chain your own onPointerDown/onKeyDown through target's.
+// Menu key / Shift+F10 at the element. Commands run from that element. Closes as a Sheet opens in its window (or over the Sheet it is in), or a desk-level Sheet or an Alert opens (an item that asks an Alert closes the menu first): the focus goes into the sheet, back to the element after. A key the open menu doesn't use (a shortcut; not a lone modifier, a dead key, Escape, or Left/Right, Backspace, Delete or a character without Ctrl, Alt or ⌘) closes it, focus back on the element, and goes on from there to the page's shortcuts (not to a keymap bound with useShortcuts' target round the element). Chain your own onPointerDown/onKeyDown through target's.
 
 <IconView label items={{id, label, icon, subtitle?, badge?, disabled?, draggable?}[]} onOpen={item => …}
   openOn?="double"|"single" selected? onSelectionChange? contextMenu?={item => MenuItem[]}
@@ -699,7 +699,7 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // an option's icon shows on the button when chosen and on its row in the list (aria-hidden)
                                                   // the list (and a TokenField's suggestions) is drawn in the body as a popover is, beside its control:
                                                   // never cut off by a Sheet's or Popover's scrolling body; Escape closes the list alone
-                                                  // closes as its window minimizes or goes behind another, or a Sheet opens over it (the desk's, or its window's unless the list is in it)
+                                                  // closes as its window minimizes or goes behind another, or a Sheet or an Alert opens over it (the desk's, or its window's unless the list is in it)
 <Disclosure label open onOpenChange summary?={ReactNode} className?>{folded controls}</Disclosure>
                                                   // one caret button; summary sits beside it folded or open;
                                                   // the body stays mounted while folded, so fields keep their values
@@ -814,12 +814,12 @@ reader says which is selected.
 ### Overlays
 
 ```tsx
-<Popover open onOpenChange label trigger={(props) => <Button {...props} />} placement? align? />  // floats over its window, clamped to it; never resizes it; follows the window, closes as it minimizes or goes behind another or a Sheet opens in it or over the desk, or is up as it opens (render a Sheet it opens beside it, not inside it)
+<Popover open onOpenChange label trigger={(props) => <Button {...props} />} placement? align? />  // floats over its window, clamped to it; never resizes it; follows the window, closes as it minimizes or goes behind another or a Sheet opens in it or over the desk, or an Alert not asked from it (by a press in it, or in a menu or popover opened from it, or rendered in it) does, or is up as it opens (render a Sheet it opens beside it, not inside it)
 <Sheet open onDismiss title description? actions? />        // renders inside its own window, whose commands it blocks while open (the app's and its own still answer; useCommand inside it answers at the sheet); keys typed in it reach no React key handler (onKeyDown, onKeyUp, onKeyPress) of a component that renders it, while handlers inside it and window/document listeners (shortcuts, menus) still hear them; outside any window, the desk's sheet: centred, modal to the whole desk; Return (not in a button, textarea, select, menu, or a form with its own submit button) presses the enabled `intent="default"` button in actions, never a destructive one; focus starts on the first field or button, but never on a destructive button: where that would be first, on the next stop that isn't one (Cancel), so Return cancels
-<Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />  // destructive: not the default, and focus starts on Cancel; otherwise on the action, which Return performs
+<Alert open title message? confirmLabel onConfirm onCancel cancelLabel? destructive? />  // destructive: not the default, and focus starts on Cancel; otherwise on the action, which Return performs; closes the window's popovers, action sheets, lists and context menus under it, except a popover it was asked from
 <ActionSheet open onDismiss actions={[{ label, onSelect, destructive?, disabled? }]} title? message? anchor?={ref} cancelLabel? />
   // beside `anchor` when it fits, else across the window's foot (always when narrow); Cancel added last; role menu;
-  // follows its window, onDismiss as it minimizes or goes behind another or a Sheet opens in it or over the desk, or is up as it opens
+  // follows its window, onDismiss as it minimizes or goes behind another or a Sheet opens in it or over the desk, or an Alert does, or is up as it opens
   // (not one holding its anchor, or the button that opened it: drawn beside the sheet that button is in, it stays open)
 <ToastProvider>; useToast(): { show(toast): string; dismiss(id): void }
 toast.show({ message, tone?: 'neutral'|'ok'|'bad', action?: { label, onSelect }, duration?: 6000 })
