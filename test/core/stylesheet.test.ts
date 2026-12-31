@@ -165,8 +165,8 @@ describe('a forced palette', () => {
       'outline-color': ['outline', 'outline-color'],
       opacity: ['opacity'],
     }
-    /** Left on purpose: under reduced motion the arc breathes instead of turning, and a forced palette draws it in one colour. */
-    const LEFT = ['border-top-color: .desk-spinner-ring']
+    /** Left on purpose: under reduced motion the ring breathes instead of turning, and a forced palette draws it, track and arc, in one colour. */
+    const LEFT = ['border-color: .desk-spinner-ring', 'border-top-color: .desk-spinner-ring']
     const harmless = (property: string, value: string, mine: string) =>
       value === mine || /^(currentColor|inherit)$/i.test(value) || (property === 'opacity' && value !== '0')
     const missed: string[] = []
@@ -398,13 +398,16 @@ describe('a forced palette', () => {
     }
   })
 
-  it('keeps a spinner’s arc apart from its track, which the palette draws in one colour', () => {
+  it('keeps a spinner’s arc apart from its track, which the palette draws in one colour (#582)', () => {
     const spinners = RULES.filter(rule => !inMedia(rule, FORCED) && /\bdesk-spin\b/.test(rule.decls.get('animation') ?? ''))
     expect(spinners.length).toBeGreaterThan(1)
     for (const spinner of spinners) {
       for (const selector of spinner.selectors) {
-        const arc = forced.find(f => f.part === spinner.part && f.order > spinner.order && f.selectors.includes(selector))?.decls.get('border-top-color')
-        expect(arc, selector).toBe('Highlight')
+        const mine = forced.find(f => f.part === spinner.part && f.order > spinner.order && f.selectors.includes(selector))
+        expect({ track: mine?.decls.get('border-color'), arc: mine?.decls.get('border-top-color') }, selector).toEqual({ track: 'Canvas', arc: 'CanvasText' })
+        // The shorthand first: after the arc's own colour it would paint the arc in the track's.
+        const names = [...(mine?.decls.keys() ?? [])]
+        expect(names.indexOf('border-color'), selector).toBeLessThan(names.indexOf('border-top-color'))
       }
     }
   })
