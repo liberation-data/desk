@@ -91,9 +91,12 @@ describe('touch targets (HIG.md §9)', () => {
     const rows = [...document.querySelectorAll('.desk-sidebar button')]
     expect(rows).toHaveLength(4)
     for (const row of rows) {
-      // The coarse rules that reach the row itself, in order: the last least height is the one drawn.
-      const heights = coarse.filter(rule => rule.decls.has('min-height') && rule.selectors.some(selector => !selector.includes('::') && row.matches(selector)))
-      expect(heights.at(-1)?.decls.get('min-height'), row.className).toBe('44px')
+      // Every least height that reaches the row itself, plain or under a finger: the one the cascade picks is drawn.
+      const heights = controls
+        .filter(rule => (rule.at.length === 0 || inMedia(rule, 'pointer: coarse')) && rule.decls.has('min-height'))
+        .flatMap(rule => rule.selectors.filter(selector => !selector.includes('::') && row.matches(selector)).map(selector => ({ selector, order: rule.order, rule })))
+      const drawn = heights.reduce<(typeof heights)[number] | undefined>((won, next) => (!won || beats(next, won) ? next : won), undefined)
+      expect(drawn?.rule.decls.get('min-height'), row.className).toBe('44px')
     }
     expect(plainFor('.desk-sidebar-item').some(rule => rule.decls.get('display') === 'flex' && rule.decls.get('align-items') === 'center')).toBe(true)
   })
