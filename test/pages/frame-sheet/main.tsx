@@ -13,7 +13,8 @@ import { AppFrame, Button, Desktop, DeskShell, Sheet, useBus, withAppBridge } fr
  * A TEST PAGE FOR AN APPFRAME UNDER A SHEET (desk#527), for scripts/frame-sheet-check.mjs: one window holding a host
  * field, an embedded app with a field of its own, and a Sheet over the window. `window.openSheet(ms)` opens it now, or
  * after `ms` as a timer would, wherever the focus is then; `window.closeSheet()` closes it. `window.steal()` has the app's
- * own script focus its field, told through the bus, so no press in the frame starts it. The app keeps what it hears
+ * own script focus its field, told through the bus, so no press in the frame starts it. `openSheet(ms, 'desk')` opens a
+ * desk-level sheet in its place, drawn outside every window. The app keeps what it hears
  * (keys, and clicks) on its `window.keys`, for the check to read.
  */
 const APP = withAppBridge(`<!doctype html><html><head></head><body>
@@ -25,37 +26,49 @@ desk.on('test.steal', () => document.getElementById('field').focus());</script>
 </body></html>`)
 
 const desk = createDesk()
+type Level = 'window' | 'desk'
+const page = window as unknown as {
+  openSheet: (ms?: number, level?: Level) => void
+  closeSheet: () => void
+  steal: () => void
+}
 
-function Card() {
-  const [open, setOpen] = useState(false)
+/** The sheet, with a field and two buttons: the window's, or the desk's when drawn outside every window. */
+function TestSheet({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
+  return (
+    <Sheet open={open} onDismiss={onClose} title="Export" actions={<><Button onClick={onClose}>Cancel</Button><Button intent="default" onClick={onClose}>Save</Button></>}>
+      <input aria-label="Sheet field" />
+    </Sheet>
+  )
+}
+
+function Card({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
   const bus = useBus()
-  useEffect(() => {
-    ;(window as unknown as { openSheet: (ms?: number) => void }).openSheet = ms => (ms ? setTimeout(() => setOpen(true), ms) : setOpen(true))
-    ;(window as unknown as { closeSheet: () => void }).closeSheet = () => setOpen(false)
-    // The app's own script taking the focus, with no press of its own: told to, through the bus.
-    ;(window as unknown as { steal: () => void }).steal = () => bus.publish('test.steal', null)
-  }, [bus])
+  // The app's own script taking the focus, with no press of its own: told to, through the bus.
+  useEffect(() => void (page.steal = () => bus.publish('test.steal', null)), [bus])
   return (
     <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
-      <div>
-        <input aria-label="Host field" />
-        <Button onClick={() => setOpen(true)}>Open sheet</Button>
-      </div>
+      <input aria-label="Host field" />
       <AppFrame title="Card app" srcDoc={APP} listens={['test.steal']} />
-      <Sheet open={open} onDismiss={() => setOpen(false)} title="Export" actions={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button intent="default" onClick={() => setOpen(false)}>Save</Button></>}>
-        <input aria-label="Sheet field" />
-      </Sheet>
+      <TestSheet open={open} onClose={onClose} />
     </div>
   )
 }
 
 function Page() {
-  useEffect(() => desk.open('card'), [])
+  const [open, setOpen] = useState<Level | null>(null)
+  useEffect(() => {
+    desk.open('card')
+    page.openSheet = (ms, level = 'window') => (ms ? setTimeout(() => setOpen(level), ms) : setOpen(level))
+    page.closeSheet = () => setOpen(null)
+  }, [])
+  const close = () => setOpen(null)
   return (
     <DeskShell desk={desk} host={null}>
       <div style={{ position: 'fixed', inset: 0, display: 'grid' }}>
-        <Desktop title={() => 'Card'} renderWindow={() => <Card />} />
+        <Desktop title={() => 'Card'} renderWindow={() => <Card open={open === 'window'} onClose={close} />} />
       </div>
+      <TestSheet open={open === 'desk'} onClose={close} />
     </DeskShell>
   )
 }

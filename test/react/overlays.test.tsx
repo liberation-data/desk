@@ -522,66 +522,74 @@ describe('Sheet', () => {
   it('leaves the rest of the desk free: nothing outside its window is made inert', () => {
     render(<Harness />)
     expect(screen.getByRole('dialog').parentElement?.dataset.level).toBe('window')
-    const own = document.querySelector('[data-desk-window="rides"]') as HTMLElement
-    expect([...document.querySelectorAll('[inert]')].every(element => own.contains(element) && element !== own)).toBe(true)
+    expect(document.querySelector('[inert]')).toBeNull()
   })
 
   /*
-   * What it covers in its window is inert, an embedded app's frame with it: a frame is a document of its own, whose keys
-   * never pass the sheet, and whose own script could take the focus back from it (desk#527).
+   * An embedded app's frame is a document of its own: its keys never pass the sheet, and its own script can focus it
+   * under the sheet, which the page sees only as its own blur, with the frame then holding the focus (desk#527). The
+   * focus comes back to the sheet, where it was; a frame in the sheet, or in a window it doesn't cover, keeps it.
+   * scripts/frame-sheet-check.mjs shows the same in Chrome.
    */
-  describe('makes what it covers in its window inert (desk#527)', () => {
-    const desk = createDesk()
-    desk.open('card')
-    function Covered({ sheets }: { readonly sheets: number }) {
+  describe('takes the focus back from a frame it covers (desk#527)', () => {
+    afterEach(() => vi.useRealTimers())
+    function Covered({ level = 'window' }: { readonly level?: 'window' | 'desk' }) {
+      const desk = createDesk()
+      desk.open('card')
+      desk.open('notes')
+      const sheet = (
+        <Sheet open onDismiss={() => {}} title="Export rides" actions={<Button>Export</Button>}>
+          <TextField label="File name" />
+          <AppFrame title="Preview" srcDoc="<p>preview</p>" />
+        </Sheet>
+      )
       return (
         <DeskProvider desk={desk}>
           <Desktop
             title={id => id}
-            renderWindow={() => (
+            renderWindow={id => (
               <>
-                <button type="button">Open</button>
-                <AppFrame title="Ride Card" srcDoc="<p>card</p>" />
-                <Sheet open={sheets > 0} onDismiss={() => {}} title="Export rides" actions={<Button>Export</Button>}>
-                  <AppFrame title="Preview" srcDoc="<p>preview</p>" />
-                </Sheet>
-                <Sheet open={sheets > 1} onDismiss={() => {}} title="Replace file" actions={<Button>Replace</Button>} />
+                <AppFrame title={`${id} app`} srcDoc="<p>app</p>" />
+                {id === 'card' && level === 'window' && sheet}
               </>
             )}
           />
+          {level === 'desk' && sheet}
         </DeskProvider>
       )
     }
-    const frame = (title: string) => screen.getByTitle(title)
-    const inert = (element: Element) => element.closest('[inert]') !== null
+    /** What the page sees as a frame's own script takes the focus: the frame focused, and its own window's blur. */
+    const frameTakes = (title: string) => {
+      act(() => {
+        screen.getByTitle(title).focus()
+        window.dispatchEvent(new FocusEvent('blur'))
+        vi.advanceTimersByTime(0)
+      })
+    }
 
-    it('its frame and the rest, not the sheet, a frame in it, or the window, and gives them back as it closes', () => {
-      const { rerender } = render(<Covered sheets={0} />)
-      const opener = screen.getByRole('button', { name: 'Open' })
-      act(() => opener.focus())
-      rerender(<Covered sheets={1} />)
-      expect(inert(frame('Ride Card'))).toBe(true)
-      expect(inert(opener)).toBe(true)
-      expect(inert(screen.getByRole('dialog'))).toBe(false)
-      expect(inert(frame('Preview'))).toBe(false)
-      expect(inert(document.querySelector('[data-desk-window="card"]') as HTMLElement)).toBe(false)
-      rerender(<Covered sheets={0} />)
-      expect(document.querySelector('[inert]')).toBeNull()
-      // Given back before the focus is, so it can go back to what opened the sheet.
-      expect(document.activeElement).toBe(opener)
+    it('from a frame in its window, to where it was in the sheet', () => {
+      vi.useFakeTimers()
+      render(<Covered />)
+      const export_ = screen.getByRole('button', { name: 'Export' })
+      act(() => export_.focus())
+      frameTakes('card app')
+      expect(document.activeElement).toBe(export_)
     })
 
-    it('a sheet over a sheet makes the one under it inert too, and each gives back only what it took', () => {
-      const { rerender } = render(<Covered sheets={1} />)
-      rerender(<Covered sheets={2} />)
-      expect(inert(screen.getByRole('dialog', { name: 'Export rides' }))).toBe(true)
-      expect(inert(screen.getByRole('dialog', { name: 'Replace file' }))).toBe(false)
-      expect(inert(frame('Ride Card'))).toBe(true)
-      rerender(<Covered sheets={1} />)
-      expect(inert(screen.getByRole('dialog', { name: 'Export rides' }))).toBe(false)
-      expect(inert(frame('Ride Card'))).toBe(true)
-      rerender(<Covered sheets={0} />)
-      expect(document.querySelector('[inert]')).toBeNull()
+    it('a desk-level sheet, from a frame in any window', () => {
+      vi.useFakeTimers()
+      render(<Covered level="desk" />)
+      frameTakes('notes app')
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
+    it('leaves it to a frame in the sheet, and to one in a window the sheet does not cover', () => {
+      vi.useFakeTimers()
+      render(<Covered />)
+      for (const title of ['Preview', 'notes app']) {
+        frameTakes(title)
+        expect(document.activeElement).toBe(screen.getByTitle(title))
+      }
     })
   })
 

@@ -2,7 +2,8 @@
 /*
  * An embedded app under its window's sheet, in a real browser (desk#527): jsdom runs no frame's scripts and gives an
  * iframe no focus of its own. On the test page (test/pages/frame-sheet) a window holds an AppFrame with a field, its
- * focus in that field, and a Sheet opens over the window, once from a host action and once from a timer. Each time:
+ * focus in that field, and a Sheet opens over the window, once from a host action and once from a timer, and then a
+ * desk-level sheet over the whole page. Each time:
  *   - the sheet takes the focus out of the frame, and what is typed goes to the sheet, none of it to the app;
  *   - a press over the frame lands on the sheet's scrim, and the app hears no click;
  *   - Tab and Shift-Tab go round the sheet, never into the frame;
@@ -34,7 +35,7 @@ const pause = ms => new Promise(done => setTimeout(done, ms))
 const hostFocus = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? '')
 const SHEET_STOPS = ['Sheet field', 'Cancel', 'Save']
 
-for (const how of ['a host action', 'a timer']) {
+for (const [how, ms, level] of [['a host action', 0, 'window'], ['a timer', 200, 'window'], ['a desk-level sheet', 0, 'desk']]) {
   await page.goto(url, { waitUntil: 'networkidle0' })
   const frame = await (await page.waitForSelector('iframe[title="Card app"]')).contentFrame()
   await frame.waitForSelector('#field')
@@ -43,7 +44,7 @@ for (const how of ['a host action', 'a timer']) {
   const heard = () => frame.evaluate(() => window.keys.splice(0))
   check(`${how}: the app's field has the focus to start`, await inFrame())
 
-  await page.evaluate(ms => window.openSheet(ms), how === 'a timer' ? 200 : 0)
+  await page.evaluate((ms, level) => window.openSheet(ms, level), ms, level)
   await page.waitForSelector('.desk-sheet')
   await pause(150)
   check(`${how}: the sheet takes the focus out of the frame`, !(await inFrame()) && (await hostFocus()) === 'Sheet field', await hostFocus())
