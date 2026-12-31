@@ -122,49 +122,69 @@ describe('useTasks and Checklist', () => {
 
 describe('a failure that trying again would not fix', () => {
   const failed = (extra: Partial<TaskProgress> = {}): TaskProgress[] => [
-    { id: 'stop', name: 'Stop Fornax4j', state: 'done' },
+    { id: 'find', name: 'Find the drive', state: 'done' },
     {
-      id: 'start',
-      name: 'Start Fornax4j',
+      id: 'copy',
+      name: 'Copy the rides',
       state: 'failed',
-      error: 'Fornax4j 0.4.10 is still running: something else starts it. Stop it with fornax server stop, then restart.',
+      error: 'The backup drive is read-only. Unlock it in Finder, then start again.',
       ...extra,
     },
   ]
 
   it('shows the message and no Try again when the row says retry: false', () => {
     render(<Checklist items={failed({ retry: false })} onRetry={() => {}} label="Restarting" />)
-    const start = row('Start Fornax4j')
+    const start = row('Copy the rides')
     expect(start.dataset.state).toBe('failed')
-    expect(within(start).getByRole('alert').textContent).toContain('Stop it with fornax server stop')
+    expect(within(start).getByRole('alert').textContent).toContain('Unlock it in Finder')
     expect(within(start).queryByRole('button')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 
   it('still offers Try again on a failed row that does not say so, or says retry: true', () => {
     const { rerender } = render(<Checklist items={failed()} onRetry={() => {}} />)
-    expect(within(row('Start Fornax4j')).getByRole('button', { name: 'Try again' })).toBeTruthy()
+    expect(within(row('Copy the rides')).getByRole('button', { name: 'Try again' })).toBeTruthy()
     rerender(<Checklist items={failed({ retry: true })} onRetry={() => {}} />)
-    expect(within(row('Start Fornax4j')).getByRole('button', { name: 'Try again' })).toBeTruthy()
+    expect(within(row('Copy the rides')).getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('follows retry as it changes on a row already failed, and drops Try again once it runs again', () => {
+    const { rerender } = render(<Checklist items={failed()} onRetry={() => {}} />)
+    rerender(<Checklist items={failed({ retry: false })} onRetry={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(within(row('Copy the rides')).getByRole('alert').textContent).toContain('Unlock it in Finder')
+    rerender(<Checklist items={failed({ retry: true })} onRetry={() => {}} />)
+    expect(within(row('Copy the rides')).getByRole('button', { name: 'Try again' })).toBeTruthy()
+    rerender(<Checklist items={failed({ state: 'working' })} onRetry={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('offers no Try again without onRetry, whatever retry says', () => {
+    const { rerender } = render(<Checklist items={failed({ retry: true })} />)
+    expect(screen.queryByRole('button')).toBeNull()
+    rerender(<Checklist items={failed()} />)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(within(row('Copy the rides')).getByRole('alert')).toBeTruthy()
   })
 
   it('announces the failure as it arrives and leaves focus where it was', () => {
     function Restart({ items }: { readonly items: readonly TaskProgress[] }) {
       return (
         <>
-          <button type="button">Restart Fornax4j</button>
+          <button type="button">Back up</button>
           <Checklist items={items} onRetry={() => {}} />
         </>
       )
     }
-    const working: TaskProgress[] = [{ id: 'start', name: 'Start Fornax4j', state: 'working' }]
+    const working: TaskProgress[] = [{ id: 'copy', name: 'Copy the rides', state: 'working' }]
     const { rerender } = render(<Restart items={working} />)
-    const restart = screen.getByRole('button', { name: 'Restart Fornax4j' })
+    const restart = screen.getByRole('button', { name: 'Back up' })
     restart.focus()
     expect(screen.queryByRole('alert')).toBeNull()
     rerender(<Restart items={failed({ retry: false }).slice(1)} />)
     // The message arrives in an alert, so a screen reader reads it out without focus moving to it.
-    expect(screen.getByRole('alert').textContent).toContain('still running')
+    expect(screen.getByRole('alert').textContent).toContain('read-only')
     expect(document.activeElement).toBe(restart)
   })
 
@@ -173,11 +193,11 @@ describe('a failure that trying again would not fix', () => {
     function Run() {
       const run = useTasks([
         {
-          id: 'start',
-          name: 'Start Fornax4j',
+          id: 'copy',
+          name: 'Copy the rides',
           retry: false,
           run: () => {
-            throw new Error('Fornax4j 0.4.10 is still running. Stop it with fornax server stop.')
+            throw new Error('The backup drive is read-only. Unlock it in Finder, then start again.')
           },
         },
       ])
@@ -192,15 +212,15 @@ describe('a failure that trying again would not fix', () => {
     render(<Run />)
     expect(seen[0]?.retry).toBe(false)
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
-    expect(row('Start Fornax4j').dataset.state).toBe('failed')
-    expect(within(row('Start Fornax4j')).getByRole('alert').textContent).toContain('Stop it')
+    expect(row('Copy the rides').dataset.state).toBe('failed')
+    expect(within(row('Copy the rides')).getByRole('alert').textContent).toContain('Unlock it')
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
 
   it('leaves retry off a task’s row when the task does not set it', () => {
     let seen: readonly TaskProgress[] = []
     function Run() {
-      seen = useTasks([{ id: 'start', name: 'Start Fornax4j', run: () => {} }]).items
+      seen = useTasks([{ id: 'copy', name: 'Copy the rides', run: () => {} }]).items
       return null
     }
     render(<Run />)
