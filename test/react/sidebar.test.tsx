@@ -5,7 +5,8 @@ import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Sidebar } from '../../src/react/index.js'
 import type { SidebarSection } from '../../src/react/index.js'
-import { parse, winner } from '../stylesheet.js'
+import { parse, PARTS, winner } from '../stylesheet.js'
+import type { Rule } from '../stylesheet.js'
 
 /* A sidebar's sections, how their headings read (desk#497), and how they fold away under them (desk#513). */
 
@@ -395,19 +396,21 @@ describe('a folding heading’s chevron and motion (controls.css, looks.css)', (
   })
 })
 
+/** The value the cascade gives an element, from its own rules, else its parent's (for an inherited property, or one set to inherit). */
+const cascaded = (rules: readonly Rule[], element: Element | null, name: string, inherited: boolean): string | undefined => {
+  if (!element) return undefined
+  const value = winner(rules, element, name)?.decls.get(name)
+  if (value !== undefined && value !== 'inherit') return value
+  return inherited || value === 'inherit' ? cascaded(rules, element.parentElement, name, inherited) : undefined
+}
+
 /* A foldable heading's name wraps as a plain heading's does, whole, never cut with an ellipsis (desk#518). */
 describe('a folding heading’s name (controls.css, looks.css)', () => {
   const rules = parse([
     { part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') },
     { part: 'looks', css: readFileSync('src/css/looks.css', 'utf8') },
   ]).filter(rule => rule.at.length === 0)
-  /** The value the cascade gives an element, from its own rules, else its parent's (for an inherited property, or one set to inherit). */
-  const drawn = (element: Element | null, name: string, inherited: boolean): string | undefined => {
-    if (!element) return undefined
-    const value = winner(rules, element, name)?.decls.get(name)
-    if (value !== undefined && value !== 'inherit') return value
-    return inherited || value === 'inherit' ? drawn(element.parentElement, name, inherited) : undefined
-  }
+  const drawn = (element: Element | null, name: string, inherited: boolean) => cascaded(rules, element, name, inherited)
 
   it.each([false, true])('wraps and keeps the whole name, as a plain heading does (asWritten %s)', asWritten => {
     render(
@@ -436,5 +439,43 @@ describe('a folding heading’s name (controls.css, looks.css)', () => {
     expect(fold.get('align-items')).toBe('baseline')
     expect(fold.get('flex-wrap')).toBe('wrap')
     expect(fold.get('align-content')).toBe('center')
+  })
+})
+
+/* A heading is a title, and titles are semibold (HIG §2 Typography, desk#502): in every look, plain or folding. */
+describe('a sidebar heading’s weight (desk.css)', () => {
+  /** A `font` shorthand sets the weight too: its own, else normal; `inherit` passes the parent's on. */
+  const shorthand = (font: string) => font === 'inherit' ? 'inherit' : font.match(/^(?:italic\s+)?(var\(--desk-weight-[\w-]+\)|\d{3}|bold|normal)\s/)?.[1] ?? 'normal'
+  // jsdom leaves out the browser's own rule that a button's font is not its parent's: put first, any rule of Desk's beats it.
+  const rules = parse([{ part: 'browser', css: ':where(button) { font-weight: normal }' }, ...PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))])
+    .filter(rule => rule.at.length === 0)
+    .map(rule => {
+      const font = rule.decls.get('font')
+      // Of the two in one rule, the one written later wins.
+      const keys = [...rule.decls.keys()]
+      if (font === undefined || keys.indexOf('font-weight') > keys.indexOf('font')) return rule
+      return { ...rule, decls: new Map([...rule.decls, ['font-weight', shorthand(font)]]) }
+    })
+  /** The weight the cascade draws an element in: its own rules', else its parent's, as font-weight inherits. */
+  const weight = (element: Element | null) => cascaded(rules, element, 'font-weight', true)
+  const SEMIBOLD = ['600', 'var(--desk-weight-title)']
+
+  it.each(['mac', 'gnome', 'windows'])('is semibold in the %s look, plain or folding, as written or not', look => {
+    render(
+      <div data-look={look}>
+        <Sidebar label="Mailboxes" value="inbox" onChange={() => {}} sections={[
+          { id: 'plain', label: 'Places', items: [{ id: 'inbox', label: 'Inbox' }] },
+          { id: 'written', label: 'ada@example.com', asWritten: true, items: [{ id: 'sent', label: 'Sent' }] },
+          { id: 'folds', label: 'ada@work.example', asWritten: true, collapsible: true, items: [{ id: 'work', label: 'Inbox' }] },
+          { id: 'folds-caps', label: 'Folders', collapsible: true, items: [{ id: 'archive', label: 'Archive' }] },
+        ]} />
+      </div>,
+    )
+    for (const section of ['plain', 'written', 'folds', 'folds-caps']) expect(SEMIBOLD, section).toContain(weight(heading(section)))
+    for (const section of ['folds', 'folds-caps']) {
+      const label = document.querySelector(`[data-section="${section}"] .desk-sidebar-fold-label`)
+      expect(label).not.toBeNull()
+      expect(SEMIBOLD, section).toContain(weight(label))
+    }
   })
 })
