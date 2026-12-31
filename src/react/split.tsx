@@ -240,6 +240,13 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
   }
   // Back to the size it started at, as itself: CSS caps it as drawn, so a wider window opens it at `size` again.
   const reset = () => set(size)
+  /*
+   * Whether the edge grows the panel moving right, or down: at the start, as left to right draws it. Side by side under
+   * right-to-left the panels are mirrored, so it is the other way. Read as each drag or key begins, from the split's
+   * own layout, so it follows a `dir` changed since it drew; one above the other is never mirrored.
+   */
+  const forward = () =>
+    (at === 'start') !== (!vertical && root.current?.ownerDocument.defaultView?.getComputedStyle(root.current).direction === 'rtl')
 
   /*
    * While dragging, only the variable on this element changes, so the panels follow the pointer
@@ -253,13 +260,14 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
     const element = root.current
     const origin = bounds().now
     const start = vertical ? event.clientY : event.clientX
+    const grows = forward()
     let next = origin
     handle.setPointerCapture?.(event.pointerId)
     if (element) element.dataset.dragging = ''
     const onMove = (move: PointerEvent) => {
-      // Towards the middle is bigger, whichever edge the panel is at.
+      // Towards the middle is bigger, whichever edge the panel is at and whichever way the layout reads.
       const now = vertical ? move.clientY : move.clientX
-      const pulled = at === 'start' ? now - start : start - now
+      const pulled = grows ? now - start : start - now
       next = origin + pulled
       // As at rest, floor and all, so CSS keeps it within the bounds as the split is now.
       element?.style.setProperty('--desk-split-size', length(next))
@@ -282,9 +290,11 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
 
   // The edge is a separator that can be focused, so the size can be set without a pointer.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const [forward, back] = vertical ? ['ArrowDown', 'ArrowUp'] : ['ArrowRight', 'ArrowLeft']
-    const wider = at === 'start' ? forward : back
-    const narrower = at === 'start' ? back : forward
+    // The arrow pointing away from the side panel widens it, mirrored with the panels in right-to-left.
+    const [ahead, back] = vertical ? ['ArrowDown', 'ArrowUp'] : ['ArrowRight', 'ArrowLeft']
+    const grows = forward()
+    const wider = grows ? ahead : back
+    const narrower = grows ? back : ahead
     const b = bounds()
     if (event.key === wider) commit(b.now + STEP)
     else if (event.key === narrower) commit(b.now - STEP)
