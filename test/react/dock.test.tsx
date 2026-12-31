@@ -1044,6 +1044,71 @@ describe('telling a host a stack shows', () => {
       expect(told.mock.calls).toEqual([[true], [false]])
     }))
 
+  it('says open once as a long press on another item takes over from an open item\u2019s menu (desk#521)', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      render(view(HANDOFF(), told))
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+      const notes = screen.getByRole('button', { name: 'Notes' })
+      fireEvent.pointerDown(notes, { button: 0, pointerType: 'touch', isPrimary: true, pointerId: 7, clientX: 30, clientY: 30 })
+      act(() => vi.advanceTimersByTime(1000))
+      fireEvent.pointerUp(notes, { button: 0, pointerType: 'touch', isPrimary: true, pointerId: 7 })
+      act(() => vi.runAllTimers())
+      expect(screen.getAllByRole('menu').map(m => m.getAttribute('aria-label'))).toEqual(['Notes'])
+      expect(told.mock.calls).toEqual([[true]])
+    }))
+
+  // A release kept from the page (lost outside the window, taken by something else) leaves nothing held for good.
+  it('says closed at once at a press outside the dock after a press in it whose release never came', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      render(view(HANDOFF(), told))
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Rides' }), { button: 0, pointerType: 'mouse' })
+      act(() => vi.runAllTimers())
+      expect(told.mock.calls).toEqual([[true]])
+      fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' })
+      expect(told.mock.calls).toEqual([[true], [false]])
+    }))
+
+  it('says closed at the release of the next press in the dock after one whose release never came, its menu gone', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      render(view(HANDOFF(), told))
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Rides' }), { button: 0, pointerType: 'mouse' })
+      fireEvent.pointerDown(screen.getByRole('toolbar'), { button: 0, pointerType: 'mouse' })
+      fireEvent.pointerUp(screen.getByRole('toolbar'), { button: 0, pointerType: 'mouse' })
+      act(() => vi.runAllTimers())
+      expect(told.mock.calls).toEqual([[true], [false]])
+    }))
+
+  it('says closed at once as the window loses focus during a press in the dock, and nothing more as the dock goes', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      const { unmount } = render(view(HANDOFF(), told))
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Notes' }), { button: 2, pointerType: 'mouse' })
+      act(() => void window.dispatchEvent(new Event('blur')))
+      expect(told.mock.calls).toEqual([[true], [false]])
+      unmount()
+      act(() => vi.runAllTimers())
+      expect(told.mock.calls).toEqual([[true], [false]])
+    }))
+
+  it('says closed as the dock goes during a press in it with a menu up, and no later release opens or closes anything', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      const { unmount } = render(view(HANDOFF(), told))
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Music' }), { clientX: 30, clientY: 30 })
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Notes' }), { button: 2, pointerType: 'mouse' })
+      unmount()
+      expect(told.mock.calls).toEqual([[true], [false]])
+      fireEvent.pointerUp(document.body, { button: 2, pointerType: 'mouse' })
+      act(() => vi.runAllTimers())
+      expect(told.mock.calls).toEqual([[true], [false]])
+    }))
+
   it('closes an item\u2019s menu at once at a press outside the dock, and at Escape', () => {
     const told = vi.fn()
     render(view(HANDOFF(), told))
