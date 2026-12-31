@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Checklist, useTasks } from '../../src/react/index.js'
-import type { Task } from '../../src/react/index.js'
+import type { Task, TaskProgress } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -117,5 +117,93 @@ describe('useTasks and Checklist', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Restart' })))
     expect(installs).toBe(2)
     expect(status()).toBe('all done')
+  })
+})
+
+describe('a failure that trying again would not fix', () => {
+  const failed = (extra: Partial<TaskProgress> = {}): TaskProgress[] => [
+    { id: 'stop', name: 'Stop Fornax4j', state: 'done' },
+    {
+      id: 'start',
+      name: 'Start Fornax4j',
+      state: 'failed',
+      error: 'Fornax4j 0.4.10 is still running: something else starts it. Stop it with fornax server stop.',
+      ...extra,
+    },
+  ]
+
+  it('shows the message and no Try again when the row says retry: false', () => {
+    render(<Checklist items={failed({ retry: false })} onRetry={() => {}} label="Restarting" />)
+    const start = row('Start Fornax4j')
+    expect(start.dataset.state).toBe('failed')
+    expect(within(start).getByRole('alert').textContent).toContain('Stop it with fornax server stop')
+    expect(within(start).queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it('still offers Try again on a failed row that does not say so, or says retry: true', () => {
+    const { rerender } = render(<Checklist items={failed()} onRetry={() => {}} />)
+    expect(within(row('Start Fornax4j')).getByRole('button', { name: 'Try again' })).toBeTruthy()
+    rerender(<Checklist items={failed({ retry: true })} onRetry={() => {}} />)
+    expect(within(row('Start Fornax4j')).getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('announces the failure as it arrives and leaves focus where it was', () => {
+    function Restart({ items }: { readonly items: readonly TaskProgress[] }) {
+      return (
+        <>
+          <button type="button">Restart Fornax4j</button>
+          <Checklist items={items} onRetry={() => {}} />
+        </>
+      )
+    }
+    const working: TaskProgress[] = [{ id: 'start', name: 'Start Fornax4j', state: 'working' }]
+    const { rerender } = render(<Restart items={working} />)
+    const restart = screen.getByRole('button', { name: 'Restart Fornax4j' })
+    restart.focus()
+    expect(screen.queryByRole('alert')).toBeNull()
+    rerender(<Restart items={failed({ retry: false }).slice(1)} />)
+    // The message arrives in an alert, so a screen reader reads it out without focus moving to it.
+    expect(screen.getByRole('alert').textContent).toContain('still running')
+    expect(document.activeElement).toBe(restart)
+  })
+
+  it('passes a task’s retry: false through useTasks to its row', async () => {
+    let seen: readonly TaskProgress[] = []
+    function Run() {
+      const run = useTasks([
+        {
+          id: 'start',
+          name: 'Start Fornax4j',
+          retry: false,
+          run: () => {
+            throw new Error('Fornax4j 0.4.10 is still running. Stop it with fornax server stop.')
+          },
+        },
+      ])
+      seen = run.items
+      return (
+        <>
+          <button type="button" onClick={run.start}>Start</button>
+          <Checklist items={run.items} onRetry={run.start} />
+        </>
+      )
+    }
+    render(<Run />)
+    expect(seen[0]?.retry).toBe(false)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start' })))
+    expect(row('Start Fornax4j').dataset.state).toBe('failed')
+    expect(within(row('Start Fornax4j')).getByRole('alert').textContent).toContain('Stop it')
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+
+  it('leaves retry off a task’s row when the task does not set it', () => {
+    let seen: readonly TaskProgress[] = []
+    function Run() {
+      seen = useTasks([{ id: 'start', name: 'Start Fornax4j', run: () => {} }]).items
+      return null
+    }
+    render(<Run />)
+    expect(seen[0]).not.toHaveProperty('retry')
   })
 })
