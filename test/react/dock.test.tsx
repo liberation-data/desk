@@ -1517,6 +1517,20 @@ describe('an item whose name says more than its label (desk#482)', () => {
     const maps = await within(await screen.findByRole('dialog', { name: 'More' })).findByRole('button', { name: 'Maps, closed' })
     expect(maps.querySelector('.desk-stack-label')?.textContent).toBe('Maps')
   })
+
+  // An empty name is no name (desk#566): `??` kept '' and the button lost its accessible name and its tip.
+  it('is named and tipped by its label when its name is empty, in the dock and in a stack', async () => {
+    mount([
+      dockItem({ id: 'mail', label: 'Mail', name: '', icon }),
+      dockStack({ id: 'more', label: 'More', items: [{ id: 'maps', label: 'Maps', name: '', icon }] }),
+    ])
+    const mail = within(dock()).getByRole('button', { name: 'Mail' })
+    expect(mail.getAttribute('aria-label')).toBe('Mail')
+    expect(mail.querySelector('.desk-dock-tip')?.textContent).toBe('Mail')
+    fireEvent.click(within(dock()).getByRole('button', { name: 'More' }))
+    const maps = await within(await screen.findByRole('dialog', { name: 'More' })).findByRole('button', { name: 'Maps' })
+    expect(maps.hasAttribute('aria-label')).toBe(false)
+  })
 })
 
 // With a stack or an item's menu open, no item shows its name tip, as a Mac's dock shows none (desk#506): another
