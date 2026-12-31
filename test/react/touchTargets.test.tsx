@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Checkbox, RadioGroup } from '../../src/react/index.js'
+import { Checkbox, RadioGroup, Sidebar } from '../../src/react/index.js'
 import { beats, inMedia, parse, subject } from '../stylesheet.js'
 
 /*
@@ -77,8 +77,29 @@ describe('touch targets (HIG.md §9)', () => {
     expect(coarseFor('.desk-slider-track').some(rule => rule.decls.get('height') === '44px')).toBe(true)
   })
 
-  it('draws a folding sidebar heading a finger tall: an area grown past it would take the taps of the rows beside it', () => {
-    expect(coarseFor('.desk-sidebar-fold').some(rule => rule.decls.get('min-height') === '44px')).toBe(true)
+  it.each(['.desk-sidebar-fold', '.desk-sidebar-item'])('draws %s a finger tall, not just its hit area (grown past it, an area would take the taps of the rows beside it), under a finger only', part => {
+    expect(coarseFor(part).some(rule => rule.decls.get('min-height') === '44px')).toBe(true)
+    expect(plainFor(part).some(rule => rule.decls.get('min-height') === '44px')).toBe(false)
+  })
+
+  it('draws each sidebar row a finger tall too, its icon and words centred in it, and its heading so with it', () => {
+    render(
+      <Sidebar label="Mailboxes" value="inbox" onChange={() => {}} sections={[{
+        id: 'ada', label: 'ada@example.com', collapsible: true,
+        items: [{ id: 'inbox', label: 'Inbox', icon: <svg />, badge: 3 }, { id: 'sent', label: 'Sent' }, { id: 'old', label: 'Archive', disabled: true }],
+      }]} />,
+    )
+    const rows = [...document.querySelectorAll('.desk-sidebar button')]
+    expect(rows).toHaveLength(4)
+    for (const row of rows) {
+      // Every least height that reaches the row itself, plain or under a finger: the one the cascade picks is drawn.
+      const heights = controls
+        .filter(rule => (rule.at.length === 0 || inMedia(rule, 'pointer: coarse')) && rule.decls.has('min-height'))
+        .flatMap(rule => rule.selectors.filter(selector => !selector.includes('::') && row.matches(selector)).map(selector => ({ selector, order: rule.order, rule })))
+      const drawn = heights.reduce<(typeof heights)[number] | undefined>((won, next) => (!won || beats(next, won) ? next : won), undefined)
+      expect(drawn?.rule.decls.get('min-height'), row.className).toBe('44px')
+    }
+    expect(plainFor('.desk-sidebar-item').some(rule => rule.decls.get('display') === 'flex' && rule.decls.get('align-items') === 'center')).toBe(true)
   })
 
   it('puts a checkbox in the span that carries its area, which passes a tap on to it, with its labels unchanged', () => {
