@@ -332,13 +332,59 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
   const [layer, setLayer] = useState<DockLayer | null>(null)
   // A stack or item that went while its layer was up, as one Settings left empty, comes back closed.
   if (layer && !entries.some(e => e.id === layer.id)) setLayer(null)
+  // A press in the dock while a menu is up, until its release, and the menu it closed: that menu's layer waits for what
+  // the press opens (another item's menu, a stack's panel) to replace it, so the host hears one open (desk#521).
+  const pressing = useRef(false)
+  const held = useRef<string | null>(null)
   const layers = useMemo<DockLayers>(
     () => ({
-      open: (kind, id) => setLayer(current => (current?.kind === kind && current.id === id ? current : { kind, id })),
-      close: (kind, id) => setLayer(current => (current?.kind === kind && current.id === id ? null : current)),
+      // Any layer opening replaces the held menu's, its own menu opening again included.
+      open: (kind, id) => {
+        held.current = null
+        setLayer(current => (current?.kind === kind && current.id === id ? current : { kind, id }))
+      },
+      close: (kind, id) =>
+        kind === 'menu' && pressing.current
+          ? (held.current = id)
+          : setLayer(current => (current?.kind === kind && current.id === id ? null : current)),
     }),
     [],
   )
+  const menuUp = layer?.kind === 'menu'
+  useEffect(() => {
+    if (!menuUp) return
+    // On the window, so it hears the press before the menu's own close on the document.
+    const onPress = (event: PointerEvent) => {
+      pressing.current = toolbar.current?.contains(event.target as Node) === true
+    }
+    const fold = () => {
+      const id = held.current
+      held.current = null
+      if (id !== null) layers.close('menu', id)
+    }
+    // After the release's own events, as a stack's panel folds: a right-click may come after it (Windows). A right-click
+    // ends the press too, as the system's own menu, for an item with none, can keep the release.
+    const onRelease = () => {
+      if (pressing.current) setTimeout(fold)
+      pressing.current = false
+    }
+    const onAway = () => {
+      pressing.current = false
+      fold()
+    }
+    const listen = (how: typeof addEventListener) => {
+      how('pointerdown', onPress, true)
+      for (const type of ['pointerup', 'pointercancel', 'contextmenu']) how(type, onRelease, true)
+      how('blur', onAway)
+    }
+    listen(addEventListener)
+    return () => {
+      // A fold still to come finds nothing held.
+      pressing.current = false
+      held.current = null
+      listen(removeEventListener)
+    }
+  }, [menuUp, layers])
   const openStack = layer?.kind === 'panel' ? layer.id : null
   useTellWhile(layer !== null, onStackOpenChange)
   // Hover is the dock's, not an item's, so moving along it says nothing.
