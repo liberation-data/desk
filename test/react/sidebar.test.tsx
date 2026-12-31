@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Sidebar } from '../../src/react/index.js'
 import type { SidebarSection } from '../../src/react/index.js'
-import { parse, winner } from '../stylesheet.js'
+import { parse, PARTS, winner } from '../stylesheet.js'
 
 /* A sidebar's sections, how their headings read (desk#497), and how they fold away under them (desk#513). */
 
@@ -436,5 +436,41 @@ describe('a folding heading’s name (controls.css, looks.css)', () => {
     expect(fold.get('align-items')).toBe('baseline')
     expect(fold.get('flex-wrap')).toBe('wrap')
     expect(fold.get('align-content')).toBe('center')
+  })
+})
+
+/* A heading is a title, and titles are semibold (HIG §2 Typography, desk#502): in every look, plain or folding. */
+describe('a sidebar heading’s weight (desk.css)', () => {
+  /** A `font` shorthand sets the weight too: its own, else normal; `inherit` passes the parent's on. */
+  const shorthand = (font: string) => font === 'inherit' ? 'inherit' : font.match(/^(?:italic\s+)?(var\(--desk-weight-[\w-]+\)|\d{3}|bold|normal)\s/)?.[1] ?? 'normal'
+  const rules = parse(PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+    .filter(rule => rule.at.length === 0)
+    .map(rule => {
+      const font = rule.decls.get('font')
+      if (font === undefined || rule.decls.has('font-weight')) return rule
+      return { ...rule, decls: new Map([...rule.decls, ['font-weight', shorthand(font)]]) }
+    })
+  /** The weight the cascade draws an element in: its own rules', else its parent's, as font-weight inherits. */
+  const weight = (element: Element | null): string | undefined => {
+    if (!element) return undefined
+    const value = winner(rules, element, 'font-weight')?.decls.get('font-weight')
+    return value === undefined || value === 'inherit' ? weight(element.parentElement) : value
+  }
+  const SEMIBOLD = ['600', 'var(--desk-weight-title)']
+
+  it.each(['mac', 'gnome', 'windows'])('is semibold in the %s look, plain or folding, as written or not', look => {
+    render(
+      <div data-look={look}>
+        <Sidebar label="Mailboxes" value="inbox" onChange={() => {}} sections={[
+          { id: 'plain', label: 'Places', items: [{ id: 'inbox', label: 'Inbox' }] },
+          { id: 'written', label: 'ada@example.com', asWritten: true, items: [{ id: 'sent', label: 'Sent' }] },
+          { id: 'folds', label: 'ada@work.example', asWritten: true, collapsible: true, items: [{ id: 'work', label: 'Inbox' }] },
+        ]} />
+      </div>,
+    )
+    for (const section of ['plain', 'written', 'folds']) expect(SEMIBOLD, section).toContain(weight(heading(section)))
+    const label = document.querySelector('[data-section="folds"] .desk-sidebar-fold-label')
+    expect(label).not.toBeNull()
+    expect(SEMIBOLD).toContain(weight(label))
   })
 })
