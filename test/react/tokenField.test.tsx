@@ -9,7 +9,7 @@ import { perform } from '../../src/core/commands.js'
 import { DeskProvider, Desktop, DragProvider, MenuBar, menuAction, menuCommand, Popover, Sheet, TokenField, useCommand, useContextMenu, useDeskState } from '../../src/react/index.js'
 import { reconcileIds } from '../../src/react/tokenField.js'
 import type { TokenFieldProps, TokenMenuContext } from '../../src/react/index.js'
-import { inMedia, parse as parseCss } from '../stylesheet.js'
+import { inMedia, parse as parseCss, winner } from '../stylesheet.js'
 
 /*
  * TokenField (desk#461). Every rule in the issue has a test here, and the hard one, that what is committed is exactly
@@ -805,6 +805,76 @@ describe('TokenField: its look', () => {
 
   it('shows hover on a suggestion apart from the keyboard’s highlight', () => {
     expect(decl('.desk-token-suggestion:hover:not([data-active])', 'background')).toMatch(/var\(--desk-ink\)/)
+  })
+})
+
+/*
+ * A token tinted with its item's colour (desk#488): the colour set on the token as its accent, a pale fill worked out
+ * from it (its contrast is measured in lightLayers.test.ts). Never on a bad, selected or focused token.
+ */
+describe('TokenField: tokenTint', () => {
+  const rules = parseCss([{ part: 'controls', css: readFileSync('src/css/controls.css', 'utf8') }])
+  const TINTS: Record<string, string> = { 'ada@example.org': '#e11d48', 'alan@example.org': '#ffd60a' }
+  const tokenTint = (person: Person) => TINTS[person.address]
+  const accentOf = (element: Element) => (element as HTMLElement).style.getPropertyValue('--desk-accent')
+
+  it('sets the item’s colour on its token as the token’s accent, and marks it tinted', () => {
+    mount({ initial: [ADA, ALAN], tokenTint })
+    expect(accentOf(token('Ada Lovelace'))).toBe('#e11d48')
+    expect(accentOf(token('Alan Turing'))).toBe('#ffd60a')
+    expect(tokens().map(t => t.hasAttribute('data-tint'))).toEqual([true, true])
+  })
+
+  it('leaves a token as it is today when tokenTint gives undefined, or isn’t given', () => {
+    mount({ initial: [ADA, GRACE], tokenTint })
+    const grace = token('Grace Hopper')
+    expect(grace.hasAttribute('style')).toBe(false)
+    expect(grace.hasAttribute('data-tint')).toBe(false)
+    cleanup()
+    mount({ initial: [ADA] })
+    expect(token('Ada Lovelace').hasAttribute('style')).toBe(false)
+    expect(token('Ada Lovelace').hasAttribute('data-tint')).toBe(false)
+  })
+
+  it('never tints a bad token, so the bad colour and its mark stay apart', async () => {
+    const { user } = mount({ suggest: NONE, tokenTint: () => '#2f7ff0' })
+    await user.click(field())
+    await user.keyboard('ada{Enter}')
+    const bad = token('ada')
+    expect(bad.hasAttribute('data-invalid')).toBe(true)
+    expect(accentOf(bad)).toBe('')
+    expect(bad.hasAttribute('data-tint')).toBe(false)
+  })
+
+  it('drops the tint from a selected and a focused token, so the selected fill and the focus ring are Desk’s own', async () => {
+    const { user } = mount({ initial: [ADA, ALAN], tokenTint })
+    await user.click(token('Ada Lovelace'))
+    const ada = token('Ada Lovelace')
+    expect(ada.hasAttribute('data-selected')).toBe(true)
+    expect(document.activeElement).toBe(ada)
+    expect(accentOf(ada)).toBe('')
+    expect(ada.hasAttribute('data-tint')).toBe(false)
+    expect(accentOf(token('Alan Turing'))).toBe('#ffd60a')
+    // A letter typed goes to the text, the selection gone and the focus with it: tinted again.
+    await user.keyboard('x')
+    expect(document.activeElement).toBe(field())
+    expect(accentOf(token('Ada Lovelace'))).toBe('#e11d48')
+  })
+
+  it('gives the tint a fill only: the selected fill beats it, and the focus ring and the bad colour are left alone', () => {
+    const tint = rules.filter(rule => rule.opened.includes('.desk-token[data-tint]') && rule.at.length === 0)
+    expect(tint.length).toBeGreaterThan(0)
+    for (const rule of tint) expect([...rule.decls.keys()]).toEqual(['background'])
+    const li = document.createElement('li')
+    li.className = 'desk-chip desk-token desk-accent-filled'
+    li.setAttribute('data-tint', '')
+    expect(winner(rules, li, 'background')?.opened).toContain('.desk-token[data-tint]')
+    li.setAttribute('data-selected', '')
+    expect(winner(rules, li, 'background')?.opened).toContain('.desk-token[data-selected]')
+  })
+
+  it('drops the tint under forced colours, as other fills do', () => {
+    expect(rules.filter(rule => rule.opened.includes('.desk-token[data-tint]') && inMedia(rule, 'forced-colors')).map(rule => rule.decls.get('background'))).toEqual(['Canvas'])
   })
 })
 

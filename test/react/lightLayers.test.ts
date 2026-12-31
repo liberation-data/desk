@@ -682,7 +682,36 @@ describe('each scope\'s words on each of its grounds, from the tokens it resolve
     ].sort())
     // And every rule that paints the mark is one measured above, each of its keyframes too.
     const measured = MARKS.flatMap(mark => { const rule = markRule(mark)!; return (mark.at ? rule.opened : [mark.selector]).map(selector => `${keyframes(rule)}${selector} ${mark.property}`) })
-    expect(paints(decl => decl.includes('var(--desk-accent-mark)')).sort()).toEqual([...new Set(measured)].sort())
+    // A tinted token's fill (desk#488) is the mark mixed into the surface, under words: measured for them below.
+    expect(paints(decl => decl.includes('var(--desk-accent-mark)')).sort()).toEqual([...new Set(measured), '.desk-token[data-tint] background'].sort())
+  })
+
+  /*
+   * A token tinted with its item's colour (desk#488): TokenField sets the colour on the token as its accent, and its rule
+   * mixes the accent as a mark (held as the scheme holds it) into the surface. The label (ink) and the × (muted) on that
+   * fill, 4.5:1 or more in light and dark, for a circle of hues, a near-white, a near-black and a saturated yellow; and
+   * for the raw colour too, as a browser without relative colour mixes it.
+   */
+  const toHex = (rgb: Rgb) => `#${rgb.map(c => Math.round(c).toString(16).padStart(2, '0')).join('')}`
+  const TINTS = [...Array.from({ length: 12 }, (_, i) => toHex(fromOklch(0.65, 0.18, (i * Math.PI) / 6))), '#f8f8f6', '#141414', '#ffd60a']
+
+  it('holds a tinted token\'s label and × 4.5:1 or more on its fill, for any hue, light and dark (desk#488)', () => {
+    const rule = all.find(r => r.opened.includes('.desk-token[data-tint]') && r.decls.has('background') && r.at.length === 0)
+    const share = /^color-mix\(in srgb, var\(--desk-accent-mark\) (\d+)%, var\(--desk-surface\)\)$/.exec(rule?.decls.get('background') ?? '')?.[1]
+    expect(share, rule?.decls.get('background')).toBeDefined()
+    expect(TINTS).toHaveLength(15)
+    const under = scopes.slice(0, 2).flatMap(scope => {
+      const t = scope.tokens
+      const surface = over(value(t, '--desk-surface'), WHITE)
+      return TINTS.flatMap(tint => [painted('var(--desk-accent-mark)', tint, t), hex(tint)].flatMap((colour, raw) => {
+        const fill = mix(colour, surface, Number(share) / 100)
+        return ['--desk-ink', '--desk-muted'].flatMap(name => {
+          const ratio = contrast(over(value(t, name), fill), fill)
+          return ratio < 4.5 ? [`${scope.name}, ${tint}${raw ? ' raw' : ''}, ${name}: ${ratio.toFixed(2)}`] : []
+        })
+      }))
+    })
+    expect(under).toEqual([])
   })
 
   it('resolves every scope\'s grounds and words from the stylesheet', () => {
