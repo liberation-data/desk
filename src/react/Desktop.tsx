@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
-import { addCommandHandler, addDeskCommands, DeskCommands, keyWindowFree, setDeskStage, STAGE_ATTRIBUTE, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
+import { addCommandHandler, addDeskCommands, DeskCommands, isCovered, keyWindowFree, setDeskStage, STAGE_ATTRIBUTE, subscribeSheets, WINDOW_ATTRIBUTE, windowElement } from '../core/commands.js'
 import { focusedId, isMinimized, onDesk } from '../core/desk.js'
 import type { Desk } from '../core/desk.js'
 import type { DeskWindow, Frame, WindowId, WindowLimits } from '../core/types.js'
@@ -432,7 +432,10 @@ export function Desktop({ renderWindow, title, note, info, actions, limits, defa
     document.addEventListener('focusin', onFocus, true)
     const onBlur = () => void run({ type: 'blur' })
     addEventListener('blur', onBlur)
+    // A sheet in the window takes its keys, though they stay in the window: it ends the mode (#530). A desk's is outside, so focus ends it.
+    const unsheet = subscribeSheets(() => void (isCovered(windowNow()) && run({ type: 'sheet' })))
     return () => {
+      unsheet()
       removeEventListener('blur', onBlur)
       document.removeEventListener('keydown', onKey, true)
       document.removeEventListener('pointerdown', onPointer, true)

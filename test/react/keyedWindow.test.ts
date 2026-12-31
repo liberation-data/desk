@@ -35,6 +35,7 @@ describe('the keyboard mode, every event', () => {
     // The pointer and the focus.
     ['a pointer pressed anywhere keeps it', { type: 'pointer' }, end('keep', 'float')],
     ['a pointer with nothing stepped changes nothing', { type: 'pointer' }, end('keep'), FROM],
+    ['a sheet attached to the window keeps it', { type: 'sheet' }, end('keep', 'float')],
     ['focus moving within the window goes on', { type: 'focus', inside: true }, PASS],
     ['focus leaving the window keeps it', { type: 'focus', inside: false }, end('keep', 'float')],
     ['the page losing the focus puts it back', { type: 'blur' }, end('back')],
