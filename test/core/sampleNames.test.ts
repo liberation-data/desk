@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 
 /*
  * Sample names are neutral (desk#576): the people in tests, the catalog, the examples and the docs have first names
- * such as Alex, Sam and Robin and example.org addresses, never anyone real. These are the real people the fixtures
- * once named, so none comes back. Not a list of everyone famous: a new real name found goes here when it is replaced.
+ * such as Alex, Sam and Robin and example.org addresses, never anyone real. These are the famous people the fixtures
+ * once named, so none comes back. Not a list of everyone famous: a new famous name found goes here when it is replaced.
+ * Not a list of private people either, whose names a guard would only repeat: those are caught in review.
  */
 const REAL = [
   'Lovelace',
