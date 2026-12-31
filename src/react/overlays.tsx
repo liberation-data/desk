@@ -4,7 +4,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { addCommandBarrier, attachSheet, deskWindow, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { Button, returnPerformsDefault } from './controls.js'
 import { OwnerContext, useOptionalDesk, useWindowId, WindowContext } from './context.js'
-import { hasLayerAbove, tabbable, useFocusTrap, useLayer } from './layers.js'
+import { hasLayerAbove, startStop, useFocusTrap, useLayer } from './layers.js'
 import { askedAlert, followAnchor, placePopover, windowBounds } from './place.js'
 import { useMediaQuery } from './mediaQuery.js'
 import { missingProvider } from './missingProvider.js'
@@ -226,9 +226,7 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   // trap's first stop would be a destructive button (a sheet with no field, its destructive action first), focus
   // starts on the first stop that isn't one, Cancel. A field, or a Cancel that comes first, keeps it.
   useEffect(() => {
-    const stops = open && host && panel.current ? tabbable(panel.current) : []
-    if (stops[0]?.dataset.intent !== 'destructive') return
-    ;(stops.find(stop => stop.dataset.intent !== 'destructive') ?? panel.current)?.focus({ preventScroll: true })
+    if (open && host && panel.current) startStop(panel.current).focus({ preventScroll: true })
   }, [open, host])
   const onKeyDown = useModalToDesk(scrim, open && host !== null && level === 'desk')
   // Return performs the default button in its actions (HIG.md §6).

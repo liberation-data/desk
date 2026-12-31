@@ -533,7 +533,7 @@ describe('Sheet', () => {
    */
   describe('takes the focus back from a frame it covers (desk#527)', () => {
     afterEach(() => vi.useRealTimers())
-    function Covered({ level = 'window', open = true }: { readonly level?: 'window' | 'desk' | 'both'; readonly open?: boolean }) {
+    function Covered({ level = 'window', open = true, field = <TextField label="File name" />, actions = <Button>Export</Button> }: { readonly level?: 'window' | 'desk' | 'both'; readonly open?: boolean; readonly field?: ReactNode; readonly actions?: ReactNode }) {
       const [desk] = useState(() => {
         const desk = createDesk()
         // The key window last: card, under both sheets, as jsdom has no inert to keep the desk's focus out of a window.
@@ -541,8 +541,8 @@ describe('Sheet', () => {
         return desk
       })
       const sheet = (
-        <Sheet open={open} onDismiss={() => {}} title="Export rides" actions={<Button>Export</Button>}>
-          <TextField label="File name" />
+        <Sheet open={open} onDismiss={() => {}} title="Export rides" actions={actions}>
+          {field}
           <AppFrame title="Preview" srcDoc="<p>preview</p>" />
         </Sheet>
       )
@@ -609,6 +609,29 @@ describe('Sheet', () => {
       export_.disabled = true
       frameTakes('card app')
       expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
+    it('to the first stop, when where it was is gone, folded away or inert by then', () => {
+      vi.useFakeTimers()
+      for (const off of [(el: HTMLElement) => el.remove(), (el: HTMLElement) => el.setAttribute('hidden', ''), (el: HTMLElement) => el.setAttribute('inert', '')]) {
+        const { unmount } = render(<Covered field={<><TextField label="File name" /><TextField label="Note" /></>} />)
+        const note = screen.getByRole('textbox', { name: 'Note' })
+        act(() => note.focus())
+        off(note.closest('.desk-field') as HTMLElement)
+        frameTakes('card app')
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+        unmount()
+      }
+    })
+
+    it('never to a destructive button, as the sheet opens on Cancel', () => {
+      vi.useFakeTimers()
+      render(<Covered field={null} actions={<><Button intent="destructive">Delete</Button><Button>Cancel</Button><Button intent="default">Export</Button></>} />)
+      const export_ = screen.getByRole<HTMLButtonElement>('button', { name: 'Export' })
+      act(() => export_.focus())
+      export_.disabled = true
+      frameTakes('card app')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
     })
 
     it('from a frame in a window behind, which comes forward with it', () => {

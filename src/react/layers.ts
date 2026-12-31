@@ -59,12 +59,18 @@ const passedRadio = (el: HTMLElement, root: HTMLElement) =>
   el instanceof HTMLInputElement && el.type === 'radio' && !el.checked && el.name !== '' &&
   root.querySelector(`input[type="radio"][name="${CSS.escape(el.name)}"]:checked`) !== null
 
+/** Not inert, nor hidden (a folded disclosure's fields): where focus can be at all. */
+const shown = (el: HTMLElement) => !el.closest('[inert], [hidden]')
+
 /**
- * What Tab stops at inside `root`, in order: not inert, not hidden (a folded disclosure's fields), and not a control
- * kept out of Tab (a segmented control's other options, the unchosen radios of a group).
+ * What Tab stops at inside `root`, in order: shown, and not a control kept out of Tab (a segmented control's other
+ * options, the unchosen radios of a group).
  */
 export const tabbable = (root: HTMLElement) =>
-  [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => el.tabIndex >= 0 && !el.closest('[inert], [hidden]') && !passedRadio(el, root))
+  [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => el.tabIndex >= 0 && shown(el) && !passedRadio(el, root))
+
+/** Where focus starts in `root`: its first stop, but never a destructive button (HIG.md §6), Return would press it. */
+export const startStop = (root: HTMLElement) => tabbable(root).find(stop => stop.dataset.intent !== 'destructive') ?? root
 
 /** The element with focus, or null when none has it (the body holds it then). */
 const focused = () =>
@@ -124,9 +130,9 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
         const at = document.activeElement
         const sheet = panel.current
         if (!(at instanceof HTMLIFrameElement) || !sheet || (deskSheetOver(at) ?? attachedSheet(at)) !== sheet) return
-        if (was && sheet.contains(was)) was.focus({ preventScroll: true })
-        // Gone, or off since (a button disabled as it saves): the first stop.
-        if (document.activeElement === at) (tabbable(sheet)[0] ?? sheet).focus({ preventScroll: true })
+        if (was && sheet.contains(was) && shown(was)) was.focus({ preventScroll: true })
+        // Gone, or off since (a button disabled as it saves, a field folded away): where the sheet starts.
+        if (document.activeElement === at) startStop(sheet).focus({ preventScroll: true })
       })
     document.addEventListener('keydown', onKeyDown, true)
     document.addEventListener('focusin', onFocusIn, true)
