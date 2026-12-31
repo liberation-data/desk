@@ -8,7 +8,9 @@
  *   - a press over the frame lands on the sheet's scrim, and the app hears no click;
  *   - Tab and Shift-Tab go round the sheet, never into the frame;
  *   - the app's own script taking the focus back (no press of its own) gets none, and hears no key;
- *   - nor does it with the page in the background (another tab in front): Chrome still fires the page's blur as the
+ *   - the host's own script focusing a field the sheet covers (an app's autofocus after a fetch) gets none either:
+ *     a window's sheet takes it back, and a desk-level sheet's inert page never gives it (desk#555);
+ *   - nor does the frame with the page in the background (another tab in front): Chrome still fires the page's blur as the
  *     frame takes the focus there, and the person comes back to the sheet (desk#555);
  *   - closed, the app takes the focus and its keys again.
  * The frame's script forwards no keys to the host (APP_BRIDGE_SCRIPT), so the app's own keys are the only path.
@@ -81,6 +83,15 @@ for (const [how, ms, level] of [['a host action', 0, 'window'], ['a timer', 200,
   await page.keyboard.type('z')
   check(`${how}: the app's own script can't take the focus from the sheet`, !(await inFrame()), await hostFocus())
   check(`${how}: and hears no key`, (await heard()).length === 0)
+
+  // The host's own script focuses a field under the sheet, as an app might after a fetch.
+  await page.focus('[aria-label="Sheet field"]')
+  await page.$eval('[aria-label="Sheet field"]', field => (field.value = ''))
+  await page.evaluate(() => document.querySelector('[aria-label="Host field"]').focus())
+  await page.keyboard.type('h')
+  check(`${how}: the host's own script can't take the focus from the sheet`, (await hostFocus()) === 'Sheet field', await hostFocus())
+  check(`${how}: and what is typed goes to the sheet, none of it to the field`,
+    (await page.$eval('[aria-label="Sheet field"]', field => field.value)) === 'h' && (await page.$eval('[aria-label="Host field"]', field => field.value)) === '')
 
   // The page in the background as the app takes the focus: another tab in front, so the page has no focus of its own.
   const other = await browser.newPage()

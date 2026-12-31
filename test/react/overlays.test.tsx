@@ -552,6 +552,7 @@ describe('Sheet', () => {
             title={id => id}
             renderWindow={id => (
               <>
+                <TextField label={`${id} field`} />
                 <AppFrame title={`${id} app`} srcDoc="<p>app</p>" />
                 {id === 'card' && level !== 'desk' && sheet}
               </>
@@ -673,6 +674,39 @@ describe('Sheet', () => {
       rerender(<Covered open={false} />)
       act(() => vi.advanceTimersByTime(0))
       expect(document.activeElement).toBe(screen.getByTitle('card app'))
+    })
+
+    /*
+     * A field of the host's own under the sheet focuses itself by script, an app's autofocus after a fetch (desk#555): the
+     * page sees its focusin, so the sheet takes it back there and then. A desk-level sheet's page is inert in a browser,
+     * where it never gets the focus (scripts/frame-sheet-check.mjs); jsdom has no inert.
+     */
+    it('from a field of the host in its window, to where it was in the sheet (desk#555)', () => {
+      render(<Covered />)
+      const export_ = screen.getByRole('button', { name: 'Export' })
+      act(() => export_.focus())
+      act(() => screen.getByRole('textbox', { name: 'card field' }).focus())
+      expect(document.activeElement).toBe(export_)
+    })
+
+    it('from a field of the host, to the first stop when where it was is off by then (desk#555)', () => {
+      render(<Covered />)
+      const export_ = screen.getByRole<HTMLButtonElement>('button', { name: 'Export' })
+      act(() => export_.focus())
+      export_.disabled = true
+      act(() => screen.getByRole('textbox', { name: 'card field' }).focus())
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
+    it('leaves it to a field in a window the sheet does not cover, and gives it back closed (desk#555)', () => {
+      const { rerender } = render(<Covered />)
+      const notes = screen.getByRole('textbox', { name: 'notes field' })
+      act(() => notes.focus())
+      expect(document.activeElement).toBe(notes)
+      rerender(<Covered open={false} />)
+      const card = screen.getByRole('textbox', { name: 'card field' })
+      act(() => card.focus())
+      expect(document.activeElement).toBe(card)
     })
 
     it('leaves it to a frame in the sheet, and to one in a window the sheet does not cover', () => {
