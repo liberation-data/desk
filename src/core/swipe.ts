@@ -154,9 +154,9 @@ export function watchSwipes(element: HTMLElement, send: (gesture: AppGesture) =>
     sample(x)
     send({ type: 'swipe', phase: 'move', delta: x })
   }
-  // Leaving the window mid-swipe leaves it unfinished: the host puts things back.
 
   element.addEventListener('wheel', onWheel, { passive: false })
+  // Leaving the window mid-swipe leaves it unfinished: the host puts things back.
   const stopLeft = whenLeft(() => finish('cancel'))
   return () => {
     finish('cancel')

@@ -172,6 +172,20 @@ describe('usePull', () => {
     steps(screen.getByRole('list'), 12)
     expect(onPull).toHaveBeenCalledTimes(1)
   })
+
+  it('starts at rest, and says nothing, for a list replaced while it was held', () => {
+    function List({ name }: { readonly name: string }) {
+      const list = useRef<HTMLUListElement>(null)
+      const [busy, setBusy] = useState(false)
+      const mark = usePull(list, { label: 'Checking', busy, onPull: () => setBusy(true) })
+      return <div>{mark}<ul key={name} ref={list} /></div>
+    }
+    const { rerender } = render(<List name="a" />)
+    steps(screen.getByRole('list'), 12)
+    expect([screen.getByRole('list').getAttribute('data-desk-pull'), said()]).toEqual(['held', 'Checking'])
+    rerender(<List name="b" />)
+    expect([screen.getByRole('list').getAttribute('data-desk-pull'), said()]).toEqual(['rest', ''])
+  })
 })
 
 describe('its styles', () => {

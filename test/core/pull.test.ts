@@ -85,6 +85,13 @@ describe('watchPulls, on a trackpad', () => {
     expect([heard, drawn]).toEqual([[], []])
   })
 
+  it('counts one begun a part of a px short of the top, where a fractional zoom can leave it', () => {
+    const { list, heard, steps } = watched()
+    list.scrollTop = 0.5
+    steps(12, -10)
+    expect(heard).toEqual(['pull'])
+  })
+
   it('lets go of one that stops short, after the pause that ends a run', () => {
     const { heard, steps, clock } = watched()
     steps(5, -10)
@@ -123,6 +130,20 @@ describe('watchPulls, on a trackpad', () => {
       const { heard, drawn, wheel } = watched()
       for (let i = 0; i < 10; i++) wheel(init)
       expect([init, heard, drawn]).toEqual([init, [], []])
+    }
+  })
+
+  it('never counts a notch however the page is scaled: zoomed in, it is fewer px', () => {
+    const scale = window.devicePixelRatio
+    try {
+      for (const [zoom, notch] of [[1.25, 96], [2, 60], [3, 40], [0.5, 240]] as const) {
+        Object.defineProperty(window, 'devicePixelRatio', { value: zoom, configurable: true })
+        const { heard, drawn, wheel } = watched()
+        for (let i = 0; i < 10; i++) wheel({ deltaY: -notch })
+        expect([zoom, heard, drawn]).toEqual([zoom, [], []])
+      }
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { value: scale, configurable: true })
     }
   })
 
@@ -217,12 +238,14 @@ describe('watchPulls, on a touch screen', () => {
   })
 
   it('is let go by a wheel, which adds nothing to it', () => {
-    const { heard, touch, wheel, clock } = watched()
+    const { heard, touch, wheel, steps, clock } = watched()
     touch('touchstart', [[50, 100]])
     touch('touchmove', [[50, 210]])
     wheel({ deltaY: -120 })
     touch('touchmove', [[50, 300]])
     touch('touchend', [])
+    // Still the wheel's run.
+    steps(12, -10)
     clock.advance(200)
     expect(heard).toEqual(['cancel'])
   })
@@ -268,7 +291,8 @@ describe('watchPulls, on a touch screen', () => {
     const back = watched()
     back.touch('touchstart', [[50, 100]])
     back.touch('touchmove', [[50, 260]])
-    back.touch('touchmove', [[50, 130]])
+    back.touch('touchmove', [[50, 60]])
+    expect(back.drawn.at(-1)).toBe(0)
     back.touch('touchend', [])
     expect(back.heard).toEqual(['cancel'])
     const two = watched()
@@ -301,6 +325,44 @@ describe('watchPulls, on a touch screen', () => {
     touch('touchmove', [[50, 300]], list)
     touch('touchend', [], list)
     expect(heard).toEqual(['cancel', 'pull'])
+  })
+
+  it('is let go as the system takes a touch whose row was taken away under it', () => {
+    const { row, heard, touch } = watched()
+    touch('touchstart', [[50, 100]])
+    touch('touchmove', [[50, 300]])
+    row.remove()
+    touch('touchcancel', [])
+    expect(heard).toEqual(['cancel'])
+  })
+
+  it('leaves a touch whose moves something inside uses for itself', () => {
+    const { row, heard, drawn, touch } = watched()
+    row.addEventListener('touchmove', e => e.preventDefault())
+    touch('touchstart', [[50, 100]])
+    touch('touchmove', [[50, 200]])
+    touch('touchmove', [[50, 300]])
+    touch('touchend', [])
+    expect([heard, drawn]).toEqual([[], []])
+  })
+
+  it('leaves two fingers moved down together', () => {
+    const { heard, drawn, touch } = watched()
+    touch('touchstart', [[50, 100], [90, 100]])
+    touch('touchmove', [[50, 300], [90, 300]])
+    touch('touchend', [])
+    expect([heard, drawn]).toEqual([[], []])
+  })
+
+  it('is not let go by the pause of a wheel’s run before it', () => {
+    const { heard, steps, touch, clock } = watched()
+    steps(1, 10)
+    touch('touchstart', [[50, 100]])
+    touch('touchmove', [[50, 300]])
+    clock.advance(200)
+    expect(heard).toEqual([])
+    touch('touchend', [])
+    expect(heard).toEqual(['pull'])
   })
 
   it('leaves a drag up, a sideways one, and one begun further down', () => {
