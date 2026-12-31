@@ -20,7 +20,7 @@ applyThemeBasics({ mode: params.get('theme') === 'dark' ? 'dark' : 'light', look
 
 const REPLY =
   '<p>Sounds good. Two things:</p><ul><li><p>I can bring <strong>tea</strong></p></li><li><p>and <em>cake</em></p></li></ul>' +
-  '<p>On Monday, Sam Whitlock wrote:</p><blockquote><p>Are you in for Saturday?</p><blockquote><p>Meet at the summit car park at 6.</p></blockquote>' +
+  '<p>On Monday, Sam wrote:</p><blockquote><p>Are you in for Saturday?</p><blockquote><p>Meet at the summit car park at 6.</p></blockquote>' +
   '<p>Details at <a href="https://example.com/ride">the club page</a>.</p></blockquote>'
 
 function Page() {

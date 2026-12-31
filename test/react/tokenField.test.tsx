@@ -2364,15 +2364,15 @@ describe('TokenField: what a suggestion shows', () => {
   })
 
   it('draws the app’s picture before the label, hidden from assistive technology, out of the option’s name', async () => {
-    const { user } = mount({ suggestionIcon: initials, suggestionDetail: person => person.address })
+    const { user } = mount({ suggest: () => [MUM], suggestionIcon: initials, suggestionDetail: person => person.address })
     await user.click(field())
-    await user.keyboard('ad')
+    await user.keyboard('ro')
     const option = screen.getByRole('option')
     const icon = option.querySelector('.desk-token-suggestion-icon')!
     expect(icon.getAttribute('aria-hidden')).toBe('true')
-    expect(icon.textContent).toBe('A')
+    expect(icon.textContent).toBe('RS')
     expect(option.firstElementChild).toBe(icon)
-    expect(screen.getByRole('option', { name: 'Adaada@example.org' })).toBe(option)
+    expect(screen.getByRole('option', { name: 'Robin Samplerobin@example.org' })).toBe(option)
   })
 
   it('without the new props, draws a suggestion as before: no picture, no mark, fullText under the label', async () => {
