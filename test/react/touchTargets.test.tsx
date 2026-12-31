@@ -77,7 +77,7 @@ describe('touch targets (HIG.md §9)', () => {
     expect(coarseFor('.desk-slider-track').some(rule => rule.decls.get('height') === '44px')).toBe(true)
   })
 
-  it.each(['.desk-sidebar-fold', '.desk-sidebar-item'])('draws %s a finger tall, under a finger only: an area grown past it would take the taps of the rows beside it', part => {
+  it.each(['.desk-sidebar-fold', '.desk-sidebar-item'])('draws %s a finger tall, not just its hit area (grown past it, an area would take the taps of the rows beside it), under a finger only', part => {
     expect(coarseFor(part).some(rule => rule.decls.get('min-height') === '44px')).toBe(true)
     expect(plainFor(part).some(rule => rule.decls.get('min-height') === '44px')).toBe(false)
   })
