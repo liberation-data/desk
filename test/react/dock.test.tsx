@@ -971,6 +971,20 @@ describe('telling a host a stack shows', () => {
       }
     }))
 
+  it('says open once as a right-click on the same item opens its menu again (desk#521)', () =>
+    withTimers(() => {
+      const told = vi.fn()
+      render(view(HANDOFF(), told))
+      const music = screen.getByRole('button', { name: 'Music' })
+      fireEvent.contextMenu(music, { clientX: 30, clientY: 30 })
+      fireEvent.pointerDown(music, { button: 2, pointerType: 'mouse', clientX: 40, clientY: 40 })
+      fireEvent.contextMenu(music, { clientX: 40, clientY: 40 })
+      fireEvent.pointerUp(music, { button: 2, pointerType: 'mouse' })
+      act(() => vi.runAllTimers())
+      expect(screen.getAllByRole('menu').map(m => m.getAttribute('aria-label'))).toEqual(['Music'])
+      expect(told.mock.calls).toEqual([[true]])
+    }))
+
   it('says open once as a click on a stack takes over from an open item\u2019s menu (desk#521)', () =>
     withTimers(() => {
       const told = vi.fn()
