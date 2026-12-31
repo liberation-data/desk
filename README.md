@@ -501,7 +501,8 @@ narrowest there. `sideScrolls` says the side section scrolls, as a long `Sidebar
 (Windows', GNOME's with overlay scrolling off), measured on the side's own scroller (its `Sidebar`, else the panel's
 first element), is added to `min`, so what `min` was chosen to hold still fits once the bar shows (side by side only;
 nothing where bars are drawn over the content). Once seen it is kept, so
-widening the panel until it no longer scrolls doesn't narrow it again. `at="end"` puts the side section on the
+widening the panel until it no longer scrolls doesn't narrow it again. A `Sidebar` that is a section's own child fills
+its height, its recess down to the window's edge however short its list, and a long one scrolls itself. `at="end"` puts the side section on the
 right. Under `dir="rtl"` the sections are mirrored, `at="start"` on the right, and so is the edge: it follows the
 pointer, and the arrow pointing away from the side section widens it. The direction is read as each drag or key
 begins, so a `dir` changed later is followed; the size kept and announced is the same either way. `orientation="vertical"` puts one above the other instead, such as an
