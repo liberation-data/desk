@@ -199,14 +199,29 @@ describe('checkChrome', () => {
     }
   })
 
-  it("takes a dock item's name as plain text, as its label, and drops the item when it is not (#485)", () => {
+  it("takes a dock item's name as plain text, as its label (#485)", () => {
     const stack = (fields: Record<string, unknown>) => ({ type: 'stack', id: 's', label: 'S', items: [item(fields)] })
     expect(dockOf(item({ name: 'X, 3 waiting' }), stack({ name: 'X, asleep' }))).toEqual({ dock: [item({ name: 'X, 3 waiting' }), stack({ name: 'X, asleep' })], dropped: 0 })
-    for (const name of [42, { toString: 'x' }, 'x'.repeat(1001), 'evil\u202egnp.exe', 'two\u0000parts']) {
-      const { dock, dropped } = dockOf(item({ name }), item({ id: 'ok' }))
-      expect(dock.map(d => d.id)).toEqual(['ok'])
-      expect(dropped).toBe(1)
+  })
+
+  // A bad optional field costs only itself (#565), as a bad image does: the item is kept without it, and the bad value
+  // never reaches the dock. Its required label still names it.
+  it.each(['name', 'description', 'badge'])("drops a dock item's bad %s, keeps the item, and never passes the value on", field => {
+    const stack = (fields: Record<string, unknown>) => ({ type: 'stack', id: 's', label: 'S', items: [item(fields)] })
+    for (const bad of [42, { toString: 'x' }, 'x'.repeat(1001), 'evil\u202egnp.exe', 'two\u0000parts']) {
+      const checked = checkChrome(withDock(item({ [field]: bad }), stack({ [field]: bad })), ORIGIN)
+      if (!checked.ok) throw new Error('refused')
+      expect(checked.chrome.dock).toStrictEqual([item({}), stack({})])
+      if (typeof bad === 'string') expect(JSON.stringify(checked.chrome)).not.toContain(bad.slice(0, 20))
+      expect(checked.dropped).toEqual([`a dock item's ${field} is not plain text`, `a dock item's ${field} is not plain text`])
     }
+  })
+
+  it("drops each of a dock item's bad fields alone, with a reason each, and keeps its good ones (#565)", () => {
+    const checked = checkChrome(withDock(item({ name: 42, description: 'Fine', badge: 'two\u0000parts', image: 'https://evil.example/x.png' })), ORIGIN)
+    if (!checked.ok) throw new Error('refused')
+    expect(checked.chrome.dock).toStrictEqual([item({ description: 'Fine' })])
+    expect(checked.dropped).toEqual(["a dock item's name is not plain text", "a dock item's image is not from the app", "a dock item's badge is not plain text"])
   })
 
   it('drops a settings section that fails, and keeps the others', () => {

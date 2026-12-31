@@ -1436,7 +1436,7 @@ rules above, so every transport keeps them alike:
   `wordmarkImage` must be on the app's origin or `data:` PNG, JPEG, WebP, AVIF or GIF (no SVG), the
   `wordmarkImage` at most 480 wide. Relative ones come back resolved
   against the app. A part that fails costs only itself: a menu item, dock item, Settings section, link or
-  fact is dropped, a bad image or fact link is dropped from its item (a bad `wordmarkImage` from About), and so is a menu's `icon` that is not one
+  fact is dropped, a bad image or fact link is dropped from its item (a bad `wordmarkImage` from About), as is a dock item's `name`, `description` or `badge` that is not plain text, and so is a menu's `icon` that is not one
   of Desk's (`DESK_ICONS`) or a `badge` that is not text of at most 4 characters, and the rest is drawn. `chrome`
   gets the reasons as its third argument (`dropped`), for the host to log. Chrome of the wrong shape (a
   top-level field that is not a list, over 2 MiB, not plain JSON data, or a stack in a stack) is not drawn at all, so the app

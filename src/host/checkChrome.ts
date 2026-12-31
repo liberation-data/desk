@@ -11,7 +11,7 @@ import { fromOriginOrData, IMAGE_DATA, onOrigin } from './checkTheme.js'
  * host checks the chrome first and draws only a copy built from what passed, as it does a theme.
  *
  * One bad part costs only itself: a menu item, dock item, section, link or fact that fails is dropped,
- * and an image (an item's, or About's wordmark) or a fact's link that fails is dropped from its item, which is kept. The rest is drawn,
+ * and an image (an item's, or About's wordmark), a dock item's name, description or badge, or a fact's link that fails is dropped from its item, which is kept. The rest is drawn,
  * and what was dropped is reported for the host to log. Only chrome of the wrong shape is refused
  * whole: not an object, top-level fields that are not lists, too large, not plain data, or nested deeper than the
  * type goes (a stack in a stack, a menu in a menu).
@@ -150,6 +150,9 @@ const menu = (c: Check, value: unknown): HostMenu => {
   }
 }
 
+/** A dock item's optional text, dropped from its item when it fails: its label still names it (#565). */
+const words = (c: Check, item: Fields, key: string) => orDrop(c, () => optional(item, key, value => text(value, `a dock item's ${key}`)), {})
+
 const dockItem = (c: Check, value: unknown): HostDockItem => {
   const item = record(value, 'a dock item')
   if (item.type === 'stack') throw new Malformed('a stack in a stack')
@@ -158,10 +161,10 @@ const dockItem = (c: Check, value: unknown): HostDockItem => {
     type: 'item',
     id: text(item.id, 'a dock id'),
     label: text(item.label, 'a dock label'),
-    ...optional(item, 'description', text),
-    ...optional(item, 'name', text),
+    ...words(c, item, 'description'),
+    ...words(c, item, 'name'),
     ...image(c, item, 'a dock item'),
-    ...optional(item, 'badge', text),
+    ...words(c, item, 'badge'),
     ...optional(item, 'disabled', flag),
     running: flag(item.running, 'running'),
     focused: flag(item.focused, 'focused'),
