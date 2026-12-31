@@ -207,6 +207,12 @@ describe('its styles', () => {
     expect([...document.querySelectorAll(held)]).toEqual([body()])
   })
 
+  it('size a list the same at rest as while it is down, so one with a set height and padding keeps its height', () => {
+    const always = /\n:where\((.+)\) \{[^}]*box-sizing: border-box;[^}]*\}/.exec(readFileSync('src/css/windows.css', 'utf8'))?.[1]
+    inbox()
+    expect([...document.querySelectorAll(always!)]).toEqual([body()])
+  })
+
   it('leave the last row in reach while the list is held down, and turn the spinner only then', () => {
     const css = readFileSync('src/css/windows.css', 'utf8')
     const room = /\n  (.+) \{\n[^}]*border-block-end: var\(--desk-pull, 0px\) solid transparent;\n    box-sizing: border-box;\n  \}/.exec(css)![1]!

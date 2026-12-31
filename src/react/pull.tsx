@@ -22,7 +22,8 @@ const CLOSE_MS = 200
  * Pull to refresh for a list that scrolls itself: `Pane`'s `pull`, for one that can't be in a Pane. Draw what it returns
  * right before the scroller, in the same parent, which must have no `gap`. While the list is drawn down the parent is
  * `overflow: clip`, unless it sets its own. A list keeps the browser's bounce at its ends only by setting its own
- * `overscroll-behavior-y`. A pull is a shortcut: keep a command that does the same (HIG.md §2).
+ * `overscroll-behavior-y`, and is `box-sizing: border-box`: a height it sets has its padding in it. A pull is a
+ * shortcut: keep a command that does the same (HIG.md §2).
  */
 export function usePull(scroller: RefObject<HTMLElement | null>, pull: Pull | undefined): ReactNode {
   const mark = useRef<HTMLSpanElement>(null)

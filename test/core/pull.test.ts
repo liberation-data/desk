@@ -175,6 +175,13 @@ describe('watchPulls, on a trackpad', () => {
     }
   })
 
+  it('counts a trackpad run whose first step is of no px at all', () => {
+    const { heard, wheel, steps } = watched()
+    wheel({ deltaY: 0 })
+    steps(12, -10)
+    expect(heard).toEqual(['pull'])
+  })
+
   it('takes a step of a notch’s size with some sideways to it for a trackpad’s', () => {
     const scale = window.devicePixelRatio
     try {

@@ -96,7 +96,8 @@ const NOTCHES = [100, 120]
 /**
  * Whether a run's first step is a mouse wheel's: a notch or more at once. Zoomed in, a page is given a notch divided by
  * the zoom, so a smaller step is one if it is a whole number of notches in the screen's px, and straight up. Size alone
- * would not do there: on a dense screen a trackpad's quick run starts as large, but seldom on that very px.
+ * would not do there: on a dense screen a trackpad's quick run starts as large, but seldom on that very px. Zoomed in on
+ * a screen scaled by a fraction, a notch can be missed, and pulls: any looser and more of a trackpad's would be lost.
  */
 const isNotch = (event: WheelEvent) => {
   const step = Math.abs(event.deltaY)
@@ -104,7 +105,7 @@ const isNotch = (event: WheelEvent) => {
   return (
     event.deltaMode !== 0 ||
     step >= NOTCHES[0]! ||
-    (event.deltaX === 0 && NOTCHES.some(notch => Math.abs(onScreen - Math.round(onScreen / notch) * notch) < 0.01))
+    (event.deltaX === 0 && onScreen > 99.9 && NOTCHES.some(notch => Math.abs(onScreen - Math.round(onScreen / notch) * notch) < 0.01))
   )
 }
 

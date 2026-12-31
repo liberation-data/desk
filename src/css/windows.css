@@ -890,8 +890,9 @@ button.desk-widget:hover {
 /* Still unless the pull has counted: there is nothing to wait for, and at rest it would turn unseen for ever. */
 .desk-pull-mark:not([data-desk-pull="held"]) .desk-spinner-ring { animation-play-state: paused; }
 
-/* No bounce of the browser's own, which would move it twice; a list's own value wins. */
-:where([data-desk-pull]:not(.desk-pull-mark)) { overscroll-behavior-y: none; }
+/* No bounce of the browser's own, which would move it twice; a list's own value wins. Sized at rest as while it is down,
+   below, or one with a set height and padding would jump as a pull begins. */
+:where([data-desk-pull]:not(.desk-pull-mark)) { overscroll-behavior-y: none; box-sizing: border-box; }
 
 /* What is cut away at its foot is a border, not content, so the last row can still be scrolled to in a long wait. Within
    the list's own height, or one of a set height would grow by as much. */
