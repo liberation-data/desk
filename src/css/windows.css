@@ -951,6 +951,23 @@ button.desk-widget:hover {
   background: var(--desk-recess);
 }
 
+/*
+ * A classic scroll bar on the recess, a Sidebar's too (controls.css), draws its track in it, not as a white strip down the
+ * trailing edge (desk#583; the colours in tokens.css). It is inherited, so a scroller standing on the recess, a white
+ * list or a card, gets the browser's own back (-within), as a scroll bar on the surface has. In dark both tokens are
+ * initial, which makes each declaration invalid at computed-value time: scrollbar-color is inherited, as with none,
+ * an app's own on :root or an ancestor too.
+ */
+.desk-pane-body[data-recessed],
+.desk-recessed,
+.desk-sidebar {
+  scrollbar-color: var(--desk-recess-scrollbar);
+}
+
+:where(.desk-pane-body[data-recessed], .desk-recessed, .desk-sidebar) * {
+  scrollbar-color: var(--desk-recess-scrollbar-within);
+}
+
 /* The HIG's clear edge, and siblings laid out by gap rather than by margins of their own. */
 .desk-pane-body[data-padded] {
   display: flex;
