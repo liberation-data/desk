@@ -184,6 +184,10 @@ describe('right-to-left labels', () => {
       expect(aligns(label), label.textContent!).toBe('right')
       expect(side(label), label.textContent!).toBe('right')
     }
+    // The popup button's wider side stays at its start, the chevron's narrower at its end: logical padding, no physical side.
+    const button = document.querySelector('.desk-popup-button')!
+    expect(winner(rules, button, 'padding-inline')?.decls.get('padding-inline')).toBe('var(--desk-space-3) var(--desk-space-2)')
+    for (const name of ['padding-left', 'padding-right', 'padding-inline-start', 'padding-inline-end']) expect(winner(rules, button, name), name).toBeUndefined()
     const [name, count] = screen.getAllByRole('columnheader')
     expect(aligns(name!)).toBe('start')
     expect(side(name!)).toBe('right')
