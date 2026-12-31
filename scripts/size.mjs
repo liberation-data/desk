@@ -7,7 +7,8 @@
  * it, because an app can import only the ones it draws, and because a part growing is easier to notice
  * than a total growing.
  *
- * Each budget is its entry's measured size plus 1 KiB, rounded up to the next half KiB. A KiB is room for
+ * Each budget is its entry's measured size plus 1 KiB (budgets set before 2026-12 were also rounded up to the
+ * next half KiB). A KiB is room for
  * a feature or two of the size Desk adds, and less than any dependency worth noticing or a module bundled
  * twice; a percentage would give the big entries room to hide one. When a budget is reached, set it to
  * the measured size plus the same margin, in a commit that says what grew; the history is in git.
