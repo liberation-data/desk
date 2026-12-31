@@ -134,9 +134,10 @@ describe('watchPulls, on a trackpad', () => {
   })
 
   it('never counts a notch however the page is scaled: zoomed in, it is fewer px', () => {
+    // The last is a notch of 100 px at 110%, as on Windows: multiplied back it is a hair under 100.
     const scale = window.devicePixelRatio
     try {
-      for (const [zoom, notch] of [[1.25, 96], [2, 60], [3, 40], [0.5, 240]] as const) {
+      for (const [zoom, notch] of [[1.25, 96], [2, 60], [3, 40], [0.5, 240], [Math.fround(1.1), Math.fround(100 / 1.1)]] as const) {
         Object.defineProperty(window, 'devicePixelRatio', { value: zoom, configurable: true })
         const { heard, drawn, wheel } = watched()
         for (let i = 0; i < 10; i++) wheel({ deltaY: -notch })

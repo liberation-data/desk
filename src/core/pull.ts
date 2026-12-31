@@ -11,8 +11,8 @@ import type { RunClock } from './wheelRun.js'
  * once a run (wheelRun.ts), and the momentum after it is ignored. On a touch screen it counts on lift.
  *
  * A mouse's wheel is no pull, and a wheel event has no device. A notch is a large first step (120 px in Chromium on
- * Linux, fewer as the page is zoomed in, so times the page's scale) where a trackpad's run starts with a few px, or it comes in lines or pages.
- * A wheel with finer steps than that can't be told from a trackpad, and pulls.
+ * Linux, 100 on Windows; fewer as the page is zoomed in, so times the page's scale) where a trackpad's run starts with
+ * a few px, or it comes in lines or pages. A wheel with finer steps than that can't be told from a trackpad, and pulls.
  *
  * Something inside that uses the wheel or the touch itself says so with `preventDefault`, as for a swipe, or for a
  * touch with a `touch-action` that leaves out panning up and down: a row that is dragged.
@@ -23,8 +23,8 @@ export const PULL_PX = 120
 /** How far the content is drawn down: as the pull counts, and while it is held; and at most. */
 export const PULL_HELD = 48
 export const PULL_MOST = 64
-/** A first step this large, in the screen's px, is a mouse wheel's notch. */
-const NOTCH_PX = 100
+/** A first step this large, in the screen's px, is a mouse wheel's notch: under 100, which a zoomed page's rounding can miss. */
+const NOTCH_PX = 99
 
 /** How far down the content is drawn for a pull of [travel] px: less for each px the further it goes. */
 export const pullDrawn = (travel: number) => PULL_MOST * (1 - (1 - PULL_HELD / PULL_MOST) ** (travel / PULL_PX))
