@@ -761,6 +761,13 @@ describe('a split in a right-to-left layout (desk#547)', () => {
     expect(kept()).toBe('296')
   })
 
+  it('follows a dir changed after it drew, as the next key begins', () => {
+    const { container } = render(<div dir="ltr"><Split side={<p>side</p>} remember="w"><p>main</p></Split></div>)
+    ;(container.firstElementChild as HTMLElement).dir = 'rtl'
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowLeft' }))
+    expect(kept()).toBe('296')
+  })
+
   it('one above the other, is not mirrored: grows downwards from the top and upwards from the bottom', () => {
     rtl({ orientation: 'vertical' })
     drag(280, 330, 'y')
