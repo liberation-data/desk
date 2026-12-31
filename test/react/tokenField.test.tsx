@@ -743,6 +743,26 @@ describe('TokenField: accessibility', () => {
     expect(group.hasAttribute('data-overflow')).toBe(true)
   })
 
+  it('checks again as the field changes size, with no token added: a window narrowing wraps them', () => {
+    let resized = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(report: () => void) { resized = report }
+      observe() {}
+      disconnect() {}
+    })
+    try {
+      mount({ initial: [ADA], suggest: NONE })
+      const group = screen.getByRole('group', { name: 'To' })
+      Object.defineProperty(group, 'clientHeight', { configurable: true, value: 110 })
+      Object.defineProperty(group, 'scrollHeight', { configurable: true, value: 168 })
+      expect(group.hasAttribute('data-overflow')).toBe(false)
+      resized()
+      expect(group.hasAttribute('data-overflow')).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('shows the placeholder only while the field holds nothing', async () => {
     const { user } = mount({ placeholder: 'name@example.org', suggest: NONE })
     expect(field().getAttribute('placeholder')).toBe('name@example.org')

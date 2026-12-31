@@ -179,11 +179,13 @@ describe('a sidebar section that folds (desk#513)', () => {
   it('remembers the fold under its key, in the desk’s storage scheme, and opens as it was left', () => {
     mail(changing('work', { remember: 'mail.work' }))
     fireEvent.click(fold('work')!)
-    expect(localStorage.getItem('desk.sidebar.mail.work')).not.toBeNull()
+    // In the words earlier versions wrote and read, so a fold kept by one still opens as left in the other.
+    expect(localStorage.getItem('desk.sidebar.mail.work')).toBe('folded')
     cleanup()
     mail(changing('work', { remember: 'mail.work' }))
     expect(folded('work')).toBe(true)
     fireEvent.click(fold('work')!)
+    expect(localStorage.getItem('desk.sidebar.mail.work')).toBe('open')
     cleanup()
     mail(changing('work', { remember: 'mail.work', defaultCollapsed: true }))
     expect(folded('work')).toBe(false)

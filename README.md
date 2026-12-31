@@ -494,8 +494,8 @@ the split, and follows the window as it resizes (a chat at half the window besid
 panel's `min="200sp"` that holds its rows at 100% still holds them at 150%, and a `max="320sp"` beside it grows with it (named for Android's sp; not rem, which
 Desk's text size doesn't change). A plain number never grows with the text. Dragged or stepped, the size
 is remembered as drawn, within `min` and `max`, in the unit of `size`, so a fraction goes on following the window (reset, `size` itself is); a number remembered by an
-earlier version still opens as px. The edge tells assistive technology the size as drawn, in px: the most it may take only where `max` is in px, % or sp
-(other CSS, such as `calc()`, is left to the browser, and the size is then read from the panel). A remembered width below `min` opens at `min`, so raising `min` keeps people who sat at the old
+earlier version still opens as px. The edge tells assistive technology the size as drawn, in px, and the most it may take: `max` where that is in px, % or sp,
+else the split's own length (other CSS, such as `calc()`, is left to the browser, and the size is then read from the panel). A remembered width below `min` opens at `min`, so raising `min` keeps people who sat at the old
 narrowest there. `sideScrolls` says the side section scrolls, as a long `Sidebar` does: a classic scroll bar's room
 (Windows', GNOME's with overlay scrolling off), measured on the side's own scroller (its `Sidebar`, else the panel's
 first element), is added to `min`, so what `min` was chosen to hold still fits once the bar shows (side by side only;

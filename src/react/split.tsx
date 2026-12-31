@@ -62,7 +62,7 @@ export interface SplitProps {
    * The most of the split it may take: a `SplitSize`, `50%` (the default), `420` px or `"320sp"` beside a `min` in sp,
    * or any other CSS length (`"30rem"`). A size remembered from a big screen never leaves a small one without room
    * for the rest. The edge announces the size as drawn, in px (`aria-valuenow`, read from the panel under other CSS),
-   * and `aria-valuemin`; `aria-valuemax` only for a `SplitSize` or px cap, once laid out.
+   * and `aria-valuemin`; `aria-valuemax` once laid out, the cap for a `SplitSize` or px one, else the split's own length.
    */
   readonly max?: SplitSize | string
   /** Remembers the size in this browser under this key, so the panel opens at the size it was left at. */
@@ -308,7 +308,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       aria-valuenow={Math.round(drawn)}
       // Never above what is drawn: a `min` in sp can outgrow a `max` in px as the text grows.
       aria-valuemin={Math.round(Math.min(shown.min, shown.max))}
-      // Left out while the cap can't be read in px.
+      // Left out until laid out; the split's own length under a cap it can't read in px.
       aria-valuemax={shown.max < Infinity ? Math.round(shown.max) : undefined}
       tabIndex={0}
       className="desk-split-edge"

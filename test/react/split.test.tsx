@@ -390,6 +390,18 @@ describe('a split whose side panel scrolls (desk#497)', () => {
     }
   })
 
+  it('adds the bar’s room to a min given as a fraction of the split, for Home too', () => {
+    shown = 15
+    whole = 1000
+    observer()
+    render(<Split side={sidebar} size={210} min="20%" sideScrolls><p>main</p></Split>)
+    expect(edge().getAttribute('aria-valuemin')).toBe('215')
+    expect(size()).toBe('min(max(calc(20% + 15px), 210px), 50%)')
+    act(() => void fireEvent.keyDown(edge(), { key: 'Home' }))
+    expect(size()).toBe('min(max(calc(20% + 15px), 215px), 50%)')
+    expect(edge().getAttribute('aria-valuenow')).toBe('215')
+  })
+
   it('adds nothing unless asked', () => {
     shown = 15
     const watch = observer()
@@ -643,6 +655,40 @@ describe('a split sized as a fraction of itself, or with the text size (desk#541
     whole = 1000
     resize()
     expect(now()).toBe('280')
+  })
+
+  it('widens a fraction at the end edge towards the middle, by the pointer and by the keys', () => {
+    whole = 1000
+    drawn = 400
+    render(<Split side={<p>side</p>} at="end" size="40%" max="80%" remember="w"><p>main</p></Split>)
+    drag(600, 500)
+    expect(localStorage.getItem('desk.split.w')).toBe('50%')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowLeft' }))
+    expect(localStorage.getItem('desk.split.w')).toBe('41.6%')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
+    expect(localStorage.getItem('desk.split.w')).toBe('38.4%')
+  })
+
+  it('widens an sp size at the bottom edge upwards, by the pointer and by the keys', () => {
+    document.documentElement.style.setProperty('--desk-text-scale', '1.5')
+    drawn = 300
+    render(<Split side={<p>log</p>} orientation="vertical" at="end" size="200sp" remember="w"><p>main</p></Split>)
+    drag(600, 540, 'y')
+    expect(localStorage.getItem('desk.split.w')).toBe('240sp')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowUp' }))
+    expect(localStorage.getItem('desk.split.w')).toBe('211sp')
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowDown' }))
+    expect(localStorage.getItem('desk.split.w')).toBe('189sp')
+  })
+
+  it('remembers in the unit of size as it is now, when an app changes size from px to a fraction', () => {
+    whole = 1000
+    const { rerender } = render(<Split side={<p>side</p>} size={280} remember="w"><p>main</p></Split>)
+    rerender(<Split side={<p>side</p>} size="40%" remember="w"><p>main</p></Split>)
+    act(() => void fireEvent.keyDown(edge(), { key: 'ArrowRight' }))
+    expect(localStorage.getItem('desk.split.w')).toBe('29.6%')
+    act(() => void fireEvent.keyDown(edge(), { key: 'Enter' }))
+    expect(localStorage.getItem('desk.split.w')).toBe('40%')
   })
 
   it('leaves a plain number in px at 150%, as it always was', () => {
