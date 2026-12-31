@@ -32,7 +32,7 @@ export interface DockItem {
   readonly description?: string
   /**
    * Its name to assistive technology and in its tooltip, where that says more than its label: a workspace asleep. A
-   * hosted app's dock does not send it to its host.
+   * hosted app's dock sends it to its host, whose dock draws it the same way.
    */
   readonly name?: string
   readonly badge?: ReactNode

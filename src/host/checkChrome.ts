@@ -159,6 +159,7 @@ const dockItem = (c: Check, value: unknown): HostDockItem => {
     id: text(item.id, 'a dock id'),
     label: text(item.label, 'a dock label'),
     ...optional(item, 'description', text),
+    ...optional(item, 'name', text),
     ...image(c, item, 'a dock item'),
     ...optional(item, 'badge', text),
     ...optional(item, 'disabled', flag),

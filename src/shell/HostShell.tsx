@@ -232,6 +232,7 @@ export function dockFromHost(entries: readonly HostDockEntry[], choose: (itemId:
     label: entry.label,
     icon: imageIcon(entry.label, entry.image),
     ...(entry.description === undefined ? {} : { description: entry.description }),
+    ...(entry.name === undefined ? {} : { name: entry.name }),
     ...(entry.badge === undefined ? {} : { badge: entry.badge === '' ? <span className="desk-shell-dot" /> : entry.badge }),
     ...(entry.disabled ? { disabled: true } : {}),
     status: { running: entry.running, focused: entry.focused, minimized: entry.minimized },
