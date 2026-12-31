@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
-import { attachedSheet, WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { attachedSheet, sheetCovering, WINDOW_ATTRIBUTE } from '../core/commands.js'
 
 /*
  * What every overlay needs: a shared stack so Escape dismisses the topmost one
@@ -59,12 +59,18 @@ const passedRadio = (el: HTMLElement, root: HTMLElement) =>
   el instanceof HTMLInputElement && el.type === 'radio' && !el.checked && el.name !== '' &&
   root.querySelector(`input[type="radio"][name="${CSS.escape(el.name)}"]:checked`) !== null
 
+/** Not inert, nor hidden (a folded disclosure's fields): where focus can be at all. */
+const shown = (el: HTMLElement) => !el.closest('[inert], [hidden]')
+
 /**
- * What Tab stops at inside `root`, in order: not inert, not hidden (a folded disclosure's fields), and not a control
- * kept out of Tab (a segmented control's other options, the unchosen radios of a group).
+ * What Tab stops at inside `root`, in order: shown, and not a control kept out of Tab (a segmented control's other
+ * options, the unchosen radios of a group).
  */
 export const tabbable = (root: HTMLElement) =>
-  [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => el.tabIndex >= 0 && !el.closest('[inert], [hidden]') && !passedRadio(el, root))
+  [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => el.tabIndex >= 0 && shown(el) && !passedRadio(el, root))
+
+/** Where focus starts in `root`: its first stop, but never a destructive button (HIG.md §6), Return would press it. */
+export const startStop = (root: HTMLElement) => tabbable(root).find(stop => stop.dataset.intent !== 'destructive') ?? root
 
 /** The element with focus, or null when none has it (the body holds it then). */
 const focused = () =>
@@ -125,3 +131,35 @@ export function useFocusTrap(panel: RefObject<HTMLElement | null>, open: boolean
   return returnTo
 }
 
+/**
+ * A sheet's (Sheet, Alert): an embedded app's frame it covers is a document of its own, whose keys never pass the
+ * sheet, and which its own script can focus, inert or not. Focus it takes, seen here only as the page's own blur, comes
+ * back to where it was in `panel` (desk#527): a turn later, as Chrome keeps the frame focused if it is moved during
+ * that blur. Where that is gone or off by then, it goes where `start` says the sheet opens.
+ */
+export function useFocusFromCovered(panel: RefObject<HTMLElement | null>, open: boolean, start: (root: HTMLElement) => HTMLElement) {
+  const startAt = useRef(start)
+  startAt.current = start
+  useEffect(() => {
+    if (!open) return
+    let was: HTMLElement | null = null
+    const onFocusIn = (event: FocusEvent) => {
+      if (panel.current?.contains(event.target as Node)) was = event.target as HTMLElement
+    }
+    const onBlur = () =>
+      setTimeout(() => {
+        const at = document.activeElement
+        const sheet = panel.current
+        if (!(at instanceof HTMLIFrameElement) || !sheet || sheetCovering(at) !== sheet) return
+        if (was && sheet.contains(was) && shown(was)) was.focus({ preventScroll: true })
+        // Gone, or off since (a button disabled as it saves, a field folded away): where the sheet opens.
+        if (document.activeElement === at) startAt.current(sheet).focus({ preventScroll: true })
+      })
+    document.addEventListener('focusin', onFocusIn, true)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn, true)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [open, panel])
+}

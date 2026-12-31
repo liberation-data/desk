@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
-import { attachedSheet, deskSheetOver, subscribeSheets, WINDOW_ATTRIBUTE } from '../core/commands.js'
+import { deskSheetOver, sheetCovering, subscribeSheets, WINDOW_ATTRIBUTE } from '../core/commands.js'
 import { OwnerContext } from './context.js'
 
 /*
@@ -117,8 +117,7 @@ export function closeUnderSheet(panel: RefObject<HTMLElement | null>, owner: Ref
   anchor: () => Element | null | undefined, control: () => Element | null | undefined, close: () => void): () => void {
   const check = () => {
     const at = owner?.current ?? anchor() ?? panel.current
-    // A desk-level sheet first: it covers a window's sheet too.
-    const over = deskSheetOver(at) ?? attachedSheet(at)
+    const over = sheetCovering(at)
     const by = control() ?? null
     if (!over || over.contains(by) || alertFrom.get(over)?.some(from => panel.current?.contains(from))) return
     if (panel.current?.contains(document.activeElement)) (by as HTMLElement | null)?.focus?.({ preventScroll: true })

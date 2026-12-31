@@ -170,6 +170,9 @@ export function attachedSheet(element: Element | null): Element | null {
  */
 export const deskSheetOver = (element: Element | null): Element | null => element && sheetOver(element.ownerDocument.body, element)
 
+/** The sheet that covers `element`: a desk-level one first, as it covers a window's sheet too. Null when none does. */
+export const sheetCovering = (element: Element | null): Element | null => deskSheetOver(element) ?? attachedSheet(element)
+
 /** Whether `desk`'s key window, on `stage`, is there and no sheet covers it: what the desk does to it waits till then. */
 export const keyWindowFree = (desk: Desk, stage: ParentNode): boolean => {
   const id = focusedId(desk.getState())

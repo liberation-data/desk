@@ -5,7 +5,7 @@ import { StrictMode, useState } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { canPerform, createDesk, DeskCommands, focusedId, onDesk, perform } from '../../src/core/index.js'
-import { Alert, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, InfoTip, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDeskState, useDraggable, useShortcuts, useToast } from '../../src/react/index.js'
+import { Alert, AppFrame, Button, Desktop, DeskProvider, Disclosure, Dock, dockItem, DragProvider, InfoTip, MenuBar, menuCommand, Popover, RadioGroup, SegmentedControl, Sheet, TextField, ToastProvider, useCommand, useDeskState, useDraggable, useShortcuts, useToast } from '../../src/react/index.js'
 
 afterEach(cleanup)
 
@@ -523,6 +523,166 @@ describe('Sheet', () => {
     render(<Harness />)
     expect(screen.getByRole('dialog').parentElement?.dataset.level).toBe('window')
     expect(document.querySelector('[inert]')).toBeNull()
+  })
+
+  /*
+   * An embedded app's frame is a document of its own: its keys never pass the sheet, and its own script can focus it
+   * under the sheet, which the page sees only as its own blur, with the frame then holding the focus (desk#527). The
+   * focus comes back to the sheet, where it was; a frame in the sheet, or in a window it doesn't cover, keeps it.
+   * scripts/frame-sheet-check.mjs shows the same in Chrome.
+   */
+  describe('takes the focus back from a frame it covers (desk#527)', () => {
+    afterEach(() => vi.useRealTimers())
+    function Covered({ level = 'window', open = true, field = <TextField label="File name" />, actions = <Button>Export</Button> }: { readonly level?: 'window' | 'desk' | 'both'; readonly open?: boolean; readonly field?: ReactNode; readonly actions?: ReactNode }) {
+      const [desk] = useState(() => {
+        const desk = createDesk()
+        // The key window last: card, under both sheets, as jsdom has no inert to keep the desk's focus out of a window.
+        for (const id of level === 'both' ? ['notes', 'card'] : ['card', 'notes']) desk.open(id)
+        return desk
+      })
+      const sheet = (
+        <Sheet open={open} onDismiss={() => {}} title="Export rides" actions={actions}>
+          {field}
+          <AppFrame title="Preview" srcDoc="<p>preview</p>" />
+        </Sheet>
+      )
+      return (
+        <DeskProvider desk={desk}>
+          <Desktop
+            title={id => id}
+            renderWindow={id => (
+              <>
+                <AppFrame title={`${id} app`} srcDoc="<p>app</p>" />
+                {id === 'card' && level !== 'desk' && sheet}
+              </>
+            )}
+          />
+          {level !== 'window' && sheet}
+        </DeskProvider>
+      )
+    }
+    /** What the page sees as a frame's own script takes the focus: the frame focused, and its own window's blur. */
+    const frameTakes = (title: string) => {
+      act(() => {
+        screen.getByTitle(title).focus()
+        window.dispatchEvent(new FocusEvent('blur'))
+        vi.advanceTimersByTime(0)
+      })
+    }
+
+    it('from a frame in its window, to where it was in the sheet', () => {
+      vi.useFakeTimers()
+      render(<Covered />)
+      const export_ = screen.getByRole('button', { name: 'Export' })
+      act(() => export_.focus())
+      frameTakes('card app')
+      expect(document.activeElement).toBe(export_)
+    })
+
+    it('a desk-level sheet, from a frame in any window', () => {
+      vi.useFakeTimers()
+      render(<Covered level="desk" />)
+      frameTakes('notes app')
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
+    it('a desk-level sheet over a window sheet: the desk-level one takes it', () => {
+      vi.useFakeTimers()
+      render(<Covered level="both" />)
+      frameTakes('card app')
+      expect(document.activeElement?.closest('.desk-sheet')?.closest('[data-desk-window]')).toBeNull()
+      expect(document.activeElement).toHaveProperty('tagName', 'INPUT')
+    })
+
+    it('an Alert, from a frame in any window', () => {
+      vi.useFakeTimers()
+      render(<><Covered open={false} /><Alert open title="Delete ride?" confirmLabel="Delete" destructive onConfirm={() => {}} onCancel={() => {}} /></>)
+      frameTakes('notes app')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    })
+
+    it('an Alert that is not destructive, to its action, where it opens, when where it was is off by then', () => {
+      vi.useFakeTimers()
+      render(<><Covered open={false} /><Alert open title="Save ride?" message={<button type="button">Details</button>} confirmLabel="Save" onConfirm={() => {}} onCancel={() => {}} /></>)
+      const details = screen.getByRole<HTMLButtonElement>('button', { name: 'Details' })
+      act(() => details.focus())
+      details.disabled = true
+      frameTakes('notes app')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save' }))
+    })
+
+    it('a destructive Alert, to Cancel, where it opens, when where it was is off by then: never to its action', () => {
+      vi.useFakeTimers()
+      render(<><Covered open={false} /><Alert open title="Delete ride?" message={<button type="button">Details</button>} confirmLabel="Delete" destructive onConfirm={() => {}} onCancel={() => {}} /></>)
+      const details = screen.getByRole<HTMLButtonElement>('button', { name: 'Details' })
+      act(() => details.focus())
+      details.disabled = true
+      frameTakes('notes app')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    })
+
+    it('to the first stop, when where it was is off by then', () => {
+      vi.useFakeTimers()
+      render(<Covered />)
+      const export_ = screen.getByRole<HTMLButtonElement>('button', { name: 'Export' })
+      act(() => export_.focus())
+      export_.disabled = true
+      frameTakes('card app')
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
+    it('to the first stop, when where it was is gone, folded away or inert by then', () => {
+      vi.useFakeTimers()
+      for (const off of [(el: HTMLElement) => el.remove(), (el: HTMLElement) => el.setAttribute('hidden', ''), (el: HTMLElement) => el.setAttribute('inert', '')]) {
+        const { unmount } = render(<Covered field={<><TextField label="File name" /><TextField label="Note" /></>} />)
+        const note = screen.getByRole('textbox', { name: 'Note' })
+        act(() => note.focus())
+        off(note.closest('.desk-field') as HTMLElement)
+        frameTakes('card app')
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+        unmount()
+      }
+    })
+
+    it('never to a destructive button, as the sheet opens on Cancel', () => {
+      vi.useFakeTimers()
+      render(<Covered field={null} actions={<><Button intent="destructive">Delete</Button><Button>Cancel</Button><Button intent="default">Export</Button></>} />)
+      const export_ = screen.getByRole<HTMLButtonElement>('button', { name: 'Export' })
+      act(() => export_.focus())
+      export_.disabled = true
+      frameTakes('card app')
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+    })
+
+    it('from a frame in a window behind, which comes forward with it', () => {
+      vi.useFakeTimers()
+      render(<Covered />)
+      expect(document.querySelector('[data-desk-window="notes"]')?.hasAttribute('data-focused')).toBe(true)
+      frameTakes('card app')
+      expect(document.querySelector('[data-desk-window="card"]')?.hasAttribute('data-focused')).toBe(true)
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
+    it('closed in that turn, takes nothing back', () => {
+      vi.useFakeTimers()
+      const { rerender } = render(<Covered />)
+      act(() => {
+        screen.getByTitle('card app').focus()
+        window.dispatchEvent(new FocusEvent('blur'))
+      })
+      rerender(<Covered open={false} />)
+      act(() => vi.advanceTimersByTime(0))
+      expect(document.activeElement).toBe(screen.getByTitle('card app'))
+    })
+
+    it('leaves it to a frame in the sheet, and to one in a window the sheet does not cover', () => {
+      vi.useFakeTimers()
+      render(<Covered />)
+      for (const title of ['Preview', 'notes app']) {
+        frameTakes(title)
+        expect(document.activeElement).toBe(screen.getByTitle(title))
+      }
+    })
   })
 
   it('leaves Shift+Tab in another window to that window: focus is not pulled back into the sheet', () => {
