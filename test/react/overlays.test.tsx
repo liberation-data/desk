@@ -533,7 +533,7 @@ describe('Sheet', () => {
    */
   describe('takes the focus back from a frame it covers (desk#527)', () => {
     afterEach(() => vi.useRealTimers())
-    function Covered({ level = 'window', open = true, field = <TextField label="File name" />, actions = <Button>Export</Button>, heard }: { readonly level?: 'window' | 'desk' | 'both'; readonly open?: boolean; readonly field?: ReactNode; readonly actions?: ReactNode; readonly heard?: string[] }) {
+    function Covered({ level = 'window', open = true, field = <TextField label="File name" />, actions = <Button>Export</Button>, heard, onHostFocus }: { readonly level?: 'window' | 'desk' | 'both'; readonly open?: boolean; readonly field?: ReactNode; readonly actions?: ReactNode; readonly heard?: string[]; readonly onHostFocus?: () => void }) {
       const [desk] = useState(() => {
         const desk = createDesk()
         // The key window last: card, under both sheets, as jsdom has no inert to keep the desk's focus out of a window.
@@ -552,7 +552,8 @@ describe('Sheet', () => {
             title={id => id}
             renderWindow={id => (
               <>
-                <TextField label={`${id} field`} onFocus={() => heard?.push('focus')} onBlur={() => heard?.push('blur')} />
+                <TextField label={`${id} field`} onFocus={() => (heard?.push('focus'), onHostFocus?.())} onBlur={() => heard?.push('blur')} />
+                {onHostFocus && <TextField label={`${id} other`} />}
                 <AppFrame title={`${id} app`} srcDoc="<p>app</p>" />
                 {id === 'card' && level !== 'desk' && sheet}
               </>
@@ -697,6 +698,30 @@ describe('Sheet', () => {
       act(() => screen.getByRole('button', { name: 'Export' }).focus())
       await act(async () => screen.getByRole('textbox', { name: 'card field' }).focus())
       expect(heard).toEqual(['focus', 'blur'])
+    })
+
+    // The app's own onFocus moving it on is not fought: to another field the sheet covers, that one gives it back too;
+    // into the sheet, it stays there.
+    it('from a field of the host whose onFocus moves it to another the sheet covers (desk#555)', async () => {
+      render(<Covered onHostFocus={() => screen.getByRole('textbox', { name: 'card other' }).focus()} />)
+      const export_ = screen.getByRole('button', { name: 'Export' })
+      act(() => export_.focus())
+      await act(async () => screen.getByRole('textbox', { name: 'card field' }).focus())
+      expect(document.activeElement).toBe(export_)
+    })
+
+    it('leaves it in the sheet where the onFocus of a field of the host moves it (desk#555)', async () => {
+      render(<Covered onHostFocus={() => screen.getByRole('textbox', { name: 'File name' }).focus()} />)
+      act(() => screen.getByRole('button', { name: 'Export' }).focus())
+      await act(async () => screen.getByRole('textbox', { name: 'card field' }).focus())
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'File name' }))
+    })
+
+    it('leaves it in a window the sheet does not cover where the onFocus of a field of the host moves it (desk#555)', async () => {
+      render(<Covered onHostFocus={() => screen.getByRole('textbox', { name: 'notes field' }).focus()} />)
+      act(() => screen.getByRole('button', { name: 'Export' }).focus())
+      await act(async () => screen.getByRole('textbox', { name: 'card field' }).focus())
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'notes field' }))
     })
 
     it('from a field of the host, to the first stop when where it was is off by then (desk#555)', async () => {
