@@ -871,14 +871,15 @@
   gap: var(--desk-space-2);
   width: 100%;
   min-height: var(--desk-control-height);
-  padding: 0 var(--desk-space-2) 0 var(--desk-space-3);
+  padding: 0;
+  padding-inline: var(--desk-space-3) var(--desk-space-2);
   border: 1px solid var(--desk-control-edge, color-mix(in srgb, var(--desk-ink) 55%, var(--desk-surface)));
   border-radius: var(--desk-control-radius);
   background: var(--desk-field-bg);
   color: var(--desk-ink);
   font-family: var(--desk-font);
   font-size: var(--desk-text-body);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -1016,14 +1017,16 @@
  * which Chrome doesn't take.
  */
 .desk-popup-text > [dir],
+.desk-popup-value,
 .desk-token-input,
 .desk-token-edit,
 .desk-outline-label,
-.desk-sidebar-fold-label {
+.desk-sidebar-fold-label,
+.desk-sidebar-label {
   text-align: left;
 }
 
-:dir(rtl) > :is(.desk-popup-text > [dir], .desk-token-input, .desk-token-edit, .desk-outline-label, .desk-sidebar-fold-label) {
+:dir(rtl) > :is(.desk-popup-text > [dir], .desk-popup-value, .desk-token-input, .desk-token-edit, .desk-outline-label, .desk-sidebar-fold-label, .desk-sidebar-label) {
   text-align: right;
 }
 
@@ -1204,13 +1207,13 @@
   letter-spacing: .06em;
   text-transform: uppercase;
   color: var(--desk-muted);
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 
 .desk-table th[data-align="end"],
 .desk-table td[data-align="end"] {
-  text-align: right;
+  text-align: end;
 }
 
 .desk-table-sort {
@@ -1505,7 +1508,7 @@
   color: var(--desk-ink);
   font-family: inherit;
   font-size: var(--desk-text-body);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 

@@ -140,6 +140,83 @@ describe('right-to-left labels', () => {
     right('.desk-token-edit')
   })
 
+  /*
+   * Which side a block's lines go to (desk#563): its own `text-align`, else its nearest ancestor's, with `start` and
+   * `end` read against its own direction, as a browser reads them.
+   */
+  const side = (element: Element) => {
+    let value: string | undefined
+    for (let at: Element | null = element; at && !value; at = at.parentElement) value = aligns(at)
+    const holder = element.closest('[dir]')
+    const dir = holder?.getAttribute('dir') === 'auto'
+      ? (/^[^\p{L}]*[\u0590-\u08FF]/u.test(holder.textContent ?? '') ? 'rtl' : 'ltr')
+      : holder?.getAttribute('dir') ?? 'ltr'
+    if (value === 'start') return dir === 'rtl' ? 'right' : 'left'
+    if (value === 'end') return dir === 'rtl' ? 'left' : 'right'
+    return value ?? (dir === 'rtl' ? 'right' : 'left')
+  }
+
+  function Page({ dir }: { readonly dir: 'ltr' | 'rtl' }) {
+    interface Row { readonly id: string; readonly name: string; readonly count: number }
+    return (
+      <div dir={dir}>
+        <Sidebar
+          label="Mailboxes"
+          value="a"
+          onChange={() => {}}
+          sections={[{ id: 's', label: 'Mail', items: [{ id: 'a', label: HEBREW, badge: 3 }, { id: 'b', label: 'Alex' }] }]}
+        />
+        <PopUpButton label="Account" options={[{ value: 'a', label: HEBREW }, { value: 'b', label: 'Alex' }]} value="a" onChange={() => {}} />
+        <PopUpButton label="Person" options={[{ value: 'b', label: 'Alex' }]} value="b" onChange={() => {}} />
+        <Table<Row>
+          label="People"
+          rows={[{ id: '1', name: HEBREW, count: 12 }]}
+          rowId={row => row.id}
+          columns={[{ key: 'name', header: 'Name' }, { key: 'count', header: 'Count', numeric: true }]}
+        />
+      </div>
+    )
+  }
+
+  it('a right-to-left page aligns Sidebar items, a PopUpButton’s value and Table headers to the start, numbers to the end (desk#563)', () => {
+    render(<Page dir="rtl" />)
+    for (const label of document.querySelectorAll('.desk-sidebar-label, .desk-popup-value')) {
+      expect(aligns(label), label.textContent!).toBe('right')
+      expect(side(label), label.textContent!).toBe('right')
+    }
+    // The rows themselves, for whatever in them has no alignment of its own.
+    for (const item of document.querySelectorAll('.desk-sidebar-item, .desk-popup-button')) expect(side(item)).toBe('right')
+    // The popup button's wider side stays at its start, the chevron's narrower at its end: logical padding, no physical side.
+    const button = document.querySelector('.desk-popup-button')!
+    expect(winner(rules, button, 'padding-inline')?.decls.get('padding-inline')).toBe('var(--desk-space-3) var(--desk-space-2)')
+    for (const name of ['padding-left', 'padding-right', 'padding-inline-start', 'padding-inline-end']) expect(winner(rules, button, name), name).toBeUndefined()
+    const [name, count] = screen.getAllByRole('columnheader')
+    expect(aligns(name!)).toBe('start')
+    expect(side(name!)).toBe('right')
+    // Mirrored, as a Mac mirrors a whole table: the number column keeps to the row's end, which is its left.
+    expect(aligns(count!)).toBe('end')
+    expect(side(count!)).toBe('left')
+    const cells = screen.getAllByRole('cell')
+    expect(side(cells[0]!)).toBe('right')
+    expect(aligns(cells[1]!)).toBe('end')
+    expect(side(cells[1]!)).toBe('left')
+    // The text in a cell is inline, in its own direction: the cell's lines, not the span's, take the alignment.
+    expect(cells[0]!.querySelector('span[dir="auto"]')).not.toBeNull()
+    expect(cells.every(cell => !cell.hasAttribute('dir'))).toBe(true)
+  })
+
+  it('a left-to-right page still aligns them left, and numbers right (desk#563)', () => {
+    render(<Page dir="ltr" />)
+    for (const label of document.querySelectorAll('.desk-sidebar-label, .desk-popup-value')) expect(side(label), label.textContent!).toBe('left')
+    for (const item of document.querySelectorAll('.desk-sidebar-item, .desk-popup-button')) expect(side(item)).toBe('left')
+    const [name, count] = screen.getAllByRole('columnheader')
+    expect(side(name!)).toBe('left')
+    expect(side(count!)).toBe('right')
+    const cells = screen.getAllByRole('cell')
+    expect(side(cells[0]!)).toBe('left')
+    expect(side(cells[1]!)).toBe('right')
+  })
+
   it('Table: a cell of text takes its own direction inline, and the cell keeps the column’s', () => {
     interface Row { readonly id: string; readonly name: string; readonly count: number }
     render(
