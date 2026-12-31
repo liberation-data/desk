@@ -78,7 +78,7 @@ describe("the assistant's sign", () => {
     expect(said(), 'the region is added empty, so a screen reader hears it fill').toBe('')
     await vi.waitFor(() => expect(said()).toBe('Assistant is using this window'))
 
-    await host.router.assist.set('garage', id, 'Hopper')
+    await host.router.assist.set('garage', id, 'Robin')
     expect(heard, 'a second call in the run is the same run').toEqual([{ name: 'Assistant', opened: false }])
   })
 
@@ -139,7 +139,7 @@ describe("the assistant's sign", () => {
     clock.advance(ASSIST_QUIET_MS)
     expect(said()).toBe('')
     host.router.assist.setName('Moon')
-    await host.router.assist.set('garage', id, 'Hopper')
+    await host.router.assist.set('garage', id, 'Robin')
     await vi.waitFor(() => expect(said()).toBe('Moon is using this window'))
   })
 
@@ -295,7 +295,7 @@ describe("the assistant's sign", () => {
     await host.router.assist.set('garage', id, 'Grace')
     document.body.innerHTML = PAGE
     expect(frameText()).toBeNull()
-    await host.router.assist.set('garage', await field(), 'Hopper')
+    await host.router.assist.set('garage', await field(), 'Robin')
     expect(frameText()).toBe('Assistant is using this window')
   })
 

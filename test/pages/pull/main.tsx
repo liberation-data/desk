@@ -16,7 +16,7 @@ import { Button, Pane, PaneHeader, usePull } from '../../../src/react/index.js'
 const params = new URLSearchParams(location.search)
 applyThemeBasics({ mode: params.get('mode') === 'dark' ? 'dark' : 'light', look: (params.get('look') ?? 'mac') as Look })
 
-const MAIL = ['Alex Chen', 'Sam Lee', 'Priya Nair', 'Jo Park', 'Lena Vogt', 'Tom Reed', 'Mia Rossi', 'Ola Berg', 'Kim Tran', 'Noa Levi', 'Eva Blom', 'Max Hill']
+const MAIL = ['Alex', 'Sam', 'Priya', 'Jo', 'Lena', 'Tom', 'Mia', 'Ola', 'Kim', 'Noa', 'Eva', 'Max']
 const rows = [...MAIL, ...MAIL.map(name => `${name} (last week)`)].map(name => (
   <li key={name} style={{ padding: 'var(--desk-space-3) var(--desk-space-4)', borderBottom: '1px solid var(--desk-rule)' }}>
     <strong>{name}</strong>

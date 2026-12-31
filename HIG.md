@@ -642,7 +642,7 @@ A list of people or things typed into one field (To, Cc and Bcc; invitations; ta
   changes, never on whatever is now in its place or on an equal item beside it. A token removed from under its edit
   ends the edit and puts nothing back: its changed text moves into the field's text if that is empty, else it is
   dropped and the field says so. A suggestion for text that is gone takes nothing.
-- A suggestion may show more than its name, the app's own second line (how the person was found: "Mum (Anna Berg)")
+- A suggestion may show more than its name, the app's own second line (how the person was found: "Mum (Robin Sample)")
   and a picture (a photo or initials), and the letters typed, marked in bold. The picture and the mark are seen, not
   read: an option's name is its words. The list's count is said as it changes ("4 suggestions", "No suggestions"),
   never while typing leaves it the same, and again whenever the list is opened or asked for. The focus stays in the

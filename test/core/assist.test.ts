@@ -459,9 +459,9 @@ describe('assistant fields: undo', () => {
 
     // The person typed since: their edit stays, and the undo is spent.
     setAssistField(name, 'Grace')
-    el('#n').value = 'Grace Hopper'
+    el('#n').value = 'Gracie'
     expect(undoAssistField(name)).toBe('changed since')
-    expect(el('#n').value).toBe('Grace Hopper')
+    expect(el('#n').value).toBe('Gracie')
     expect(undoAssistField(name)).toBe('nothing to undo')
 
     const guards = field('Mudguards').id
@@ -481,12 +481,12 @@ describe('assistant fields: undo', () => {
     setAssistField(field('Mudguards').id, true)
     setAssistField(field('Tyre').id, 'Gravel')
     setAssistField(field('Pressure').id, 80)
-    el('#n').value = 'Grace Hopper'
+    el('#n').value = 'Gracie'
     el('#c').checked = false
     el<HTMLSelectElement>('#s').value = 'Mud'
     el('#p').value = '90'
     expect(['Name', 'Mudguards', 'Tyre', 'Pressure'].map(n => undoAssistField(field(n).id))).toEqual(Array(4).fill('changed since'))
-    expect([el('#n').value, el('#c').checked, el<HTMLSelectElement>('#s').value, el('#p').value]).toEqual(['Grace Hopper', false, 'Mud', '90'])
+    expect([el('#n').value, el('#c').checked, el<HTMLSelectElement>('#s').value, el('#p').value]).toEqual(['Gracie', false, 'Mud', '90'])
   })
 
   it("keeps an edit the person makes before the app draws: it isn't what the set left", async () => {

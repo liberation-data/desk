@@ -86,7 +86,7 @@ export interface TokenFieldProps<T> {
   /** Suggestions for the text typed so far. May be async; an answer for older text never replaces a newer one. */
   readonly suggest?: (text: string) => readonly T[] | Promise<readonly T[]>
   /**
-   * A suggestion's second line: the address alone, or how the person was found ("Mum (Anna Berg)"). `''` draws none;
+   * A suggestion's second line: the address alone, or how the person was found ("Mum (Robin Sample)"). `''` draws none;
    * `undefined` (or leaving it out) draws `fullText` when it differs from the label. Read with the label as its name.
    */
   readonly suggestionDetail?: (item: T) => string | undefined

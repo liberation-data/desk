@@ -10,10 +10,10 @@ interface Person {
 }
 
 const PEOPLE: readonly Person[] = [
-  { name: 'Ada Lovelace', address: 'ada@example.org' },
-  { name: 'Alan Turing', address: 'alan@example.org' },
-  { name: 'Grace Hopper', address: 'grace@example.org' },
-  { name: 'Katherine Johnson', address: 'katherine@example.org' },
+  { name: 'Jordan', address: 'jordan@example.org' },
+  { name: 'Casey', address: 'casey@example.org' },
+  { name: 'Riley', address: 'riley@example.org' },
+  { name: 'Morgan', address: 'morgan@example.org' },
   { name: 'نور الهدى', address: 'nour@example.org' },
 ]
 
@@ -33,8 +33,8 @@ const parse = (text: string): Person[] =>
     })
 
 
-/* How a contact was found, when not by name: Mail's "Mum (Anna Berg)". Else the address alone. */
-const NICKNAMES: Readonly<Record<string, string>> = { 'ada@example.org': 'Mum', 'grace@example.org': 'Boss' }
+/* How a contact was found, when not by name: Mail's "Mum (Robin Sample)". Else the address alone. */
+const NICKNAMES: Readonly<Record<string, string>> = { 'jordan@example.org': 'Mum', 'riley@example.org': 'Boss' }
 const foundAs = (person: Person) => (NICKNAMES[person.address] ? `${NICKNAMES[person.address]} (${person.name})` : person.address)
 
 const suggest = (text: string) => PEOPLE.filter(person => fullText(person).toLowerCase().includes(text.toLowerCase()))
@@ -94,7 +94,10 @@ function People({ initial = [], label = 'To', ...props }: { readonly initial?: r
   )
 }
 
-const [ADA, ALAN, GRACE, KATHERINE, NOUR] = PEOPLE as [Person, Person, Person, Person, Person]
+const [JORDAN, CASEY, RILEY, MORGAN, NOUR] = PEOPLE as [Person, Person, Person, Person, Person]
+
+/* Enough first names to wrap past the field's four rows, so it scrolls. */
+const MANY = ['Quinn', 'Drew', 'Avery', 'Taylor', 'Jamie', 'Lee', 'Jo', 'Kim', 'Sam', 'Robin', 'Alex', 'Charlie', 'Dana', 'Eli', 'Frankie', 'Harper', 'Jesse', 'Logan', 'Parker', 'Reese', 'Rowan', 'Sasha', 'Skyler', 'Toni', 'Blake', 'Cameron']
 
 const entry: CatalogEntry = {
   name: 'TokenField',
@@ -103,8 +106,8 @@ const entry: CatalogEntry = {
     rest: {
       note: 'Type a name: the suggestions open with nothing highlighted, and their count is said. Only a click, or Return or Tab on one you reached with the arrows, takes it. An app may give each suggestion a picture and a second line of its own.',
       examples: [
-        { caption: 'Two people', view: () => <People initial={[ADA, ALAN]} /> },
-        { caption: 'With help', view: () => <People label="Cc" initial={[GRACE]} help="Everyone here sees the others’ addresses." /> },
+        { caption: 'Two people', view: () => <People initial={[JORDAN, CASEY]} /> },
+        { caption: 'With help', view: () => <People label="Cc" initial={[RILEY]} help="Everyone here sees the others’ addresses." /> },
         {
           caption: 'Suggestions with initials, how each was found, and the typed letters marked',
           view: () => <People label="Bcc" suggest={suggestKnown} suggestionIcon={initials} suggestionDetail={foundAs} markMatch />,
@@ -117,12 +120,12 @@ const entry: CatalogEntry = {
       examples: [{ caption: 'Nothing yet', view: () => <People placeholder="name@example.org" /> }],
     },
     disabled: {
-      examples: [{ caption: 'Holding two people', view: () => <People initial={[ADA, ALAN]} disabled /> }],
+      examples: [{ caption: 'Holding two people', view: () => <People initial={[JORDAN, CASEY]} disabled /> }],
     },
     loading: { none: 'A token field has no loading state. Suggestions that take a while come when they come; the field takes typing meanwhile.' },
     error: {
       note: 'A bad item is still a token: in the bad colour, with a mark, and its reason under the field and in its description.',
-      examples: [{ caption: 'An address with no domain', view: () => <People initial={[ADA, { name: '', address: 'alan@' }]} /> }],
+      examples: [{ caption: 'An address with no domain', view: () => <People initial={[JORDAN, { name: '', address: 'casey@' }]} /> }],
     },
     'long-text': {
       examples: [
@@ -130,19 +133,19 @@ const entry: CatalogEntry = {
           caption: 'Many people, wrapping to a limit, then scrolling',
           view: () => (
             <People
-              initial={[ADA, ALAN, GRACE, KATHERINE, ...['Margaret Hamilton', 'Edsger Dijkstra', 'Barbara Liskov', 'Donald Knuth', 'Frances Allen', 'Tim Berners-Lee', 'Radia Perlman', 'Leslie Lamport'].map(name => ({ name, address: `${name.split(' ')[0]!.toLowerCase()}@example.org` }))]}
+              initial={[JORDAN, CASEY, RILEY, MORGAN, ...MANY.map(name => ({ name, address: `${name.toLowerCase()}@example.org` }))]}
             />
           ),
         },
-        { caption: 'A long name', view: () => <People initial={[{ name: 'Augusta Ada King, Countess of Lovelace, of the Analytical Engine', address: 'ada@example.org' }]} /> },
+        { caption: 'A long name', view: () => <People initial={[{ name: 'The Thursday Evening Reading Group and Its Newsletter Committee', address: 'group@example.org' }]} /> },
       ],
     },
     rtl: {
-      examples: [{ caption: 'إلى', view: () => <People label="إلى" initial={[NOUR, ADA]} /> }],
+      examples: [{ caption: 'إلى', view: () => <People label="إلى" initial={[NOUR, JORDAN]} /> }],
     },
     focus: {
       note: 'Tab to the field, then press the Left arrow: the token before the text takes the focus ring. Shift with the arrows selects several; Backspace or Delete removes them; Return edits one.',
-      examples: [{ caption: 'Three people', view: () => <People initial={[ADA, ALAN, GRACE]} /> }],
+      examples: [{ caption: 'Three people', view: () => <People initial={[JORDAN, CASEY, RILEY]} /> }],
     },
   },
   hig: [
@@ -155,7 +158,7 @@ const entry: CatalogEntry = {
   doDont: [
     {
       why: 'A token field is for a list of people or things. One value, or free text, is a text field.',
-      do: { caption: 'People to send to', view: () => <People initial={[ADA]} /> },
+      do: { caption: 'People to send to', view: () => <People initial={[JORDAN]} /> },
       dont: { caption: 'One value as a token', view: () => <People label="Subject" initial={[{ name: 'Lunch on Friday', address: 'Lunch on Friday' }]} validate={() => null} suggest={() => []} /> },
     },
   ],

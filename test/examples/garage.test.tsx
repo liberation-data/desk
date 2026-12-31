@@ -205,10 +205,10 @@ describe('the garage sample', () => {
     await user.click(within(screen.getByRole('dialog', { name: 'System' })).getByRole('button', { name: /About/ }))
     const about = document.querySelector('[data-desk-window="about"]') as HTMLElement
     expect(within(about).getByRole('heading', { name: 'Garage' })).toBeTruthy()
-    expect(within(about).getByText('Jasper Blues')).toBeTruthy()
+    expect(within(about).getByText('Sam Sample')).toBeTruthy()
     const copied = about.querySelector('.desk-about-copied')?.textContent ?? ''
     expect(copied).toContain('Windows open')
-    expect(copied).not.toContain('Jasper Blues')
+    expect(copied).not.toContain('Sam Sample')
   })
 
   it('opens Settings on a section from a link in the garage', async () => {

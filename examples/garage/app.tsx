@@ -591,7 +591,7 @@ interface Prefs {
   readonly wheel: string
 }
 
-const FIRST_PREFS: Prefs = { units: 'metric', remind: true, threshold: 90, commutes: true, name: 'Jasper', wheel: '622' }
+const FIRST_PREFS: Prefs = { units: 'metric', remind: true, threshold: 90, commutes: true, name: 'Sam', wheel: '622' }
 
 type ChangePrefs = (next: Partial<Prefs>) => void
 
@@ -900,7 +900,7 @@ interface SetupAnswers {
 
 // A sample: the fields come filled in so the flow can be walked through quickly.
 const FIRST_ANSWERS: SetupAnswers = {
-  rider: 'Jasper Blues',
+  rider: 'Sam Sample',
   home: 'Melbourne',
   bikes: ['Road', 'Gravel'],
   music: 'tempo',
@@ -921,7 +921,7 @@ function Setup({ progress, onDone }: { readonly progress: SetupProgress<SetupAns
   const setStart = (value: SetupAnswers['start']) => answer({ start: value })
   const [key, setKey] = useState('wx-sample-key')
 
-  const firstName = rider.trim().split(/\s+/)[0] || 'Jasper'
+  const firstName = rider.trim().split(/\s+/)[0] || 'Sam'
   const named = rider.trim().split(/\s+/).length >= 2
 
   // Continue checks the key with the service before moving on; a key it refuses keeps the person here, told why.
@@ -1002,7 +1002,7 @@ function Setup({ progress, onDone }: { readonly progress: SetupProgress<SetupAns
       complete: named && home.trim().length > 1,
       body: (
         <div className="setup-form">
-          <TextField label="Your name" value={rider} onChange={e => setRider(e.target.value)} placeholder="Jasper Blues" autoComplete="name" />
+          <TextField label="Your name" value={rider} onChange={e => setRider(e.target.value)} placeholder="Sam Sample" autoComplete="name" />
           {/* Shows the matching problem rather than describing it. */}
           <div className="match">
             <span className="match-q">When a ride log says “{firstName}”, is that you?</span>
