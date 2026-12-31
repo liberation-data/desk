@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { showTextScale } from '../../src/core/index.js'
 import { Sidebar, Split } from '../../src/react/index.js'
-import { PARTS, parse, winner } from '../stylesheet.js'
+import { beats, PARTS, parse, winner } from '../stylesheet.js'
 
 /*
  * Two panels in one window, with the edge between them to drag. jsdom has no layout, so the side
@@ -828,5 +828,76 @@ describe('a Sidebar in a split panel (desk#502)', () => {
     expect(drawn(container.querySelector('.list'), 'flex')).toBeUndefined()
     expect(drawn(container.querySelector('.detail'), 'flex')).toBeUndefined()
     expect(drawn(container.querySelector('.desk-sidebar'), 'flex')).toBeUndefined()
+  })
+})
+
+/*
+ * The strip that catches a drag on the edge (desk#588). A scroll bar sits at its scroller's inline end, or its block
+ * end for one across, and the panel before the edge in reading order has that end against the edge, whichever side the
+ * side panel is on and in either direction. So the strip takes none of the panel before it: all its slack lies after
+ * the hairline, set in logical sides so right-to-left follows. Where the panel after it has a scroll bar starting at the
+ * edge, at the strip's far end, the strip stops short by a classic bar's room. jsdom has no layout, so the cascade is
+ * read from the CSS.
+ */
+describe('the strip that catches a drag on the edge (desk#588)', () => {
+  const all = parse(PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+  const SIDES = ['block-start', 'block-end', 'inline-start', 'inline-end'] as const
+  type Side = (typeof SIDES)[number]
+  const LONG: Record<string, readonly (Side | 'left' | 'right')[]> = {
+    inset: ['block-start', 'right', 'block-end', 'left'],
+    'inset-block': ['block-start', 'block-end'],
+    'inset-inline': ['inline-start', 'inline-end'],
+    top: ['block-start'],
+    bottom: ['block-end'],
+    left: ['left'],
+    right: ['right'],
+    ...Object.fromEntries(SIDES.map(side => [`inset-${side}`, [side]])),
+  }
+  /** One box side's value from `inset`'s 1–4 values or a logical pair's 1–2, in that property's order. */
+  const spread = (name: string, value: string) => {
+    const v = value.trim().split(/\s+/) as [string, ...string[]]
+    if (name === 'inset') return [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]]
+    return [v[0], v[1] ?? v[0]]
+  }
+  /** The ::before's insets as the cascade gives them, by side: physical left and right kept apart, as they don't mirror. */
+  const insets = (edge: Element) => {
+    const rules = all.filter(rule => rule.at.length === 0)
+    const set = rules.flatMap(rule => rule.selectors.filter(s => s.endsWith('::before') && edge.matches(s.slice(0, -'::before'.length))).map(selector => ({ selector, order: rule.order, rule })))
+    set.sort((a, b) => (beats(a, b) ? 1 : beats(b, a) ? -1 : 0))
+    const out: Partial<Record<Side | 'left' | 'right', string>> = {}
+    for (const { rule } of set) {
+      for (const [name, value] of rule.decls) {
+        const sides = LONG[name]
+        if (!sides) continue
+        spread(name, value).forEach((v, i) => {
+          const side = sides[i]!
+          // A logical inline side and a physical one set the same side in one direction or the other: the later wins.
+          if (side === 'left' || side === 'right') { delete out['inline-start']; delete out['inline-end'] }
+          if (side === 'inline-start' || side === 'inline-end') { delete out.left; delete out.right }
+          out[side] = v
+        })
+      }
+    }
+    return out
+  }
+  const edgeOf = (props: { at?: 'start' | 'end'; orientation?: 'vertical' } = {}) => {
+    render(<Split side={<p>side</p>} {...props}><p>main</p></Split>)
+    return edge()
+  }
+
+  it.each([
+    ['at the start', {}],
+    ['at the end', { at: 'end' as const }],
+  ])('side by side %s, takes none of the panel before it, and reaches 12px into the one after, mirrored in right-to-left, short of its foot', (_, props) => {
+    const inset = insets(edgeOf(props))
+    expect(inset).toEqual({ 'block-start': '0', 'block-end': '15px', 'inline-start': '0', 'inline-end': '-12px' })
+  })
+
+  it.each([
+    ['at the start', {}],
+    ['at the end', { at: 'end' as const }],
+  ])('one above the other %s, takes none of the panel above it, and reaches 12px into the one below, short of its inline end', (_, props) => {
+    const inset = insets(edgeOf({ ...props, orientation: 'vertical' }))
+    expect(inset).toEqual({ 'block-start': '0', 'block-end': '-12px', 'inline-start': '0', 'inline-end': '15px' })
   })
 })
