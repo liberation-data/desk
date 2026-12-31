@@ -50,4 +50,9 @@ describe('a scroll bar on the recess (desk#583)', () => {
     const { container } = render(<Pane recessed><div className="list"><p>Alex</p></div></Pane>)
     expect(drawn(container.querySelector('.list'), 'scrollbar-color')).toBe('auto')
   })
+
+  it('keeps the recess’s scroll bar on a recessed part inside a recessed one, a Sidebar in a recessed Pane', () => {
+    const { container } = render(<Pane recessed><Sidebar label="People" sections={SECTIONS} value="alex" onChange={() => {}} /></Pane>)
+    expect(drawn(container.querySelector('.desk-sidebar'), 'scrollbar-color')).toBe('var(--desk-recess-scrollbar)')
+  })
 })

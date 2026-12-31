@@ -3176,7 +3176,7 @@ Light reads in layers. White content (`--desk-surface`) stands on a tinted, rece
 #e4e9f0), with a header band (`--desk-band`, the title bar's `--desk-titlebar`, #edf0f4, so a theme's title bar is its band too) a step between the two. Desk puts its own
 parts on them: a `Sidebar` on the recess; a `Toolbar` and a `PaneHeader` on the band. White cards or a white list
 stand on the recess: `<Pane recessed>` puts a pane's scrolling part there, and `.desk-recessed` any other part. A
-plain button is lifted off them by `--desk-shadow-raised`. Secondary text, `--desk-muted` (#4b5563), is 4.5:1 or
+classic scroll bar on the recess draws its track in it, not as a white strip. A plain button is lifted off them by `--desk-shadow-raised`. Secondary text, `--desk-muted` (#4b5563), is 4.5:1 or
 more on every layer and on a selected row over the recess. In dark the band and the recess are `transparent`
 and the shadow `none`, as dark's layers already part.
 
