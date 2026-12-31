@@ -414,6 +414,8 @@ async function main(name) {
           DESK_BUMP_TEST_REGISTRY: `${base}/registry`,
           DESK_BUMP_TEST_GIT: `file://${join(root, 'git')}`,
           DESK_BUMP_TEST_RETRY_MS: '10',
+          // Every git the script starts, its children's children too, so a test can see none is left in the background.
+          GIT_TRACE2_EVENT: join(root, 'git-trace.json'),
         },
       })
       let out = '', err = ''
@@ -425,7 +427,13 @@ async function main(name) {
     let summary = ''
     try { summary = readFileSync(join(root, 'summary.md'), 'utf8') } catch {}
     const heads = Object.fromEntries(repos.map(r => [r.full_name, r.head]))
-    process.stdout.write(JSON.stringify({ ...run, summary, writes, denied, heads, asked, tagsAsked }))
+    // A git that detaches (auto maintenance after a fetch) runs on in the clone as the script removes it (desk#542).
+    let gits = []
+    try {
+      gits = readFileSync(join(root, 'git-trace.json'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line))
+        .filter(e => e.event === 'cmd_name').map(e => e.name)
+    } catch {}
+    process.stdout.write(JSON.stringify({ ...run, summary, writes, denied, heads, asked, tagsAsked, gits }))
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
