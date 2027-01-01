@@ -1161,6 +1161,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .desk-tab-indicator { transition: none; }
+  /* A fade stays only at 120 ms or less, whatever an app sets the token to (HIG §2 Motion, desk#611). */
+  .desk-tab { transition-duration: min(var(--desk-duration-feedback), 120ms); }
 }
 
 .desk-tab:focus-visible {

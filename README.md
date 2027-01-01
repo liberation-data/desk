@@ -3243,8 +3243,9 @@ the person choose, and sets it.
 
 Motion has one curve and three durations, the HIG's (§2 Motion): `--desk-ease`, and `--desk-duration-feedback`
 (120ms: hover, press, a menu opening), `--desk-duration-appear` (200ms: something appearing or moving to a new place)
-and `--desk-duration-screen` (300ms: a window or a whole view, the longest). Desk's own parts read them where their
-duration is one of these, so an app's motion that reads them moves as Desk's does:
+and `--desk-duration-screen` (300ms: a window or a whole view, the longest). Desk's own parts read the first two where
+their duration is one of these, so an app's motion that reads them moves as Desk's does (no part of Desk reads
+`--desk-duration-screen` yet; it is the ceiling for an app's own window or view):
 
 ```css
 .my-panel { transition: opacity var(--desk-duration-appear) var(--desk-ease); }

@@ -325,6 +325,11 @@
   transition: opacity var(--desk-duration-feedback) var(--desk-ease);
 }
 
+/* Under reduced motion a fade stays only at 120 ms or less (HIG §2 Motion), whatever an app sets the token to (desk#611). */
+@media (prefers-reduced-motion: reduce) {
+  .desk-control-glyph { transition-duration: min(var(--desk-duration-feedback), 120ms); }
+}
+
 .desk-controls:hover .desk-control-glyph,
 .desk-controls:has(:focus-visible) .desk-control-glyph {
   opacity: 1;
@@ -832,6 +837,11 @@ button.desk-widget {
   transition: border-color var(--desk-duration-feedback) var(--desk-ease);
 }
 
+/* Under reduced motion, held at 120 ms as the controls' glyphs are (HIG §2 Motion, desk#611). */
+@media (prefers-reduced-motion: reduce) {
+  button.desk-widget { transition-duration: min(var(--desk-duration-feedback), 120ms); }
+}
+
 button.desk-widget:hover {
   border-color: color-mix(in srgb, var(--desk-accent) 45%, var(--desk-rule));
 }
@@ -1054,7 +1064,7 @@ button.desk-widget:hover {
 :where(:has(> [data-desk-pull]:not(.desk-pull-mark, [data-desk-pull="rest"]))) { overflow: clip; }
 
 [data-desk-pull="held"],
-[data-desk-pull="closing"] { transition: transform var(--desk-duration-appear) var(--desk-ease), clip-path var(--desk-duration-appear) var(--desk-ease), block-size var(--desk-duration-appear) var(--desk-ease), border-block-end-width var(--desk-duration-appear) var(--desk-ease); }
+[data-desk-pull="closing"] { transition: transform 200ms var(--desk-ease), clip-path 200ms var(--desk-ease), block-size 200ms var(--desk-ease), border-block-end-width 200ms var(--desk-ease); }
 
 /* Nothing moves: the spinner fades in over the top edge with the pull, above a header that stays there, on a ground of
    its own. */

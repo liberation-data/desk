@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { parse, PARTS, SEPARATE } from '../stylesheet.js'
+import { parse, PARTS, SEPARATE, splitTop } from '../stylesheet.js'
 
 /*
  * Desk's motion reads its duration tokens (desk#611), so an app that asks for "feedback" or "appearing" moves as Desk does.
  * HIG §2 Motion names the numbers: 120 ms for small feedback, 180–240 ms for appearing, 300 ms at most for a window.
  */
 
-const sources = [...PARTS, ...SEPARATE].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))
+// Every stylesheet Desk ships, the editor's and references' too (scripts/css.mjs), which ../stylesheet.js's SEPARATE leaves out.
+const sources = [...new Set([...PARTS, ...SEPARATE, 'editor', 'references'])].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))
 const RULES = parse(sources)
 
 const ms = (value: string) => {
@@ -78,9 +79,13 @@ const INLINE: Record<string, string> = {
   'conversation .desk-typing-dots i animation': '1.2s: the typing dots, a rhythm',
   'conversation .desk-typing-dots i:nth-child(2) animation-delay': '.15s: the second typing dot, an offset within the 1.2s rhythm',
   'conversation .desk-typing-dots i:nth-child(3) animation-delay': '.3s: the third typing dot, an offset within the 1.2s rhythm',
+  'windows [data-desk-pull="held"], [data-desk-pull="closing"] transition': '200ms: the pull closing, in step with CLOSE_MS (src/react/pull.tsx), a timer that drops the transition at rest; a token set longer would cut it short',
   // Under reduced motion: the HIG's fades of 120 ms or less. A cap, so it must not follow a feedback token set longer.
   'windows .desk-pull-mark[data-desk-pull="closing"] > .desk-spinner reduced transition': '120ms: a reduced-motion fade, held at the HIG’s cap',
   'windows .desk-assist-frame, .desk-assist-sign reduced animation': '120ms: a reduced-motion fade, held at the HIG’s cap',
+  'windows .desk-control-glyph reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
+  'windows button.desk-widget reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
+  'controls .desk-tab reduced transition-duration': 'min(feedback, 120ms): a fade kept under reduced motion, held at the HIG’s cap whatever an app sets the token to',
 }
 
 describe('the durations of Desk’s own motion', () => {
@@ -101,8 +106,37 @@ describe('the durations of Desk’s own motion', () => {
     expect(Object.keys(INLINE).filter(key => !inline.includes(key))).toEqual([])
   })
 
-  it('read the tokens where they give the value the part had', () => {
-    const tokened = RULES.flatMap(rule => [...rule.decls.values()]).filter(value => /var\(--desk-duration-(feedback|appear|screen)\)/.test(value))
+  // A token's value is a time, so in a shorthand it is the first time of its item, the duration, never the delay.
+  // Reduced motion's cap on a fade (below) reads the token too, and is not itself motion.
+  const CAP = 'min(var(--desk-duration-feedback), 120ms)'
+  const tokened = RULES.filter(rule => !rule.at.some(at => at.startsWith('@keyframes')))
+    .flatMap(rule => [...rule.decls].filter(([, value]) => value.includes('var(--desk-duration-') && value !== CAP).map(([property, value]) => ({ rule, property, value })))
+
+  it('read the tokens in the duration’s place', () => {
     expect(tokened.length).toBeGreaterThan(0)
+    const misplaced = tokened.flatMap(({ rule, property, value }) => splitTop(value)
+      .filter(item => item.includes('var(--desk-duration-') && !/^(?:[a-z-]+ )?var\(--desk-duration-(feedback|appear|screen)\)( var\(--desk-ease\))?( [a-z-]+)?$/.test(item))
+      .map(item => `${rule.selectors.join(', ')} ${property}: ${item}`))
+    expect(misplaced).toEqual([])
+  })
+
+  // An app may set a token longer. Under reduced motion only fades of 120 ms or less stay (HIG §2 Motion), so each
+  // rule that reads a token is stopped there, or held at 120 ms at most.
+  it('stop, or hold to the HIG’s 120 ms, under reduced motion whatever an app sets the tokens to', () => {
+    const reduced = RULES.filter(rule => rule.at.some(at => at.includes('prefers-reduced-motion: reduce')))
+    const held = (selector: string, property: string) => reduced.some(rule => rule.selectors.includes(selector) && (
+      rule.decls.get(property) === 'none' || rule.decls.get(`${property}-duration`) === CAP))
+    const loose = tokened.flatMap(({ rule, property }) => rule.selectors.filter(selector => !held(selector, property)).map(selector => `${rule.part} ${selector} ${property}`))
+    expect(loose).toEqual([])
+  })
+
+  // Pull to refresh's content drops its transition at rest, on a timer (CLOSE_MS): a token an app set longer would cut
+  // the move short. So the two are numbers, the same one.
+  it('keep the pull’s closing move, which a timer ends, in step with CLOSE_MS', () => {
+    const close = /const CLOSE_MS = (\d+)/.exec(readFileSync('src/react/pull.tsx', 'utf8'))?.[1]
+    const rule = RULES.find(rule => rule.part === 'windows' && rule.at.length === 0 && rule.selectors.includes('[data-desk-pull="closing"]'))
+    const items = splitTop(rule?.decls.get('transition') ?? '')
+    expect(items.length).toBeGreaterThan(0)
+    for (const item of items) expect(item.split(' ')[1]).toBe(`${close}ms`)
   })
 })
