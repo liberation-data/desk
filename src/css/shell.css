@@ -395,7 +395,7 @@
 .desk-shell-pip {
   position: relative;
   width: 14px;
-  transition: width 0.2s var(--desk-ease);
+  transition: width var(--desk-duration-appear) var(--desk-ease);
 }
 
 .desk-shell-pip::before {
@@ -479,7 +479,7 @@
   transform-origin: center;
   will-change: transform, opacity;
   cursor: default;
-  transition: translate 0.12s var(--desk-ease);
+  transition: translate var(--desk-duration-feedback) var(--desk-ease);
 }
 
 /*

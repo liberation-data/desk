@@ -135,6 +135,11 @@
   --desk-assisted: #b42375;
   --desk-on-assisted: #ffffff;
   --desk-ease: cubic-bezier(.32, .72, 0, 1);
+  /* How long motion takes (HIG §2 Motion, desk#611): small feedback (hover, press, a menu opening), something
+     appearing or moving to a new place, and a window or whole view, the longest (no Desk part reads it yet). */
+  --desk-duration-feedback: 120ms;
+  --desk-duration-appear: 200ms;
+  --desk-duration-screen: 300ms;
   --desk-dock-size: 48px;
   /* The least a dock's buttons grow before its foldable entries go into More (desk#274). The size itself by default,
      so a dock only shrinks where a host asks it to, and an app that sets a larger size here keeps it. Resolved where it

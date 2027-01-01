@@ -322,7 +322,12 @@
   stroke-linecap: round;
   color: rgb(0 0 0 / .58);
   opacity: 0;
-  transition: opacity .12s var(--desk-ease);
+  transition: opacity var(--desk-duration-feedback) var(--desk-ease);
+}
+
+/* Under reduced motion a fade stays only at 120 ms or less (HIG §2 Motion), whatever an app sets the token to (desk#611). */
+@media (prefers-reduced-motion: reduce) {
+  .desk-control-glyph { transition-duration: min(var(--desk-duration-feedback), 120ms); }
 }
 
 .desk-controls:hover .desk-control-glyph,
@@ -829,7 +834,12 @@
 
 button.desk-widget {
   cursor: pointer;
-  transition: border-color .12s var(--desk-ease);
+  transition: border-color var(--desk-duration-feedback) var(--desk-ease);
+}
+
+/* Under reduced motion, held at 120 ms as the controls' glyphs are (HIG §2 Motion, desk#611). */
+@media (prefers-reduced-motion: reduce) {
+  button.desk-widget { transition-duration: min(var(--desk-duration-feedback), 120ms); }
 }
 
 button.desk-widget:hover {
