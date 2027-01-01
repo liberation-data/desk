@@ -522,6 +522,7 @@ describe('an address in a sidebar heading', () => {
   it.each([
     ['alex@.example.com', 'alex@|.example|.com'],
     ['.alex@example.com', '.alex@|example|.com'],
+    ['alex@example..com', 'alex@|example|.|.com'],
     ['  alex@example.com\t and\u00a0 robin@example.org ', '  alex@|example|.com\t and\u00a0 robin@|example|.org '],
   ])('breaks %j once at each place, its spacing as it was', (label, marked) => {
     drawHeadings([label])
