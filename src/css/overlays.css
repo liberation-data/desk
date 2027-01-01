@@ -275,7 +275,7 @@
   box-shadow: var(--desk-shadow-floating);
   font-family: var(--desk-font);
   font-size: var(--desk-text-body);
-  animation: desk-toast-in .2s var(--desk-ease);
+  animation: desk-toast-in var(--desk-duration-appear) var(--desk-ease);
 }
 
 @keyframes desk-toast-in {

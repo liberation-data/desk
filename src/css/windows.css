@@ -322,7 +322,7 @@
   stroke-linecap: round;
   color: rgb(0 0 0 / .58);
   opacity: 0;
-  transition: opacity .12s var(--desk-ease);
+  transition: opacity var(--desk-duration-feedback) var(--desk-ease);
 }
 
 .desk-controls:hover .desk-control-glyph,
@@ -829,7 +829,7 @@
 
 button.desk-widget {
   cursor: pointer;
-  transition: border-color .12s var(--desk-ease);
+  transition: border-color var(--desk-duration-feedback) var(--desk-ease);
 }
 
 button.desk-widget:hover {
@@ -1054,7 +1054,7 @@ button.desk-widget:hover {
 :where(:has(> [data-desk-pull]:not(.desk-pull-mark, [data-desk-pull="rest"]))) { overflow: clip; }
 
 [data-desk-pull="held"],
-[data-desk-pull="closing"] { transition: transform 200ms var(--desk-ease), clip-path 200ms var(--desk-ease), block-size 200ms var(--desk-ease), border-block-end-width 200ms var(--desk-ease); }
+[data-desk-pull="closing"] { transition: transform var(--desk-duration-appear) var(--desk-ease), clip-path var(--desk-duration-appear) var(--desk-ease), block-size var(--desk-duration-appear) var(--desk-ease), border-block-end-width var(--desk-duration-appear) var(--desk-ease); }
 
 /* Nothing moves: the spinner fades in over the top edge with the pull, above a header that stays there, on a ground of
    its own. */

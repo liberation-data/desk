@@ -77,8 +77,9 @@ describe("a filled button's words, and its motion", () => {
   it('transitions the label colour with the ground and edge, so the change on hover is not a jump', () => {
     const parts = plain('.desk-button', 'transition')!.decls.get('transition')!.split(', ').map(part => part.split(' '))
     expect(parts.map(([property]) => property)).toEqual(expect.arrayContaining(['background', 'border-color', 'color']))
-    // HIG.md, Motion: 120 ms for small feedback, the same for each so the label, ground and edge change together.
-    for (const [, ...timing] of parts) expect(timing.join(' ')).toBe('.12s var(--desk-ease)')
+    // HIG.md, Motion: 120 ms for small feedback (--desk-duration-feedback, desk#611), the same for each so the label,
+    // ground and edge change together.
+    for (const [, ...timing] of parts) expect(timing.join(' ')).toBe('var(--desk-duration-feedback) var(--desk-ease)')
   })
 
   // WCAG's arithmetic on the tokens, as in defaultHover.test.ts: the label and the grounds these rules give it.

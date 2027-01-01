@@ -3241,6 +3241,17 @@ Light and dark follow `prefers-color-scheme`, and `data-theme="light|dark"` on t
 parts (a checkbox, a slider, a scroll bar) follow too, through `color-scheme`. [Appearance](#appearance) lets
 the person choose, and sets it.
 
+Motion has one curve and three durations, the HIG's (§2 Motion): `--desk-ease`, and `--desk-duration-feedback`
+(120ms: hover, press, a menu opening), `--desk-duration-appear` (200ms: something appearing or moving to a new place)
+and `--desk-duration-screen` (300ms: a window or a whole view, the longest). Desk's own parts read them where their
+duration is one of these, so an app's motion that reads them moves as Desk's does:
+
+```css
+.my-panel { transition: opacity var(--desk-duration-appear) var(--desk-ease); }
+```
+
+Under reduced motion Desk stops movement rule by rule, not by shortening the tokens; stop your own the same way.
+
 Light reads in layers. White content (`--desk-surface`) stands on a tinted, recessed ground (`--desk-recess`,
 #e4e9f0), with a header band (`--desk-band`, the title bar's `--desk-titlebar`, #edf0f4, so a theme's title bar is its band too) a step between the two. Desk puts its own
 parts on them: a `Sidebar` on the recess; a `Toolbar` and a `PaneHeader` on the band. White cards or a white list

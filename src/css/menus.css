@@ -310,7 +310,7 @@
      backdrop-filter does not blur what is behind the bar, so a translucent menu let window text read through. */
   background: var(--desk-surface);
   box-shadow: var(--desk-shadow-floating);
-  animation: desk-menu-in .12s var(--desk-ease);
+  animation: desk-menu-in var(--desk-duration-feedback) var(--desk-ease);
 }
 
 @keyframes desk-menu-in {

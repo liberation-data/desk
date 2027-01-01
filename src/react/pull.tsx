@@ -15,7 +15,7 @@ export interface Pull {
   readonly busy: boolean
 }
 
-/** How long the content takes to go back up, in ms: the transition in windows.css. */
+/** How long the content takes to go back up, in ms: the transition in windows.css, --desk-duration-appear (desk#611). Change them together. */
 const CLOSE_MS = 200
 
 /**
