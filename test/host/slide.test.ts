@@ -48,6 +48,32 @@ describe('slide', () => {
     expect(log[0]).toEqual(['b', 'bounds', -1000, 0, 1000, 600])
   })
 
+  // Right to left the next workspace is on the left (desk#606): the host says so, and the slide mirrors.
+  it('mirrors in right to left: the next comes in from the left and the one left goes out to the right', async () => {
+    const log: unknown[] = []
+    await slide({ from: view('a', log), to: view('b', log), direction: 1, rightToLeft: true, width: 1000, height: 600, visible: true, motion, wait: instant })
+    expect(log[0]).toEqual(['b', 'bounds', -1000, 0, 1000, 600])
+    const moves = log.filter((e) => Array.isArray(e) && e[1] === 'bounds').slice(1, -2) as [string, string, number][]
+    expect(moves.length).toBeGreaterThanOrEqual(4)
+    for (let i = 0; i < moves.length; i += 2) {
+      expect(moves[i]![2]).toBeGreaterThanOrEqual(0)
+      expect(moves[i]![2] - moves[i + 1]![2]).toBe(1000)
+    }
+    const back: unknown[] = []
+    await slide({ from: view('a', back), to: view('b', back), direction: -1, rightToLeft: true, width: 1000, height: 600, visible: true, motion, wait: instant })
+    expect(back[0]).toEqual(['b', 'bounds', 1000, 0, 1000, 600])
+  })
+
+  it('leaves left to right as it was when the host says so', async () => {
+    const given: unknown[] = []
+    const left: unknown[] = []
+    await slide({ from: view('a', given), to: view('b', given), direction: 1, rightToLeft: false, width: 1000, height: 600, visible: true, motion, wait: instant })
+    await slide({ from: view('a', left), to: view('b', left), direction: 1, width: 1000, height: 600, visible: true, motion, wait: instant })
+    expect(given[0]).toEqual(['b', 'bounds', 1000, 0, 1000, 600])
+    expect(given.filter((e) => Array.isArray(e) && e[1] === 'bounds').every((e) => Array.isArray(e) && (e[0] === 'a' ? e[2] <= 0 : e[2] >= 0))).toBe(true)
+    expect(left[0]).toEqual(given[0])
+  })
+
   it('jumps with no capture for a host nobody can see, or a person who asked for less motion', async () => {
     for (const options of [{ visible: false }, { visible: true, reducedMotion: true }]) {
       const log: unknown[] = []
