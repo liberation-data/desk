@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { act, cleanup, render } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
-import { Desktop, DeskProvider, Sheet } from '../../src/react/index.js'
+import { ActionSheet, Desktop, DeskProvider, Sheet } from '../../src/react/index.js'
+import { placePopover } from '../../src/react/place.js'
 import { beats, PARTS, parse } from '../stylesheet.js'
 
 /*
@@ -23,6 +24,9 @@ type Side = (typeof SIDES)[number]
 afterEach(() => {
   cleanup()
   document.documentElement.removeAttribute('style')
+  document.querySelectorAll('style[data-safe-area]').forEach(style => style.remove())
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 /** What the stylesheet's :root sets a token to, else what is set on the root itself. */
@@ -187,12 +191,88 @@ describe('the safe area (#608)', () => {
       expect(sides(stage, 'padding')).toEqual({ top: 12 + 47, right: 12, bottom: 12 + 34, left: 12 })
     })
 
+    describe('what floats over a bare window, drawn in the body', () => {
+      // Placed from the window's box, which now runs to the screen's edges: it keeps inside the window's padding, the
+      // safe area, as the window's own content does. jsdom lays nothing out, so the boxes are given and the padding the
+      // stylesheet works out (above) is set as a phone's would be.
+      const rect = (left: number, top: number, width: number, height: number) =>
+        ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
+      function iPhone(boxes: (element: HTMLElement) => DOMRect | undefined) {
+        vi.stubGlobal('innerWidth', 390)
+        vi.stubGlobal('innerHeight', 844)
+        const style = document.createElement('style')
+        style.dataset.safeArea = ''
+        style.textContent = `.desk-window[data-bare] { padding: ${PORTRAIT.top}px ${PORTRAIT.right}px ${PORTRAIT.bottom}px ${PORTRAIT.left}px; }`
+        document.head.append(style)
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+          return boxes(this) ?? (this.hasAttribute('data-desk-window') ? rect(0, 0, 390, 844) : rect(0, 0, 0, 0))
+        })
+      }
+
+      it('keeps an action sheet at the window\'s foot above the home bar', () => {
+        iPhone(element => (element.classList.contains('desk-action-sheet') ? rect(0, 0, 240, 100) : undefined))
+        const desk = createDesk()
+        desk.open('inbox')
+        render(
+          <DeskProvider desk={desk}>
+            <Desktop layout="fullscreen" title={id => id} bare={() => true}
+              renderWindow={() => <ActionSheet open onDismiss={() => {}} actions={[{ label: 'Archive', onSelect: () => {} }]} />} />
+          </DeskProvider>,
+        )
+        const sheet = document.querySelector<HTMLElement>('.desk-action-sheet')!
+        expect(sheet.style.top).toBe(`${844 - 34 - 8 - 100}px`)
+        expect(sheet.style.left).toBe('8px')
+      })
+
+      it('keeps a list opened above a control clear of the notch, and one below clear of the home bar', () => {
+        let y = 0
+        iPhone(element => (element.hasAttribute('data-sort') ? rect(16, y, 80, 24) : element.hasAttribute('data-list') ? rect(0, 0, 200, 600) : undefined))
+        const desk = createDesk()
+        desk.open('inbox')
+        render(
+          <DeskProvider desk={desk}>
+            <Desktop layout="fullscreen" title={id => id} bare={() => true} renderWindow={() => <button type="button" data-sort>Sort</button>} />
+          </DeskProvider>,
+        )
+        const control = document.querySelector<HTMLElement>('[data-sort]')!
+        const list = document.createElement('div')
+        list.dataset.list = ''
+        document.body.append(list)
+        // Low on the screen: too tall for either side, it goes above, held to the room there.
+        y = 600
+        placePopover(control, list, 'below', 'start')
+        expect(list.dataset.side).toBe('above')
+        expect(list.style.top).toBe(`${47 + 8}px`)
+        // High on the screen: below, and its room ends above the home bar.
+        y = 100
+        placePopover(control, list, 'below', 'start')
+        expect(list.dataset.side).toBe('below')
+        expect(parseFloat(list.style.top) + parseFloat(list.style.maxHeight)).toBe(844 - 34 - 8)
+        list.remove()
+      })
+    })
+
     it('is as it was with no safe area, as on a desktop', () => {
       phone({ top: 0, right: 0, bottom: 0, left: 0 })
       const { stage, window } = mount('fullscreen', 'compose')
       expect(sides(stage, 'padding')).toEqual({ top: 12, right: 12, bottom: 12, left: 12 })
       expect(sides(window('compose'), 'padding')).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
     })
+  })
+
+  it('keeps toasts clear of the home bar and, on its side, the notch, and where they were without it', () => {
+    const toasts = document.createElement('div')
+    toasts.className = 'desk-toasts'
+    document.body.append(toasts)
+    const at = (name: 'right' | 'bottom') => {
+      const rule = rules.filter(rule => !rule.at.length && rule.decls.has(name) && rule.selectors.some(s => toasts.matches(s))).at(-1)
+      return px(rule!.decls.get(name)!)
+    }
+    phone({ top: 0, right: 0, bottom: 0, left: 0 })
+    expect([at('right'), at('bottom')]).toEqual([16, 16])
+    phone(LANDSCAPE)
+    expect([at('right'), at('bottom')]).toEqual([16 + 47, 16 + 21])
+    toasts.remove()
   })
 
   describe('in the desktop layout', () => {
