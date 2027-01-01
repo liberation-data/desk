@@ -232,7 +232,17 @@ describe('Banner’s stylesheet', () => {
     const body = document.querySelector('.desk-banner-body')!
     // 8em left a phone at 150% on the touch ramp with two words a line beside Try again (HIG.md §2): the words and
     // their mark keep 12em, about twenty characters a line, or the action wraps under them.
-    expect(winner(RULES, body, 'flex')?.decls.get('flex')).toBe('1 1 12em')
+    expect(winner(RULES, body, 'flex')?.decls.get('flex')).toMatch(/^1 1 min\(12em, /)
+  })
+
+  it('leaves room beside its words for the ring, which never goes to a line of its own', () => {
+    render(<Banner tone="warn" busy>Last read at 9:12. Trying again</Banner>)
+    const body = document.querySelector('.desk-banner-body')!
+    const ring = document.querySelector('.desk-spinner-ring')!
+    // Where 12em and the ring don't both fit (a 240px popover, a phone at 150%), the words give up the ring's width.
+    const width = winner(RULES, ring, 'width')?.decls.get('width')
+    expect(winner(RULES, document.querySelector('.desk-banner')!, 'gap')?.decls.get('gap')).toBe('var(--desk-space-2) var(--desk-space-3)')
+    expect(winner(RULES, body, 'flex')?.decls.get('flex')).toBe(`1 1 min(12em, 100% - var(--desk-space-3) - ${width})`)
   })
 
   it('gives its action a finger’s height under a coarse pointer, so the button’s 44px area neither leaves the banner nor lies over its words', () => {

@@ -1837,9 +1837,10 @@
 }
 
 /* The mark and the words: the mark on their first line, however many they wrap to, while the banner centres the whole
-   beside its ring and action. At least 12em, about twenty characters a line, or the action goes under them. */
+   beside its ring and action. At least 12em, about twenty characters a line, or the action goes under them; where 12em
+   and the ring (16px and its gap) don't both fit, the words give up the ring's room, so it stays on their row. */
 .desk-banner-body {
-  flex: 1 1 12em;
+  flex: 1 1 min(12em, 100% - var(--desk-space-3) - 16px);
   display: flex;
   align-items: flex-start;
   gap: var(--desk-space-3);
