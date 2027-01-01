@@ -3439,6 +3439,9 @@ marks, which would be left behind, and says so once in the console; `onInspect` 
 zoom the box, not the field in it: a field of its own `position: fixed` or `absolute`, or `transform`, leaves its marks behind. A type that changes and leaves the field exactly its size is taken up at the next letter, or as somebody comes to the field,
 and so is a field put in another box without letting go of it.
 In a shadow root the stylesheets have to be there too, and in the page, where the list is.
+In a modal `<dialog>` the list is a popover in the top layer, so the dialog's transform and overflow don't reach it.
+Safari before 17 has no popovers: there the list is in the dialog, and a dialog that is transformed or clips its
+overflow can move or cut it.
 The field is one of the same document, not a frame's.
 
 ## Sounds

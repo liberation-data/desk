@@ -887,10 +887,13 @@ const boxless = await page.evaluate(() => {
     field.scrollLeft = 0
     one.start('#')
     const scrolled = field.scrollLeft > 0
+    // Its list stands by the field, not by a sign no one sees.
+    const panel = document.querySelector('.desk-reference-panel')
+    const listAt = panel ? Math.round(panel.getBoundingClientRect().left - field.getBoundingClientRect().left) : undefined
     one.detach()
     field.remove()
     place.remove()
-    return [said.length - from, shown, inspected === field ? 'field' : inspected?.className, scrolled]
+    return [said.length - from, shown, inspected === field ? 'field' : inspected?.className, scrolled, listAt]
   }
   const all = {
     static: ask('<p></p>', 'p'), body: ask(''), cell: ask('<table><tr><td></td></tr></table>', 'td'),
@@ -904,6 +907,7 @@ check('a field with no box of its own is said to have none, once', alone.every(o
 check('and shows no marks, where they would be left behind', alone.every(one => !boxless[one][1]) && boxless.own[1] && boxless.placed[1], boxless)
 check('and gives the field for the reference asked about', alone.every(one => boxless[one][2] === 'field') && boxless.own[2] === 'desk-reference-mark', boxless)
 check('and is still scrolled to its caret', Object.values(boxless).every(one => one[3]), boxless)
+check('and has its list by the field', alone.every(one => Math.abs(boxless[one][4]) <= 1) && boxless.own[4] > 10 && boxless.placed[4] > 10, boxless)
 
 const errors = await page.evaluate(() => window.errors ?? [])
 check('the page hears of no error', errors.length === 0, [...new Set(errors)])

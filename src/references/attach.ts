@@ -290,6 +290,12 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
   /** What a paste or a drop brings from this field, or one of the same scope, its references written out. */
   let brought = ''
 
+  /** Whose keys these are, '' for nobody's: a blank scope, spaces alone too, is none. */
+  const scopeOf = () => {
+    const { scope = '' } = options()
+    return scope.trim() ? scope : ''
+  }
+
   /** Copies, cuts or drags the references too, for this field or one of the same scope; any other place gets their names. A cut takes each it touches whole. */
   function onCarry(event: ClipboardEvent | DragEvent) {
     const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
@@ -298,7 +304,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const part = partOf(draft, all)
     if (!data || composing || all.from === all.to || !(part.references.length || all.from < selected().from || all.to > selected().to)) return
     data.setData('text/plain', part.text)
-    carrying = { as: `${Date.now()}-${Math.random()}`, value: valueOf(part), scope: options().scope ?? '', from: field }
+    carrying = { as: `${Date.now()}-${Math.random()}`, value: valueOf(part), scope: scopeOf(), from: field }
     data.setData(CARRIED, carrying.as)
     if (event.type === 'dragstart') return
     event.preventDefault()
@@ -309,7 +315,7 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   function onBring(event: ClipboardEvent | DragEvent) {
     const as = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.getData(CARRIED)
-    const scope = options().scope ?? ''
+    const scope = scopeOf()
     // A blank scope is none: back in its own field a key is as it was, and no other field knows whose it is.
     brought = carrying && as === carrying.as && carrying.scope === scope && (!!scope || carrying.from === field) ? carrying.value : ''
     // The browser types it as soon as this is heard.

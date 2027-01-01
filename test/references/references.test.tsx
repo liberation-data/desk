@@ -858,6 +858,7 @@ describe('what the page does with its own field', () => {
   it.each([
     ['says nothing of whose its keys are', undefined],
     ['has a blank scope', ''],
+    ['has a scope of spaces alone', '  '],
   ])('gives another field that %s a copy’s words only', (_, scope) => {
     const one = withReference(undefined, () => scope)
     const clipboardData = clipboard()
@@ -871,6 +872,22 @@ describe('what the page does with its own field', () => {
     other.focus()
     fireEvent.paste(other, { clipboardData })
     if (other.dispatchEvent(before('insertFromPaste', 'See #Fix the bug '))) fireEvent.input(other, { target: { value: 'See #Fix the bug ' }, inputType: 'insertFromPaste' })
+    expect(onChange.mock.lastCall![0]).toBe('See #Fix the bug ')
+  })
+
+  it('forgets a field let go of as where a copy is from, so the field attached again takes its words only', () => {
+    const input = document.body.appendChild(document.createElement('textarea'))
+    const first = attachReferences(input, `See ${writeReference({ ...FIX, sign: '#' })} `, () => ({ lookup: known, onChange: () => {} }))
+    input.focus()
+    const clipboardData = clipboard()
+    input.setSelectionRange(0, input.value.length)
+    fireEvent.copy(input, { clipboardData })
+    first.detach()
+    const onChange = vi.fn()
+    const again = attachReferences(input, '', () => ({ lookup: known, onChange }))
+    onTestFinished(() => (again.detach(), input.remove()))
+    fireEvent.paste(input, { clipboardData })
+    if (input.dispatchEvent(before('insertFromPaste', 'See #Fix the bug '))) fireEvent.input(input, { target: { value: 'See #Fix the bug ' }, inputType: 'insertFromPaste' })
     expect(onChange.mock.lastCall![0]).toBe('See #Fix the bug ')
   })
 
