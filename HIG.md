@@ -274,6 +274,7 @@ grows with the text, so its narrowest (`min`) is in sp (`"200sp"`, chosen at 100
 a larger text size; a section that shares the window with the rest, as a chat beside a reader does, is a
 fraction (`"50%"`), so it follows the window; px are for what holds no text, such as a picture of a set size. Dragging from one section to the other is the ordinary
 drag and drop, which works the same inside a window as between windows.
+On an open folding phone the sections meet the hinge and leave its width empty (`Split fold`).
 
 Not everything an app keeps going is a window. What has to be true while a window is shut, such as a
 count on its dock item, or ready when it opens, such as the list it shows first, belongs to a service

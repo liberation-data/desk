@@ -378,13 +378,22 @@ describe('a forced palette', () => {
 
   it('keeps the split edge’s hairline in every state that fills it', () => {
     const mine = forcedRule('.desk-split-edge')
-    const fills = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('background'))
+    // A strip left empty (a fixed split's gap, a fold's hinge; desk#613) fills nothing, and stays empty.
+    const fills = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('background') && rule.decls.get('background') !== 'none')
       .flatMap(rule => rule.selectors.filter(s => /\.desk-split-edge(:[\w-]+)?$/.test(s)).map(selector => ({ selector, order: rule.order })))
     expect(fills.length).toBeGreaterThan(1)
     for (const fill of fills) {
       expect(mine?.selectors, fill.selector).toContain(fill.selector)
       expect(mine && mine.order > fill.order, fill.selector).toBe(true)
     }
+  })
+
+  it('keeps a CanvasText line over a fixed split’s gap, whose panes are both Canvas there (desk#613)', () => {
+    const line = forcedRule('.desk-split[data-gap] > .desk-split-edge::after')
+    expect(line?.decls.get('content')).toBe('""')
+    expect(line?.decls.get('background')).toBe('CanvasText')
+    expect(line?.decls.get('width')).toBe('1px')
+    expect(forcedRule('.desk-split[data-orientation="vertical"][data-gap] > .desk-split-edge::after')?.decls.get('height')).toBe('1px')
   })
 
   it('marks the key window, whose only sign was its border’s colour, in the highlight in every look', () => {
