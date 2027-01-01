@@ -39,6 +39,22 @@ describe('the type ramp and a theme passed on (#609)', () => {
     expect(root().style.getPropertyValue('--desk-text-scale')).toBe('1.25')
     expect(root().style.getPropertyValue('--desk-text-body')).toBe('')
   })
+
+  it('a host passes on its motion, the duration tokens, so a hosted app moves in step with the shell', () => {
+    const style = document.createElement('style')
+    style.textContent = readFileSync('src/css/tokens.css', 'utf8')
+    document.head.append(style)
+    made = [style]
+    const motion = ['--desk-duration-feedback', '--desk-duration-appear', '--desk-duration-screen']
+    root().style.setProperty('--desk-duration-feedback', '90ms')
+    const passed = appliedTheme()
+    root().style.removeProperty('--desk-duration-feedback')
+    expect(motion.filter(name => !passed.tokens[name])).toEqual([])
+    expect(passed.tokens['--desk-duration-feedback']).toBe('90ms')
+    applyTheme(passed)
+    expect(root().style.getPropertyValue('--desk-duration-feedback')).toBe('90ms')
+    root().style.removeProperty('--desk-duration-feedback')
+  })
 })
 
 describe('a theme from a host on an older Desk (#609)', () => {
