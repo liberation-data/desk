@@ -1145,7 +1145,8 @@ yours for that key, or it acts twice (a toggle opens and closes again). Where th
 the key, show the key in the item's `detail` (`formatShortcut('alt+space')`)
 rather than its `shortcut`, and Desk binds nothing for it. Keyboard: Tab reaches
 the bar, arrow keys move between menus and items (skipping separators and disabled items; Left and Right step
-along the bar as it reads, swapped under `dir="rtl"`, Home and End go to the first and last title), typing a name
+along the bar as it reads, swapped under `dir="rtl"`; Home and End go to the first and last title, or in an open
+menu to its first and last item), typing a name
 jumps to its item (the same letter again moves on to the next one it starts), Enter or Space chooses, Escape
 closes, and Escape again leaves the bar for where the keyboard was.
 
