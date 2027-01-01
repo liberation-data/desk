@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
+import { StrictMode } from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
@@ -64,6 +65,41 @@ describe('Banner', () => {
       expect(region(container)).toBe(live)
       expect(live.firstChild).not.toBe(arrived)
       expect(live.textContent).toBe('Couldn’t read the sensor')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('puts in the words it holds by then, once, not at once but a moment later, under StrictMode’s doubled effects too', () => {
+    vi.useFakeTimers()
+    try {
+      const { container, rerender } = render(<StrictMode><Banner tone="warn">Last read at 9:12</Banner></StrictMode>)
+      rerender(<StrictMode><Banner tone="bad">Couldn’t read the sensor</Banner></StrictMode>)
+      const live = region(container)!
+      const first = live.firstChild
+      // Not before a screen reader has had time to know the region.
+      act(() => void vi.advanceTimersByTime(100))
+      expect(live.firstChild).toBe(first)
+      act(() => void vi.advanceTimersByTime(50))
+      const again = live.firstChild
+      expect(again).not.toBe(first)
+      expect(live.textContent).toBe('Couldn’t read the sensor')
+      expect(vi.getTimerCount()).toBe(0)
+      rerender(<StrictMode><Banner tone="warn">Last read at 9:20</Banner></StrictMode>)
+      act(() => void vi.advanceTimersByTime(1000))
+      expect(live.firstChild).toBe(again)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves no timer behind when it goes before its words are put in again', () => {
+    vi.useFakeTimers()
+    try {
+      const { unmount } = render(<Banner>Shown in kilometres</Banner>)
+      expect(vi.getTimerCount()).toBe(1)
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()
     }
