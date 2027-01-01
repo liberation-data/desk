@@ -85,10 +85,8 @@ function breakingAddresses(name: string): ReactNode {
   if (!words.some(word => ADDRESS.test(word))) return name
   return words.flatMap((word, w) => {
     if (!ADDRESS.test(word)) return [word]
-    const at = word.indexOf('@') + 1
-    // Before a dot with something after it, and after the @: a dot that ends the word stays on its line.
-    const cuts = [...new Set([at, ...[...word.matchAll(/\.(?=[^.])/g)].map(dot => dot.index)])].filter(cut => cut > 0).sort((a, b) => a - b)
-    return cuts.flatMap((cut, c) => [word.slice(cuts[c - 1] ?? 0, cut), <wbr key={`${w}.${c}`} />]).concat(word.slice(cuts.at(-1)))
+    // After the @ and before a dot with something after it: a dot that ends the word stays on its line.
+    return word.split(/(?<=@)|(?=\.[^.])/).flatMap((piece, p) => (p ? [<wbr key={`${w}.${p}`} />, piece] : [piece]))
   })
 }
 

@@ -519,6 +519,16 @@ describe('an address in a sidebar heading', () => {
     expect(heading('s1')!.textContent).toBe('Shared with alex@example.com.')
   })
 
+  it.each([
+    ['alex@.example.com', 'alex@|.example|.com'],
+    ['.alex@example.com', '.alex@|example|.com'],
+    ['  alex@example.com\t and\u00a0 robin@example.org ', '  alex@|example|.com\t and\u00a0 robin@|example|.org '],
+  ])('breaks %j once at each place, its spacing as it was', (label, marked) => {
+    drawHeadings([label])
+    expect(breaks('s0')).toBe(marked)
+    expect(heading('s0')!.textContent).toBe(label)
+  })
+
   it.each(['Places', 'Version 1.2', 'Notes.app', 'Sales @ Example', '@team', 'alex@', 'e.g. this'])('leaves %j as it is', label => {
     drawHeadings([label])
     expect(heading('s0')!.querySelector('wbr')).toBeNull()
