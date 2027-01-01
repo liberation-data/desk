@@ -35,3 +35,11 @@ export const fromOklch = (L: number, C: number, H: number): Rgb => {
   const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
   return rgb.map(v => fromLinear(Math.min(1, Math.max(0, v)))) as unknown as Rgb
 }
+
+/** color-mix(in oklab, a share%, b). */
+export function mixOklab(a: Rgb, b: Rgb, share: number): Rgb {
+  const lab = (rgb: Rgb) => { const [L, C, H] = oklch(rgb); return [L, C * Math.cos(H), C * Math.sin(H)] }
+  const [x, y] = [lab(a), lab(b)]
+  const [L, A, B] = x.map((v, i) => v * share + y[i]! * (1 - share)) as [number, number, number]
+  return fromOklch(L, Math.hypot(A, B), Math.atan2(B, A))
+}

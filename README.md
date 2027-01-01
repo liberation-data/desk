@@ -596,7 +596,12 @@ import { Button, SegmentedControl, TextField, Toggle } from '@liberation-data/de
 ```
 
 Each control carries its own behaviour and accessibility; the look comes only from tokens, and there are few
-style props on purpose. `intent="default"` marks the one action a view leads with. A segmented control is one
+style props on purpose. `intent="default"` marks the one action a view leads with; `intent="tinted"` is a
+secondary action beside it, as a phone draws one: the accent's words on a pale fill of the accent, with an edge
+in the accent that holds 3:1 on every opaque ground, for any accent, light and dark. A browser without relative
+colour keeps the pale fill but a normal button's words and edge. It is never the default, and forced
+colours draw it as a normal button. `quiet` recedes beside the content, and `destructive` is filled in the bad
+colour. A segmented control is one
 tab stop whose arrow keys move the selection past disabled options (Left and Right along the line, swapped under
 `dir="rtl"`), and Home and End go to the first and last.
 Two to five options is best; a filter row may have more, and those that don't fit scroll sideways, the

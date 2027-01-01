@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { contrast, fromOklch, hex, mix, oklch, type Rgb } from '../contrast.js'
+import { contrast, fromOklch, hex, mix, mixOklab, oklch, type Rgb } from '../contrast.js'
 import { beats, inMedia, parse, PARTS as DESK_CSS, SEPARATE, splitTop, subject, type Rule } from '../stylesheet.js'
 
 /*
@@ -305,14 +305,6 @@ describe('other words on the new grounds (desk#391)', () => {
     expect(all.filter(rule => rule.opened.includes('[data-look="gnome"] .desk-menubar-trailing')).at(-1)?.decls.get('color')).toBe('var(--desk-ink)')
   })
 })
-
-/** color-mix(in oklab, a share%, b). */
-function mixOklab(a: Rgb, b: Rgb, share: number): Rgb {
-  const lab = (rgb: Rgb) => { const [L, C, H] = oklch(rgb); return [L, C * Math.cos(H), C * Math.sin(H)] }
-  const [x, y] = [lab(a), lab(b)]
-  const [L, A, B] = x.map((v, i) => v * share + y[i]! * (1 - share)) as [number, number, number]
-  return fromOklch(L, Math.hypot(A, B), Math.atan2(B, A))
-}
 
 /*
  * Every dark scope, and every part, reads its own tokens (desk#391): the fill and the link are worked out on one selector

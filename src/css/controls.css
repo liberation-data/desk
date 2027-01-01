@@ -181,6 +181,37 @@
   }
 }
 
+/* A tinted button (#610), a secondary action beside the default on a phone: the accent's words on 14% of the accent in the
+   surface, flat. The words are the focus ring's colour 20% toward the ink, 4.9:1 or more on the fill pressed, for any
+   accent; the fill alone is no boundary (about 1.1:1), so its edge is the ring's colour with 20% of the fill, 3:1 or more
+   on every ground. For both, the ring's lightness is held up off a dark ground (the scope's mark floor and a step): a
+   near-black accent's ring is under 3:1 there, and any lighter accent is as it was. Hover and pressed deepen the fill, a
+   little more accent and 4% then 8% of the ink, as a plain button's pressed state is drawn: the ink is what shows a state
+   for an accent that is the surface's own colour (white on light, near-black on dark), each step 0.02 or more in OKLab
+   for any accent (tintedButton.test.ts). The edge stays. Without relative colour the ring is the bare accent, too light for words or an edge, so there it keeps the
+   plain button's ink and edge. Forced colours draw it as a normal button. */
+.desk-button[data-intent="tinted"] {
+  background: color-mix(in srgb, var(--desk-accent) 14%, var(--desk-surface));
+  box-shadow: none;
+}
+
+.desk-button[data-intent="tinted"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--desk-ink) 4%, color-mix(in srgb, var(--desk-accent) 16%, var(--desk-surface)));
+}
+
+.desk-button[data-intent="tinted"]:active:not(:disabled) {
+  background: color-mix(in srgb, var(--desk-ink) 8%, color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface)));
+}
+
+@supports (color: oklch(from white min(l, 0.5) c h)) {
+  .desk-button[data-intent="tinted"],
+  .desk-button[data-intent="tinted"]:hover:not(:disabled),
+  .desk-button[data-intent="tinted"]:active:not(:disabled) {
+    border-color: color-mix(in srgb, color-mix(in srgb, var(--desk-accent) 14%, var(--desk-surface)) 20%, oklch(from var(--desk-focus-ring) max(l, calc(var(--desk-mark-floor) + .08)) c h));
+    color: color-mix(in srgb, var(--desk-ink) 20%, oklch(from var(--desk-focus-ring) max(l, calc(var(--desk-mark-floor) + .08)) c h));
+  }
+}
+
 .desk-button:disabled,
 .desk-segment:disabled,
 .desk-toggle:disabled {

@@ -10,8 +10,8 @@ import { observeSize } from './place.js'
  * not being able to deviate. See HIG.md §6.
  */
 
-/** What a button is for, which alone decides its look: `default` is the one Return performs, `quiet` recedes (a toolbar, a toast), `destructive` can't be undone. */
-export type ButtonIntent = 'normal' | 'default' | 'quiet' | 'destructive'
+/** What a button is for, which alone decides its look: `default` is the one Return performs, `tinted` is a secondary action beside it (the accent's words on a pale accent fill, mostly on touch layouts), `quiet` recedes (a toolbar, a toast), `destructive` can't be undone. */
+export type ButtonIntent = 'normal' | 'default' | 'tinted' | 'quiet' | 'destructive'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** `default` is the one action a view leads with, and the one Return performs. One per view. */

@@ -10,6 +10,10 @@ const entry: CatalogEntry = {
       examples: [
         { caption: 'Normal', view: () => <Button>Add a bike</Button> },
         { caption: 'Default: the one Return performs', view: () => <Button intent="default">Save ride</Button> },
+        {
+          caption: 'Tinted: a secondary action beside the default, after Cancel',
+          view: () => <div className="catalog-row"><Button>Cancel</Button><Button intent="tinted">Save a copy</Button><Button intent="default">Save ride</Button></div>,
+        },
         { caption: 'Quiet: beside the content', view: () => <Button intent="quiet" icon={<ShareIcon />}>Share</Button> },
         { caption: 'Destructive: can’t be undone', view: () => <Button intent="destructive">Delete ride</Button> },
         { caption: 'Small', view: () => <Button size="small">Refresh</Button> },
@@ -22,6 +26,7 @@ const entry: CatalogEntry = {
       examples: [
         { caption: 'Normal', view: () => <Button disabled>Add a bike</Button> },
         { caption: 'Default', view: () => <Button intent="default" disabled>Save ride</Button> },
+        { caption: 'Tinted', view: () => <Button intent="tinted" disabled>Save a copy</Button> },
         { caption: 'Destructive', view: () => <Button intent="destructive" disabled>Delete ride</Button> },
       ],
     },
@@ -52,6 +57,7 @@ const entry: CatalogEntry = {
       examples: [
         { caption: 'Normal', view: () => <Button>Add a bike</Button> },
         { caption: 'Default', view: () => <Button intent="default">Save ride</Button> },
+        { caption: 'Tinted', view: () => <Button intent="tinted">Save a copy</Button> },
         { caption: 'Destructive', view: () => <Button intent="destructive">Delete ride</Button> },
       ],
     },
@@ -60,6 +66,7 @@ const entry: CatalogEntry = {
     { section: 'Buttons', anchor: 'buttons', rule: 'One default button per view, in the accent. It is the action people most likely want, and Return performs it.' },
     { section: 'Buttons', anchor: 'buttons', rule: 'Cancel sits before the default button; Escape performs it.' },
     { section: 'Buttons', anchor: 'buttons', rule: 'Destructive buttons are filled in the bad colour, with white words, and are never the default.' },
+    { section: 'Buttons', anchor: 'buttons', rule: 'Tinted buttons are a secondary action beside the default, mostly on touch layouts, and are never the default.' },
     { section: 'Buttons', anchor: 'buttons', rule: 'Quiet buttons have no edge: a light tint shows hover, a deeper one pressed.' },
     { section: 'Buttons', anchor: 'buttons', rule: 'Return never does what can’t be taken back.' },
     { section: 'Writing', anchor: 'writing', rule: 'Buttons say what happens: Delete ride, not OK. Sentence case.' },
@@ -80,6 +87,11 @@ const entry: CatalogEntry = {
       why: 'One default button per view, after Cancel.',
       do: { caption: 'Cancel, then the default', view: () => <div className="catalog-row"><Button>Cancel</Button><Button intent="default">Save ride</Button></div> },
       dont: { caption: 'Two defaults, Cancel last', view: () => <div className="catalog-row"><Button intent="default">Save ride</Button><Button intent="default">Save a copy</Button><Button>Cancel</Button></div> },
+    },
+    {
+      why: 'One tinted button at most, beside the default; Cancel stays a normal button.',
+      do: { caption: 'Cancel, tinted, then the default', view: () => <div className="catalog-row"><Button>Cancel</Button><Button intent="tinted">Save a copy</Button><Button intent="default">Save ride</Button></div> },
+      dont: { caption: 'Two tinted, one of them Cancel', view: () => <div className="catalog-row"><Button intent="tinted">Cancel</Button><Button intent="tinted">Save a copy</Button><Button intent="default">Save ride</Button></div> },
     },
   ],
 }
