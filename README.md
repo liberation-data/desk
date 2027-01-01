@@ -257,6 +257,36 @@ moved or arranged. Windows you are not looking at stay mounted — their drafts,
 and are simply offstage and `inert`. A tablet with a trackpad reports a fine pointer, so it gets the
 desktop. Pass `layout="desktop"` or `layout="fullscreen"` to decide for yourself.
 
+On a phone, let the page run under the notch, the Dynamic Island and the home bar, and Desk keeps what matters clear
+of them. Ask for the whole screen in the page's viewport tag:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+```
+
+The browser then reports the screen's safe area, and Desk reads it into four tokens:
+
+| Token | From | On a desktop |
+|---|---|---|
+| `--desk-safe-top`, `--desk-safe-right`, `--desk-safe-bottom`, `--desk-safe-left` | `env(safe-area-inset-*, 0px)` | `0px` |
+
+In the fullscreen layout the stage adds them to its padding, so a framed window stands inside the safe area (its
+sheet dims that window alone, as on a desktop), while the wallpaper runs under the system's bars. A bare window (`bare`, below) is the
+app's whole screen, as a phone's app is: it stands inside the safe area with no other stage padding round it
+(`--desk-inset-bottom` is still left at the bottom), and the stage paints the bands under the notch and the home bar
+in the window's surface colour, dimmed with it while a sheet is open, so the two read as one. The window's box is the
+safe area, so anything placed in it keeps clear: a sheet, an action sheet, a popover or a control's list. Toasts keep
+clear of the tokens in either layout. The desktop layout reads none of them otherwise, and on a desktop they are
+`0px`, so nothing there moves.
+
+The tokens are the screen's, so they fit a stage that reaches the screen's edges. Where something stands between the
+stage and an edge and keeps clear of the safe area itself, the stage doesn't keep clear a second time: Desk sets that
+side's token to `0px` on the stage beside an overlay dock on that side, and an app does the same (`className`) for a bar
+of its own across the top, say. An app that wants its own colour in a band, or its list to scroll under the home bar,
+sets that side's token to `0px` on the stage too and pads its own content by the screen's inset, as
+`padding-bottom: env(safe-area-inset-bottom, 0px)` (the token inside the stage is `0px` now). Then the window reaches
+that edge, and so do the sheets, popovers and lists placed in it: keeping them clear there is the app's to do.
+
 The text stays the desk's size on touch. A phone app that wants a phone's sizes asks for them with
 `data-type-ramp="touch"` and titles its screens with `PaneHeader` `large` ([Inside a window: a pane](#inside-a-window-a-pane)).
 

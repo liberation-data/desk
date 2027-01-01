@@ -449,6 +449,10 @@ describe('a forced palette', () => {
       '.desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pull > .desk-pull-mark',
       // A large title over a recessed pane stands on the recess, as the list does (desk#609): its words are drawn.
       '.desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pane-header > .desk-pane-title[data-large]',
+      // The bands a bare window leaves under a phone's notch and home bar (#608), in its surface, dimmed under a sheet.
+      '.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]))',
+      '.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"]))',
+      '.desk-stage[data-layout="fullscreen"]:has(> .desk-window[data-bare]:not([data-hidden]) > .desk-sheet-scrim:not([data-level="desk"]) ~ .desk-sheet-scrim:not([data-level="desk"]))',
     ],
     'glass only outside a forced palette, which keeps the opaque surface (its rule sits in (forced-colors: none))': [
       '.desk-shell[data-frost] :is(.desk-menu, .desk-stack)',

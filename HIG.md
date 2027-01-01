@@ -351,6 +351,12 @@ the stage.
 - The dock stays visible and is how people switch.
 - Other open windows stay open and keep their state; they are hidden, not closed.
 - Windows are not moved, resized or arranged, and the zoom control is not shown. Close remains.
+- Nothing a person reads or presses sits under a notch, a camera or a home bar: the window keeps clear of the screen's
+  safe area. A framed window and its sheet stand inside it, with the wallpaper running under. A bare one fills it with
+  no other margin, and the bands under the system's bars are painted in the window's own surface (dimmed with it under
+  a sheet), so it reads as the whole screen; a sheet, popover, list or action sheet placed in it keeps clear too. An
+  app that wants its own colour at an edge, or its list scrolling under the home bar, zeroes that side's safe token on
+  the stage and pads its own content instead; what Desk places in the window then reaches that edge again.
 - A tablet with a trackpad or mouse attached uses the pointer arrangement.
 - Links and history are the same on every device: a link opens the same windows everywhere, shown one at a
   time on touch.
