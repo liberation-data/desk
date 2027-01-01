@@ -422,7 +422,7 @@ dockSeparator(id)
 
 An item opens `window ?? id` and shows a dot while that window is open, in the dock's ink when it is key (muted otherwise). A stack
 without `icon` previews its first four items 2×2; with one, it is item-sized. `side` defaults to `left`. A stack fans out toward the desk. One tab stop; arrow keys along it (Up/Down at a side,
-Left/Right at the bottom); Escape folds a stack away.
+Left/Right at the bottom and in a stack, along the line: swapped in right to left); Escape folds a stack away.
 Pins: the app stores kept items and passes them back as entries. A drop on the dock keeps at the end; on a
 `movable` item or stack, in front of it. Movable items and stacks drag along the dock (type DOCK_ITEM, payload id).
 
@@ -822,9 +822,10 @@ Right-to-left: TokenField (tokens, suggestions, typed text), PopUpButton, Sideba
 Outline and Table string cells take each label's own direction (`dir="auto"`). A Table `render` returning an
 element, and a Sidebar `summary`, mark their own. The caret of a Disclosure and of a folding Sidebar heading points
 left while folded in a right-to-left page (`:dir(rtl)`, so a `dir="rtl"` subtree counts), and down when open either way.
-Left and Right follow the line in Outline, SegmentedControl, Tabs, TokenField, IconView and a folding Sidebar heading:
+Left and Right follow the line in Outline, SegmentedControl, Tabs, TokenField, IconView, a folding Sidebar heading,
+MenuBar (between titles, and from an open menu to the next), a bottom Dock and its stacks, and HostShell's switcher:
 swapped where the control reads right to left, read at it as the key is pressed, so a `dir="rtl"` subtree counts
-(desk#599, desk#601). From TokenField's typed text it is the text's own direction (`dir="auto"`). Up, Down, Home and End are the list's order and never swap.
+(desk#599, desk#601, desk#603). A Dock at a side keeps Up and Down. From TokenField's typed text it is the text's own direction (`dir="auto"`). Up, Down, Home and End are the list's order and never swap.
 
 Table: one tab stop, arrow keys move the selection, Enter or double click activates, `aria-sort` on
 sortable headings. It renders what it is given — no paging, no fetching. With `chooseOn="key"` a single
