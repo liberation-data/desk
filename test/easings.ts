@@ -17,6 +17,9 @@ export const EASINGS_TAKEN = [
   // The screen reads function names in any case, as CSS does.
   'CUBIC-BEZIER(0, 0, 1, 1)',
   'var(--ease, cubic-bezier(0, 0, 1, 1))',
+  // An easing keyword is plain already, and crosses too.
+  'ease-in-out',
+  'linear',
 ]
 
 export const EASINGS_REFUSED = [

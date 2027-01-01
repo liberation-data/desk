@@ -3254,8 +3254,8 @@ their duration is one of these, so an app's motion that reads them moves as Desk
 ```
 
 A host passes these four to the apps it hosts with the rest of its theme, so they move in step with its shell. Its
-easing crosses only as a `cubic-bezier()` of four plain numbers (x1 and x2 from 0 to 1); `steps()` and `linear()`
-don't, and a hosted app keeps Desk's curve.
+easing crosses as a keyword (`ease`, `ease-in-out`, …) or a `cubic-bezier()` of four plain numbers (x1 and x2 from
+0 to 1); `steps()` and `linear()` don't, and a hosted app keeps Desk's curve.
 
 Under reduced motion Desk stops movement rule by rule, not by shortening the tokens; stop your own the same way.
 
