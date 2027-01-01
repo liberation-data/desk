@@ -308,7 +308,8 @@ Nobody has to arrange windows, and nobody is stopped from arranging them.
    side's band comes inside instead. Under a host window's own controls the desk's top edge is the bottom of
    the strip the host window is dragged by, so the strip keeps all of its presses. Brought in, the top edge
    and corners are shallow enough to pass above the title bar's controls, so the rest of the bar still moves
-   the window and a click on close still closes it.
+   the window and a click on close still closes it; the Windows look's controls, full height, lose only their
+   top 4px to it.
 6. Dragging a window against the left or right edge gives it that half of the desk, with a preview of where
    it will land.
 7. Double-clicking a title bar, or pressing the green control, **zooms**: a free window fills the desk, a
