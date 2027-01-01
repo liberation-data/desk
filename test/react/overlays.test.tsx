@@ -2089,6 +2089,23 @@ describe('Toasts read out (#649)', () => {
     }
   })
 
+  it('reads a burst shown before its live regions take words once they do, in the order it came', () => {
+    vi.useFakeTimers()
+    try {
+      render(<ToastProvider><Grab /></ToastProvider>)
+      show({ message: 'One saved', duration: 0 })
+      show({ message: 'Two saved', duration: 0 })
+      show({ message: 'Upload failed', tone: 'bad', duration: 0 })
+      expect(regions().map(r => r.textContent).join('')).toBe('')
+      act(() => vi.advanceTimersByTime(200))
+      const polite = document.querySelector('[aria-live="polite"]') as HTMLElement
+      expect([...polite.children].map(c => c.textContent)).toEqual(['One saved', 'Two saved'])
+      expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe('Upload failed')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps a link in the message out of the live region, and still reads its words', () => {
     vi.useFakeTimers()
     try {
