@@ -606,6 +606,22 @@ describe('an open menu of the menu bar', () => {
     expect(shortcut.decls.has('margin-left')).toBe(false)
   })
 
+  it('lays out its rows from the line’s start: no part of a row, heading or rule is spaced from a physical side (desk#605)', () => {
+    // A `padding` of four sides with its left and right apart keeps them where they are right to left: a row's mark
+    // then sat 6px further in than left to right, and a heading 20px out past the labels it heads.
+    const PARTS = ['.desk-menu-item', '.desk-menu-check', '.desk-menu-label', '.desk-menu-detail', '.desk-menu-shortcut', '.desk-menu-separator', '.desk-menu-header']
+    const PHYSICAL = ['left', 'right', 'padding-left', 'padding-right', 'margin-left', 'margin-right', 'border-left', 'border-right']
+    const sided = (value: string) => {
+      const [top, right = top, , left = right] = value.trim().split(/\s+(?![^(]*\))/)
+      return left !== right
+    }
+    const physical = RULES.filter(rule => rule.selectors.some(selector => PARTS.some(part => subject(selector).startsWith(part))))
+      .flatMap(rule => [...rule.decls].filter(([property, value]) =>
+        PHYSICAL.includes(property) || (['padding', 'margin'].includes(property) && sided(value)) || (property === 'text-align' && /left|right/.test(value)))
+        .map(([property, value]) => `${rule.selectors.join(', ')} { ${property}: ${value} }`))
+    expect(physical).toEqual([])
+  })
+
   it('is held at the line\'s start only in a menu bar, so a `.desk-menu` elsewhere keeps its own left and top (desk#605)', () => {
     // A context menu is a `.desk-menu` too, in the body, at the pointer by its inline left: held at the line's start as
     // well, it would have both edges right to left, and hang at the window's right. So would any new `.desk-menu` so placed.
