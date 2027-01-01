@@ -10,6 +10,7 @@ const entry: CatalogEntry = {
       examples: [
         { caption: 'Normal', view: () => <Button>Add a bike</Button> },
         { caption: 'Default: the one Return performs', view: () => <Button intent="default">Save ride</Button> },
+        { caption: 'Tinted: a secondary action beside the default', view: () => <Button intent="tinted">Save a copy</Button> },
         { caption: 'Quiet: beside the content', view: () => <Button intent="quiet" icon={<ShareIcon />}>Share</Button> },
         { caption: 'Destructive: can’t be undone', view: () => <Button intent="destructive">Delete ride</Button> },
         { caption: 'Small', view: () => <Button size="small">Refresh</Button> },
@@ -22,6 +23,7 @@ const entry: CatalogEntry = {
       examples: [
         { caption: 'Normal', view: () => <Button disabled>Add a bike</Button> },
         { caption: 'Default', view: () => <Button intent="default" disabled>Save ride</Button> },
+        { caption: 'Tinted', view: () => <Button intent="tinted" disabled>Save a copy</Button> },
         { caption: 'Destructive', view: () => <Button intent="destructive" disabled>Delete ride</Button> },
       ],
     },
@@ -52,6 +54,7 @@ const entry: CatalogEntry = {
       examples: [
         { caption: 'Normal', view: () => <Button>Add a bike</Button> },
         { caption: 'Default', view: () => <Button intent="default">Save ride</Button> },
+        { caption: 'Tinted', view: () => <Button intent="tinted">Save a copy</Button> },
         { caption: 'Destructive', view: () => <Button intent="destructive">Delete ride</Button> },
       ],
     },
@@ -60,6 +63,7 @@ const entry: CatalogEntry = {
     { section: 'Buttons', anchor: 'buttons', rule: 'One default button per view, in the accent. It is the action people most likely want, and Return performs it.' },
     { section: 'Buttons', anchor: 'buttons', rule: 'Cancel sits before the default button; Escape performs it.' },
     { section: 'Buttons', anchor: 'buttons', rule: 'Destructive buttons are filled in the bad colour, with white words, and are never the default.' },
+    { section: 'Buttons', anchor: 'buttons', rule: 'Tinted buttons are a secondary action beside the default, mostly on touch layouts, and are never the default.' },
     { section: 'Buttons', anchor: 'buttons', rule: 'Quiet buttons have no edge: a light tint shows hover, a deeper one pressed.' },
     { section: 'Buttons', anchor: 'buttons', rule: 'Return never does what can’t be taken back.' },
     { section: 'Writing', anchor: 'writing', rule: 'Buttons say what happens: Delete ride, not OK. Sentence case.' },
