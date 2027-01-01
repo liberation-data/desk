@@ -23,7 +23,8 @@ laid out behind anyone's back.
 four a grid. After that they are ordinary windows. Move or resize one and only that one changes.
 
 Drag a window by its title bar to free it where it sits. Drop it against the left or right edge and it takes
-that half. Resize from any edge or corner. Double-click the title bar, or press the green
+that half. Resize from any edge or corner, just outside the window's frame or on its border, so a scroll bar
+against the window's edge keeps its presses. Double-click the title bar, or press the green
 control, to fill the desk and back.
 
 Without a pointer, the same goes from the keyboard. `DeskCommands.moveWindow` and `resizeWindow` let the arrow
