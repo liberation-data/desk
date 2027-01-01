@@ -15,7 +15,8 @@
  *   - no tokens: drawn at its size, with the 1px line and no handle, as a fixed split;
  *   - fixed with a gap, the strip that wide; a gap on a split that moves, ignored;
  *   - a hinge outside the split (before it, past its end, or across its end): drawn at its size, with its line;
- *   - a window frame moved with no resize, and a scroller around it scrolled: the panes follow the hinge.
+ *   - a window frame moved with no resize: the panes follow the hinge;
+ *   - in a sheet that slides in and in a wizard's step: measured again as the entrance ends.
  *
  *   npm run check:split-fold    # CHROME=/path/to/chrome for another browser
  */
@@ -281,6 +282,23 @@ for (const [name, query] of [
   await next()
   const b = await boxes()
   check('a window frame moved: the panes still meet the hinge', same(b.side.right, 540) && same(b.main.left, 574), show(b))
+}
+
+// In a sheet that slides in, or a wizard's step that does: measured as it first drew, the split would be out by what was
+// left of the slide (12px down, 22px across). Once the entrance ends, the panes meet a hinge set then.
+for (const [inside, vertical] of [['sheet', true], ['wizard', false]]) {
+  await page.setViewport(DUO)
+  await page.goto(`${url}?fold&in=${inside}${vertical ? '&orientation=vertical' : ''}`, { waitUntil: 'load' })
+  await page.waitForSelector('.desk-split')
+  await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)))
+  await frames()
+  const [pos, len, lo, hi] = vertical ? ['top', 'height', 'top', 'bottom'] : ['left', 'width', 'left', 'right']
+  const start = await page.evaluate(lo => document.querySelector('.desk-split').getBoundingClientRect()[lo], lo)
+  const hinge = Math.round(start) + 150
+  await page.evaluate(t => window.setFold(t), { [`--desk-fold-${pos}`]: `${hinge}px`, [`--desk-fold-${len}`]: '20px' })
+  await frames()
+  const b = await boxes()
+  check(`in a ${inside} that slid in: the panes meet the hinge once it ends`, same(b.side[hi], hinge) && same(b.main[lo], hinge + 20), show(b))
 }
 
 await browser.close()
