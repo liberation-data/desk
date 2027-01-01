@@ -1385,7 +1385,8 @@
   list-style: none;
 }
 
-/* A heading wraps, whole: a name with no spaces (an address) breaks anywhere rather than running past the list (desk#518). */
+/* A heading wraps, whole: a name with no spaces (an address) breaks anywhere rather than running past the list (desk#518),
+   where Sidebar has marked no better place to break (after an address's @ and before its dots, desk#562). */
 .desk-sidebar-heading {
   margin: 0 0 var(--desk-space-1);
   padding: 0 var(--desk-space-2);
