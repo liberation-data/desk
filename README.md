@@ -2517,8 +2517,10 @@ const shell = useRef<HostShellHandle>(null)
   a host that turns shortcuts into native accelerators maps it to its Super.
 - The host moves the views itself, on the shell's curve: `slidePlan(reducedMotion)` is a 350 ms slide or,
   under reduced motion, a 120 ms fade; `spring(duration, from, velocity)` arrives without overshooting and
-  can start mid-flight; `slideOffsets(progress, direction, width)` places both views in whole pixels with
-  no gap. Mid-slide they reach past the desktop area, so the host clips them to it, or they cover the
+  can start mid-flight; `slideOffsets(progress, direction, width, rightToLeft?)` places both views in whole pixels with
+  no gap, the next coming in from the right, or from the left where the host's page reads right to left (#606), as the
+  switcher's row runs; `WorkspaceSwitcher` and `createSwipeController` take a `rightToLeft()` for it, read as each
+  slide or swipe starts. Mid-slide they reach past the desktop area, so the host clips them to it, or they cover the
   dock. `animate({ durationMs, step, clock: timerClock() })` steps them from a main process, and jumps to
   the end if frames stop, as they do for a hidden window.
 
@@ -2572,7 +2574,8 @@ and does what the overlay says:
   overview mirrors it, none where it is already in the middle; under reduced motion (`reducedMotion`, else the system's) a 120 ms fade in place
   (`ZOOM_FADE_MS`), and with `visible={false}` or a hidden page it jumps.
 - Open, the focus is on the current tile, the overview is said once ("Overview, 3 workspaces"), the arrow
-  keys, Home and End move the focus (a row too long to show whole follows it), Enter or a click goes there, and Escape or a
+  keys (Left and Right along the line, swapped in right to left), Home and End move the focus (a row too long to show
+  whole follows it), Enter or a click goes there, and Escape or a
   click beside the tiles goes back to the current workspace. It is modal: Tab and Shift+Tab keep the focus on the tile
   it is on, never the page beneath (#380), and a Tab from outside it, the dock's, comes to the tile highlighted. As in
   Mission Control, the dock and switcher still take clicks (#382): a workspace chosen there is chosen through the
@@ -2598,11 +2601,13 @@ and does what the overlay says:
   size, at the same depth, on one line, the current one told by its focus and `aria-current`. A longer one is
   centred on the current workspace, or the focused one, its neighbours further back, running off the edges. Either way each title stays in
   view, under the part of its tile that shows, and is hidden under a tile that has all but gone
-  (`overviewTiles(…)[i].title`). A workspace that comes or goes while it shows lays the row out again, at once, the centred one kept in the middle. The focus goes back where it was when the
+  (`overviewTiles(…)[i].title`). A workspace that comes or goes while it shows lays the row out again, at once, the centred one kept in the middle.
+  Where the overview reads right to left (its own layer's `direction`, so a `dir="ltr"` part of the page keeps left to
+  right) the row mirrors, as the switcher's does: the first workspace at the right (#606). The focus goes back where it was when the
   overlay clears. Opened `from` a button, the fog grows out of it; under reduced motion it fades in place.
 - The motion is numbers a host can read too, with no DOM: `planZoom(from, to, reducedMotion, count)` gives the
   phases between two poses (`{ zoom, centre, fog, opacity, slide? }`, `slide` how far a row that fits has slid its centred workspace to the middle), `poseAt(plan, ms)` where they stand, and
-  `overviewTiles(count, pose, width)` each tile's place. `pose` holds one pose instead of moving, for a
+  `overviewTiles(count, pose, width, rightToLeft?)` each tile's place. `pose` holds one pose instead of moving, for a
   gesture that drives the overview by hand or a still; held, it counts as a pinch, so HostShell's dock, switcher,
   switching keys and Workspaces control act as during one (#386).
 
@@ -2643,7 +2648,8 @@ the rate (30 at once then 120 a second, `limits.gestures`; `limits.topics.gestur
 app's gesture under way put back and the moves after it dropped) but never holding an end or cancel, and cancels
 a swipe whose app leaves the front, goes or reconnects mid-way, or is overtaken by another begin. `createSwipeController` turns them into slide frames with no DOM:
 it follows the fingers 1:1, goes on past half way or on a flick and springs back otherwise, and catches a
-slide still settling, a key's included (`slideTo`). A host closing calls `stop()`: no more frames, and no `arrive`.
+slide still settling, a key's included (`slideTo`). Right to left (`rightToLeft()`) the next workspace is on the left and
+the desktops still follow the fingers: moving them right brings it in. A host closing calls `stop()`: no more frames, and no `arrive`.
 
 - **The host decides what is a trackpad swipe.** A page's wheel events carry no device and no phase, so a
   mouse's sideways scroll on the background with Alt held looks like a swipe: a tilt wheel, or a high-resolution wheel
