@@ -51,7 +51,7 @@ export interface ReferenceOptions {
    * something else in the other; back into its own field they are kept.
    */
   readonly scope?: string | undefined
-  /** A reference in the text was clicked, or Alt+Enter pressed with the caret in it: say what it names now, beside `mark`. */
+  /** A reference in the text was clicked, or Alt+Enter pressed with the caret in it: say what it names now, beside `mark`: the field itself where it has no box of its own to show marks in. */
   readonly onInspect?: ((reference: Reference, mark: Element) => void) | undefined
 }
 

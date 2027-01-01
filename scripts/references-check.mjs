@@ -890,10 +890,14 @@ const boxless = await page.evaluate(() => {
     // Its list stands by the field, not by a sign no one sees.
     const panel = document.querySelector('.desk-reference-panel')
     const listAt = panel ? Math.round(panel.getBoundingClientRect().left - field.getBoundingClientRect().left) : undefined
+    // Given a box of its own later, it shows its marks from the next time they are laid, and says nothing more.
+    if (where) field.parentElement.style.position = 'relative'
+    field.dispatchEvent(new Event('scroll'))
+    const later = getComputedStyle(marks).visibility === 'visible'
     one.detach()
     field.remove()
     place.remove()
-    return [said.length - from, shown, inspected === field ? 'field' : inspected?.className, scrolled, listAt]
+    return [said.length - from, shown, inspected === field ? 'field' : inspected?.className, scrolled, listAt, later]
   }
   const all = {
     static: ask('<p></p>', 'p'), body: ask(''), cell: ask('<table><tr><td></td></tr></table>', 'td'),
@@ -908,6 +912,7 @@ check('and shows no marks, where they would be left behind', alone.every(one => 
 check('and gives the field for the reference asked about', alone.every(one => boxless[one][2] === 'field') && boxless.own[2] === 'desk-reference-mark', boxless)
 check('and is still scrolled to its caret', Object.values(boxless).every(one => one[3]), boxless)
 check('and has its list by the field', alone.every(one => Math.abs(boxless[one][4]) <= 1) && boxless.own[4] > 10 && boxless.placed[4] > 10, boxless)
+check('and shows them once it is given a box', boxless.static[5] && boxless.cell[5] && !boxless.body[5] && boxless.own[5] && boxless.placed[5] && boxless.static[0] === 1, boxless)
 
 const errors = await page.evaluate(() => window.errors ?? [])
 check('the page hears of no error', errors.length === 0, [...new Set(errors)])
