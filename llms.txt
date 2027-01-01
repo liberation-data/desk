@@ -838,7 +838,7 @@ inside its button: badges and words only. `leading` (24–40px) is aria-hidden. 
 accent's 18% tint. Hairlines (--desk-rule) are on .desk-list-main, from the words to the card's end. ListFact: a muted
 .desk-list-fact-label over .desk-list-fact-value (user-select: text), nothing focusable. Keys: one tab stop per List
 (roving tabindex, kept through rows coming and going; first entered at the selected row, else the first); Up/Down (round the ends), Home/End move between opening rows
-and, in `trailing`, what is only pressed: button or a[href] with no role, role switch/checkbox/button, input checkbox; none
+and, in `trailing`, what is only pressed: button or a[href] with no role, role switch/checkbox/button, input checkbox/button/submit/reset; none
 disabled, none with aria-haspopup or aria-expanded, none inside a composite widget (toolbar, radiogroup, listbox, grid, menu,
 tablist, tree, combobox) and none the app set to tabindex -1. Skips facts and disabled rows; modifiers are left alone. Every
 other focusable (TextField, Slider, PopUpButton, InfoTip, Disclosure, SegmentedControl, TokenField, a custom widget) keeps

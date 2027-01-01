@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button, Checkbox, Disclosure, InfoTip, List, ListFact, ListRow, PopUpButton, SegmentedControl, TextField, Toggle, TokenField } from '../../src/react/index.js'
 import { inMedia, parse, winner } from '../stylesheet.js'
@@ -13,9 +14,9 @@ import { inMedia, parse, winner } from '../stylesheet.js'
  * caption above and a note below, a chevron on a row that opens something, and a fact (a quiet label over its words).
  *
  * The keyboard follows the HIG's lists (§9 Keyboard: Tab moves between groups, the arrow keys within one, "a list"
- * named among them): a List is one tab stop, and Up, Down, Home and End move between what can be pressed in it, the
- * rows that open something and the controls in a row's trailing slot, as Sidebar's `focusOnly` does on a phone. A row
- * that opens something is a real button or link, so Return (and Space on a button) opens it.
+ * named among them): a List is one tab stop, and Up, Down, Home and End move between what is only pressed in it, the
+ * rows that open something and the buttons, links, switches and checkboxes in a row's trailing slot, as Sidebar's
+ * `focusOnly` does on a phone. A row that opens something is a real button or link, so Return (and Space on a button) opens it.
  */
 
 afterEach(cleanup)
@@ -209,6 +210,35 @@ describe('a ListRow', () => {
     await user.click(screen.getByText('Account'))
     await user.click(screen.getByText('alex@example.com'))
     expect(signOut).not.toHaveBeenCalled()
+  })
+
+  it('flips nothing for a click in what a trailing control draws elsewhere: a pop-up’s list, a sheet', async () => {
+    const user = userEvent.setup()
+    const pick = vi.fn()
+    render(
+      <List label="Ride">
+        <ListRow title="Autopause" trailing={<>
+          <Wifi />
+          <PopUpButton label="Units" labelHidden value="km" onChange={pick} options={[{ value: 'km', label: 'km' }, { value: 'mi', label: 'mi' }]} />
+          {createPortal(<p>In a sheet</p>, document.body)}
+        </>} />
+      </List>,
+    )
+    const autopause = screen.getByRole('switch', { name: 'Autopause' })
+    await user.click(screen.getByText('In a sheet'))
+    expect(autopause.getAttribute('aria-checked')).toBe('true')
+    await user.click(screen.getByRole('button', { name: /^Units/ }))
+    await user.click(screen.getByRole('option', { name: 'mi' }))
+    expect(pick).toHaveBeenCalledWith('mi')
+    expect(autopause.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('names a radio of the app’s own by the row’s title, and a press on the words picks it', async () => {
+    const user = userEvent.setup()
+    render(<List label="Ride"><ListRow title="Kilometres" subtitle="Metric" trailing={<input type="radio" />} /></List>)
+    const radio = screen.getByRole<HTMLInputElement>('radio', { name: 'Kilometres' })
+    await user.click(screen.getByText('Metric'))
+    expect(radio.checked).toBe(true)
   })
 
   it('names a select by the row’s title: its options are not its name', () => {

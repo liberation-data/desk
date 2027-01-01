@@ -1144,7 +1144,7 @@ its picture. A row that opens something takes `onOpen` (a button) or `href` (a l
 router, and the link isn't followed, while a click with a modifier or the middle button is the browser's): the whole
 row is the target, a chevron at its end (pointing left in right to left), and `detail` puts the value it opens in muted
 words before it ("English"). A row that opens nothing can hold a control in `trailing`, such as a Toggle: the row is
-not a button, the control is. Its title is the `<label>` of a switch, a checkbox, a field or a select there with no label of
+not a button, the control is. Its title is the `<label>` of a switch, a checkbox, a radio, a field or a select there with no label of
 its own (a Toggle or a Checkbox without `label`; the control's own `aria-label` comes first), and a press on the row's
 words or picture presses its switch or checkbox, as a phone's settings row does (a drag that selects the words presses nothing); a pop-up or a plain button is left to
 its own press. Any other control names itself: a button by its words or `aria-label`, a control of your own that isn't a
@@ -3619,7 +3619,7 @@ npm run check:editor    # the rich text editor typed into in headless Chrome: qu
 npm run check:references  # references typed, undone and scrolled in headless Chrome: each mark over its words, the list beside its sign
 npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
 npm run check:frame-sheet  # an embedded app, and a host field, under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches them, with the page in front or behind
-npm run check:list    # a phone's inset-grouped List in headless Chrome, every look, light and dark, right to left, 150% with the touch ramp: rows a finger tall, words whole, hairlines from the words, the chevron at the line's end
+npm run check:list    # a phone's inset-grouped List in headless Chrome, every look, light and dark, right to left, 150% with the touch ramp: rows a finger tall, words whole, hairlines from the words, the chevron at the line's end, a click or a tap on a switch's row flipping it once
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```

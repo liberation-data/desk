@@ -244,11 +244,12 @@ export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, hr
   // A press on the row's words, its picture or its padding is its switch's or checkbox's, as the title's <label> passes
   // it on: never one on the control, on something else pressed, or on the title, which the browser passes on already.
   // A click that ends a drag selecting the row's words selects them and presses nothing, as the browsers' labels do.
+  // Nor one from a portal drawn from the row (a pop-up's list, a sheet), which React passes up as though inside it.
   const press = (event: MouseEvent<HTMLDivElement>) => {
     const title = label.current
     const control = title?.control
     const from = event.target as Element
-    if (!title || !control?.matches(TOGGLED) || event.defaultPrevented || title.contains(from)) return
+    if (!title || !control?.matches(TOGGLED) || event.defaultPrevented || !event.currentTarget.contains(from) || title.contains(from)) return
     const selection = event.currentTarget.ownerDocument.getSelection()
     if (selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(event.currentTarget)) return
     const own = from.closest('.desk-list-trailing, a, button, input, select, textarea, label, [tabindex]')
@@ -300,7 +301,7 @@ export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, hr
 export function ListFact({ label, value, className }: ListFactProps) {
   return (
     <li className="desk-list-item">
-      <div className={classes('desk-list-row', className)} data-fact="">
+      <div className={classes('desk-list-row', className)}>
         <span className="desk-list-main">
           <span className="desk-list-text">
             <span className="desk-list-fact-label" dir={typeof label === 'string' ? 'auto' : undefined}>{label}</span>
