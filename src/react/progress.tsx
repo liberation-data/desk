@@ -15,8 +15,8 @@ import type { ReactNode } from 'react'
  * a screen that has died.
  */
 
-/** The turning mark itself. Decorative — whoever draws it owns the words. */
-function Ring({ size }: { readonly size: SpinnerSize }) {
+/** The turning mark itself. Decorative — whoever draws it owns the words (a `Banner`'s are its own). */
+export function SpinnerRing({ size }: { readonly size: SpinnerSize }) {
   return <span className="desk-spinner-ring" data-size={size} aria-hidden="true" />
 }
 
@@ -45,7 +45,7 @@ export function Spinner({ label, showLabel = false, size = 'regular', className 
       role="status"
       data-labelled={showLabel || undefined}
     >
-      <Ring size={size} />
+      <SpinnerRing size={size} />
       <span className="desk-spinner-label" data-hidden={showLabel ? undefined : true}>{label}</span>
     </span>
   )
@@ -88,7 +88,7 @@ export function Loading({ label, slow, slowAfterMs = SLOW_AFTER_MS, size = 'larg
 
   return (
     <div className={['desk-loading', className].filter(Boolean).join(' ')} role="status">
-      <Ring size={size} />
+      <SpinnerRing size={size} />
       <p className="desk-loading-label">{label}</p>
       {/* Announced when it arrives, not when the panel mounts: the wait became long enough to
           explain, and that is the news. */}
