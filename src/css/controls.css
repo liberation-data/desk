@@ -182,7 +182,7 @@
 }
 
 /* A tinted button (#610), a secondary action beside the default on a phone: the accent's words on 14% of the accent in the
-   surface, flat. The words are the focus ring's colour 20% toward the ink, 5:1 or more on the fill pressed, for any
+   surface, flat. The words are the focus ring's colour 20% toward the ink, 4.9:1 or more on the fill pressed, for any
    accent; the fill alone is no boundary (about 1.1:1), so its edge is the ring's colour with 20% of the fill, 3:1 or more
    on every ground. For both, the ring's lightness is held up off a dark ground (the scope's mark floor and a step): a
    near-black accent's ring is under 3:1 there, and any lighter accent is as it was. Hover and pressed deepen the fill, a

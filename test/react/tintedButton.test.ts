@@ -89,22 +89,33 @@ function resolve(text: string, t: Tokens, accent: string, supports = true): Rgb 
 const last = (selector: string, name: string, supports: boolean) =>
   controls.filter(rule => rule.at.every(at => supports && at.startsWith('@supports')) && rule.opened.includes(selector) && rule.decls.has(name)).at(-1)?.decls.get(name)
 
+/** What a selector's state rules declare. A pressed button is hovered too: hover's rules stand beneath the pressed ones. */
+const stated = (selector: string, state: string, name: string, supports: boolean) =>
+  (state === 'active' ? last(`${selector}:active:not(:disabled)`, name, supports) : undefined)
+  ?? (state !== 'rest' ? last(`${selector}:hover:not(:disabled)`, name, supports) : undefined)
+
 /** What the tinted button itself declares for a state: the state's own rule, else the intent's. */
 const declared = (state: string, name: string, supports = true) =>
-  (state === 'rest' ? undefined : last(`${TINTED}:${state}:not(:disabled)`, name, supports)) ?? last(TINTED, name, supports)
+  stated(TINTED, state, name, supports) ?? last(TINTED, name, supports)
 
 /** What a state ends with, as the cascade picks it by specificity: the tinted state, the plain button's state, the
     tinted button's, the plain button's. So where it declares no words or edge (without relative colour), the plain
-    button's own rules, hover's deeper edge included, are what is measured. */
-const computed = (state: string, name: string, supports = true) =>
-  (state === 'rest' ? undefined : last(`${TINTED}:${state}:not(:disabled)`, name, supports) ?? last(`.desk-button:${state}:not(:disabled)`, name, supports))
-  ?? last(TINTED, name, supports) ?? last('.desk-button', name, supports)
+    button's own rules, hover's deeper edge included, are what is measured. `intent` "normal" is the plain button. */
+const computed = (state: string, name: string, supports = true, intent = 'tinted') => {
+  const own = intent === 'tinted'
+  return (own ? stated(TINTED, state, name, supports) : undefined) ?? stated('.desk-button', state, name, supports)
+    ?? (own ? last(TINTED, name, supports) : undefined) ?? last('.desk-button', name, supports)
+}
+
+/** A state's edge colour, as written: its border-color, else the plain button's border shorthand's. */
+const edgeText = (state: string, supports: boolean, intent = 'tinted') =>
+  computed(state, 'border-color', supports, intent) ?? /^\S+ \S+ (.+)$/.exec(computed(state, 'border', supports, intent)!)![1]!
 
 const STATES = ['rest', 'hover', 'active']
 const rows = [true, false].flatMap(supports => SCOPES.flatMap(({ name, t, grounds }) => [...ACCENTS, ...NEAR_BLACK].flatMap(accent => STATES.map(state => {
   const fill = resolve(computed(state, 'background', supports)!, t, accent, supports)
   const words = resolve(computed(state, 'color', supports)!, t, accent, supports)!
-  const edge = resolve(computed(state, 'border-color', supports) ?? /^\S+ \S+ (.+)$/.exec(computed(state, 'border', supports)!)![1]!, t, accent, supports)
+  const edge = resolve(edgeText(state, supports), t, accent, supports)
   const under = grounds.map(g => ground(t, g, hex(accent)))
   return {
     accent,
@@ -178,20 +189,10 @@ describe('the tinted button\'s states (#610)', () => {
   /** OKLab distance, the perceptual step between two colours. */
   const lab = (rgb: Rgb) => { const [L, C, H] = oklch(rgb); return [L, C * Math.cos(H), C * Math.sin(H)] }
   const step = (a: Rgb, b: Rgb) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]!))
-  const edgeOf = (text: string) => /^\S+ \S+ (.+)$/.exec(text)?.[1] ?? text
-  /** A state as drawn: pressed is hovered too, so it takes hover's rules beneath its own. */
-  const drawn = (selector: string, state: string, name: string, supports: boolean) =>
-    (state === 'active' ? last(`${selector}:active:not(:disabled)`, name, supports) : undefined)
-    ?? (state !== 'rest' ? last(`${selector}:hover:not(:disabled)`, name, supports) : undefined)
-    ?? last(selector, name, supports)
-  /** A state's fill and edge: the tinted button's own rules where it has them, else the plain button's. */
-  const paint = (intent: string, state: string, t: Tokens, accent: string, supports: boolean) => {
-    const own = (name: string) => (intent === 'tinted' ? drawn(TINTED, state, name, supports) : undefined) ?? drawn('.desk-button', state, name, supports)
-    return {
-      fill: resolve(own('background')!, t, accent, supports)!,
-      edge: resolve(own('border-color') ?? edgeOf(own('border')!), t, accent, supports)!,
-    }
-  }
+  const paint = (intent: string, state: string, t: Tokens, accent: string, supports: boolean) => ({
+    fill: resolve(computed(state, 'background', supports, intent)!, t, accent, supports)!,
+    edge: resolve(edgeText(state, supports, intent), t, accent, supports)!,
+  })
   /** The visible change from one state to the next: the larger of the fill's step and the edge's. */
   const change = (intent: string, from: string, to: string, t: Tokens, accent: string, supports: boolean) => {
     const [a, b] = [paint(intent, from, t, accent, supports), paint(intent, to, t, accent, supports)]
@@ -200,7 +201,7 @@ describe('the tinted button\'s states (#610)', () => {
   const MOVES = [['rest', 'hover'], ['hover', 'active']] as const
 
   /* A step of 0.02 in OKLab is about twice the least change an eye tells apart, side by side: small, but seen. The plain
-     button's own states step 0.054 or more in every scope, so the bar is well inside what Desk already draws. */
+     button's own states step 0.053 or more in every scope, so the bar is well inside what Desk already draws. */
   const SEEN = 0.02
 
   it('the plain button\'s own states step more than that, in every scope', () => {
