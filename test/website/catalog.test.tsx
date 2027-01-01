@@ -103,8 +103,8 @@ describe('the catalog’s pages', () => {
     const rest = ordered.slice(wide.length)
     rest.forEach(entry => expect(entry.wide ?? false).toBe(false))
     expect(rest.map(entry => entry.name)).toEqual(rest.map(entry => entry.name).sort((a, b) => a.localeCompare(b)))
-    // The wide ones by name too: Banner (desk#615), then ChoiceGroup.
-    expect(ordered.slice(0, wide.length).map(entry => entry.name)).toEqual(['Banner', 'ChoiceGroup'])
+    // The wide ones by name too: Banner (desk#615), ChoiceGroup, List (desk#616).
+    expect(ordered.slice(0, wide.length).map(entry => entry.name)).toEqual(['Banner', 'ChoiceGroup', 'List'])
     expect(ordered).toContain(choices)
     expect(new Set(ordered)).toEqual(new Set(all))
   })

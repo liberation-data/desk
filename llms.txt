@@ -837,7 +837,39 @@ interface Sort { key: string; direction: 'ascending' | 'descending' }
 // a plain heading's name is in a span too (its own dir="auto"), not a text node of the heading.
 
 <Outline rows={{ id, label, depth, disabled? }[]} value={string | null} onChange showing? label />
+
+<List caption?={ReactNode} footer?={ReactNode} inset?={boolean} label?={string}>   // desk#616: a phone's inset-grouped list
+  <ListRow title subtitle? leading? trailing? detail? onOpen?={() => void} href? selected? disabled? />
+  <ListFact label value />
+</List>
 ```
+
+List: for touch layouts, a settings-like phone screen (Table and Sidebar are the desktop's lists). div.desk-list[data-inset]
+> div.desk-list-caption (names the ul via aria-labelledby; else `label` is its aria-label) + ul.desk-list-rows (the card:
+--desk-surface, the window's edge and --desk-radius, 16px side margins; inset={false}: edge to edge, a rule above and below,
+no corner) + div.desk-list-footer (the ul's aria-describedby). Put it in `Pane recessed`, not `padded`, lists straight in it:
+each has 12px padding-block (24px between two) and is at most --desk-content-max × text scale wide, centred; add no gap. Every row
+(li.desk-list-item > .desk-list-row) is min-block-size 44px at any pointer and grows with the text size and the touch ramp.
+ListRow with onOpen is a button, with href a link (with onOpen too, a plain click or Return calls onOpen and prevents the
+link, for a router; a modified or middle click is the browser's; disabled drops href, aria-disabled), the whole row
+the target, with span.desk-list-chevron[aria-hidden] at its end (mirrored under :dir(rtl)), `detail` muted before it.
+Without either it is a div, not a button: a control in `trailing` (a Toggle) is the target. The row's title is a
+<label for> the first control in `trailing` when it is a button[role=switch|checkbox], input (not button/submit/reset/image/hidden), select or textarea
+with no <label> of its own (ids one that has none; also when drawn after the row), so the browser names it
+and the control's aria-label/labelledby win; the name is the title alone, not the subtitle. A click on the title, the
+<label>, presses a switch, checkbox or radio and focuses a text field or select, natively; a click on the subtitle, the
+picture or the padding does nothing. A PopUpButton or plain Button is never labelled or pressed by the row.
+Other controls name themselves (a <div role=switch> needs aria-label: no <label> names it). `trailing` in an opening row is
+inside its button: badges and words only. `leading` (24–40px) is aria-hidden. `selected`: aria-current="true" and the
+accent's 18% tint. Hairlines (--desk-rule) are on .desk-list-main, from the words to the card's end. ListFact: a muted
+.desk-list-fact-label over .desk-list-fact-value (user-select: text), nothing focusable. Keys: one tab stop per List
+(roving tabindex, kept through rows coming and going; first entered at the selected row, else the first); Up/Down (round the ends), Home/End move between opening rows
+and, in `trailing`, what is only pressed: button or a[href] with no role, role switch/checkbox/button, input checkbox/button/submit/reset; none
+disabled, none with aria-haspopup or aria-expanded, none inside a composite widget (toolbar, radiogroup, listbox, grid, menu,
+tablist, tree, combobox) and none the app set to tabindex -1. Skips facts and disabled rows; modifiers are left alone. Every
+other focusable (TextField, Slider, PopUpButton, InfoTip, Disclosure, SegmentedControl, TokenField, a custom widget) keeps
+its own tab stop and keys, outside the roving (an allow-list: unknown controls are never taken). Hover only under (hover: hover) and (pointer: fine); pressed: ink 8% in the surface.
+Forced colours: card edge and hairlines CanvasText, selected Highlight/HighlightText, disabled GrayText.
 
 Outline: a hierarchy as a flat list in reading order, each row saying its `depth` (1 is the top). Use it
 for a document's headings, a schema, a folder — not `Sidebar`, which is a few places at one level. One tab
