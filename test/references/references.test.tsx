@@ -762,7 +762,12 @@ describe('what the page does with its own field', () => {
     const references = attachReferences(input, `See ${writeReference({ ...FIX, sign: '#' })} `, () => ({ lookup: known, onChange, addresses: addresses?.(), scope: scope() }))
     input.focus()
     let ended = false
-    const end = () => ended || ((ended = true), references.detach(), input.remove())
+    const end = () => {
+      if (ended) return
+      ended = true
+      references.detach()
+      input.remove()
+    }
     // Let go of where a test fails too: a field still attached hears the window's keys.
     onTestFinished(end)
     return { input, onChange, references, end }

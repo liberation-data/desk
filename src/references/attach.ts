@@ -47,8 +47,8 @@ export interface ReferenceOptions {
   readonly onChange: (value: string) => void
   /**
    * Whose keys these are: an account's or a workspace's id, say. What is copied, cut or dragged from one field to another
-   * keeps its `#` references where both have the same one. Without it only the words go, as a key may name something else
-   * in the other.
+   * keeps its `#` references where both have the same one. Without it, or blank, only the words go, as a key may name
+   * something else in the other; back into its own field they are kept.
    */
   readonly scope?: string | undefined
   /** A reference in the text was clicked, or Alt+Enter pressed with the caret in it: say what it names now, beside `mark`. */
@@ -86,10 +86,11 @@ const TYPE = [
 
 /**
  * What a copy is known by where it is pasted, beside its words. Any page or app can read a clipboard, and a key means
- * something only where it is from, so what the copy names stays in this page, and in its `scope`.
+ * something only where it is from, so what the copy names stays in this page, and in its `scope`, or in the field it is
+ * `from` where there is none.
  */
 const CARRIED = 'application/x-desk-references'
-let carrying: { readonly as: string; readonly value: string; readonly scope: string } | undefined
+let carrying: { readonly as: string; readonly value: string; readonly scope: string; from?: ReferenceInput | undefined } | undefined
 
 const isPaste = (inputType: string | undefined) => inputType === 'insertFromPaste' || inputType === 'insertFromDrop'
 /** What the list is for now, if it is open. */
@@ -286,10 +287,10 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     if (put(next)) goOn(inputType)
   }
 
-  /** What a paste or a drop brings from a field of the same scope, its references written out. */
+  /** What a paste or a drop brings from this field, or one of the same scope, its references written out. */
   let brought = ''
 
-  /** Copies, cuts or drags the references too, for a field of the same scope; any other place gets their names. A cut takes each it touches whole. */
+  /** Copies, cuts or drags the references too, for this field or one of the same scope; any other place gets their names. A cut takes each it touches whole. */
   function onCarry(event: ClipboardEvent | DragEvent) {
     const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer
     const cut = event.type === 'cut' && writable()
@@ -297,9 +298,8 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
     const part = partOf(draft, all)
     if (!data || composing || all.from === all.to || !(part.references.length || all.from < selected().from || all.to > selected().to)) return
     data.setData('text/plain', part.text)
-    const { scope } = options()
-    carrying = scope === undefined ? undefined : { as: `${Date.now()}-${Math.random()}`, value: valueOf(part), scope }
-    if (carrying) data.setData(CARRIED, carrying.as)
+    carrying = { as: `${Date.now()}-${Math.random()}`, value: valueOf(part), scope: options().scope ?? '', from: field }
+    data.setData(CARRIED, carrying.as)
     if (event.type === 'dragstart') return
     event.preventDefault()
     if (!cut) return
@@ -309,7 +309,9 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
 
   function onBring(event: ClipboardEvent | DragEvent) {
     const as = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.getData(CARRIED)
-    brought = carrying && as === carrying.as && carrying.scope === options().scope ? carrying.value : ''
+    const scope = options().scope ?? ''
+    // A blank scope is none: back in its own field a key is as it was, and no other field knows whose it is.
+    brought = carrying && as === carrying.as && carrying.scope === scope && (!!scope || carrying.from === field) ? carrying.value : ''
     // The browser types it as soon as this is heard.
     setTimeout(() => (brought = ''))
   }
@@ -896,6 +898,8 @@ export function attachReferences(field: ReferenceInput, value: string, options: 
       listening.forEach(stop => stop())
       for (const one of sizes) one.disconnect()
       describe(false)
+      // Its copy is only words now, for any field but one of its scope.
+      if (carrying?.from === field) carrying.from = undefined
       marks.remove()
       said.remove()
       names.remove()

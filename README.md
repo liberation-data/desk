@@ -3400,7 +3400,7 @@ The value is Markdown you can keep and send anywhere text goes, each reference a
 `Ask [@Sam Sample](ref:person/p-17) about [#Q3 plan](ref:file/f-9)`. `referencesIn(value)` finds them, `plainText(value)`
 gives the words alone, for a title or a notification, and `writeReference(reference)` writes one, or throws a `RangeError`
 for one no value can hold. What stands in code is an example, not a reference, as in any Markdown reader, and the draft
-shows the same: put a reference in backticks and its mark goes. Two rules keep it safe:
+shows the same: put a reference in backticks and its mark goes. Two rules keep it safe, and one thing follows from them:
 
 - **A reference is words, not access.** Anybody can type or paste one. Look its key up under the reader's own access each
   time it is used, and say so when it names nothing they may see.
@@ -3408,6 +3408,9 @@ shows the same: put a reference in backticks and its mark goes. Two rules keep i
   name in `addresses`. An app whose `@` starts something should also show whom before it is sent, and send them apart
   from the text: a link in a document or an answer is only a link.
   The value is yours, so its links are kept as they are: text somebody else wrote goes in by `plainText`.
+- **Pasted text can bring in `#` keys.** Markdown pasted as text, `[#Q3 plan](ref:file/f-9)`, comes in as that reference,
+  whoever wrote it. There is no option to turn this off, so a field that takes text from people or places you don't
+  trust holds keys they chose: look each up under the reader's access, as above.
 
 It is the page's own `<textarea>` or `<input>`, so any one works, not only the composer's: give it the same `ref`,
 `value` and `onChange`, and put it in a box of its own, `<div className="desk-reference-field">`. `box.start('@')` types the sign for a button, from its handler. `onInspect(reference, mark)` hears a click on one, to
@@ -3418,8 +3421,10 @@ entry loads no package at all. An input has to be of type `text`, `search` or `t
 While the list is open Return takes the highlighted choice, or the name already typed in full, and the next Return is the
 field's. Tab takes it too, and stays to write on; it never waits for an answer. The arrows move, and Escape closes the list
 and leaves the words as words. Copying, cutting and dragging carry the names, as words. They carry the `#` references
-themselves to another of these fields in the same page only where both were given the same `scope`: whose keys they are, the id of an
-account or a workspace, say. Without one a copy is its words, since a key may name something else in the other field. A key never
+themselves back into their own field, and to another of these fields in the same page only where both were given the same
+`scope`: whose keys they are, the id of an account or a workspace, say. Without one, or with a blank one, a copy into
+another field is its words, since a key may name something else there; a field whose scope has changed since the copy is
+another field. A key never
 goes on the clipboard, where any page could read it. Part of a name dragged out is only words, and so is what it leaves. A drag from one field to
 another is two changes, one in each, so each field's own Undo takes its part back. Backspace takes a reference whole, typing inside one turns it into words, and Undo and Redo
 bring it back. A field with a `maxLength` counts the names a person sees, not the value, and says so in the list where a
