@@ -223,7 +223,7 @@ describe('TabBar\'s stylesheet', () => {
   it('tells content the room to keep, at the bottom for the bar and at the inline start for the rail', () => {
     expect(decl(':root', '--desk-tab-bar-room')).toBe('0px')
     expect(decl(':root', '--desk-tab-bar-room-start')).toBe('0px')
-    expect(decl(':root:has(.desk-tab-bar:not([hidden] *))', '--desk-tab-bar-room')).toContain('--desk-tab-bar-height')
+    expect(decl(':root:has(.desk-tab-bar:not([hidden] *, .desk-window[data-hidden] *))', '--desk-tab-bar-room')).toContain('--desk-tab-bar-height')
     const rail = rules.find(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar[data-rail="true"]')))
     expect(rail?.decls.get('--desk-tab-bar-room')).toBe('0px')
     expect(rail?.decls.get('--desk-tab-bar-room-start')).toContain('--desk-tab-bar-rail-width')
@@ -259,7 +259,17 @@ describe('TabBar\'s stylesheet', () => {
   it('keeps room for a bar that is drawn, not for one in a hidden view', () => {
     const room = rules.filter(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar')))
     expect(room.length).toBe(3)
-    for (const rule of room) for (const s of rule.opened) expect(s).toMatch(/:not\((.+, )?\[hidden\] \*\)/)
+    for (const rule of room) for (const s of rule.opened) expect(s).toMatch(/:not\((.+, )?\[hidden\] \*, /)
+  })
+
+  it('keeps no room for a bar in a window Desk keeps hidden', () => {
+    for (const rule of rules.filter(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar'))))
+      for (const s of rule.opened) expect(s).toContain('.desk-window[data-hidden] *')
+  })
+
+  it('has the toasts stand above the bar, not over its places', () => {
+    const toasts = parse([{ part: 'overlays', css: readFileSync('src/css/overlays.css', 'utf8') }]).find(rule => rule.opened.includes('.desk-toasts') && rule.decls.has('bottom'))
+    expect(toasts?.decls.get('bottom')).toBe('max(calc(var(--desk-space-4) + var(--desk-safe-bottom)), var(--desk-tab-bar-room))')
   })
 
   it('marks the current place by a shape on an opaque tint and a heavier label, not by colour alone', () => {

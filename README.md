@@ -335,11 +335,16 @@ the highlight in forced colours. It is the same in every look: it is the app's n
 The bar floats over the content, so content keeps room for it: pad the bottom of what scrolls by
 `var(--desk-tab-bar-room)` and its inline start by `var(--desk-tab-bar-room-start)`. While a bar is drawn the first is
 its height, its distance from the screen's bottom and a gap, and the second `0px`; while it is a rail, the other way
-round; with none drawn, or only one inside a `hidden` view, both `0px`. They are measured from the screen's edges and worked out on the root (set the touch
+round; with none drawn, or only one in a `hidden` view or a hidden window, both `0px`. They are measured from the screen's edges and worked out on the root (set the touch
 ramp there, as a phone app does), so a list that scrolls under the home bar gets exactly the room, and one standing in
 the safe area a little more. The bar keeps clear of the home bar even where the app has set `--desk-safe-bottom` to
 `0px` on the stage to run its list under it. `--desk-tab-bar-height`, `--desk-tab-bar-rail-width`,
-`--desk-tab-bar-opacity` and `--desk-tab-bar-inset-*` are the parts. `npm run check:tabbar` lays it out in Chrome.
+`--desk-tab-bar-opacity` and `--desk-tab-bar-inset-*` are the parts. Desk's toasts stand above the bar by themselves.
+`npm run check:tabbar` lays it out in Chrome.
+
+Put the `TabBar` after the content it switches, so Tab reaches the content first and the places last, on the bar and the
+rail alike. In a Desk window, put it inside the window, after its `Pane`: the window's sheets then cover it, where a
+bar outside the window would lie over their foot.
 
 ## Dock
 

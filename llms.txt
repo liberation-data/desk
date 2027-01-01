@@ -703,7 +703,9 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // onChange fires for the current place too (take it back to its top)
                                                   // badge: over the icon, "99+" past 99, none at 0 or NaN; read via aria-describedby as badgeLabel ?? "N new";
                                                   // the name stays the label alone. Labels one line with an ellipsis on the bar, two in the rail
-                                                  // content pads by var(--desk-tab-bar-room) (bottom) and var(--desk-tab-bar-room-start) (inline start), 0px with none drawn or one under [hidden];
+                                                  // content pads by var(--desk-tab-bar-room) (bottom) and var(--desk-tab-bar-room-start) (inline start), 0px with none drawn or one kept hidden
+                                                  // (a view under [hidden], or a window Desk keeps hidden); toasts stand above the bar by themselves
+                                                  // place it after the content (Tab order); in a Desk window, inside it after the Pane, so its sheets cover it
                                                   // classes .desk-tab-bar (NOT .desk-tabbar, which is Tabs' strip), -items, -item, -icon, -badge, -label
 <Toggle checked onChange label? description? disabled? aria-label? />        // applies at once
 <Checkbox checked indeterminate? onChange label? description? disabled? />   // waits for Save

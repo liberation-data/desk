@@ -51,8 +51,8 @@ function px(value: string, at: Element = document.documentElement): number {
     text = text.replace(/var\((--[\w-]+)(?:,[^()]*)?\)/g, (_, name: string) => token(name, at))
     text = text.replace(/env\([\w-]+,\s*([^()]*)\)/g, (_, fallback: string) => fallback)
   }
-  const sum = text.replace(/calc\(/g, '(').replace(/(-?[\d.]+)px/g, '$1')
-  if (!/^[\d.\s()+\-*/]+$/.test(sum)) throw new Error(`Not a length: ${value} → ${sum}`)
+  const sum = text.replace(/calc\(/g, '(').replace(/(-?[\d.]+)px/g, '$1').replace(/max\(/g, 'Math.max(')
+  if (!/^([\d.\s()+\-*/,]|Math\.max)+$/.test(sum)) throw new Error(`Not a length: ${value} → ${sum}`)
   return Number(new Function(`return (${sum})`)())
 }
 

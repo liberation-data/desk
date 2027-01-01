@@ -1155,9 +1155,9 @@ describe('the theme tokens, as defaults an app overrides (desk#410)', () => {
       'tokens: :root[data-theme="light"]',
       `tokens: ${darkSet.opened.join(', ')}`,
       // The room content keeps clear of a tab bar, once one is drawn and while it is a rail (desk#617).
-      'controls: :root:has(.desk-tab-bar:not([hidden] *))',
-      'controls: :root:has(.desk-tab-bar:not([data-rail="false"], [hidden] *))',
-      'controls: :root:has(.desk-tab-bar[data-rail="true"]:not([hidden] *))',
+      'controls: :root:has(.desk-tab-bar:not([hidden] *, .desk-window[data-hidden] *))',
+      'controls: :root:has(.desk-tab-bar:not([data-rail="false"], [hidden] *, .desk-window[data-hidden] *))',
+      'controls: :root:has(.desk-tab-bar[data-rail="true"]:not([hidden] *, .desk-window[data-hidden] *))',
       'looks: [data-look="gnome"]',
       'looks: [data-look="windows"]',
       'looks: [data-look="gnome"] .desk-menubar, [data-look="gnome"] .desk-dock, [data-look="gnome"] .desk-widget[data-front], [data-look="gnome"] [data-desk-shell]',

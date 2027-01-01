@@ -41,6 +41,8 @@ const runs = [
   { name: 'phone, rail=1', width: 393, height: 852, insets: PHONE, query: 'rail=1', expect: 'rail' },
   { name: 'phone on its side, rail=0', width: 852, height: 393, insets: SIDEWAYS, query: 'rail=0', expect: 'bar' },
   { name: 'phone on its side, right to left', width: 852, height: 393, insets: SIDEWAYS, query: 'dir=rtl', expect: 'rail' },
+  { name: 'phone on its side, five long places at 150%', width: 667, height: 375, insets: SIDEWAYS, query: 'five=1&long=1&scale=1.5&ramp=touch', expect: 'rail' },
+  { name: 'phone, five places', width: 320, height: 568, insets: NONE, query: 'five=1', expect: 'bar' },
   { name: 'phone, the bar in a hidden view', width: 393, height: 852, insets: PHONE, query: 'hide=1', expect: 'none' },
   { name: 'an open fold, the rail in a hidden view', width: 841, height: 701, insets: NONE, query: 'hide=1&rail=1', expect: 'none' },
   { name: 'phone, the bar gone', width: 393, height: 852, insets: PHONE, expect: 'bar', remove: true },
@@ -91,6 +93,13 @@ for (const run of runs) {
       if (!near(box.top, Math.max(12, insets.top))) found.push(`rail's top at ${box.top}`)
       const start = rtl ? innerWidth - box.right : box.left
       if (!near(start, side)) found.push(`rail ${start}px from its start edge, not ${side}`)
+      // A rail taller than the screen allows stops clear of the home bar, and scrolls to its last place.
+      const foot = innerHeight - Math.max(12, insets.bottom)
+      if (box.bottom > foot + 0.5) found.push(`rail runs to ${box.bottom}, past ${foot}`)
+      const final = [...bar.querySelectorAll('.desk-tab-bar-item')].at(-1)
+      final.scrollIntoView({ block: 'nearest' })
+      if (final.getBoundingClientRect().bottom > box.bottom + 0.5) found.push('the last place cannot be scrolled to')
+      bar.scrollTop = 0
       if (length('--desk-tab-bar-room') !== 0) found.push('room kept under a rail')
       // The list's rows begin clear of the rail.
       const row = rows[0].getBoundingClientRect()

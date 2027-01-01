@@ -22,6 +22,9 @@ import { lineKey } from './direction.js'
  * command or a host's assistant uses doesn't change with the count (HIG §6, Labels make your app drivable).
  *
  * The bar or the rail: a media query, at 600px (stylesheet), unless the app says which with `rail`.
+ *
+ * WHERE IT GOES: after the content it switches, so Tab reaches it last; in a Desk window, inside the window, whose
+ * sheets then cover it (outside, it is over them: fixed, above the window's layer).
  */
 
 export interface TabBarItem {

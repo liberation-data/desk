@@ -2644,19 +2644,19 @@
 }
 
 /* The room content keeps (tokens.css): under the bar while one is drawn, beside the rail instead while it is one; none
-   for one in a view kept hidden. */
-:where(:root:has(.desk-tab-bar:not([hidden] *))) {
+   for one in a view kept hidden, or in a window Desk keeps hidden (data-hidden). */
+:where(:root:has(.desk-tab-bar:not([hidden] *, .desk-window[data-hidden] *))) {
   --desk-tab-bar-room: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
 }
 
 @media (min-width: 600px) {
-  :where(:root:has(.desk-tab-bar:not([data-rail="false"], [hidden] *))) {
+  :where(:root:has(.desk-tab-bar:not([data-rail="false"], [hidden] *, .desk-window[data-hidden] *))) {
     --desk-tab-bar-room: 0px;
     --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
   }
 }
 
-:where(:root:has(.desk-tab-bar[data-rail="true"]:not([hidden] *))) {
+:where(:root:has(.desk-tab-bar[data-rail="true"]:not([hidden] *, .desk-window[data-hidden] *))) {
   --desk-tab-bar-room: 0px;
   --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
 }

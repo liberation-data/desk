@@ -14,7 +14,7 @@ import type { TabBarItem } from '../../../src/react/index.js'
  * its last row clear of it by --desk-tab-bar-room (and of the rail by --desk-tab-bar-room-start).
  * `?look=mac|gnome|windows&mode=light|dark` wears that look; `&rail=1|0` forces the rail or the bar; `&dir=rtl` reads
  * right to left; `&scale=1.5` is the text size; `&ramp=touch` the phone's type ramp; `&long=1` gives the places long names;
- * `&hide=1` puts the bar in a view kept hidden.
+ * `&hide=1` puts the bar in a view kept hidden; `&five=1` adds a fifth place, the most it takes.
  */
 const params = new URLSearchParams(location.search)
 applyThemeBasics({ mode: params.get('mode') === 'dark' ? 'dark' : 'light', look: (params.get('look') ?? 'mac') as Look })
@@ -39,6 +39,8 @@ const PLACES: TabBarItem[] = [
   { id: 'outbox', label: long ? 'Outbox, waiting to send' : 'Outbox', icon: stroke('M12 15V3M7 8l5-5 5 5M4 14v6h16v-6'), badge: 120, badgeLabel: '120 waiting to send' },
   { id: 'settings', label: long ? 'Settings and accounts' : 'Settings', icon: deskIcon('gear') },
 ]
+
+if (params.get('five') === '1') PLACES.push({ id: 'drafts', label: long ? 'Drafts not yet sent' : 'Drafts', icon: stroke('M4 20h4l11-11-4-4L4 16z') })
 
 const HUES = [12, 48, 96, 160, 210, 265, 320]
 const rows = Array.from({ length: 30 }, (_, i) => ({
