@@ -10,8 +10,9 @@
  *     runs the pane's width, with no corner;
  *   - the chevron sits at the line's end, and points that way: right, or left in right to left;
  *   - the first stop Tab reaches in a list has a focus ring 2px wide.
- * And a row that holds a switch, by a mouse and by a finger (touch emulated): a click or a tap on its title, subtitle,
- * picture or padding flips the switch once, and a drag that selects its subtitle or title flips nothing.
+ * And a row that holds a switch, by a mouse and by a finger (touch emulated): a click or a tap on its title, the switch's
+ * label, flips the switch exactly once; one on its subtitle, picture or padding flips nothing; and a drag that selects
+ * the title's words flips nothing.
  *
  *   npm run check:list    # CHROME=/path/to/chrome to use another browser
  */
@@ -130,8 +131,9 @@ for (const look of ['mac', 'gnome', 'windows']) {
   check(`${look}: the focused stop has a 2px ring`, ring.style === 'solid' && ring.width === '2px', `${ring.style} ${ring.width}`)
 }
 
-// A press on a row that holds a switch, by a mouse and by a finger: one on its title, its subtitle, its picture or its
-// padding flips the switch exactly once; a drag across its words that selects them flips nothing.
+// A press on a row that holds a switch, by a mouse and by a finger: one on its title, the switch's <label>, flips the
+// switch exactly once; one on its subtitle, its picture or its padding flips nothing; a drag selecting the title's words
+// flips nothing.
 for (const touch of [false, true]) {
   const by = touch ? 'a tap' : 'a click'
   await page.setViewport({ width: 393, height: 852, hasTouch: touch, isMobile: touch })
@@ -160,33 +162,34 @@ for (const touch of [false, true]) {
       picture: middle(row.querySelector('.desk-list-leading')),
       padding: { x: rtl ? box.right - 3 : box.left + 3, y: box.top + box.height / 2 },
       'space before the switch': { x: switchBox.left - 4, y: box.top + 4 },
-      drags: { subtitle: across(row.querySelector('.desk-list-subtitle')), title: across(row.querySelector('.desk-list-title')) },
+      drag: across(row.querySelector('.desk-list-title')),
     }
   })
-  for (const part of ['title', 'subtitle', 'picture', 'padding', 'space before the switch']) {
+  // A finger's tap 4px from the switch is the switch's: the browser moves a tap onto a target that near (touch
+  // adjustment), so that spot is a mouse's only.
+  for (const part of ['title', 'subtitle', 'picture', 'padding', ...(touch ? [] : ['space before the switch'])]) {
     const before = (await state()).on
     const { x, y } = spots[part]
     if (touch) await page.touchscreen.tap(x, y)
     else await page.mouse.click(x, y)
     await new Promise(resolve => setTimeout(resolve, 50))
     const after = (await state()).on
-    check(`${by} on a switch row's ${part} flips its switch once`, after !== before, `${before} → ${after}`)
+    if (part === 'title') check(`${by} on a switch row's title flips its switch once`, after !== before, `${before} → ${after}`)
+    else check(`${by} on a switch row's ${part} flips nothing`, after === before, `${before} → ${after}`)
     await page.evaluate(() => getSelection().removeAllRanges())
   }
   if (!touch) {
-    for (const part of ['subtitle', 'title']) {
-      const before = (await state()).on
-      const { from, to } = spots.drags[part]
-      await page.mouse.move(from.x, from.y)
-      await page.mouse.down()
-      await page.mouse.move(to.x, to.y, { steps: 8 })
-      await page.mouse.up()
-      await new Promise(resolve => setTimeout(resolve, 50))
-      const after = await state()
-      check(`a drag across a switch row's ${part} selects it`, after.selected.length > 0)
-      check(`a drag selecting a switch row's ${part} flips nothing`, after.on === before, `${before} → ${after.on}, selected "${after.selected}"`)
-      await page.evaluate(() => getSelection().removeAllRanges())
-    }
+    const before = (await state()).on
+    const { from, to } = spots.drag
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    await page.mouse.up()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    const after = await state()
+    check("a drag across a switch row's title selects it", after.selected.length > 0)
+    check("a drag selecting a switch row's title flips nothing", after.on === before, `${before} → ${after.on}, selected "${after.selected}"`)
+    await page.evaluate(() => getSelection().removeAllRanges())
   }
 }
 

@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Button, Checkbox, Disclosure, InfoTip, List, ListFact, ListRow, PopUpButton, SegmentedControl, TextField, Toggle, TokenField } from '../../src/react/index.js'
 import { inMedia, parse, winner } from '../stylesheet.js'
@@ -151,51 +150,44 @@ describe('a ListRow', () => {
     expect(screen.getByRole('checkbox', { name: 'Autopause' })).toBeTruthy()
   })
 
-  it('passes a press on the row’s words, its subtitle or its padding to its switch or checkbox, once; a press on the control is the control’s', async () => {
+  it('flips its switch or checkbox once on a click on the title, its label; a click on the control is the control’s', async () => {
     const user = userEvent.setup()
     render(
       <List label="Ride">
-        <ListRow title="Wi-Fi" subtitle="Home" leading={<svg data-testid="icon" />} trailing={<Wifi />} />
+        <ListRow title="Wi-Fi" subtitle="Home" trailing={<Wifi />} />
         <ListRow title="Autopause" trailing={<input type="checkbox" />} />
       </List>,
     )
     const wifi = screen.getByRole('switch', { name: 'Wi-Fi' })
-    for (const [where, on] of [[screen.getByText('Wi-Fi'), 'false'], [screen.getByText('Home'), 'true'], [screen.getByTestId('icon'), 'false'], [wifi, 'true'], [wifi.closest('.desk-list-row')!, 'false']] as const) {
+    for (const [where, on] of [[screen.getByText('Wi-Fi'), 'false'], [wifi, 'true'], [screen.getByText('Wi-Fi'), 'false']] as const) {
       await user.click(where)
-      expect(wifi.getAttribute('aria-checked'), where.className || where.tagName).toBe(on)
+      expect(wifi.getAttribute('aria-checked'), where.tagName).toBe(on)
     }
     const box = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Autopause' })
     await user.click(screen.getByText('Autopause'))
     expect(box.checked).toBe(true)
   })
 
-  it('flips nothing on a click that ends a drag selecting the row’s subtitle, nor a disabled switch, nor for a link in its subtitle', async () => {
+  it('flips nothing on a click on the subtitle, the picture or the row’s padding, nor a disabled switch on its title', async () => {
     const user = userEvent.setup()
-    const followed = vi.fn((event: Event) => event.preventDefault())
     const sync = vi.fn()
     render(
       <List label="Ride">
-        <ListRow title="Wi-Fi" subtitle={<>Home, <a href="#networks" onClick={e => followed(e.nativeEvent)}>other networks</a></>} trailing={<Wifi />} />
+        <ListRow title="Wi-Fi" subtitle="Home" leading={<svg data-testid="icon" />} trailing={<Wifi />} />
         <ListRow title="Sync rides" subtitle="Needs an account" trailing={<Toggle checked={false} onChange={sync} disabled />} />
       </List>,
     )
     const wifi = screen.getByRole('switch', { name: 'Wi-Fi' })
-    // The click a browser sends at the end of a drag, with its selection made (a drag on the title is the label's, which
-    // the browsers already leave alone: scripts/list-check.mjs).
-    const home = screen.getByText(/^Home/)
-    getSelection()!.selectAllChildren(home)
-    act(() => void home.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })))
-    expect(wifi.getAttribute('aria-checked')).toBe('true')
-    getSelection()!.removeAllRanges()
-    await user.click(screen.getByText('other networks'))
-    expect(followed).toHaveBeenCalledOnce()
-    expect(wifi.getAttribute('aria-checked')).toBe('true')
+    for (const where of [screen.getByText('Home'), screen.getByTestId('icon'), wifi.closest('.desk-list-row')!]) {
+      await user.click(where)
+      expect(wifi.getAttribute('aria-checked'), where.tagName).toBe('true')
+    }
     await user.click(screen.getByText('Needs an account'))
     await user.click(screen.getByText('Sync rides'))
     expect(sync).not.toHaveBeenCalled()
   })
 
-  it('leaves a press on the words of a row whose control isn’t a switch or checkbox alone: a pop-up doesn’t open, a button isn’t pressed', async () => {
+  it('leaves a click on the words of a row whose control isn’t labelled by them alone: a pop-up doesn’t open, a button isn’t pressed', async () => {
     const user = userEvent.setup()
     const signOut = vi.fn()
     render(
@@ -212,32 +204,13 @@ describe('a ListRow', () => {
     expect(signOut).not.toHaveBeenCalled()
   })
 
-  it('flips nothing for a click in what a trailing control draws elsewhere: a pop-up’s list, a sheet', async () => {
-    const user = userEvent.setup()
-    const pick = vi.fn()
-    render(
-      <List label="Ride">
-        <ListRow title="Autopause" trailing={<>
-          <Wifi />
-          <PopUpButton label="Units" labelHidden value="km" onChange={pick} options={[{ value: 'km', label: 'km' }, { value: 'mi', label: 'mi' }]} />
-          {createPortal(<p>In a sheet</p>, document.body)}
-        </>} />
-      </List>,
-    )
-    const autopause = screen.getByRole('switch', { name: 'Autopause' })
-    await user.click(screen.getByText('In a sheet'))
-    expect(autopause.getAttribute('aria-checked')).toBe('true')
-    await user.click(screen.getByRole('button', { name: /^Units/ }))
-    await user.click(screen.getByRole('option', { name: 'mi' }))
-    expect(pick).toHaveBeenCalledWith('mi')
-    expect(autopause.getAttribute('aria-checked')).toBe('true')
-  })
-
-  it('names a radio of the app’s own by the row’s title, and a press on the words picks it', async () => {
+  it('names a radio of the app’s own by the row’s title, and a click on the title picks it', async () => {
     const user = userEvent.setup()
     render(<List label="Ride"><ListRow title="Kilometres" subtitle="Metric" trailing={<input type="radio" />} /></List>)
     const radio = screen.getByRole<HTMLInputElement>('radio', { name: 'Kilometres' })
     await user.click(screen.getByText('Metric'))
+    expect(radio.checked).toBe(false)
+    await user.click(screen.getByText('Kilometres'))
     expect(radio.checked).toBe(true)
   })
 

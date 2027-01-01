@@ -830,9 +830,9 @@ the target, with span.desk-list-chevron[aria-hidden] at its end (mirrored under 
 Without either it is a div, not a button: a control in `trailing` (a Toggle) is the target. The row's title is a
 <label for> the first control in `trailing` when it is a button[role=switch|checkbox], input (not button/submit/reset/image/hidden), select or textarea
 with no <label> of its own (ids one that has none; also when drawn after the row), so the browser names it
-and the control's aria-label/labelledby win; the name is the title alone, not the subtitle. A click on the row outside
-`trailing` and other controls presses its switch, checkbox or radio (the title's <label> does so natively), not one ending a drag that selected its words; a text field
-or select is only focused by a click on the title; a PopUpButton or plain Button is never labelled or pressed by the row.
+and the control's aria-label/labelledby win; the name is the title alone, not the subtitle. A click on the title, the
+<label>, presses a switch, checkbox or radio and focuses a text field or select, natively; a click on the subtitle, the
+picture or the padding does nothing. A PopUpButton or plain Button is never labelled or pressed by the row.
 Other controls name themselves (a <div role=switch> needs aria-label: no <label> names it). `trailing` in an opening row is
 inside its button: badges and words only. `leading` (24–40px) is aria-hidden. `selected`: aria-current="true" and the
 accent's 18% tint. Hairlines (--desk-rule) are on .desk-list-main, from the words to the card's end. ListFact: a muted

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react'
-import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from 'react'
+import type { KeyboardEvent, ReactNode, Ref } from 'react'
 import { drawsSomething } from './appearance.js'
 
 /*
@@ -40,7 +40,7 @@ export interface ListRowProps {
   /**
    * After the words: a control (a Toggle, a PopUpButton) in a row that opens nothing, or a badge. The row's title is the
    * <label> of a switch, a checkbox, a radio, a field or a select here that has no <label> of its own (a Toggle or a
-   * Checkbox with no `label`), and a press on the row's words presses its switch or checkbox. The control's own
+   * Checkbox with no `label`), so a press on the title presses the control, as any label's does. The control's own
    * aria-label or aria-labelledby comes first. Any other control names itself: a button by its words or aria-label, and
    * one that isn't a button or an input (an app's `<div role="switch">`) by aria-label. In a row that opens something it
    * is part of the row's button, so nothing in it may be pressed.
@@ -210,9 +210,6 @@ const words = (title: ReactNode, subtitle: ReactNode, label?: Ref<HTMLLabelEleme
  */
 const LABELLED =
   'button:is([role="switch"], [role="checkbox"]), input:not([type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), select, textarea'
-/** What a press anywhere on the row passes on to: a switch or a checkbox, as a settings row's words do on a phone. */
-const TOGGLED = 'button:is([role="switch"], [role="checkbox"]), input:is([type="checkbox"], [type="radio"])'
-
 /** A row of a List: one that opens something (a button or a link, with a chevron), or one that holds a control. */
 export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, href, selected, disabled, className }: ListRowProps) {
   const controlId = useId()
@@ -240,22 +237,6 @@ export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, hr
     watch.observe(slot, { childList: true, subtree: true })
     return () => watch.disconnect()
   })
-
-  // A press on the row's words, its picture or its padding is its switch's or checkbox's, as the title's <label> passes
-  // it on: never one on the control, on something else pressed, or on the title, which the browser passes on already.
-  // A click that ends a drag selecting the row's words selects them and presses nothing, as the browsers' labels do.
-  // Nor one from a portal drawn from the row (a pop-up's list, a sheet), which React passes up as though inside it.
-  const press = (event: MouseEvent<HTMLDivElement>) => {
-    const title = label.current
-    const control = title?.control
-    const from = event.target as Element
-    if (!title || !control?.matches(TOGGLED) || event.defaultPrevented || !event.currentTarget.contains(from) || title.contains(from)) return
-    const selection = event.currentTarget.ownerDocument.getSelection()
-    if (selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(event.currentTarget)) return
-    const own = from.closest('.desk-list-trailing, a, button, input, select, textarea, label, [tabindex]')
-    if (own && event.currentTarget.contains(own)) return
-    control.click()
-  }
 
   const parts = (
     <>
@@ -291,7 +272,7 @@ export function ListRow({ title, subtitle, leading, trailing, detail, onOpen, hr
           {parts}
         </button>
       ) : (
-        <div {...marks} onClick={press}>{parts}</div>
+        <div {...marks}>{parts}</div>
       )}
     </li>
   )
