@@ -48,6 +48,17 @@ export const EASINGS_REFUSED = [
   'cubic-bezier(0, 0, 1, 1) url(x)',
   'cubic-bezier(',
   'cubic-bezier(0, 0, 1, 1',
+  // a plain easing first, then one that isn't: every cubic-bezier( is read, not only the first
+  'cubic-bezier(0, 0, 1, 1) cubic-bezier(var(--x), 0, 1, 1)',
+  'var(--a, cubic-bezier(0, 0, 1, 1)) cubic-bezier(0, 0, 1, 1) cubic-bezier(0, 0, 1)',
+  'cubic-bezier(0, 0, 1, 1)cubic-bezier(',
+  'cubic-bezier(0, 0, 1, cubic-bezier(0, 0, 1, 1))',
+  // the name read whole: cubic-bezier inside a longer name is another function
+  'acubic-bezier(0, 0, 1, 1)',
+  'x-cubic-bezier(0, 0, 1, 1)',
+  'cubic-bezier-x(0, 0, 1, 1)',
+  '1cubic-bezier(0, 0, 1, 1)',
+  '_cubic-bezier(0, 0, 1, 1)',
   // odd spellings, and the other easing functions
   'cubic_bezier(0, 0, 1, 1)',
   'cubicbezier(0, 0, 1, 1)',
