@@ -529,7 +529,7 @@ describe('an address in a sidebar heading', () => {
     expect(heading('s0')!.textContent).toBe(label)
   })
 
-  it.each(['Places', 'Version 1.2', 'Notes.app', 'Sales @ Example', '@team', 'alex@', 'e.g. this'])('leaves %j as it is', label => {
+  it.each(['Places', 'Version 1.2', 'Notes.app', 'Sales @ Example', '@team', '@team.example', 'alex@', 'alex@robin@example.com', 'e.g. this'])('leaves %j as it is', label => {
     drawHeadings([label])
     expect(heading('s0')!.querySelector('wbr')).toBeNull()
     expect(breaks('s0')).toBe(label)
