@@ -478,8 +478,11 @@ titled group inside it. Text that is not body text picks a step of the scale by 
 
 A phone app asks for a phone's sizes with one attribute, `data-type-ramp="touch"`, on `<html>` or on any element it
 should size: body 17 instead of 14, up to a large title of 34 instead of 30 (caption 13, small 15, body 17, lead 20,
-title 22, display 28, hero 34), each still times the person's text size. Nothing turns it on by itself, not the
-fullscreen layout nor a touch screen, so an app that doesn't ask looks as it did. A phone's screen titles itself with
+title 22, display 28, hero 34), each still times the person's text size. The controls grow with it: the two control
+heights, `--desk-control-height` and `--desk-control-height-small`, are a phone's 44 and 34 instead of 28 and 22, times
+the text size too (66 and 51 at 150%), so a button, field, pop-up button, segmented control, token field, chip or
+disclosure keeps room round its words at every size, and a toolbar or a pane's title band grows to hold them. Nothing
+turns it on by itself, not the fullscreen layout nor a touch screen, so an app that doesn't ask looks as it did. A phone's screen titles itself with
 a large title, in the content rather than on a band: `PaneHeader` `large` draws it at `--desk-text-hero`, bold, with
 `beside` and `actions` on its line.
 
@@ -1399,7 +1402,8 @@ Nothing else in the app changes:
   `--desk-stage-ink`, `--desk-segment-thumb`), on its root or on the element passed to `appliedTheme`
   (the default reads the root: an app that sets them on its own desk element publishes
   `usePublishTheme(appliedTheme(thatElement))`), but not the fill, link, focus ring and mark Desk works out
-  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`): each app works those out again on its own root and parts. Nor does it carry the type ramp's steps (`--desk-text-body`, …), only the text size
+  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`): each app works those out again on its own root and parts. Nor does it carry the type ramp's steps (`--desk-text-body`, …) or the control heights that follow the ramp
+  (`--desk-control-height`, `--desk-control-height-small`), only the text size
   (`--desk-text-scale`): each app works out its steps from that and the ramp it asks for (`data-type-ramp`), and
   `applyTheme` wears none a host on an older Desk still sends. So a named theme's own steps, if it sets any, stay on
   the primary: the apps it hosts don't get them. A token that
