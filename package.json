@@ -123,6 +123,7 @@
     "check:references": "node scripts/references-check.mjs",
     "check:frame-sheet": "node scripts/frame-sheet-check.mjs",
     "check:tabbar": "node scripts/tabbar-check.mjs",
+    "check:list": "node scripts/list-check.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "peerDependencies": {

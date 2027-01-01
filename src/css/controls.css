@@ -1056,11 +1056,12 @@
 .desk-token-edit,
 .desk-outline-label,
 .desk-sidebar-fold-label,
-.desk-sidebar-label {
+.desk-sidebar-label,
+.desk-list-text > [dir] {
   text-align: left;
 }
 
-:dir(rtl) > :is(.desk-popup-text > [dir], .desk-popup-value, .desk-token-input, .desk-token-edit, .desk-outline-label, .desk-sidebar-fold-label, .desk-sidebar-label) {
+:dir(rtl) > :is(.desk-popup-text > [dir], .desk-popup-value, .desk-token-input, .desk-token-edit, .desk-outline-label, .desk-sidebar-fold-label, .desk-sidebar-label, .desk-list-text > [dir]) {
   text-align: right;
 }
 
@@ -1606,6 +1607,296 @@
   padding: var(--desk-space-2);
   padding-inline-end: calc(var(--desk-scroll-room) - var(--desk-space-2));
   border-top: 1px solid var(--desk-rule);
+}
+
+/*
+ * An inset-grouped list (List, desk#616): a phone's settings screen. Rows stand in a card on the recess, split by
+ * hairlines in the rule, a quiet caption over the card and a note under it. A finger's list, so every row is 44px at the
+ * least whatever the pointer, and grows with its words (the text size, the touch ramp): nothing here has a height.
+ *
+ * The card is the surface, with the window's own edge (the rule, with some ink in it in dark, where the recess is
+ * see-through and the surface alone would not part it from the window) and the window's corner, --desk-radius: the
+ * one thing a look changes, as GNOME's boxed list and Windows' settings cards are rounded as their windows are.
+ * `inset={false}` is Material's list: the rows edge to edge, a rule above and below, no corner.
+ */
+/* Its own room above and below, so lists standing one after another in a Pane are 24px apart, a note further from the
+   next caption than from its own card (HIG §2). In a wide window, a settings page's width at most, centred (HIG §2):
+   the margins grow past the content's most. */
+.desk-list {
+  --desk-list-room: calc((100% - var(--desk-content-max) * var(--desk-text-scale)) / 2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--desk-space-2);
+  padding-block: var(--desk-space-3);
+  margin-inline: max(0px, var(--desk-list-room));
+  font-family: var(--desk-font);
+  color: var(--desk-ink);
+}
+
+.desk-list[data-inset] {
+  margin-inline: max(var(--desk-space-4), var(--desk-list-room));
+}
+
+/* Quiet words, in line with the rows' start. */
+.desk-list-caption,
+.desk-list-footer {
+  padding-inline: var(--desk-space-4);
+  font-size: var(--desk-text-caption);
+  line-height: 1.35;
+  color: var(--desk-muted);
+  overflow-wrap: anywhere;
+}
+
+.desk-list-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--desk-surface);
+  border-block: 1px solid color-mix(in srgb, var(--desk-ink) var(--desk-window-edge-ink), var(--desk-rule));
+}
+
+.desk-list[data-inset] .desk-list-rows {
+  border: 1px solid color-mix(in srgb, var(--desk-ink) var(--desk-window-edge-ink), var(--desk-rule));
+  border-radius: var(--desk-radius);
+}
+
+/* A row: a button or a link when it opens something, the whole row the target. Its start keeps the card's padding; the
+   rest, and the hairline over it, are in .desk-list-main, so the hairline starts at the words, not under a picture. */
+.desk-list-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  gap: var(--desk-space-3);
+  inline-size: 100%;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--desk-space-4);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--desk-ink);
+  font: inherit;
+  font-size: var(--desk-text-body);
+  line-height: 1.3;
+  text-align: start;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--desk-duration-feedback) var(--desk-ease);
+}
+
+.desk-list-row[data-opens] {
+  cursor: pointer;
+}
+
+/* The first and last rows of a card take its corner, so a press and the focus ring follow it. */
+.desk-list[data-inset] .desk-list-item:first-child > .desk-list-row {
+  border-start-start-radius: max(0px, calc(var(--desk-radius) - 1px));
+  border-start-end-radius: max(0px, calc(var(--desk-radius) - 1px));
+}
+
+.desk-list[data-inset] .desk-list-item:last-child > .desk-list-row {
+  border-end-start-radius: max(0px, calc(var(--desk-radius) - 1px));
+  border-end-end-radius: max(0px, calc(var(--desk-radius) - 1px));
+}
+
+/* An icon or an avatar, 24 to 40px, centred on the row, with room above and below an avatar. */
+.desk-list-leading {
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  min-inline-size: 24px;
+  max-inline-size: 40px;
+  max-block-size: 40px;
+  margin-block: var(--desk-space-2);
+  color: var(--desk-muted);
+}
+
+.desk-list-leading > svg {
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+.desk-list-main {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--desk-space-3);
+  padding-block: var(--desk-space-2);
+  padding-inline-end: var(--desk-space-4);
+}
+
+/* Edge to edge, the row's end is the scroller's: it keeps clear of a scroll bar drawn over it (HIG §2). */
+.desk-list:not([data-inset]) .desk-list-main {
+  padding-inline-end: var(--desk-scroll-room);
+}
+
+.desk-list-item + .desk-list-item .desk-list-main {
+  border-block-start: 1px solid var(--desk-rule);
+}
+
+.desk-list-text {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.desk-list-title,
+.desk-list-fact-value {
+  overflow-wrap: anywhere;
+}
+
+.desk-list-subtitle,
+.desk-list-fact-label {
+  font-size: var(--desk-text-small);
+  color: var(--desk-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A fact's words can be selected and copied, inside a window that otherwise can't. */
+.desk-list-fact-value {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.desk-list-detail {
+  flex: 0 1 auto;
+  max-inline-size: 50%;
+  color: var(--desk-muted);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.desk-list-trailing {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--desk-space-2);
+}
+
+/* Disclosure's chevron, larger: it points along the line, so left in right to left. */
+.desk-list-chevron {
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-end: 2px;
+  border: solid var(--desk-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.desk-list-chevron:dir(rtl) {
+  transform: rotate(135deg);
+}
+
+/* Hover only where there is one, and never on the selected row, whose tint it would hide; a press is drawn over it. */
+@media (hover: hover) and (pointer: fine) {
+  .desk-list-row[data-opens]:hover:not([data-disabled], [data-selected]) {
+    background: color-mix(in srgb, var(--desk-ink) 4%, var(--desk-surface));
+  }
+}
+
+/* Pressed, as a button is: the ink mixed into the surface. */
+.desk-list-row[data-opens]:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--desk-ink) 8%, var(--desk-surface));
+}
+
+/* What the row opens is showing beside the list: the selected tint, as Sidebar marks its place. */
+.desk-list-row[data-selected] {
+  background: color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface));
+}
+
+.desk-list-row:focus-visible {
+  outline: 2px solid var(--desk-focus-ring);
+  outline-offset: -2px;
+}
+
+.desk-list-row[data-disabled] {
+  cursor: not-allowed;
+}
+
+/* Dimmed, all but its subtitle and detail, which say why and what, and are read in full muted (desk#475). A control in it
+   is the app's to disable, and dims itself. */
+.desk-list-row[data-disabled] .desk-list-leading,
+.desk-list-row[data-disabled] .desk-list-title,
+.desk-list-row[data-disabled] .desk-list-chevron {
+  opacity: .45;
+}
+
+/* A fade at most 120 ms, whatever an app sets the token to (HIG §2 Motion). */
+@media (prefers-reduced-motion: reduce) {
+  .desk-list-row {
+    transition-duration: min(var(--desk-duration-feedback), 120ms);
+  }
+}
+
+/* The card and its hairlines keep an edge; the selected row is the highlight, and a disabled one grey. */
+@media (forced-colors: active) {
+  .desk-list-rows,
+  .desk-list[data-inset] .desk-list-rows {
+    border-color: CanvasText;
+  }
+
+  .desk-list-item + .desk-list-item .desk-list-main {
+    border-color: CanvasText;
+  }
+
+  .desk-list-row[data-opens]:active:not([data-disabled]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .desk-list-row:focus-visible {
+    outline-color: Highlight;
+  }
+
+  /* Out of the palette, or it draws a backplate in Canvas behind the words; named with the press it outranks. What is
+     in it, an app's too, takes the highlight's text, and a control in it goes back to the palette. */
+  .desk-list-row[data-selected],
+  .desk-list-row[data-selected][data-opens]:active:not([data-disabled]) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .desk-list-row[data-selected] * {
+    color: HighlightText;
+    border-color: HighlightText;
+  }
+
+  .desk-list-row[data-selected] :is(button, input, select, textarea) {
+    forced-color-adjust: auto;
+  }
+
+  .desk-list-row[data-selected] .desk-list-leading,
+  .desk-list-row[data-selected] .desk-list-subtitle,
+  .desk-list-row[data-selected] .desk-list-detail {
+    color: HighlightText;
+  }
+
+  .desk-list-row[data-selected] .desk-list-main,
+  .desk-list-row[data-selected] .desk-list-chevron {
+    border-color: HighlightText;
+  }
+
+  .desk-list-row[data-selected]:focus-visible,
+  .desk-list-row[data-selected][data-opens]:active:not([data-disabled]) {
+    outline-color: HighlightText;
+  }
+
+  .desk-list-row[data-disabled] {
+    color: GrayText;
+  }
+
+  .desk-list-row[data-disabled] .desk-list-leading,
+  .desk-list-row[data-disabled] .desk-list-title,
+  .desk-list-row[data-disabled] .desk-list-chevron {
+    opacity: 1;
+  }
 }
 
 /* Icon view: a Finder's icons, in rows that follow the window's width. */
