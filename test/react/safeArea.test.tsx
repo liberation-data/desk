@@ -539,6 +539,18 @@ describe('the safe area (#608)', () => {
     toasts.remove()
   })
 
+  it('pads a toast more at the line’s start than its end, the right in right to left (desk#655)', () => {
+    const own = rules.filter(rule => !rule.at.length && rule.selectors.includes('.desk-toast'))
+    // A four-value padding is physical: its wider left stays on the left in right to left, the words against the edge.
+    for (const rule of own) {
+      const padding = rule.decls.get('padding')
+      if (padding) expect(padding.trim().split(/\s+(?![^(]*\))/).length).toBeLessThan(4)
+      for (const side of ['padding-left', 'padding-right']) expect(rule.decls.has(side)).toBe(false)
+    }
+    const start = own.filter(rule => rule.decls.has('padding-inline-start')).at(-1)
+    expect(start?.decls.get('padding-inline-start')).toBe('var(--desk-space-3)')
+  })
+
   it('puts toasts at the line’s end: the left in right to left, clear of the notch on that side (desk#655)', () => {
     const own = rules.filter(rule => !rule.at.length && rule.selectors.some(s => /^\.desk-toasts(:dir\(rtl\))?$/.test(s)))
     // Never a physical side, which would leave them on the right in right to left.
