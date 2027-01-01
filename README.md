@@ -296,6 +296,90 @@ The text stays the desk's size on touch. A phone app that wants a phone's sizes 
 
 Links work the same everywhere: a link opens the same windows, shown one at a time on touch.
 
+### A phone app's main places: a tab bar
+
+```tsx
+import { TabBar } from '@liberation-data/desk/react'
+
+<TabBar
+  label="Mail"
+  items={[
+    { id: 'inbox', label: 'Inbox', icon: <InboxIcon />, count: 3, countLabel: n => `${n} unread` },
+    { id: 'flagged', label: 'Flagged', icon: <FlagIcon /> },
+    { id: 'outbox', label: 'Outbox', icon: <OutboxIcon />, count: 120, countLabel: n => `${n} waiting to send` },
+    { id: 'settings', label: 'Settings', icon: <GearIcon /> },
+  ]}
+  value={place}
+  onChange={setPlace}
+/>
+```
+
+A phone app's two to five main places, in a capsule of glass floating over the content at the bottom, clear of the home
+bar and the screen's sides; from 600px wide (Material's line between a compact window and a medium one: an open folding
+phone, a tablet, a phone on its side) a rail at the inline start, its labels under the icons, on the right in a
+right-to-left page. It is a media query, no script: `layout` is `'auto'` by default, and `'rail'` or `'bar'` fixes
+either way at any width.
+The rail is for a phone on its side, an open fold or a tablet: on a desktop layout, a Desk window on a pointer device,
+the same places are a `Sidebar`.
+It is navigation, as `Sidebar` is, not tabs: each place is a whole screen, not a view under a strip, so it is a `<nav>`
+named by `label` with a list of buttons, the current one `aria-current="page"`. Choosing the current place again calls
+`onChange` again, so an app can take that screen back to its top. It is one tab stop, on the current place; the arrows
+move the focus without choosing (Left and Right along the line, swapped right to left; Up, Down, Home and End in the
+list's order, on the bar and the rail alike), and Return or Space chooses.
+
+An icon is the app's own, drawn at 24px in `currentColor`, and decorative: the label names the place. A `count` is
+drawn over the icon's corner, "99+" past 99, none at 0; a screen reader hears it after the name, and the name stays the
+place's alone, so a voice command or a host's assistant finds it by the same name whatever the count. It is heard in
+the app's words: `countLabel` is given the whole number (120, not 99+) and returns them, "120 waiting to send". Desk
+has no words of its own for what a place counts, in English or any other language, so without `countLabel` the number
+alone is heard ("Outbox, 120"), as the Dock's badges are: give it, in the app's language, wherever a count is shown. On the bar a label keeps to one line, cut with an ellipsis if it
+must be (the bar's height stays known, below, and the whole name is still what a screen reader reads); in the rail it
+wraps to two. The current place is an opaque tint of the accent with its label heavier and its icon in the accent, so it
+is not told by colour alone. The glass is the surface at 90%, blurred: thicker than the menu bar's 70% because a
+list's words scroll under it, and where a WebView draws no blur (no compositor, saving power) they show through as no
+more than a shadow (1.35:1), never as words over the labels. It is the opaque surface in a browser without
+`backdrop-filter` and under less transparency, and Canvas with the current place in
+the highlight in forced colours. It is the same in every look: it is the app's navigation, not the platform's chrome.
+
+The bar floats over the content, so content keeps room for it: pad the bottom of what scrolls by
+`var(--desk-tab-bar-room)` and its inline start by `var(--desk-tab-bar-room-start)`. While a bar is drawn the first is
+its height, its distance from the screen's bottom and a gap, and the second `0px`; while it is a rail, the other way
+round; with none drawn, or only one in a `hidden` view, both `0px`. They are set on the Desk window the bar is in, so
+only that window's content and scrollers keep the room: another window on the desk keeps `0px`, and so does the page.
+A bar in no Desk window (an app drawn without Desk's windows, the bar over everything) sets them on the root instead.
+The stage, which holds the windows and scrolls them on a narrow screen, keeps clear of a bar in one of them by its own
+scroll-padding. The toasts are portalled outside every window and fixed to the screen, as the bar is, so they stand
+above a bar drawn in any window by themselves (not beside a rail, at the screen's other end, nor for one in a window
+Desk keeps hidden). They are measured from the screen's edges (set the touch ramp on the root, as a phone app does),
+so a list that scrolls under the home bar gets exactly the room, and one standing in the safe area a little more. The bar keeps clear of the home bar even where the app has set `--desk-safe-bottom` to
+`0px` on the stage to run its list under it. `--desk-tab-bar-height`, `--desk-tab-bar-rail-width`,
+`--desk-tab-bar-opacity` and `--desk-tab-bar-inset-*` are the parts.
+
+The padding and the scroll-padding do two jobs, and a list under the bar wants both. The padding, on the content, gives
+the scroller the room to scroll its last rows up out from under the bar; scroll-padding can't scroll past the content's
+end, so it needs that room. The scroll-padding, on what scrolls (the scroll container, not its content), makes what Tab focuses, or a
+link or a find scrolls to, stop clear of the bar rather than behind it (WCAG 2.2's Focus Not Obscured): without it a
+row tabbed to can land under the glass. Desk's own scrollers take it by themselves: the page, a window's body, a
+`Pane`'s body, the narrow stage, a thread, a table, a sidebar and an outline, and beside the rail those that fill the
+screen from its edge (the page, a window's body, a `Pane`'s body, the stage). A scroller of the app's own takes it the
+same way (the inline start only where it reaches under the rail):
+
+```css
+.my-list {
+  overflow: auto;
+  padding-block-end: var(--desk-tab-bar-room);         /* the last rows scroll clear */
+  scroll-padding-block-end: var(--desk-tab-bar-room);  /* a focused row stops clear */
+  padding-inline-start: var(--desk-tab-bar-room-start);
+  scroll-padding-inline-start: var(--desk-tab-bar-room-start);
+}
+```
+
+`npm run check:tabbar` lays it out in Chrome, and tabs down a list under the bar and beside the rail.
+
+Put the `TabBar` after the content it switches, so Tab reaches the content first and the places last, on the bar and the
+rail alike. In a Desk window, put it inside the window, after its `Pane`: the window's sheets then cover it, where a
+bar outside the window would lie over their foot.
+
 ## Dock
 
 ![The Window menu open over a filled window, with the dock beside it](https://raw.githubusercontent.com/liberation-data/desk/main/docs/screenshots/menus.png)

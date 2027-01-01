@@ -21,3 +21,19 @@ export const CloudIcon = () => (
 export const ChipIcon = () => (
   <svg viewBox="0 0 24 24" {...stroke}><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" /></svg>
 )
+
+export const InboxIcon = () => (
+  <svg viewBox="0 0 24 24" {...stroke}><path d="M3 13h5l1.5 3h5l1.5-3h5M5 5h14l2 8v6H3v-6z" /></svg>
+)
+
+export const FlagIcon = () => (
+  <svg viewBox="0 0 24 24" {...stroke}><path d="M5 21V4h11l-2 4 2 4H5" /></svg>
+)
+
+export const OutboxIcon = () => (
+  <svg viewBox="0 0 24 24" {...stroke}><path d="M12 15V3M7 8l5-5 5 5M4 14v6h16v-6" /></svg>
+)
+
+export const GearIcon = () => (
+  <svg viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg>
+)

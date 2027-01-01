@@ -702,6 +702,26 @@ SearchCommand = 'desk.search'                          // a menu item can open i
 <Tabs tabs={{value,label,badge?,disabled?: true | "why"}[]} value onChange label actions?>{selected view}</Tabs>
                                                   // switches the view below; a segmented control chooses
                                                   // selected: a label-wide indicator that slides; each label keeps its bold width
+<TabBar label items={{id,label,icon,count?: number,countLabel?: (count: number) => string}[]} value onChange layout?: 'auto' | 'bar' | 'rail' />  // desk#617: a phone app's 2–5 main places
+// the rail is for a phone on its side, an open fold or a tablet; on a desktop layout (a Desk window, a pointer) use Sidebar for the same places
+                                                  // a fixed glass capsule at the bottom, clear of the home bar (--desk-safe-*, worked out on the root);
+                                                  // from 600px wide a rail at the inline start (media query, layout 'auto', the default); 'bar'/'rail' force it (data-layout)
+                                                  // nav[aria-label] > ul > li > button, current aria-current="page" (navigation, not tabs: no tabpanel);
+                                                  // one tab stop; arrows (Left/Right by the line, Up/Down/Home/End) move focus only, Return/Space choose;
+                                                  // onChange fires for the current place too (take it back to its top)
+                                                  // count: over the icon, "99+" past 99, none at 0 or NaN; read via aria-describedby as countLabel(whole count), the app's
+                                                  // words (no English default: Desk has none): without it the number alone, as the Dock's badges;
+                                                  // the name stays the label alone. Labels one line with an ellipsis on the bar, two in the rail
+                                                  // content pads by var(--desk-tab-bar-room) (bottom) and var(--desk-tab-bar-room-start) (inline start), 0px with none drawn or one kept hidden
+                                                  // (a view under [hidden]); set on the bar's own .desk-window (the root only for a bar in no window), so
+                                                  // another window and the page keep 0px; the stage pads its own scroll for a bar in one of its windows;
+                                                  // toasts (portalled, fixed) stand above a bar in any window by themselves, not beside a rail
+                                                  // focus kept clear (WCAG 2.4.11): scroll-padding-block-end (and -inline-start where it reaches under the rail) by the
+                                                  // same tokens on the SCROLL CONTAINER; Desk's own take it (:root, .desk-stage, .desk-body, .desk-pane-body;
+                                                  // block-end also thread, table, settings list, sidebar, outline); an app's own scroller adds them too
+                                                  // (padding = room to scroll the last rows clear, scroll-padding = where a focused row stops)
+                                                  // place it after the content (Tab order); in a Desk window, inside it after the Pane, so its sheets cover it
+                                                  // classes .desk-tab-bar (NOT .desk-tabbar, which is Tabs' strip), -items, -item, -icon, -badge, -label
 <Toggle checked onChange label? description? disabled? aria-label? />        // applies at once
 <Checkbox checked indeterminate? onChange label? description? disabled? />   // waits for Save
                                                   // box (and each RadioGroup radio) in a span.desk-check-hit: under (pointer: coarse) its

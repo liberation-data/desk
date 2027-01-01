@@ -80,6 +80,16 @@
  * react 91.5 → 99.6: TokenField (desk#461): tokens typed, pasted, suggested, edited, selected, copied and dragged between
  *   fields, with its keyboard and menus; measured 98.6 (7.9 of it the new module), with each token's state kept by a stable id, and menu actions
  *   marked endsEditing run as redrawn from the menu they were chosen in.
+ * react 108.2 → 109.9, css 20.7 → 22.6 on 2027-01-02: TabBar (desk#617), a phone app's main places as a bar at the
+ *   bottom or a rail when wide: the component, its keys and badges, and its stylesheet (the rail's rules twice, once for
+ *   the media query and once for `layout`, and the room it tells content to keep); measured 108.9 and 21.6.
+ *   `react` again to 111.2 on 2027-01-02 with main merged in (#644, #646, #649, #629 and the rest of the day's
+ *   merges): 110.2 measured, + 1.
+ *   `css` again to 24.5 on 2027-01-02 with List (#616) merged in beside it and the room scoped to the bar's own window
+ *   (#617's API review): the room set on the window (or the root for a bar in no window), the stage's own
+ *   scroll-padding for a bar in one of its windows, and the toasts' own room; 23.48 measured, + 1. `react` needed no
+ *   raise for layout, count and countLabel (112.67 measured, under the 112.7 main's merge set).
+ *   `react` to 114.2 later that day, with Banner (#615) merged in from main as well: 113.2 measured, + 1.
  *
  * `editor` (10.3, from 9.5 measured with struck-through text, desk#359: its mark, ⇧⌘X, typed ~~text~~, the plain
  *   text's ~~ and a copy's plain text; 9 from 7.9 before it, desk#312, with Paste and Match Style) is the rich text editor's own code and `css/editor.css`, which an app loads
@@ -209,7 +219,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 112.7, css: 23.8, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 114.2, css: 24.5, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {

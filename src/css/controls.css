@@ -2837,3 +2837,326 @@
     animation: desk-assisted-still 1200ms linear forwards;
   }
 }
+
+/* ── TabBar (desk#617) ──
+   A phone app's main places in a capsule of glass floating over the content at the bottom, clear of the home bar and
+   the screen's sides (--desk-tab-bar-inset-*, tokens.css); from 600px wide, Material's line between a compact window
+   and a medium one (an open folding phone, a tablet, a phone on its side), a rail at the inline start, its labels under
+   the icons. `layout` on TabBar fixes either (data-layout). Its words are ink on the glass, never muted (HIG §2 Materials);
+   the current place is an opaque tint of the accent, a shape with its label heavier, so it is not told by colour alone.
+   The same in every look: it is the app's own navigation, as a sidebar is, not the platform's chrome. */
+
+.desk-tab-bar {
+  position: fixed;
+  z-index: 100;
+  bottom: var(--desk-tab-bar-inset-bottom);
+  inset-inline: var(--desk-tab-bar-inset-side);
+  margin-inline: auto;
+  box-sizing: border-box;
+  max-inline-size: calc(480px * var(--desk-text-scale));
+  padding: var(--desk-space-1);
+  border: 1px solid var(--desk-rule);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--desk-surface) var(--desk-tab-bar-opacity), transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: var(--desk-shadow-floating);
+  font-family: var(--desk-font);
+}
+
+.desk-tab-bar-items {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk-tab-bar-items > li {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.desk-tab-bar-item {
+  flex: 1;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  /* Little room at the sides, so a label at 150% on the touch ramp ("Settings") still fits a quarter of a phone. */
+  padding: var(--desk-space-1);
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--desk-ink);
+  font-family: inherit;
+  font-size: var(--desk-text-caption);
+  /* Regular, the current place semibold, as a tab's label (HIG §2 Typography): the pill can all but vanish on glass. */
+  font-weight: 400;
+  line-height: 1.25;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--desk-duration-feedback) var(--desk-ease);
+}
+
+.desk-tab-bar-item[aria-current="page"] {
+  background: color-mix(in srgb, var(--desk-accent) 18%, var(--desk-surface));
+  font-weight: 600;
+}
+
+/* The icon of the current place in the accent as words: 3:1 or more on its opaque tint, for any accent. */
+.desk-tab-bar-item[aria-current="page"] .desk-tab-bar-icon {
+  color: var(--desk-link);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .desk-tab-bar-item:hover:not([aria-current="page"]) {
+    background: color-mix(in srgb, var(--desk-ink) 8%, transparent);
+  }
+}
+
+.desk-tab-bar-item:active:not([aria-current="page"]) {
+  background: color-mix(in srgb, var(--desk-ink) 14%, transparent);
+}
+
+.desk-tab-bar-item[aria-current="page"]:active {
+  background: color-mix(in srgb, var(--desk-accent) 28%, var(--desk-surface));
+}
+
+/* On the bar's own glass no accent's ring holds 3:1 over everything under it: the bar's ink, as the dock's (HIG §2). */
+.desk-tab-bar-item:focus-visible {
+  outline: 2px solid var(--desk-focus-ring);
+  outline-offset: -2px;
+}
+
+.desk-tab-bar-item:focus-visible {
+  outline-color: var(--desk-ink);
+}
+
+.desk-tab-bar-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.desk-tab-bar-icon > svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Over the icon's end corner, as a phone's tab bar draws it; a number or 99+, never a word (HIG §4). */
+.desk-tab-bar-badge {
+  position: absolute;
+  top: -4px;
+  inset-inline-start: calc(100% - 8px);
+  min-width: calc(18px * var(--desk-text-scale));
+  height: calc(18px * var(--desk-text-scale));
+  padding: 0 5px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 2px solid var(--desk-surface);
+  background: var(--desk-badge);
+  color: var(--desk-badge-ink);
+  font-size: var(--desk-text-caption);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* One line on the bar, cut with an ellipsis, so the bar keeps the height content keeps room for; the name is whole
+   to a screen reader, and the rail, where there is room, wraps it. */
+.desk-tab-bar-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The rail: from 600px wide unless the app says a bar, and wherever it says a rail. The same rules twice, one per way in. */
+@media (min-width: 600px) {
+  .desk-tab-bar:not([data-layout="bar"]) {
+    top: var(--desk-tab-bar-inset-top);
+    bottom: auto;
+    inset-inline-start: var(--desk-tab-bar-inset-side);
+    inset-inline-end: auto;
+    margin: 0;
+    inline-size: var(--desk-tab-bar-rail-width);
+    max-inline-size: none;
+    max-block-size: calc(100% - var(--desk-tab-bar-inset-top) - var(--desk-tab-bar-inset-bottom));
+    overflow-y: auto;
+    border-radius: var(--desk-space-5);
+  }
+
+  .desk-tab-bar:not([data-layout="bar"]) .desk-tab-bar-items {
+    flex-direction: column;
+    gap: var(--desk-space-1);
+  }
+
+  .desk-tab-bar:not([data-layout="bar"]) .desk-tab-bar-item {
+    padding-block: var(--desk-space-2);
+    border-radius: var(--desk-space-4);
+  }
+
+  .desk-tab-bar:not([data-layout="bar"]) .desk-tab-bar-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+}
+
+.desk-tab-bar[data-layout="rail"] {
+  top: var(--desk-tab-bar-inset-top);
+  bottom: auto;
+  inset-inline-start: var(--desk-tab-bar-inset-side);
+  inset-inline-end: auto;
+  margin: 0;
+  inline-size: var(--desk-tab-bar-rail-width);
+  max-inline-size: none;
+  max-block-size: calc(100% - var(--desk-tab-bar-inset-top) - var(--desk-tab-bar-inset-bottom));
+  overflow-y: auto;
+  border-radius: var(--desk-space-5);
+}
+
+.desk-tab-bar[data-layout="rail"] .desk-tab-bar-items {
+  flex-direction: column;
+  gap: var(--desk-space-1);
+}
+
+.desk-tab-bar[data-layout="rail"] .desk-tab-bar-item {
+  padding-block: var(--desk-space-2);
+  border-radius: var(--desk-space-4);
+}
+
+.desk-tab-bar[data-layout="rail"] .desk-tab-bar-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* The room content keeps (tokens.css): under the bar while one is drawn, beside the rail instead while it is one; none
+   for one in a view kept hidden. Kept in the bar's own Desk window, whose scrollers take it, so another window on the
+   desk keeps none; the page keeps it only for a bar in no window (an app drawn without Desk's windows, where the bar is
+   over everything). A window Desk keeps hidden isn't drawn, nor is its room. */
+:where(.desk-window:has(.desk-tab-bar:not([hidden] *)), :root:has(.desk-tab-bar:not([hidden] *, .desk-window *))) {
+  --desk-tab-bar-room: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
+}
+
+@media (min-width: 600px) {
+  :where(.desk-window:has(.desk-tab-bar:not([data-layout="bar"], [hidden] *)), :root:has(.desk-tab-bar:not([data-layout="bar"], [hidden] *, .desk-window *))) {
+    --desk-tab-bar-room: 0px;
+    --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+  }
+}
+
+:where(.desk-window:has(.desk-tab-bar[data-layout="rail"]:not([hidden] *)), :root:has(.desk-tab-bar[data-layout="rail"]:not([hidden] *, .desk-window *))) {
+  --desk-tab-bar-room: 0px;
+  --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+}
+
+/* The toasts are fixed to the screen and portalled to the page, outside every window, and the bar is fixed to the
+   screen's foot wherever it sits: so they take the room on their own box from a bar drawn anywhere, but one in a window
+   Desk keeps hidden (overlays.css reads it for their foot). None while every bar drawn is a rail. */
+:where(:root:has(.desk-tab-bar:not([hidden] *, .desk-window[data-hidden] *)) .desk-toasts) {
+  --desk-tab-bar-room: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
+}
+
+@media (min-width: 600px) {
+  :where(:root:not(:has(.desk-tab-bar[data-layout="bar"]:not([hidden] *, .desk-window[data-hidden] *))) .desk-toasts) {
+    --desk-tab-bar-room: 0px;
+  }
+}
+
+:where(:root:not(:has(.desk-tab-bar:not([data-layout="rail"], [hidden] *, .desk-window[data-hidden] *))) .desk-toasts) {
+  --desk-tab-bar-room: 0px;
+}
+
+/* What Tab focuses, or a find scrolls to, in what scrolls under the bar or beside the rail, is scrolled in clear of it
+   (WCAG 2.2 SC 2.4.11, Focus Not Obscured): scroll-padding on the scroll container, not on its content. The page (the
+   root, the document's scroller), the stage on a narrow screen, a window's body, a Pane's body, a thread, a table, a
+   sidebar and an outline; an app's own scroller takes the same two lines. Nothing where no bar is drawn: the room is 0. */
+:where(:root, .desk-stage, .desk-body, .desk-pane-body, .desk-thread-scroll, .desk-settings-list, .desk-table-wrap, .desk-sidebar, .desk-outline) {
+  scroll-padding-block-end: var(--desk-tab-bar-room);
+}
+
+/* Beside the rail, only what fills the screen from its edge: a table or a thread inside content already padded clear
+   of the rail would keep the room twice, a blank strip at its start. */
+:where(:root, .desk-stage, .desk-body, .desk-pane-body) {
+  scroll-padding-inline-start: var(--desk-tab-bar-room-start);
+}
+
+/* The stage holds the windows, so the token a window keeps doesn't reach it: where it scrolls them (a narrow screen,
+   windows.css) it keeps clear of a bar in one of them by its own scroll-padding. Setting the token on it would pad
+   every window in it. */
+:where(.desk-stage:has(> .desk-window:not([data-hidden]) .desk-tab-bar:not([hidden] *))) {
+  scroll-padding-block-end: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
+}
+
+@media (min-width: 600px) {
+  :where(.desk-stage:has(> .desk-window:not([data-hidden]) .desk-tab-bar:not([data-layout="bar"], [hidden] *))) {
+    scroll-padding-block-end: 0px;
+    scroll-padding-inline-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+  }
+}
+
+:where(.desk-stage:has(> .desk-window:not([data-hidden]) .desk-tab-bar[data-layout="rail"]:not([hidden] *))) {
+  scroll-padding-block-end: 0px;
+  scroll-padding-inline-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* A fade stays only at 120 ms or less (HIG §2 Motion). */
+  .desk-tab-bar-item { transition-duration: min(var(--desk-duration-feedback), 120ms); }
+}
+
+/* No blur in this browser: the opaque surface, so nothing under the glass reads through the labels (HIG §2 Materials). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .desk-tab-bar { background: var(--desk-surface); }
+}
+
+/* Less transparency asked for: the opaque surface, unblurred. */
+@media (prefers-reduced-transparency: reduce) {
+  .desk-tab-bar {
+    background: var(--desk-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* A forced palette: the bar on Canvas with its edge, the current place in the highlight, its ring in the highlight's text. */
+@media (forced-colors: active) {
+  .desk-tab-bar {
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    border-color: CanvasText;
+  }
+
+  .desk-tab-bar-item[aria-current="page"],
+  .desk-tab-bar-item[aria-current="page"]:active {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  /* Whatever an app puts in it (its own icon), then each part of ours; the badge keeps its edge, its fill goes. */
+  .desk-tab-bar-item[aria-current="page"] * { color: HighlightText; border-color: HighlightText; }
+  .desk-tab-bar-item[aria-current="page"] .desk-tab-bar-icon { color: HighlightText; }
+  .desk-tab-bar-item[aria-current="page"] .desk-tab-bar-badge { background: none; color: HighlightText; border-color: HighlightText; }
+  .desk-tab-bar-item[aria-current="page"]:focus-visible { outline-color: HighlightText; }
+}
