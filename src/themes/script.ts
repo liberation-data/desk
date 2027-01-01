@@ -1,4 +1,4 @@
-import { MAX_PLAIN_VALUE, MAX_THEME_TOKENS, PLAIN_CHARACTERS, PLAIN_FUNCTIONS } from '../core/theme.js'
+import { MAX_PLAIN_VALUE, MAX_THEME_TOKENS, PLAIN_CHARACTERS, PLAIN_EASING, PLAIN_FUNCTIONS } from '../core/theme.js'
 import { THEME_KEY, THEME_RESERVED, THEME_TOKEN, WALLPAPER_URL } from './keys.js'
 
 /**
@@ -20,7 +20,8 @@ import { THEME_KEY, THEME_RESERVED, THEME_TOKEN, WALLPAPER_URL } from './keys.js
 export function themeScript(): string {
   const plain =
     `p=function(v){if(typeof v!="string"||v.length>${MAX_PLAIN_VALUE}||!${PLAIN_CHARACTERS}.test(v))return!1;` +
-    String.raw`var m,x=/([\w-]*)\s*\(/g;while(m=x.exec(v))if(F.indexOf(m[1].toLowerCase())<0)return!1;return!0}`
+    String.raw`var m,f,x=/([\w-]*)\s*\(/g;while(m=x.exec(v)){f=m[1].toLowerCase();` +
+    `if(f=="cubic-bezier"?!${PLAIN_EASING}.test(v.slice(m.index)):F.indexOf(f)<0)return!1}return!0}`
   return (
     `if(!window.desk)try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(THEME_KEY)})),r=document.documentElement,s=r.style,` +
     `F=${JSON.stringify(PLAIN_FUNCTIONS)},R=${JSON.stringify(THEME_RESERVED)},n=0,k,w,${plain};` +

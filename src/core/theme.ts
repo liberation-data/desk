@@ -50,8 +50,10 @@ export const isImageRef = (wallpaper: string): boolean => /^(data:|[a-z][\w+.-]*
 export const wallpaperValue = (wallpaper: string): string => (isImageRef(wallpaper) ? `url(${JSON.stringify(wallpaper)})` : wallpaper)
 
 /**
- * The CSS functions a token may use: colours, maths, gradients and other custom properties. Nothing that loads.
- * Exported with the other parts of the check for a head script, which can't import `isPlainValue`.
+ * The CSS functions a token may use with any plain arguments: colours, maths, gradients and other custom
+ * properties. Nothing that loads. An easing, `cubic-bezier()`, is not among them: it is checked on its own
+ * (`PLAIN_EASING`), so that it takes numbers alone. Exported with the other parts of the check for a head
+ * script, which can't import `isPlainValue`.
  */
 export const PLAIN_FUNCTIONS = [
   'rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'color-mix', 'light-dark',
@@ -60,21 +62,37 @@ export const PLAIN_FUNCTIONS = [
 ]
 const FUNCTIONS = new Set(PLAIN_FUNCTIONS)
 
+/*
+ * A host's easing (`--desk-ease`) crosses to the apps it hosts as the durations do (#637). It is read from
+ * where `cubic-bezier` begins, as the function `isPlainValue` found there: exactly four plain decimal numbers
+ * (no unit, exponent, `var()`, `calc()` or any other function), x1 and x2 from 0 to 1 as CSS requires, y1 and
+ * y2 any. `steps()` and `linear()` are not taken.
+ */
+const UNIT_NUMBER = String.raw`\+?(?:0*1(?:\.0+)?|0+(?:\.\d+)?|0*\.\d+)`
+const ANY_NUMBER = String.raw`[+-]?(?:\d+(?:\.\d+)?|\.\d+)`
+/** A `cubic-bezier()` of four numbers, from its name to its `)`. Exported for the head script, as `PLAIN_FUNCTIONS` is. */
+export const PLAIN_EASING = new RegExp(
+  String.raw`^cubic-bezier\s*\(\s*${UNIT_NUMBER}\s*,\s*${ANY_NUMBER}\s*,\s*${UNIT_NUMBER}\s*,\s*${ANY_NUMBER}\s*\)`,
+  'i',
+)
+
 /** The longest plain value: a palette's colour or gradient, with room to spare, and no more to check. */
 export const MAX_PLAIN_VALUE = 300
 /** The characters a plain value may hold: no backslash to escape with, and nothing that ends a declaration (`;`, `}`). */
 export const PLAIN_CHARACTERS = /^[\w\s#.,%/'"+*()-]*$/
 
 /**
- * Whether a custom property's value is plain: a colour, a length, a number, a font list or a gradient.
- * Only letters, digits, spaces and `#.,%/'"+-()*` may appear, every function is one of `FUNCTIONS`, and
- * nothing may escape, end the declaration or open a block. So `url(…)`, `image-set(…)`, `\75rl(` and
- * `red; background: …` are all refused.
+ * Whether a custom property's value is plain: a colour, a length, a number, a font list, a gradient or an easing.
+ * Only letters, digits, spaces and `#.,%/'"+-()*` may appear, every function is one of `FUNCTIONS` or a
+ * `cubic-bezier()` of four numbers (`PLAIN_EASING`), and nothing may escape, end the declaration or open a
+ * block. So `url(…)`, `image-set(…)`, `\75rl(`, `cubic-bezier(var(--x), …)` and `red; background: …` are all refused.
  */
 export function isPlainValue(value: string): boolean {
   if (value.length > MAX_PLAIN_VALUE || !PLAIN_CHARACTERS.test(value)) return false
+  // Every `(` with the name before it (none for a bare one): each is a function, and each must be plain.
   for (const match of value.matchAll(/([\w-]*)\s*\(/g)) {
-    if (!FUNCTIONS.has((match[1] ?? '').toLowerCase())) return false
+    const name = (match[1] ?? '').toLowerCase()
+    if (name === 'cubic-bezier' ? !PLAIN_EASING.test(value.slice(match.index)) : !FUNCTIONS.has(name)) return false
   }
   return true
 }

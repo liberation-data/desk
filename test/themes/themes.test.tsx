@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { useState } from 'react'
 import type { DeskTheme, PreferenceStore } from '../../src/core/index.js'
 import type { NamedTheme, ThemeSource, ThemeWallpaper } from '../../src/themes/index.js'
+import { EASINGS_REFUSED, EASINGS_TAKEN } from '../easings.js'
 
 /*
  * Desk remembers, for as long as its modules live, what it last put on the root: core the host's theme
@@ -735,6 +736,16 @@ describe('putting a named theme on', () => {
     expect(root.dataset.theme).toBe('dark')
     localStorage.setItem(THEME_KEY, 'not json')
     expect(() => new Function(themeScript())()).not.toThrow()
+  })
+  it('in the head script, takes an easing of four numbers and refuses any other, as isPlainValue does (#637)', () => {
+    for (const [ease, taken] of [...EASINGS_TAKEN.map(e => [e, true] as const), ...EASINGS_REFUSED.map(e => [e, false] as const)]) {
+      root.removeAttribute('style')
+      localStorage.setItem(THEME_KEY, JSON.stringify({ id: 'x', scheme: 'dark', tokens: { '--desk-ground': '#101010', '--desk-ease': ease } }))
+      new Function(themeScript())()
+      expect(token('--desk-ground')).toBe('#101010')
+      expect([ease, token('--desk-ease')]).toEqual([ease, taken ? ease : ''])
+      expect(checkThemeTokens({ '--desk-ease': ease }).dropped).toEqual(taken ? [] : ['--desk-ease'])
+    }
   })
   it('in the head script, takes no more tokens than a theme may carry, no odd scheme, and no wallpaper with anything to escape', () => {
     const many = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`--desk-x${i}`, '#000000']))
