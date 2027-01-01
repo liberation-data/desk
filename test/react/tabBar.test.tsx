@@ -316,16 +316,19 @@ describe('TabBar\'s stylesheet', () => {
   })
 
   it('keeps room for a bar that is drawn, not for one in a hidden view', () => {
-    const room = rules.filter(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar')))
-    expect(room.length).toBeGreaterThan(0)
+    // Every rule that looks for a bar, the stage's too (`:has(> .desk-window … .desk-tab-bar`).
+    const room = rules.filter(rule => rule.opened.some(s => /:has\(.*\.desk-tab-bar/.test(s)))
+    expect(room.some(rule => rule.opened.some(s => s.startsWith('.desk-stage:has(')))).toBe(true)
     for (const rule of room) for (const s of rule.opened) expect(s).toMatch(/:not\((.+, )?\[hidden\] \*(, .+)?\)/)
   })
 
   it('keeps no room for a bar in a window Desk keeps hidden', () => {
     // On the window itself, a hidden one is not drawn, so its room is moot; the page and the stage look past it.
-    for (const rule of rules.filter(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar'))))
+    const room = rules.filter(rule => rule.opened.some(s => /:has\(.*\.desk-tab-bar/.test(s)))
+    expect(room.some(rule => rule.opened.some(s => s.startsWith('.desk-stage:has(')))).toBe(true)
+    for (const rule of room)
       for (const s of rule.opened.filter(s => !s.startsWith('.desk-window:has(')))
-        expect(s).toMatch(/\.desk-window( |\[data-hidden\] |:not\(\[data-hidden\]\) )/)
+        expect(s).toMatch(/\.desk-window(\[data-hidden\] \*|:not\(\[data-hidden\]\) | \*)/)
   })
 
   it('has the toasts, fixed to the screen outside every window, stand above a bar drawn anywhere, not over its places', () => {
