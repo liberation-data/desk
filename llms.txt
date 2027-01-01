@@ -812,7 +812,29 @@ interface Sort { key: string; direction: 'ascending' | 'descending' }
 // a plain heading's name is in a span too (its own dir="auto"), not a text node of the heading.
 
 <Outline rows={{ id, label, depth, disabled? }[]} value={string | null} onChange showing? label />
+
+<List caption?={ReactNode} footer?={ReactNode} inset?={boolean} label?={string}>   // desk#616: a phone's inset-grouped list
+  <ListRow title subtitle? leading? trailing? detail? onOpen?={() => void} href? selected? disabled? />
+  <ListFact label value />
+</List>
 ```
+
+List: for touch layouts, a settings-like phone screen (Table and Sidebar are the desktop's lists). div.desk-list[data-inset]
+> div.desk-list-caption (names the ul via aria-labelledby; else `label` is its aria-label) + ul.desk-list-rows (the card:
+--desk-surface, the window's edge and --desk-radius, 16px side margins; inset={false}: edge to edge, a rule above and below,
+no corner) + div.desk-list-footer (the ul's aria-describedby). Put it in `Pane recessed`, not `padded`. Every row
+(li.desk-list-item > .desk-list-row) is min-block-size 44px at any pointer and grows with the text size and the touch ramp.
+ListRow with onOpen is a button, with href a link (onOpen also called; disabled drops href, aria-disabled), the whole row
+the target, with span.desk-list-chevron[aria-hidden] at its end (mirrored under :dir(rtl)), `detail` muted before it.
+Without either it is a div, not a button: a control in `trailing` (a Toggle) is the target, and one with no name of its
+own (no aria-label/labelledby, no <label>, no text) gets aria-labelledby the row's title. `trailing` in an opening row is
+inside its button: badges and words only. `leading` (24–40px) is aria-hidden. `selected`: aria-current="true" and the
+accent's 18% tint. Hairlines (--desk-rule) are on .desk-list-main, from the words to the card's end. ListFact: a muted
+.desk-list-fact-label over .desk-list-fact-value (user-select: text), nothing focusable. Keys: one tab stop per List
+(roving tabindex, kept through rows coming and going); Up/Down (round the ends), Home/End move between opening rows
+and trailing controls, skipping facts and disabled rows; modifiers, and keys from text fields, selects, sliders, radios
+and the like, are left alone. Hover only under (hover: hover) and (pointer: fine); pressed: ink 8% in the surface.
+Forced colours: card edge and hairlines CanvasText, selected Highlight/HighlightText, disabled GrayText.
 
 Outline: a hierarchy as a flat list in reading order, each row saying its `depth` (1 is the top). Use it
 for a document's headings, a schema, a folder — not `Sidebar`, which is a few places at one level. One tab

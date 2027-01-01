@@ -1114,6 +1114,48 @@ and can stand for a mixed set. A **slider** reads its value in words for people 
 (`pointer: coarse`) each is a 44px target (HIG.md §9): a checkbox or radio sits in a `.desk-check-hit` span, whose
 area round the box passes a tap on to it, in a row a finger tall; a slider's box is 44px tall.
 
+### A phone's list: List
+
+```tsx
+import { List, ListFact, ListRow, Pane, PaneHeader, Toggle } from '@liberation-data/desk/react'
+
+<Pane recessed header={<PaneHeader large title="Settings" />}>
+  <List caption="Connections" footer="Turning Wi-Fi off keeps the rides you saved on this phone.">
+    <ListRow title="Wi-Fi" leading={<WifiIcon />} trailing={<Toggle checked={wifi} onChange={setWifi} />} />
+    <ListRow title="Account" subtitle="alex@example.com" detail="Signed in" onOpen={openAccount} />
+    <ListRow title="Help" href="/help" />
+  </List>
+  <List caption="About this phone">
+    <ListFact label="Version" value="0.97.0" />
+  </List>
+</Pane>
+```
+
+Table and Sidebar are a desktop's lists, 28px rows under a pointer. A phone's screens are built from **inset-grouped
+lists** instead: `List` is a rounded card on the recess, 16px from the sides, its rows split by hairlines, with a quiet
+`caption` over it (the list's name) and a `footer` note under it (read with the list as its description). Put it in a
+`Pane recessed` that isn't `padded`: the card keeps its own margins. `inset={false}` draws the rows edge to edge, with a
+rule above and below, as Material does. With no caption, `label` names the list.
+
+Every row is 44px at the least, whatever the pointer, and grows with its words: the text size and the touch ramp
+(`data-type-ramp="touch"`). A **ListRow** has a `title` and at most one `subtitle`; `leading` is an icon or an avatar (24
+to 40px), seen and not read, since the title names the row; the hairline above a row starts at its words, not under
+its picture. A row that opens something takes `onOpen` (a button) or `href` (a link, `onOpen` called too): the whole
+row is the target, a chevron at its end (pointing left in right to left), and `detail` puts the value it opens in muted
+words before it ("English"). A row that opens nothing can hold a control in `trailing`, such as a Toggle: the row is
+not a button, the control is, and a control with no name of its own is named by the row's title. In a row that opens
+something, `trailing` is part of its button, so only a badge or words go there. `selected` marks the row whose page is
+showing beside the list (`aria-current`), and `disabled` dims a row and takes it out of reach. A **ListFact** is a
+quiet `label` over its `value`, whose words can be selected and copied; nothing in it is pressed.
+
+The keyboard is the HIG's for a list: a List is one Tab stop, and Up, Down, Home and End move between what can be pressed
+in it (the rows that open something and the controls in the others, past facts and disabled rows, round the ends), as
+Sidebar's `focusOnly` does. Return opens a row. The stop stays where the keys or a press left it. A control that uses
+those keys itself, a text field or a pop-up's list, keeps them. A press shows the ink in the surface, as a button's
+does, and hover shows only under a fine pointer. The card takes the window's corner (`--desk-radius`, 8px in the
+Windows look) and the window's edge, which shows in dark too; in forced colours its edge and hairlines are
+`CanvasText`, and the selected row the highlight.
+
 ## Overlays
 
 Least interrupting to most (see [HIG.md](HIG.md) §7):
@@ -3557,7 +3599,7 @@ npm install
 npm test            # vitest
 npm run typecheck
 npm run example     # the Garage sample in examples/garage
-npm run size        # the budget, gzipped without comments: core 35.2 KiB, assist 11.1, react 107.7 (hard cap 150), css 20.7, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.7
+npm run size        # the budget, gzipped without comments: core 35.2 KiB, assist 11.1, react 111 (hard cap 150), css 22.5, fx 4, host 23.1, menus 5.2, shell 26, backend 3, memory 3, themes 7, editor 10.3, references 17.7
 npm run check       # everything CI runs
 npm run check:browser   # the generated-app bridge in real Chrome, against a running sample
 npm run check:dock-tips  # no dock item's name tip while a stack or a menu is open, along the bottom and the left, in headless Chrome
@@ -3568,6 +3610,7 @@ npm run check:editor    # the rich text editor typed into in headless Chrome: qu
 npm run check:references  # references typed, undone and scrolled in headless Chrome: each mark over its words, the list beside its sign
 npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
 npm run check:frame-sheet  # an embedded app, and a host field, under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches them, with the page in front or behind
+npm run check:list    # a phone's inset-grouped List in headless Chrome, every look, light and dark, right to left, 150% with the touch ramp: rows a finger tall, words whole, hairlines from the words, the chevron at the line's end
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```

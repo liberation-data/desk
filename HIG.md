@@ -767,6 +767,12 @@ addressed to, `#` for a thing, `/` for what can be done, the same everywhere a p
 ### Lists and tables
 
 - A list row has one primary line and at most one secondary line.
+- **Which list.** A desktop's lists are `Table` (rows people read, sort and choose from) and `Sidebar` (a few places in
+  a window), 28px rows under a pointer. A phone's or a tablet's screen built for a finger, above all a settings-like one,
+  is **inset-grouped lists** (`List`): rounded cards on the recess, rows 44px at the least and split by hairlines, a quiet
+  caption above a card and a note below it when the rows need one. A row that opens something is one button or link with
+  a chevron at its end, a row that holds a control (a toggle) opens nothing, and a fact is a quiet label over its words.
+  Keys as for any list (§9): one Tab stop, the arrows between what can be pressed.
 - The row's main action happens on press. Secondary actions appear on hover *and* in a context menu *and* via
   keyboard — never on hover alone.
 - Empty lists show an empty state, not a blank.
