@@ -326,14 +326,16 @@ count drawn over the icon's corner, "99+" past 99, none at 0; a screen reader he
 assistant finds it by the same name whatever the count. On the bar a label keeps to one line, cut with an ellipsis if it
 must be (the bar's height stays known, below, and the whole name is still what a screen reader reads); in the rail it
 wraps to two. The current place is an opaque tint of the accent with its label heavier and its icon in the accent, so it
-is not told by colour alone. The glass is the surface at 70%, which holds the labels' ink at 4.5:1 over white and
-black content, light and dark; it is the opaque surface under less transparency, and Canvas with the current place in
+is not told by colour alone. The glass is the surface at 90%, blurred: thicker than the menu bar's 70% because a
+list's words scroll under it, and where a WebView draws no blur (no compositor, saving power) they show through as no
+more than a shadow (1.35:1), never as words over the labels. It is the opaque surface in a browser without
+`backdrop-filter` and under less transparency, and Canvas with the current place in
 the highlight in forced colours. It is the same in every look: it is the app's navigation, not the platform's chrome.
 
 The bar floats over the content, so content keeps room for it: pad the bottom of what scrolls by
 `var(--desk-tab-bar-room)` and its inline start by `var(--desk-tab-bar-room-start)`. While a bar is drawn the first is
 its height, its distance from the screen's bottom and a gap, and the second `0px`; while it is a rail, the other way
-round; with none drawn, both `0px`. They are measured from the screen's edges and worked out on the root (set the touch
+round; with none drawn, or only one inside a `hidden` view, both `0px`. They are measured from the screen's edges and worked out on the root (set the touch
 ramp there, as a phone app does), so a list that scrolls under the home bar gets exactly the room, and one standing in
 the safe area a little more. The bar keeps clear of the home bar even where the app has set `--desk-safe-bottom` to
 `0px` on the stage to run its list under it. `--desk-tab-bar-height`, `--desk-tab-bar-rail-width`,

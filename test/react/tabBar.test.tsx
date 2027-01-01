@@ -223,8 +223,8 @@ describe('TabBar\'s stylesheet', () => {
   it('tells content the room to keep, at the bottom for the bar and at the inline start for the rail', () => {
     expect(decl(':root', '--desk-tab-bar-room')).toBe('0px')
     expect(decl(':root', '--desk-tab-bar-room-start')).toBe('0px')
-    expect(decl(':root:has(.desk-tab-bar)', '--desk-tab-bar-room')).toContain('--desk-tab-bar-height')
-    const rail = rules.find(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar[data-rail="true"])')))
+    expect(decl(':root:has(.desk-tab-bar:not([hidden] *))', '--desk-tab-bar-room')).toContain('--desk-tab-bar-height')
+    const rail = rules.find(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar[data-rail="true"]')))
     expect(rail?.decls.get('--desk-tab-bar-room')).toBe('0px')
     expect(rail?.decls.get('--desk-tab-bar-room-start')).toContain('--desk-tab-bar-rail-width')
   })
@@ -242,6 +242,24 @@ describe('TabBar\'s stylesheet', () => {
         expect(contrast(hex(ink), mix(hex(surface), hex(under), opacity))).toBeGreaterThanOrEqual(4.5)
     // Words are ink, never muted, on glass (HIG §2 Materials).
     expect(decl('.desk-tab-bar-item', 'color')).toBe('var(--desk-ink)')
+  })
+
+  it('is thick enough that content\'s words under it read as a shadow at most where nothing blurs it, and opaque where the browser has no blur', () => {
+    // A WebView without a compositor, or saving power, parses backdrop-filter and draws no blur: then the glass alone
+    // keeps the list's words under it from reading through the labels (HIG §2 Materials). Black on white and white on
+    // black under it, light and dark, come through at under 1.4:1.
+    const opacity = parseFloat(decl(':root', '--desk-tab-bar-opacity')!) / 100
+    for (const surface of ['#ffffff', '#101828'])
+      for (const [text, ground] of [['#000000', '#ffffff'], ['#ffffff', '#000000']] as const)
+        expect(contrast(mix(hex(surface), hex(text), opacity), mix(hex(surface), hex(ground), opacity))).toBeLessThan(1.4)
+    const noBlur = rules.filter(rule => rule.opened.includes('.desk-tab-bar') && rule.at.some(at => at.startsWith('@supports not')) && rule.decls.has('background'))
+    expect(noBlur.at(-1)?.decls.get('background')).toBe('var(--desk-surface)')
+  })
+
+  it('keeps room for a bar that is drawn, not for one in a hidden view', () => {
+    const room = rules.filter(rule => rule.opened.some(s => s.includes(':has(.desk-tab-bar')))
+    expect(room.length).toBe(3)
+    for (const rule of room) for (const s of rule.opened) expect(s).toMatch(/:not\((.+, )?\[hidden\] \*\)/)
   })
 
   it('marks the current place by a shape on an opaque tint and a heavier label, not by colour alone', () => {

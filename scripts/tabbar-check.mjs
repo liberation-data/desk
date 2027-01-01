@@ -5,7 +5,8 @@
  * one, at 100% and at 150% with the touch ramp, left to right and right to left: the bar stands clear of the home bar
  * and the sides, is as tall as --desk-tab-bar-height says, each place is a 44px target, a label keeps to one line, and
  * the list under it scrolls its last row clear of it by --desk-tab-bar-room. At 599px it is a bar and at 600px a rail,
- * at the inline start, its list clear of it by --desk-tab-bar-room-start; `rail` forces either way.
+ * at the inline start, its list clear of it by --desk-tab-bar-room-start; `rail` forces either way. A phone on its side
+ * keeps the bar clear of both notches. No room is kept for a bar in a hidden view, nor once it is gone.
  *
  *   npm run check:tabbar    # CHROME=/path/to/chrome to use another browser
  */
@@ -38,6 +39,12 @@ const runs = [
   { name: 'an open fold, long names at 150%', width: 841, height: 701, insets: NONE, query: 'long=1&scale=1.5&ramp=touch', expect: 'rail' },
   { name: 'wide, rail=0', width: 1280, height: 800, insets: NONE, query: 'rail=0', expect: 'bar' },
   { name: 'phone, rail=1', width: 393, height: 852, insets: PHONE, query: 'rail=1', expect: 'rail' },
+  { name: 'phone on its side, rail=0', width: 852, height: 393, insets: SIDEWAYS, query: 'rail=0', expect: 'bar' },
+  { name: 'phone on its side, right to left', width: 852, height: 393, insets: SIDEWAYS, query: 'dir=rtl', expect: 'rail' },
+  { name: 'phone, the bar in a hidden view', width: 393, height: 852, insets: PHONE, query: 'hide=1', expect: 'none' },
+  { name: 'an open fold, the rail in a hidden view', width: 841, height: 701, insets: NONE, query: 'hide=1&rail=1', expect: 'none' },
+  { name: 'phone, the bar gone', width: 393, height: 852, insets: PHONE, expect: 'bar', remove: true },
+  { name: 'an open fold, the rail gone', width: 841, height: 701, insets: NONE, expect: 'rail', remove: true },
 ]
 
 const failures = []
@@ -45,8 +52,8 @@ for (const run of runs) {
   await page.setViewport({ width: run.width, height: run.height })
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: run.insets })
   await page.goto(`${url}?${run.query ?? ''}`, { waitUntil: 'networkidle0' })
-  await page.waitForSelector('.desk-tab-bar')
-  const problems = await page.evaluate(({ insets, expect }) => {
+  await page.waitForSelector('.desk-tab-bar', { visible: run.expect !== 'none' })
+  const problems = await page.evaluate(({ insets, expect, remove }) => {
     const found = []
     const bar = document.querySelector('.desk-tab-bar')
     // A length token as the browser works it out: the height of a probe set to it.
@@ -56,6 +63,14 @@ for (const run of runs) {
       const px = probe.getBoundingClientRect().height
       probe.remove()
       return px
+    }
+    // No room kept for a bar that isn't drawn: in a view kept hidden, or once it is gone (as when it unmounts).
+    const roomless = () => {
+      for (const name of ['--desk-tab-bar-room', '--desk-tab-bar-room-start']) if (length(name) !== 0) found.push(`${name} is ${length(name)}px with no bar drawn`)
+    }
+    if (expect === 'none') {
+      roomless()
+      return found
     }
     const near = (a, b) => Math.abs(a - b) <= 0.5
     const rtl = getComputedStyle(bar).direction === 'rtl'
@@ -93,8 +108,12 @@ for (const run of runs) {
       const last = rows.at(-1).getBoundingClientRect()
       if (last.bottom > box.top + 0.5) found.push(`last row ends ${last.bottom - box.top}px under the bar`)
     }
+    if (remove) {
+      bar.remove()
+      roomless()
+    }
     return found
-  }, { insets: run.insets, expect: run.expect })
+  }, { insets: run.insets, expect: run.expect, remove: run.remove })
   if (problems.length) failures.push(`${run.name}: ${problems.join('; ')}`)
 }
 

@@ -13,7 +13,8 @@ import type { TabBarItem } from '../../../src/react/index.js'
  * A TEST PAGE FOR THE TAB BAR (desk#617): a mail app's four places over a busy list that scrolls under the bar, keeping
  * its last row clear of it by --desk-tab-bar-room (and of the rail by --desk-tab-bar-room-start).
  * `?look=mac|gnome|windows&mode=light|dark` wears that look; `&rail=1|0` forces the rail or the bar; `&dir=rtl` reads
- * right to left; `&scale=1.5` is the text size; `&ramp=touch` the phone's type ramp; `&long=1` gives the places long names.
+ * right to left; `&scale=1.5` is the text size; `&ramp=touch` the phone's type ramp; `&long=1` gives the places long names;
+ * `&hide=1` puts the bar in a view kept hidden.
  */
 const params = new URLSearchParams(location.search)
 applyThemeBasics({ mode: params.get('mode') === 'dark' ? 'dark' : 'light', look: (params.get('look') ?? 'mac') as Look })
@@ -24,6 +25,7 @@ if (params.get('ramp') === 'touch') root.dataset.typeRamp = 'touch'
 if (params.get('scale')) root.style.setProperty('--desk-text-scale', params.get('scale')!)
 const rail = params.get('rail') === '1' ? true : params.get('rail') === '0' ? false : undefined
 const long = params.get('long') === '1'
+const hide = params.get('hide') === '1'
 
 // The page's own icons, in Desk's stroke (HIG §2 Icons); Settings is Desk's gear.
 const stroke = (d: string) => (
@@ -83,7 +85,9 @@ function Page() {
           ))}
         </ul>
       </main>
-      <TabBar label="Mail" items={PLACES} value={place} onChange={setPlace} {...(rail === undefined ? {} : { rail })} />
+      <div hidden={hide}>
+        <TabBar label="Mail" items={PLACES} value={place} onChange={setPlace} {...(rail === undefined ? {} : { rail })} />
+      </div>
     </div>
   )
 }

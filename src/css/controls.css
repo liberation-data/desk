@@ -2643,19 +2643,20 @@
   overflow-wrap: anywhere;
 }
 
-/* The room content keeps (tokens.css): under the bar while one is drawn, beside the rail instead while it is one. */
-:where(:root:has(.desk-tab-bar)) {
+/* The room content keeps (tokens.css): under the bar while one is drawn, beside the rail instead while it is one; none
+   for one in a view kept hidden. */
+:where(:root:has(.desk-tab-bar:not([hidden] *))) {
   --desk-tab-bar-room: calc(var(--desk-tab-bar-inset-bottom) + var(--desk-tab-bar-height) + var(--desk-space-2));
 }
 
 @media (min-width: 600px) {
-  :where(:root:has(.desk-tab-bar:not([data-rail="false"]))) {
+  :where(:root:has(.desk-tab-bar:not([data-rail="false"], [hidden] *))) {
     --desk-tab-bar-room: 0px;
     --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
   }
 }
 
-:where(:root:has(.desk-tab-bar[data-rail="true"])) {
+:where(:root:has(.desk-tab-bar[data-rail="true"]:not([hidden] *))) {
   --desk-tab-bar-room: 0px;
   --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
 }
@@ -2663,6 +2664,11 @@
 @media (prefers-reduced-motion: reduce) {
   /* A fade stays only at 120 ms or less (HIG §2 Motion). */
   .desk-tab-bar-item { transition-duration: min(var(--desk-duration-feedback), 120ms); }
+}
+
+/* No blur in this browser: the opaque surface, so nothing under the glass reads through the labels (HIG §2 Materials). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .desk-tab-bar { background: var(--desk-surface); }
 }
 
 /* Less transparency asked for: the opaque surface, unblurred. */

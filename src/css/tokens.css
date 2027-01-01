@@ -185,13 +185,15 @@
   --desk-safe-bottom: env(safe-area-inset-bottom, 0px);
   --desk-safe-left: env(safe-area-inset-left, 0px);
   /* TabBar (desk#617, controls.css), worked out here on the root, so a stage that zeroes a safe token to run its list
-     under the home bar (windows.css) still has the bar clear of it. Its glass: the surface at this opacity, the menu
-     bar's floor, which holds ink at 4.5:1 over white and black content in light (7.8:1) and dark (5.3:1). How far it
+     under the home bar (windows.css) still has the bar clear of it. Its glass: the surface at this opacity, over the
+     menu bar's 70% floor because a list's words scroll under this one: where a WebView draws no blur (no compositor,
+     saving power) they come through at 1.35:1 or less, a shadow rather than words over the labels, where 70% lets
+     them through at 2.9:1. Ink holds 13:1 on it over white and black content in light and 10:1 in dark. How far it
      stands off the screen's edges: the safe area, or 12px where there is none. Its height, one line of label under a
      24px icon, in the root's type ramp (a phone app asks for the touch ramp on the root); the rail's width, which its
      labels wrap in. The room content keeps clear of it (--desk-tab-bar-room at the bottom, under the bar;
      --desk-tab-bar-room-start at the inline start, beside the rail): none until a TabBar is drawn (controls.css). */
-  --desk-tab-bar-opacity: 70%;
+  --desk-tab-bar-opacity: 90%;
   --desk-tab-bar-inset-top: max(var(--desk-space-3), var(--desk-safe-top));
   --desk-tab-bar-inset-bottom: max(var(--desk-space-3), var(--desk-safe-bottom));
   --desk-tab-bar-inset-side: max(var(--desk-space-3), var(--desk-safe-left), var(--desk-safe-right));
