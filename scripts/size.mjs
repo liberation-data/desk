@@ -86,6 +86,11 @@
  *   only when it imports `@liberation-data/desk/editor`. ProseMirror isn't counted: it is the app's own dependency
  *   (an optional peer), about 35 KiB more for an app that uses the editor.
  *
+ * `references` (17.7, from 16.7 measured) is naming things in a text field, and `css/references.css`, which an app loads
+ *   only when it imports `@liberation-data/desk/references`. Placing its list and the stack of layers are `react`'s, and
+ *   counted there. A third of it reads the text as Markdown does (code, escapes, line ends), so what the field shows as
+ *   a reference and what a server reads as one are the same; the rest is the draft, its Undo, the list and the keys.
+ *
  * `shell` is what a host's own page loads to draw one dock and switcher for several apps: its code and
  * `css/shell.css`, which is not in desk.css or the `css` total, as no app draws it. Its code imports the
  * drawn dock from `react`, which that page loads too, and is counted there. It went from 5.5 to 9.5 with
@@ -140,6 +145,9 @@
  *   refresh (#580): in core, watching a trackpad and a touch screen for a pull (pull.ts), whose run
  *   tracking the swipe now shares; in react, usePull and Pane's `pull`; in css, the gap, its spinner and reduced motion's
  *   (34.2, 106.1 and 19.7 measured, from 32.6, 105.0 and 19.4).
+ * `react` went from 107.1 to 107.7 on 2026-12-31 as what its placing and layers do without React moved to files of its
+ *   own (follow, layerStack), for `references` to use in a page that has none: the same code, compressed as four files
+ *   instead of two, with the composer's `fieldRef` (106.7 measured, from 106.1; 106.7 + 1 = 107.7).
  * `react` went from 107.1 to 108.2 on 2027-01-01 with Left and Right following the line in MenuBar and the Dock (#603):
  *   the bar's keys, an open menu's and roveFocus read through lineKey (107.13 measured; 107.13 + 1, rounded up).
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
@@ -174,7 +182,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 108.2, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 108.2, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
@@ -185,7 +193,7 @@ const walk = dir =>
 const sizeOf = paths => measure(paths.map(path => ({ name: path, code: readFileSync(path, 'utf8') })))
 
 const js = walk('dist').filter(path => path.endsWith('.js'))
-const parts = walk('dist/css').filter(path => path.endsWith('.css') && !/\/(shell|editor)\.css$/.test(path)).sort()
+const parts = walk('dist/css').filter(path => path.endsWith('.css') && !/\/(shell|editor|references)\.css$/.test(path)).sort()
 const measured = {
   core: sizeOf(js.filter(path => path.includes('/core/'))),
   assist: sizeOf(js.filter(path => path.includes('/assist/'))),
@@ -198,6 +206,7 @@ const measured = {
   themes: sizeOf(js.filter(path => path.includes('/themes/'))),
   shell: sizeOf([...js.filter(path => path.includes('/shell/')), 'dist/css/shell.css']),
   editor: sizeOf([...js.filter(path => path.includes('/editor/')), 'dist/css/editor.css']),
+  references: sizeOf([...js.filter(path => path.includes('/references/')), 'dist/css/references.css']),
   css: sizeOf(['dist/desk.css']),
 }
 

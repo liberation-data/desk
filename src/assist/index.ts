@@ -248,20 +248,20 @@ const setNative = (el: Element, prop: 'value' | 'selected' | 'selectedIndex', va
   }
 }
 
-/** Says a value changed, as typing does: `input`, then `change`, both bubbling. */
-const announce = (el: Element) => {
+/** Says a value changed, as typing does, or an Undo: `input`, then `change`, both bubbling. */
+const announce = (el: Element, inputType = 'insertReplacementText') => {
   const view = el.ownerDocument.defaultView
   const Input = view?.InputEvent ?? view?.Event ?? Event
-  el.dispatchEvent(new Input('input', { bubbles: true, composed: true, ...(Input !== Event ? { inputType: 'insertReplacementText' } : {}) }))
+  el.dispatchEvent(new Input('input', { bubbles: true, composed: true, ...(Input !== Event ? { inputType } : {}) }))
   el.dispatchEvent(new (view?.Event ?? Event)('change', { bubbles: true }))
 }
 
 type TextControl = HTMLInputElement | HTMLTextAreaElement
 
 /** Writes `text` into a text, number or date field, as typing does. */
-function setValue(el: TextControl, text: string) {
+function setValue(el: TextControl, text: string, inputType?: string) {
   setNative(el, 'value', text)
-  announce(el)
+  announce(el, inputType)
 }
 
 /**
@@ -335,7 +335,8 @@ const textShape: Shape = {
   apply: (c, text) => setValue(c.el as TextControl, text as string),
   undoable: () => true,
   snapshot: c => (c.el as TextControl).value,
-  restore: (c, held) => setValue(c.el as TextControl, held as string),
+  // An Undo, to a field that keeps more than its words: whom they named comes back with them.
+  restore: (c, held) => setValue(c.el as TextControl, held as string, 'historyUndo'),
 }
 
 /** A number or a range. Kept for undo as the raw text, so an empty one is put back empty. */

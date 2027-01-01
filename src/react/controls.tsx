@@ -35,7 +35,9 @@ const KEEPS_RETURN =
  * nor in a field whose form has its own submit button.
  */
 export function returnPerformsDefault(event: KeyboardEvent, root: Element | null): boolean {
-  if (event.key !== 'Enter' || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing) return false
+  if (event.key !== 'Enter' || event.defaultPrevented || event.repeat) return false
+  // Safari ends the composition before the Return that confirms it, whose keyCode still says so.
+  if (event.nativeEvent.isComposing || event.keyCode === 229) return false
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false
   const target = event.target as Element
   // A field in a form with a submit button of its own submits that form, as a browser does with Return.

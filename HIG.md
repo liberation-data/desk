@@ -654,6 +654,35 @@ A list of people or things typed into one field (To, Cc and Bcc; invitations; ta
   never while typing leaves it the same, and again whenever the list is opened or asked for. The focus stays in the
   text.
 
+### References in text
+
+Naming somebody or something while writing is a **reference** (`@liberation-data/desk/references`): `@` for whom it is
+addressed to, `#` for a thing, `/` for what can be done, the same everywhere a person writes in the app.
+
+- **The first match is highlighted, and Return takes it.** The sign has asked for the list, unlike a token field's text,
+  so the common case is the sign, a few letters and Return. Nothing is taken while the list shown answers other
+  letters, and Return waits rather than send half a name, and says so at once. A list that takes longer says it is
+  looking, and one that never comes gives Return back. While the list is open Return never sends: what it does is what the
+  highlighted row says. Tab takes the choice and stays, unlike a token field's, as the sentence goes on.
+- **A name in full is enough.** Somebody typed or pasted by their whole name is addressed without choosing. Two of one
+  name are told apart in the list.
+- **It looks like what it is in the text.** The name in the text's own type, on a tint and underlined, so it isn't told
+  by colour alone. Never a code or an id. Something with no name gets a few words that say what it is.
+- **One list for everything a sign can name**, best first, each row's kind at its end. A second line only where names
+  alone don't tell two rows apart. Never tabs or a search box to go through first.
+- **Kinds are there to choose, not to learn.** The sign alone lists them; choosing one narrows the list to it and says so
+  over the choices (`#memory:`, then whose). Letters straight after the sign look in all of them.
+- **What can't be found is said, in the list**: why, and what to type instead. The text is never refused or changed.
+- **Where `@` starts work, say whose before it is sent**, each one removable. A name in a document or an answer is a link
+  to look at, and starts nothing.
+- **What was chosen is said**, with what tells it apart, and the field's description lists the names in it, as its text reads
+  the same with them or with the words alone.
+- **It gives nobody access.** What it names is looked up as whoever reads it. Say plainly when it is gone, or not theirs
+  to see.
+- A reference is whole: Backspace takes all of it, and one Undo brings back the same one, also where two have one name.
+- What a click on one shows, Alt+Enter shows from the keyboard.
+- Say what the signs do in the field's placeholder: "@ to ask someone, # to name something".
+
 ### Code
 
 - Code people copy — a snippet to paste into a program, a command to run — is a **code block**: never a

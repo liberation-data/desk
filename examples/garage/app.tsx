@@ -81,6 +81,8 @@ import {
   Wizard,
 } from '../../src/react/index.js'
 import type { AboutSection, Column, DeskApp, DockEntry, DockItem, DockSide, Menu, Message as MessageT, SearchResult, SegmentedOption, SetupProgress, Sort, Tour, Widget, WizardStep } from '../../src/react/index.js'
+import { plainText, useReferences } from '../../src/references/react.js'
+import type { ReferenceChoice, ReferenceLookup } from '../../src/references/index.js'
 import '../../src/css/tokens.css'
 import '../../src/css/windows.css'
 import '../../src/css/dock.css'
@@ -93,6 +95,7 @@ import '../../src/css/setup.css'
 import '../../src/css/apps.css'
 import '../../src/css/looks.css'
 import '../../src/css/editor.css'
+import '../../src/css/references.css'
 import './garage.css'
 
 /*
@@ -801,6 +804,18 @@ const ANSWERS: readonly { readonly match: RegExp; readonly reply: string }[] = [
   { match: /km|distance|far/i, reply: 'You have ridden 231 km over five rides this fortnight, with 2,878 m of climbing.' },
 ]
 
+/** What `#` can name in a question: the rides, and the bikes they were on. */
+const NAMED: readonly ReferenceChoice[] = [
+  ...BIKES.filter(({ value }) => value !== 'all').map(({ value }) => ({ kind: 'Bike', name: value, detail: '' })),
+  ...RIDES.map(({ name, bike, date }) => ({ kind: 'Ride', name, detail: `${bike}, ${date}` })),
+].map(({ kind, name, detail }) => {
+  const key = `${name} ${detail}`.trim().toLowerCase().replace(/\W+/g, '-')
+  return { id: `${kind}-${key}`, name, kind, ...(detail ? { detail } : {}), insert: { sign: '#', kind: kind.toLowerCase(), name, key } }
+})
+
+const findNamed: ReferenceLookup = ({ sign, words }, show) =>
+  show({ choices: sign === '/' ? [] : NAMED.filter(({ name }) => name.toLowerCase().includes(words.toLowerCase())) })
+
 function Chat({ pending, onPending }: { readonly pending: string | null; readonly onPending: (text: string | null) => void }) {
   const [messages, setMessages] = useState<MessageT[]>([
     { id: 'hello', from: 'mechanic', authorName: 'Mechanic', body: 'Ask about the bikes, the rides, or what needs doing.', at: '08:30' },
@@ -808,7 +823,10 @@ function Chat({ pending, onPending }: { readonly pending: string | null; readonl
   const [draft, setDraft] = useState('')
   const [thinking, setThinking] = useState(false)
 
-  const send = (text: string) => {
+  const box = useReferences({ value: draft, onChange: setDraft, lookup: findNamed })
+
+  const send = (asked: string) => {
+    const text = plainText(asked)
     const stamp = new Date()
     setMessages(list => [...list, { id: `you-${stamp.getTime()}`, from: 'me', body: text, at: stamp }])
     setDraft('')
@@ -838,10 +856,11 @@ function Chat({ pending, onPending }: { readonly pending: string | null; readonl
       {ready && <p className="dropnote">{over ? 'Drop to ask about this ride' : 'Drop a ride here to ask about it'}</p>}
       <Thread messages={messages} typing={thinking} label="Chat with the mechanic" />
       <Composer
-        value={draft}
-        onChange={setDraft}
-        onSubmit={send}
-        placeholder="Ask about the bikes…"
+        fieldRef={box.ref}
+        value={box.text}
+        onChange={box.onText}
+        onSubmit={() => send(draft)}
+        placeholder="Ask about the bikes… # to name a ride"
         busy={thinking}
         onStop={() => setThinking(false)}
       />

@@ -89,6 +89,16 @@
       "import": "./dist/editor/index.js",
       "default": "./dist/editor/index.js"
     },
+    "./references": {
+      "types": "./dist/references/index.d.ts",
+      "import": "./dist/references/index.js",
+      "default": "./dist/references/index.js"
+    },
+    "./references/react": {
+      "types": "./dist/references/react.d.ts",
+      "import": "./dist/references/react.js",
+      "default": "./dist/references/react.js"
+    },
     "./desk.css": "./dist/desk.css",
     "./css/*": "./dist/css/*"
   },
@@ -109,11 +119,13 @@
     "check:menubar-contrast": "node scripts/menubar-contrast.mjs",
     "check:editor": "node scripts/editor-check.mjs",
     "check:thread": "node scripts/thread-check.mjs",
+    "check:references": "node scripts/references-check.mjs",
     "check:frame-sheet": "node scripts/frame-sheet-check.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "peerDependencies": {
     "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "prosemirror-commands": "^1.7.2",
     "prosemirror-history": "^1.5.3",
     "prosemirror-inputrules": "^1.7.0",
@@ -125,6 +137,9 @@
   },
   "peerDependenciesMeta": {
     "react": {
+      "optional": true
+    },
+    "react-dom": {
       "optional": true
     },
     "prosemirror-commands": {
