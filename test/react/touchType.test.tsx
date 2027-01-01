@@ -1,0 +1,216 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { appliedTheme, applyTheme } from '../../src/core/index.js'
+import { Button, Pane, PaneHeader } from '../../src/react/index.js'
+import { PARTS, parse, winner } from '../stylesheet.js'
+
+/*
+ * The touch type ramp and the large title (#609). A phone reads body at about 17px and titles its screen at about
+ * 34px, where Desk's ramp is 14 and 30. An app asks for the larger ramp with `data-type-ramp="touch"` on the root or on
+ * any element; nothing turns it on by itself, so a page that doesn't ask is drawn as before. `PaneHeader` `large`
+ * draws the title as a phone's large title. Without it the header is as before.
+ *
+ * jsdom lays nothing out, so each token is worked out from the declaration the stylesheet gives it, as the browser
+ * would: var() resolved where the token is declared, then the arithmetic done.
+ */
+
+const rules = parse(PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+const plain = rules.filter(rule => !rule.at.length)
+const STEPS = ['caption', 'small', 'body', 'lead', 'title', 'display', 'hero'] as const
+/** Main's ramp, in px at text size 100%: HIG.md §2. */
+const DESK = { caption: 12, small: 13, body: 14, lead: 16, title: 18, display: 24, hero: 30 }
+/** The touch ramp. */
+const TOUCH = { caption: 13, small: 15, body: 17, lead: 20, title: 22, display: 28, hero: 34 }
+
+afterEach(() => {
+  cleanup()
+  document.documentElement.removeAttribute('style')
+  document.documentElement.removeAttribute('data-type-ramp')
+})
+
+/** Where a custom property is declared for `at`, and as what: its own style, else the rule that wins on the nearest ancestor. */
+function declared(name: string, at: Element): { value: string; where: Element } {
+  for (let here: Element | null = at; here; here = here.parentElement) {
+    const own = (here as HTMLElement).style?.getPropertyValue(name)
+    if (own) return { value: own, where: here }
+    const rule = winner(plain, here, name)
+    if (rule) return { value: rule.decls.get(name)!, where: here }
+  }
+  throw new Error(`No ${name}`)
+}
+
+/** A length in px at `at`. A custom property's own var()s resolve where it is declared, as the browser computes them there. */
+function px(value: string, at: Element = document.documentElement): number {
+  let text = value
+  for (let i = 0; i < 20 && /var\(/.test(text); i++) {
+    text = text.replace(/var\((--[\w-]+)(?:,[^()]*)?\)/g, (_, name: string) => {
+      const { value: inner, where } = declared(name, at)
+      return /var\(/.test(inner) ? String(px(inner, where)) + 'px' : inner
+    })
+  }
+  const sum = text.replace(/calc\(/g, '(').replace(/(-?[\d.]+)px/g, '$1')
+  if (!/^[\d.\s()+\-*/]+$/.test(sum)) throw new Error(`Not a length: ${value} → ${sum}`)
+  return Number(new Function(`return (${sum})`)())
+}
+
+const step = (name: (typeof STEPS)[number], at: Element = document.documentElement) => px(`var(--desk-text-${name})`, at)
+const ramp = (at?: Element) => Object.fromEntries(STEPS.map(name => [name, step(name, at)]))
+const times = (sizes: Record<string, number>, by: number) => Object.fromEntries(Object.entries(sizes).map(([k, v]) => [k, v * by]))
+const scale = (by: number) => document.documentElement.style.setProperty('--desk-text-scale', String(by))
+
+/** The value of `name` the cascade gives `element`, outside any at-rule, as written. */
+const value = (element: Element, name: string) => winner(plain, element, name)?.decls.get(name)
+
+describe('the touch type ramp', () => {
+  it('is off unless asked for: the sizes are main’s, exactly', () => {
+    expect(ramp()).toEqual(DESK)
+    scale(1.25)
+    expect(ramp()).toEqual(times(DESK, 1.25))
+  })
+
+  it('on the root, is a phone’s ramp: body 17, a large title 34, each step between', () => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    expect(ramp()).toEqual(TOUCH)
+  })
+
+  it('is still multiplied by the text size the person chose', () => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(1.25)
+    expect(ramp()).toEqual(times(TOUCH, 1.25))
+  })
+
+  it('on one element, is that element’s alone', () => {
+    const { container } = render(
+      <div>
+        <div data-type-ramp="touch"><p id="inside">In</p></div>
+        <p id="outside">Out</p>
+      </div>,
+    )
+    scale(1.25)
+    expect(ramp(container.querySelector('#inside')!)).toEqual(times(TOUCH, 1.25))
+    expect(ramp(container.querySelector('#outside')!)).toEqual(times(DESK, 1.25))
+  })
+
+  it('any other value is main’s ramp', () => {
+    document.documentElement.setAttribute('data-type-ramp', 'desk')
+    expect(ramp()).toEqual(DESK)
+  })
+
+  /*
+   * What holds text at a fixed height is multiplied by the text size alone, not by the ramp's larger steps. Each still
+   * holds its text's line (1.2 × its size, a system font's normal line) under the touch ramp, at the largest text size.
+   */
+  it.each([
+    ['desk-menubar', 'body'],
+    ['desk-menubar-title', 'body'],
+    ['desk-menubar-badge', 'caption'],
+    ['desk-dock-badge', 'caption'],
+    ['desk-task-mark', 'small'],
+    ['desk-menubar-yield', 'body'],
+    ['desk-infotip', 'caption'],
+  ] as const)('.%s still holds its %s text', (className, text) => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(1.5)
+    const { container } = render(<div className={className}>3</div>)
+    const element = container.firstElementChild!
+    const height = value(element, 'height')
+    expect(height).toBeDefined()
+    expect(px(height!, element)).toBeGreaterThanOrEqual(step(text, element) * 1.2)
+  })
+
+  it('.desk-icon-badge’s fixed line still holds its caption', () => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    scale(1.5)
+    const { container } = render(<div className="desk-icon-badge">3</div>)
+    const element = container.firstElementChild!
+    expect(px(value(element, 'line-height')!, element)).toBeGreaterThanOrEqual(step('caption', element) * 1.2)
+  })
+})
+
+/*
+ * A hosted app with no ramp of its own, under a host at text size 125%, is drawn as on main. Main's host sent each step
+ * as its browser computes it (calc(14px * 1.25)) and the app wore it on its root; now only the size goes, and the app
+ * works out the same steps from it.
+ */
+describe('a theme passed on, with no ramp asked for (#609)', () => {
+  it('gives a hosted app the same sizes as before', () => {
+    const root = document.documentElement
+    try {
+      scale(1.25)
+      const host = ramp()
+      const passed = appliedTheme()
+      root.removeAttribute('style')
+      // Before: main's appliedTheme sent the host's steps, worn on the hosted app's root with the size.
+      scale(1.25)
+      for (const name of STEPS) root.style.setProperty(`--desk-text-${name}`, `calc(${DESK[name]}px * 1.25)`)
+      const before = ramp()
+      root.removeAttribute('style')
+      // After: only the size goes.
+      applyTheme(passed)
+      const after = ramp()
+      expect(host).toEqual(times(DESK, 1.25))
+      expect(before).toEqual(host)
+      expect(after).toEqual(before)
+      expect(after.body).toBe(17.5)
+      // A host on an older Desk still sends the steps: the same again.
+      applyTheme({ ...passed, tokens: { ...passed.tokens, ...Object.fromEntries(STEPS.map(name => [`--desk-text-${name}`, `calc(${DESK[name]}px * 1.25)`])) } })
+      expect(ramp()).toEqual(before)
+    } finally {
+      applyTheme({ mode: 'light', look: 'mac', tokens: {} })
+      root.removeAttribute('data-theme')
+      root.removeAttribute('data-look')
+    }
+  })
+})
+
+describe('PaneHeader large', () => {
+  it('is off by default, and the header is as before', () => {
+    const before = '<div class="desk-pane-title"><h2 class="desk-pane-title-text">Inbox</h2><div class="desk-pane-title-actions"><button type="button" class="desk-button">Refresh</button></div></div>'
+    const { container, rerender } = render(<PaneHeader title="Inbox" actions={<button type="button" className="desk-button">Refresh</button>} />)
+    expect(container.innerHTML).toBe(before)
+    rerender(<PaneHeader title="Inbox" large={false} actions={<button type="button" className="desk-button">Refresh</button>} />)
+    expect(container.innerHTML).toBe(before)
+    const text = container.querySelector('.desk-pane-title-text')!
+    expect(value(text, 'font-size')).toBe('var(--desk-text-title)')
+    expect(value(container.firstElementChild!, 'background')).toBe('var(--desk-band)')
+  })
+
+  it('draws the title as a phone’s large title: the largest step, bold, still the pane’s heading', () => {
+    const { container } = render(<PaneHeader large title="Inbox" beside={<Button>Add</Button>} actions={<Button>Refresh</Button>} />)
+    const header = container.firstElementChild!
+    const text = header.querySelector('h2.desk-pane-title-text')!
+    expect(header.hasAttribute('data-large')).toBe(true)
+    expect(text.textContent).toBe('Inbox')
+    expect(header.querySelector('.desk-pane-title-beside')?.textContent).toBe('Add')
+    expect(header.querySelector('.desk-pane-title-actions')?.textContent).toBe('Refresh')
+    expect(value(text, 'font-size')).toBe('var(--desk-text-hero)')
+    expect(value(text, 'font-weight')).toBe('700')
+    expect(px(value(text, 'font-size')!, text)).toBe(30)
+  })
+
+  it('is 34 under the touch ramp, times the text size', () => {
+    document.documentElement.setAttribute('data-type-ramp', 'touch')
+    const { container } = render(<PaneHeader large title="Inbox" />)
+    const text = container.querySelector('.desk-pane-title-text')!
+    expect(px(value(text, 'font-size')!, text)).toBe(34)
+    scale(1.25)
+    expect(px(value(text, 'font-size')!, text)).toBe(42.5)
+  })
+
+  it('stands in the content: no band and no rule under it, the window’s clear edge either side', () => {
+    const { container } = render(<PaneHeader large title="Inbox" />)
+    const header = container.firstElementChild!
+    expect(value(header, 'background')).toBe('none')
+    expect(value(header, 'border-bottom')).toBe('0')
+    expect(value(header, 'padding')).toBe('var(--desk-space-3) var(--desk-space-4) var(--desk-space-2)')
+  })
+
+  it('over a recessed pane, stands on the recess as the list under it does; over a plain one, on the pane’s ground', () => {
+    const { container, rerender } = render(<Pane recessed header={<PaneHeader large title="Inbox" />}>list</Pane>)
+    expect(value(container.querySelector('.desk-pane-title')!, 'background')).toBe('var(--desk-recess)')
+    rerender(<Pane header={<PaneHeader large title="Inbox" />}>list</Pane>)
+    expect(value(container.querySelector('.desk-pane-title')!, 'background')).toBe('none')
+  })
+})

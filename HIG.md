@@ -79,10 +79,17 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
   - 12 is the smallest size anywhere, and is for labels and captions only.
   - 18 titles a section; 24 and 30 title an empty state or a sheet. A window title is 14, semibold.
   - 18 is `PaneHeader`, 16 is a `Section` inside it.
+  - On a phone, text is read at arm's length and touched: an app made for one asks for the **touch ramp**,
+    `data-type-ramp="touch"`, **13 · 15 · 17 · 20 · 22 · 28 · 34**, body 17. Desk never switches it on by itself,
+    so a desk app on a tablet keeps the desk's sizes. A phone's screen is titled by a large title in the content,
+    34 and bold (`PaneHeader` `large`), in place of a band's 18.
   - The person chooses the text size, from 90% to 150%, and every size is multiplied by it
     (`--desk-text-scale`). So is a fixed height that holds text, such as the menu bar's and a badge's:
     give text room with `min-height` and padding, or a `calc(… * var(--desk-text-scale))`, never a height
     that crops it at 150%.
+  - A host passes the apps it hosts the person's text size, never the sizes worked out from it: each app
+    works out its own from the text size and its own ramp, so a phone app's touch ramp holds inside any host,
+    and a host's own ramp never reaches the apps it hosts.
   - The sizes are tokens, `--desk-text-caption` … `--desk-text-hero`. Use the token or a `desk-text-*`
     class, never a px value. Differing from the scale is done by redefining a token, where it can be seen.
     The desk's own stylesheets are held to this: the build fails on a `font-size` that is not a token.
@@ -92,7 +99,7 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
   Pulling a list down past its top to refresh it (`Pane` `pull`) is only ever a shortcut for a command that is
   elsewhere too, a Refresh or a menu's: nothing on the screen says it is there.
 - Weights: regular (400), medium (500) for emphasis in running text, semibold (600) for titles. Bold (700)
-  only for badges and figures that must read at a glance.
+  only for badges, figures that must read at a glance, and a phone's large title.
 - Uppercase is for short labels only, with +0.06–0.09 em letter-spacing. Never for sentences. A sidebar's section
   headings are short labels in small capitals; one that is a name the app doesn't choose (an account's, a folder's)
   reads as written: `SidebarSection` `asWritten`.

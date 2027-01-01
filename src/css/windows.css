@@ -1199,6 +1199,26 @@ button.desk-widget:hover {
   gap: var(--desk-space-2);
 }
 
+/* A phone's large title (PaneHeader large, desk#609): the largest step, bold, on the content's own ground with no rule
+   under it, as a phone titles its screen. The ramp's hero is 30 on the desk and 34 under the touch ramp. What is beside
+   it and the actions keep their places on its centre line. */
+.desk-pane-title[data-large] {
+  background: none;
+  border-bottom: 0;
+  padding: var(--desk-space-3) var(--desk-space-4) var(--desk-space-2);
+}
+
+/* Over a recessed pane it stands on the recess, as the list under it does. */
+.desk-pane:has(> .desk-pane-body[data-recessed]) > .desk-pane-header > .desk-pane-title[data-large] {
+  background: var(--desk-recess);
+}
+
+.desk-pane-title[data-large] > .desk-pane-title-text {
+  font-size: var(--desk-text-hero);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 .desk-section {
   display: flex;
   flex-direction: column;
