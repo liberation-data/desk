@@ -36,3 +36,18 @@ describe('the type ramp and a theme passed on (#609)', () => {
     expect(root().style.getPropertyValue('--desk-text-body')).toBe('')
   })
 })
+
+describe('a theme from a host on an older Desk (#609)', () => {
+  it('a hosted app wears its size but not the steps an older host still sends, so its own ramp stands', () => {
+    root().setAttribute('data-type-ramp', 'touch')
+    applyTheme({
+      mode: 'light',
+      look: 'mac',
+      tokens: { '--desk-text-scale': '1.25', '--desk-text-body': 'calc(14px * 1.25)', '--desk-text-hero': 'calc(30px * 1.25)', '--desk-accent': '#3478f6' },
+    })
+    expect(root().style.getPropertyValue('--desk-text-scale')).toBe('1.25')
+    expect(root().style.getPropertyValue('--desk-accent')).toBe('#3478f6')
+    expect(root().style.getPropertyValue('--desk-text-body')).toBe('')
+    expect(root().style.getPropertyValue('--desk-text-hero')).toBe('')
+  })
+})

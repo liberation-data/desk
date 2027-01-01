@@ -122,7 +122,7 @@ const applied = new WeakMap<HTMLElement, Applied>()
 export const appliedTokens = (root: HTMLElement = document.documentElement): readonly string[] | null => applied.get(root)?.tokens ?? null
 
 /**
- * Wears a whole theme: the basics, every token on the root, its fonts, and its wallpaper as
+ * Wears a whole theme: the basics, every token on the root but the type ramp's steps (the page works those out), its fonts, and its wallpaper as
  * `--desk-wallpaper` (with none, a `--desk-wallpaper` token stands, as `appliedTheme` sends a colour or
  * gradient). Tokens a previous theme set and this one does not are removed, so switching back and forth
  * leaves nothing behind. The default way a hosted app takes the theme it is sent.
@@ -138,9 +138,11 @@ export function applyTheme(theme: DeskTheme, root: HTMLElement = document.docume
   const before = applied.get(root)
   // The wallpaper is left to its own step below, which knows a picture already worn.
   for (const name of before?.tokens ?? []) if (!(name in theme.tokens) && name !== '--desk-wallpaper') root.style.removeProperty(name)
-  // The text size is the basics', held to their limits; a wallpaper field wins over a token, a picture already worn too.
+  // The text size is the basics', held to their limits; the ramp's steps this page works out itself, from that size and
+  // the ramp it asks for, whatever a host on an older Desk still sends (desk#609); a wallpaper field wins over a token,
+  // a picture already worn too.
   for (const [name, value] of Object.entries(theme.tokens))
-    if (name !== TEXT_SCALE_TOKEN && (name !== '--desk-wallpaper' || theme.wallpaper === undefined)) root.style.setProperty(name, value)
+    if (name !== TEXT_SCALE_TOKEN && !TEXT_STEP.test(name) && (name !== '--desk-wallpaper' || theme.wallpaper === undefined)) root.style.setProperty(name, value)
   const picture = theme.wallpaper === undefined ? null : assetName(theme.wallpaper)
   // The host's assets this page wears already stay as they are when the next theme (new colours, say) names
   // them too: asked for again, they would blink off until they came.
@@ -218,7 +220,8 @@ export const DERIVED_TOKENS: readonly string[] = ['--desk-accent-filled', '--des
 /**
  * The steps of the type ramp (`--desk-text-body`, …), which every page works out from the text size the theme carries
  * (`--desk-text-scale`) and from the ramp it asks for itself (desk#609): `appliedTheme` leaves them out, as it does the
- * derived tokens, so a host's sizes, worn on a hosted app's root, don't stand over the touch ramp that app asked for.
+ * derived tokens, so a host's sizes, worn on a hosted app's root, don't stand over the touch ramp that app asked for;
+ * `applyTheme` doesn't wear them either, when a host on an older Desk still sends them.
  */
 const TEXT_STEP = /^--desk-text-(?!scale$)/
 

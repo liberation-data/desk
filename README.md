@@ -1363,7 +1363,9 @@ Nothing else in the app changes:
   `--desk-stage-ink`, `--desk-segment-thumb`), on its root or on the element passed to `appliedTheme`
   (the default reads the root: an app that sets them on its own desk element publishes
   `usePublishTheme(appliedTheme(thatElement))`), but not the fill, link, focus ring and mark Desk works out
-  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`): each app works those out again on its own root and parts. A token that
+  from them (`--desk-accent-filled`, `--desk-link`, `--desk-focus-ring`, `--desk-accent-mark`): each app works those out again on its own root and parts. Nor does it carry the type ramp's steps (`--desk-text-body`, …), only the text size
+  (`--desk-text-scale`): each app works out its steps from that and the ramp it asks for (`data-type-ramp`), and
+  `applyTheme` wears none a host on an older Desk still sends. A token that
   would load something, such as a `url(…)` wallpaper, is left out, and so are fonts, so what it sends
   passes the host's check; fonts and a wallpaper that name the host's own assets go, by name (below).
   `publishTheme={false}` on `DeskShell` or `DeskProvider` turns this off; `usePublishTheme(theme)`
