@@ -1152,7 +1152,9 @@ the app and is for what cannot be undone; Cancel comes before the action, and a 
 the default button. A **toast** interrupts nothing, carries Undo, and waits while the pointer or focus is on
 it. Its words are read out from two live regions that stay in the page from before the first toast, each a
 `role="status"` for good: polite for neutral and ok, assertive for bad, so one that turns bad in place is read at once
-and never changes role. They hold only the words, not Undo or Dismiss, and take them 150 ms after the provider mounts
+and never changes role. They hold only the words, not Undo or Dismiss. A `message` is rendered once, in the toast you
+see, and the region takes its text, following it as it changes: so a link or a component in it is safe, but an image's
+`alt` or an `aria-label` is not read (put the words in the text). The regions take the words 150 ms after the provider mounts
 (a toast shown sooner waits that long; later ones don't); each show is read, a toast replaced with the same words
 too. The toast you see has no role any more, so an app's test that found it by `getByRole('status')` or
 `getByRole('alert')` finds it by `.desk-toast` now, and its words are in the page twice (`getByText` finds both:

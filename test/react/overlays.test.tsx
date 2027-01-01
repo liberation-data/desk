@@ -2089,6 +2089,54 @@ describe('Toasts read out (#649)', () => {
     }
   })
 
+  it('keeps a link in the message out of the live region, and still reads its words', () => {
+    vi.useFakeTimers()
+    try {
+      mount()
+      show({ message: <>Ride saved to <a id="saved-in" href="#rides">Rides</a></> })
+      expect(liveFor('Ride saved to Rides')?.getAttribute('aria-live')).toBe('polite')
+      for (const region of regions()) expect(region.querySelector('a, [id], [tabindex]')).toBeNull()
+      expect(document.querySelectorAll('#saved-in')).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('renders a message once a show, so a component in it mounts once', () => {
+    vi.useFakeTimers()
+    try {
+      let mounts = 0
+      function Counted() {
+        useEffect(() => { mounts += 1 }, [])
+        return <span>Counted words</span>
+      }
+      mount()
+      show({ message: <Counted /> })
+      act(() => vi.advanceTimersByTime(200))
+      expect(mounts).toBe(1)
+      expect(liveFor('Counted words')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads words a message fills in after it arrives, and as they change', async () => {
+    let fill: (words: string) => void = () => {}
+    function Later() {
+      const [words, setWords] = useState('')
+      fill = setWords
+      useEffect(() => { setWords('Uploading') }, [])
+      return <>{words}</>
+    }
+    render(<ToastProvider><Grab /></ToastProvider>)
+    await act(() => new Promise(resolve => setTimeout(resolve, 200)))
+    show({ message: <Later />, duration: 0 })
+    await act(async () => {})
+    expect(entryFor('Uploading')).toBeTruthy()
+    await act(async () => fill('Uploaded'))
+    expect(entryFor('Uploaded')).toBeTruthy()
+  })
+
   it('leaves no timer behind when it goes before its live regions take words', () => {
     vi.useFakeTimers()
     try {

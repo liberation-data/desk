@@ -478,6 +478,7 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
 /** A note that a background action finished, with at most one action to take about it (usually Undo). */
 export interface Toast {
   readonly id: string
+  /** Read out by its text content: an image's `alt` or an `aria-label` in it is not, so say it in words. */
   readonly message: ReactNode
   readonly tone?: 'neutral' | 'ok' | 'bad'
   /** Usually Undo. Dismisses the toast when chosen. */
@@ -540,41 +541,37 @@ const TOAST_NEWS_MS = 150
  * bad in place moves its words to the assertive one, where a role changed in place (status to alert) is a new element
  * to a screen reader, and the words may go unread. They hold only the words, so Undo and Dismiss aren't read with
  * them; the toasts themselves aren't live, and keep their buttons to reach and press.
+ *
+ * A message is any node, and is rendered once, in its toast: drawn again in a region it would run its effects twice,
+ * repeat its ids, and put a link or button where Tab reaches it but nobody sees it. The region takes its text.
  */
 function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly ShownToast[]; readonly onDismiss: (id: string) => void }) {
   // In the page only after mounting (nothing on the server, or to hydrate), and taking words a moment later.
   const [mounted, setMounted] = useState(false)
   const [heard, setHeard] = useState(false)
+  const [polite, setPolite] = useState<HTMLDivElement | null>(null)
+  const [assertive, setAssertive] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     setMounted(true)
     const timer = setTimeout(() => setHeard(true), TOAST_NEWS_MS)
     return () => clearTimeout(timer)
   }, [])
   if (!mounted) return null
-  const news = (assertive: boolean) => (
-    <div role="status" aria-live={assertive ? 'assertive' : 'polite'} aria-atomic="false">
-      {heard &&
-        toasts
-          .filter(toast => (toast.tone === 'bad') === assertive)
-          // Each is read whole as it comes, not only the part of it that changed; keyed by the show, a toast replaced
-          // comes as a new entry, so a second "Saved" is heard as the first was.
-          .map(toast => (
-            <div key={toast.shown} aria-atomic="true">
-              {toast.message}
-            </div>
-          ))}
-    </div>
-  )
   return createPortal(
     <>
       <div className="desk-toast-news">
-        {news(false)}
-        {news(true)}
+        <div ref={setPolite} role="status" aria-live="polite" aria-atomic="false" />
+        <div ref={setAssertive} role="status" aria-live="assertive" aria-atomic="false" />
       </div>
       {toasts.length > 0 && (
         <div className="desk-toasts">
           {toasts.map(toast => (
-            <ToastView key={toast.id} toast={toast} onDismiss={onDismiss} />
+            <ToastView
+              key={toast.id}
+              toast={toast}
+              region={heard ? (toast.tone === 'bad' ? assertive : polite) : null}
+              onDismiss={onDismiss}
+            />
           ))}
         </div>
       )}
@@ -583,13 +580,32 @@ function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly ShownToas
   )
 }
 
-function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; readonly onDismiss: (id: string) => void }) {
+interface ToastViewProps {
+  readonly toast: ShownToast
+  /** The live region its words are read from, once that takes words. */
+  readonly region: HTMLElement | null
+  readonly onDismiss: (id: string) => void
+}
+
+function ToastView({ toast, region, onDismiss: dismissById }: ToastViewProps) {
   // Held by the pointer and by focus apart: either leaving lets the clock run only if the other has gone too.
   const [pointer, setPointer] = useState(false)
   const [focus, setFocus] = useState(false)
   const paused = pointer || focus
   const duration = toast.duration ?? 6000
   const onDismiss = () => dismissById(toast.id)
+
+  // The words as the message shows them, followed as it fills them in or changes them.
+  const message = useRef<HTMLSpanElement>(null)
+  const [said, setSaid] = useState({ shown: 0, words: '' })
+  useLayoutEffect(() => {
+    const seen = message.current as HTMLSpanElement
+    const say = () => setSaid({ shown: toast.shown, words: seen.textContent as string })
+    say()
+    const watch = new MutationObserver(say)
+    watch.observe(seen, { childList: true, characterData: true, subtree: true })
+    return () => watch.disconnect()
+  }, [toast.shown])
 
   // Its clock starts again only when it is paused or replaced, not when another toast comes or goes.
   useEffect(() => {
@@ -608,7 +624,7 @@ function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; r
       onFocusCapture={() => setFocus(true)}
       onBlurCapture={() => setFocus(false)}
     >
-      <span className="desk-toast-message">{toast.message}</span>
+      <span ref={message} className="desk-toast-message">{toast.message}</span>
       {toast.action && (
         <Button
           size="small"
@@ -624,6 +640,8 @@ function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; r
       <Button size="small" intent="quiet" aria-label="Dismiss" onClick={onDismiss}>
         ✕
       </Button>
+      {/* Read whole, and a new entry for each show, so a second "Saved" is heard as the first was. */}
+      {region && said.shown === toast.shown && createPortal(<div aria-atomic="true">{said.words}</div>, region)}
     </div>
   )
 }
