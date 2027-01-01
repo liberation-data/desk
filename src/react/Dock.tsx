@@ -7,6 +7,7 @@ import type { DockStatus } from './dockStatus.js'
 import { useHosted } from './hosted.js'
 import { badgeText, HostedDock, selectDockItem, tidyRules } from './hostDock.js'
 import { dockFit } from './dockFit.js'
+import { lineKey } from './direction.js'
 import { useDesk, useDeskState } from './context.js'
 import { useContextMenu } from './contextMenu.js'
 import { useDragSource, useDropTarget } from './dnd.js'
@@ -273,18 +274,24 @@ function keepOneTabStop(container: HTMLElement | null) {
   buttons.forEach(b => (b.tabIndex = b === keep ? 0 : -1))
 }
 
+/** A key `roveFocus` steps by: towards the line's start or end (Left and Right, by lineKey), or Up and Down. */
+export type RoveKey = 'start' | 'end' | 'ArrowUp' | 'ArrowDown'
+
 /**
- * Moves focus among the buttons in a container with arrow keys, Home and End. A key with Ctrl, Alt, Meta or Shift
- * held is left alone: it may be a shell's switching key (Super+Ctrl+↑ in a vertical dock), not a step along.
+ * Moves focus among the buttons in a container with arrow keys, Home and End. Left and Right are given as `'start'`
+ * and `'end'` of the line (lineKey), swapped where the container reads right to left; Up and Down as themselves. A
+ * key with Ctrl, Alt, Meta or Shift held is left alone: it may be a shell's switching key (Super+Ctrl+↑ in a vertical
+ * dock), not a step along.
  */
-export function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: string[]; previous: string[] }) {
+export function roveFocus(event: KeyboardEvent<HTMLElement>, keys: { next: readonly RoveKey[]; previous: readonly RoveKey[] }) {
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
   const buttons = roveButtons(event.currentTarget)
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
   if (index < 0) return
+  const key = lineKey(event) ?? event.key
   const target =
-    keys.next.includes(event.key) ? buttons[(index + 1) % buttons.length]
-    : keys.previous.includes(event.key) ? buttons[(index - 1 + buttons.length) % buttons.length]
+    keys.next.includes(key as RoveKey) ? buttons[(index + 1) % buttons.length]
+    : keys.previous.includes(key as RoveKey) ? buttons[(index - 1 + buttons.length) % buttons.length]
     : event.key === 'Home' ? buttons[0]
     : event.key === 'End' ? buttons.at(-1)
     : undefined
@@ -426,7 +433,7 @@ function DrawnDock({ entries: given, label = 'Dock', placement = 'overlay', side
       }}
       onKeyDown={event => {
         if ((event.target as HTMLElement).closest('.desk-stack')) return
-        roveFocus(event, vertical ? { next: ['ArrowDown'], previous: ['ArrowUp'] } : { next: ['ArrowRight'], previous: ['ArrowLeft'] })
+        roveFocus(event, vertical ? { next: ['ArrowDown'], previous: ['ArrowUp'] } : { next: ['end'], previous: ['start'] })
       }}
     >
       {entries.map(entry => {
@@ -943,7 +950,7 @@ function StackButton({ stack, tabIndex, open, layers, pins }: StackButtonProps) 
           aria-label={stack.label}
           className="desk-stack"
           data-folder={stack.folder || undefined}
-          onKeyDown={event => roveFocus(event, { next: ['ArrowRight', 'ArrowDown'], previous: ['ArrowLeft', 'ArrowUp'] })}
+          onKeyDown={event => roveFocus(event, { next: ['end', 'ArrowDown'], previous: ['start', 'ArrowUp'] })}
         >
           <p className="desk-stack-title">{stack.label}</p>
           <div className="desk-stack-grid">

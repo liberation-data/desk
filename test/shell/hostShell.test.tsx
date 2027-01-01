@@ -468,6 +468,22 @@ describe('the switcher', () => {
     expect(document.activeElement).toBe(buttons[0])
   })
 
+  // It shares the dock's roving (desk#603): along the row, Left and Right follow the line.
+  it('moves to the next workspace on Left in a right-to-left page', () => {
+    document.documentElement.dir = 'rtl'
+    try {
+      mount()
+      const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')
+      buttons[0]!.focus()
+      fireEvent.keyDown(buttons[0]!, { key: 'ArrowLeft' })
+      expect(document.activeElement).toBe(buttons[1])
+      fireEvent.keyDown(buttons[1]!, { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(buttons[0])
+    } finally {
+      document.documentElement.removeAttribute('dir')
+    }
+  })
+
   it('stays one Tab stop after arrowing and a switch, on the workspace arrived at', () => {
     const { rerender } = mount()
     const buttons = within(screen.getByRole('toolbar', { name: 'Workspaces' })).getAllByRole('button')

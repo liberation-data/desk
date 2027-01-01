@@ -288,7 +288,8 @@ one. `onSelect` replaces opening a window.
 dock takes height from every window — which is what a laptop has least of — and on a Mac it sits on top
 of the real one.
 
-The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side), Enter opens,
+The dock is one tab stop: arrow keys move along it (Up and Down when it stands at a side; Left and Right along the
+line at the bottom and in a stack, swapped under `dir="rtl"`), Enter opens,
 Escape folds a stack away and returns focus to it. `onStackOpenChange(open)` says `true` as a stack opens (its
 panel on the page, not yet painted) or an item's or stack's menu does, and `false` as the last one closes or the dock goes, nothing between stacks
 or as a menu takes over from a stack's panel or another menu, or a stack's panel from a menu,
@@ -1143,7 +1144,9 @@ an action's calls it while it is enabled. So an action given a `shortcut` needs 
 yours for that key, or it acts twice (a toggle opens and closes again). Where the app must keep its own handler for
 the key, show the key in the item's `detail` (`formatShortcut('alt+space')`)
 rather than its `shortcut`, and Desk binds nothing for it. Keyboard: Tab reaches
-the bar, arrow keys move between menus and items (skipping separators and disabled items), typing a name
+the bar, arrow keys move between menus and items (skipping separators and disabled items; Left and Right step
+along the bar as it reads, swapped under `dir="rtl"`; Home and End go to the first and last title, or in an open
+menu to its first and last item), typing a name
 jumps to its item (the same letter again moves on to the next one it starts), Enter or Space chooses, Escape
 closes, and Escape again leaves the bar for where the keyboard was.
 
@@ -2275,7 +2278,8 @@ const shell = useRef<HostShellHandle>(null)
 />
 ```
 
-- The switcher is one Tab stop, moved through with the arrow keys, Home and End; arriving on a workspace
+- The switcher is one Tab stop, moved through with the arrow keys (Left and Right along the line, swapped
+  in right to left), Home and End; arriving on a workspace
   says its title once through a polite live region. `switcher={false}` leaves it out, for a host that
   shows the workspaces another way: its room goes to the apps (the insets' `top` is 0), and the switching
   keys, the Workspaces button and the overview stay. Its height is `--desk-shell-top`, set on the page's
