@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { useContextMenu } from './contextMenu.js'
+import { lineKey } from './direction.js'
 import { useDragSource } from './dnd.js'
 import { NOTHING_TYPED, typeahead } from './typeahead.js'
 import type { Typed } from './typeahead.js'
@@ -95,9 +96,10 @@ export function IconView<T extends IconViewItem>({
     const index = all.findIndex(cell => cell === document.activeElement)
     if (index < 0) return
     const item = items[index]
-    switch (event.key) {
-      case 'ArrowRight': focusAt(index + 1); break
-      case 'ArrowLeft': focusAt(index - 1); break
+    // Left and Right by the line, read at the grid: in right to left it flows from the right, so the next is to the left.
+    switch (lineKey(event) ?? event.key) {
+      case 'end': focusAt(index + 1); break
+      case 'start': focusAt(index - 1); break
       case 'ArrowDown': focusAt(index + columns()); break
       case 'ArrowUp': focusAt(index - columns()); break
       case 'Home': focusAt(0); break
