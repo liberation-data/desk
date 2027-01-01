@@ -1086,12 +1086,12 @@ describe('opening a menu from code (#182)', () => {
   })
 
   // desk#605: hung from its title's start, the side the line reads from, measured along the line from the bar's start.
-  for (const [dir, start] of [['ltr', '400px'], ['rtl', '720px']] as const) {
+  for (const [dir, start] of [['ltr', '300px'], ['rtl', '620px']] as const) {
     it(`hangs a menu that gave way from its title's start where the bar reads ${dir === 'rtl' ? 'right to left' : 'left to right'}`, () => {
       const bar = { current: null as MenuBarHandle | null }
-      // The bar across a 1200px window; the title at 400–480 in it.
+      // The bar at 100–1100, in a framed window, not from the page's edge; the title at 400–480 in it.
       const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        const [left, right] = this.getAttribute('role') === 'menubar' ? [0, 1200] : this.classList.contains('desk-menubar-title') ? [400, 480] : [0, 0]
+        const [left, right] = this.getAttribute('role') === 'menubar' ? [100, 1100] : this.classList.contains('desk-menubar-title') ? [400, 480] : [0, 0]
         return { left, right, width: right - left, x: left, top: 0, bottom: 22, height: 22, y: 0, toJSON: () => ({}) } as DOMRect
       })
       try {

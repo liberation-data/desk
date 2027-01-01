@@ -311,10 +311,6 @@ export const menuMove = (items: readonly Resolved[], active: number, event: Keyb
 }
 
 /**
- * The shortcut of every command item in these menus, as `bindShortcuts` takes them; `keep` leaves some out.
- * So do those Desk binds on the command itself (⌘, for Settings): the item shows it, and binding it here too would be twice.
- */
-/**
  * How far along the line from the bar's start `title` starts: where a menu scrolled in from the row that gives way hangs,
  * from the bar rather than its hidden row. From the right where the bar reads right to left, so the menu is mirrored (desk#605).
  */
@@ -323,6 +319,10 @@ const fromBarStart = (title: Element, bar: Element): number => {
   return readsRightToLeft(bar) ? b.right - t.right : t.left - b.left
 }
 
+/**
+ * The shortcut of every command item in these menus, as `bindShortcuts` takes them; `keep` leaves some out.
+ * So do those Desk binds on the command itself (⌘, for Settings): the item shows it, and binding it here too would be twice.
+ */
 const menuKeymap = (menus: readonly Menu[], keep: (shortcut: string) => boolean = () => true): Keymap =>
   Object.fromEntries(
     menus
