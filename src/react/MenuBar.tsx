@@ -18,7 +18,7 @@ import type { Widget } from './widgets.js'
 import type { HostMenu, MenuHost } from './hostMenu.js'
 import { useHosted, useHostMenu } from './hosted.js'
 import { deskIcon } from './icons.js'
-import { lineKey } from './direction.js'
+import { lineKey, readsRightToLeft } from './direction.js'
 import { joinFrontMenus, useFrontMenus } from './windowMenus.js'
 import { WindowControls } from './windowControls.js'
 import { useHostWindowState } from './hostWindowState.js'
@@ -308,6 +308,15 @@ export const menuMove = (items: readonly Resolved[], active: number, event: Keyb
   if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return undefined
   const found = typeahead(items.map(r => (selectable(r) && 'label' in r.item ? r.item.label : null)), active, typed, event.key, Date.now())
   return { index: found.index < 0 ? undefined : found.index, typed: found.typed }
+}
+
+/**
+ * How far along the line from the bar's start `title` starts: where a menu scrolled in from the row that gives way hangs,
+ * from the bar rather than its hidden row. From the right where the bar reads right to left, so the menu is mirrored (desk#605).
+ */
+const fromBarStart = (title: Element, bar: Element): number => {
+  const [t, b] = [title.getBoundingClientRect(), bar.getBoundingClientRect()]
+  return readsRightToLeft(bar) ? b.right - t.right : t.left - b.left
 }
 
 /**
@@ -805,7 +814,7 @@ export function DrawnMenuBar({ menus, status = [], leading, trailing, label = 'M
             className="desk-menu"
             // Its own opaque surface: inside GNOME's bar it takes its states' and link's colours back from the bar's ink (desk#409).
             data-desk-surface=""
-            style={under && { left: under.getBoundingClientRect().left - bar.current!.getBoundingClientRect().left }}
+            style={under && { insetInlineStart: fromBarStart(under, bar.current!) }}
             aria-activedescendant={open.active >= 0 ? `${menuId}-${open.active}` : undefined}
           >
             {open.items.map((resolved, i) => (

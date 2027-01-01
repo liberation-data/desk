@@ -835,6 +835,7 @@ Right-to-left: TokenField (tokens, suggestions, typed text), PopUpButton, Sideba
 Outline and Table string cells take each label's own direction (`dir="auto"`). A Table `render` returning an
 element, and a Sidebar `summary`, mark their own. The caret of a Disclosure and of a folding Sidebar heading points
 left while folded in a right-to-left page (`:dir(rtl)`, so a `dir="rtl"` subtree counts), and down when open either way.
+MenuBar's open menus hang from the title's start (a status menu from its end), so they are mirrored and stay on screen (desk#605).
 Left and Right follow the line in Outline, SegmentedControl, Tabs, TokenField, IconView, a folding Sidebar heading,
 MenuBar (between titles, and from an open menu to the next), a bottom Dock and its stacks, and HostShell's switcher:
 swapped where the control reads right to left, read at it as the key is pressed, so a `dir="rtl"` subtree counts
