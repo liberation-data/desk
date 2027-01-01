@@ -3,7 +3,9 @@
  * A split at an open folding phone's hinge, in a real browser (desk#613): jsdom has no layout, and where the panes land
  * is the whole point. On the test page (test/pages/split-fold) one Split fills the page, sometimes after a column that
  * keeps it off the viewport's edge, and the host sets the fold tokens on the root, in px from the viewport, as the
- * Viewport Segments API and Jetpack give them. Each time the panes meet the hinge exactly and leave its width empty:
+ * Viewport Segments API and Jetpack give them. First the whole matrix, every cell of orientation × at × direction ×
+ * where the hinge is × measured or not × tokens set, unset or changed after it drew (see below); then the cases it
+ * doesn't cover. Each time the panes meet the hinge exactly and leave its width empty:
  *   - side by side, at the start and at the end, left to right and right to left (a hinge is where it is, so in
  *     right-to-left the side panel at the start is the one on the right);
  *   - one above the other, at a horizontal hinge;
@@ -66,6 +68,87 @@ const show = b => `side ${b.side.left}–${b.side.right} × ${b.side.top}–${b.
 const FOLD = { width: 841, height: 701 } // Pixel Fold-like: the hinge at 420, 0 wide
 const DUO = { width: 1114, height: 720 } // Surface Duo-like: the hinge at 540, 34 wide
 const DUO_TALL = { width: 720, height: 1114 } // turned: a horizontal hinge at 540, 34 high
+// Two frames: the split measures itself in a layout effect and draws again.
+const frames = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+
+/*
+ * Every cell of the matrix, generated rather than picked: orientation × at × direction × where the hinge is against the
+ * split × whether the split has measured itself × how the tokens came. Only a hinge wholly inside a split that has
+ * measured itself, with tokens set (at first or later), is met: the pane before it ends at it, the one after starts at
+ * its far edge, and the strip is its width. Every other cell is drawn at its size: the side pane `size` long (280px, or
+ * half the split where that is less), a 1px line, and both panes non-empty and inside the split, the side pane on its
+ * own side.
+ */
+const L = 1114 // the viewport's length along the way the panes are laid out: DUO wide, DUO_TALL high
+// Where the split is along that way, [from, to], and the hinge [at, width], in viewport px.
+const HINGES = [
+  ['inside', [100, L], [540, 34], true],
+  ['before', [600, L], [540, 34], false],
+  ['after', [0, 530], [540, 34], false],
+  ['across the start', [550, L], [540, 34], false],
+  ['across the end', [0, 560], [540, 34], false],
+  ['exactly at the start', [540, L], [540, 34], false],
+  ['exactly at the end', [0, 574], [540, 34], false],
+  ['wider than the split', [200, 914], [100, 900], false],
+]
+let cells = 0
+const failedCells = []
+for (const orientation of ['horizontal', 'vertical']) {
+  const vertical = orientation === 'vertical'
+  const [pos, len, lo, hi] = vertical ? ['top', 'height', 'top', 'bottom'] : ['left', 'width', 'left', 'right']
+  for (const at of ['start', 'end']) {
+    for (const dir of ['ltr', 'rtl']) {
+      for (const [where, [from, to], [hinge, gap], inside] of HINGES) {
+        for (const state of ['measured', 'not yet measured']) {
+          for (const tokens of ['set', 'unset', 'changed after it drew']) {
+            cells++
+            const what = `matrix: ${orientation}, at the ${at}, ${dir}, a hinge ${where}, ${state}, tokens ${tokens}`
+            const before = failures.length
+            // The column before the split is on the right right to left, side by side.
+            const [offset, after] = !vertical && dir === 'rtl' ? [L - to, from] : [from, L - to]
+            const token = (p, w) => `&${pos}=${p}&${len}=${w}`
+            // Changed: first a hinge in the middle of the split, then the cell's.
+            const first = tokens === 'set' ? token(hinge, gap) : tokens === 'unset' ? '' : token(Math.round((from + to) / 2) - 5, 10)
+            await page.setViewport(vertical ? DUO_TALL : DUO)
+            await page.goto(`${url}?fold&orientation=${orientation}&at=${at}&dir=${dir}&offset=${offset}&after=${after}${first}`, { waitUntil: 'load' })
+            await page.waitForSelector('.desk-split')
+            await frames()
+            const split = await page.evaluate(lo => document.querySelector('.desk-split').getBoundingClientRect()[lo], lo)
+            check(`${what}: the split starts where the cell puts it`, same(split, from), String(split))
+            if (state !== 'measured') {
+              await page.evaluate(() => {
+                for (const name of ['x', 'y', 'w', 'h']) document.querySelector('.desk-split').style.removeProperty(`--desk-split-${name}`)
+              })
+            }
+            if (tokens === 'changed after it drew') {
+              await page.evaluate(t => window.setFold(t), { [`--desk-fold-${pos}`]: `${hinge}px`, [`--desk-fold-${len}`]: `${gap}px` })
+            }
+            await frames()
+            const b = await boxes()
+            const measured = await page.evaluate(() => document.querySelector('.desk-split').style.getPropertyValue('--desk-split-x') !== '')
+            check(`${what}: measured as the cell says`, measured === (state === 'measured'))
+            // The pane first along the way: the side pane at the start, but on the right at the start right to left.
+            const sideFirst = (at === 'start') !== (!vertical && dir === 'rtl')
+            const [one, two] = sideFirst ? [b.side, b.main] : [b.main, b.side]
+            if (inside && state === 'measured' && tokens !== 'unset') {
+              check(`${what}: the panes meet the hinge`, same(one[hi], hinge) && same(two[lo], hinge + gap), show(b))
+              check(`${what}: the strip is the hinge`, same(b.edge[lo], hinge) && same(b.edge[len], gap), JSON.stringify(b.edge))
+              check(`${what}: no line in the gap`, b.line === 0, String(b.line))
+              check(`${what}: the panes fill the split`, same(one[lo], from) && same(two[hi], to), show(b))
+            } else {
+              check(`${what}: drawn at its size`, same(b.side[len], Math.min(280, (to - from) / 2)), show(b))
+              check(`${what}: with its 1px line`, same(b.edge[len], 1) && b.line === 1 && same(two[lo] - one[hi], 1), `${show(b)}, line ${b.line}`)
+              check(`${what}: the panes are inside the split, the side pane on its side`, one[len] > 0 && two[len] > 0 && same(one[lo], from) && same(two[hi], to), show(b))
+            }
+            if (failures.length > before) failedCells.push(what)
+          }
+        }
+      }
+    }
+  }
+}
+console.log(`split-fold-check: ${cells} matrix cells, ${failedCells.length} failing${failedCells.length ? `:\n  ${failedCells.join('\n  ')}` : ''}`)
+
 
 for (const [name, query, viewport, hinge, gap] of [
   ['a seamless fold', 'fold&left=420&width=0', FOLD, 420, 0],

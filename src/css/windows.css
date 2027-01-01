@@ -1016,45 +1016,43 @@ button.desk-widget:hover {
 /*
  * At an open folding phone's hinge (`fold`): the fold tokens are the hinge's place and width in the viewport, set by the
  * host; --desk-split-x and -y are where the split's content starts in it, and --desk-split-w and -h its size, measured
- * by the split. From them, where the hinge is in the split (`at`), and the track before it: the side panel's (`size`)
- * or the main one's (`main`, the rest of the split less the side panel and the line, where the side panel is after the
- * hinge), and the rest, a plain 1fr track. Each is made from the tokens and the measurement with no fallback, so
- * while the host sets none (or before the split has measured itself, as on the server) it is unset too, and every track
- * below falls back to the split's own: at `size`, with its line.
+ * by the split. From them `at`, the hinge's distance from the split's start along the way the tracks run, and `first`,
+ * the first track: up to the hinge. Each is made from the tokens and the measurement with no fallback, so while the
+ * host sets none (or before the split has measured itself, as on the server) it is unset too, and the tracks fall back
+ * to the split's own: at `size`, with its line.
  *
  * A hinge outside the split (the split in a window on one screen only), or across one of its ends, is no place for the
- * panes to meet: `in` is 1px while the whole hinge is inside the split and 0 while it isn't, and each value below takes
- * the hinge's while it is 1px and the split's own while it is 0, as with no tokens, rather than squeeze a panel to
- * nothing or push one out of the split.
+ * panes to meet: `in` is 1px while the whole hinge is inside the split and 0 while it isn't, and `first` and `edge`
+ * take the hinge's value while it is 1px and the split's own (`out`) while it is 0, as with no tokens, rather than
+ * squeeze a panel to nothing or push one out of the split.
  *
- * The hinge is physical, so the tracks are laid left to right from it (top to bottom one above the other) whichever side
- * the side panel is at: it takes the track before the hinge at the start left to right, or at the end right to left,
- * where the first track is on the right.
+ * The hinge is physical and the tracks are logical, so direction changes only `at`: right to left it is measured from
+ * the split's right, where the first track is. The rest is the same for every direction and, in rows, one above the
+ * other (which is never mirrored). These come after the split's own rules, which they replace at equal specificity.
  */
 .desk-split[data-fold] {
   --desk-split-fold-at: calc(var(--desk-fold-left) - var(--desk-split-x));
   --desk-split-fold-gap: var(--desk-fold-width);
   --desk-split-fold-room: var(--desk-split-w);
-  --desk-split-fold-rest: minmax(calc(var(--desk-split-fold-in) * 0), 1fr);
   --desk-split-fold-in: min(clamp(0px, var(--desk-split-fold-at) * 1e3, 1px), clamp(0px, (var(--desk-split-fold-room) - var(--desk-split-fold-at) - var(--desk-split-fold-gap)) * 1e3, 1px));
-  --desk-split-fold-size: max(min(var(--desk-split-fold-at), var(--desk-split-fold-in) * 1e6), min(var(--desk-split-size), (1px - var(--desk-split-fold-in)) * 1e6));
-  --desk-split-fold-main: max(min(var(--desk-split-fold-at), var(--desk-split-fold-in) * 1e6), min(100% - var(--desk-split-size) - 1px, (1px - var(--desk-split-fold-in)) * 1e6));
+  /* The first track outside the hinge: the side panel's at the start, the rest less it and the line at the end. */
+  --desk-split-fold-out: var(--desk-split-size);
+  --desk-split-fold-first: max(min(var(--desk-split-fold-at), var(--desk-split-fold-in) * 1e6), min(var(--desk-split-fold-out), (1px - var(--desk-split-fold-in)) * 1e6));
+  --desk-split-fold-tracks: var(--desk-split-fold-first, var(--desk-split-size)) auto minmax(0, 1fr);
   /* The edge: the hinge's width while inside the split, else the line's. */
   --desk-split-fold-edge: max(min(var(--desk-split-fold-gap), var(--desk-split-fold-in) * 1e6), 1px - var(--desk-split-fold-in));
-  grid-template-columns: var(--desk-split-fold-size, var(--desk-split-size)) auto minmax(0, 1fr);
+  grid-template-columns: var(--desk-split-fold-tracks);
 }
 
+/* The last track is the side panel's: 1fr, or, with no tokens, its size. */
 .desk-split[data-fold][data-at="end"] {
-  grid-template-columns: var(--desk-split-fold-main, minmax(0, 1fr)) auto var(--desk-split-fold-rest, var(--desk-split-size));
+  --desk-split-fold-out: calc(100% - var(--desk-split-size) - 1px);
+  --desk-split-fold-tracks: var(--desk-split-fold-first, minmax(0, 1fr)) auto var(--desk-split-fold-rest, var(--desk-split-size));
+  --desk-split-fold-rest: minmax(calc(var(--desk-split-fold-in) * 0), 1fr);
 }
 
-/* Side by side only: one above the other is never mirrored, and has one column. */
 .desk-split[data-fold]:not([data-orientation="vertical"]):dir(rtl) {
-  grid-template-columns: var(--desk-split-fold-rest, var(--desk-split-size)) auto var(--desk-split-fold-main, minmax(0, 1fr));
-}
-
-.desk-split[data-fold][data-at="end"]:not([data-orientation="vertical"]):dir(rtl) {
-  grid-template-columns: var(--desk-split-fold-rest, minmax(0, 1fr)) auto var(--desk-split-fold-size, var(--desk-split-size));
+  --desk-split-fold-at: calc(var(--desk-split-x) + var(--desk-split-w) - var(--desk-fold-left) - var(--desk-fold-width));
 }
 
 .desk-split[data-fold][data-orientation="vertical"] {
@@ -1062,11 +1060,7 @@ button.desk-widget:hover {
   --desk-split-fold-gap: var(--desk-fold-height);
   --desk-split-fold-room: var(--desk-split-h);
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: var(--desk-split-fold-size, var(--desk-split-size)) auto minmax(0, 1fr);
-}
-
-.desk-split[data-fold][data-orientation="vertical"][data-at="end"] {
-  grid-template-rows: var(--desk-split-fold-main, minmax(0, 1fr)) auto var(--desk-split-fold-rest, var(--desk-split-size));
+  grid-template-rows: var(--desk-split-fold-tracks);
 }
 
 /*
