@@ -1836,9 +1836,21 @@
   --desk-banner-mark-color: var(--desk-surface);
 }
 
-/* As tall as a line of its words, at any text size and on the touch ramp, so it sits on the first line. */
+/* The mark and the words: the mark on their first line, however many they wrap to, while the banner centres the whole
+   beside its ring and action. */
+.desk-banner-body {
+  flex: 1 1 8em;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--desk-space-3);
+  min-inline-size: 0;
+}
+
+/* Sized from the words' size, at any text size and on the touch ramp: 1.3 of it, on a line 1.4 of it, so half the
+   difference down centres it on the first line. */
 .desk-banner-mark {
   flex: none;
+  margin-block-start: calc(var(--desk-text-body) * 0.05);
   display: grid;
   place-items: center;
   box-sizing: border-box;
@@ -1863,7 +1875,7 @@
 .desk-banner[data-tone="info"] .desk-banner-mark { border-width: 0; }
 
 .desk-banner-message {
-  flex: 1 1 8em;
+  flex: 1 1 auto;
   min-inline-size: 0;
   max-inline-size: var(--desk-measure);
 }
@@ -1871,6 +1883,18 @@
 .desk-banner-action {
   flex: none;
   margin-inline-start: auto;
+}
+
+/* Under a finger a small button's area is 44px (HIG.md §9), taller than the button: the action's own box is that tall,
+   into the banner's padding and no further, so the area neither leaves the banner nor, wrapped under the words, lies
+   over their last line. */
+@media (pointer: coarse) {
+  .desk-banner-action {
+    display: flex;
+    align-items: center;
+    min-block-size: 44px;
+    margin-block: calc(-1 * var(--desk-space-2));
+  }
 }
 
 /* The fills go; the edge and the mark's ring stay, and bad keeps its disc, so hollow and filled still differ. */

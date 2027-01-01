@@ -25,13 +25,17 @@ describe('Banner', () => {
     expect(container.querySelector('.desk-banner')?.getAttribute('data-tone')).toBe('warn')
   })
 
-  it('is a polite status for info and warn, and an alert for bad, as Desk’s toasts and task errors are', () => {
+  it('is one status for every tone, polite for info and warn and assertive for bad, so a change of tone never changes its role', () => {
+    // A role changed in place is a new element to a screen reader (ARIA asks authors not to do it), and the words that
+    // come with the change may go unread. aria-live is a property, made to change: the region stays a status.
     const { container, rerender } = render(<Banner tone="info">Shown in kilometres</Banner>)
-    expect(region(container)?.getAttribute('role')).toBe('status')
+    const live = () => [region(container)?.getAttribute('role'), region(container)?.getAttribute('aria-live')]
+    expect(live()).toEqual(['status', 'polite'])
     rerender(<Banner tone="warn">Last read at 9:12. Trying again</Banner>)
-    expect(region(container)?.getAttribute('role')).toBe('status')
+    expect(live()).toEqual(['status', 'polite'])
     rerender(<Banner tone="bad">Couldn’t read the sensor</Banner>)
-    expect(region(container)?.getAttribute('role')).toBe('alert')
+    expect(live()).toEqual(['status', 'assertive'])
+    expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
   it('keeps its live region in place as its words change, so the change is read out', () => {
@@ -40,10 +44,18 @@ describe('Banner', () => {
     rerender(<Banner tone="warn" busy>Last read at 9:12. Trying again</Banner>)
     expect(region(container)).toBe(before)
     expect(screen.getByRole('status').textContent).toBe('Last read at 9:12. Trying again')
-    // And as its tone changes: the region is the same element, now an alert.
-    rerender(<Banner tone="bad">Couldn’t read the sensor since 9:12</Banner>)
+    // And as its tone changes, and an action comes: the same element, the same status, now assertive.
+    rerender(<Banner tone="bad" action={<Button size="small">Try again</Button>}>Couldn’t read the sensor since 9:12</Banner>)
     expect(region(container)).toBe(before)
-    expect(screen.getByRole('alert').textContent).toBe('Couldn’t read the sensor since 9:12')
+    expect(screen.getByRole('status').textContent).toBe('Couldn’t read the sensor since 9:12')
+  })
+
+  it('holds its mark beside its words, outside the live region, so the mark can sit on the words’ first line', () => {
+    const { container } = render(<Banner tone="warn">Last read at 9:12</Banner>)
+    const body = container.querySelector('.desk-banner-body')
+    expect(body?.contains(container.querySelector('.desk-banner-mark'))).toBe(true)
+    expect(body?.contains(region(container))).toBe(true)
+    expect(region(container)?.contains(container.querySelector('.desk-banner-mark'))).toBe(false)
   })
 
   it('marks its tone with a shape as well as a colour: the info icon, or the “!” of a failed task', () => {
@@ -118,6 +130,25 @@ describe('Banner’s stylesheet', () => {
     const edge = (selector: string) => forced.find(rule => rule.selectors.includes(selector))?.decls
     expect(edge('.desk-banner')?.get('border-color')).toBe('CanvasText')
     expect(edge('.desk-banner-mark')?.get('border-color')).toBe('CanvasText')
+  })
+
+  it('sets its mark on the first line of its words, not in the middle of a long message', () => {
+    render(<Banner tone="warn">Last read at 9:12</Banner>)
+    const body = document.querySelector('.desk-banner-body')!
+    const mark = document.querySelector('.desk-banner-mark')!
+    expect(winner(RULES, body, 'align-items')?.decls.get('align-items')).toBe('flex-start')
+    // The mark is 1.3 of the words' size and their line 1.4 of it: half the difference down centres it on that line.
+    expect(winner(RULES, mark, 'margin-block-start')?.decls.get('margin-block-start')).toBe('calc(var(--desk-text-body) * 0.05)')
+    expect(winner(RULES, document.querySelector('.desk-banner')!, 'line-height')?.decls.get('line-height')).toBe('1.4')
+  })
+
+  it('gives its action a finger’s height under a coarse pointer, so the button’s 44px area neither leaves the banner nor lies over its words', () => {
+    const coarse = mine.filter(rule => inMedia(rule, 'pointer: coarse') && rule.selectors.includes('.desk-banner-action'))
+    const decls = new Map(coarse.flatMap(rule => [...rule.decls]))
+    expect(decls.get('min-block-size')).toBe('44px')
+    // Into the banner's padding, not past it: the area ends at the banner's edge and at the gap under the words.
+    expect(decls.get('margin-block')).toBe('calc(-1 * var(--desk-space-2))')
+    expect(decls.get('align-items')).toBe('center')
   })
 
   it('colours each tone from the status tokens, not colours of its own', () => {

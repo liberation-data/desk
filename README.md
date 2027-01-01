@@ -784,8 +784,9 @@ full width of its container, its words no wider than the measure, and short of r
   needs no line that stays. Each tone is its status token (`--desk-warn`, `--desk-bad`; info is the ink) in the
   edge, a pale fill over the surface and a mark, never colour alone: Desk's info icon, a "!" in a ring for warn and
   on a filled disc for bad (the failed task's mark: Desk has no warning icon). The words are ink.
-- **Read out when it changes.** Its words are a live region that stays in the page, a polite `role="status"` for
-  info and warn and an `alert` for bad, as a toast's and a failed task's error are. A live region reads its changes,
+- **Read out when it changes.** Its words are a live region that stays in the page: a `role="status"` in every tone,
+  polite for info and warn and assertive for bad (`aria-live`), so bad interrupts and a change of tone never changes
+  its role, which a screen reader can take for a new element and not read. A live region reads its changes,
   not what it held when it arrived, so keep one banner and change its words or tone, rather than mounting a new one
   each time. The mark, the spinner and the action are outside it, so a change reads the news, not "Try again".
 - **`busy`** shows the spinner's ring after the words while something is being done about it; the words say what.

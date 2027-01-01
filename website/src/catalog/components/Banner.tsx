@@ -23,7 +23,7 @@ const entry: CatalogEntry = {
       examples: [{ caption: 'Busy', view: () => <Banner tone="warn" busy>Last read at 9:12. Trying again</Banner> }],
     },
     error: {
-      note: 'Bad is an alert, read out at once, as a toast’s and a failed task’s error are; info and warn are a polite status.',
+      note: 'Bad is read out at once (assertive); info and warn wait their turn (polite). All three are the same status, so a change of tone is read too.',
       examples: [
         { caption: 'Bad', view: () => <Banner tone="bad">Couldn’t read the sensor since 9:12.</Banner> },
         {

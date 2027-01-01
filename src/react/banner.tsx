@@ -11,8 +11,10 @@ import { SpinnerRing } from './progress.js'
  *
  * ITS WORDS ARE A LIVE REGION THAT STAYS. A screen reader reads a live region's changes, not what it held when it
  * arrived, so the region is one element for the banner's life, and a change of its words (or its tone) is read out.
- * Info and warn are polite, a `status`; bad is an `alert`, as a toast's and a failed task's error are. The mark, the
- * spinner and the action are outside the region: a change reads the news, not "Try again" each time.
+ * It is a `status` in every tone, polite for info and warn and assertive for bad: a role changed in place is a new
+ * element to a screen reader (ARIA asks authors never to do it), and the words that came with it may go unread, where
+ * `aria-live` is a property, made to change. The mark, the spinner and the action are outside the region: a change
+ * reads the news, not "Try again" each time.
  *
  * THE TONE IS NEVER COLOUR ALONE (HIG.md §2). Info wears Desk's info icon; warn and bad the "!" a failed task wears
  * (Desk has no warning icon, and §2 Icons asks for none to be invented): warn in a ring, bad on a filled disc, so the
@@ -43,11 +45,14 @@ const INFO = deskIcon('info')
 export function Banner({ tone = 'info', busy = false, action, children, className }: BannerProps) {
   return (
     <div className={['desk-banner', className].filter(Boolean).join(' ')} data-tone={tone}>
-      <span className="desk-banner-mark" aria-hidden="true">
-        {tone === 'info' ? INFO : '!'}
-      </span>
-      <div className="desk-banner-message" role={tone === 'bad' ? 'alert' : 'status'}>
-        {children}
+      {/* The mark and the words together, so the mark sits on their first line however many they wrap to. */}
+      <div className="desk-banner-body">
+        <span className="desk-banner-mark" aria-hidden="true">
+          {tone === 'info' ? INFO : '!'}
+        </span>
+        <div className="desk-banner-message" role="status" aria-live={tone === 'bad' ? 'assertive' : 'polite'}>
+          {children}
+        </div>
       </div>
       {busy && <SpinnerRing size="regular" />}
       {action && <div className="desk-banner-action">{action}</div>}
