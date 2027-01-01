@@ -121,6 +121,7 @@
     "check:thread": "node scripts/thread-check.mjs",
     "check:references": "node scripts/references-check.mjs",
     "check:frame-sheet": "node scripts/frame-sheet-check.mjs",
+    "check:list": "node scripts/list-check.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "peerDependencies": {
