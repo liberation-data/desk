@@ -1098,10 +1098,15 @@ button.desk-widget:hover {
   translate: 0 -50%;
 }
 
-/* A forced palette keeps a strip empty, and takes the line over a crease. */
+/*
+ * A forced palette keeps a strip empty, and takes the line over a crease. A gap's panes, both Canvas there, would have
+ * no edge between them: it keeps one, over the strip's middle (HIG §2 Colour).
+ */
 @media (forced-colors: active) {
   .desk-split:is([data-gap], [data-fold]) > .desk-split-edge { background: none; }
   .desk-split[data-fold] > .desk-split-edge::after { background: CanvasText; }
+  .desk-split[data-gap] > .desk-split-edge::after { content: ""; position: absolute; inset: 0; margin: auto; width: 1px; background: CanvasText; }
+  .desk-split[data-orientation="vertical"][data-gap] > .desk-split-edge::after { width: auto; height: 1px; }
 }
 
 .desk-pane {

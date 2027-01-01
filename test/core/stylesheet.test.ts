@@ -388,6 +388,14 @@ describe('a forced palette', () => {
     }
   })
 
+  it('keeps a CanvasText line over a fixed split’s gap, whose panes are both Canvas there (desk#613)', () => {
+    const line = forcedRule('.desk-split[data-gap] > .desk-split-edge::after')
+    expect(line?.decls.get('content')).toBe('""')
+    expect(line?.decls.get('background')).toBe('CanvasText')
+    expect(line?.decls.get('width')).toBe('1px')
+    expect(forcedRule('.desk-split[data-orientation="vertical"][data-gap] > .desk-split-edge::after')?.decls.get('height')).toBe('1px')
+  })
+
   it('marks the key window, whose only sign was its border’s colour, in the highlight in every look', () => {
     const borders = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('border-color'))
       .flatMap(rule => rule.selectors.filter(s => s.endsWith('.desk-window[data-focused]')).map(selector => ({ selector, rule })))

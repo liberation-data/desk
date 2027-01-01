@@ -581,7 +581,8 @@ works the same inside one window. The garage sample's Workshop window is Service
 `fixed` is an edge that doesn't move, for panes a layout places itself: no edge to grab, focus or announce (no
 separator), no keys and no resize cursor. `size`, within `min` and `max`, places it, and `remember` is ignored.
 `gap` (px) with `fixed` leaves an empty strip that wide between the sections, where the 1px line would be: no line is
-drawn, and what is behind the split (the window's ground) shows. A `gap` on an edge that moves is ignored, as that
+drawn, and what is behind the split (the window's ground) shows; in forced colours, where both sections are `Canvas`, a 1px
+`CanvasText` line runs down its middle. A `gap` on an edge that moves is ignored, as that
 edge needs its line to grab.
 
 #### On a folding phone: at the hinge

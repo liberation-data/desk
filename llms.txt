@@ -385,7 +385,7 @@ const mark = usePull(scrollerRef, pull)   // the same for a list that scrolls it
 <Section title={ReactNode} actions?={ReactNode}>{content}</Section>   // a titled group inside a pane
 <Toolbar label?={string} trailing?={ReactNode}>{controls}</Toolbar>   // className="desk-grow" takes spare room
 <Split side={ReactNode} at?={'start'|'end'} orientation?={'horizontal'|'vertical'} size?={280} min?={200} max?={'50%'} remember?={key} sideScrolls? label?={string} fixed? gap?={px} fold?>{rest}</Split>
-// fixed: the edge doesn't move (no separator, no focus, no keys, no resize cursor); size within min/max places it; remember ignored. gap (px): with fixed only, an empty strip instead of the 1px line (the ground shows); ignored on an edge that moves and with fold.
+// fixed: the edge doesn't move (no separator, no focus, no keys, no resize cursor); size within min/max places it; remember ignored. gap (px): with fixed only, an empty strip instead of the 1px line (the ground shows; forced colours: a 1px CanvasText line over its middle); ignored on an edge that moves and with fold.
 // fold: fixed, at an open folding phone's hinge: the panes meet it and leave its width empty, from host-set tokens in px from the viewport (Viewport Segments / Jetpack):
 //   --desk-fold-left + --desk-fold-width (side by side), --desk-fold-top + --desk-fold-height (orientation="vertical"). Physical: under rtl the side at the start is right of the hinge.
 //   The split measures its own place and size in the viewport (sidebar before it, framed window moved, scrolled, a sheet slid in (animationend/transitionend), safe area). min/max don't apply at a hinge; a 0px-wide hinge keeps the 1px line over the crease; a hinge outside the split or across an end: drawn at size with its line.
