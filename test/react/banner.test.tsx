@@ -117,6 +117,13 @@ describe('Banner’s stylesheet', () => {
     expect(winner(RULES, message, 'max-inline-size')?.decls.get('max-inline-size')).toBe('var(--desk-measure)')
   })
 
+  it('breaks a word too long for its line, such as an address, rather than letting it run out of the banner', () => {
+    render(<Banner tone="bad">Couldn’t reach https://sensors.example.com/cellar/readings?since=0912</Banner>)
+    const message = document.querySelector('.desk-banner-message')!
+    // `anywhere`, not `break-word`: it also lets the banner narrow below the word's length as a flex item.
+    expect(winner(RULES, message, 'overflow-wrap')?.decls.get('overflow-wrap')).toBe('anywhere')
+  })
+
   it('takes its radius from the window’s, so a look changes it and nothing else', () => {
     render(<Banner>Last read at 9:12</Banner>)
     const banner = document.querySelector('.desk-banner')!

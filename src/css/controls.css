@@ -1878,6 +1878,8 @@
   flex: 1 1 auto;
   min-inline-size: 0;
   max-inline-size: var(--desk-measure);
+  /* An address or a file's path is one word: broken where the line ends, never out of the banner. */
+  overflow-wrap: anywhere;
 }
 
 .desk-banner-action {
