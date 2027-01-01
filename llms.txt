@@ -791,6 +791,9 @@ the page: `role="status"` in every tone, `aria-live="polite"` for info and warn 
 never changes). A moment after it arrives it puts its words in again, so what it arrives holding is read too (the
 first render, server included, holds them); while it stays, change its words or tone rather than showing another. The mark (the info icon; "!" in a ring for
 warn, on a disc for bad), the spinner's ring (`busy`) and the action sit outside that region.
+Tones are info, warn and bad; no ok, unlike Toast's neutral/ok/bad: that things are fine needs no line that stays (say it
+with a toast). Plain words in its children and the button in `action`: the children mount again about 150 ms after it
+arrives, so a control there would lose its state and focus.
 
 ### Page dots
 
