@@ -620,6 +620,27 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       expect(desk.getState().windows).toEqual(before.windows)
     })
 
+    it('brings its top band inside at the strip’s bottom, so the strip still drags the host window, and not lower down', () => {
+      const style = document.createElement('style')
+      style.textContent = readFileSync('src/css/windows.css', 'utf8')
+      document.head.append(style)
+      try {
+        const desk = mounted(hostWindow().frame)
+        const out = () => getComputedStyle(document.querySelector('[data-desk-edges="a"]')!).getPropertyValue('--desk-edge-out-top').trim()
+        // Free, at the top of the room below the controls: its band would lie over the strip's bottom 4px.
+        act(() => desk.open('a', { frame: { x: 300, y: 0, width: 400, height: 300 } }))
+        expect(out()).toBe('0px')
+        act(() => desk.float('a', { x: 300, y: 20, width: 400, height: 300 }))
+        expect(out()).toBe('4px')
+        // Filling the desk, it starts at the strip's bottom too.
+        act(() => desk.fill('a'))
+        expect(drawn('a').dataset.mode).toBe('filled')
+        expect(out()).toBe('0px')
+      } finally {
+        style.remove()
+      }
+    })
+
     it('leaves the row to the controls in a corner of widgets too', () => {
       const rules = parse([{ part: 'windows', css: readFileSync('src/css/windows.css', 'utf8') }])
       expect(rules.find(rule => rule.selectors.includes('.desk-widgets'))!.decls.get('inset')).toBe('var(--desk-host-bar-height) 0 0')
