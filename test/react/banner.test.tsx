@@ -227,6 +227,14 @@ describe('Banner’s stylesheet', () => {
     expect(winner(RULES, document.querySelector('.desk-banner')!, 'line-height')?.decls.get('line-height')).toBe('1.4')
   })
 
+  it('puts its action under the words before it squeezes them to a few words a line', () => {
+    render(<Banner tone="bad">Couldn’t reach the cellar sensor. Check that it is switched on.</Banner>)
+    const body = document.querySelector('.desk-banner-body')!
+    // 8em left a phone at 150% on the touch ramp with two words a line beside Try again (HIG.md §2): the words and
+    // their mark keep 12em, about twenty characters a line, or the action wraps under them.
+    expect(winner(RULES, body, 'flex')?.decls.get('flex')).toBe('1 1 12em')
+  })
+
   it('gives its action a finger’s height under a coarse pointer, so the button’s 44px area neither leaves the banner nor lies over its words', () => {
     const coarse = mine.filter(rule => inMedia(rule, 'pointer: coarse') && rule.selectors.includes('.desk-banner-action'))
     const decls = new Map(coarse.flatMap(rule => [...rule.decls]))
