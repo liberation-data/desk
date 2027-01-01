@@ -1619,16 +1619,22 @@
  * one thing a look changes, as GNOME's boxed list and Windows' settings cards are rounded as their windows are.
  * `inset={false}` is Material's list: the rows edge to edge, a rule above and below, no corner.
  */
+/* Its own room above and below, so lists standing one after another in a Pane are 24px apart, a note further from the
+   next caption than from its own card (HIG §2). In a wide window, a settings page's width at most, centred (HIG §2):
+   the margins grow past the content's most. */
 .desk-list {
+  --desk-list-room: calc((100% - var(--desk-content-max) * var(--desk-text-scale)) / 2);
   display: flex;
   flex-direction: column;
   gap: var(--desk-space-2);
+  padding-block: var(--desk-space-3);
+  margin-inline: max(0px, var(--desk-list-room));
   font-family: var(--desk-font);
   color: var(--desk-ink);
 }
 
 .desk-list[data-inset] {
-  margin-inline: var(--desk-space-4);
+  margin-inline: max(var(--desk-space-4), var(--desk-list-room));
 }
 
 /* Quiet words, in line with the rows' start. */

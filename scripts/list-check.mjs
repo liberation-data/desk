@@ -9,7 +9,10 @@
  *   - an inset card keeps 16px from the pane's sides and takes the look's corner (--desk-radius); an edge-to-edge list
  *     runs the pane's width, with no corner;
  *   - the chevron sits at the line's end, and points that way: right, or left in right to left;
- *   - the first stop Tab reaches in a list has a focus ring 2px wide.
+ *   - the first stop Tab reaches in a list has a focus ring 2px wide;
+ *   - lists standing one after another in the Pane, as the README puts them, are 24px apart (a note to the next caption,
+ *     a card to it), 12px from the pane's top, while a caption is 8px from its card and a note 8px under it (HIG §2);
+ *   - in a window 1280px wide, a card is no wider than --desk-content-max at the text size, centred (HIG §2).
  * And a row that holds a switch, by a mouse and by a finger (touch emulated): a click or a tap on its title, the switch's
  * label, flips the switch exactly once; one on its subtitle, picture or padding flips nothing; and a drag that selects
  * the title's words flips nothing.
@@ -83,8 +86,23 @@ for (const look of ['mac', 'gnome', 'windows']) {
             const opens = chevron.closest('.desk-list-row')
             const title = opens.querySelector('.desk-list-title')
             const { a, b } = new DOMMatrix(getComputedStyle(chevron).transform)
+            const lists = [...document.querySelectorAll('.desk-list')]
+            const gaps = lists.flatMap(list => {
+              const caption = list.querySelector('.desk-list-caption')
+              const card = list.querySelector('.desk-list-rows')
+              const footer = list.querySelector('.desk-list-footer')
+              const next = list.nextElementSibling?.querySelector('.desk-list-caption')
+              const name = caption?.textContent ?? ''
+              return [
+                ...(caption ? [{ what: `${name}: caption to its card`, is: box(card).top - box(caption).bottom, want: 8 }] : []),
+                ...(footer ? [{ what: `${name}: card to its note`, is: box(footer).top - box(card).bottom, want: 8 }] : []),
+                ...(next ? [{ what: `${name}: the list to the next caption`, is: box(next).top - box(footer ?? card).bottom, want: 24 }] : []),
+              ]
+            })
+            gaps.push({ what: "the pane's top to the first caption", is: box(lists[0].querySelector('.desk-list-caption')).top - pane.top, want: 12 })
             return {
               rows,
+              gaps,
               unaligned,
               hairlines,
               cards,
@@ -113,6 +131,7 @@ for (const look of ['mac', 'gnome', 'windows']) {
               check(`${where}: an edge-to-edge list runs the pane's width`, card.before < 0.5 && card.after < 0.5, `${card.before}px, ${card.after}px`)
             }
           }
+          for (const gap of found.gaps) check(`${where}: ${gap.what} is ${gap.want}px`, Math.abs(gap.is - gap.want) < 0.5, `${gap.is.toFixed(1)}px`)
           check(`${where}: the chevron sits at the line's end`, found.chevronAtEnd)
           check(`${where}: the chevron points along the line`, found.chevronPoints)
         }
@@ -129,6 +148,26 @@ for (const look of ['mac', 'gnome', 'windows']) {
   })
   check(`${look}: Tab reaches the list`, ring.inList)
   check(`${look}: the focused stop has a 2px ring`, ring.style === 'solid' && ring.width === '2px', `${ring.style} ${ring.width}`)
+}
+
+// A tablet's or a desktop's window: a settings page is no wider than --desk-content-max, centred (HIG §2), inset or not.
+await page.setViewport({ width: 1280, height: 800 })
+for (const [scale, inset] of [[1, true], [1, false], [1.5, true]]) {
+  const where = `1280 wide ${scale * 100}%${inset ? '' : ' edge to edge'}`
+  await page.goto(`${url}?scale=${scale}&inset=${inset ? 1 : 0}`, { waitUntil: 'networkidle0' })
+  await page.waitForSelector('.desk-list-row')
+  const wide = await page.evaluate(() => {
+    const most = parseFloat(getComputedStyle(document.documentElement).fontSize) * 60 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--desk-text-scale') || '1')
+    const pane = document.querySelector('.desk-pane-body').getBoundingClientRect()
+    return [...document.querySelectorAll('.desk-list-rows')].map(card => {
+      const b = card.getBoundingClientRect()
+      return { width: b.width, most, before: b.left - pane.left, after: pane.right - b.right }
+    })
+  })
+  for (const card of wide) {
+    check(`${where}: a card is no wider than the content's most`, card.width <= card.most + 0.5, `${card.width.toFixed(1)}px of ${card.most}px`)
+    check(`${where}: a card is centred`, Math.abs(card.before - card.after) < 1, `${card.before.toFixed(1)}px, ${card.after.toFixed(1)}px`)
+  }
 }
 
 // A press on a row that holds a switch, by a mouse and by a finger: one on its title, the switch's <label>, flips the

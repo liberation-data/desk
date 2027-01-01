@@ -1134,7 +1134,9 @@ import { List, ListFact, ListRow, Pane, PaneHeader, Toggle } from '@liberation-d
 Table and Sidebar are a desktop's lists, 28px rows under a pointer. A phone's screens are built from **inset-grouped
 lists** instead: `List` is a rounded card on the recess, 16px from the sides, its rows split by hairlines, with a quiet
 `caption` over it (the list's name) and a `footer` note under it (read with the list as its description). Put it in a
-`Pane recessed` that isn't `padded`: the card keeps its own margins. `inset={false}` draws the rows edge to edge, with a
+`Pane recessed` that isn't `padded`, the lists straight in it: each keeps its own margins, 12px above and below, so
+lists one after another stand 24px apart, and in a window wider than a phone's it is no wider than a settings page
+(`--desk-content-max`), centred. `inset={false}` draws the rows edge to edge, with a
 rule above and below, as Material does. With no caption, `label` names the list.
 
 Every row is 44px at the least, whatever the pointer, and grows with its words: the text size and the touch ramp
@@ -3618,7 +3620,7 @@ npm run check:editor    # the rich text editor typed into in headless Chrome: qu
 npm run check:references  # references typed, undone and scrolled in headless Chrome: each mark over its words, the list beside its sign
 npm run check:thread    # an answer streamed, and a composer grown, under the thread in headless Chrome: its end stays in view
 npm run check:frame-sheet  # an embedded app, and a host field, under a sheet, its window's or the desk's, in headless Chrome: no focus, press or key reaches them, with the page in front or behind
-npm run check:list    # a phone's inset-grouped List in headless Chrome, every look, light and dark, right to left, 150% with the touch ramp: rows a finger tall, words whole, hairlines from the words, the chevron at the line's end, a click or a tap on a switch's row flipping it once
+npm run check:list    # a phone's inset-grouped List in headless Chrome, every look, light and dark, right to left, 150% with the touch ramp: rows a finger tall, words whole, hairlines from the words, the chevron at the line's end, a click or a tap on a switch's row flipping it once, lists 24px apart, and no wider than a settings page at 1280
 npm run screenshots     # the README's screenshots, from a running sample
 npm run build       # dist/
 ```

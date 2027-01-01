@@ -822,7 +822,8 @@ interface Sort { key: string; direction: 'ascending' | 'descending' }
 List: for touch layouts, a settings-like phone screen (Table and Sidebar are the desktop's lists). div.desk-list[data-inset]
 > div.desk-list-caption (names the ul via aria-labelledby; else `label` is its aria-label) + ul.desk-list-rows (the card:
 --desk-surface, the window's edge and --desk-radius, 16px side margins; inset={false}: edge to edge, a rule above and below,
-no corner) + div.desk-list-footer (the ul's aria-describedby). Put it in `Pane recessed`, not `padded`. Every row
+no corner) + div.desk-list-footer (the ul's aria-describedby). Put it in `Pane recessed`, not `padded`, lists straight in it:
+each has 12px padding-block (24px between two) and is at most --desk-content-max × text scale wide, centred; add no gap. Every row
 (li.desk-list-item > .desk-list-row) is min-block-size 44px at any pointer and grows with the text size and the touch ramp.
 ListRow with onOpen is a button, with href a link (with onOpen too, a plain click or Return calls onOpen and prevents the
 link, for a router; a modified or middle click is the browser's; disabled drops href, aria-disabled), the whole row

@@ -7,9 +7,9 @@ import { Toggle } from '../../../src/react/index.js'
  * a switch that switches. Here rather than in components/, where every file is a page.
  */
 
-/** The recess, as under a phone's settings, with room above and below the card. */
+/** The recess, as under a phone's settings. The List keeps its own room above and below. */
 export const OnRecess = ({ children }: { readonly children: ReactNode }) => (
-  <div className="desk-recessed" style={{ inlineSize: '100%', paddingBlock: 'var(--desk-space-3)' }}>{children}</div>
+  <div className="desk-recessed" style={{ inlineSize: '100%' }}>{children}</div>
 )
 
 /** A Toggle holding its own value, named by the row it is in. */
