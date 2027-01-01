@@ -86,6 +86,6 @@ describe('catalog-check: coverage', () => {
   it('holds for Desk itself: the react entry, the pages and the lists', () => {
     const problems = coverageProblems({ components: componentsOf(react), pages: pagesIn(PAGES), notDrawn: NOT_DRAWN, notYet: NOT_YET })
     expect(problems).toEqual([])
-    expect(pagesIn(PAGES)).toEqual(['Button', 'Checkbox', 'ChoiceGroup', 'RadioGroup', 'SegmentedControl', 'Slider', 'TextField', 'Toggle', 'TokenField'])
+    expect(pagesIn(PAGES)).toEqual(['Button', 'Checkbox', 'ChoiceGroup', 'List', 'ListFact', 'ListRow', 'RadioGroup', 'SegmentedControl', 'Slider', 'TextField', 'Toggle', 'TokenField'])
   })
 })

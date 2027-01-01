@@ -166,6 +166,12 @@
  * `react` and `css` needed no raise on 2027-01-02 for the toasts' words read from live regions that stay (#649): the
  *   two regions, each toast's message text followed into one, and the visually hidden block that holds them fit under
  *   the budgets #613 set (109.1 and 21.5 measured with both).
+ * `react` went from 108.2 to 111 and `css` from 20.7 to 22.5 on 2027-01-02 with List, ListRow and ListFact (#616), a
+ *   phone's inset-grouped list: in react, its rows, the one tab stop kept through rows coming and going, the arrows
+ *   between its rows and controls, and a control named by its row; in css, the card, the rows and hairlines, the
+ *   chevron, the states and forced colours' (109.96 and 21.48 measured; + 1, rounded up).
+ *   `react` again to 112.7 on 2027-01-02 with main merged in (#644, #646, #649, #629 and the rest of the day's
+ *   merges): 111.7 measured, + 1.
  * `core` went to 18.5 with the text size: its steps, the head script's part, and a host's size worn with the theme (17.4 measured).
  * `core` went to 20 with the host's assets (#130): asking a host for one, and wearing the fonts and wallpaper a theme
  *   names as `asset:<name>` (18.9 measured).
@@ -198,7 +204,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 109.5, css: 22.2, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 112.7, css: 22.5, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3, references: 17.7 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
