@@ -138,6 +138,19 @@ describe('watchSwipes', () => {
     expect(event.defaultPrevented).toBe(false)
   })
 
+  it('leaves a run that starts on a window’s edges, beside it, to the window (desk#591)', () => {
+    const { root, sent, clock } = watched()
+    const edges = document.createElement('div')
+    edges.className = 'desk-window-edges'
+    const edge = document.createElement('div')
+    edges.append(edge)
+    root.append(edges)
+    wheel(edge, { deltaX: 30 })
+    wheel(edge, { deltaX: 30 })
+    clock.advance(200)
+    expect(sent).toEqual([])
+  })
+
   it('leaves a run that goes up and down first to scrolling, until it pauses', () => {
     const { background, sent, clock, phases } = watched()
     wheel(background, { deltaY: 20 })

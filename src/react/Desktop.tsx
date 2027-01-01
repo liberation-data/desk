@@ -601,7 +601,13 @@ const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as cons
 function placeEdges(window: HTMLElement | null, edges: HTMLElement | null) {
   const stage = window?.parentElement
   if (!window || !edges || !stage) return
-  const { offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height } = window
+  // From the boxes drawn, not offset*, which round to whole px: a window snapped to half the desk is often at a half
+  // px, and the band has to lie on its 1px border. In the stage's padding box, as the layer is placed (stageOrigin's way).
+  const box = window.getBoundingClientRect()
+  const from = stage.getBoundingClientRect()
+  const x = box.left - from.left - stage.clientLeft + stage.scrollLeft
+  const y = box.top - from.top - stage.clientTop + stage.scrollTop
+  const { width, height } = box
   Object.assign(edges.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` })
   const room = { top: y, left: x, right: stage.clientWidth - x - width, bottom: stage.clientHeight - y - height }
   for (const side of SIDES) {

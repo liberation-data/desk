@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDesk } from '../../src/core/index.js'
 import type { Desk } from '../../src/core/index.js'
@@ -62,21 +62,38 @@ describe('a window’s edges and corners', () => {
     expect(document.querySelectorAll('.desk-edge, .desk-grip')).toHaveLength(0)
   })
 
+  it('bring a window behind forward on a press, as a press in it does, and its edges with it', () => {
+    const desk = mount()
+    act(() => {
+      desk.open('a', { frame: { x: 100, y: 100, width: 400, height: 300 } })
+      desk.open('b', { frame: { x: 200, y: 150, width: 400, height: 300 } })
+    })
+    expect(shown('a').hasAttribute('data-focused')).toBe(false)
+    const before = Number(edgesOf('a')!.style.zIndex)
+    fireEvent.pointerDown(edgesOf('a')!.querySelector('[data-edge="left"]')!, { button: 0, clientX: 98, clientY: 200, pointerId: 1 })
+    expect(shown('a').hasAttribute('data-focused')).toBe(true)
+    expect(Number(edgesOf('a')!.style.zIndex)).toBeGreaterThan(before)
+    expect(edgesOf('a')!.style.zIndex).toBe(shown('a').style.zIndex)
+    fireEvent.pointerUp(edgesOf('a')!.querySelector('[data-edge="left"]')!, { pointerId: 1 })
+  })
+
   it('come in where the stage would cut the band off, on that side alone', () => {
     const at = { left: 0, top: 0, width: 0, height: 0 }
     const stage = { width: 1000, height: 700 }
-    const box = (name: string, get: (el: HTMLElement) => number) =>
-      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return get(this) } })
-    const saved = ['offsetLeft', 'offsetTop', 'offsetWidth', 'offsetHeight', 'clientWidth', 'clientHeight'].map(
+    const saved = ['getBoundingClientRect', 'clientWidth', 'clientHeight'].map(
       name => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const,
     )
-    const isWindow = (el: HTMLElement) => el.hasAttribute('data-desk-window')
-    box('offsetLeft', el => (isWindow(el) ? at.left : 0))
-    box('offsetTop', el => (isWindow(el) ? at.top : 0))
-    box('offsetWidth', el => (isWindow(el) ? at.width : 0))
-    box('offsetHeight', el => (isWindow(el) ? at.height : 0))
-    box('clientWidth', el => (el.hasAttribute('data-desk-stage') ? stage.width : 0))
-    box('clientHeight', el => (el.hasAttribute('data-desk-stage') ? stage.height : 0))
+    const isStage = (el: HTMLElement) => el.hasAttribute('data-desk-stage')
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value(this: HTMLElement) {
+        if (isStage(this)) return DOMRect.fromRect(stage)
+        return this.hasAttribute('data-desk-window') ? DOMRect.fromRect({ x: at.left, y: at.top, width: at.width, height: at.height }) : DOMRect.fromRect()
+      },
+    })
+    for (const name of ['clientWidth', 'clientHeight'] as const) {
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return isStage(this) ? stage[name === 'clientWidth' ? 'width' : 'height'] : 0 } })
+    }
     try {
       const desk = mount()
       // Against the stage's right edge and 2px from its bottom: the left and top bands are whole.
@@ -100,6 +117,97 @@ describe('a window’s edges and corners', () => {
         if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
         else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
       }
+    }
+  })
+  it('follow the window and the stage as either changes size between renders, and stop watching once gone', () => {
+    // Every observer alive, with what it watches.
+    const watching = new Set<{ callback: () => void; targets: Element[] }>()
+    const had = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      readonly entry: { callback: () => void; targets: Element[] }
+      constructor(callback: () => void) {
+        this.entry = { callback, targets: [] }
+        watching.add(this.entry)
+      }
+      observe(target: Element) {
+        this.entry.targets.push(target)
+      }
+      unobserve() {}
+      disconnect() {
+        watching.delete(this.entry)
+      }
+    } as unknown as typeof ResizeObserver
+    const watchers = (target: Element) => [...watching].filter(entry => entry.targets.includes(target))
+    const resized = (target: Element) => watchers(target).forEach(entry => entry.callback())
+    const stage = { width: 1000, height: 700 }
+    const at = { left: 100, top: 100, width: 400, height: 300 }
+    const saved = ['getBoundingClientRect', 'clientWidth', 'clientHeight'].map(
+      name => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const,
+    )
+    const isStage = (el: HTMLElement) => el.hasAttribute('data-desk-stage')
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value(this: HTMLElement) {
+        if (isStage(this)) return DOMRect.fromRect(stage)
+        return this.hasAttribute('data-desk-window') ? DOMRect.fromRect({ x: at.left, y: at.top, width: at.width, height: at.height }) : DOMRect.fromRect()
+      },
+    })
+    for (const name of ['clientWidth', 'clientHeight'] as const) {
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return isStage(this) ? stage[name === 'clientWidth' ? 'width' : 'height'] : 0 } })
+    }
+    try {
+      const desk = mount()
+      act(() => desk.open('notes', { frame: { x: 100, y: 100, width: 400, height: 300 } }))
+      const window = shown('notes')
+      const edges = edgesOf('notes')!
+      const stageElement = window.parentElement!
+      const before = { window: watchers(window).length, stage: watchers(stageElement).length }
+      // The stage narrows to the window's right edge with nothing rendered: the right band comes in.
+      stage.width = 500
+      resized(stageElement)
+      expect(edges.style.getPropertyValue('--desk-edge-out-right')).toBe('0px')
+      // What is in it grows the window, again with nothing rendered: the edges go with it.
+      at.height = 350
+      resized(window)
+      expect(edges.style.height).toBe('350px')
+      // Minimized, nothing is watched for its edges any more.
+      act(() => desk.minimize('notes'))
+      expect({ window: watchers(window).length, stage: watchers(stageElement).length }).toEqual({ window: before.window - 1, stage: before.stage - 1 })
+    } finally {
+      globalThis.ResizeObserver = had
+      for (const [name, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
+        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
+      }
+    }
+  })
+
+  it('sit on the window’s box to the fraction of a px: a window snapped to half the desk is often at a half px', () => {
+    const saved = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect')
+    const drawn = { left: 0, top: 0, width: 0, height: 0 }
+    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      value(this: HTMLElement) {
+        // The stage is drawn 20px in on the page; the window where its frame says, inside it.
+        if (this.hasAttribute('data-desk-stage')) return DOMRect.fromRect({ x: 20, y: 30, width: 1000, height: 700 })
+        if (this.hasAttribute('data-desk-window')) return DOMRect.fromRect({ x: 20 + drawn.left, y: 30 + drawn.top, width: drawn.width, height: drawn.height })
+        return DOMRect.fromRect()
+      },
+    })
+    try {
+      const desk = mount()
+      Object.assign(drawn, { left: 100.5, top: 50.5, width: 400.5, height: 300.5 })
+      act(() => desk.open('notes', { frame: { x: 100.5, y: 50.5, width: 400.5, height: 300.5 } }))
+      const edges = edgesOf('notes')!
+      expect({ left: edges.style.left, top: edges.style.top, width: edges.style.width, height: edges.style.height }).toEqual({
+        left: '100.5px',
+        top: '50.5px',
+        width: '400.5px',
+        height: '300.5px',
+      })
+    } finally {
+      if (saved) Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', saved)
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).getBoundingClientRect
     }
   })
 })
