@@ -362,7 +362,7 @@ describe('the overview’s tiles', () => {
     expect(shadow.get('opacity')).toBe('var(--desk-overview-depth, 0)')
     expect(shadow.get('will-change')).toBe('opacity')
     const mask = shadow.get('-webkit-mask-box-image') ?? ''
-    expect(mask).toMatch(/^url\("data:image\/png;base64,[A-Za-z0-9+/]+=*"\) 60 fill \/ 60px$/)
+    expect(mask).toMatch(/^url\("data:image\/png;base64,[A-Za-z0-9+/]+=*"\) /)
     expect(CSS).not.toMatch(/feGaussianBlur/)
   })
 

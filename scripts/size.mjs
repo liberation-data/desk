@@ -113,10 +113,10 @@
  * `shell` went to 24 on 2026-12-28 with telling the host once the page has painted (#490, #491): a mark-and-tell
  *   callback's opening told two frames on, the ground cleared under an overview that has not covered the views, and
  *   onOver and a painted onCover (23.2 measured, after one shared after-paint helper for all three).
- * `shell` went to 28.2 on 2027-01-01 with the overview's shadow as a picture (#573): the SVG blur it was is redrawn at
+ * `shell` went to 26 on 2027-01-01 with the overview's shadow as a picture (#573): the SVG blur it was is redrawn at
  *   a tile's size on every raster, about a second's work per opening on a software renderer, so the mask is now
- *   Chrome's own drawing of it as a 160px PNG, inline (3.8 KiB, base64 that hardly compresses; 27.2 measured). An
- *   80px one would be 2 KiB less, within 4/255 of the drawing instead of 2.
+ *   Chrome's own drawing of it as an 80px PNG, inline (1.6 KiB, base64 that hardly compresses; 25.0 measured, + 1).
+ *   It draws within 5/255 of the SVG under the tile's picture and 2/255 round it; a 160px one, 2 KiB more, within 2.
  * `react` went from 99.6 to 100.7 on 2026-12-29 with Split's `sideScrolls` (#497): a classic scroll bar's room, measured
  *   on the side's own scroller and added to `min`, a remembered size below `min` clamped to it; with Sidebar's
  *   `data-section` and `asWritten` (100.0 measured, 0.4 over).
@@ -169,7 +169,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkSizes, measure } from './measure.mjs'
 
-const BUDGETS = { core: 35.2, assist: 11.1, react: 107.1, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 28.2, backend: 3, memory: 3, themes: 7, editor: 10.3 }
+const BUDGETS = { core: 35.2, assist: 11.1, react: 107.1, css: 20.7, fx: 4, host: 23.1, menus: 5.2, shell: 26, backend: 3, memory: 3, themes: 7, editor: 10.3 }
 
 const walk = dir =>
   readdirSync(dir).flatMap(entry => {
