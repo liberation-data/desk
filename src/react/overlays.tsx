@@ -239,8 +239,8 @@ export function Sheet({ open, onDismiss, title, description, actions, placement 
   // Return performs the default button in its actions (HIG.md §6).
   const onReturn = (event: ReactKeyboardEvent) =>
     pressDefault(event, panel.current, panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]'))
-  // A bottom sheet is a touch confirm, and a press beside it is how a thumb says no (desk#612): on the scrim itself, from
-  // the press's start, so one that starts in the sheet (selecting its text) and is let go over the scrim keeps it. A
+  // A bottom sheet is a touch confirm, and a press beside it is how a thumb says no (desk#612): on the scrim itself from
+  // start to end, as a browser clicks the scrim too for a press that starts or ends in the sheet (selecting its text). A
   // centred sheet is a task in its window, and a stray press must not lose what was typed in it: only Cancel or Escape.
   // The press is read on the document, ahead of any layer opened from the sheet (a popover in it) that closes on the
   // same press: one that closes such a layer keeps the sheet, as Escape would, though by the click the layer is gone.
@@ -263,6 +263,9 @@ export function Sheet({ open, onDismiss, title, description, actions, placement 
       onKeyDown={onKeyDown ?? keepFromCovered}
       onKeyUp={keepFromCovered}
       onKeyPress={keepFromCovered}
+      onPointerUpCapture={bottom ? event => {
+        if (event.target !== event.currentTarget) pressedScrim.current = false
+      } : undefined}
       onClick={bottom ? event => {
         if (pressedScrim.current && event.target === event.currentTarget) onDismiss()
         pressedScrim.current = false

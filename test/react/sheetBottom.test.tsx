@@ -123,7 +123,7 @@ describe('Sheet placement="bottom" (desk#612)', () => {
     for (const frame of frames) expect([...frame.decls.keys()]).toEqual(['opacity'])
   })
 
-  it('dismisses on a press on its scrim, not on one in the sheet or one that only ends on the scrim', () => {
+  it('dismisses on a press on its scrim, not on one in the sheet or one that only starts or ends on the scrim', () => {
     const onDismiss = vi.fn()
     const { sheet, scrim } = draw({ placement: 'bottom', onDismiss })
     fireEvent.pointerDown(sheet)
@@ -132,10 +132,38 @@ describe('Sheet placement="bottom" (desk#612)', () => {
     fireEvent.pointerDown(sheet)
     fireEvent.click(scrim)
     expect(onDismiss).not.toHaveBeenCalled()
+    // Nor one that starts on the scrim and is let go in the sheet: a browser clicks what holds both ends, the scrim.
     fireEvent.pointerDown(scrim)
+    fireEvent.pointerUp(sheet)
+    fireEvent.click(scrim)
+    expect(onDismiss).not.toHaveBeenCalled()
+    fireEvent.pointerDown(scrim)
+    fireEvent.pointerUp(scrim)
     fireEvent.click(scrim)
     expect(onDismiss).toHaveBeenCalledOnce()
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('stops listening for presses as it closes, and as it unmounts', () => {
+    const added = vi.spyOn(document, 'addEventListener')
+    const removed = vi.spyOn(document, 'removeEventListener')
+    const listening = () => {
+      const gone = new Set(removed.mock.calls.filter(([type]) => type === 'pointerdown').map(([, listener]) => listener))
+      return added.mock.calls.filter(([type, listener]) => type === 'pointerdown' && !gone.has(listener)).length
+    }
+    const desk = createDesk()
+    const sheet = (open: boolean) => (
+      <DeskProvider desk={desk}><Sheet open={open} placement="bottom" onDismiss={() => {}} title="Send?" /></DeskProvider>
+    )
+    const { rerender, unmount } = render(sheet(false))
+    const before = listening()
+    rerender(sheet(true))
+    expect(listening()).toBe(before + 1)
+    rerender(sheet(false))
+    expect(listening()).toBe(before)
+    rerender(sheet(true))
+    unmount()
+    expect(listening()).toBeLessThanOrEqual(before)
   })
 
   it('with a popover of its own up, a press on its scrim closes only the popover, as Escape would', () => {
