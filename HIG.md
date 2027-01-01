@@ -188,8 +188,8 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   `--desk-duration-screen` (300ms); an app's own motion reads them, so it moves as Desk does. One easing curve:
   `--desk-ease`.
 - Motion is the host's: a host passes its durations (`--desk-duration-*`) and its easing (`--desk-ease`, a keyword
-  or a `cubic-bezier()` of four numbers) to the apps it hosts, so they move in step with the shell. They are set,
-  not worked out from another token as the type ramp's steps are (Typography), so they cross. Other easing
+  or a `cubic-bezier()` of four plain numbers) to the apps it hosts, so they move in step with the shell. They are
+  set, not worked out from another token as the type ramp's steps are (Typography), so they cross. Other easing
   functions (`steps()`, `linear()`) don't cross: a hosted app keeps Desk's curve.
 - When the person has asked for reduced motion, remove movement (position, scale, rotation) and keep only fades of
   120 ms or less. The one exception is a wait's indicator (`Spinner`): it may keep a slow opacity pulse that moves

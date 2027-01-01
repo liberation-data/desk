@@ -14,6 +14,9 @@ export const EASINGS_TAKEN = [
   'cubic-bezier(1, -2, 0, 10)',
   'cubic-bezier( 0 , 0 , 1 , 1 )',
   'cubic-bezier(+.5, +1.5, 1.0, -.25)',
+  // x at its bounds, however written
+  'cubic-bezier(1.0000, 0, +0, 1)',
+  'cubic-bezier(01, 0, 00.5, 1)',
   // The screen reads function names in any case, as CSS does.
   'CUBIC-BEZIER(0, 0, 1, 1)',
   'var(--ease, cubic-bezier(0, 0, 1, 1))',
@@ -27,6 +30,9 @@ export const EASINGS_REFUSED = [
   'cubic-bezier(1.1, 0, 0, 1)',
   'cubic-bezier(0, 0, -0.1, 1)',
   'cubic-bezier(2, 0, 0, 1)',
+  'cubic-bezier(1.0001, 0, 0, 1)',
+  'cubic-bezier(0, 0, +1.01, 1)',
+  'cubic-bezier(10, 0, 0, 1)',
   // three or five arguments, or none
   'cubic-bezier(0, 0, 1)',
   'cubic-bezier(0, 0, 1, 1, 0)',
