@@ -87,6 +87,9 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
     (`--desk-text-scale`). So is a fixed height that holds text, such as the menu bar's and a badge's:
     give text room with `min-height` and padding, or a `calc(… * var(--desk-text-scale))`, never a height
     that crops it at 150%.
+  - A host passes the apps it hosts the person's text size, never the sizes worked out from it: each app
+    works out its own from the text size and its own ramp, so a phone app's touch ramp holds inside any host,
+    and a host's own ramp never reaches the apps it hosts.
   - The sizes are tokens, `--desk-text-caption` … `--desk-text-hero`. Use the token or a `desk-text-*`
     class, never a px value. Differing from the scale is done by redefining a token, where it can be seen.
     The desk's own stylesheets are held to this: the build fails on a `font-size` that is not a token.
