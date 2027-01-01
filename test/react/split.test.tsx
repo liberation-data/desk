@@ -901,3 +901,110 @@ describe('the strip that catches a drag on the edge (desk#588)', () => {
     expect(inset).toEqual({ 'block-start': '0', 'block-end': '-12px', 'inline-start': '0', 'inline-end': '15px' })
   })
 })
+
+/*
+ * A split whose edge doesn't move, with an empty strip between its panes, and one whose edge and strip are an open
+ * folding phone's hinge, read from tokens the host sets (desk#613). Where the panes land needs real boxes: that is
+ * scripts/split-fold-check.mjs. Here, what the markup and the stylesheet say.
+ */
+describe('a fixed split, and one at a fold (desk#613)', () => {
+  const rules = parse(PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))).filter(rule => rule.at.length === 0)
+  const drawn = (element: Element | null, name: string) => (element ? winner(rules, element, name)?.decls.get(name) : undefined)
+  const strip = () => document.querySelector<HTMLElement>('.desk-split-edge') as HTMLElement
+  const kept = () => localStorage.getItem('desk.split.w')
+
+  it('draws the markup it always did without the new props, and a gap alone changes nothing', () => {
+    const markup = (props: Record<string, unknown> = {}) => renderToString(<Split side={<p>side</p>} {...props}><p>main</p></Split>)
+    expect(markup()).toBe(
+      '<div class="desk-split" data-at="start" data-orientation="horizontal" style="--desk-split-size:min(280px, 50%)"><div class="desk-split-panel" data-side=""><p>side</p></div><div role="separator" aria-orientation="vertical" aria-label="Resize" aria-valuenow="280" aria-valuemin="200" tabindex="0" class="desk-split-edge"></div><div class="desk-split-panel"><p>main</p></div></div>',
+    )
+    expect(markup({ at: 'end', orientation: 'vertical', size: 240, remember: 'w', label: 'Resize the list' })).toBe(
+      '<div class="desk-split" data-at="end" data-orientation="vertical" style="--desk-split-size:min(240px, 50%)"><div class="desk-split-panel"><p>main</p></div><div role="separator" aria-orientation="horizontal" aria-label="Resize the list" aria-valuenow="240" aria-valuemin="200" tabindex="0" class="desk-split-edge"></div><div class="desk-split-panel" data-side=""><p>side</p></div></div>',
+    )
+    expect(markup({ size: '40%', min: '180sp', max: 420, sideScrolls: true, className: 'mine' })).toBe(
+      '<div class="desk-split mine" data-at="start" data-orientation="horizontal" style="--desk-split-size:min(max(calc(180px * var(--desk-text-scale)), 40%), 420px)"><div class="desk-split-panel" data-side=""><p>side</p></div><div role="separator" aria-orientation="vertical" aria-label="Resize" aria-valuenow="180" aria-valuemin="180" aria-valuemax="420" tabindex="0" class="desk-split-edge"></div><div class="desk-split-panel"><p>main</p></div></div>',
+    )
+    // A gap needs an edge that doesn't move: on a handle to drag it is ignored, so the markup is the same.
+    expect(markup({ gap: 24 })).toBe(markup())
+    expect(markup({ fixed: false, fold: false })).toBe(markup())
+  })
+
+  it('fixed, has no edge to grab: no separator, nothing to focus, no keys and no drag, and size still places it', () => {
+    render(<Split side={<p>side</p>} fixed size={320} remember="w"><p>main</p></Split>)
+    expect(screen.queryByRole('separator')).toBeNull()
+    expect(split().dataset.fixed).toBe('')
+    expect(strip().getAttribute('tabindex')).toBeNull()
+    expect(strip().getAttributeNames().filter(name => name.startsWith('aria-'))).toEqual([])
+    expect(size()).toBe('min(320px, 50%)')
+    fireEvent.pointerDown(strip(), { button: 0, clientX: 320, pointerId: 1 })
+    act(() => {
+      strip().dispatchEvent(new PointerEvent('pointermove', { clientX: 400, bubbles: true }))
+      strip().dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    })
+    fireEvent.keyDown(strip(), { key: 'ArrowRight' })
+    fireEvent.doubleClick(strip())
+    expect(size()).toBe('min(320px, 50%)')
+    expect(split().dataset.dragging).toBeUndefined()
+    expect(kept()).toBeNull()
+  })
+
+  it('fixed, ignores a size remembered from when it moved', () => {
+    localStorage.setItem('desk.split.w', '400')
+    render(<Split side={<p>side</p>} fixed size={320} remember="w"><p>main</p></Split>)
+    expect(size()).toBe('min(320px, 50%)')
+  })
+
+  it('fixed, shows no resize cursor, no strip to catch a drag, and no highlight on hover', () => {
+    render(<Split side={<p>side</p>} fixed><p>main</p></Split>)
+    expect(drawn(strip(), 'cursor')).toBe('auto')
+    expect(drawn(strip(), 'touch-action')).toBe('auto')
+    const before = rules.filter(rule => rule.selectors.some(s => s.endsWith('::before') && strip().matches(s.slice(0, -'::before'.length))))
+    expect(before.at(-1)?.decls.get('content')).toBe('none')
+    const hover = rules.filter(rule => rule.selectors.some(s => /:hover$/.test(s) && strip().matches(s.replace(/:hover$/, ''))))
+    expect(hover.at(-1)?.decls.get('background')).toBe('var(--desk-rule)')
+  })
+
+  it.each([
+    ['side by side', {}, 'width'],
+    ['one above the other', { orientation: 'vertical' as const }, 'height'],
+  ])('fixed with a gap %s, leaves a strip that wide between the panes, the ground showing, with no line', (_, props, across) => {
+    render(<Split side={<p>side</p>} fixed gap={34} {...props}><p>main</p></Split>)
+    expect(split().style.getPropertyValue('--desk-split-gap')).toBe('34px')
+    expect(split().dataset.gap).toBe('')
+    expect(drawn(strip(), across)).toBe('var(--desk-split-gap)')
+    expect(drawn(strip(), 'background')).toBe('none')
+  })
+
+  it('fold, is fixed too, and gives CSS the split’s own place in the viewport, taken again as it moves', () => {
+    const real = Element.prototype.getBoundingClientRect
+    let left = 80
+    Element.prototype.getBoundingClientRect = function () {
+      if (!this.classList.contains('desk-split')) return real.call(this)
+      return { left, top: 40, right: left + 700, bottom: 740, width: 700, height: 700, x: left, y: 40, toJSON: () => ({}) } as DOMRect
+    }
+    render(<Split side={<p>side</p>} fold remember="w"><p>main</p></Split>)
+    expect(screen.queryByRole('separator')).toBeNull()
+    expect(split().dataset.fold).toBe('')
+    expect(split().dataset.fixed).toBe('')
+    expect(split().style.getPropertyValue('--desk-split-x')).toBe('80px')
+    expect(split().style.getPropertyValue('--desk-split-y')).toBe('40px')
+    // Until the tokens are set, it is drawn at its size, as a fixed split.
+    expect(size()).toBe('min(280px, 50%)')
+    left = 120
+    act(() => void window.dispatchEvent(new Event('resize')))
+    expect(split().style.getPropertyValue('--desk-split-x')).toBe('120px')
+  })
+
+  it('fold, takes its gap from the hinge, not from gap', () => {
+    render(<Split side={<p>side</p>} fold gap={24}><p>main</p></Split>)
+    expect(split().style.getPropertyValue('--desk-split-gap')).toBe('')
+    expect(split().dataset.gap).toBeUndefined()
+  })
+
+  it('declares the fold tokens, unset until the host sets them', () => {
+    const root = parse([{ part: 'tokens', css: readFileSync('src/css/tokens.css', 'utf8') }]).filter(rule => rule.selectors.includes(':root'))
+    for (const token of ['--desk-fold-left', '--desk-fold-width', '--desk-fold-top', '--desk-fold-height']) {
+      expect(root.find(rule => rule.decls.has(token))?.decls.get(token), token).toBe('initial')
+    }
+  })
+})

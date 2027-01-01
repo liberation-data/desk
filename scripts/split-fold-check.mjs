@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+/*
+ * A split at an open folding phone's hinge, in a real browser (desk#613): jsdom has no layout, and where the panes land
+ * is the whole point. On the test page (test/pages/split-fold) one Split fills the page, sometimes after a column that
+ * keeps it off the viewport's edge, and the host sets the fold tokens on the root, in px from the viewport, as the
+ * Viewport Segments API and Jetpack give them. Each time the panes meet the hinge exactly and leave its width empty:
+ *   - side by side, at the start and at the end, left to right and right to left (a hinge is where it is, so in
+ *     right-to-left the side panel at the start is the one on the right);
+ *   - one above the other, at a horizontal hinge;
+ *   - a Split that starts after a sidebar, so the fold is measured from the viewport, not from the Split;
+ *   - tokens the host sets or changes after it drew, with no resize;
+ *   - no tokens: drawn at its size, with the 1px line and no handle, as a fixed split;
+ *   - fixed with a gap, the strip that wide; a gap on a split that moves, ignored.
+ *
+ *   npm run check:split-fold    # CHROME=/path/to/chrome for another browser
+ */
+import { launchChrome } from './chrome.mjs'
+import { createServer } from 'vite'
+
+const server = await createServer({ root: 'test/pages/split-fold', configFile: 'test/pages/split-fold/vite.config.ts', logLevel: 'error', server: { port: 0, hmr: false } })
+await server.listen()
+const url = server.resolvedUrls.local[0]
+const browser = await launchChrome({ headless: true })
+const page = await browser.newPage()
+page.on('pageerror', error => console.log('PAGE ERROR', error.message))
+
+const failures = []
+let checked = 0
+const check = (what, ok, detail = '') => {
+  checked++
+  if (!ok) failures.push(`${what}${detail ? `: ${detail}` : ''}`)
+}
+
+/** The boxes of the side panel, the edge and the other panel, in viewport px, and whether the edge is a handle. */
+async function open(query, viewport) {
+  await page.setViewport(viewport)
+  await page.goto(`${url}?${query}`, { waitUntil: 'networkidle0' })
+  await page.waitForSelector('.desk-split')
+  return boxes()
+}
+const boxes = () =>
+  page.evaluate(() => {
+    const box = selector => {
+      const r = document.querySelector(selector).getBoundingClientRect()
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }
+    }
+    return {
+      side: box('.desk-split-panel[data-side]'),
+      edge: box('.desk-split-edge'),
+      main: box('.desk-split-panel:not([data-side])'),
+      handle: document.querySelector('[role="separator"]') !== null,
+    }
+  })
+const next = () => new Promise(done => setTimeout(done, 50))
+const same = (a, b) => Math.abs(a - b) < 0.5
+const show = b => `side ${b.side.left}–${b.side.right} × ${b.side.top}–${b.side.bottom}, main ${b.main.left}–${b.main.right} × ${b.main.top}–${b.main.bottom}`
+
+const FOLD = { width: 841, height: 701 } // Pixel Fold-like: the hinge at 420, 0 wide
+const DUO = { width: 1114, height: 720 } // Surface Duo-like: the hinge at 540, 34 wide
+const DUO_TALL = { width: 720, height: 1114 } // turned: a horizontal hinge at 540, 34 high
+
+for (const [name, query, viewport, hinge, gap] of [
+  ['a seamless fold', 'fold&left=420&width=0', FOLD, 420, 0],
+  ['a hinge with a gap', 'fold&left=540&width=34', DUO, 540, 34],
+  ['after a sidebar', 'fold&left=540&width=34&offset=100', DUO, 540, 34],
+]) {
+  for (const at of ['start', 'end']) {
+    for (const dir of ['ltr', 'rtl']) {
+      const b = await open(`${query}&at=${at}&dir=${dir}`, viewport)
+      // The panel on the left of the hinge: the side panel at the start left to right, or at the end right to left.
+      const [left, right] = (at === 'start') === (dir === 'ltr') ? [b.side, b.main] : [b.main, b.side]
+      const what = `${name}, at the ${at}, ${dir}`
+      check(`${what}: the panes meet the hinge`, same(left.right, hinge) && same(right.left, hinge + gap), show(b))
+      check(`${what}: the strip is the hinge`, same(b.edge.left, hinge) && same(b.edge.width, gap), JSON.stringify(b.edge))
+      check(`${what}: no handle`, !b.handle)
+      // The column before the Split is on the left left to right, and on the right right to left.
+      const before = query.includes('offset=100') ? 100 : 0
+      const [from, to] = dir === 'ltr' ? [before, viewport.width] : [0, viewport.width - before]
+      check(`${what}: the panes fill the rest of the Split`, same(left.left, from) && same(right.right, to), show(b))
+    }
+  }
+}
+
+for (const at of ['start', 'end']) {
+  const b = await open(`fold&orientation=vertical&top=540&height=34&at=${at}`, DUO_TALL)
+  const [above, below] = at === 'start' ? [b.side, b.main] : [b.main, b.side]
+  check(`a horizontal hinge, at the ${at}: the panes meet it above and below`, same(above.bottom, 540) && same(below.top, 574), show(b))
+  check(`a horizontal hinge, at the ${at}: the strip is the hinge`, same(b.edge.top, 540) && same(b.edge.height, 34), JSON.stringify(b.edge))
+  const after = await open(`fold&orientation=vertical&top=540&height=34&at=${at}&offset=60`, DUO_TALL)
+  check(`a horizontal hinge, at the ${at}, below a bar: measured from the viewport`, same((at === 'start' ? after.side : after.main).bottom, 540), show(after))
+}
+
+{
+  const b = await open('fold&orientation=vertical&left=540&width=34', DUO)
+  check('a vertical hinge, one above the other: no tokens for it, so drawn at its size', same(b.side.height, 280) && same(b.edge.height, 1), show(b))
+}
+
+{
+  let b = await open('fold', DUO)
+  check('no tokens: drawn at its size, with the 1px line', same(b.side.width, 280) && same(b.edge.width, 1) && same(b.main.left, 281), show(b))
+  check('no tokens: still no handle', !b.handle)
+  await page.evaluate(() => window.setFold({ '--desk-fold-left': '500px', '--desk-fold-width': '20px' }))
+  await next()
+  b = await boxes()
+  check('tokens set after it drew, with no resize: the panes meet the hinge', same(b.side.right, 500) && same(b.main.left, 520), show(b))
+  await page.evaluate(() => window.setFold({ '--desk-fold-left': '560px' }))
+  await next()
+  b = await boxes()
+  check('the hinge moved: the panes follow', same(b.side.right, 560) && same(b.main.left, 580), show(b))
+  await page.evaluate(() => window.setFold({ '--desk-fold-left': null, '--desk-fold-width': null }))
+  await next()
+  b = await boxes()
+  check('tokens taken away: back at its size', same(b.side.width, 280) && same(b.edge.width, 1), show(b))
+}
+
+{
+  const b = await open('fixed&gap=24', DUO)
+  check('fixed with a gap: a strip that wide between the panes', same(b.side.width, 280) && same(b.edge.width, 24) && same(b.main.left, 304), show(b))
+  check('fixed with a gap: no handle', !b.handle)
+  const v = await open('fixed&gap=24&orientation=vertical', DUO)
+  check('fixed with a gap, one above the other: a strip that high', same(v.edge.height, 24) && same(v.main.top, 304), show(v))
+  const moves = await open('gap=24', DUO)
+  check('a gap on a split that moves is ignored: the 1px edge to drag', same(moves.edge.width, 1) && moves.handle, show(moves))
+  const plain = await open('fixed', DUO)
+  check('fixed with no gap: the 1px line', same(plain.edge.width, 1) && same(plain.main.left, 281), show(plain))
+}
+
+await browser.close()
+await server.close()
+if (failures.length) {
+  console.error(`split-fold-check: ${failures.length} of ${checked} checks failed\n  ${failures.join('\n  ')}`)
+  process.exit(1)
+}
+console.log(`split-fold-check: all ${checked} checks pass`)
