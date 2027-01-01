@@ -8,6 +8,10 @@
  * at the inline start, its list clear of it by --desk-tab-bar-room-start; `rail` forces either way. A phone on its side
  * keeps the bar clear of both notches. No room is kept for a bar in a hidden view, nor once it is gone.
  *
+ * And Tab down the list, scrolled by the page or by a Pane's body as in a Desk window, under the bar and beside the
+ * rail in right to left: each row focused stands wholly clear of the bar (WCAG 2.2 SC 2.4.11, Focus Not Obscured), as
+ * the scroll-padding Desk's scrollers take from --desk-tab-bar-room and --desk-tab-bar-room-start keeps it.
+ *
  *   npm run check:tabbar    # CHROME=/path/to/chrome to use another browser
  */
 import { launchChrome } from './chrome.mjs'
@@ -126,8 +130,41 @@ for (const run of runs) {
   if (problems.length) failures.push(`${run.name}: ${problems.join('; ')}`)
 }
 
+// Tab down the list from the top: every row focused is wholly clear of the bar or the rail, as Chrome scrolls it in.
+const walks = [
+  { name: 'Tab down the page under the bar', width: 393, height: 852, insets: PHONE },
+  { name: 'Tab down a Pane under the bar', width: 393, height: 852, insets: PHONE, query: 'scroll=pane' },
+  { name: 'Tab down the page under the bar at 150% with the touch ramp', width: 393, height: 852, insets: PHONE, query: 'scale=1.5&ramp=touch' },
+  { name: 'Tab down a Pane under the bar, phone on its side, rail=0', width: 852, height: 393, insets: SIDEWAYS, query: 'rail=0&scroll=pane' },
+  { name: 'Tab down the page beside the rail, right to left', width: 841, height: 701, insets: NONE, query: 'dir=rtl' },
+  { name: 'Tab down a Pane beside the rail, right to left', width: 841, height: 701, insets: NONE, query: 'dir=rtl&scroll=pane' },
+  { name: 'Tab down a Pane beside the rail, phone on its side', width: 852, height: 393, insets: SIDEWAYS, query: 'scroll=pane' },
+]
+for (const walk of walks) {
+  await page.setViewport({ width: walk.width, height: walk.height })
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: walk.insets })
+  await page.goto(`${url}?${walk.query ?? ''}`, { waitUntil: 'networkidle0' })
+  await page.waitForSelector('.desk-tab-bar', { visible: true })
+  const count = await page.$$eval('.row', rows => rows.length)
+  const hidden = []
+  for (let i = 0; i < count; i++) {
+    await page.keyboard.press('Tab')
+    const problem = await page.evaluate(() => {
+      const row = document.activeElement
+      if (!row?.classList.contains('row')) return `focus on ${row?.tagName}, not a row`
+      const r = row.getBoundingClientRect()
+      const b = document.querySelector('.desk-tab-bar').getBoundingClientRect()
+      const across = Math.min(r.right, b.right) - Math.max(r.left, b.left)
+      const down = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top)
+      return across > 0.5 && down > 0.5 ? `row ${[...document.querySelectorAll('.row')].indexOf(row) + 1} ${Math.round(down)}px under the bar${r.top >= b.top - 0.5 ? ', wholly' : ''}` : undefined
+    })
+    if (problem) hidden.push(problem)
+  }
+  if (hidden.length) failures.push(`${walk.name}: ${hidden.length} of ${count} rows focused behind it (${hidden.slice(0, 3).join('; ')}${hidden.length > 3 ? '; …' : ''})`)
+}
+
 await browser.close()
 await server.close()
 for (const failure of failures) console.log(failure)
-console.log(`${runs.length - failures.length} of ${runs.length} tab bars stand where they should.`)
+console.log(`${runs.length + walks.length - failures.length} of ${runs.length + walks.length} tab bars stand where they should, and keep what Tab focuses clear.`)
 process.exit(failures.length ? 1 : 0)

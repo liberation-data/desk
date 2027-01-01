@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import '../../../src/css/tokens.css'
 import '../../../src/css/controls.css'
 import '../../../src/css/looks.css'
+import '../../../src/css/windows.css'
 import { applyThemeBasics } from '../../../src/core/index.js'
 import type { Look } from '../../../src/core/index.js'
 import { TabBar } from '../../../src/react/index.js'
@@ -14,7 +15,9 @@ import type { TabBarItem } from '../../../src/react/index.js'
  * its last row clear of it by --desk-tab-bar-room (and of the rail by --desk-tab-bar-room-start).
  * `?look=mac|gnome|windows&mode=light|dark` wears that look; `&rail=1|0` forces the rail or the bar; `&dir=rtl` reads
  * right to left; `&scale=1.5` is the text size; `&ramp=touch` the phone's type ramp; `&long=1` gives the places long names;
- * `&hide=1` puts the bar in a view kept hidden; `&five=1` adds a fifth place, the most it takes.
+ * `&hide=1` puts the bar in a view kept hidden; `&five=1` adds a fifth place, the most it takes; `&scroll=pane` has the
+ * list scroll in a Pane's body filling the screen, as in a Desk window, not the page. Each row is a tab stop, so Tab
+ * walks the list under the bar.
  */
 const params = new URLSearchParams(location.search)
 applyThemeBasics({ mode: params.get('mode') === 'dark' ? 'dark' : 'light', look: (params.get('look') ?? 'mac') as Look })
@@ -26,6 +29,7 @@ if (params.get('scale')) root.style.setProperty('--desk-text-scale', params.get(
 const rail = params.get('rail') === '1' ? true : params.get('rail') === '0' ? false : undefined
 const long = params.get('long') === '1'
 const hide = params.get('hide') === '1'
+const pane = params.get('scroll') === 'pane'
 
 // The page's own icons, in Desk's stroke (HIG §2 Icons); Settings is Desk's gear.
 const stroke = (d: string) => (
@@ -51,42 +55,46 @@ const rows = Array.from({ length: 30 }, (_, i) => ({
 
 function Page() {
   const [place, setPlace] = useState('inbox')
+  const content = (
+    <main
+      id="content"
+      style={{
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+        paddingBottom: 'var(--desk-tab-bar-room)',
+        paddingInlineStart: 'var(--desk-tab-bar-room-start)',
+      }}
+    >
+      <h1 style={{ margin: 0, padding: '8px 16px', fontSize: 'var(--desk-text-hero)' }}>{PLACES.find(p => p.id === place)?.label}</h1>
+      <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+        {rows.map((row, i) => (
+          <li
+            key={i}
+            className="row"
+            tabIndex={0}
+            style={{
+              display: 'flex',
+              gap: 12,
+              alignItems: 'center',
+              padding: '12px 16px',
+              // Busy content under the glass: a strong colour every row, and black and white bands.
+              background: i % 3 === 0 ? `hsl(${row.hue} 85% 50%)` : i % 3 === 1 ? (i % 2 ? '#000' : '#fff') : 'var(--desk-surface)',
+              color: i % 3 === 0 ? '#000' : i % 3 === 1 ? (i % 2 ? '#fff' : '#000') : 'var(--desk-ink)',
+            }}
+          >
+            <span style={{ width: 40, height: 40, borderRadius: 20, flex: 'none', background: `linear-gradient(135deg, hsl(${row.hue} 90% 55%), hsl(${row.hue + 120} 90% 35%))` }} />
+            <span>
+              <strong>{row.from}</strong>
+              <br />
+              {row.subject}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </main>
+  )
   return (
     <div style={{ background: 'var(--desk-surface)', color: 'var(--desk-ink)', fontFamily: 'var(--desk-font)', minHeight: '100vh' }}>
-      <main
-        id="content"
-        style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          paddingBottom: 'var(--desk-tab-bar-room)',
-          paddingInlineStart: 'var(--desk-tab-bar-room-start)',
-        }}
-      >
-        <h1 style={{ margin: 0, padding: '8px 16px', fontSize: 'var(--desk-text-hero)' }}>{PLACES.find(p => p.id === place)?.label}</h1>
-        <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
-          {rows.map((row, i) => (
-            <li
-              key={i}
-              className="row"
-              style={{
-                display: 'flex',
-                gap: 12,
-                alignItems: 'center',
-                padding: '12px 16px',
-                // Busy content under the glass: a strong colour every row, and black and white bands.
-                background: i % 3 === 0 ? `hsl(${row.hue} 85% 50%)` : i % 3 === 1 ? (i % 2 ? '#000' : '#fff') : 'var(--desk-surface)',
-                color: i % 3 === 0 ? '#000' : i % 3 === 1 ? (i % 2 ? '#fff' : '#000') : 'var(--desk-ink)',
-              }}
-            >
-              <span style={{ width: 40, height: 40, borderRadius: 20, flex: 'none', background: `linear-gradient(135deg, hsl(${row.hue} 90% 55%), hsl(${row.hue + 120} 90% 35%))` }} />
-              <span>
-                <strong>{row.from}</strong>
-                <br />
-                {row.subject}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </main>
+      {pane ? <div className="desk-pane-body" style={{ height: '100dvh' }}>{content}</div> : content}
       <div hidden={hide}>
         <TabBar label="Mail" items={PLACES} value={place} onChange={setPlace} {...(rail === undefined ? {} : { rail })} />
       </div>

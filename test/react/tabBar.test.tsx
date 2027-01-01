@@ -229,6 +229,23 @@ describe('TabBar\'s stylesheet', () => {
     expect(rail?.decls.get('--desk-tab-bar-room-start')).toContain('--desk-tab-bar-rail-width')
   })
 
+  it('has Desk\'s scrollers stop what Tab focuses clear of the bar and the rail, by scroll-padding on the scroll container', () => {
+    // WCAG 2.2 SC 2.4.11: a row tabbed to in a list under the bar is scrolled in above it, not behind it. The
+    // browser check walks it (scripts/tabbar-check.mjs); here, that each scroller Desk draws takes it.
+    const css = ['controls', 'windows', 'conversation', 'apps'].map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') }))
+    const all = parse(css)
+    const padded = all.find(rule => rule.decls.get('scroll-padding-block-end') === 'var(--desk-tab-bar-room)')
+    // Beside the rail, what fills the screen from its edge; a scroller nested in content already clear of it, not twice.
+    const besideRail = all.find(rule => rule.decls.get('scroll-padding-inline-start') === 'var(--desk-tab-bar-room-start)')
+    expect(besideRail?.opened).toEqual([':root', '.desk-stage', '.desk-body', '.desk-pane-body'])
+    const scrollers = ['.desk-stage', '.desk-body', '.desk-pane-body', '.desk-thread-scroll', '.desk-settings-list', '.desk-table-wrap', '.desk-sidebar', '.desk-outline']
+    for (const scroller of scrollers) {
+      expect(all.some(rule => rule.opened.includes(scroller) && /(auto|scroll)$/.test(rule.decls.get('overflow') ?? rule.decls.get('overflow-y') ?? ''))).toBe(true)
+      expect(padded?.opened).toContain(scroller)
+    }
+    expect(padded?.opened).toContain(':root')
+  })
+
   it('gives every place a 44px target', () => {
     expect(decl('.desk-tab-bar-item', 'min-height')).toBe('44px')
     expect(decl('.desk-tab-bar-item', 'min-width')).toBe('44px')

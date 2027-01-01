@@ -705,6 +705,10 @@ SearchCommand = 'desk.search'                          // a menu item can open i
                                                   // the name stays the label alone. Labels one line with an ellipsis on the bar, two in the rail
                                                   // content pads by var(--desk-tab-bar-room) (bottom) and var(--desk-tab-bar-room-start) (inline start), 0px with none drawn or one kept hidden
                                                   // (a view under [hidden], or a window Desk keeps hidden); toasts stand above the bar by themselves
+                                                  // focus kept clear (WCAG 2.4.11): scroll-padding-block-end (and -inline-start where it reaches under the rail) by the
+                                                  // same tokens on the SCROLL CONTAINER; Desk's own take it (:root, .desk-stage, .desk-body, .desk-pane-body;
+                                                  // block-end also thread, table, settings list, sidebar, outline); an app's own scroller adds them too
+                                                  // (padding = room to scroll the last rows clear, scroll-padding = where a focused row stops)
                                                   // place it after the content (Tab order); in a Desk window, inside it after the Pane, so its sheets cover it
                                                   // classes .desk-tab-bar (NOT .desk-tabbar, which is Tabs' strip), -items, -item, -icon, -badge, -label
 <Toggle checked onChange label? description? disabled? aria-label? />        // applies at once

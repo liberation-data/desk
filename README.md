@@ -340,7 +340,27 @@ ramp there, as a phone app does), so a list that scrolls under the home bar gets
 the safe area a little more. The bar keeps clear of the home bar even where the app has set `--desk-safe-bottom` to
 `0px` on the stage to run its list under it. `--desk-tab-bar-height`, `--desk-tab-bar-rail-width`,
 `--desk-tab-bar-opacity` and `--desk-tab-bar-inset-*` are the parts. Desk's toasts stand above the bar by themselves.
-`npm run check:tabbar` lays it out in Chrome.
+
+The padding and the scroll-padding do two jobs, and a list under the bar wants both. The padding, on the content, gives
+the scroller the room to scroll its last rows up out from under the bar; scroll-padding can't scroll past the content's
+end, so it needs that room. The scroll-padding, on what scrolls (the scroll container, not its content), makes what Tab focuses, or a
+link or a find scrolls to, stop clear of the bar rather than behind it (WCAG 2.2's Focus Not Obscured): without it a
+row tabbed to can land under the glass. Desk's own scrollers take it by themselves: the page, a window's body, a
+`Pane`'s body, the narrow stage, a thread, a table, a sidebar and an outline, and beside the rail those that fill the
+screen from its edge (the page, a window's body, a `Pane`'s body, the stage). A scroller of the app's own takes it the
+same way (the inline start only where it reaches under the rail):
+
+```css
+.my-list {
+  overflow: auto;
+  padding-block-end: var(--desk-tab-bar-room);         /* the last rows scroll clear */
+  scroll-padding-block-end: var(--desk-tab-bar-room);  /* a focused row stops clear */
+  padding-inline-start: var(--desk-tab-bar-room-start);
+  scroll-padding-inline-start: var(--desk-tab-bar-room-start);
+}
+```
+
+`npm run check:tabbar` lays it out in Chrome, and tabs down a list under the bar and beside the rail.
 
 Put the `TabBar` after the content it switches, so Tab reaches the content first and the places last, on the bar and the
 rail alike. In a Desk window, put it inside the window, after its `Pane`: the window's sheets then cover it, where a

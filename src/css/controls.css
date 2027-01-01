@@ -2661,6 +2661,20 @@
   --desk-tab-bar-room-start: calc(var(--desk-tab-bar-inset-side) + var(--desk-tab-bar-rail-width) + var(--desk-space-2));
 }
 
+/* What Tab focuses, or a find scrolls to, in what scrolls under the bar or beside the rail, is scrolled in clear of it
+   (WCAG 2.2 SC 2.4.11, Focus Not Obscured): scroll-padding on the scroll container, not on its content. The page (the
+   root, the document's scroller), the stage on a narrow screen, a window's body, a Pane's body, a thread, a table, a
+   sidebar and an outline; an app's own scroller takes the same two lines. Nothing where no bar is drawn: the room is 0. */
+:where(:root, .desk-stage, .desk-body, .desk-pane-body, .desk-thread-scroll, .desk-settings-list, .desk-table-wrap, .desk-sidebar, .desk-outline) {
+  scroll-padding-block-end: var(--desk-tab-bar-room);
+}
+
+/* Beside the rail, only what fills the screen from its edge: a table or a thread inside content already padded clear
+   of the rail would keep the room twice, a blank strip at its start. */
+:where(:root, .desk-stage, .desk-body, .desk-pane-body) {
+  scroll-padding-inline-start: var(--desk-tab-bar-room-start);
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* A fade stays only at 120 ms or less (HIG §2 Motion). */
   .desk-tab-bar-item { transition-duration: min(var(--desk-duration-feedback), 120ms); }
