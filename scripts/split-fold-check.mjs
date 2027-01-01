@@ -100,6 +100,37 @@ for (const at of ['start', 'end']) {
   check(`a horizontal hinge, at the ${at}, below a bar: measured from the viewport`, same((at === 'start' ? after.side : after.main).bottom, 540), show(after))
 }
 
+// One above the other is never mirrored: right to left changes nothing, and there is one column.
+for (const at of ['start', 'end']) {
+  const b = await open(`fold&orientation=vertical&top=540&height=34&at=${at}&dir=rtl`, DUO_TALL)
+  const [above, below] = at === 'start' ? [b.side, b.main] : [b.main, b.side]
+  check(`a horizontal hinge, at the ${at}, rtl: the panes meet it above and below`, same(above.bottom, 540) && same(below.top, 574), show(b))
+  check(`a horizontal hinge, at the ${at}, rtl: the panes and the strip are the split's width`, [b.side, b.edge, b.main].every(box => same(box.left, 0) && same(box.width, DUO_TALL.width)), show(b))
+}
+
+// The exact ends: a hinge that leaves a panel 1px is met, one that leaves it nothing is not, nor one the split is
+// narrower than.
+for (const [name, query, met] of [
+  ['a hinge 1px after the split’s start', 'offset=539', true],
+  ['a hinge at the split’s start', 'offset=540', false],
+  ['a hinge 1px before the split’s end', 'after=539', true],
+  ['a hinge at the split’s end', 'after=540', false],
+  ['a split narrower than the hinge', 'offset=530&after=564', false],
+]) {
+  const b = await open(`fold&left=540&width=34&${query}`, DUO)
+  check(`${name}: ${met ? 'met' : 'drawn at its size'}`, met ? same(b.side.right, 540) && same(b.edge.width, 34) : same(b.edge.width, 1) && b.line === 1, `${show(b)}, edge ${b.edge.left}–${b.edge.right}`)
+}
+
+// Before the split has measured itself (as on the server), with the host's tokens already set: at its size.
+for (const query of ['at=start', 'at=end', 'at=start&dir=rtl', 'at=end&dir=rtl']) {
+  await open(`fold&left=540&width=34&${query}`, DUO)
+  await page.evaluate(() => {
+    for (const name of ['x', 'y', 'w', 'h']) document.querySelector('.desk-split').style.removeProperty(`--desk-split-${name}`)
+  })
+  const b = await boxes()
+  check(`not yet measured, ${query}: drawn at its size`, same(b.side.width, 280) && same(b.edge.width, 1), show(b))
+}
+
 {
   const b = await open('fold&orientation=vertical&left=540&width=34', DUO)
   check('a vertical hinge, one above the other: no tokens for it, so drawn at its size', same(b.side.height, 280) && same(b.edge.height, 1), show(b))

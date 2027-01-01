@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { showTextScale } from '../../src/core/index.js'
 import { Sidebar, Split } from '../../src/react/index.js'
 import { beats, PARTS, parse, winner } from '../stylesheet.js'
+import { openedFrom } from '../../src/react/follow.js'
 
 /*
  * Two panels in one window, with the edge between them to drag. jsdom has no layout, so the side
@@ -1014,6 +1015,30 @@ describe('a fixed split, and one at a fold (desk#613)', () => {
     left = 160
     act(() => void document.body.dispatchEvent(new Event('scroll')))
     expect(split().style.getPropertyValue('--desk-split-x')).toBe('160px')
+  })
+
+  it('fold, measures again where its window moves in the same change that takes the key window from it', async () => {
+    let left = 80
+    Element.prototype.getBoundingClientRect = function () {
+      const at = this.classList.contains('desk-split') ? left : 0
+      return { left: at, top: 0, right: at + 700, bottom: 700, width: 700, height: 700, x: at, y: 0, toJSON: () => ({}) } as DOMRect
+    }
+    render(<div data-desk-window="w" data-focused=""><Split side={<p>side</p>} fold><p>main</p></Split></div>)
+    const frame = document.querySelector<HTMLElement>('[data-desk-window]')!
+    left = 150
+    await act(async () => {
+      // As a host's tile command does: the window moves, and another becomes key.
+      frame.style.translate = '70px 0'
+      frame.removeAttribute('data-focused')
+      await new Promise(done => setTimeout(done))
+    })
+    expect(split().style.getPropertyValue('--desk-split-x')).toBe('150px')
+  })
+
+  it('fold, is not something floating: what is inside it is opened from itself, not from the split', () => {
+    render(<Split side={<p>side</p>} fold><input aria-label="field" /></Split>)
+    const field = screen.getByLabelText('field')
+    expect(openedFrom(field)).toBe(field)
   })
 
   it('fold, stops measuring and drops what it measured as it turns off, and stops as it goes', () => {

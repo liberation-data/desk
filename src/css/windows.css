@@ -1018,7 +1018,7 @@ button.desk-widget:hover {
  * host; --desk-split-x and -y are where the split's content starts in it, and --desk-split-w and -h its size, measured
  * by the split. From them, where the hinge is in the split (`at`), and the track before it: the side panel's (`size`)
  * or the main one's (`main`, the rest of the split less the side panel and the line, where the side panel is after the
- * hinge), and the rest, a plain 1fr track, but only while there is a hinge. Each reads a token with no fallback, so
+ * hinge), and the rest, a plain 1fr track. Each is made from the tokens and the measurement with no fallback, so
  * while the host sets none (or before the split has measured itself, as on the server) it is unset too, and every track
  * below falls back to the split's own: at `size`, with its line.
  *
@@ -1035,7 +1035,7 @@ button.desk-widget:hover {
   --desk-split-fold-at: calc(var(--desk-fold-left) - var(--desk-split-x));
   --desk-split-fold-gap: var(--desk-fold-width);
   --desk-split-fold-room: var(--desk-split-w);
-  --desk-split-fold-rest: minmax(calc(var(--desk-fold-width) * 0), 1fr);
+  --desk-split-fold-rest: minmax(calc(var(--desk-split-fold-in) * 0), 1fr);
   --desk-split-fold-in: min(clamp(0px, var(--desk-split-fold-at) * 1e3, 1px), clamp(0px, (var(--desk-split-fold-room) - var(--desk-split-fold-at) - var(--desk-split-fold-gap)) * 1e3, 1px));
   --desk-split-fold-size: max(min(var(--desk-split-fold-at), var(--desk-split-fold-in) * 1e6), min(var(--desk-split-size), (1px - var(--desk-split-fold-in)) * 1e6));
   --desk-split-fold-main: max(min(var(--desk-split-fold-at), var(--desk-split-fold-in) * 1e6), min(100% - var(--desk-split-size) - 1px, (1px - var(--desk-split-fold-in)) * 1e6));
@@ -1048,11 +1048,12 @@ button.desk-widget:hover {
   grid-template-columns: var(--desk-split-fold-main, minmax(0, 1fr)) auto var(--desk-split-fold-rest, var(--desk-split-size));
 }
 
-.desk-split[data-fold]:dir(rtl) {
+/* Side by side only: one above the other is never mirrored, and has one column. */
+.desk-split[data-fold]:not([data-orientation="vertical"]):dir(rtl) {
   grid-template-columns: var(--desk-split-fold-rest, var(--desk-split-size)) auto var(--desk-split-fold-main, minmax(0, 1fr));
 }
 
-.desk-split[data-fold][data-at="end"]:dir(rtl) {
+.desk-split[data-fold][data-at="end"]:not([data-orientation="vertical"]):dir(rtl) {
   grid-template-columns: var(--desk-split-fold-rest, minmax(0, 1fr)) auto var(--desk-split-fold-size, var(--desk-split-size));
 }
 
@@ -1060,7 +1061,6 @@ button.desk-widget:hover {
   --desk-split-fold-at: calc(var(--desk-fold-top) - var(--desk-split-y));
   --desk-split-fold-gap: var(--desk-fold-height);
   --desk-split-fold-room: var(--desk-split-h);
-  --desk-split-fold-rest: minmax(calc(var(--desk-fold-height) * 0), 1fr);
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--desk-split-fold-size, var(--desk-split-size)) auto minmax(0, 1fr);
 }

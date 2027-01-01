@@ -4,7 +4,7 @@ import { TEXT_SCALE_TOKEN } from '../core/scheme.js'
 import { THEME_CHANGE } from '../core/themeChange.js'
 import { recalled, remember as keep, useStorageScope } from './context.js'
 import { readsRightToLeft } from './direction.js'
-import { followAnchor, observeSize } from './place.js'
+import { followPlace, observeSize } from './place.js'
 
 /*
  * Two panels in one window, with the edge between them to drag: a list beside its detail, a picker
@@ -234,7 +234,7 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
    * given: CSS takes it from the hinge's place, so the panes meet it wherever the split starts (after a sidebar, inside a
    * frame, inset by the safe area), and tells a hinge outside the split. Measured again as the split resizes, as the
    * viewport does (a fold opening or turning does both), as anything around it scrolls and as a window frame around it
-   * moves (followAnchor, as a popover follows its control). The tokens themselves are read by CSS, so a host that sets or
+   * moves (followPlace, as a popover follows its control, though nothing here floats or closes). The tokens themselves are read by CSS, so a host that sets or
    * changes them needs to tell the split nothing.
    */
   useLayoutEffect(() => {
@@ -258,7 +258,12 @@ export function Split({ side, children, at = 'start', orientation = 'horizontal'
       // Scrolling anywhere calls this: nothing to draw again while the split hasn't moved.
       setOrigin(was => (was && was.x === next.x && was.y === next.y && was.w === next.w && was.h === next.h ? was : next))
     }
-    return followAnchor(root, read, { anchor: box, content: box })
+    const stop = followPlace(root, read, box)
+    const sizes = observeSize(box, read)
+    return () => {
+      stop()
+      sizes?.()
+    }
   }, [fold])
 
   /*
