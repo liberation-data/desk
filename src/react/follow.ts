@@ -46,14 +46,14 @@ export interface Follow {
 }
 
 /**
- * Places `panel` now, and again as the viewport resizes, as anything under it scrolls, and as a window around `anchor`
- * moves or zooms: from the keyboard or a host's menu that fires neither, so each window's frame is watched, every one
- * out to the page's, as desks nest. Drawn above every window, it would sit over one brought in front of its own, or
- * over a desk that no longer shows its window, or over a sheet that opens in its window (desk#536) or over the whole desk
- * (desk#538): `onHidden` is told.
- * Returns how to stop.
+ * Calls `place` now, and again as the viewport resizes, as anything around `panel` scrolls, and as a window frame around
+ * `anchor` moves or zooms: from the keyboard or a host's menu that fires neither, so each window's frame is watched,
+ * every one out to the page's, as desks nest. `changed` is told what changed about those frames, `place` where it isn't
+ * given. What floats is followed with followAnchor, which also closes it as it should; this alone is for what is part
+ * of its window (a Split at a fold). Returns how to stop.
  */
-export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void, { anchor, owner, control, onHidden, content }: Follow = {}) {
+export function followPlace(panel: RefObject<HTMLElement | null>, place: () => void, anchor: Element | null | undefined,
+  changed: (records: readonly MutationRecord[]) => void = place) {
   place()
   // Scrolling under it moves its control, so it follows. Its own scrolling doesn't: placing it again then would
   // lose where it was scrolled to (see placePopover), so a panel that scrolls could never be scrolled.
@@ -65,20 +65,33 @@ export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => 
   const roots: Node[] = [document]
   for (let root = shadowOf(anchor); root; root = shadowOf(root.host)) roots.push(root)
   for (const root of roots) root.addEventListener('scroll', onScroll, true)
-  const gone = (record: MutationRecord) => {
-    const at = record.target as Element
-    return at.hasAttribute('data-hidden') || (record.attributeName === 'data-focused' && !at.hasAttribute('data-focused'))
-  }
-  const watch = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => (records.some(gone) ? onHidden?.() : place()))
+  const watch = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => changed(records))
   for (let at = anchor?.closest(`[${WINDOW_ATTRIBUTE}]`); at; at = at.parentElement?.closest(`[${WINDOW_ATTRIBUTE}]`)) {
     watch?.observe(at, { attributes: true, attributeFilter: ['style', 'data-hidden', 'data-focused'] })
   }
-  const sheets = closeUnderSheet(panel, owner, () => anchor, () => control?.() ?? anchor, () => onHidden?.())
-  const sizes = observeSize(content, place)
   return () => {
     removeEventListener('resize', place)
     for (const root of roots) root.removeEventListener('scroll', onScroll, true)
     watch?.disconnect()
+  }
+}
+
+/**
+ * Places `panel`, which floats beside `anchor`, and places it again as followPlace does. Drawn above every window, it
+ * would sit over one brought in front of its own, or over a desk that no longer shows its window, or over a sheet that
+ * opens in its window (desk#536) or over the whole desk (desk#538): `onHidden` is told.
+ * Returns how to stop.
+ */
+export function followAnchor(panel: RefObject<HTMLElement | null>, place: () => void, { anchor, owner, control, onHidden, content }: Follow = {}) {
+  const gone = (record: MutationRecord) => {
+    const at = record.target as Element
+    return at.hasAttribute('data-hidden') || (record.attributeName === 'data-focused' && !at.hasAttribute('data-focused'))
+  }
+  const stop = followPlace(panel, place, anchor, records => (records.some(gone) ? onHidden?.() : place()))
+  const sheets = closeUnderSheet(panel, owner, () => anchor, () => control?.() ?? anchor, () => onHidden?.())
+  const sizes = observeSize(content, place)
+  return () => {
+    stop()
     sizes?.()
     sheets()
   }

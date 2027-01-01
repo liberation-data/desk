@@ -169,6 +169,12 @@ export interface SheetProps {
   /** Buttons, trailing-aligned. Cancel before the default button (`intent="default"`), which Return performs. A destructive button is never the default, and never where focus starts: where it would be the first stop (no field before it), focus starts on Cancel. */
   readonly actions?: ReactNode
   readonly children?: ReactNode
+  /**
+   * Where it stands. 'center' (the default): centred at the top of its window. 'bottom': rising from the window's foot
+   * (the page's, for a desk sheet), as wide as the window up to a sheet's width, where a thumb reaches it: for a touch
+   * confirm with one prominent action (HIG.md §3). A press on its scrim dismisses it, as Escape does (desk#612).
+   */
+  readonly placement?: 'center' | 'bottom'
 }
 
 /**
@@ -176,7 +182,7 @@ export interface SheetProps {
  * that comes before the window it makes), it is the desk's sheet instead: centred on the page, modal to the
  * whole desk, dock and menu bar included, and focus goes back to whatever opened it.
  */
-export function Sheet({ open, onDismiss, title, description, actions, children }: SheetProps) {
+export function Sheet({ open, onDismiss, title, description, actions, placement = 'center', children }: SheetProps) {
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
   const windowId = useWindowId()
@@ -233,6 +239,19 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
   // Return performs the default button in its actions (HIG.md §6).
   const onReturn = (event: ReactKeyboardEvent) =>
     pressDefault(event, panel.current, panel.current?.querySelector<HTMLButtonElement>('.desk-sheet-actions [data-intent="default"]'))
+  // A bottom sheet is a touch confirm, and a press beside it is how a thumb says no (desk#612): on the scrim itself from
+  // start to end, as a browser clicks the scrim too for a press that starts or ends in the sheet (selecting its text). A
+  // centred sheet is a task in its window, and a stray press must not lose what was typed in it: only Cancel or Escape.
+  // The press is read on the document, ahead of any layer opened from the sheet (a popover in it) that closes on the
+  // same press: one that closes such a layer keeps the sheet, as Escape would, though by the click the layer is gone.
+  const pressedScrim = useRef(false)
+  const bottom = placement === 'bottom'
+  useEffect(() => {
+    if (!open || !bottom) return
+    const onPointerDown = (event: PointerEvent) => void (pressedScrim.current = event.target === scrim.current && !hasLayerAbove(id))
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [open, bottom, id])
   if (!open || !host) return null
 
   return createPortal(
@@ -240,14 +259,23 @@ export function Sheet({ open, onDismiss, title, description, actions, children }
       ref={scrim}
       className="desk-sheet-scrim"
       data-level={level}
+      data-placement={bottom ? 'bottom' : undefined}
       onKeyDown={onKeyDown ?? keepFromCovered}
       onKeyUp={keepFromCovered}
       onKeyPress={keepFromCovered}
+      onPointerUpCapture={bottom ? event => {
+        if (event.target !== event.currentTarget) pressedScrim.current = false
+      } : undefined}
+      onClick={bottom ? event => {
+        if (pressedScrim.current && event.target === event.currentTarget) onDismiss()
+        pressedScrim.current = false
+      } : undefined}
     >
       <WindowContext.Provider value={level === 'window' ? sheetContext : windowContext}><OwnerContext.Provider value={panel}>
         {/* Focusable, so a press on it between its controls keeps focus, and Return, in it. */}
         <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}
-          aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet" onKeyDown={onReturn}>
+          aria-describedby={description ? `${id}-description` : undefined} className="desk-sheet"
+          data-placement={bottom ? 'bottom' : undefined} onKeyDown={onReturn}>
           <h2 id={`${id}-title`} className="desk-sheet-title">{title}</h2>
           {description && <p id={`${id}-description`} className="desk-sheet-description">{description}</p>}
           {/* Only this scrolls, so a sheet taller than its window keeps its title and its buttons in sight. */}
@@ -478,6 +506,7 @@ export function Alert({ open, title, message, confirmLabel, onConfirm, onCancel,
 /** A note that a background action finished, with at most one action to take about it (usually Undo). */
 export interface Toast {
   readonly id: string
+  /** Read out by its text content: an image's `alt` or an `aria-label` in it is not, so say it in words. */
   readonly message: ReactNode
   readonly tone?: 'neutral' | 'ok' | 'bad'
   /** Usually Undo. Dismisses the toast when chosen. */
@@ -496,16 +525,21 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null)
 
-/** Holds the toasts shown with `useToast` and draws them as live regions, so they are heard without taking focus. */
+/** A toast as held: `shown` counts each show, so one replaced, even with the same words, is read again (desk#649). */
+type ShownToast = Toast & { readonly shown: number }
+
+/** Holds the toasts shown with `useToast` and reads their words out from live regions, so they are heard without taking focus. */
 export function ToastProvider({ children }: { readonly children: ReactNode }) {
-  const [toasts, setToasts] = useState<readonly Toast[]>([])
+  const [toasts, setToasts] = useState<readonly ShownToast[]>([])
   const counter = useRef(0)
+  const shows = useRef(0)
 
   const dismiss = useCallback((id: string) => setToasts(list => list.filter(t => t.id !== id)), [])
   const show = useCallback((toast: ToastInput) => {
     const id = toast.id ?? `toast-${(counter.current += 1)}`
+    const shown = { ...toast, id, shown: (shows.current += 1) }
     // Replaced where it stands: moved to the end, it would jump in the stack and drop the focus held in it.
-    setToasts(list => (list.some(t => t.id === id) ? list.map(t => (t.id === id ? { ...toast, id } : t)) : [...list, { ...toast, id }]))
+    setToasts(list => (list.some(t => t.id === id) ? list.map(t => (t.id === id ? shown : t)) : [...list, shown]))
     return id
   }, [])
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss])
@@ -525,25 +559,81 @@ export function useToast(): ToastApi {
   return api
 }
 
-function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly Toast[]; readonly onDismiss: (id: string) => void }) {
-  if (!toasts.length) return null
+/** How long the live regions are in the page before they take words: long enough to be known to a screen reader. */
+const TOAST_NEWS_MS = 150
+
+/*
+ * The words are read from two live regions that stay in the page from before the first toast (desk#649), not from
+ * the toasts: a region reads its changes, not what it held when it arrived, so a toast that was its own region could
+ * go unread as it came. Each is a `status` for good, polite for neutral and ok, assertive for bad: a toast that turns
+ * bad in place moves its words to the assertive one, where a role changed in place (status to alert) is a new element
+ * to a screen reader, and the words may go unread. They hold only the words, so Undo and Dismiss aren't read with
+ * them; the toasts themselves aren't live, and keep their buttons to reach and press.
+ *
+ * A message is any node, and is rendered once, in its toast: drawn again in a region it would run its effects twice,
+ * repeat its ids, and put a link or button where Tab reaches it but nobody sees it. The region takes its text.
+ */
+function ToastStack({ toasts, onDismiss }: { readonly toasts: readonly ShownToast[]; readonly onDismiss: (id: string) => void }) {
+  // In the page only after mounting (nothing on the server, or to hydrate), and taking words a moment later.
+  const [mounted, setMounted] = useState(false)
+  const [heard, setHeard] = useState(false)
+  const [polite, setPolite] = useState<HTMLDivElement | null>(null)
+  const [assertive, setAssertive] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    setMounted(true)
+    const timer = setTimeout(() => setHeard(true), TOAST_NEWS_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  if (!mounted) return null
   return createPortal(
-    <div className="desk-toasts">
-      {toasts.map(toast => (
-        <ToastView key={toast.id} toast={toast} onDismiss={onDismiss} />
-      ))}
-    </div>,
+    <>
+      <div className="desk-toast-news">
+        <div ref={setPolite} role="status" aria-live="polite" aria-atomic="false" />
+        <div ref={setAssertive} role="status" aria-live="assertive" aria-atomic="false" />
+      </div>
+      {toasts.length > 0 && (
+        <div className="desk-toasts">
+          {toasts.map(toast => (
+            <ToastView
+              key={toast.id}
+              toast={toast}
+              region={heard ? (toast.tone === 'bad' ? assertive : polite) : null}
+              onDismiss={onDismiss}
+            />
+          ))}
+        </div>
+      )}
+    </>,
     document.body,
   )
 }
 
-function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; readonly onDismiss: (id: string) => void }) {
+interface ToastViewProps {
+  readonly toast: ShownToast
+  /** The live region its words are read from, once that takes words. */
+  readonly region: HTMLElement | null
+  readonly onDismiss: (id: string) => void
+}
+
+function ToastView({ toast, region, onDismiss: dismissById }: ToastViewProps) {
   // Held by the pointer and by focus apart: either leaving lets the clock run only if the other has gone too.
   const [pointer, setPointer] = useState(false)
   const [focus, setFocus] = useState(false)
   const paused = pointer || focus
   const duration = toast.duration ?? 6000
   const onDismiss = () => dismissById(toast.id)
+
+  // The words as the message shows them, followed as it fills them in or changes them.
+  const message = useRef<HTMLSpanElement>(null)
+  const [said, setSaid] = useState({ shown: 0, words: '' })
+  useLayoutEffect(() => {
+    const seen = message.current as HTMLSpanElement
+    const say = () => setSaid({ shown: toast.shown, words: seen.textContent as string })
+    say()
+    const watch = new MutationObserver(say)
+    watch.observe(seen, { childList: true, characterData: true, subtree: true })
+    return () => watch.disconnect()
+  }, [toast.shown])
 
   // Its clock starts again only when it is paused or replaced, not when another toast comes or goes.
   useEffect(() => {
@@ -556,14 +646,13 @@ function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; r
     <div
       className="desk-toast"
       data-tone={toast.tone ?? 'neutral'}
-      role={toast.tone === 'bad' ? 'alert' : 'status'}
       // Reading it, or reaching for Undo, should not start the clock against you.
       onPointerEnter={() => setPointer(true)}
       onPointerLeave={() => setPointer(false)}
       onFocusCapture={() => setFocus(true)}
       onBlurCapture={() => setFocus(false)}
     >
-      <span className="desk-toast-message">{toast.message}</span>
+      <span ref={message} className="desk-toast-message">{toast.message}</span>
       {toast.action && (
         <Button
           size="small"
@@ -579,6 +668,8 @@ function ToastView({ toast, onDismiss: dismissById }: { readonly toast: Toast; r
       <Button size="small" intent="quiet" aria-label="Dismiss" onClick={onDismiss}>
         ✕
       </Button>
+      {/* Read whole, and a new entry for each show, so a second "Saved" is heard as the first was. */}
+      {region && said.shown === toast.shown && createPortal(<div aria-atomic="true">{said.words}</div>, region)}
     </div>
   )
 }

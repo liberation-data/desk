@@ -213,8 +213,9 @@ function titleOf(x: number, z: number, scale: number, width: number): TileTitle 
  * Every tile's place at a pose, for a desktop area `width` px wide. At zoom 0 the centred tile fills
  * the area and its neighbours sit just beside it, as in the slide; at 1 the row floats in the fog and
  * nothing rotates: a row that fits all alike, a longer one with neighbours further back, smaller and fainter.
+ * `rightToLeft` mirrors the row, as the switcher's row mirrors in such a page: the first workspace at the right.
  */
-export function overviewTiles(count: number, pose: OverviewPose, width: number): TilePlace[] {
+export function overviewTiles(count: number, pose: OverviewPose, width: number, rightToLeft = false): TilePlace[] {
   // A row that fits is shown whole, centred on its middle, as GNOME's is: every tile the same size, at
   // the same depth, on one line, the current one told by its focus and aria-current alone. A longer one is
   // centred on the current workspace, its neighbours further back and running off the edges.
@@ -225,7 +226,9 @@ export function overviewTiles(count: number, pose: OverviewPose, width: number):
   const pitch = width * lerp(1, end * GAP, pose.zoom)
   return Array.from({ length: count }, (_, i) => {
     const away = fits ? 0 : Math.min(Math.abs(i - pose.centre), 2)
-    const x = Math.round((i - middle) * pitch)
+    const along = Math.round((i - middle) * pitch)
+    // Mirrored whole, the same pixels either way; no -0 for the middle tile.
+    const x = rightToLeft ? -along || 0 : along
     const z = -STEP_BACK * away * pose.zoom
     const size = scale * lerp(1, STEP_SCALE ** away, pose.zoom)
     return {

@@ -68,6 +68,23 @@ describe('the spring', () => {
 })
 
 describe('the offsets', () => {
+  // Right to left the row runs the other way (desk#606): the next workspace is on the left, so it comes in from there.
+  it('mirrors in right to left: going on, the leaving desktop goes out to the right and the next comes in from the left', () => {
+    expect(slideOffsets(0, 1, 1000, true)).toEqual({ leaving: 0, arriving: -1000 })
+    expect(slideOffsets(0.25, 1, 1000, true)).toEqual({ leaving: 250, arriving: -750 })
+    expect(slideOffsets(1, 1, 1000, true)).toEqual({ leaving: 1000, arriving: 0 })
+    expect(slideOffsets(0.25, -1, 1000, true)).toEqual({ leaving: -250, arriving: 750 })
+    for (const p of [0.1, 0.33, 0.5, 0.77]) for (const direction of [1, -1] as const) {
+      const ltr = slideOffsets(p, direction, 1001)
+      const rtl = slideOffsets(p, direction, 1001, true)
+      expect([rtl.leaving, rtl.arriving]).toEqual([-ltr.leaving || 0, -ltr.arriving || 0])
+    }
+  })
+
+  it('leaves left to right as it was, with the direction given or not', () => {
+    for (const p of [0, 0.3, 1]) for (const direction of [1, -1] as const) expect(slideOffsets(p, direction, 1000, false)).toEqual(slideOffsets(p, direction, 1000))
+  })
+
   it('moves the leaving desktop out and the arriving one in, with no gap between them', () => {
     expect(slideOffsets(0, 1, 1000)).toEqual({ leaving: -0, arriving: 1000 })
     expect(slideOffsets(1, 1, 1000)).toEqual({ leaving: -1000, arriving: 0 })

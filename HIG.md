@@ -82,7 +82,8 @@ can turn off (§7, Sound). Destructive actions can be undone, or ask first — n
   - On a phone, text is read at arm's length and touched: an app made for one asks for the **touch ramp**,
     `data-type-ramp="touch"`, **13 · 15 · 17 · 20 · 22 · 28 · 34**, body 17. Desk never switches it on by itself,
     so a desk app on a tablet keeps the desk's sizes. A phone's screen is titled by a large title in the content,
-    34 and bold (`PaneHeader` `large`), in place of a band's 18.
+    34 and bold (`PaneHeader` `large`), in place of a band's 18. Its controls are a phone's too: 44 tall, 34 small,
+    where the desk's are 28 and 22, and times the text size, so words keep room round them at 150%.
   - The person chooses the text size, from 90% to 150%, and every size is multiplied by it
     (`--desk-text-scale`). So is a fixed height that holds text, such as the menu bar's and a badge's:
     give text room with `min-height` and padding, or a `calc(… * var(--desk-text-scale))`, never a height
@@ -187,9 +188,10 @@ Colour has **roles**, not names. Components use roles; a theme assigns colours t
   at most for a window. They are tokens: `--desk-duration-feedback` (120ms), `--desk-duration-appear` (200ms) and
   `--desk-duration-screen` (300ms); an app's own motion reads them, so it moves as Desk does. One easing curve:
   `--desk-ease`.
-- Motion is the host's: a host passes its duration tokens (`--desk-duration-*`) to the apps it hosts, so
-  they move in step with the shell. They are set, not worked out from another token as the type ramp's
-  steps are (Typography), so they cross.
+- Motion is the host's: a host passes its durations (`--desk-duration-*`) and its easing (`--desk-ease`, a keyword
+  or a `cubic-bezier()` of four plain numbers) to the apps it hosts, so they move in step with the shell. They are
+  set, not worked out from another token as the type ramp's steps are (Typography), so they cross. Other easing
+  functions (`steps()`, `linear()`) don't cross: a hosted app keeps Desk's curve.
 - When the person has asked for reduced motion, remove movement (position, scale, rotation) and keep only fades of
   120 ms or less. The one exception is a wait's indicator (`Spinner`): it may keep a slow opacity pulse that moves
   nothing, because a ring that simply stops looks like a view that has stopped. Nothing else loops under reduced motion.
@@ -273,6 +275,7 @@ grows with the text, so its narrowest (`min`) is in sp (`"200sp"`, chosen at 100
 a larger text size; a section that shares the window with the rest, as a chat beside a reader does, is a
 fraction (`"50%"`), so it follows the window; px are for what holds no text, such as a picture of a set size. Dragging from one section to the other is the ordinary
 drag and drop, which works the same inside a window as between windows.
+On an open folding phone the sections meet the hinge and leave its width empty (`Split fold`).
 
 Not everything an app keeps going is a window. What has to be true while a window is shut, such as a
 count on its dock item, or ready when it opens, such as the list it shows first, belongs to a service
@@ -365,6 +368,10 @@ the stage.
   a sheet), so it reads as the whole screen; a sheet, popover, list or action sheet placed in it keeps clear too. An
   app that wants its own colour at an edge, or its list scrolling under the home bar, zeroes that side's safe token on
   the stage and pads its own content instead; what Desk places in the window then reaches that edge again.
+- A confirm with one prominent action — a title, a sentence, the action and Cancel — rises from the window's foot,
+  where a thumb reaches it (`Sheet`'s `placement="bottom"`); a press beside it, like Escape, is Cancel. Desk draws the
+  buttons it is given, so keeping to one is the app's part: a choice between several actions is an action sheet (§7),
+  and a form, or a task with several fields, stays a centred sheet.
 - A tablet with a trackpad or mouse attached uses the pointer arrangement.
 - Links and history are the same on every device: a link opens the same windows everywhere, shown one at a
   time on touch.
@@ -871,7 +878,7 @@ From least to most interrupting — use the least that works:
 | **Popover** | a small task tied to one control; dismissed by pressing outside, as its window goes behind another, or as a sheet opens in its window or over the whole desk, or an alert opens that wasn't asked from it (or is up as it opens) |
 | **Action sheet** | one thing that can be done several ways, or a destructive choice that deserves a moment, asked beside the control |
 | **Sheet** | a task that belongs to one window and blocks only that window: its commands too, from the keyboard and the menus, but not the app's; and keys typed in it reach nothing it covers |
-| **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred, it blocks the whole desk until it is done |
+| **Desk sheet** | a form that comes before any window, such as "New …" making the window it fills; centred, it blocks the whole desk until it is done. A touch confirm before any window (§3) rises from the page's foot instead |
 | **Alert** | the whole app cannot continue until the person decides; rare |
 
 - Progress: a spinner (`Spinner`, or `Loading` for a view with nothing else on it yet) for under

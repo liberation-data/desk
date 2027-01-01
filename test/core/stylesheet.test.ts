@@ -380,13 +380,22 @@ describe('a forced palette', () => {
 
   it('keeps the split edge’s hairline in every state that fills it', () => {
     const mine = forcedRule('.desk-split-edge')
-    const fills = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('background'))
+    // A strip left empty (a fixed split's gap, a fold's hinge; desk#613) fills nothing, and stays empty.
+    const fills = RULES.filter(rule => !inMedia(rule, FORCED) && rule.decls.has('background') && rule.decls.get('background') !== 'none')
       .flatMap(rule => rule.selectors.filter(s => /\.desk-split-edge(:[\w-]+)?$/.test(s)).map(selector => ({ selector, order: rule.order })))
     expect(fills.length).toBeGreaterThan(1)
     for (const fill of fills) {
       expect(mine?.selectors, fill.selector).toContain(fill.selector)
       expect(mine && mine.order > fill.order, fill.selector).toBe(true)
     }
+  })
+
+  it('keeps a CanvasText line over a fixed split’s gap, whose panes are both Canvas there (desk#613)', () => {
+    const line = forcedRule('.desk-split[data-gap] > .desk-split-edge::after')
+    expect(line?.decls.get('content')).toBe('""')
+    expect(line?.decls.get('background')).toBe('CanvasText')
+    expect(line?.decls.get('width')).toBe('1px')
+    expect(forcedRule('.desk-split[data-orientation="vertical"][data-gap] > .desk-split-edge::after')?.decls.get('height')).toBe('1px')
   })
 
   it('marks the key window, whose only sign was its border’s colour, in the highlight in every look', () => {
@@ -586,6 +595,64 @@ describe('text on the accent', () => {
       '[data-look="windows"] .desk-window .desk-controls .desk-control[data-control="close"]:hover',
       '[data-look="windows"] .desk-menubar-window .desk-controls .desk-control[data-control="close"]:hover',
     ])
+  })
+})
+
+describe('an open menu of the menu bar', () => {
+  const placing = RULES.filter(rule => rule.selectors.some(selector => subject(selector) === '.desk-menu'))
+
+  it('is placed from the line’s start and end, never the page’s left and right, so it is mirrored right to left (desk#605)', () => {
+    const physical = placing.filter(rule => ['left', 'right'].some(side => rule.decls.has(side))).flatMap(rule => rule.selectors)
+    expect(physical).toEqual([])
+    const set = (selector: string, property: string) => placing.find(rule => rule.selectors.includes(selector))?.decls.get(property)
+    // From its title's start; a status menu, at the line's far end, from its title's end.
+    expect(set('.desk-menubar .desk-menu', 'inset-inline-start')).toBe('0')
+    expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-start')).toBe('auto')
+    expect(set('.desk-menubar-slot[data-align="end"] .desk-menu', 'inset-inline-end')).toBe('0')
+  })
+
+  it('keeps a row’s shortcut off its label on the label’s side, right to left too (desk#605)', () => {
+    const shortcut = RULES.find(rule => rule.selectors.includes('.desk-menu-shortcut') && rule.decls.has('font-family'))!
+    expect(shortcut.decls.get('margin-inline-start')).toBe('18px')
+    expect(shortcut.decls.has('margin-left')).toBe(false)
+  })
+
+  it('lays out its rows from the line’s start: no part of a row, heading or rule is spaced from a physical side (desk#605)', () => {
+    // A `padding` of four sides with its left and right apart keeps them where they are right to left: a row's mark
+    // then sat 6px further in than left to right, and a heading 20px out past the labels it heads.
+    const PARTS = ['.desk-menu-item', '.desk-menu-check', '.desk-menu-label', '.desk-menu-detail', '.desk-menu-shortcut', '.desk-menu-separator', '.desk-menu-header']
+    const PHYSICAL = ['left', 'right', 'padding-left', 'padding-right', 'margin-left', 'margin-right', 'border-left', 'border-right']
+    const sided = (value: string) => {
+      const [top, right = top, , left = right] = value.trim().split(/\s+(?![^(]*\))/)
+      return left !== right
+    }
+    const physical = RULES.filter(rule => rule.selectors.some(selector => PARTS.some(part => subject(selector).startsWith(part))))
+      .flatMap(rule => [...rule.decls].filter(([property, value]) =>
+        PHYSICAL.includes(property) || (['padding', 'margin'].includes(property) && sided(value)) || (property === 'text-align' && /left|right/.test(value)))
+        .map(([property, value]) => `${rule.selectors.join(', ')} { ${property}: ${value} }`))
+    expect(physical).toEqual([])
+  })
+
+  it('is held at the line\'s start only in a menu bar, so a `.desk-menu` elsewhere keeps its own left and top (desk#605)', () => {
+    // A context menu is a `.desk-menu` too, in the body, at the pointer by its inline left: held at the line's start as
+    // well, it would have both edges right to left, and hang at the window's right. So would any new `.desk-menu` so placed.
+    const menu = (...path: string[]) => {
+      const outer = path.reduce<HTMLElement>((parent, className) => parent.appendChild(Object.assign(document.createElement('div'), { className })), document.body)
+      return outer.appendChild(Object.assign(document.createElement('div'), { className: 'desk-menu' }))
+    }
+    const placed = (element: Element) =>
+      ['inset-inline-start', 'inset-inline-end', 'inset', 'left', 'right'].filter(side => winner(RULES, element, side) !== undefined)
+    try {
+      const context = menu()
+      context.classList.add('desk-context-menu')
+      expect(placed(context)).toEqual([])
+      // In a bar, and in a framed bar, whose menus are drawn in its `.desk-menubar-menus`.
+      for (const bar of [menu('desk-menubar', 'desk-menubar-slot'), menu('desk-menubar', 'desk-menubar-menus', 'desk-menubar-slot')]) {
+        expect(winner(RULES, bar, 'inset-inline-start')?.decls.get('inset-inline-start')).toBe('0')
+      }
+    } finally {
+      document.body.replaceChildren()
+    }
   })
 })
 
@@ -1208,5 +1275,22 @@ describe('the selected tab\'s indicator (desk#235)', () => {
     const tab = plain('.desk-tab')
     expect(tab.some(rule => [...rule.decls.keys()].some(name => name.startsWith('border-bottom')))).toBe(false)
     expect(tab.some(rule => rule.decls.get('border') === '0')).toBe(true)
+  })
+})
+
+describe('a bottom sheet (desk#612)', () => {
+  it('is laid out by the line and the block, never by a physical side, so it is the same right to left', () => {
+    // As a menu's rows are (desk#605): every rule that picks a bottom sheet or its scrim out, reduced motion's too.
+    const PHYSICAL = /^(left|right|top|bottom|(padding|margin|border|inset)-(left|right|top|bottom)(-.*)?|border-(top|bottom)-(left|right)-radius)$/
+    const sided = (value: string) => {
+      const [top, right = top, bottom = top, left = right] = value.trim().split(/\s+(?![^(]*\))/)
+      return left !== right || top !== bottom
+    }
+    const rules = RULES.filter(rule => rule.selectors.some(selector => /\[data-placement="bottom"\]/.test(selector) && /desk-sheet/.test(selector)))
+    expect(rules.length).toBeGreaterThan(0)
+    const physical = rules.flatMap(rule => [...rule.decls].filter(([property, value]) =>
+      PHYSICAL.test(property) || (['padding', 'margin', 'inset', 'border-radius'].includes(property) && sided(value)) || (property === 'text-align' && /left|right/.test(value)))
+      .map(([property, value]) => `${rule.selectors.join(', ')} { ${property}: ${value} }`))
+    expect(physical).toEqual([])
   })
 })

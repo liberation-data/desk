@@ -226,8 +226,16 @@ export function Composer({
     const element = field.current
     if (!element) return
     element.style.height = 'auto'
-    const line = parseFloat(getComputedStyle(element).lineHeight || '20') || 20
-    element.style.height = `${Math.min(element.scrollHeight, line * maxRows)}px`
+    const style = getComputedStyle(element)
+    const line = parseFloat(style.lineHeight || '20') || 20
+    if (style.boxSizing !== 'border-box') {
+      element.style.height = `${Math.min(element.scrollHeight, line * maxRows)}px`
+      return
+    }
+    // Border-box under the touch ramp (desk#629): scrollHeight has the padding in it and not the border.
+    const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
+    const border = element.offsetHeight - element.clientHeight
+    element.style.height = `${Math.min(element.scrollHeight, line * maxRows + padding) + border}px`
   }, [value, maxRows])
 
   const submit = () => {

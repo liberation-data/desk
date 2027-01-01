@@ -8,7 +8,8 @@
  * status menus with 1000-character titles: three of them show, each capped, and give way, so the primary's
  * status menus, the host's menus, the rule and the search all stay whole inside the bar, and, given the room,
  * the app's own menus and its short status title show whole: the long status titles give way first. In both,
- * no title is cut mid-letter: each shows whole, ends in an ellipsis that shows, or is hidden whole. Last, with a menu
+ * no title is cut mid-letter: each shows whole, ends in an ellipsis that shows, or is hidden whole. Then, left to right
+ * and right to left, an open menu hangs from its title's start and stays in the window (desk#605). Last, with a menu
  * open and the page lifted over the apps, the ground stays in the bar's and the dock's room and the apps show
  * through, in every look and in forced colours, and a row's shortcut sits on its label's baseline.
  *
@@ -196,6 +197,59 @@ for (const look of ['mac', 'gnome', 'windows']) {
 }
 
 /*
+ * An open menu hangs from its title's start, the side the line reads from, and so is mirrored where the page reads
+ * right to left (desk#605): the first title's menu, a status menu's from its title's end, and one the keyboard scrolled
+ * in from past the room. Each stays inside the window. In left to right each sits where it always has.
+ */
+let mirrored = 0
+const mirrorFailures = []
+/** The open menu's box and its title's, or null with none open. */
+const openBoxes = () => {
+  const title = document.querySelector('.desk-shell-menubar [aria-expanded="true"]')
+  const menu = title?.parentElement.querySelector('.desk-menu')
+  if (!menu) return null
+  const [t, m] = [title, menu].map(el => el.getBoundingClientRect())
+  return { title: { left: t.left, right: t.right }, menu: { left: m.left, right: m.right }, width: innerWidth }
+}
+for (const look of ['mac', 'gnome', 'windows']) {
+  for (const dir of ['ltr', 'rtl']) {
+    const problems = []
+    const rtl = dir === 'rtl'
+    const judge = (name, boxes, edge) => {
+      if (!boxes) return problems.push(`no ${name} menu open`)
+      const { title, menu, width } = boxes
+      if (menu.left < -0.5 || menu.right > width + 0.5) problems.push(`the ${name} menu at ${menu.left}–${menu.right}, past a window 0–${width}`)
+      const side = (edge === 'start') !== rtl ? 'left' : 'right'
+      if (Math.abs(menu[side] - title[side]) > 1) problems.push(`the ${name} menu's ${side} edge at ${menu[side]}, its title's at ${title[side]}`)
+    }
+    await load(`look=${look}&dir=${dir}`, 1200, 1)
+    await page.click('.desk-menubar-slot:not([data-align]) > .desk-menubar-title')
+    judge('first', await page.evaluate(openBoxes), 'start')
+    await page.keyboard.press('Escape')
+    // The status menu at the line's far end, at the window's edge.
+    await page.click('.desk-menubar-slot[data-align="end"]:nth-last-child(1 of [data-align="end"]) > .desk-menubar-title')
+    judge('status', await page.evaluate(openBoxes), 'end')
+    await page.keyboard.press('Escape')
+    // A title past the room, scrolled in by the keyboard, along the line: Left is its end in right to left.
+    await load(`crowd=1&look=${look}&dir=${dir}`, 1200, 1)
+    await page.mouse.move(600, 400)
+    await page.focus('.desk-menubar-yield .desk-menubar-title')
+    await page.keyboard.press('ArrowDown')
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press(rtl ? 'ArrowLeft' : 'ArrowRight')
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(done)))
+    }
+    const reached = await page.evaluate(() => document.querySelector('.desk-menubar-yield [aria-expanded="true"]')?.textContent.slice(0, 7))
+    if (reached !== 'Menu 9 ') problems.push(`the keyboard reached ${reached}, not Menu 9`)
+    judge('scrolled-in', await page.evaluate(openBoxes), 'start')
+    await page.keyboard.press('Escape')
+    mirrored++
+    for (const problem of problems) mirrorFailures.push(`${look} ${dir} placed: ${problem}`)
+  }
+}
+failures.push(...mirrorFailures)
+
+/*
  * The page lifted over the apps' views while a menu is open, as a host lifts its own: the ground stays in the
  * bar's and the dock's room, and the apps show through it, in every look, light and dark, and in forced colours,
  * where the open menu keeps its Canvas.
@@ -310,6 +364,7 @@ failures.push(...groundFailures)
 await browser.close()
 await server.close()
 for (const failure of failures) console.log(failure)
-console.log(`${checked - new Set(failures.filter(f => !groundFailures.includes(f)).map(f => f.split(':')[0])).size}/${checked} crowded bars fine`)
+console.log(`${checked - new Set(failures.filter(f => !groundFailures.includes(f) && !mirrorFailures.includes(f)).map(f => f.split(':')[0])).size}/${checked} crowded bars fine`)
+console.log(`${mirrored - new Set(mirrorFailures.map(f => f.split(':')[0])).size}/${mirrored} bars' menus placed from the line's start, inside the window`)
 console.log(`${grounds - new Set(groundFailures.map(f => f.split(':')[0])).size}/${grounds} grounds clear over the apps with a menu open`)
 process.exit(failures.length ? 1 : 0)

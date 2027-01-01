@@ -215,6 +215,16 @@
   resize: none;
 }
 
+/*
+ * Under the touch ramp (desk#629) one line is as tall as Send beside it: the whole box is the control height, and as a
+ * textarea doesn't centre its line, the padding grows to stand it in the middle. Without the ramp the field is as it was.
+ * Specificity as `.desk-composer-field`'s, after it, so it wins where the ramp is on the root or an ancestor.
+ */
+:where([data-type-ramp="touch"]) .desk-composer-field {
+  box-sizing: border-box;
+  padding-block: max(var(--desk-space-2), calc((var(--desk-control-height) - 20px * var(--desk-text-scale) - 2px) / 2));
+}
+
 .desk-composer-field:disabled {
   border-color: var(--desk-rule);
   opacity: .45;
