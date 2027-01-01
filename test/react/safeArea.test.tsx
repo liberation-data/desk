@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createDesk } from '../../src/core/index.js'
+import { Desktop, DeskProvider } from '../../src/react/index.js'
+import { beats, PARTS, parse } from '../stylesheet.js'
+
+/*
+ * The fullscreen layout on a phone (#608): under viewport-fit=cover the notch, the Dynamic Island and the home bar take
+ * the screen's edges, which env(safe-area-inset-*) measures and the --desk-safe-* tokens carry. The stage keeps its
+ * windows clear of them and its ground runs under them; a bare window runs to the stage's edges, with no stage padding
+ * round it, and keeps its own content clear. Elsewhere nothing changes.
+ *
+ * jsdom lays nothing out and resolves no env(), so the tokens are set on the root, as a phone's would be, and each side
+ * is worked out from the declaration the stylesheet gives it, as the browser would.
+ */
+
+const rules = parse(PARTS.map(part => ({ part, css: readFileSync(`src/css/${part}.css`, 'utf8') })))
+const SIDES = ['top', 'right', 'bottom', 'left'] as const
+type Side = (typeof SIDES)[number]
+
+afterEach(() => {
+  cleanup()
+  document.documentElement.removeAttribute('style')
+})
+
+/** What the stylesheet's :root sets a token to, else what is set on the root itself. */
+function token(name: string): string {
+  const own = document.documentElement.style.getPropertyValue(name)
+  if (own) return own
+  const rule = rules.filter(rule => !rule.at.length && rule.opened.includes(':root') && rule.decls.has(name)).at(0)
+  if (!rule) throw new Error(`No ${name}`)
+  return rule.decls.get(name)!
+}
+
+/** A length in px: var() and env() resolved (env() to its fallback, as jsdom has none), then the arithmetic done. */
+function px(value: string): number {
+  let text = value
+  for (let i = 0; i < 20 && /var\(|env\(/.test(text); i++) {
+    text = text.replace(/var\((--[\w-]+)(?:,[^()]*)?\)/g, (_, name: string) => token(name))
+    text = text.replace(/env\([\w-]+,\s*([^()]*)\)/g, (_, fallback: string) => fallback)
+  }
+  const sum = text.replace(/calc\(/g, '(').replace(/(-?[\d.]+)px/g, '$1')
+  if (!/^[\d.\s()+\-*/]+$/.test(sum)) throw new Error(`Not a length: ${value} → ${sum}`)
+  return Number(new Function(`return (${sum})`)())
+}
+
+/** The side of `property` (padding, margin) the cascade gives `element`, from its longhand or its shorthand. */
+function side(element: Element, property: string, at: Side): number {
+  const names = [property, `${property}-${at}`]
+  const set = rules
+    .filter(rule => !rule.at.length)
+    .flatMap(rule =>
+      [...rule.decls.keys()].flatMap((name, index) =>
+        names.includes(name)
+          ? rule.selectors.filter(s => !s.includes('::') && element.matches(s)).map(selector => ({ selector, order: rule.order * 100 + index, name, value: rule.decls.get(name)! }))
+          : [],
+      ),
+    )
+  const won = set.reduce<(typeof set)[number] | undefined>((best, next) => (!best || beats(next, best) ? next : best), undefined)
+  if (!won) return 0
+  if (won.name !== property) return px(won.value)
+  // Top-level spaces split a shorthand; those inside calc() do not.
+  const parts: string[] = []
+  let depth = 0
+  let part = ''
+  for (const ch of won.value) {
+    depth += ch === '(' ? 1 : ch === ')' ? -1 : 0
+    if (/\s/.test(ch) && depth === 0) {
+      if (part) parts.push(part)
+      part = ''
+    } else part += ch
+  }
+  if (part) parts.push(part)
+  const [top, right = top, bottom = top, left = right] = parts
+  return px({ top, right, bottom, left }[at]!)
+}
+
+const sides = (element: Element, property: string) => Object.fromEntries(SIDES.map(at => [at, side(element, property, at)]))
+
+/** The safe area a phone reports, set on the root as env() would give it. */
+function phone(insets: Record<Side, number>) {
+  for (const at of SIDES) document.documentElement.style.setProperty(`--desk-safe-${at}`, `${insets[at]}px`)
+}
+const PORTRAIT = { top: 47, right: 0, bottom: 34, left: 0 }
+const LANDSCAPE = { top: 0, right: 47, bottom: 21, left: 47 }
+
+function mount(layout: 'desktop' | 'fullscreen', key: 'inbox' | 'compose') {
+  const desk = createDesk()
+  render(
+    <DeskProvider desk={desk}>
+      <Desktop layout={layout} title={id => id} bare={id => id === 'inbox'} renderWindow={id => <p>{id}</p>} />
+    </DeskProvider>,
+  )
+  act(() => {
+    desk.open(key === 'inbox' ? 'compose' : 'inbox')
+    desk.open(key)
+  })
+  return {
+    stage: document.querySelector('.desk-stage')!,
+    window: (id: string) => document.querySelector(`[data-desk-window="${id}"]`)!,
+  }
+}
+
+describe('the safe area (#608)', () => {
+  it('is read from env(), and is nothing where there is none', () => {
+    for (const at of SIDES) {
+      const rule = rules.find(rule => !rule.at.length && rule.opened.includes(':root') && rule.decls.has(`--desk-safe-${at}`))
+      expect(rule?.decls.get(`--desk-safe-${at}`)).toBe(`env(safe-area-inset-${at}, 0px)`)
+      // In :where(), as every token of the theme's, so an app's own wins.
+      expect(rule?.selectors).toEqual([':where(:root)'])
+    }
+  })
+
+  describe('in the fullscreen layout', () => {
+    it('keeps a framed window clear of it, inside the stage\'s padding, upright and on its side', () => {
+      phone(PORTRAIT)
+      const { stage, window } = mount('fullscreen', 'compose')
+      expect(sides(stage, 'padding')).toEqual({ top: 12 + 47, right: 12, bottom: 12 + 34, left: 12 })
+      expect(sides(window('compose'), 'padding')).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+      cleanup()
+      phone(LANDSCAPE)
+      const turned = mount('fullscreen', 'compose')
+      expect(sides(turned.stage, 'padding')).toEqual({ top: 12, right: 12 + 47, bottom: 12 + 21, left: 12 + 47 })
+    })
+
+    it('pads nothing round a bare window: it runs to the stage\'s edges and keeps its own content clear', () => {
+      phone(PORTRAIT)
+      const { stage, window } = mount('fullscreen', 'inbox')
+      expect(sides(stage, 'padding')).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+      expect(sides(window('inbox'), 'padding')).toEqual(PORTRAIT)
+      cleanup()
+      phone(LANDSCAPE)
+      const turned = mount('fullscreen', 'inbox')
+      expect(sides(turned.stage, 'padding')).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+      expect(sides(turned.window('inbox'), 'padding')).toEqual(LANDSCAPE)
+    })
+
+    it('pads round a framed window again once it is the one shown, over a bare one', () => {
+      phone(PORTRAIT)
+      const { stage } = mount('fullscreen', 'compose')
+      expect(document.querySelector('[data-desk-window="inbox"]')!.hasAttribute('data-hidden')).toBe(true)
+      expect(sides(stage, 'padding').top).toBe(12 + 47)
+    })
+
+    it('still leaves the app\'s room at the bottom under a bare window', () => {
+      phone(PORTRAIT)
+      document.documentElement.style.setProperty('--desk-inset-bottom', '50px')
+      const { stage, window } = mount('fullscreen', 'inbox')
+      expect(sides(stage, 'padding').bottom).toBe(50)
+      expect(sides(window('inbox'), 'padding').bottom).toBe(34)
+    })
+
+    it('is as it was with no safe area, as on a desktop', () => {
+      phone({ top: 0, right: 0, bottom: 0, left: 0 })
+      const { stage, window } = mount('fullscreen', 'compose')
+      expect(sides(stage, 'padding')).toEqual({ top: 12, right: 12, bottom: 12, left: 12 })
+      expect(sides(window('compose'), 'padding')).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+    })
+  })
+
+  describe('in the desktop layout', () => {
+    // A phone's insets are no desktop's; were an app to force the layout on one, the stage is as it always was.
+    for (const key of ['compose', 'inbox'] as const) {
+      it(`is unchanged, the safe area or not, with ${key === 'inbox' ? 'a bare' : 'a framed'} window in front`, () => {
+        phone(PORTRAIT)
+        const { stage, window } = mount('desktop', key)
+        expect(sides(stage, 'padding')).toEqual({ top: 12, right: 12, bottom: 12, left: 12 })
+        expect(sides(window('inbox'), 'padding')).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+        expect(sides(window('compose'), 'padding')).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+      })
+    }
+  })
+})
