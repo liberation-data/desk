@@ -33,6 +33,31 @@ function mount(bare?: (id: string) => boolean): Desk {
 const shown = (id: string) => document.querySelector<HTMLElement>(`[data-desk-window="${id}"]`)!
 const edgesOf = (id: string) => document.querySelector<HTMLElement>(`[data-desk-edges="${id}"]`)
 
+/**
+ * jsdom lays nothing out: draws the stage at the page's corner, `stage` in size, and each window at `at`, both read
+ * live, so a test moves them by changing them. Returns how to put jsdom's own back.
+ */
+function lay(stage: { width: number; height: number }, at: { left: number; top: number; width: number; height: number }) {
+  const saved = (['getBoundingClientRect', 'clientWidth', 'clientHeight'] as const).map(name => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const)
+  const isStage = (el: HTMLElement) => el.hasAttribute('data-desk-stage')
+  Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    value(this: HTMLElement) {
+      if (isStage(this)) return DOMRect.fromRect(stage)
+      return this.hasAttribute('data-desk-window') ? DOMRect.fromRect({ x: at.left, y: at.top, width: at.width, height: at.height }) : DOMRect.fromRect()
+    },
+  })
+  for (const name of ['clientWidth', 'clientHeight'] as const) {
+    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return isStage(this) ? stage[name === 'clientWidth' ? 'width' : 'height'] : 0 } })
+  }
+  return () => {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
+    }
+  }
+}
+
 describe('a window’s edges and corners', () => {
   it('are beside the window’s clipped box, not in it', () => {
     const desk = mount()
@@ -81,20 +106,7 @@ describe('a window’s edges and corners', () => {
   it('come in where the stage would cut the band off, on that side alone', () => {
     const at = { left: 0, top: 0, width: 0, height: 0 }
     const stage = { width: 1000, height: 700 }
-    const saved = ['getBoundingClientRect', 'clientWidth', 'clientHeight'].map(
-      name => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const,
-    )
-    const isStage = (el: HTMLElement) => el.hasAttribute('data-desk-stage')
-    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
-      configurable: true,
-      value(this: HTMLElement) {
-        if (isStage(this)) return DOMRect.fromRect(stage)
-        return this.hasAttribute('data-desk-window') ? DOMRect.fromRect({ x: at.left, y: at.top, width: at.width, height: at.height }) : DOMRect.fromRect()
-      },
-    })
-    for (const name of ['clientWidth', 'clientHeight'] as const) {
-      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return isStage(this) ? stage[name === 'clientWidth' ? 'width' : 'height'] : 0 } })
-    }
+    const restore = lay(stage, at)
     try {
       const desk = mount()
       // Against the stage's right edge and 2px from its bottom: the left and top bands are whole.
@@ -118,10 +130,7 @@ describe('a window’s edges and corners', () => {
       act(() => desk.float('notes', { x: -50, y: 200, width: 400, height: 300 }))
       expect(SIDES.map(out)).toEqual(['', '0px', '', ''])
     } finally {
-      for (const [name, descriptor] of saved) {
-        if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
-        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
-      }
+      restore()
     }
   })
   it('follow the window and the stage as either changes size between renders, and stop watching once gone', () => {
@@ -146,20 +155,7 @@ describe('a window’s edges and corners', () => {
     const resized = (target: Element) => watchers(target).forEach(entry => entry.callback())
     const stage = { width: 1000, height: 700 }
     const at = { left: 100, top: 100, width: 400, height: 300 }
-    const saved = ['getBoundingClientRect', 'clientWidth', 'clientHeight'].map(
-      name => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const,
-    )
-    const isStage = (el: HTMLElement) => el.hasAttribute('data-desk-stage')
-    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
-      configurable: true,
-      value(this: HTMLElement) {
-        if (isStage(this)) return DOMRect.fromRect(stage)
-        return this.hasAttribute('data-desk-window') ? DOMRect.fromRect({ x: at.left, y: at.top, width: at.width, height: at.height }) : DOMRect.fromRect()
-      },
-    })
-    for (const name of ['clientWidth', 'clientHeight'] as const) {
-      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return isStage(this) ? stage[name === 'clientWidth' ? 'width' : 'height'] : 0 } })
-    }
+    const restore = lay(stage, at)
     try {
       const desk = mount()
       act(() => desk.open('notes', { frame: { x: 100, y: 100, width: 400, height: 300 } }))
@@ -180,10 +176,7 @@ describe('a window’s edges and corners', () => {
       expect({ window: watchers(window).length, stage: watchers(stageElement).length }).toEqual({ window: before.window - 1, stage: before.stage - 1 })
     } finally {
       globalThis.ResizeObserver = had
-      for (const [name, descriptor] of saved) {
-        if (descriptor) Object.defineProperty(HTMLElement.prototype, name, descriptor)
-        else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
-      }
+      restore()
     }
   })
 

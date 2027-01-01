@@ -641,6 +641,30 @@ describe('a bare window under a Mac’s own window controls (#310)', () => {
       }
     })
 
+    it('measures the top band’s room from the stage’s top in full screen, where there is no strip', () => {
+      const style = document.createElement('style')
+      style.textContent = readFileSync('src/css/windows.css', 'utf8')
+      document.head.append(style)
+      try {
+        const { frame, set } = hostWindow()
+        const desk = mounted(frame)
+        const out = () => getComputedStyle(document.querySelector('[data-desk-edges="a"]')!).getPropertyValue('--desk-edge-out-top').trim()
+        act(() => desk.open('a', { frame: { x: 300, y: 10, width: 400, height: 300 } }))
+        set({ fullScreen: true })
+        expect(strip()).toBeNull()
+        // 10px below the stage's top: room for the whole band, not the strip's row taken from it.
+        expect(out()).toBe('4px')
+        act(() => desk.float('a', { x: 300, y: 2, width: 400, height: 300 }))
+        expect(out()).toBe('2px')
+        // Out of full screen the strip is back, and the room is from its bottom again.
+        set({ fullScreen: false })
+        expect(strip()).toBeTruthy()
+        expect(out()).toBe('2px')
+      } finally {
+        style.remove()
+      }
+    })
+
     it('leaves the row to the controls in a corner of widgets too', () => {
       const rules = parse([{ part: 'windows', css: readFileSync('src/css/windows.css', 'utf8') }])
       expect(rules.find(rule => rule.selectors.includes('.desk-widgets'))!.decls.get('inset')).toBe('var(--desk-host-bar-height) 0 0')
